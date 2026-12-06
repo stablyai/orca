@@ -1,16 +1,33 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
-import { access, constants, readFile, realpath, stat } from 'node:fs/promises'
+import { access, constants, mkdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   ORCAD_REMOTE_DIRNAME,
-  parseOrcadServerTarballManifest
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath,
+  parseOrcadServerTarballManifest,
+  type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
+import {
+  durableWriteTempPath,
+  syncDirectory,
+  writeFileDurableIfCurrent
+} from '../../filesystem/durable-file-write'
+import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
+import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
+import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
+import type {
+  gcStandaloneOrcadSlots,
+  stageAndPreflightOrcadRelease
+} from './orcad-remote-updater-staging'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
-import type { LinuxServerArch } from './orcad-release-source'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {
@@ -88,4 +105,117 @@ export async function classifyStandaloneOrcadInstall(
     }
   }
   return 'none'
+}
+
+export type OrcadRemoteUpdaterSetupOptions = {
+  userDataPath: string
+  installRoot: string
+  arch: LinuxServerArch
+  getShutdownTrigger: () => OrcadShutdownTrigger | null
+  getAppVersion?: () => string
+  resolveRelease?: typeof resolveOrcadReleaseTarget
+  downloadRelease?: typeof downloadAndExtractOrcadRelease
+  stageRelease?: typeof stageAndPreflightOrcadRelease
+  gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
+  isSlotComplete?: (remoteDir: string) => Promise<boolean>
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  listDaemonGenerations?: typeof listLiveDaemonGenerations
+  writeIntent?: typeof writePendingOrcadActivationIntent
+  /** Lets the install reply leave before the stop begins. */
+  shutdownDelayMs?: number
+}
+
+/**
+ * The cheap launch facts an automatic update needs: Linux, a supervisor that performs cutovers,
+ * and neither a managed slot nor an AppImage. Nothing heavier may load unless this passes.
+ */
+export function orcadRemoteUpdaterLaunchArch(launch: {
+  platform: NodeJS.Platform
+  arch: string
+  supervisorOwned: boolean
+  managed: boolean
+  appImage: boolean
+}): LinuxServerArch | null {
+  return launch.supervisorOwned && !launch.managed && !launch.appImage
+    ? asLinuxServerArch(launch.platform, launch.arch)
+    : null
+}
+
+/** Startup entry. Loads the updater only for a launch and an install it can serve; every other launch pays two cheap checks at most. */
+export async function configureOrcadRemoteUpdaterForLaunch(
+  launch: Parameters<typeof orcadRemoteUpdaterLaunchArch>[0],
+  options: Pick<
+    OrcadRemoteUpdaterSetupOptions,
+    'userDataPath' | 'installRoot' | 'getShutdownTrigger'
+  >
+): Promise<boolean> {
+  const arch = orcadRemoteUpdaterLaunchArch(launch)
+  if (!arch) {
+    return false
+  }
+  const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
+  if (
+    (kind !== 'node-tarball' && kind !== 'activated-slot') ||
+    !(await probeOrcadRemoteStoreWritable(options.userDataPath))
+  ) {
+    return false
+  }
+  const { configureOrcadRemoteUpdater } = await import('./orcad-remote-updater')
+  await configureOrcadRemoteUpdater({ ...options, arch })
+  return true
+}
+
+export function defaultOrcadAppVersion(): string {
+  return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
+}
+
+/** Read once at startup: the supervisor's note that the last install failed, for the client still waiting on it. */
+export async function readInitialOrcadUpdateStatus(userDataPath: string): Promise<UpdateStatus> {
+  try {
+    const notice: unknown = JSON.parse(await readFile(orcadUpdateNoticePath(userDataPath), 'utf8'))
+    if (
+      typeof notice === 'object' &&
+      notice !== null &&
+      'targetVersion' in notice &&
+      typeof notice.targetVersion === 'string' &&
+      'message' in notice &&
+      typeof notice.message === 'string'
+    ) {
+      return {
+        state: 'error',
+        failurePhase: 'install',
+        version: notice.targetVersion,
+        message: notice.message,
+        retryable: true
+      }
+    }
+  } catch {
+    // No readable notice: nothing failed that a client is waiting on.
+  }
+  return { state: 'idle' }
+}
+
+/** Durable before the reply: the supervisor acts on this file once this server has stopped. */
+export async function writePendingOrcadActivationIntent(
+  userDataPath: string,
+  intent: OrcadPendingActivationIntent,
+  /** A stop that lands before this resolves must leave no request: the supervisor would restart into the update. */
+  signal?: Pick<AbortSignal, 'aborted' | 'throwIfAborted'>
+): Promise<void> {
+  const target = orcadPendingActivationPath(userDataPath)
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+  const published = await writeFileDurableIfCurrent(
+    durableWriteTempPath(target),
+    target,
+    `${JSON.stringify(intent, null, 2)}\n`,
+    () => !signal?.aborted,
+    0o600
+  )
+  // The stop can land after the publish check answered, or during the rename. The request is only
+  // read once this server has exited, and the exit waits for this, so withdrawing it here is in time.
+  if (published && signal?.aborted) {
+    await rm(target, { force: true })
+    await syncDirectory(dirname(target))
+  }
+  signal?.throwIfAborted()
 }

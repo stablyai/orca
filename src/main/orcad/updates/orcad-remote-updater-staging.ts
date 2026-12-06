@@ -72,10 +72,13 @@ async function slotVersionOwning(path: string, remoteRoot: string): Promise<Slot
 
 async function readSlotRuntimePins(
   userDataPath: string,
-  versions: readonly string[]
+  versions: readonly string[],
+  signal: AbortSignal | undefined
 ): Promise<string[]> {
   const pins = new Set<string>()
   for (const version of versions) {
+    // A cancelled collection reads no further slot.
+    signal?.throwIfAborted()
     const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, userDataPath, version, 'posix')
     const sha = await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(
       () => ''
@@ -124,7 +127,7 @@ export async function gcStandaloneOrcadSlots(options: {
   const conn = cancellableTransport(options.conn, signal)
   const remoteRoot = await canonicalPath(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   const listGenerations = options.listDaemonGenerations ?? listLiveDaemonGenerations
-  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath))
+  const generations = await listGenerations(daemonRuntimeDirFor(userDataPath), signal)
   if (!generations) {
     return {
       state: 'blocked',
@@ -133,6 +136,7 @@ export async function gcStandaloneOrcadSlots(options: {
   }
   const pinnedVersions = new Set<string>()
   for (const generation of generations) {
+    signal?.throwIfAborted()
     // A daemon keeps running the bundle it started from, long after that slot stops being active or previous.
     const owner = generation.entryPath
       ? await slotVersionOwning(generation.entryPath, remoteRoot)
@@ -148,14 +152,17 @@ export async function gcStandaloneOrcadSlots(options: {
     }
   }
   for (const dir of [options.installRoot, ...(options.keepSlotDirs ?? [])]) {
+    signal?.throwIfAborted()
     const owner = await slotVersionOwning(dir, remoteRoot)
     if (owner !== 'unknown' && owner !== 'outside') {
       pinnedVersions.add(owner.version)
     }
   }
+  signal?.throwIfAborted()
   let record
   try {
     record = await readOrcadActivationRecordStrict({ conn, host, remoteHome: userDataPath, signal })
+    signal?.throwIfAborted()
     const pending = await readPendingCandidateVersion(userDataPath)
     if (pending) {
       pinnedVersions.add(pending)
@@ -173,7 +180,7 @@ export async function gcStandaloneOrcadSlots(options: {
     }
   }
   const extraPinnedVersions = [...pinnedVersions]
-  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions)
+  const nodeRuntimePins = await readSlotRuntimePins(userDataPath, extraPinnedVersions, signal)
   await gcOldOrcadVersions({
     conn,
     host,
@@ -291,7 +298,8 @@ export async function stageAndPreflightOrcadRelease(options: {
       targetVersion: options.release.version,
       candidateDaemonProtocol,
       hostDaemonProtocols: preflight.liveDaemonProtocols,
-      collectTerminalCensus: options.collectTerminalCensus
+      collectTerminalCensus: options.collectTerminalCensus,
+      signal
     })
     const buildHash = await readBuildHash({ conn, host: options.host, signal }, remoteDir)
     signal?.throwIfAborted()
