@@ -181,4 +181,24 @@ describe('a paired server’s worker whose turn ends in a background wait', () =
     host.advanceTo(LATEST)
     expect(notice()).toBeDefined()
   })
+
+  it('holds the notice while a helper the paired worker started is open', () => {
+    silentTurn()
+    const helper = host.db.createDispatchContext({
+      taskId: host.db.createTask({ spec: 'helper', runId: host.runId }).id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    }).id
+    // Imported here with the paired worker's Dispatch as its creator.
+    host.db.db
+      .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
+      .run(REMOTE, helper)
+    expect(host.db.hasOpenHelperDispatch(REMOTE)).toBe(true)
+    host.advanceTo(TURN_END + 60 * 60_000)
+    expect(notice()).toBeUndefined()
+    host.db.completeDispatch(helper)
+    host.advanceTo(TURN_END + 65 * 60_000)
+    expect(notice()).toContain(SILENT)
+  })
 })

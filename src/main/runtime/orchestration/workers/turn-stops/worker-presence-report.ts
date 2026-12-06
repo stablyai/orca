@@ -30,7 +30,7 @@ import { startOutcomeReportIdFor } from './start-outcome-report'
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
 // Kept with an undecided rest; the report shows only the end of it.
-const STORED_OUTPUT_MAX_CHARS = 2_000
+export const STORED_OUTPUT_MAX_CHARS = 2_000
 
 export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>

@@ -340,4 +340,67 @@ describe('a chat worker whose turn ends silently in a background wait', () => {
     host.advanceTo(TURN_END + 120 * MINUTE)
     expect(host.quietNotices()).toHaveLength(1)
   })
+
+  it('waits for the restart offers before a notice for a wait seen at startup can fire', async () => {
+    const cut: StructuredAgentSessionRestartCut = {
+      cause: 'quit',
+      turnId: 'turn_1',
+      leadDone: true
+    }
+    silentChatTurn('claude')
+    host.timers.forEach((t) => (t.cancelled = true))
+    let readOffers: () => void = () => {}
+    const offersRead = new Promise<void>((resolve) => (readOffers = resolve))
+    const chats = chatHost(cut, false)
+    const offered = chats.offeredCuts
+    chats.offeredCuts = () => offersRead.then(offered)
+    const restartedAt = TURN_END + 40 * MINUTE
+    vi.setSystemTime(restartedAt)
+    // The seeded row shows the wait, long past its due, while the offers are still being read.
+    const restarting = host.restart(
+      { [CHAT_PANE]: chatHeld('claude') },
+      'incarnation_2',
+      chats,
+      (seeded) => host.post(seeded, chatHeld('claude'), 'seeded')
+    )
+    host.advanceTo(restartedAt + 1_000)
+    expect(host.subjects()).toEqual([])
+    readOffers()
+    await restarting
+    host.advanceTo(TURN_END + 120 * MINUTE)
+    expect(host.subjects()).toEqual([])
+  })
+
+  it('drops words a restart’s stored rest cut inside a credential', async () => {
+    const capability = `dcap_${'s'.repeat(24)}`
+    const tail = 'Soak at 40%; still waiting.'
+    // Stored rests keep the last 2,000 characters: this cut falls right after `dcap_`.
+    const said = `${capability}\n${' '.repeat(2_005 - capability.length - 1 - tail.length)}${tail}`
+    const orca = host.startOrca()
+    openChatTurn(orca, 'claude')
+    vi.setSystemTime(TURN_END)
+    host.post(orca, chatHeld('claude', { lastAssistantMessage: said }))
+    vi.setSystemTime(TURN_END + 5 * MINUTE)
+    await host.restart({ [CHAT_PANE]: null })
+    host.advanceTo(GRACE_END)
+    const [notice] = host.quietNotices()
+    expect(notice.body).toContain(tail)
+    expect(notice.body).not.toContain('s'.repeat(24))
+
+    // One cut line leaves no words to show.
+    host.close()
+    vi.setSystemTime(TURN_START)
+    host = new QuietWaitHost()
+    chatDispatch = startChatDispatch(host)
+    const line = `${capability}${' '.repeat(2_005 - capability.length - 1)}.`
+    const next = host.startOrca()
+    openChatTurn(next, 'claude')
+    vi.setSystemTime(TURN_END)
+    host.post(next, chatHeld('claude', { lastAssistantMessage: line }))
+    vi.setSystemTime(TURN_END + 5 * MINUTE)
+    await host.restart({ [CHAT_PANE]: null })
+    host.advanceTo(GRACE_END)
+    expect(host.quietNotices()).toHaveLength(1)
+    expect(host.quietNotices()[0].body).not.toContain('s'.repeat(24))
+  })
 })

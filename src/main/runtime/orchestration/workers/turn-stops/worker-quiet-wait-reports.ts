@@ -63,6 +63,9 @@ export class QuietWaitReports {
   private readonly entries = new Map<string, Entry>()
   /** Chats a restart left to a person's decision on their offer, by the turn end they waited from. */
   private readonly personDecides = new Map<string, number>()
+  /** No notice goes out before this: a wait seen at startup waits for the restart's offers to be
+   *  read, so one a person decides is left to them before its notice could fire. */
+  private readonly startupSettledAt = Date.now() + RESTORED_SETTLE_MS
 
   constructor(
     private readonly deps: QuietWaitReportsDeps,
@@ -166,11 +169,15 @@ export class QuietWaitReports {
     this.cancel(paneKey)
     const entry: Entry = { since, mode, chat, notices: new Map(), cancel: () => {}, retried: false }
     this.entries.set(paneKey, entry)
-    const due = since + QUIET_WAIT_NOTICE_AFTER_MS - Date.now()
+    const now = Date.now()
     this.schedule(
       paneKey,
       entry,
-      mode === 'restored' ? Math.max(due, RESTORED_SETTLE_MS) : Math.max(0, due)
+      Math.max(
+        since + QUIET_WAIT_NOTICE_AFTER_MS - now,
+        this.startupSettledAt - now,
+        mode === 'restored' ? RESTORED_SETTLE_MS : 0
+      )
     )
     return entry
   }

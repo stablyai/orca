@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   hasRelayedWorkerReport,
@@ -6,6 +7,7 @@ import {
   settleWorkerRestUnreported
 } from '../../db/worker-presence/worker-presence-store'
 import { lastCoordinatorReportAt } from '../../db/messages/last-coordinator-report'
+import { STORED_OUTPUT_MAX_CHARS } from './worker-presence-report'
 import {
   sendWorkerReport,
   stopReportId,
@@ -90,7 +92,8 @@ export function sendQuietWaitNotice(
   if (
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
     db.awaitsAnswerToLatestQuestion(dispatchId) ||
-    (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))
+    // A paired worker's helpers are Dispatches here too, created by its Dispatch.
+    db.hasOpenHelperDispatch(dispatchId)
   ) {
     return 'held'
   }
@@ -181,7 +184,9 @@ function admittedTarget(
 }
 
 // The fields of a recorded rest a restart's notice reads; an unexpected `lastOutput` is no words.
-const StoredRest = z.object({ from: z.string(), lastOutput: z.unknown().optional() })
+const StoredRest = lazyZodSchema(() =>
+  z.object({ from: z.string(), lastOutput: z.unknown().optional() })
+)
 
 /** The worker and last words a recorded wait's rest was stored with. */
 export function storedRest(
@@ -200,5 +205,15 @@ export function storedRest(
     return null
   }
   const { from, lastOutput } = parsed.data
-  return { from, lastOutput: typeof lastOutput === 'string' ? lastOutput : undefined }
+  return { from, lastOutput: typeof lastOutput === 'string' ? wholeLines(lastOutput) : undefined }
+}
+
+/** Stored words were cut from the front before any redaction, so a credential cut at that edge has
+ *  lost the prefix its redactors match: the partial first line is dropped, or all of a single line. */
+function wholeLines(stored: string): string | undefined {
+  if (stored.length < STORED_OUTPUT_MAX_CHARS) {
+    return stored
+  }
+  const cut = stored.indexOf('\n')
+  return cut === -1 ? undefined : stored.slice(cut + 1)
 }
