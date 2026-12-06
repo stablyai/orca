@@ -10,8 +10,6 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { useAppStore } from '@/store/index'
@@ -48,7 +46,7 @@ export type PendingCreationQueuedChatDelivery = {
   deliver: (args: {
     sessionId: string
     target: RuntimeClientTarget
-    /** The agent takes a message mid-turn without cancelling it, so these join the opening turn. */
+    /** The agent always takes a message mid-turn without cancelling it, so these join the opening turn. */
     joinsTurn: boolean
     /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
     firstMessage: Promise<boolean>
@@ -68,21 +66,11 @@ function sendAttachments(
   }))
 }
 
-/** Whether the agent takes a message mid-turn without cancelling that turn: its host's registered
- *  steering, else what the built-in agents (Claude, Codex) always do. Unknown agents do not. */
-export function agentJoinsTurn(
-  executionHostId: string | null | undefined,
-  agent: string | null
-): boolean {
-  if (!agent) {
-    return false
-  }
-  const record = executionHostId
-    ? readHostStructuredAgents(executionHostId, readRuntimeStatuses())?.find(
-        (row) => row.agent === agent
-      )
-    : undefined
-  return record ? record.capabilities.steering === 'inject' : isAgentSessionHandleProvider(agent)
+/** Whether the agent always takes a message mid-turn without cancelling that turn. Claude and Codex
+ *  inject on every session; other agents may settle steering only once their session starts, and
+ *  without it a mid-turn send cancels the running prompt. */
+export function agentJoinsTurn(agent: string | null | undefined): boolean {
+  return isAgentSessionHandleProvider(agent)
 }
 
 /** Take the messages queued on a pending creation, before its draft and staged files move to the chat. */
@@ -131,7 +119,7 @@ export function capturePendingCreationQueuedChatMessages(
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
-          joinsTurn: agentJoinsTurn(executionHostId, pending?.request?.agent ?? null),
+          joinsTurn: agentJoinsTurn(pending?.request?.agent),
           // A chat with no reachable host sends nothing: its composer keeps the messages.
           firstMessage: !target
             ? Promise.resolve(false)

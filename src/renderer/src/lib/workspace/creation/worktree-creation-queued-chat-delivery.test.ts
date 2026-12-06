@@ -7,8 +7,7 @@ import {
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   // A host that takes queue requests: before the fix, every message went as one.
-  hostSupports: vi.fn(async () => true),
-  registered: vi.fn((): { agent: string; capabilities: { steering: string } }[] | undefined => [])
+  hostSupports: vi.fn(async () => true)
 }))
 
 vi.mock(
@@ -17,12 +16,6 @@ vi.mock(
 )
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
   structuredAgentSessionHostSupports: mocks.hostSupports
-}))
-vi.mock('@/runtime/native-chat/agent-catalogs/host-structured-agents', () => ({
-  readHostStructuredAgents: mocks.registered
-}))
-vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
-  readRuntimeStatuses: () => new Map()
 }))
 
 afterEach(() => {
@@ -98,19 +91,12 @@ describe('messages queued while a worktree is created', () => {
     expect(mocks.send.mock.calls[0][0]).toMatchObject({ delivery: 'queue-if-active' })
   })
 
-  it('join the turn only for agents whose host says they take mid-turn input without cancelling', () => {
-    mocks.registered.mockReturnValue([
-      { agent: 'gemini', capabilities: { steering: 'queue' } },
-      { agent: 'pi', capabilities: { steering: 'inject' } }
-    ])
-    expect(agentJoinsTurn('local', 'gemini')).toBe(false)
-    expect(agentJoinsTurn('local', 'pi')).toBe(true)
-    // Not listed (yet): the built-in agents inject; anything else is assumed not to.
-    expect(agentJoinsTurn('local', 'claude')).toBe(true)
-    expect(agentJoinsTurn('local', 'other')).toBe(false)
-    mocks.registered.mockReturnValue(undefined)
-    expect(agentJoinsTurn('local', 'codex')).toBe(true)
-    expect(agentJoinsTurn(undefined, 'gemini')).toBe(false)
-    expect(agentJoinsTurn('local', null)).toBe(false)
+  it('join the turn only for agents that take mid-turn input on every session', () => {
+    expect(agentJoinsTurn('claude')).toBe(true)
+    expect(agentJoinsTurn('codex')).toBe(true)
+    // These settle steering per session; without it a mid-turn send cancels the opening prompt.
+    expect(agentJoinsTurn('gemini')).toBe(false)
+    expect(agentJoinsTurn('omp')).toBe(false)
+    expect(agentJoinsTurn(null)).toBe(false)
   })
 })
