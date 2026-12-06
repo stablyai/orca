@@ -1,5 +1,7 @@
 import { parseWslUncPath } from './wsl-paths'
 
+export type UncHostConfirmDecision = 'allow-once' | 'always-allow' | 'cancel'
+
 export type UncHostGlobalSettings = {
   /** Windows UNC share hosts the user explicitly chose "Always allow" for when opening links. */
   allowedUncHosts?: string[]
@@ -8,7 +10,15 @@ export type UncHostGlobalSettings = {
 function hasInvalidUncHostChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i)
-    if (code <= 0x20 || code === 0x7f || code === 0x2f || code === 0x5c) {
+    // Reject control chars, whitespace, path separators, and URL delimiter chars (#, ?) that could spoof host display.
+    if (
+      code <= 0x20 ||
+      code === 0x23 ||
+      code === 0x3f ||
+      code === 0x7f ||
+      code === 0x2f ||
+      code === 0x5c
+    ) {
       return true
     }
   }
@@ -18,7 +28,7 @@ function hasInvalidUncHostChar(value: string): boolean {
 /** Normalize a Windows UNC host for case-insensitive, Unicode-canonical comparison. */
 export function normalizeUncHostKey(host: string): string {
   const normalized = host.normalize('NFKC').trim().toLowerCase()
-  if (!normalized || hasInvalidUncHostChar(normalized)) {
+  if (!normalized || normalized.startsWith('@') || hasInvalidUncHostChar(normalized)) {
     return ''
   }
   return normalized
@@ -27,12 +37,23 @@ export function normalizeUncHostKey(host: string): string {
 /** Format a UNC host safely for UI confirmation dialogs (NFKC + punycode ASCII when valid). */
 export function formatUncHostForDisplay(host: string): string {
   const normalized = host.normalize('NFKC').trim()
-  if (!normalized || hasInvalidUncHostChar(normalized)) {
+  if (!normalized || normalized.startsWith('@') || hasInvalidUncHostChar(normalized)) {
     return ''
   }
   const bareHost = normalized.split('@')[0] ?? normalized
   try {
     const parsed = new URL(`http://${bareHost}`)
+    // Only substitute punycode when the entire bare host parsed strictly as a hostname with no extra URL components.
+    if (
+      parsed.username ||
+      parsed.password ||
+      parsed.port ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return normalized
+    }
     const suffix = normalized.slice(bareHost.length)
     return `${parsed.hostname}${suffix}`
   } catch {

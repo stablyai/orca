@@ -1,10 +1,9 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   isPathOutsideAllowedDirectoriesError,
-  isUncHostAccessCancelledError,
-  parseUncHostNotAllowedError,
-  UncHostAccessCancelledError
+  isUncHostAccessCancelledError
 } from '../../../../../shared/file-access/local-file-access'
+import { withUncHostConfirmation } from './unc-host-confirmation'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
@@ -36,19 +35,9 @@ async function statUserNamedPathWithUncConfirm(
   context: RuntimeFileOperationArgs,
   filePath: string
 ): Promise<Awaited<ReturnType<typeof statRuntimePath>>> {
-  try {
-    return await statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
-  } catch (error) {
-    const uncHost = parseUncHostNotAllowedError(error)
-    if (!uncHost || typeof window === 'undefined' || !window.api?.shell?.confirmUncHostAccess) {
-      throw error
-    }
-    const decision = await window.api.shell.confirmUncHostAccess(uncHost)
-    if (decision === 'cancel') {
-      throw new UncHostAccessCancelledError(uncHost)
-    }
-    return statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
-  }
+  return withUncHostConfirmation(() =>
+    statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
+  )
 }
 
 /** Stat user-opened local paths inside the project boundary first. If only user-named access succeeds, open externally: symlinks can lead outside despite lexical containment. */

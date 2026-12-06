@@ -53,6 +53,10 @@ vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
 import { resolveLocalFileRequestPath } from './local-file-access-resolution'
 import { approveUncHostForSession, clearApprovedUncHostsForTest } from './unc-host-approval'
 import { parseUncHostNotAllowedError } from '../../../../shared/file-access/local-file-access'
+import {
+  formatUncHostForDisplay,
+  normalizeUncHostKey
+} from '../../../../shared/file-access/unc-host'
 import { parseFileUriPath } from '../../../daemon/emulation/osc7-file-uri'
 import { localFileUriPath } from '../../shell/shell-owned-path-target'
 
@@ -284,5 +288,19 @@ describe('user-named files on network shares vs WSL and registered shares', () =
       '\\\\wsl.localhost\\Ubuntu\\home\\dev'
     )
     expect(localFileUriPath('file:////attacker.example/share/file.txt')).toBeNull()
+  })
+
+  it('rejects URL-delimiter spoofing in UNC host keys and display names', () => {
+    for (const spoofed of [
+      'trusted.corp#.evil.com',
+      'trusted.corp?.evil.com',
+      '@evil.com',
+      'trusted.corp\nevil.com'
+    ]) {
+      expect(normalizeUncHostKey(spoofed)).toBe('')
+      expect(formatUncHostForDisplay(spoofed)).toBe('')
+    }
+    expect(formatUncHostForDisplay('trusted.corp:8080')).toBe('trusted.corp:8080')
+    expect(formatUncHostForDisplay('bücher.example@SSL')).toBe('xn--bcher-kva.example@SSL')
   })
 })
