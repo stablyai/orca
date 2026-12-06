@@ -276,7 +276,7 @@ export function acpReplacementDropsUnlistedModel(reason: string | undefined): bo
 }
 
 export function acpVerifyReplacementSession(
-  options: { replacedBackend: boolean; replacementReason?: string | undefined },
+  options: { replacedBackend: boolean },
   acceptedSessionId: string,
   previousSessionId: string | undefined,
   takeover: { replaces?: { reason: string } } | null
@@ -289,7 +289,6 @@ export function acpVerifyReplacementSession(
   }
   if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
     options.replacedBackend = true
-    options.replacementReason = takeover?.replaces?.reason
   }
 }
 

@@ -148,8 +148,11 @@ async function restoreReplacementSelection(
   const { launch, connection, options, deps, signal } = input
   const { spec } = launch
   const recorded = spec.conversationBackend?.recordedSelection?.(launch.resume?.cursor) ?? {}
+  // A sign-in change's takeover, or an MCP migration over a chain a sign-in change last replaced.
   const replacing =
-    started.kind === 'new' && acpIsBackendReplacementReason(takeover?.replaces?.reason)
+    started.kind === 'new' &&
+    takeover !== null &&
+    acpIsBackendReplacementReason(options.replacementReason)
   if (recorded.intended) {
     options.intendedModel = recorded.intended
   }

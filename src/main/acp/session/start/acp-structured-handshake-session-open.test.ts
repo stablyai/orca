@@ -528,8 +528,9 @@ describe('an Antigravity chat open', () => {
     const opened = await openAntigravityChat({
       modelOffered: false,
       lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      // A real change of servers: the cursor recorded one the launch no longer has.
       cursor:
-        '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","intendedModel":{"model":"gemini-4-carbon"}}',
+        '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":["aaaaaaaaaaaa"],"intendedModel":{"model":"gemini-4-carbon"}}',
       botScopedMcp: true,
       mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
     })
@@ -543,13 +544,54 @@ describe('an Antigravity chat open', () => {
     const opened = await openAntigravityChat({
       modelOffered: false,
       lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
-      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon","mcp":["aaaaaaaaaaaa"]}',
       botScopedMcp: true,
       mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
     })
     expect(await sendSaved(opened.options)).toEqual([])
     expect(opened.options.intendedModel).toBeUndefined()
   })
+
+  it('judges the one-time MCP migration over a chain a sign-in change last replaced', async () => {
+    // An older build's sign-in change, then this build's first start migrating a cursor without `mcp`.
+    const opened = await openAntigravityChat({
+      modelOffered: false,
+      lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
+    })
+    expect(opened.link?.replaces).toMatchObject({ reason: 'mcp-servers-changed' })
+    await expect(sendSaved(opened.options)).rejects.toMatchObject({
+      rejection: { kind: 'selectionUnavailableAfterSignInChange' }
+    })
+    // Owed from this start, so a restart before any send still judges it.
+    expect(JSON.parse(opened.link?.handle.resumeCursor ?? '{}').intendedModel).toEqual({
+      model: 'gemini-4-carbon'
+    })
+  })
+
+  it.each([
+    [['backend-changed', 'mcp-servers-changed'], 'drops'],
+    [['mcp-servers-changed', 'backend-changed'], 'pauses']
+  ] as const)(
+    'reloads a chain %j with no replacement at this start: the newest decides (%s)',
+    async (reasons, expected) => {
+      const opened = await openAntigravityChat({
+        modelOffered: false,
+        currentModelId: 'gemini-4-neon-high',
+        lossKeys: reasons.map((reason, index) => ({ key: `key-${index}`, reason })),
+        cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}'
+      })
+      expect(opened.link?.replaces).toBeUndefined()
+      const sent = sendSaved(opened.options)
+      if (expected === 'drops') {
+        expect(await sent).toEqual([])
+      } else {
+        await expect(sent).rejects.toMatchObject({
+          rejection: { kind: 'selectionUnavailableAfterSignInChange' }
+        })
+      }
+    }
+  )
 
   it('judges a sign-in-class replacement newer than an MCP-server one', async () => {
     const opened = await openAntigravityChat({

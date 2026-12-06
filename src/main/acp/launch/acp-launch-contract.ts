@@ -48,6 +48,9 @@ export type AcpConversationBackend = {
     launch: AcpConversationBackendLaunch
   ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+  /** Whether the cursor recorded its MCP servers: a takeover over one that didn't is the one-time
+   *  migration to recording them, not a change of servers. */
+  recordsMcpServers?(cursor: string | undefined): boolean
   offeredResumeModel?(
     cursor: string | undefined,
     response: AcpSessionStarted['response']

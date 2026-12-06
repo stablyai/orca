@@ -75,6 +75,7 @@ export async function applyAcpMessageOptions(
       if (judgesReplacement(session.options)) {
         throw replacementEffortPause(session, value)
       }
+      // Unreachable today: no agent that confirms a listed effort at send has replaced sessions.
       if (session.options.replacedBackend) {
         continue
       }
@@ -213,7 +214,8 @@ function withListedModel(
     }
   }
   // A sign-in change's replacement judged the model before this (acp-replacement-selection), so it
-  // goes as is; any other replacement drops a model it doesn't list.
+  // goes as is; any other replacement drops a model it doesn't list. For Antigravity a judged send's
+  // model is already listed or paused by here, so the judged guard changes nothing for it today.
   return session.options.replacedBackend && !judgesReplacement(session.options) && listed.length > 0
     ? rest
     : options

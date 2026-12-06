@@ -164,6 +164,7 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     return JSON.stringify({ ...recorded, model })
   },
   replacementReasonBeforeResume,
+  recordsMcpServers: (cursor) => readAgyConversationBackend(cursor)?.mcp !== undefined,
   movedBeforeResume: (cursor, launch) =>
     replacementReasonBeforeResume(cursor, launch) !== undefined,
   movedAfterResume: (cursor, response) => {

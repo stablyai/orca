@@ -13,13 +13,13 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
-  acpReplacementDropsUnlistedModel,
   acpReplacement,
   acpVerifyReplacementSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
 import { acpStartWarningRows } from './acp-start-warning-rows'
+import { acpResolveReplacementReason } from './acp-replacement-reason'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
@@ -215,13 +215,8 @@ export async function initializeAcpStructuredSession(
   }
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
-  const replaced = resume?.lossKeys.findLast(({ reason }) =>
-    acpReplacementDropsUnlistedModel(reason)
-  )
-  if (backend && replaced) {
-    options.replacedBackend = true
-    // A takeover at this start is newer than every replacement in the chain it continues.
-    options.replacementReason ??= replaced.reason
+  if (backend) {
+    acpResolveReplacementReason(options, takeover, resume, backend)
   }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
   // conversation replayed; a replacement session has no history of the chat's to add.
