@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one bot's whole list-tree draw; splitting hides the tree */
 import {
   botPreviewFacts,
   botStatusNeedsAttention
@@ -301,9 +302,12 @@ export function drawHostBotEntries(
         projectGroupDepth: 0,
         inFolderScanGroup: false,
         lineageGroupKey: groupKey,
+        // What the bot's chevron folds: every row under it — its chats and the workspaces under
+        // them — not only the workspace lines, so a bot whose chats read but run no worker of
+        // their own still has something to fold.
         lineageChildCount: offline
           ? 0
-          : lines.filter((line) => line.view.projectGroupDepth === 1).length,
+          : (chatItems?.length ?? lines.filter((line) => line.view.projectGroupDepth === 1).length),
         lineageCollapsed: inputs.collapsedGroups.has(groupKey),
         ...(bot.paused || offline ? { dimmed: true } : {}),
         botFacts
