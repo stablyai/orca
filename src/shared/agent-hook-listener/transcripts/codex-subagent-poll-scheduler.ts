@@ -2,8 +2,13 @@
 // Use elapsed monotonic time so wall-clock corrections cannot stretch poll deadlines.
 const monotonicNow = (): number => performance.now()
 
+type ScheduledEntry<T> = { value: T; dueAt: number; seq: number }
+type HeapNode = { key: string; dueAt: number; seq: number }
+
 export class CodexSubagentPollScheduler<T> {
-  private readonly entries = new Map<string, { value: T; dueAt: number }>()
+  private readonly entries = new Map<string, ScheduledEntry<T>>()
+  private heap: HeapNode[] = []
+  private nextSeq = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private timerDueAt: number | undefined
   private timerGeneration = 0
@@ -16,24 +21,43 @@ export class CodexSubagentPollScheduler<T> {
   ) {}
 
   schedule(key: string, value: T, delayMs = this.delayMs): void {
-    this.entries.delete(key)
-    this.entries.set(key, { value, dueAt: this.now() + delayMs })
-    if (!this.flushing) {
+    const previous = this.entries.get(key)
+    const seq = ++this.nextSeq
+    const dueAt = this.now() + delayMs
+    this.entries.set(key, { value, dueAt, seq })
+    this.heapPush({ key, dueAt, seq })
+    this.compactHeapIfNeeded()
+    if (
+      !this.flushing &&
+      (this.timer === undefined ||
+        this.timerDueAt === undefined ||
+        dueAt < this.timerDueAt ||
+        (previous !== undefined && previous.dueAt <= this.timerDueAt))
+    ) {
       this.arm()
     }
   }
 
   clear(key: string): void {
-    if (!this.entries.delete(key)) {
+    const removed = this.entries.get(key)
+    if (!removed) {
       return
     }
-    if (!this.flushing) {
+    this.entries.delete(key)
+    if (this.entries.size === 0) {
+      this.heap.length = 0
+      this.cancelTimer()
+      return
+    }
+    this.compactHeapIfNeeded()
+    if (!this.flushing && (this.timerDueAt === undefined || removed.dueAt <= this.timerDueAt)) {
       this.arm()
     }
   }
 
   clearAll(): void {
     this.entries.clear()
+    this.heap.length = 0
     this.cancelTimer()
   }
 
@@ -46,15 +70,12 @@ export class CodexSubagentPollScheduler<T> {
   }
 
   private arm(): void {
-    if (this.entries.size === 0) {
+    const next = this.peekValidMin()
+    if (!next) {
       this.cancelTimer()
       return
     }
-
-    let nextDueAt = Number.POSITIVE_INFINITY
-    for (const entry of this.entries.values()) {
-      nextDueAt = Math.min(nextDueAt, entry.dueAt)
-    }
+    const nextDueAt = next.dueAt
     if (this.timer !== undefined && this.timerDueAt === nextDueAt) {
       return
     }
@@ -93,18 +114,20 @@ export class CodexSubagentPollScheduler<T> {
 
   private flush(): void {
     const now = this.now()
-    const dueKeys: string[] = []
-    for (const [key, entry] of this.entries) {
-      if (entry.dueAt <= now) {
-        dueKeys.push(key)
+    const dueItems: { key: string; seq: number }[] = []
+    while (this.heap.length > 0 && this.heap[0].dueAt <= now) {
+      const node = this.heapPop()!
+      const current = this.entries.get(node.key)
+      if (current && current.seq === node.seq) {
+        dueItems.push({ key: node.key, seq: node.seq })
       }
     }
     this.flushing = true
     try {
-      // Re-read each entry before firing so a callback can cancel unfired siblings like independent timers.
-      for (const key of dueKeys) {
+      // Re-read each entry before firing so a callback can cancel or reschedule unfired siblings like independent timers.
+      for (const { key, seq } of dueItems) {
         const entry = this.entries.get(key)
-        if (!entry || entry.dueAt > now) {
+        if (!entry || entry.seq !== seq || entry.dueAt > now) {
           continue
         }
         this.entries.delete(key)
@@ -112,7 +135,70 @@ export class CodexSubagentPollScheduler<T> {
       }
     } finally {
       this.flushing = false
+      this.compactHeapIfNeeded()
       this.arm()
     }
+  }
+
+  private peekValidMin(): HeapNode | undefined {
+    while (this.heap.length > 0) {
+      const top = this.heap[0]
+      const current = this.entries.get(top.key)
+      if (current && current.seq === top.seq) {
+        return top
+      }
+      this.heapPop()
+    }
+    return undefined
+  }
+
+  private compactHeapIfNeeded(): void {
+    if (this.heap.length <= 64 || this.heap.length <= this.entries.size * 4) {
+      return
+    }
+    this.heap = []
+    for (const [key, entry] of this.entries) {
+      this.heapPush({ key, dueAt: entry.dueAt, seq: entry.seq })
+    }
+  }
+
+  private heapPush(node: HeapNode): void {
+    const heap = this.heap
+    let index = heap.length
+    heap.push(node)
+    while (index > 0) {
+      const parent = (index - 1) >> 1
+      if (heap[parent].dueAt <= node.dueAt) {
+        break
+      }
+      heap[index] = heap[parent]
+      index = parent
+    }
+    heap[index] = node
+  }
+
+  private heapPop(): HeapNode | undefined {
+    const heap = this.heap
+    const top = heap[0]
+    const last = heap.pop()
+    if (heap.length > 0 && last) {
+      let index = 0
+      const length = heap.length
+      while (true) {
+        const left = index * 2 + 1
+        if (left >= length) {
+          break
+        }
+        const right = left + 1
+        const smallest = right < length && heap[right].dueAt < heap[left].dueAt ? right : left
+        if (last.dueAt <= heap[smallest].dueAt) {
+          break
+        }
+        heap[index] = heap[smallest]
+        index = smallest
+      }
+      heap[index] = last
+    }
+    return top
   }
 }
