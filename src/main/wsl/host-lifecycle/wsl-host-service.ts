@@ -231,7 +231,8 @@ export class WslHostService {
    */
   async focusHost(environmentId: string | null): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
-    if (!record || !this.mayWake(record)) {
+    // Switch off: a restored or switched-to workspace never connects its host; Connect does.
+    if (!record || !this.deps.isEnabled() || !this.mayWake(record)) {
       return
     }
     this.parked.delete(record.environmentId)

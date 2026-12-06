@@ -75,6 +75,11 @@ export async function ensureWslHostForRuntimeCall(
   if (reachability !== 'unreachable' || !port.isVisible()) {
     throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
   }
+  // Switch off: Orca never connects a saved host itself (a launch's catalog read, a poll); a call
+  // the user made (`wake`) still does, as Connect would.
+  if (!deps.isEnabled() && !port.wake) {
+    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+  }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
   }
