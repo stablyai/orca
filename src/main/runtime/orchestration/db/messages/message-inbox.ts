@@ -1,6 +1,7 @@
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
 import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
+import { getWorktreeInbox } from './worktree-message-inbox'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
@@ -294,42 +295,28 @@ export function getThreadMessagesFor(
   )
 }
 
-export type MessageInboxMethods = {
-  hasUnreadMessages: typeof hasUnreadMessages
-  getUnreadMessages: typeof getUnreadMessages
-  convertLifecycleMessageToRejection: typeof convertLifecycleMessageToRejection
-  getUndeliveredUnreadSequence: typeof getUndeliveredUnreadSequence
-  getUndeliveredUnreadMessages: typeof getUndeliveredUnreadMessages
-  getUndeliveredUnreadMailboxHandles: typeof getUndeliveredUnreadMailboxHandles
-  getAllMessages: typeof getAllMessages
-  getMessageById: typeof getMessageById
-  markAsRead: typeof markAsRead
-  markAsDelivered: typeof markAsDelivered
-  markAsUndelivered: typeof markAsUndelivered
-  areUnreadMessages: typeof areUnreadMessages
-  markAsReadAndDelivered: typeof markAsReadAndDelivered
-  getInbox: typeof getInbox
-  getAllMessagesForHandle: typeof getAllMessagesForHandle
-  getThreadMessagesFor: typeof getThreadMessagesFor
+const messageInboxMethods = {
+  hasUnreadMessages,
+  getUnreadMessages,
+  convertLifecycleMessageToRejection,
+  getUndeliveredUnreadSequence,
+  getUndeliveredUnreadMessages,
+  getUndeliveredUnreadMailboxHandles,
+  getAllMessages,
+  getMessageById,
+  markAsRead,
+  markAsDelivered,
+  markAsUndelivered,
+  areUnreadMessages,
+  markAsReadAndDelivered,
+  getInbox,
+  getAllMessagesForHandle,
+  getWorktreeInbox,
+  getThreadMessagesFor
 }
 
+export type MessageInboxMethods = typeof messageInboxMethods
+
 export function attachMessageInbox(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    hasUnreadMessages,
-    getUnreadMessages,
-    convertLifecycleMessageToRejection,
-    getUndeliveredUnreadSequence,
-    getUndeliveredUnreadMessages,
-    getUndeliveredUnreadMailboxHandles,
-    getAllMessages,
-    getMessageById,
-    markAsRead,
-    markAsDelivered,
-    markAsUndelivered,
-    areUnreadMessages,
-    markAsReadAndDelivered,
-    getInbox,
-    getAllMessagesForHandle,
-    getThreadMessagesFor
-  })
+  Object.assign(ctor.prototype, messageInboxMethods)
 }
