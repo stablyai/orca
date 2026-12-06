@@ -94,9 +94,9 @@ export class FeishuLocalHost {
   qrCancel(bot: string, sessionId: string): { cancelled: boolean } {
     return { cancelled: this.qr.cancel(bot, sessionId) }
   }
-  state(bot: string): Promise<FeishuLocalState> {
+  async state(bot: string): Promise<FeishuLocalState> {
+    await this.opening
     return readFeishuLocalState(
-      this.opening,
       this.restoreFailed,
       this.failedRemovals.has(bot),
       this.active.get(bot)
@@ -221,7 +221,14 @@ export class FeishuLocalHost {
     name: string,
     bytes: Buffer
   ): Promise<void> {
-    return stageFeishuFile(this.active.get(botId), this.stopping, externalId, mid, name, bytes)
+    return stageFeishuFile(
+      this.active.get(botId),
+      this.stopping || this.retiring.has(botId) || this.failedRemovals.has(botId),
+      externalId,
+      mid,
+      name,
+      bytes
+    )
   }
   repliesFilled(): void {
     wakeFeishuConnections(this.active.values(), this.stopping)

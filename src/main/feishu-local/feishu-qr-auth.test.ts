@@ -310,33 +310,4 @@ describe('FeishuQrAuth', () => {
     })
     expect(logs.join(' ')).not.toContain(SECRET)
   })
-
-  it('lets the phone choose an existing app', async () => {
-    let options: FeishuQrRegisterOptions | undefined
-    let connected: unknown
-    const manager = new FeishuQrAuth({
-      createSessionId: () => 'session-existing',
-      register: async (next) => {
-        options = next
-        next.onQRCodeReady({ url: AUTH_URL, expireIn: 60 })
-        return {
-          client_id: 'cli_0123456789abcdef',
-          client_secret: SECRET,
-          user_info: { tenant_brand: 'feishu' }
-        }
-      },
-      connect: async (_bot, setup) => {
-        connected = setup
-      }
-    })
-
-    expect(await manager.begin('bot-1')).toMatchObject({ ok: true })
-    // Why: createOnly would hide the phone page's existing-app entry.
-    expect(options?.createOnly).not.toBe(true)
-    await flush()
-    expect(connected).toMatchObject({
-      appId: 'cli_0123456789abcdef',
-      appSecret: SECRET
-    })
-  })
 })

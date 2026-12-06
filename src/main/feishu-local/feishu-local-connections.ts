@@ -24,13 +24,13 @@ export function watchFeishuConnections(
 
 export async function stageFeishuFile(
   connection: FeishuConnection | undefined,
-  stopping: boolean,
+  refuse: boolean,
   externalId: string,
   mid: string,
   name: string,
   bytes: Buffer
 ): Promise<void> {
-  if (stopping || !connection) {
+  if (refuse || !connection) {
     throw new Error('This Feishu conversation cannot receive files')
   }
   await connection.stageFile(externalId, mid, name, bytes)
