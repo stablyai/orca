@@ -37,6 +37,7 @@
     "src/host-screen/sidebar-feed/host-sidebar-feed-sections.ts",
     "src/worktree/workspace-list/workspace-list-sections.ts",
     "src/worktree/catalog/worktree-catalog-snapshot-client.ts",
+    "src/tasks/providers/jira/jira-setup-transport.ts",
     "src/worktree/row-presentation/worktree-host-context-labels.ts",
     "src/worktree/workspace-list/workspace-view-settings.ts",
     "src/session/native-chat/transcript/projection/mobile-native-chat-projection.ts",

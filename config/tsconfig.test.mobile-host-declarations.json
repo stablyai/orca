@@ -21,6 +21,7 @@
     "../src/main/runtime/construction/runtime-store-contract.ts",
     "../src/main/runtime/rpc/core.ts",
     "../src/main/runtime/rpc/server/runtime-rpc.ts",
+    "../src/main/runtime/rpc/server/runtime-rpc-jira-setup.test-fixture.ts",
     "../src/main/runtime/rpc/methods/host-management/status.ts",
     "../src/main/runtime/rpc/methods/client-events/runtime-client-capabilities.ts",
     "../src/main/runtime/rpc/methods/client-state/client-ui.ts",

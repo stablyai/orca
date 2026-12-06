@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  JIRA_CONNECT,
   JIRA_MOBILE_DESTINATION_CAPABILITY,
   JIRA_MOBILE_SETUP
 } from '../../../../../src/shared/work-items/jira-mobile-setup'
@@ -44,6 +45,8 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
   const prepare = vi.fn<() => Promise<RpcResponse>>().mockImplementation(async () => ok({ lease }))
   let opening = ok({ executionHost, source, label: 'Same computer name', flowId })
   let commit: RpcResponse | Promise<RpcResponse> = ok({ ok: true })
+  let refuseBeforeHandoff = false
+  const commitCounts = { invoked: 0, handedOff: 0 }
   let jiraStatus: RpcResponse = {
     id: 'fake',
     ok: true,
@@ -53,6 +56,12 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
   const sent: { method: string; envelope?: unknown }[] = []
   const client: RpcClient = {
     async sendRequest(method, params, options) {
+      if (method === JIRA_CONNECT) {
+        commitCounts.invoked += 1
+        if (refuseBeforeHandoff) {
+          throw new Error('fixture refused before send')
+        }
+      }
       options?.beforeSend?.()
       sent.push({ method, envelope: options?.envelope })
       if (method === JIRA_MOBILE_SETUP) {
@@ -66,7 +75,8 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
         }
         return opening
       }
-      if (method === 'jira.connect') {
+      if (method === JIRA_CONNECT) {
+        commitCounts.handedOff += 1
         return commit
       }
       return jiraStatus
@@ -92,6 +102,10 @@ function fakeHost(name: string, executionHost = 'local', capabilities = newCapab
     sent,
     source,
     prepare,
+    commitCounts,
+    refuseCommitBeforeHandoff: () => {
+      refuseBeforeHandoff = true
+    },
     setOpen: (reply: RpcResponse) => {
       opening = reply
     },
@@ -348,6 +362,50 @@ describe('Jira setup transport ownership', () => {
     expect(model.status).toBe('failed')
     expect(model.view).toMatchObject({ kind: 'attempt', attempt: { outcome: 'connected' } })
     expect(host.sent.filter((call) => call.method === 'jira.connect')).toHaveLength(1)
+  })
+
+  it('keeps a rejected commit unresolved after one handoff on a current route', async () => {
+    const host = fakeHost('a', 'runtime:fake-server')
+    const reply = Promise.withResolvers<RpcResponse>()
+    host.setCommit(reply.promise)
+    await show('paired-a', host.client)
+    await open()
+    await fillDraft()
+    await act(async () => {
+      void model.submit()
+    })
+    expect(host.commitCounts).toEqual({ invoked: 1, handedOff: 1 })
+    expect(model.view).toMatchObject({ kind: 'form', stage: 'sending' })
+
+    await act(async () => reply.reject(new Error('fixture rejected after send')))
+    expect(host.client.getState()).toBe('connected')
+    expect(model.view).toMatchObject({ kind: 'attempt', attempt: { outcome: 'unknown' } })
+    expect(model.unresolved?.outcome).toBe('unknown')
+    expect(Boolean(model.draft.apiToken)).toBe(false)
+    await act(async () => model.close())
+    await open()
+    expect(model.view).toMatchObject({ kind: 'attempt', attempt: { outcome: 'unknown' } })
+    expect(model.unresolved?.outcome).toBe('unknown')
+    await act(async () => model.submit())
+    expect(host.commitCounts).toEqual({ invoked: 1, handedOff: 1 })
+    expect(host.sent.map(({ method }) => method)).toEqual([
+      JIRA_MOBILE_SETUP,
+      JIRA_MOBILE_SETUP,
+      JIRA_CONNECT
+    ])
+  })
+
+  it('keeps a pre-handoff rejection out of the unresolved attempt history', async () => {
+    const host = fakeHost('a')
+    host.refuseCommitBeforeHandoff()
+    await show('paired-a', host.client)
+    await open()
+    await fillDraft()
+    await act(async () => model.submit())
+    expect(host.commitCounts).toEqual({ invoked: 1, handedOff: 0 })
+    expect(model.view).toMatchObject({ kind: 'refused', outcome: { kind: 'nothing-sent' } })
+    expect(model.unresolved).toBeUndefined()
+    expect(Boolean(model.draft.apiToken)).toBe(false)
   })
 
   it('accepts no-dispatch evidence only from the pinned first hop or the bound native bridge', async () => {
