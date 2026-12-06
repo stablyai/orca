@@ -7589,6 +7589,7 @@
         "sentry": "Fehler und die Ereignisse dahinter untersuchen",
         "datadog": "Logs, Metriken und Monitore durchsuchen",
         "posthog": "Produktanalysen und Feature-Flags abfragen",
+        "logbrew": "Fehler mit ihren Logs, Traces und Releases untersuchen",
         "cloudflare": "Workers, DNS und den Rest eines Kontos verwalten",
         "supabase": "Datenbanken abfragen und Projekte verwalten",
         "neon": "SQL ausführen und Postgres-Branches verwalten",

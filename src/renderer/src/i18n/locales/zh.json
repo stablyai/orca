@@ -28641,6 +28641,7 @@
         "sentry": "调查错误及其背后的事件",
         "datadog": "搜索日志、指标和监控",
         "posthog": "查询产品分析和功能开关",
+        "logbrew": "结合日志、链路追踪和版本调查错误",
         "cloudflare": "管理 Workers、DNS 以及账号的其他内容",
         "supabase": "查询数据库并管理项目",
         "neon": "运行 SQL 并管理 Postgres 分支",

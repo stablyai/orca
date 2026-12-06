@@ -28583,6 +28583,7 @@
         "sentry": "Hataları ve arkalarındaki olayları inceleyin",
         "datadog": "Günlükleri, metrikleri ve monitörleri arayın",
         "posthog": "Ürün analizlerini ve özellik bayraklarını sorgulayın",
+        "logbrew": "Hataları günlükleri, izleri ve sürümleriyle birlikte inceleyin",
         "cloudflare": "Workers, DNS ve hesabın geri kalanını yönetin",
         "supabase": "Veritabanlarını sorgulayın ve projeleri yönetin",
         "neon": "SQL çalıştırın ve Postgres dallarını yönetin",

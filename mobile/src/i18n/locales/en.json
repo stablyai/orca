@@ -7693,6 +7693,7 @@
         "sentry": "Look into errors and the events behind them",
         "datadog": "Search logs, metrics and monitors",
         "posthog": "Query product analytics and feature flags",
+        "logbrew": "Look into errors with their logs, traces and releases",
         "cloudflare": "Manage Workers, DNS and the rest of an account",
         "supabase": "Query databases and manage projects",
         "neon": "Run SQL and manage Postgres branches",
