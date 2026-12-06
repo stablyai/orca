@@ -136,8 +136,12 @@ export const quickCommandsQuery = defineHostQuery<
     const response = await requestWithCutoverRetry(() => quickCommandsRead.request(client))
     const commands = parseQuickCommands(response, quickCommandsRead)
     const current = lanes?.get(hostId)
-    if (!current || current.client !== readViewBase(client)) {
+    if (!current) {
       return commands
+    }
+    // A newer client's lane outranks a read sent on the client it replaced.
+    if (current.client !== readViewBase(client)) {
+      return withPending(current)
     }
     const settledSinceRead = current === lane ? current.settled - settledBefore : current.settled
     if (settledSinceRead === 0) {
