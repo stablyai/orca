@@ -2,9 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileBotTextButton, TEXT_BUTTON_HIT_SLOP } from '../../../bots/MobileBotTextButton'
-import { TEXT_BUTTON_HEIGHT } from '../../../bots/mobile-bot-sheet-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type } from '../../../theme/mobile-theme'
+import { pressedStyle, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -38,7 +37,7 @@ export function HostServerUpdateFailedRow(props: {
         ) : undefined
       }
       accessory={
-        // One wrapper either way, so Try again never remounts, holding the button's slop in its bounds.
+        // One wrapper either way, so Try again never remounts; its bounds hold the button's slop.
         <View style={[styles.accessory, open && styles.accessoryTop]}>
           <MobileBotTextButton
             accent
@@ -85,20 +84,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignSelf: 'flex-start',
     // The extension above lies over the status line, which takes no taps; the one below is real space.
     marginTop: -TOGGLE_EXTEND,
-    paddingVertical: TOGGLE_EXTEND
+    paddingVertical: TOGGLE_EXTEND,
+    // A short label (two characters in Chinese or Japanese) still leaves a 44 pt wide target.
+    minWidth: 44
   },
   // Room for Try again's slop inside the wrapper, so touches there still reach it.
   accessory: {
     paddingVertical: TEXT_BUTTON_HIT_SLOP.top,
     marginVertical: -TEXT_BUTTON_HIT_SLOP.top
   },
-  // Try again centred on the title's line. Its wrapper starts at the row's top edge, not above it,
-  // so the slop over the button stops there instead of reaching into the row above.
-  accessoryTop: {
-    alignSelf: 'flex-start',
-    marginTop: -spacing.sm,
-    paddingTop: spacing.sm + (type.rowTitle.lineHeight - TEXT_BUTTON_HEIGHT) / 2
-  },
+  // Open, Try again tops the row with the title. Its wrapper's top is the row's top edge, so the
+  // slop above the button ends there and never reaches the row above.
+  accessoryTop: { alignSelf: 'flex-start' },
   toggleText: { ...type.buttonCompact, color: colors.textSecondary },
   reason: {
     ...type.codeDense,
