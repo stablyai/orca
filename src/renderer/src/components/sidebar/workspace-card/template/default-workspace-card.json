@@ -17,8 +17,8 @@
     "metaRow": "!vars.compact && vars.detailsRow",
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && (!vars.compact || ws.branch != ws.name)",
-    "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null",
-    "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
+    "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && lower(ws.identity) != lower(trim(ws.title))",
+    "folderInMeta": "!vars.newStyle && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
     "titlePr": "vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
@@ -140,7 +140,12 @@
                     {
                       "el": "Row",
                       "when": "vars.newStyle",
-                      "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
+                      "props": {
+                        "keep": true,
+                        "align": "center",
+                        "gap": "sm",
+                        "inset": "=vars.v2 ? 'none' : 'end'"
+                      },
                       "children": [
                         {
                           "el": "TitlePrSlot",
@@ -164,7 +169,7 @@
                 "align": "center",
                 "justify": "center",
                 "gap": "sm",
-                "inset": "end"
+                "inset": "=vars.v2 ? 'none' : 'end'"
               },
               "children": [
                 { "el": "PrimaryStar", "when": "vars.star" },
@@ -230,7 +235,7 @@
                 "keep": true,
                 "align": "center",
                 "gap": "sm",
-                "inset": "end"
+                "inset": "=vars.v2 ? 'none' : 'end'"
               },
               "children": [
                 {
