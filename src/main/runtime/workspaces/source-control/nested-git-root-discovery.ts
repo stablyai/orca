@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { DiscoveredGitRepoRoot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
-import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 
 export type NestedGitDiscoveryOptions = {
   /** Maximum directory depth below workspaceRoot to scan (default: 2). */
@@ -65,9 +65,9 @@ async function probeGitMarker(
       if (!canonicalTarget) {
         return null
       }
-      const insideWorkspace = isDescendantOrEqualExact(canonicalTarget, canonicalRoot)
+      const insideWorkspace = isCanonicalPathContained(canonicalTarget, canonicalRoot)
       const insideAuthorized = authorizedRoots
-        ? authorizedRoots.some((root) => isDescendantOrEqualExact(canonicalTarget, root))
+        ? authorizedRoots.some((root) => isCanonicalPathContained(canonicalTarget, root))
         : canonicalTarget.includes(`${path.sep}.git${path.sep}worktrees${path.sep}`)
       if (!insideWorkspace && !insideAuthorized) {
         return null
@@ -112,7 +112,7 @@ export async function discoverNestedGitRoots(
       continue
     }
     const currentReal = await fs.realpath(current.dirPath).catch(() => null)
-    if (!currentReal || !isDescendantOrEqualExact(currentReal, canonicalRoot)) {
+    if (!currentReal || !isCanonicalPathContained(currentReal, canonicalRoot)) {
       continue
     }
 

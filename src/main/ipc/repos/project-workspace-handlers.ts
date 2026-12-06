@@ -18,7 +18,7 @@ import {
 } from '../../../shared/git/remotes/git-remote-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
-import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { runTaskFolderGit } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
@@ -82,7 +82,7 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
         }
         const real = await fs.realpath(candidate).catch(() => null)
         const allowed =
-          real !== null && canonicalRoots.some((root) => isDescendantOrEqualExact(real, root))
+          real !== null && canonicalRoots.some((root) => isCanonicalPathContained(real, root))
         if (!allowed) {
           throw new Error('Access denied: path is outside authorized workspace roots')
         }
@@ -100,7 +100,9 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
             .filter((member) => member.kind === 'git')
             .map(async (member) => {
               const authorized = await authorizeAsync(member.checkoutPath, true)
-              return authorized ? { ...member, checkoutPath: authorized } : null
+              // Preserve the caller's checkoutPath spelling so symlinked ancestors (e.g. /var -> /private/var)
+              // still match WorktreeMeta.taskFolderMembers and anchorCheckoutPath in Source Control actions.
+              return authorized ? member : null
             })
         )
         return results.filter((entry): entry is TaskFolderMemberCheckout => entry !== null)
@@ -111,10 +113,10 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
         if (!meta?.taskFolderRoot) {
           throw new Error('Workspace metadata not found on local host')
         }
-        const authorizedRoot = (await authorizeAsync(meta.taskFolderRoot))!
+        await authorizeAsync(meta.taskFolderRoot)
         const authorizedMembers = await authorizeMembers(meta.taskFolderMembers)
         return collectMultiRepoWorkspaceStatus({
-          workspaceRoot: authorizedRoot,
+          workspaceRoot: meta.taskFolderRoot,
           explicitMembers: authorizedMembers,
           discoverNested: args.discoverNested,
           discoveryOptions: {
@@ -124,10 +126,10 @@ export function registerProjectWorkspaceHandlers(mainWindow: BrowserWindow, stor
           }
         })
       }
-      const authorizedRoot = (await authorizeAsync(args.workspaceRoot))!
+      await authorizeAsync(args.workspaceRoot)
       const authorizedMembers = await authorizeMembers(args.explicitMembers)
       return collectMultiRepoWorkspaceStatus({
-        workspaceRoot: authorizedRoot,
+        workspaceRoot: path.resolve(args.workspaceRoot),
         explicitMembers: authorizedMembers,
         discoverNested: args.discoverNested,
         discoveryOptions: {

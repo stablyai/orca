@@ -10,6 +10,18 @@ export type TaskFolderRootIdentity = {
   ino: number
 }
 
+/** Pure non-blocking containment check for already-canonicalized paths, handling Windows case-differing equal roots (excluding case-sensitive WSL paths). */
+export function isCanonicalPathContained(targetPath: string, basePath: string): boolean {
+  if (isDescendantOrEqualExact(targetPath, basePath)) {
+    return true
+  }
+  return (
+    process.platform === 'win32' &&
+    !basePath.toLowerCase().startsWith('\\\\wsl') &&
+    path.relative(basePath, targetPath) === ''
+  )
+}
+
 /** Removes a POSIX symlink or Windows file symlink/directory junction without touching its target. */
 export async function removeSymlinkOrJunction(targetPath: string): Promise<void> {
   try {
@@ -83,7 +95,7 @@ export async function assertPathContainedWithoutIntermediateSymlinks(
   targetPath: string
 ): Promise<boolean> {
   const resolvedTarget = path.resolve(targetPath)
-  if (!isDescendantOrEqualExact(resolvedTarget, identity.rootPath)) {
+  if (!isCanonicalPathContained(resolvedTarget, identity.rootPath)) {
     return false
   }
   const rel = path.relative(identity.rootPath, resolvedTarget)
@@ -105,7 +117,7 @@ export async function assertPathContainedWithoutIntermediateSymlinks(
   }
   const parentCanonical = await fs.realpath(path.dirname(resolvedTarget)).catch(() => null)
   return (
-    parentCanonical !== null && isDescendantOrEqualExact(parentCanonical, identity.canonicalRoot)
+    parentCanonical !== null && isCanonicalPathContained(parentCanonical, identity.canonicalRoot)
   )
 }
 
@@ -227,7 +239,10 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   const normalizedRoot = identity.rootPath
   for (const checkoutPath of memberCheckoutPaths) {
     let dir = path.dirname(path.resolve(checkoutPath))
-    while (dir !== normalizedRoot && dir.startsWith(`${normalizedRoot}${path.sep}`)) {
+    while (
+      isCanonicalPathContained(dir, normalizedRoot) &&
+      path.relative(normalizedRoot, dir) !== ''
+    ) {
       if (!(await assertPathContainedWithoutIntermediateSymlinks(identity, dir))) {
         break
       }
@@ -236,7 +251,11 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
         break
       }
       await fs.rmdir(dir).catch(() => undefined)
-      dir = path.dirname(dir)
+      const parent = path.dirname(dir)
+      if (parent === dir) {
+        break
+      }
+      dir = parent
     }
   }
 }
