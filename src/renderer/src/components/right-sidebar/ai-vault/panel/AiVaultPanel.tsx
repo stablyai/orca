@@ -22,6 +22,7 @@ import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-origi
 import { useAiVaultSessionRowHandlers } from '../session-actions/use-ai-vault-session-row-handlers'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
+import { AiVaultSplitChatsAction } from './AiVaultSplitChatsAction'
 import {
   aiVaultResultCountLabel,
   AiVaultSessionListBar,
@@ -292,7 +293,17 @@ export default function AiVaultPanel({
         sessionLimit={sessionLimit}
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
-        headerAction={headerAction}
+        headerAction={
+          <>
+            {searching ? null : (
+              <AiVaultSplitChatsAction
+                sessions={filteredSessions}
+                getSessionResumeInChat={getSessionResumeInChat}
+              />
+            )}
+            {headerAction}
+          </>
+        }
         onSearchKeyDown={
           keyboardRows ? (event) => listKeyboardRef.current?.handleKeyDown(event) : undefined
         }
