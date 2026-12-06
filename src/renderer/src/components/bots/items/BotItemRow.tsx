@@ -65,6 +65,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   description: skipped,
   doneMeans: skipped,
   status: (a, b) => a.status === b.status,
+  priority: (a, b) => a.priority === b.priority,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
   people: (a, b) => structuralValuesEqual(a.people, b.people),
