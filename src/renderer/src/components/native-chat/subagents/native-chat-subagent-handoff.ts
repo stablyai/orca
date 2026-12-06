@@ -81,13 +81,36 @@ function launchPromptOf(
     return null
   }
   const { providerParentRef, parentAgentId } = items[first]!
+  const namesLaunchCall = (item: AgentJournalRenderItem): boolean =>
+    item.agentId === parentAgentId &&
+    item.body.kind === 'tool-call' &&
+    item.body.callId === providerParentRef
+  // A call that arrived before the child's row keeps its existing precedence: the nearest one wins,
+  // and a match there is final even without a prompt, exactly as the original backward scan read it.
   for (let index = first - 1; index >= 0; index -= 1) {
-    const { agentId: owner, body } = items[index]!
-    if (owner === parentAgentId && body.kind === 'tool-call' && body.callId === providerParentRef) {
-      return promptOf(body.input)
+    const item = items[index]!
+    if (namesLaunchCall(item)) {
+      return promptOf(item.body.kind === 'tool-call' ? item.body.input : undefined)
     }
   }
-  return null
+  // The launch call is journaled when it starts and rewritten when it ends, so its surviving row
+  // can sort after the child's row. That row is only trusted when it is the single such call:
+  // two of them name the same run ambiguously, and picking one would show a guess as the
+  // assignment. Nothing before the child row matched by this point, so "none" stays null.
+  let later: AgentJournalRenderItem | undefined
+  for (let index = first + 1; index < items.length; index += 1) {
+    const item = items[index]!
+    if (!namesLaunchCall(item)) {
+      continue
+    }
+    if (later !== undefined) {
+      return null
+    }
+    later = item
+  }
+  return later === undefined
+    ? null
+    : promptOf(later.body.kind === 'tool-call' ? later.body.input : undefined)
 }
 
 /** The spawn call is Claude's call named by the run, or the Codex `spawn_agent` call naming the child. */
