@@ -12,6 +12,7 @@ import {
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
@@ -21,6 +22,7 @@ import {
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/options/agent-session-option-catalog'
+import { composeAgentLaunchModel } from '../../shared/agent-session/options/launch/agent-session-option-launch'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -119,6 +121,19 @@ export function readCliAgentLaunch(
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
   const fastMode = readFastModeFlag(flags, agent)
+  const model = checked.preferences?.model
+  if (
+    agent === 'cursor' &&
+    model &&
+    fastMode !== undefined &&
+    composeAgentLaunchModel(agent, { ...checked.preferences, fastMode })?.endsWith('-fast') !==
+      (fastMode === 'true')
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Cursor model "${model}" cannot apply --fast-mode ${fastMode === 'true' ? 'on' : 'off'}.`
+    )
+  }
   const prompt = flags.get('prompt')
   rejectValuelessFlag(prompt, 'prompt')
   const operationId = flags.has('retry-launch')
@@ -205,7 +220,11 @@ export async function callAgentLaunch(
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
     )
   }
-  if (launch.chatOptions && !capabilities.includes(AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY)) {
+  if (
+    launch.chatOptions &&
+    (!capabilities.includes(AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY) ||
+      !capabilities.includes(AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY))
+  ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot apply --fast-mode on launch. Update Orca on the execution host, or omit --fast-mode.'
