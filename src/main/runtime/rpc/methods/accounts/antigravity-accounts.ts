@@ -141,7 +141,7 @@ const accountsAnswer =
   ) =>
   async (target: Parameters<typeof getAntigravityAccountService>[0], ctx: RpcContext) => {
     const state = await operation(await getAntigravityAccountService(target))
-    if (target.runtime === 'host') {
+    if (target.runtime === 'host' && (syncUsage || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(ctx.runtime.requireStore?.(), 'antigravity', state.accounts)
     }
     if (syncUsage) {

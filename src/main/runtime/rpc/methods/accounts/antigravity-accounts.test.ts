@@ -169,9 +169,14 @@ it('reconciles paused Antigravity IDs against live host accounts on remove and l
   if ('stream' in list || 'stream' in remove) {
     throw new Error('list/remove streams')
   }
-  await list.handler({ target: { runtime: 'host' } }, { ...context, runtime })
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
   expect(settings.pausedAccounts).toEqual({ antigravity: [host.a, host.b], claude: ['c1'] })
   await remove.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
+
+  // An empty list (e.g. inaccessible vault) does not erase paused Antigravity IDs.
+  agy.set('host', harness(credential('empty')).service)
+  await list.handler({ runtime: 'host' }, { ...context, runtime })
   expect(settings.pausedAccounts).toEqual({ antigravity: [host.a], claude: ['c1'] })
 })
 
