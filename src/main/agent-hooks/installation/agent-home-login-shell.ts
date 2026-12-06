@@ -37,21 +37,39 @@ function normalizeAgentHome(candidate: string): string | null {
 
 /** Extract and validate the marker-framed value emitted after any login-profile stdout noise. */
 export function extractLoginShellAgentHome(stdout: string): string | null {
-  const startIndex = stdout.lastIndexOf(AGENT_HOME_START_MARKER)
-  if (startIndex === -1) {
+  // Match the start marker only at a line boundary so marker text inside a valid path is preserved.
+  const lfStart = stdout.lastIndexOf(`\n${AGENT_HOME_START_MARKER}`)
+  let valueStart = -1
+  if (lfStart !== -1) {
+    valueStart = lfStart + 1 + AGENT_HOME_START_MARKER.length
+  } else if (stdout.startsWith(AGENT_HOME_START_MARKER)) {
+    valueStart = AGENT_HOME_START_MARKER.length
+  }
+  if (valueStart === -1) {
     return null
   }
-  const valueStart = startIndex + AGENT_HOME_START_MARKER.length
-  const endIndex = stdout.indexOf(`\n${AGENT_HOME_END_MARKER}`, valueStart)
-  const crEndIndex = stdout.indexOf(`\r\n${AGENT_HOME_END_MARKER}`, valueStart)
-  const markerEnd =
-    crEndIndex !== -1 && (endIndex === -1 || crEndIndex < endIndex) ? crEndIndex : endIndex
+
+  // Use the final closing delimiter so an embedded end marker in a multiline value cannot bypass
+  // newline rejection.
+  const lfEnd = stdout.lastIndexOf(`\n${AGENT_HOME_END_MARKER}`)
+  const crlfEnd = stdout.lastIndexOf(`\r\n${AGENT_HOME_END_MARKER}`)
+  let markerEnd = -1
+  let isCrlf = false
+  if (crlfEnd >= valueStart && crlfEnd + 1 === lfEnd) {
+    markerEnd = crlfEnd
+    isCrlf = true
+  } else if (lfEnd >= valueStart) {
+    markerEnd = lfEnd
+  }
   if (markerEnd === -1) {
     return null
   }
-  // `printenv` terminates a found value with a single newline; strip only that trailing terminator
-  // so embedded newlines in a malformed value are still rejected by normalizeAgentHome.
-  const rawValue = stdout.slice(valueStart, markerEnd).replace(/\r?\n$/, '')
+
+  // Strip only the single trailing terminator matching the framing line ending so a trailing CR
+  // belonging to the environment value itself is still rejected by normalizeAgentHome.
+  const raw = stdout.slice(valueStart, markerEnd)
+  const lineEnding = isCrlf ? '\r\n' : '\n'
+  const rawValue = raw.endsWith(lineEnding) ? raw.slice(0, -lineEnding.length) : raw
   return normalizeAgentHome(rawValue)
 }
 
