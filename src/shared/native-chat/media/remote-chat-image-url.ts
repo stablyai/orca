@@ -37,3 +37,38 @@ export function classifyRemoteChatImageUrl(rawSrc: string | undefined): RemoteCh
     displayHost
   }
 }
+
+/**
+ * Classify an `image-ref` block's effective remote source.
+ * Inspects `block.url` when non-empty (including protocol-relative `//`), otherwise inspects
+ * `block.path` only for explicit `http:`/`https:` schemes (never bare `//` local/UNC paths).
+ */
+export function classifyRemoteImageRefBlock(
+  block: { url?: string; path?: string } | undefined
+): RemoteChatImageUrl | null {
+  const url = block?.url?.trim()
+  if (url) {
+    return classifyRemoteChatImageUrl(url)
+  }
+  const path = block?.path?.trim()
+  if (!path || !/^https?:/i.test(path)) {
+    return null
+  }
+  return classifyRemoteChatImageUrl(path)
+}
+
+const sessionApprovedRemoteImageUrls = new Set<string>()
+
+export function approveRemoteChatImageUrl(url: string): void {
+  if (/^https:/i.test(url)) {
+    sessionApprovedRemoteImageUrls.add(url)
+  }
+}
+
+export function isApprovedRemoteChatImageUrl(url: string): boolean {
+  return sessionApprovedRemoteImageUrls.has(url)
+}
+
+export function clearApprovedRemoteChatImageUrlsForTest(): void {
+  sessionApprovedRemoteImageUrls.clear()
+}

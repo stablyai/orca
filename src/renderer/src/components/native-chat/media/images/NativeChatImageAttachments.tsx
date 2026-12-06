@@ -22,7 +22,10 @@ import {
   useNativeChatGalleryRecord,
   type NativeChatGalleryImage
 } from './gallery/native-chat-image-gallery-context'
-import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  classifyRemoteImageRefBlock,
+  isApprovedRemoteChatImageUrl
+} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import {
   ImageLabelChip,
@@ -124,9 +127,16 @@ function galleryAttachment(
   if (!source) {
     return null
   }
-  const remote = classifyRemoteChatImageUrl(block.url)
-  if (remote && (remote.kind === 'http' || !loadedRemoteUrls.has(remote.url))) {
+  const remote = classifyRemoteImageRefBlock(block)
+  if (
+    remote &&
+    (remote.kind === 'http' ||
+      (!loadedRemoteUrls.has(remote.url) && !isApprovedRemoteChatImageUrl(remote.url)))
+  ) {
     return null
+  }
+  if (remote) {
+    return { title: label, label, source: { kind: 'url', url: remote.url } }
   }
   if (renderableImageSource(source)) {
     return { title: label, label, source: { kind: 'url', url: source } }
@@ -178,16 +188,26 @@ export function NativeChatImageAttachments({
   }, [])
   const images = blocks.filter((block) => block.type === 'image-ref')
   const isImageViewable = (block: ImageRef): boolean => {
-    const remote = classifyRemoteChatImageUrl(block.url)
-    return !remote || (remote.kind === 'https' && loadedRemoteUrls.has(remote.url))
+    const remote = classifyRemoteImageRefBlock(block)
+    return (
+      !remote ||
+      (remote.kind === 'https' &&
+        (loadedRemoteUrls.has(remote.url) || isApprovedRemoteChatImageUrl(remote.url)))
+    )
   }
-  const viewableImages = images.filter(isImageViewable)
+  const resolvedImages = images.map((block) => {
+    const remote = classifyRemoteImageRefBlock(block)
+    return remote ? { ...block, url: remote.url } : block
+  })
+  const viewableImages = resolvedImages.filter((_block, index) => isImageViewable(images[index]))
   // The image open in this message's viewer, followed by identity as the message's images change.
   const [viewing, setViewing] = useNativeChatFollowedImage(viewableImages)
   // Annotate from the image set acts on the row's images as they are when it is pressed.
-  const latestImages = useRef(viewableImages)
+  const latestAllImages = useRef(images)
+  const latestViewableImages = useRef(viewableImages)
   useLayoutEffect(() => {
-    latestImages.current = viewableImages
+    latestAllImages.current = images
+    latestViewableImages.current = viewableImages
   })
   const group = useRef<HTMLDivElement>(null)
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
@@ -207,14 +227,17 @@ export function NativeChatImageAttachments({
           blocks: shown.map(({ block }) => block),
           images: shown.map(({ image }) => image),
           annotate: (block) => {
-            const at = nativeChatCapturedImageIndex(latestImages.current, block)
-            if (!mounted.current || at === -1) {
+            const tileAt = nativeChatCapturedImageIndex(latestAllImages.current, block)
+            const remote = classifyRemoteImageRefBlock(block)
+            const targetBlock = remote ? { ...block, url: remote.url } : block
+            const at = nativeChatCapturedImageIndex(latestViewableImages.current, targetBlock)
+            if (!mounted.current || at === -1 || tileAt === -1) {
               return false
             }
             setAnnotateOnOpen(true)
-            // Esc in the viewer returns to this image's tile.
-            nominateNativeChatMediaViewerTile(group.current, at)
-            setViewing(at, latestImages.current)
+            // Esc in the viewer returns to this image's unfiltered tile position.
+            nominateNativeChatMediaViewerTile(group.current, tileAt)
+            setViewing(at, latestViewableImages.current)
             return true
           }
         }
@@ -257,19 +280,24 @@ export function NativeChatImageAttachments({
       data-native-chat-gallery-item={gallery ? '' : undefined}
       className={cn('mb-2 flex flex-wrap gap-1.5', className)}
     >
-      {images.map((image) => {
+      {images.map((image, index) => {
         const { key } = nextImageKey(image, `-${transcriptImageIdentity(image, runtimeContext)}`)
-        const remote = classifyRemoteChatImageUrl(image.url)
+        const remote = classifyRemoteImageRefBlock(image)
+        const resolved = resolvedImages[index]
         return (
           <NativeChatImageTile
             key={key}
             block={image}
             runtimeContext={runtimeContext}
-            remoteLoaded={remote ? loadedRemoteUrls.has(remote.url) : false}
+            remoteLoaded={
+              remote
+                ? loadedRemoteUrls.has(remote.url) || isApprovedRemoteChatImageUrl(remote.url)
+                : false
+            }
             onRemoteImageLoaded={markRemoteLoaded}
             onOpen={() => {
               if (!(group.current && gallery?.tryOpen(group.current, image))) {
-                const viewableIndex = viewableImages.indexOf(image)
+                const viewableIndex = viewableImages.indexOf(resolved)
                 if (viewableIndex !== -1) {
                   setViewing(viewableIndex)
                 }

@@ -1,7 +1,11 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, ExternalLink, Image as ImageIcon } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  approveRemoteChatImageUrl,
+  isApprovedRemoteChatImageUrl,
+  type RemoteChatImageUrl
+} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 
@@ -19,7 +23,9 @@ export function NativeChatRemoteImageGate({
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
   const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null)
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(() =>
+    remote.kind === 'https' && isApprovedRemoteChatImageUrl(remote.url) ? remote.url : null
+  )
   const [copied, setCopied] = useState(false)
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -31,7 +37,10 @@ export function NativeChatRemoteImageGate({
     }
   }, [])
 
-  if (remote.kind === 'https' && loadedUrl === remote.url) {
+  if (
+    remote.kind === 'https' &&
+    (loadedUrl === remote.url || isApprovedRemoteChatImageUrl(remote.url))
+  ) {
     return <>{renderLoaded()}</>
   }
 
@@ -45,6 +54,7 @@ export function NativeChatRemoteImageGate({
 
   const handleLoad = (event: React.MouseEvent): void => {
     stopWrapperLink(event)
+    approveRemoteChatImageUrl(remote.url)
     setLoadedUrl(remote.url)
     onLoad?.()
   }
@@ -54,7 +64,6 @@ export function NativeChatRemoteImageGate({
       event.stopPropagation()
     }
     if (onLinkClick) {
-      event.preventDefault()
       onLinkClick(event, remote.url)
     }
   }

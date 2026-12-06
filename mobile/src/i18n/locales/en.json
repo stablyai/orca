@@ -9184,7 +9184,9 @@
   "markdown": {
     "remoteImage": {
       "load": "Load image",
-      "openInBrowser": "Open in browser"
+      "openInBrowser": "Open in browser",
+      "copied": "Copied URL",
+      "copyUrl": "Copy image URL"
     }
   }
 }

@@ -15,6 +15,7 @@ import {
   invalidateLocalImageCache,
   resetLocalImageCacheState
 } from '@/components/editor/document-images/local-image-src-cache'
+import { clearApprovedRemoteChatImageUrlsForTest } from '../../../../../../../shared/native-chat/media/remote-chat-image-url'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 vi.mock('@/components/editor/document-images/local-image-src-reader', () => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetLocalImageCacheState()
+  clearApprovedRemoteChatImageUrlsForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

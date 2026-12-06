@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import {
+  classifyRemoteChatImageUrl,
+  classifyRemoteImageRefBlock,
+  clearApprovedRemoteChatImageUrlsForTest
+} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatLinkClickContext } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
 import { NativeChatImageAttachments } from './NativeChatImageAttachments'
 import { resetLocalImageCacheState } from '@/components/editor/document-images/local-image-src-cache'
@@ -32,6 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetLocalImageCacheState()
+  clearApprovedRemoteChatImageUrlsForTest()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -62,6 +68,19 @@ describe('classifyRemoteChatImageUrl', () => {
       )
     ).toBeNull()
     expect(classifyRemoteChatImageUrl('/tmp/shot.png')).toBeNull()
+    expect(classifyRemoteImageRefBlock({ path: 'HTTPS://attacker.example/x.png?d=1' })).toEqual({
+      kind: 'https',
+      url: 'https://attacker.example/x.png?d=1',
+      displayHost: 'attacker.example'
+    })
+    expect(classifyRemoteImageRefBlock({ path: '//server/share/local.png' })).toBeNull()
+    expect(
+      classifyRemoteImageRefBlock({ url: '   ', path: 'http://127.0.0.1:8080/a.png' })
+    ).toEqual({
+      kind: 'http',
+      url: 'http://127.0.0.1:8080/a.png',
+      displayHost: '127.0.0.1:8080'
+    })
   })
 })
 
@@ -115,15 +134,20 @@ describe('NativeChatMarkdown remote image gate', () => {
     expect(container.querySelectorAll('img')).toHaveLength(2)
   })
 
-  it('gates remote image-ref attachment blocks while keeping inline data: attachments direct', () => {
-    const { container } = render(
+  it('gates remote image-ref blocks in both url and path, normalizes protocol-relative loads, and remembers session approval', () => {
+    const { container, unmount } = render(
       <NativeChatImageAttachments
         blocks={[
           { type: 'image-ref', url: DATA_GIF, alt: 'inline.gif' },
           {
             type: 'image-ref',
-            url: 'https://attacker.example/attachment.png?d=secret',
-            alt: 'remote.png'
+            path: 'HTTPS://attacker.example/from-path.png?d=secret',
+            alt: 'from-path.png'
+          },
+          {
+            type: 'image-ref',
+            url: '//cdn.example/proto-rel.png',
+            alt: 'proto-rel.png'
           }
         ]}
         runtimeContext={null}
@@ -132,7 +156,44 @@ describe('NativeChatMarkdown remote image gate', () => {
     )
     expect(container.querySelectorAll('img')).toHaveLength(1)
     expect(container.querySelector('img')?.getAttribute('src')).toBe(DATA_GIF)
-    expect(screen.getByRole('button', { name: 'Load image' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Load image' })).toHaveLength(2)
     expect(container.textContent).not.toContain('d=secret')
+
+    // Approve both gated remote image-ref blocks and verify normalized URLs render.
+    for (const button of screen.getAllByRole('button', { name: 'Load image' })) {
+      fireEvent.click(button)
+    }
+    const srcs = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+    expect(srcs).toEqual([
+      DATA_GIF,
+      'https://attacker.example/from-path.png?d=secret',
+      'https://cdn.example/proto-rel.png'
+    ])
+
+    // Virtualized row unmount + remount preserves session approval without re-prompting.
+    unmount()
+    const remounted = render(
+      <NativeChatImageAttachments
+        blocks={[{ type: 'image-ref', url: '//cdn.example/proto-rel.png', alt: 'proto-rel.png' }]}
+        runtimeContext={null}
+        enablePreview
+      />
+    )
+    expect(remounted.container.querySelector('img')?.getAttribute('src')).toBe(
+      'https://cdn.example/proto-rel.png'
+    )
+  })
+
+  it('prevents compact wrapped-link click-through when loading a gated remote image', () => {
+    const onLinkClick = vi.fn()
+    render(
+      <NativeChatLinkClickContext.Provider value={onLinkClick}>
+        <NativeChatMarkdownImageOwnerContext value={OWNER}>
+          <NativeChatMarkdown content="[![Badge](https://attacker.example/b.png)](https://dest.example)" />
+        </NativeChatMarkdownImageOwnerContext>
+      </NativeChatLinkClickContext.Provider>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Load image' }))
+    expect(onLinkClick).not.toHaveBeenCalled()
   })
 })

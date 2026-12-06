@@ -6,7 +6,10 @@ import { Image, Pressable, Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteChatImageUrl } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
+import {
+  classifyRemoteChatImageUrl,
+  classifyRemoteImageRefBlock
+} from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
@@ -78,22 +81,27 @@ export function Prose({
     (href: string, alt: string): React.ReactNode => {
       const remote = classifyRemoteChatImageUrl(href)
       if (remote) {
+        const block =
+          remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
+        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
+        if (remote.kind === 'https' && !block) {
+          return null
+        }
         return (
           <MobileMarkdownRemoteImageGate
             key={remote.url}
             remote={remote}
             alt={alt}
-            renderLoaded={() => {
-              const image = mobileNativeChatMarkdownImageBlock(remote.url, alt)
-              return image ? (
+            renderLoaded={() =>
+              block ? (
                 <ImageAttachment
-                  block={image}
+                  block={block}
                   fontScale={fontScale}
                   onLongPress={onLongPress}
                   allowRemote
                 />
               ) : null
-            }}
+            }
           />
         )
       }
@@ -170,8 +178,9 @@ function ImageAttachment({
   onLongPress?: () => void
   allowRemote?: boolean
 }): React.JSX.Element {
-  const remote = !allowRemote ? classifyRemoteChatImageUrl(block.url) : null
+  const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
   if (remote) {
+    const resolvedBlock = { ...block, url: remote.url }
     return (
       <MobileMarkdownRemoteImageGate
         key={remote.url}
@@ -179,7 +188,7 @@ function ImageAttachment({
         alt={block.alt}
         renderLoaded={() => (
           <ImageAttachment
-            block={block}
+            block={resolvedBlock}
             fontScale={fontScale}
             onLongPress={onLongPress}
             allowRemote
