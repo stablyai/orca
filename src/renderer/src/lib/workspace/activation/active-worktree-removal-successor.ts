@@ -104,7 +104,7 @@ export function pickActiveWorktreeSuccessor(
   return siblings.find((worktree) => worktree.isMainWorktree) ?? null
 }
 
-function listedActiveRow(state: AppState): RemovedActiveRow | null {
+export function listedActiveRow(state: AppState): RemovedActiveRow | null {
   const id = state.activeWorktreeId
   const row = id ? findListedRow(state, id, state.activeWorkspaceExecutionHostId) : undefined
   return row && id
