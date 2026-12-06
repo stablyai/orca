@@ -20,12 +20,7 @@ import {
   readPreviewAccessGrowth
 } from '../catalog/plugin-update-approval'
 import { catalogInstallCandidate, type PluginCliCatalogs } from './plugin-cli-catalog-candidates'
-import {
-  installedRecordOf,
-  pluginInstallMove,
-  recordDiffersFromRequest,
-  recordedSourceInfo
-} from './plugin-cli-install-identity'
+import { installedRecordOf, pluginInstallMove } from './plugin-cli-install-identity'
 import {
   gitInstallCandidate,
   installFailed,
@@ -70,10 +65,7 @@ export type PluginCliInstallOutcome = {
   contentHash: string
   resolvedCommit: string | null
   approval: PluginCliInstallApproval
-  /** The source the installed bytes came from, as the durable record names it. */
   source: PluginInstallSourceInfo
-  /** Set only when the record kept bytes from another repository or commit than the request named. */
-  requestedSource?: PluginInstallSourceInfo
 }
 
 export function candidateHost(deps: PluginCliInstallDeps): PluginCliCandidateHost {
@@ -254,33 +246,14 @@ export async function settlePluginCliCandidate(
               error
             )
           })
-  // Why: identical bytes keep the record they were first published under, so the report names that source.
-  const record = (await deps.catalogs.installer.readInstallLockfile().catch(() => null))?.plugins[
-    pluginKey
-  ]
-  const kept =
-    record?.contentHash === outcome.contentHash && recordDiffersFromRequest(record, candidate)
-      ? record
-      : null
-  // Why only for a catalog record: its official status is the configured catalog's, not the record's.
-  const catalogs =
-    kept?.source.kind === 'marketplace'
-      ? (await deps.catalogs.marketplace.listSources()).map((state) => ({
-          id: state.id,
-          name: state.marketplace?.name ?? '',
-          url: state.source.url,
-          official: state.official
-        }))
-      : []
   return {
     pluginKey,
     version: outcome.version,
     previousVersion: previous?.version ?? null,
     contentHash: outcome.contentHash,
-    resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
+    resolvedCommit: outcome.resolvedCommit,
     approval,
-    source: kept ? recordedSourceInfo(kept, catalogs) : candidate.source,
-    ...(kept ? { requestedSource: candidate.source } : {})
+    source: candidate.source
   }
 }
 

@@ -1,21 +1,13 @@
 import {
   isSameGitRepository,
   isSamePluginSource,
-  pluginSourceLabel,
-  splitQualifiedPluginKey
+  pluginSourceLabel
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginRepositoryOrigin } from '../../../shared/plugins/catalog/plugin-repository-link'
 import type {
   PluginInstallSource,
   PluginLockEntry,
   PluginLockfile
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import {
-  bundledInstallSourceInfo,
-  type PluginInstallSourceInfo
-} from '../../../shared/plugins/installation/plugin-install-source-info'
-import { gitUrlPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { marketplaceSourceId } from '../catalog/plugin-marketplace-store'
 import type {
   PluginCliInstallCandidate,
   PluginInstallLocation
@@ -87,90 +79,4 @@ export function installedRecordOf(
     return null
   }
   return entry
-}
-
-/** A catalog this host has configured; the lockfile keeps only the catalog's repository. */
-export type ConfiguredCatalog = { id: string; name: string; url: string; official: boolean }
-
-/** The catalog a marketplace record was listed by. Official status comes from the configured catalog,
- *  since the record cannot vouch for it; a catalog no longer configured is never official. */
-function recordedCatalogOf(
-  marketplace: { url: string; ref: string },
-  catalogs: readonly ConfiguredCatalog[]
-): ConfiguredCatalog {
-  const configured = catalogs.find((catalog) => isSameGitRepository(catalog.url, marketplace.url))
-  return (
-    configured ?? {
-      id: marketplaceSourceId({ kind: 'git', url: marketplace.url, ref: marketplace.ref }),
-      name: marketplace.url,
-      url: marketplace.url,
-      official: false
-    }
-  )
-}
-
-/** Where the durable record says its bytes came from, as the install report names a source. */
-export function recordedSourceInfo(
-  entry: PluginLockEntry,
-  catalogs: readonly ConfiguredCatalog[] = []
-): PluginInstallSourceInfo {
-  const { source } = entry
-  const repository = (url: string, ref: string, path?: string): PluginInstallSourceInfo => ({
-    kind: 'git',
-    official: false,
-    publisher: gitUrlPluginPublisher(url),
-    repository: pluginRepositoryOrigin(url, path)?.repository ?? null,
-    url,
-    ref,
-    commit: entry.resolvedCommit,
-    path: null,
-    catalog: null
-  })
-  switch (source.kind) {
-    case 'bundled':
-      return bundledInstallSourceInfo()
-    case 'local-path':
-      return {
-        kind: 'local-path',
-        official: false,
-        publisher: null,
-        repository: null,
-        url: null,
-        ref: null,
-        commit: null,
-        path: source.path,
-        catalog: null
-      }
-    case 'git':
-      return repository(source.url, source.ref)
-    case 'marketplace': {
-      const catalog = recordedCatalogOf(source.marketplace, catalogs)
-      return {
-        ...repository(source.plugin.url, source.plugin.ref, source.plugin.path),
-        kind: 'catalog',
-        official: catalog.official,
-        publisher: splitQualifiedPluginKey(entry.pluginKey)?.publisher ?? null,
-        catalog
-      }
-    }
-  }
-}
-
-/** True when the record's source is not the requested one: another repository, folder, kind, commit or ref. */
-export function recordDiffersFromRequest(
-  entry: PluginLockEntry,
-  candidate: PluginCliInstallCandidate
-): boolean {
-  if (pluginInstallMove(entry.source, candidate.location) !== null) {
-    return true
-  }
-  if (entry.resolvedCommit !== candidate.resolvedCommit) {
-    return true
-  }
-  const recorded = recordedSourceInfo(entry)
-  if (recorded.kind !== candidate.source.kind) {
-    return true
-  }
-  // Why both named: an empty ref is the default branch, which the record and the request may name differently.
-  return Boolean(recorded.ref && candidate.source.ref && recorded.ref !== candidate.source.ref)
 }
