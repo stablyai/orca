@@ -261,3 +261,25 @@ it('keeps one unpublished launch wait while another host connects', async () => 
     expect(connector.connect).toHaveBeenCalledWith('Arch', { noBoot: true, requireInstalled: true })
   )
 })
+
+it('reads at most once for a switched-off, never-Ready host across switches and focuses', async () => {
+  let clock = 0
+  const recheck = createWslStoppedDistroRecheck(() => clock)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
+  const service = { start: async () => {} } as unknown as WslHostService
+  startWslHostServiceThenLaunchConnect(service, recheck)
+  for (const distroRuns of [false, true]) {
+    const distro = distroRuns ? 'Gentoo' : 'Void'
+    running = distroRuns ? [distro] : []
+    const { port, connector } = hostPort(distro, { enabled: false, ready: 0 })
+    port.deps.recheckStoppedDistros = recheck
+    const before = runningReads
+    for (let call = 0; call < 8; call += 1) {
+      clock += WSL_STOPPED_DISTRO_RECHECK_MS
+      await expect(ensureWslHostForRuntimeCall(`env-${distro}`, port)).rejects.toThrow()
+      app.focus()
+    }
+    expect(runningReads - before).toBeLessThanOrEqual(1)
+    expect(connector.connect).not.toHaveBeenCalled()
+  }
+})
