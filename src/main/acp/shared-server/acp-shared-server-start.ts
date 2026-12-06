@@ -112,13 +112,10 @@ export async function startAcpSharedServer(
     }
     server = new AcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
-      {
-        ...buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
-          ...serverHooks,
-          ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
-        }),
-        ...(relayed ? { relay: relayed } : {})
-      }
+      buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {
+        ...serverHooks,
+        ...(relayed && { managed: relayed.managed, relayPlacement: relayed.placement })
+      })
     )
     if (!relayed) {
       register(server)
