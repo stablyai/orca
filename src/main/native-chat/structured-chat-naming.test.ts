@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { createStructuredChatNamingHandler } from './structured-chat-naming'
+import { conversationNameSeed } from '../../shared/source-control/ai/generation/conversation-name-generation'
+import { createStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
+import { agentSessionRecordFixture } from './testing/agent-session-record-test-fixture'
+import {
+  buildAgentSessionContinuationPrompt,
+  type AgentSessionContinuationSource
+} from '../../shared/agent-session/conversation-context/agent-session-continuation'
+import { prepareAiVaultSessionContinuation } from '../../shared/ai-vault/resume/ai-vault-session-continuation'
+import { firstStructuredAgentSessionPrompt } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
+import type { StructuredChatNameGeneration } from './conversation-naming/structured-chat-naming-types'
+
+const SESSION = 'session-1'
+
+function handOff(source: Partial<AgentSessionContinuationSource>, withNextMessage = false): string {
+  return buildAgentSessionContinuationPrompt(
+    {
+      sourceAgent: 'claude',
+      sourceKind: 'chat',
+      capturedText: 'user: fix the login redirect\nassistant: patched auth.ts',
+      sourceWorkingDirectory: '/repo',
+      ...source
+    },
+    'focused',
+    withNextMessage
+  )!
+}
+
+/** Automatic naming of a chat's first message over a store that answers the CAS as the real one does. */
+async function autoName(submitted: string, generation: StructuredChatNameGeneration = null) {
+  // The journal reader clamps the prompt it hands to naming.
+  const firstPrompt = firstStructuredAgentSessionPrompt([
+    {
+      itemId: 'u1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: submitted }] }
+    }
+  ])
+  let record = agentSessionRecordFixture({ sessionId: SESSION })
+  const generatedFrom: string[] = []
+  const naming = createStructuredChatNamingHandler({
+    getStore: () => ({
+      getRecord: (id) => (id === SESSION ? record : null),
+      compareAndSetConversationName: async (id, name, expected) => {
+        if (id !== SESSION || (record.conversationName ?? null) !== expected) {
+          return null
+        }
+        record = { ...record, conversationName: name ?? undefined }
+        return record
+      },
+      setUserConversationName: async () => {
+        throw new Error('not renamed by the user here')
+      }
+    }),
+    getSettings: () => ({}),
+    readFirstPrompt: async () => firstPrompt,
+    readJournalFirstPrompt: async () => firstPrompt,
+    workerTaskTitle: () => null,
+    generate: async (_record, prompt) => {
+      generatedFrom.push(prompt)
+      return generation
+    },
+    onNamed: () => {},
+    logger: createStructuredAgentSessionLogger(),
+    wait: async () => {}
+  })
+  naming(
+    { sessionId: SESSION, workspaceId: 'workspace-1', agent: 'claude', status: 'working' },
+    { replay: false, firstInputSubmissionKey: 'submission-1' }
+  )
+  // Every dependency settles in microtasks, so one macrotask turn finishes the run.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  return { name: record.conversationName, generatedFrom }
+}
+
+function historyHandOff(title: string): string {
+  return buildAgentSessionContinuationPrompt(
+    prepareAiVaultSessionContinuation({
+      session: {
+        agent: 'claude',
+        title,
+        cwd: '/repo',
+        filePath: '/home/u/.claude/projects/repo/s.jsonl',
+        lastUserPrompt: 'fix the login redirect',
+        previewMessages: [{ role: 'user', text: 'fix the login redirect' }]
+      },
+      targetWorktreeId: 'w',
+      targetWorkspacePath: '/repo'
+    }).source,
+    'focused'
+  )!
+}
+
+describe('automatic naming of a hand-off chat', () => {
+  it("seeds every hand-off prompt with its source's title, which a generated name replaces", async () => {
+    const title = 'Session: `code` 日本語 🚀'
+    const prompts = [
+      handOff({ sourceTitle: `  ${title}  ` }),
+      handOff({ sourceTitle: title }, true),
+      handOff({ sourceTitle: title, capturedText: 'x'.repeat(20_000) }),
+      handOff({ sourceTitle: title }).replaceAll('\n', '\r\n'),
+      historyHandOff(title)
+    ]
+    for (const prompt of prompts) {
+      expect((await autoName(prompt)).name).toBe(title)
+      expect((await autoName(prompt, { name: 'Generated' })).name).toBe('Generated')
+    }
+  })
+
+  it('seeds a hand-off without a usable title as before and names it from the clamped prompt', async () => {
+    const prompts = [
+      handOff({ sourceTitle: null, capturedText: 'x'.repeat(20_000) }),
+      handOff({}, true),
+      handOff({ sourceTitle: 'Claude Chat' }),
+      handOff({ sourceTitle: null, capturedText: 'Session: injected' })
+    ]
+    for (const prompt of prompts) {
+      expect((await autoName(prompt)).name).toBe(conversationNameSeed(prompt.slice(0, 4000)))
+      const generated = await autoName(prompt, { name: 'Generated' })
+      expect(generated).toMatchObject({ name: 'Generated', generatedFrom: [prompt.slice(0, 4000)] })
+    }
+  })
+
+  it('seeds any other first message from its own words', async () => {
+    expect((await autoName('Plan the release')).name).toBe('Plan the release')
+    const lookalike = handOff({ sourceTitle: 'Not a hand-off' }).replace('\n', '\nextra\n')
+    expect((await autoName(lookalike)).name).toMatch(/^Continue work from the prior/)
+  })
+})
