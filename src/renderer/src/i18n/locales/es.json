@@ -1276,6 +1276,9 @@
     "browserUse": {
       "teamDisabled": "Tu equipo desactivó Browser Use."
     },
+    "keepAwake": {
+      "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
+    },
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos."
     },
@@ -1657,6 +1660,12 @@
         "title": "Canal",
         "switch": "Cambiar",
         "unvetted": "Las versiones sin verificar pueden fallar; puedes volver a una versión anterior."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
       }
     }
   },
@@ -2168,6 +2177,9 @@
             "creation": {
               "f3785eddc2": "Nueva pestaña del navegador"
             }
+          },
+          "availability": {
+            "desktopOnly": "Solo en la app de escritorio."
           }
         }
       },
@@ -3666,8 +3678,28 @@
           "participant": "Participante",
           "teamMember": "Miembro del equipo"
         },
+        "statusMergedInto": "Mergeado en {{base}}",
+        "statusChecksFailing_one": "{{count}} check fallido",
+        "statusChecksFailing_other": "{{count}} checks fallidos",
+        "statusNeedsLocalRepo": "Requiere un repositorio local",
+        "statusChecksFailing_many": "{{count}} checks fallidos",
+        "readyForReview": "Pasar a revisión",
+        "mergeOptions": "Opciones de merge",
+        "moreActions": "Más acciones",
+        "markedReady": "Pull request marcado como listo",
+        "markReadyFailed": "No se pudo marcar como listo",
+        "filesTab": "Archivos",
+        "hideWhitespace": "Ocultar espacios en blanco",
+        "diffUnified": "En línea",
+        "diffSplit": "Lado a lado",
+        "filesViewedShort": "{{viewed}}/{{count}} vistos",
+        "diffOptions": "Opciones de diff",
+        "wrapLines": "Ajustar líneas",
         "eb722a5a8c": "Expandir todo",
-        "dd94111c18": "Contraer todo"
+        "dd94111c18": "Contraer todo",
+        "openFileOnGitHub": "Abrir archivo en GitHub",
+        "review": "Revisar",
+        "reviewOnGitHub": "Revisar en GitHub"
       },
       "QuickOpen": {
         "1dbd3f59ff": "Mover",
@@ -5457,6 +5489,10 @@
             "active": "Activo",
             "inactive": "Inactivo",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Mantener la computadora activa: Activado",
+            "tooltipAutoActive": "Mantener la computadora activa: Activo",
+            "tooltipAutoIdle": "Mantener la computadora activa: Inactivo",
+            "tooltipOff": "Mantener la computadora activa: Desactivado",
             "onDescription": "Mantener esta computadora activa en todo momento",
             "autoDescription": "Mantener la computadora activa mientras un agente está trabajando",
             "offDescription": "Permitir que el sistema entre en suspensión normalmente"
@@ -7715,6 +7751,8 @@
               "lockedReason": "Este espacio de trabajo está bloqueado por Git. Git reportó: {{value0}}. Ejecute git worktree unlock <worktree-path> desde su repositorio, luego intente la eliminación de nuevo.",
               "unstoppedPty": "Orca no pudo confirmar que todos los terminales de este espacio de trabajo hayan salido, por lo que se detuvo antes de eliminar cualquier archivo. Utilice Forzar eliminación para eliminarlo de todos modos.",
               "unstoppedPtyLive": "Este espacio de trabajo todavía tiene terminales en ejecución, por lo que Orca se detuvo antes de eliminar cualquier archivo. Forzar eliminación los matará y descartará cualquier trabajo no comprometido que tengan.",
+              "runningAgentSession": "Orca no pudo confirmar que todas las sesiones de agente de este espacio de trabajo se hayan cerrado. Usa Forzar eliminación para eliminarlo de todos modos.",
+              "runningAgentSessionLive": "Este espacio de trabajo todavía tiene sesiones de agente en ejecución que Orca no pudo cerrar. Forzar eliminación descartará cualquier trabajo que mantengan.",
               "submodules": "Este espacio de trabajo contiene submódulos, por lo que Git solo lo elimina con Forzar eliminación. Esta opción también elimina de forma permanente todo lo que nunca se haya subido en esos submódulos: commits, ramas locales y stashes."
             },
             "failure": {
@@ -8778,7 +8816,8 @@
           "c5a273a809": "Desde {{value0}}",
           "80bffd32bf": "Importar cookies",
           "bd7d68f138": "Desde archivo…",
-          "removeProfile": "Eliminar perfil"
+          "removeProfile": "Eliminar perfil",
+          "removeFailed": "No se pudo eliminar el perfil \"{{value0}}\"."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "Si importar cookies no encaja, Computer Use puede controlar apps locales y usar sesiones de navegador existentes donde aplique. Instala el skill Orca Computer Use; macOS también requiere permisos de privacidad.",
@@ -8983,9 +9022,6 @@
           "515baa0f5c": "Grabación de pantalla"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Mantiene visible un resaltado a nivel de panel después de una campana del terminal o eventos de finalización de agente hasta que interactúes con ese panel. Experimental mientras ajustamos la señal.",
-          "ec897e8d89": "Atención del terminal",
-          "88b7613afb": "Resaltado persistente del panel para campanas del terminal y eventos de finalización de agentes.",
           "ca2219fe5e": "Muestra una pequeña mascota animada fijada en la esquina inferior derecha. Elige un personaje (Claudino, OpenCode, Gremlin) o carga tu propio PNG, APNG, GIF, WebP, JPG o SVG desde el menú de mascota de la barra de estado. Ocúltala cuando quieras desde el mismo menú sin desactivar este ajuste.",
           "dd6f0a1d45": "Mascota",
           "0e89a574ae": "Mascota animada flotante en la esquina inferior derecha.",
@@ -9032,6 +9068,16 @@
             "description": "Los chats de Codex con la misma configuración comparten un proceso en segundo plano en lugar de iniciar uno por chat.",
             "copy": "Usa menos memoria e inicia los chats nuevos más rápido. Si un proceso compartido falla, todos sus chats se vuelven a conectar. Se aplica a los chats de este equipo iniciados después de cambiarlo; los hosts remotos y WSL mantienen un proceso por chat.",
             "toggleLabel": "Alternar servidores de Codex compartidos"
+          },
+          "activityCenter": {
+            "title": "Centro de actividad",
+            "description": "Bandeja de entrada unificada en la barra de apps para los agentes y bots que requieren tu atención.",
+            "copy": "Agrega a la barra de apps una bandeja de entrada «Actividad» para los agentes que te esperan, los resultados sin leer y las solicitudes de bots. Requiere la barra de apps.",
+            "toggleLabel": "Alternar Centro de actividad",
+            "confirmAppRailTitle": "¿Activar la barra de apps para el Centro de actividad?",
+            "confirmAppRailDescription": "El Centro de actividad está en la barra de apps. Al activarlo, también se activará la función experimental «Barra de apps».",
+            "confirmAppRailCancel": "Cancelar",
+            "confirmAppRailConfirm": "Activar ambos"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -10219,7 +10265,9 @@
           "bb4ac88514": "Peso de fuente",
           "5ae74b7796": "Tipografía del terminal",
           "a157b95a08": "Familia de fuentes",
-          "kitty_import": "Importar desde Kitty"
+          "kitty_import": "Importar desde Kitty",
+          "a14a427ae4": "Grosor de la línea divisoria del panel.",
+          "835aad4f9d": "Grosor del divisor"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "px",
@@ -10350,7 +10398,12 @@
           "44a006ab99": "Tema oscuro",
           "deleted_imported_theme": "Se eliminó «{{value0}}»",
           "undo": "Deshacer",
-          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro."
+          "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
+          "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
+          "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro.",
+          "43afde3df7": "Color del divisor claro",
+          "3a05b51211": "Color del divisor oscuro"
         },
         "TerminalWindowSection": {
           "1705318506": "Color magenta ANSI",
@@ -11114,17 +11167,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "no leído",
-            "f10d307468": "finalización",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notificación",
-            "8facf10138": "campana",
-            "edc49480a1": "panel",
-            "268e99d957": "resaltado",
-            "01567f19ca": "atención",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Resaltado persistente del panel para eventos de timbre de terminal y finalización de agentes.",
-            "9e4ddf776d": "Atención de terminal",
             "9af7a518db": "personaje",
             "791fefc0b0": "esquina",
             "65df471ab2": "animado",
@@ -11168,6 +11210,16 @@
               "description": "Los chats de Codex con la misma configuración comparten un proceso en segundo plano en lugar de iniciar uno por chat.",
               "codex": "codex",
               "memory": "memoria"
+            },
+            "activityCenter": {
+              "title": "Centro de actividad",
+              "description": "Bandeja de entrada unificada en la barra de apps para los agentes y bots que requieren tu atención.",
+              "activity": "actividad",
+              "activityCenter": "centro de actividad",
+              "inbox": "bandeja de entrada",
+              "notifications": "notificaciones",
+              "agents": "agentes",
+              "bots": "bots"
             },
             "worktreeCardStyle": {
               "title": "Estilo de tarjeta",
@@ -12222,7 +12274,15 @@
             "651c993c32": "Familia de fuentes",
             "64f6b4fdf6": "El foco sigue al mouse",
             "kitty_import": "Importar desde Kitty",
-            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf."
+            "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf.",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla la línea divisoria entre paneles en modo claro.",
+            "9c32726f47": "Controla la línea divisoria entre paneles en modo oscuro.",
+            "f637a7dee9": "grosor",
+            "e58d4040d0": "Grosor de la línea divisoria del panel.",
+            "9ae234eae2": "Grosor del divisor",
+            "88f3d1cec0": "Color del divisor oscuro",
+            "18a9f63aff": "Color del divisor claro"
           },
           "windows": {
             "search": {
@@ -13371,6 +13431,9 @@
           "updateServer": "Actualiza este servidor para configurar los valores predeterminados de las fuentes.",
           "updateServerDefaults": "Actualiza este servidor para configurar los valores predeterminados de visibilidad."
         },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI"
+        },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",
           "expired": "Inicio de sesión caducado — ejecuta cursor-agent login en el equipo donde se ejecuta Orca y haz clic en Actualizar uso.",
@@ -14395,7 +14458,6 @@
           "noOtherAccess": "Ningún otro acceso",
           "replacesShortcut": "{{value0}} ({{value1}}) reemplaza tu atajo para {{value2}}.",
           "updatesKeepApproval": "Las actualizaciones solo vuelven a preguntar por accesos nuevos",
-          "fullAccessUpdates": "Las actualizaciones pueden cambiar su código sin preguntar",
           "editsFileTypes": "Abre y edita archivos {{value0}} en Orca. Puede leer los archivos que abre.",
           "install": "Instalar y activar",
           "keepOff": "Mantener desactivado",
@@ -16463,7 +16525,8 @@
           "16a9f0446a": "No se encontraron configuraciones de Ghostty para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "ajustes",
-          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>"
+          "moreTerminalOptions": "Más opciones del terminal, como fuente, cursor y paleta, en <settings>Ajustes → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -19997,6 +20060,9 @@
           "deleteNamedFailed": "No se pudo eliminar «{{name}}».",
           "deleteBatchStopped_one": "No se pudo eliminar «{{name}}». {{count}} más no se eliminó.",
           "deleteBatchStopped_other": "No se pudo eliminar «{{name}}». {{count}} más no se eliminaron.",
+          "deleted_one": "{{count}} artefacto eliminado",
+          "deleted_other": "{{count}} artefactos eliminados",
+          "deleted_many": "{{count}} artefactos eliminados",
           "deleteBatchStopped_many": "No se pudo eliminar «{{name}}». {{count}} más no se eliminaron."
         },
         "ArtifactPublishButton": {
@@ -20680,7 +20746,8 @@
         "loading": "Cargando imagen…",
         "loadFailed": "No se pudo cargar {{name}}",
         "closedImageChanged": "La vista previa se cerró porque cambió una imagen. Abre una miniatura para capturar el conjunto actual.",
-        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual."
+        "closedChatChanged": "La vista previa se cerró porque cambió el chat. Abre una miniatura para capturar el conjunto actual.",
+        "annotateUnavailable": "Esta imagen ya no está en pantalla. Cierra la vista previa y ábrela de nuevo para anotarla."
       },
       "install": {
         "checking": "Comprobando si {{agent}} está listo en este host…",
@@ -20889,6 +20956,7 @@
         "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
         "optionRejected": "El agente no aceptó este ajuste.",
         "goalsUnsupported": "Este agente no admite objetivos.",
+        "goalsDisabled": "Los objetivos están desactivados en la configuración de este agente, así que el objetivo no se cambió.",
         "agentRefused": "El agente lo rechazó.",
         "ownerUnproven": "Es posible que el agente anterior de este chat siga en ejecución.",
         "reopenChat": "Vuelva a abrir el chat para comprobarlo de nuevo.",
@@ -21470,7 +21538,8 @@
         "showLessRows": "Mostrar menos",
         "moreRows": "+{{value0}} más",
         "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
-        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita."
+        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita.",
+        "sendAll": "Enviar todo"
       },
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
@@ -21786,6 +21855,9 @@
       "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
+      "promptSuggestion": {
+        "accept": "Aceptar sugerencia"
+      },
       "resumeCommand": {
         "description": "Abrir el historial de sesiones de agentes",
         "argumentHint": "[búsqueda]",
@@ -21977,7 +22049,8 @@
         "unavailable": "No hay vista previa de esta página."
       },
       "workers": {
-        "stopUnconfirmed": "Orca no pudo confirmar que el trabajador se detuviera."
+        "stopUnconfirmed": "Orca no pudo confirmar que el trabajador se detuviera.",
+        "stopHelperUnconfirmed": "Orca no pudo confirmar que se detuviera un ayudante iniciado por {{agent}}."
       },
       "connectorAsker": {
         "anApp": "Una app",
@@ -22053,10 +22126,13 @@
       "settings": "Configuración del chat",
       "textAttachmentPreview": {
         "copiedContents": "Contenido copiado",
-        "textAttachment": "Archivo de texto adjunto",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copiar contenido",
         "saveFile": "Guardar archivo",
+        "tooLargeToCopy": "Demasiado grande para copiar",
+        "moreActions": "Más acciones",
+        "openInOrcaBrowser": "Abrir en el navegador Orca",
+        "openInSystemBrowser": "Abrir en el navegador del sistema",
+        "openInEditor": "Abrir en el editor",
         "copyTooLarge": "Este archivo es demasiado grande para copiarlo. Guárdalo en su lugar.",
         "exportError": "No se pudo exportar el archivo adjunto. Inténtalo de nuevo.",
         "unreadableReply": "No se pudo leer la respuesta del archivo adjunto. Inténtalo de nuevo.",
@@ -22453,7 +22529,10 @@
         "gcloudProject": "Proyecto {{project}}",
         "otherWaysMenu": "Otras formas de iniciar sesión…",
         "useGcloudLogin": "Usar tu inicio de sesión de gcloud",
-        "otherWaysLabel": "Otras formas de iniciar sesión"
+        "otherWaysLabel": "Otras formas de iniciar sesión",
+        "useGateway": "Usar la puerta de enlace configurada",
+        "gatewayFound": "Configurada para Antigravity en este host",
+        "askGateway": "¿Usar la puerta de enlace de Antigravity configurada en su lugar?"
       },
       "pairedServerAsk": {
         "always": "Permitir siempre {{server}}",
@@ -22691,6 +22770,66 @@
         "cancelled": "Respuesta cancelada",
         "replyingToYouLabel": "Respondiendo a tu mensaje",
         "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
+      },
+      "notes": {
+        "add": "Añadir",
+        "addNote": "Añadir nota",
+        "annotate": "Anotar",
+        "annotateUnavailable": "No se pueden dibujar notas en esta imagen.",
+        "atTime": "en {{time}}",
+        "clear": "Borrar",
+        "close": "Cerrar",
+        "closeEditor": "Cerrar editor",
+        "copied": "Copiado como PNG",
+        "copy": "Copiar imagen",
+        "discard": "Descartar",
+        "discardNew": "Descartar nota {{number}}",
+        "done": "Listo",
+        "download": "Descargar",
+        "editNote": "Editar nota {{number}}: {{text}}",
+        "emptyBox": "Arrastra para enmarcar un área",
+        "emptyPin": "Haz clic para marcar un punto",
+        "fit": "Ajustar",
+        "frameLimit": "Hasta 8 fotogramas de vídeo por mensaje. Cierra primero para añadir estas notas o añade esta nota en un momento que ya tenga notas.",
+        "hide": "Ocultar notas",
+        "hint": "Clic para marcar, arrastra para enmarcar",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Seguir editando",
+        "markLabel": "Nota {{number}}: {{text}}",
+        "markUnadded": "Nota {{number}}, aún no añadida",
+        "mediaLabel": "Contenido. Haz clic para marcar un punto o arrastra para enmarcar un área; Intro marca el centro.",
+        "newNote": "Nota nueva",
+        "notAdded": "La nota {{number}} aún no está añadida.",
+        "notSaved": "Tu cambio en la nota {{number}} no está guardado.",
+        "noteNumber": "Nota {{number}}",
+        "placeholder": "Añade una nota",
+        "remove": "Quitar",
+        "removeNote": "Quitar nota {{number}}",
+        "removed_many": "{{count}} quitadas",
+        "removed_one": "{{count}} quitada",
+        "removed_other": "{{count}} quitadas",
+        "save": "Guardar",
+        "showNotes_many": "Mostrar notas ({{count}})",
+        "showNotes_one": "Mostrar notas ({{count}})",
+        "showNotes_other": "Mostrar notas ({{count}})",
+        "stepBlocked": "Cierra o borra las notas para cambiar de imagen",
+        "title": "Notas",
+        "undo": "Deshacer",
+        "zoom": "Zoom",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "annotateTooLarge": "Esta imagen es demasiado grande para dibujar notas (más de 33 megapíxeles).",
+        "imageNotReady": "La imagen aún no está lista.",
+        "closeNoMessageBox": "No hay cuadro de mensaje.",
+        "closeNoImages": "Este chat no admite imágenes.",
+        "closeEditingQueued": "Termina la edición en cola.",
+        "closeGoal": "Un objetivo no usa imágenes.",
+        "closeCommand": "El mensaje tiene un comando.",
+        "closeFailed": "No se pudo añadir la imagen.",
+        "closeTooLarge": "Demasiado grande para notas.",
+        "goneNotAdded": "Las notas sobre {{name}} no se añadieron.",
+        "closeAdds": "Se añaden a tu mensaje al cerrar",
+        "closeAndAdd": "Cerrar y añadir las notas al mensaje"
       }
     },
     "tab": {
@@ -25329,7 +25468,9 @@
       "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
       "lastReadAgo": "Última lectura {{time}}",
       "notReadYet": "Aún sin leer",
-      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa",
+      "gateway": "Puerta de enlace configurada",
+      "gatewayOption": "Tu puerta de enlace de Antigravity configurada"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
@@ -25459,6 +25600,22 @@
       "cancel": "Cancelar",
       "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
+    },
+    "lastSignedInTooltip": "Último inicio de sesión: {{value0}}",
+    "search": {
+      "placeholder": "Buscar cuentas…",
+      "ariaLabel": "Buscar cuentas",
+      "noMatches": "Ninguna cuenta coincide con «{{value0}}»",
+      "resultsStatus": "{{value0}} de {{value1}} cuentas",
+      "matchCount": "{{value0}} de {{value1}}",
+      "clear": "Borrar búsqueda",
+      "clearButton": "Borrar"
+    },
+    "order": {
+      "handle": "Reordenar {{account}}",
+      "moveDown": "Bajar",
+      "moveUp": "Subir",
+      "saveFailed": "No se pudo guardar el orden de las cuentas"
     }
   },
   "osDocumentOpen": {
@@ -26555,6 +26712,7 @@
       "keepChildren": "Conservar secundarios",
       "forceReason": {
         "runningAgentSession": "No se pudo eliminar porque aún hay una sesión de agente en ejecución.",
+        "runningAgentSessionUnconfirmed": "No se pudo confirmar que todas las sesiones de agente se hayan cerrado.",
         "unstoppedPty": "No se pudo eliminar porque aún hay un proceso de terminal en ejecución.",
         "submodules": "Contiene submódulos. La eliminación forzada borra permanentemente sus commits sin enviar, ramas locales y stashes.",
         "orphanDirectory": "La carpeta del espacio de trabajo permanece en disco sin registro de Git.",
@@ -28067,7 +28225,16 @@
         "people": "{{count}} personas",
         "linearProject_one": "un proyecto de Linear",
         "linearProject_other": "{{count}} proyectos de Linear",
-        "linearProject_many": "{{count}} proyectos de Linear"
+        "linearProject_many": "{{count}} proyectos de Linear",
+        "githubAccount_one": "una cuenta de GitHub",
+        "githubAccount_many": "{{count}} cuentas de GitHub",
+        "githubAccount_other": "{{count}} cuentas de GitHub",
+        "slackWorkspace_one": "un espacio de trabajo de Slack",
+        "slackWorkspace_many": "{{count}} espacios de trabajo de Slack",
+        "slackWorkspace_other": "{{count}} espacios de trabajo de Slack",
+        "linearWorkspace_one": "un espacio de trabajo de Linear",
+        "linearWorkspace_many": "{{count}} espacios de trabajo de Linear",
+        "linearWorkspace_other": "{{count}} espacios de trabajo de Linear"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
@@ -29700,7 +29867,15 @@
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} imágenes. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo.",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "other": "Otra opción…",
+        "yourAnswer": "Tu respuesta…",
+        "otherLabel": "Otra respuesta",
+        "otherToBox": "Pulsa Shift+Enter para llevar tu respuesta al cuadro de comentarios, donde puedes adjuntar archivos",
+        "sendOther": "Enviar respuesta",
+        "answered": "Respondida",
+        "answeredCount": "Respondidas: {{count}} de {{total}}",
+        "change": "Cambiar"
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
       "wait": {
@@ -31758,5 +31933,19 @@
     "rowCount_one": "{{count}} elemento",
     "rowCount_other": "{{count}} elementos",
     "rowCount_many": "{{count}} elementos"
+  },
+  "queueBatch": {
+    "changed": "La cola cambió. Revisa los mensajes más recientes y vuelve a intentarlo.",
+    "command": "Los comandos de barra en cola deben enviarse por separado.",
+    "editing": "Termina de editar el mensaje en cola antes de enviar los mensajes en cola.",
+    "held": "Hay un mensaje retenido en la cola. Envíalo por separado.",
+    "incomplete": "Carga toda la cola para poder enviar todos los mensajes.",
+    "limits": "Los mensajes en cola superan los límites de un solo mensaje.",
+    "prompt": "Responde a la solicitud pendiente antes de enviar los mensajes en cola.",
+    "separate": "Hay un mensaje en cola que debe entregarse por separado.",
+    "settings": "Los mensajes en cola tienen configuraciones diferentes.",
+    "stopping": "Espera a que el agente se detenga antes de enviar los mensajes en cola.",
+    "unavailable": "Espera a que la conversación esté lista antes de enviar los mensajes en cola.",
+    "working": "Espera a que el agente termine antes de enviar los mensajes en cola."
   }
 }

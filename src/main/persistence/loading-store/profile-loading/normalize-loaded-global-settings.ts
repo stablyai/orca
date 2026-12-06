@@ -36,6 +36,8 @@ import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-set
 import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
+import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
+import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -47,6 +49,7 @@ export function normalizeLoadedGlobalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
+    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
@@ -131,6 +134,7 @@ export function normalizeLoadedGlobalSettings(
     ...migratedTerminalCursorStyle,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
+    ...migratedTerminalAttentionNotice,
     // False was always explicit; the old true default may be reset once.
     terminalRightClickToPaste: terminalRightClickToPasteDefaultedForPlatform
       ? (parsed.settings?.terminalRightClickToPaste ?? defaults.settings.terminalRightClickToPaste)
@@ -212,6 +216,11 @@ export function normalizeLoadedGlobalSettings(
     agentWorkspaceTrustExistingReposMigrated: true,
     openInApplications: normalizeOpenInApplications(parsed.settings?.openInApplications, {
       seedDefaults: true
+    }),
+    allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
+      claude: parsed.settings?.claudeManagedAccounts,
+      codex: parsed.settings?.codexManagedAccounts
     }),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,

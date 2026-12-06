@@ -24,7 +24,10 @@ import { recoverPartialLocalWorktreeRemoval } from '../../../workspaces/removal/
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
-import { runWorktreeChangeInvalidators } from '../listing/worktree-change-invalidators'
+import {
+  runOrcaWorktreeMutation,
+  WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
+} from '../listing/orca-worktree-mutation-echo'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -155,7 +158,7 @@ export async function removeRegisteredLocalWorktree(
 
     // Read before the purge drops the row; listeners hear `removed` after it.
     const removedIdentity = worktreeHostIdentity(context.store, args.worktreeId, removalHostId)
-    const finish = async (
+    const finishBody = async (
       checkoutDeleteSignal?: AbortSignal
     ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> => {
       let removalResult: RemoveWorktreeResult | undefined
@@ -247,8 +250,6 @@ export async function removeRegisteredLocalWorktree(
             )
           }
         }
-        // Successful unlisting overtakes any scan begun before removal.
-        runWorktreeChangeInvalidators(repoId)
         removalCompleted = true
       } finally {
         await removalGate.finish(removalCompleted && registration === 'absent')
@@ -266,6 +267,13 @@ export async function removeRegisteredLocalWorktree(
       // Omit preservedBranch when a kept path skipped saving its cleanup target so force-delete is not offered.
       return worktreeRemovalOutcome(removalResult, registration)
     }
+    const finish = (
+      checkoutDeleteSignal?: AbortSignal
+    ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> =>
+      // Hold structural watcher echoes through Git removal, branch delete, and metadata purge.
+      runOrcaWorktreeMutation(repoId, () => finishBody(checkoutDeleteSignal), {
+        maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
+      })
     if (!background) {
       const { result } = await finish()
       context.runtime.publishWorktreeRemovalChange(repoId)

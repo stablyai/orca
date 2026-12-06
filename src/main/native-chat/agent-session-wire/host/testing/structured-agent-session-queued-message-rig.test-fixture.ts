@@ -136,7 +136,7 @@ export async function createQueuedMessageTestRig(
       ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
       ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
-    const sent = envelope(fields, 'agentSession.send', clientOperationId)
+    const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)
     const result = host.send(QUEUED_RIG_CALLER, {
       envelope: { ...sent, expectedRuntimeFence: options?.fence ?? 1 },
       ...fields,
@@ -174,9 +174,9 @@ export async function createQueuedMessageTestRig(
     })
   }
 
-  async function submission(id: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
-    return host.collaboratorsForTests().sessions.get(SESSION)!.journal.reads.submission(id)
+  async function submission(id: string, sessionId = SESSION) {
+    await host.history({ sessionId, direction: 'tail' })
+    return host.collaboratorsForTests().sessions.get(sessionId)!.journal.reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
@@ -210,13 +210,14 @@ export async function createQueuedMessageTestRig(
 
   /** Wait for startup proof before the first send can hold work. */
   async function workingSend(options?: RigSendOptions): Promise<string> {
+    const sessionId = options?.sessionId ?? SESSION
     const { id, result } = send('work on this', undefined, options)
     await result
     await eventually(async () => {
-      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      if (host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase === 'starting') {
         proveOpen()
       }
-      expect((await submission(id))?.handedOverAt).toBeDefined()
+      expect((await submission(id, sessionId))?.handedOverAt).toBeDefined()
     })
     return id
   }
