@@ -35,10 +35,11 @@ export type ShellApi = {
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>
   /** `wakeWslDistro`: a click, a user act that may start a stopped WSL distro. */
   pathExists: (path: string, options?: { wakeWslDistro?: boolean }) => Promise<boolean>
+  /** `defaultPath`: the workspace the picker opens in, when the caller knows it. */
+  pickAttachment: (args?: { defaultPath?: string }) => Promise<string | null>
+  pickAttachments: (args?: { defaultPath?: string }) => Promise<string[]>
+  pickImage: (args?: { defaultPath?: string }) => Promise<string | null>
   confirmUncHostAccess?: (host: string) => Promise<'allow-once' | 'always-allow' | 'cancel'>
-  pickAttachment: () => Promise<string | null>
-  pickAttachments: () => Promise<string[]>
-  pickImage: () => Promise<string | null>
   pickRepoIconImage: () => Promise<RepoIconPickResult>
   pickAudio: () => Promise<string | null>
   pickDirectory: (args: { defaultPath?: string }) => Promise<string | null>
