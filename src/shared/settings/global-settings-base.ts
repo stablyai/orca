@@ -113,4 +113,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatIdleCompaction?: boolean
     experimentalRustTerminalHost?: boolean
     providerAccountOrder?: ProviderAccountOrder
+    /** True once the user wrote disabledTuiAgents here; paired clients use their own list until then. */
+    disabledTuiAgentsCustomized?: boolean
   }
