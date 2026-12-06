@@ -9,11 +9,13 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { WorkspaceCombobox } from './WorkspaceCombobox'
 import type { AutomationDraft } from './AutomationEditorDialog'
+import type { AutomationWorkspaceStatus } from './automation-workspace-availability'
 
 type AutomationWorkspaceFieldProps = {
   draft: AutomationDraft
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
+  workspaceStatus?: AutomationWorkspaceStatus
   pickerTriggerClassName: string
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
 }
@@ -22,10 +24,12 @@ export function AutomationWorkspaceField({
   draft,
   worktrees,
   repoMap,
+  workspaceStatus = 'present',
   pickerTriggerClassName,
   onDraftChange
 }: AutomationWorkspaceFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const missingWorkspace = workspaceStatus === 'confirmed-absent'
   return (
     <Field
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
@@ -79,14 +83,50 @@ export function AutomationWorkspaceField({
           </ToggleGroupItem>
         </ToggleGroup>
         {draft.workspaceMode === 'existing' ? (
-          <WorkspaceCombobox
-            worktrees={worktrees}
-            value={draft.workspaceId}
-            triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
-            onValueChange={(workspaceId) =>
-              onDraftChange((current) => ({ ...current, workspaceId }))
-            }
-          />
+          <>
+            <WorkspaceCombobox
+              worktrees={worktrees}
+              value={draft.workspaceId}
+              invalid={missingWorkspace}
+              placeholder={
+                missingWorkspace
+                  ? t(
+                      'auto.components.automations.WorkspaceCombobox.deletedPlaceholder',
+                      'Deleted workspace — select another'
+                    )
+                  : workspaceStatus === 'loading'
+                    ? t(
+                        'auto.components.automations.WorkspaceCombobox.loadingPlaceholder',
+                        'Loading workspaces…'
+                      )
+                    : undefined
+              }
+              triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
+              onValueChange={(workspaceId) =>
+                onDraftChange((current) => ({ ...current, workspaceId }))
+              }
+            />
+            {missingWorkspace ? (
+              <p className="text-xs text-status-warning-text">
+                {worktrees.length > 0
+                  ? t(
+                      'auto.components.automations.AutomationWorkspaceField.deletedHint',
+                      'Previous workspace was deleted. Choose another workspace or switch to New run.'
+                    )
+                  : t(
+                      'auto.components.automations.AutomationWorkspaceField.deletedEmptyHint',
+                      'Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project.'
+                    )}
+              </p>
+            ) : workspaceStatus === 'error' ? (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.automations.AutomationWorkspaceField.loadErrorHint',
+                  'Could not load workspaces for this host.'
+                )}
+              </p>
+            ) : null}
+          </>
         ) : (
           <CreateFromPicker
             // Reset project-specific branch search before paint when the project changes.

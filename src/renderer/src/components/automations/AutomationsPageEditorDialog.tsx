@@ -1,6 +1,11 @@
 import React, { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { AutomationEditorDialog } from './authoring/AutomationEditorDialog'
+import {
+  automationWorkspaceRefreshKey,
+  resolveAutomationEditWorktreeHostId,
+  resolveAutomationWorkspaceStatus
+} from './authoring/automation-workspace-availability'
 import { getAutomationAuthorityTarget } from './hosts/automation-host-client'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
@@ -23,7 +28,22 @@ export function AutomationsPageEditorDialog({
     editorActions,
     saveAutomation
   } = controller
-  const { projectHostSetups, repoMap, settings } = store
+  const {
+    repos,
+    projectGroups,
+    projectHostSetups,
+    repoMap,
+    settings,
+    worktreesByRepo,
+    detectedWorktreesByRepo,
+    worktreeCatalogAuthorityByRepoHost,
+    sshConnectionStates,
+    runtimeEnvironments,
+    removedRuntimeEnvironmentIds,
+    repoCatalogByHost,
+    folderWorkspaceCatalogByHost,
+    folderWorkspaces
+  } = store
   const {
     createOpen,
     editingAutomationId,
@@ -34,7 +54,10 @@ export function AutomationsPageEditorDialog({
     editorNotice,
     setEditorNotice,
     editorNoticeHost,
-    setEditorNoticeHost
+    setEditorNoticeHost,
+    workspaceRefreshState,
+    setWorkspaceRefreshState,
+    workspaceRefreshRequestRef
   } = local
   const bots = useBots()
   const botsEnabled = useBotsEnabled()
@@ -44,6 +67,49 @@ export function AutomationsPageEditorDialog({
     [botsEnabled, bots, editingBotId]
   )
   const { hostCatalog } = list
+  const editTargetHostId =
+    editingAutomationId !== null && destinationForm.editingRow
+      ? resolveAutomationEditWorktreeHostId({
+          automation: destinationForm.editingRow.automation,
+          destination:
+            destinationForm.editHostResolution.status === 'ready'
+              ? destinationForm.editHostResolution
+              : null,
+          authority: destinationForm.editingRow.catalogRef?.authority
+        })
+      : null
+  const refreshKey =
+    draft.projectId && editTargetHostId
+      ? automationWorkspaceRefreshKey(draft.projectId, editTargetHostId)
+      : null
+  const workspaceStatus = resolveAutomationWorkspaceStatus({
+    isEditing: editingAutomationId !== null,
+    isBot: draft.bot !== null,
+    workspaceMode: draft.workspaceMode,
+    workspaceId: draft.workspaceId,
+    projectId: draft.projectId,
+    targetHostId: editTargetHostId,
+    projectInHostCatalog: destinationForm.dialogRepos.some((repo) => repo.id === draft.projectId),
+    worktrees: destinationForm.dialogWorktrees,
+    folderWorkspaces,
+    refreshStatus:
+      refreshKey && workspaceRefreshState?.key === refreshKey
+        ? workspaceRefreshState.status
+        : 'idle',
+    catalogState: {
+      repos,
+      projectGroups,
+      folderWorkspaces,
+      worktreesByRepo,
+      detectedWorktreesByRepo,
+      worktreeCatalogAuthorityByRepoHost,
+      sshConnectionStates,
+      runtimeEnvironments,
+      removedRuntimeEnvironmentIds,
+      repoCatalogByHost,
+      folderWorkspaceCatalogByHost
+    }
+  })
   return (
     <AutomationEditorDialog
       open={createOpen}
@@ -73,6 +139,7 @@ export function AutomationsPageEditorDialog({
       getAutomationHooksCacheKey={setup.getAutomationHooksCacheKey}
       repoMap={repoMap}
       worktrees={destinationForm.dialogWorktrees}
+      workspaceStatus={workspaceStatus}
       settings={settings}
       draft={draft}
       bots={editorBots}
@@ -91,6 +158,8 @@ export function AutomationsPageEditorDialog({
         if (!open) {
           setEditorNotice(null)
           setEditorNoticeHost(null)
+          workspaceRefreshRequestRef.current += 1
+          setWorkspaceRefreshState(null)
         }
       }}
       onDraftChange={editorActions.handleDraftChange}

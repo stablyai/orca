@@ -6,13 +6,14 @@ import { cn } from '@/lib/class-names'
 // Why: a direct grid item so truncate clips; pr-1 widens the 12px column gap to 16px before Last run.
 const CELL_CLASS = 'min-w-0 truncate pr-1'
 
-/** Next run, or why there isn't one: paused, moved, needs migration, or setup awaiting review. */
+/** Next run, or why there isn't one: paused, moved, needs migration, missing target, or setup awaiting review. */
 export function AutomationListNextRunCell({
   enabled,
   nextRunLabel,
   nextRunTitle,
   movedToDistro = null,
   needsMigration = false,
+  missingTarget = null,
   setupSkipped = false
 }: {
   enabled: boolean
@@ -23,6 +24,8 @@ export function AutomationListNextRunCell({
   movedToDistro?: string | null
   /** A copy its host's Orca server now serves: it runs only once migrated. */
   needsMigration?: boolean
+  /** The saved workspace or project was deleted; retarget before runs can resume. */
+  missingTarget?: 'workspace' | 'project' | null
   /** The last run skipped setup whose commands changed and still need approval. */
   setupSkipped?: boolean
 }): React.JSX.Element {
@@ -58,6 +61,30 @@ export function AutomationListNextRunCell({
     return (
       <span className={cn(CELL_CLASS, 'text-status-warning-text')} title={label}>
         {label}
+      </span>
+    )
+  }
+  if (missingTarget) {
+    const isProject = missingTarget === 'project'
+    const label = isProject
+      ? t('auto.components.automations.AutomationList.projectMissing', 'Project missing')
+      : t('auto.components.automations.AutomationList.workspaceMissing', 'Workspace missing')
+    const title = isProject
+      ? t(
+          'auto.components.automations.AutomationList.projectMissingTitle',
+          'The target project is no longer available. Edit this automation to choose another project.'
+        )
+      : t(
+          'auto.components.automations.AutomationList.workspaceMissingTitle',
+          'The target workspace is no longer available. Edit this automation to choose another workspace.'
+        )
+    return (
+      <span
+        className={cn(CELL_CLASS, 'inline-flex items-center gap-1 text-status-warning-text')}
+        title={title}
+      >
+        <TriangleAlert className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
       </span>
     )
   }

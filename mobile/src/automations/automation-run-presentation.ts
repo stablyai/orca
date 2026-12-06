@@ -109,6 +109,8 @@ const COPY: Record<
   legacyTwinHosts: (_params, t) => t('automations.runFailures.legacyTwinHosts', EN.legacyTwinHosts),
   targetUnavailable: (_params, t) =>
     t('automations.runFailures.targetUnavailable', EN.targetUnavailable),
+  workspaceUnavailable: (_params, t) =>
+    t('automations.runFailures.workspaceUnavailable', EN.workspaceUnavailable),
   remoteSchedulingUnavailable: (_params, t) =>
     t('automations.runFailures.remoteSchedulingUnavailable', EN.remoteSchedulingUnavailable),
   projectSetupMissing: (_params, t) =>

@@ -340,13 +340,22 @@ export function AutomationsPageSurface({
                   'New workspace each run'
                 )
               : (presentation.selectedWorktree?.displayName ??
-                t(
-                  'auto.components.automations.AutomationsPage.missingWorkspace',
-                  'Missing workspace'
-                ))
+                (presentation.selectedTargetAbsenceStatus.kind === 'confirmed-absent' &&
+                presentation.selectedTargetAbsenceStatus.target === 'workspace'
+                  ? t(
+                      'auto.components.automations.AutomationsPage.missingWorkspace',
+                      'Missing workspace'
+                    )
+                  : presentation.selectedTargetAbsenceStatus.kind === 'loading'
+                    ? t('auto.components.automations.AutomationsPage.loadingWorkspace', 'Loading…')
+                    : t(
+                        'auto.components.automations.AutomationsPage.unavailableWorkspace',
+                        'Unavailable'
+                      )))
           }
           hostLabelById={presentation.hostLabelById}
           selectedRunNowAvailability={presentation.selectedRunNowAvailability}
+          targetAbsenceStatus={presentation.selectedTargetAbsenceStatus}
           isRunNowPending={isRunNowPending}
           worktreeMap={selectedRunWorktreeMap}
           requestExternalAction={externalActions.requestExternalAction}

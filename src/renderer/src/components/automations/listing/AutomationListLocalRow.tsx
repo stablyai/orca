@@ -44,6 +44,10 @@ import {
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { formatAutomationDateTime } from '../automation-page-parts'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
+import {
+  resolveAutomationTargetAbsenceStatus,
+  type AutomationTargetAbsenceContext
+} from '../authoring/automation-workspace-availability'
 import { getAgentLabel } from '../authoring/automation-draft-model'
 import { automationProjectName, type AutomationListRow } from './automation-list-row-identity'
 import { formatAutomationUsageSummary } from '../runs/automation-usage-model'
@@ -78,6 +82,7 @@ export type AutomationListLocalRowProps = {
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   sshStateByEnvironment?: ReadonlyMap<string, RuntimeEnvironmentSshBucket>
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  targetAbsenceContext?: AutomationTargetAbsenceContext
   hostTargetFor: (row: AutomationListRow) => AutomationHostTarget | null
   hostLabelById?: ReadonlyMap<string, string>
   isActionEnabled?: (row: AutomationListRow, action: AutomationRowAction) => boolean
@@ -109,6 +114,7 @@ export function AutomationListLocalRow({
   sshConnectionStates,
   sshStateByEnvironment,
   runtimeStatusByEnvironmentId,
+  targetAbsenceContext,
   hostTargetFor,
   hostLabelById = EMPTY_HOST_LABELS,
   isActionEnabled,
@@ -164,6 +170,17 @@ export function AutomationListLocalRow({
   const movedToDistro = useAppStore(
     (state) => wslMovedProjectForAutomation(state.wslMovedProjects, automation)?.distro ?? null
   )
+  const targetAbsenceStatus = targetAbsenceContext
+    ? resolveAutomationTargetAbsenceStatus({
+        automation,
+        availability: automationRunAvailability,
+        repo: automationRepo,
+        authority: row.catalogRef?.authority,
+        context: targetAbsenceContext
+      })
+    : { kind: 'available' as const }
+  const confirmedMissingTarget =
+    targetAbsenceStatus.kind === 'confirmed-absent' ? targetAbsenceStatus.target : null
   const agentLabel = automation.bot
     ? botAgentLabel(automation.agentId)
     : getAgentLabel(automation.agentId)
@@ -317,6 +334,7 @@ export function AutomationListLocalRow({
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}
             needsMigration={needsMigration?.(row)}
+            missingTarget={confirmedMissingTarget}
             setupSkipped={Boolean(setupReview)}
           />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />

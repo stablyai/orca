@@ -17,6 +17,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
+import type { AutomationTargetAbsenceContext } from '../authoring/automation-workspace-availability'
 import {
   createAutomationListEnterHandler,
   getAutomationListArrowNavigationTarget,
@@ -99,6 +100,7 @@ export type AutomationsListPanelProps = {
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   sshStateByEnvironment?: ReadonlyMap<string, RuntimeEnvironmentSshBucket>
   runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  targetAbsenceContext?: AutomationTargetAbsenceContext
   hostTargetFor: (row: AutomationListRow) => AutomationHostTarget | null
   hostLabelById?: ReadonlyMap<string, string>
   isActionEnabled: (row: AutomationListRow, action: AutomationRowAction) => boolean
@@ -153,6 +155,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     sshConnectionStates,
     sshStateByEnvironment,
     runtimeStatusByEnvironmentId,
+    targetAbsenceContext,
     hostTargetFor,
     hostLabelById,
     isActionEnabled,
@@ -287,6 +290,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     sshConnectionStates,
     sshStateByEnvironment,
     runtimeStatusByEnvironmentId,
+    targetAbsenceContext,
     hostTargetFor,
     hostLabelById,
     isActionEnabled,

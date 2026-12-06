@@ -150,3 +150,17 @@ export const createdByEndedPlugin = defineFixture({
       }
     })
 })
+
+export const missingWorkspace = defineFixture({
+  width: 1000,
+  render: () =>
+    renderDetail({
+      workspaceName: 'Missing workspace',
+      runNowAvailability: {
+        canRunNow: false,
+        reason: 'missing-workspace',
+        message: 'The target workspace is no longer available.'
+      },
+      onEdit: noop
+    })
+})

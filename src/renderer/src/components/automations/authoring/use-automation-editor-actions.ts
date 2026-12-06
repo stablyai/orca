@@ -7,6 +7,7 @@ import type { AutomationTemplate } from './automation-templates'
 import { dispatchAutomationReread } from '../hosts/automation-row-action-dispatch'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import { automationCreateHostFor } from './automation-create-destination'
+import { resolveAutomationEditWorktreeRefreshPlan } from './automation-workspace-availability'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
@@ -34,6 +35,8 @@ export function useAutomationEditorActions({
     setEditingRowKey,
     setEditingDestination,
     setEditingHostStableKey,
+    setWorkspaceRefreshState,
+    workspaceRefreshRequestRef,
     setDraft,
     setDraftAtOpen,
     setTargetEdited,
@@ -52,6 +55,8 @@ export function useAutomationEditorActions({
     setEditingAutomationId(null)
     setEditingDestination(null)
     setEditingHostStableKey(null)
+    workspaceRefreshRequestRef.current += 1
+    setWorkspaceRefreshState(null)
     const baseDraft: AutomationDraft = {
       name: '',
       prompt: '',
@@ -136,6 +141,32 @@ export function useAutomationEditorActions({
     setDraftAtOpen(nextDraft)
     setTargetEdited(movingToServer)
     setCreateOpen(!headless)
+    const refreshRequestId = (workspaceRefreshRequestRef.current += 1)
+    const refreshPlan = headless
+      ? null
+      : resolveAutomationEditWorktreeRefreshPlan({
+          automation: latest,
+          destination: initialDestination,
+          authority: row.catalogRef?.authority,
+          repos: store.repos
+        })
+    if (refreshPlan) {
+      setWorkspaceRefreshState({ key: refreshPlan.refreshKey, status: 'loading' })
+      void fetchWorktrees(refreshPlan.repoId, refreshPlan.fetchOptions).then(
+        (ok) => {
+          if (workspaceRefreshRequestRef.current === refreshRequestId) {
+            setWorkspaceRefreshState(ok ? null : { key: refreshPlan.refreshKey, status: 'error' })
+          }
+        },
+        () => {
+          if (workspaceRefreshRequestRef.current === refreshRequestId) {
+            setWorkspaceRefreshState({ key: refreshPlan.refreshKey, status: 'error' })
+          }
+        }
+      )
+    } else {
+      setWorkspaceRefreshState(null)
+    }
     return true
   }
 
