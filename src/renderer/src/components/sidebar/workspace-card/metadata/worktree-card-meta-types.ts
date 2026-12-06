@@ -54,7 +54,10 @@ export type WorktreeCardMetaBadgesProps = {
 export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &
   React.HTMLAttributes<HTMLDivElement> & {
     /** Wraps a lone Linear icon, e.g. in its details hover. */
-    wrapLinear?: (badge: React.ReactElement, item: WorkspaceAttachment | null) => React.ReactNode
+    wrapLinear?: (
+      badge: React.ReactElement<React.HTMLAttributes<HTMLElement>>,
+      item: WorkspaceAttachment | null
+    ) => React.ReactNode
   }
 
 export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {

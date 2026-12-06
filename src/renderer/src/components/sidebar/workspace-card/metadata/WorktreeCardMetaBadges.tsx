@@ -88,6 +88,21 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       (item) => item.type === 'issue' && item.provider !== 'linear' && item.provider !== 'jira'
     ) ?? []
 
+  // Why: the lone Linear icon opens its details hover, so keyboard focus must reach it too.
+  const linearTrigger = (identifier: string | undefined, badge: React.ReactNode) => (
+    <span
+      role="img"
+      tabIndex={0}
+      aria-label={t(
+        'auto.components.sidebar.WorktreeCardMeta.b105fd3057',
+        'Linked Linear {{value0}}',
+        { value0: identifier }
+      )}
+      className="inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {badge}
+    </span>
+  )
   const linearBadge = linearIssue ? (
     <MetaIconBadge
       label={t('auto.components.sidebar.WorktreeCardMeta.b105fd3057', 'Linked Linear {{value0}}', {
@@ -188,9 +203,10 @@ export const WorktreeCardMetaBadges = React.forwardRef<
         >
           {linearItems.length === 1 && wrapLinear ? (
             wrapLinear(
-              <span className="inline-flex">
+              linearTrigger(
+                linearItems[0].identifier ?? linearItems[0].linearIdentifier,
                 <WorktreeReferenceStack items={linearItems} details={referenceDetails} />
-              </span>,
+              ),
               linearItems[0]
             )
           ) : (
@@ -199,7 +215,7 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           <WorktreeReferenceStack items={reviewItems} details={referenceDetails} />
         </span>
       ) : linearBadge && wrapLinear ? (
-        wrapLinear(<span className="inline-flex">{linearBadge}</span>, null)
+        wrapLinear(linearTrigger(linearIssue?.identifier, linearBadge), null)
       ) : (
         linearBadge
       )}

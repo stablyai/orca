@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
@@ -57,6 +58,11 @@ function setup(): void {
   const source = getWorkspaceAttachmentSourceContext('linear', REPO, worktree)
   const linearScope = `${getWorkspaceReferenceLinearWorkspaceId(null, source)}::${LINEAR.identifier}`
   const linearKey = source ? `${getTaskSourceCacheScope(source)}::${linearScope}` : linearScope
+  // Hovering reads fresh details; the fixture has no runtime, so the seeded caches answer.
+  const stub: Pick<AppState, 'fetchHostedReviewForBranch'> = {
+    fetchHostedReviewForBranch: async () => null
+  }
+  useAppStore.setState(stub)
   useAppStore.setState((state) => ({
     settings: state.settings
       ? {
@@ -91,11 +97,18 @@ function setup(): void {
   }))
 }
 
-const render = (): React.JSX.Element => (
+// A rename error keeps the whole-card hover on Minimal cards; the icon hover must win over it.
+const renameErrorWorktree: Worktree = {
+  ...worktree,
+  firstAgentMessageRenameError: 'Usage limit reached'
+}
+
+const renderCard = (card: Worktree) => (): React.JSX.Element => (
   <div className="bg-worktree-sidebar py-1.5 pb-56 text-worktree-sidebar-foreground">
-    <WorktreeCard worktree={worktree} repo={REPO} hideRepoBadge isActive={false} flushSurface />
+    <WorktreeCard worktree={card} repo={REPO} hideRepoBadge isActive={false} flushSurface />
   </div>
 )
+const render = renderCard(worktree)
 
 function hover(selector: string) {
   return async (frame: HTMLElement): Promise<void> => {
@@ -122,3 +135,7 @@ export const linearHover = defineFixture({
   interact: hover('[data-workspace-reference-stack="linear"]')
 })
 export const prHoverNarrow = defineFixture({ ...prHover, width: 200 })
+export const prHoverWithRenameError = defineFixture({
+  ...prHover,
+  render: renderCard(renameErrorWorktree)
+})

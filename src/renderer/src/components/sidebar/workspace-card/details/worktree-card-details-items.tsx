@@ -10,13 +10,16 @@ import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
+import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
 const EMPTY_ATTACHMENTS: readonly WorkspaceAttachment[] = []
 
 /** Ports and linked-item badges; the new card style keeps reviews beside the title.
  *  Why an element, not a component: hover triggers merge their props onto this exact div. */
 export function renderWorktreeCardIndicators(
-  card: WorktreeCardController
+  card: WorktreeCardController,
+  hasHoverDetails = false
 ): React.ReactElement | null {
   const {
     worktree,
@@ -88,6 +91,7 @@ export function renderWorktreeCardIndicators(
               ? (badge, item) => (
                   <WorktreeCardReferenceDetailsHover
                     card={card}
+                    hasHoverDetails={hasHoverDetails}
                     linearIssue={item ? linearAttachmentDisplay(card, item) : card.metaLinearIssue}
                   >
                     {badge}
@@ -138,19 +142,37 @@ function linearAttachmentDisplay(
 /** Minimal cards' hover over one PR or Linear icon: that item's details only. */
 export function WorktreeCardReferenceDetailsHover({
   card,
+  hasHoverDetails,
   review = null,
   reviewItem = null,
   linearIssue = null,
   children
 }: {
   card: WorktreeCardController
+  /** Whether a whole-card details hover also wraps this icon. */
+  hasHoverDetails: boolean
   review?: WorktreeCardPrDisplay | null
   /** The linked item the review came from; unlink removes it, not the branch's PR. */
   reviewItem?: WorkspaceAttachment | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
-  children: React.ReactElement
+  children: React.ReactElement<React.HTMLAttributes<HTMLElement>>
 }): React.JSX.Element {
-  const { worktree, repo, affiliateListMode } = card
+  const { worktree, repo, affiliateListMode, titleRenaming, reportReferenceHoverOpen } = card
+  const control = useWorktreeCardDetailsHoverControl()
+  const { hoverOpen, closeHover, handleHoverOpenChange } = control
+  React.useEffect(() => {
+    if (titleRenaming) {
+      closeHover()
+    }
+  }, [titleRenaming, closeHover])
+  // Why: the card only reads linked-item details while one of its hovers is open.
+  React.useEffect(() => {
+    if (!hoverOpen) {
+      return
+    }
+    reportReferenceHoverOpen(true)
+    return () => reportReferenceHoverOpen(false)
+  }, [hoverOpen, reportReferenceHoverOpen])
   const onUnlinkReview = affiliateListMode
     ? undefined
     : reviewItem
@@ -158,6 +180,8 @@ export function WorktreeCardReferenceDetailsHover({
       : review === card.hoverReview && canUnlink(card)
         ? () => card.handleUnlinkReview()
         : undefined
+  const canOpenLinear =
+    Boolean(card.linearIssue?.url) && card.linearIssue?.identifier === linearIssue?.identifier
   return (
     <WorktreeCardDetailsHover
       workspace={worktree}
@@ -168,13 +192,27 @@ export function WorktreeCardReferenceDetailsHover({
       linearIssue={linearIssue}
       review={review}
       comment={null}
+      hoverControl={{
+        ...control,
+        handleHoverOpenChange: (open) => {
+          if (!(open && titleRenaming)) {
+            handleHoverOpenChange(open)
+          }
+        }
+      }}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
-      onOpenLinearIssueInOrca={linearIssue?.url ? card.handleOpenLinearIssueInOrca : undefined}
+      onOpenLinearIssueInOrca={canOpenLinear ? card.handleOpenLinearIssueInOrca : undefined}
       onOpenReviewInOrca={repo ? (event) => card.handleOpenReviewInOrca(event, review) : undefined}
-      onOpenReviewInBrowser={review?.url ? card.handleOpenReviewInBrowser : undefined}
       onUnlinkReview={onUnlinkReview}
     >
-      {children}
+      {/* Why: marked as an identity indicator so a whole-card hover (rename error) yields to it. */}
+      {React.cloneElement(children, {
+        'data-worktree-card-identity-indicator': '',
+        ...createIndicatorHoverHandlers(
+          card.detailsHoverControl.handleHoverOpenChange,
+          hasHoverDetails
+        )
+      } as React.HTMLAttributes<HTMLElement>)}
     </WorktreeCardDetailsHover>
   )
 }

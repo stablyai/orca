@@ -129,7 +129,13 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   )
 }
 
-function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
+function CardTitlePrSlot({
+  card,
+  hasHoverDetails
+}: {
+  card: Card
+  hasHoverDetails: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const reviewStale = useWslHostOffForRepo(card.repo)
   const attachments = getReadonlyWorkspaceAttachments(card.worktree)
@@ -185,6 +191,7 @@ function CardTitlePrSlot({ card }: { card: Card }): React.JSX.Element | null {
   return (
     <WorktreeCardReferenceDetailsHover
       card={card}
+      hasHoverDetails={hasHoverDetails}
       review={titleReview}
       reviewItem={reviewItems ? singleReviewItem : null}
     >
@@ -217,7 +224,9 @@ export const CARD_IDENTITY_PARTS = {
     <CardTitle props={props} card={card} />
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
-  TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
+  TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
+    <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
+  )),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
