@@ -15,7 +15,10 @@ import {
   nativeChatSlotIndexOf,
   nativeChatSlotKey
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
-import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import type {
+  NativeChatMessageSlot,
+  NativeChatTranscriptSlot
+} from '../../conversation/slots/native-chat-transcript-slots'
 
 /** Use journal positions for conversation rows, including folded-turn bars; terminal-backed rows have none and remain unmarked. */
 export function nativeChatSlotJournalPosition(
@@ -94,6 +97,8 @@ function nativeChatLeftAt(
 export type NativeChatMissedRows = {
   /** The row, not a position: a queued message is placed again when it is handed over. */
   key: string
+  /** The row's turn, whose bar stands for the missed rows while the turn is folded. */
+  turnKey?: string
   after: AgentJournalPosition
   /** The newest row on the return: what is written after it was watched arriving. */
   through: AgentJournalPosition
@@ -121,7 +126,7 @@ function nativeChatMissedRows(
   const after = writing && !(row && rowSize(row) === writing.size) ? writing.before : position
   const through = newestRowPosition(slots)
   const first = slots.find((slot) => isMissedRow(slot, after, through))
-  return first ? { key: nativeChatSlotKey(first), after, through } : null
+  return first ? { key: nativeChatSlotKey(first), turnKey: first.turnKey, after, through } : null
 }
 
 export type NativeChatNewRowsMarkerPlacement = {
@@ -140,19 +145,34 @@ export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
 /** Place above the first missed row, or its turn bar when the two lines would otherwise touch. */
 export function nativeChatNewRowsMarkerPlacement(
   slots: readonly NativeChatTranscriptSlot[],
-  missed: NativeChatMissedRows | null
+  missed: NativeChatMissedRows | null,
+  expandedTurnKeys: ReadonlySet<string>
 ): NativeChatNewRowsMarkerPlacement | undefined {
   if (missed === null) {
     return undefined
   }
-  const { key, after, through } = missed
+  const { key, turnKey, after, through } = missed
   // Opening a folded turn draws missed rows above the one marked while it was shut.
   const index = slots.findIndex(
     (slot) => nativeChatSlotKey(slot) === key || isMissedRow(slot, after, through)
   )
   const first = slots[index]
   if (!first) {
-    return undefined
+    // Folding the turn hid every missed row, so mark the bar they fold behind. Rows gone for
+    // other reasons (merged, undrawn) in an open turn leave no mark, as the bar sits above read rows.
+    const bar =
+      turnKey === undefined || expandedTurnKeys.has(turnKey)
+        ? undefined
+        : slots.find(
+            (slot): slot is NativeChatMessageSlot =>
+              slot.kind === 'message' &&
+              slot.turnKey === turnKey &&
+              slot.turnFolds &&
+              slot.status !== undefined
+          )
+    return bar
+      ? { key: nativeChatSlotKey(bar), place: bar.statusAbove ? 'above-row' : 'above-turn-bar' }
+      : undefined
   }
   const before = slots[index - 1]
   return before?.kind === 'message' &&
@@ -177,10 +197,12 @@ type Seen = {
 function leaving(
   seen: Seen,
   slots: readonly NativeChatTranscriptSlot[],
-  waitingSlots: readonly NativeChatTranscriptSlot[]
+  waitingSlots: readonly NativeChatTranscriptSlot[],
+  expandedTurnKeys: ReadonlySet<string>
 ): Seen {
   const marked =
-    nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed) !== undefined
+    nativeChatNewRowsMarkerPlacement([...slots, ...waitingSlots], seen.missed, expandedTurnKeys) !==
+    undefined
   return { ...seen, watching: false, left: marked ? null : nativeChatLeftAt(slots, waitingSlots) }
 }
 
@@ -188,6 +210,8 @@ export function useNativeChatNewRowsMarker(
   slots: readonly NativeChatTranscriptSlot[],
   /** Rows held behind the running turn: seen and missed like any other, drawn outside `slots`. */
   waitingSlots: readonly NativeChatTranscriptSlot[],
+  /** Open turns: only a shut turn's bar stands for missed rows it hides. */
+  expandedTurnKeys: ReadonlySet<string>,
   /** The pane is the one showing, and shows what the host holds now. */
   isShowingLatest: boolean,
   /** This transcript within its chat tab, so a released view keeps where its reader left off. */
@@ -221,17 +245,23 @@ export function useNativeChatNewRowsMarker(
   const { write: keep } = kept
   // With marking off nothing is tracked, so nothing is kept.
   useEffect(() => keep(enabled ? seen : undefined), [enabled, keep, seen])
-  const latest = useRef({ enabled, seen, slots, waitingSlots })
+  const latest = useRef({ enabled, seen, slots, waitingSlots, expandedTurnKeys })
   useLayoutEffect(() => {
-    latest.current = { enabled, seen, slots, waitingSlots }
+    latest.current = { enabled, seen, slots, waitingSlots, expandedTurnKeys }
   })
   // Why: a hidden view runs no effects, so where the reader left is kept as it hides, before a release. Layout, so
   // a key change keeps the old transcript's own place: this cleanup runs before `latest` takes the new one.
   useLayoutEffect(
     () => () => {
-      const { enabled: on, seen: held, slots: rows, waitingSlots: waiting } = latest.current
+      const {
+        enabled: on,
+        seen: held,
+        slots: rows,
+        waitingSlots: waiting,
+        expandedTurnKeys: open
+      } = latest.current
       if (on && held.watching) {
-        keep(leaving(held, rows, waiting))
+        keep(leaving(held, rows, waiting, open))
       }
     },
     [keep]
@@ -246,15 +276,15 @@ export function useNativeChatNewRowsMarker(
       const missed = seen.left ? nativeChatMissedRows(all, seen.left) : seen.missed
       setSeen({ watching, left: null, missed, arriving: seen.left !== null && missed !== null })
     } else {
-      setSeen(leaving(seen, slots, waitingSlots))
+      setSeen(leaving(seen, slots, waitingSlots, expandedTurnKeys))
     }
   }
   const { missed } = seen
   // A streamed text revision places the marker as its base did.
   const laidOut = stageBesideStreamedText(slots)
   const placement = useMemo(
-    () => nativeChatNewRowsMarkerPlacement(laidOut, missed),
-    [laidOut, missed]
+    () => nativeChatNewRowsMarkerPlacement(laidOut, missed, expandedTurnKeys),
+    [laidOut, missed, expandedTurnKeys]
   )
   const dismiss = useCallback(() => {
     // Where they left as well: an answer sent before the chat has caught up settles that too.

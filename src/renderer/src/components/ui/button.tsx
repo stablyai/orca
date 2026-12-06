@@ -42,6 +42,8 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
+        'ghost-muted-inset': `${mutedGhostButtonClasses} ${insetFocusRingClasses}`,
         // `ghost-muted` for a quiet Remove that turns red only while hovered.
         'ghost-muted-destructive':
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
@@ -77,6 +79,8 @@ const buttonVariants = cva(
         'menu-launch':
           'min-w-0 flex-1 justify-start rounded-l-[7px] rounded-r-none text-foreground',
         'menu-segment': 'rounded-l-none border-l border-border',
+        // A row's trailing chevron in a menu list: spacing separates it, not a rule.
+        'menu-segment-flush': 'rounded-l-none',
         'pane-title': 'pane-title-split-trigger',
         'pane-title-close': 'pane-title-close',
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.

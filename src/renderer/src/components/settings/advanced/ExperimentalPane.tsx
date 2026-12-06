@@ -26,8 +26,6 @@ import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/Agen
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
-import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
-import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
   MAX_AGENT_HIBERNATION_IDLE_MS,
   MIN_AGENT_HIBERNATION_IDLE_MS,
@@ -57,11 +55,11 @@ export function ExperimentalPane({
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const accountSwitchingEntry = getExperimentalSearchEntry().accountSwitching
+  const rustTerminalHostEntry = getExperimentalSearchEntry().rustTerminalHost
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const accountSwitching = useHostSetting({
+  const rustTerminalHost = useHostSetting({
     owner: hostScope.target,
-    settingKey: 'experimentalAccountSwitching',
+    settingKey: 'experimentalRustTerminalHost',
     localSettings: settings,
     updateLocalSettings: updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
@@ -93,16 +91,20 @@ export function ExperimentalPane({
   return (
     <div className="space-y-8">
       <SettingsGroup>
-        {matchesSettingsSearch(searchQuery, [accountSwitchingEntry]) ? (
-          <SearchableSetting {...accountSwitchingEntry} className="py-3">
+        {matchesSettingsSearch(searchQuery, [rustTerminalHostEntry]) ? (
+          <SearchableSetting
+            {...rustTerminalHostEntry}
+            id="experimental-rust-terminal-host"
+            className="py-3"
+          >
             <SettingsSwitchRow
-              label={accountSwitchingEntry.title}
-              description={accountSwitchingEntry.description}
-              checked={accountSwitching.setting.state === 'ready' && accountSwitching.setting.value}
-              disabled={!hostScope.available || accountSwitching.setting.state !== 'ready'}
+              label={rustTerminalHostEntry.title}
+              description={rustTerminalHostEntry.description}
+              checked={rustTerminalHost.setting.state === 'ready' && rustTerminalHost.setting.value}
+              disabled={!hostScope.available || rustTerminalHost.setting.state !== 'ready'}
               onChange={() => {
-                if (accountSwitching.setting.state === 'ready') {
-                  void accountSwitching.update(!accountSwitching.setting.value)
+                if (rustTerminalHost.setting.state === 'ready') {
+                  void rustTerminalHost.update(!rustTerminalHost.setting.value)
                 }
               }}
             />
@@ -310,10 +312,6 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-
-        {wslHostsAvailable() ? (
-          <WslHostsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

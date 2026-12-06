@@ -30,6 +30,7 @@ import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
 } from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 
@@ -199,7 +200,7 @@ export function entriesWithMainOwnedView(
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isRendererLayoutCacheOracleEnabled() &&
-    Object.keys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+    ownWorkspaceKeys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
   ) {
     const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
     const expectedView =

@@ -5,7 +5,10 @@ import {
   formatRateLimitUserFacingError,
   getKnownRateLimitErrorKey
 } from './rate-limit-user-facing-error'
-import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   isClaudeUsageWaitingForClaude,
@@ -100,8 +103,8 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.ownerNotSetUp) {
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
   }
-  // Why: no refresh fixes an owner that cannot vouch for its usage, so never say "Refresh failed".
-  if (p.usageMetadata?.unverifiableOwner) {
+  // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
+  if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
@@ -190,6 +193,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
+    isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
 }
@@ -285,7 +289,7 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p)) {
+  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
   if (isUsageRateLimitError(p)) {

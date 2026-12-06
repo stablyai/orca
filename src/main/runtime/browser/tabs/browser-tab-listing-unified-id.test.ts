@@ -124,7 +124,8 @@ describe('browser tab listing unifiedTabId and alias resolution', () => {
       {
         getAgentBrowserBridge: () => null,
         resolveBrowserWorkspace: async (selector) => ({ id: selector }),
-        getRuntimeBrowserPageRegistry: () => pages
+        getRuntimeBrowserPageRegistry: () => pages,
+        notifyBrowserPageList: () => {}
       },
       () => ({ id: 'default', label: 'Default' }),
       {

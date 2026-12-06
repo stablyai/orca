@@ -1,6 +1,6 @@
 // Real Git: the registered-root guard against ancestor repositories behind empty mount directories.
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -9,7 +9,10 @@ import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
+import {
+  isUnavailableWorktreeCatalogRoot,
+  listRegisteredWorktreeCatalog
+} from './worktree-catalog-scan-availability'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -66,6 +69,44 @@ it('accepts a bare-store project registered at its root or its worktrees folder 
   await expect(listRegisteredWorktreeCatalog(join(project, 'wt', 'mount'))).rejects.toBeInstanceOf(
     WorktreeCatalogUnavailableError
   )
+})
+
+it('lists external checkouts only while their bare store is available', async () => {
+  const project = join(scratch, 'projects', 'project')
+  const seed = join(scratch, 'seed')
+  const store = join(scratch, 'bare.git')
+  const offlineStore = join(scratch, 'offline.git')
+  const checkout = join(scratch, 'checkout')
+  const offlineCheckout = join(scratch, 'offline-checkout')
+  await mkdir(project, { recursive: true })
+  await git(scratch, 'init', '-qb', 'main', seed)
+  await git(seed, 'commit', '--allow-empty', '-qm', 'seed')
+  await git(scratch, 'clone', '-q', '--bare', seed, store)
+  await git(store, 'worktree', 'add', '-q', checkout, 'main')
+  await git(store, 'worktree', 'add', '-qb', 'another', join(scratch, 'another-checkout'), 'main')
+  await writeFile(join(project, '.git'), 'gitdir: ../../bare.git\n')
+
+  expect(await listsWorktree(project, checkout)).toBe(true)
+
+  const mount = join(store, 'empty-mount')
+  await mkdir(mount)
+  await expect(listRegisteredWorktreeCatalog(mount)).rejects.toBeInstanceOf(
+    WorktreeCatalogUnavailableError
+  )
+
+  await rename(store, offlineStore)
+  await expect(listRegisteredWorktreeCatalog(project)).rejects.toSatisfy(
+    isUnavailableWorktreeCatalogRoot
+  )
+  await rename(offlineStore, store)
+  expect(await listsWorktree(project, checkout)).toBe(true)
+
+  await rename(checkout, offlineCheckout)
+  await expect(listRegisteredWorktreeCatalog(project)).rejects.toBeInstanceOf(
+    WorktreeCatalogUnavailableError
+  )
+  await rename(offlineCheckout, checkout)
+  expect(await listsWorktree(project, checkout)).toBe(true)
 })
 
 it('rejects an ancestor repository whose only rows under the empty mount are unproven', async () => {

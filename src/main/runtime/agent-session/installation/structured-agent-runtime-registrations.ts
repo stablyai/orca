@@ -191,7 +191,6 @@ function createAcpAdapter(
     })
     return new AcpStructuredSessionAdapter({
       spec,
-      accountSwitchingEnabled: deps.usageLimitAutoContinue?.isAccountSwitchingEnabled,
       textTaskLaunch: {
         resolveEnvironment: sources.resolveBaseEnvironment,
         resolveLaunchEnv: sources.resolveAgentLaunchEnv,

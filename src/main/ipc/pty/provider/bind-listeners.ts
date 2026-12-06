@@ -25,6 +25,7 @@ import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
 import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 function subscribeProviders(
   subscribe: (provider: IPtyProvider) => (() => void) | undefined
@@ -58,12 +59,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           session.runtime?.notePtyDataGap(payload.id)
         }
         publishPtyEndpointLoss(payload.id)
-        session.runtime?.notePtyEndpointLoss(payload.id)
+        session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
         if (
           !session.mainWindow ||
           session.mainWindow.isDestroyed() ||
           (typeof session.mainWindow.webContents.isDestroyed === 'function' &&
-            session.mainWindow.webContents.isDestroyed())
+            session.mainWindow.webContents.isDestroyed()) ||
+          !windowHearsPty(payload.id)
         ) {
           return
         }

@@ -1,3 +1,4 @@
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalCreatedShell } from './terminal-created-shell'
 import {
   isValidHostTerminalTabId,
@@ -54,7 +55,7 @@ export function buildTerminalTabDraft(
   // Why: the caller's PTY routes agent status by this id, so a fresh id would orphan it and aliasing would corrupt another tab's.
   if (
     hintedId !== undefined &&
-    Object.values(s.tabsByWorktree).some((tabs) => tabs.some((entry) => entry.id === hintedId))
+    ownWorkspaceValues(s.tabsByWorktree).some((tabs) => tabs.some((entry) => entry.id === hintedId))
   ) {
     throw new Error(`Terminal tab ${hintedId} already exists`)
   }

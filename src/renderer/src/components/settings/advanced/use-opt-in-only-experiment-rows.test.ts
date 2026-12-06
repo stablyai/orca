@@ -2,6 +2,7 @@
 
 import { renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
+import { getOptInOnlyExperimentVisibility } from './experimental-search'
 import { useOptInOnlyExperimentRows } from './use-opt-in-only-experiment-rows'
 
 type Props = { dashboard: boolean; attention: boolean; unlocked: boolean }
@@ -30,6 +31,15 @@ it('keeps a switched-off row for the rest of the Settings visit, then drops it n
 
   const next = visit({ dashboard: false, attention: false, unlocked: false })
   expect(next.result.current).toEqual({ agentDashboard: false, terminalAttention: false })
+})
+
+it('keeps the dashboard row after opt-out once it has ever been enabled', () => {
+  expect(
+    getOptInOnlyExperimentVisibility({
+      experimentalAgentDashboardPopout: false,
+      experimentalAgentDashboardEverEnabled: true
+    })
+  ).toEqual({ agentDashboard: true, terminalAttention: false })
 })
 
 it('latches a row turned on mid-visit, so re-locking hidden experiments does not strand it', () => {

@@ -61,6 +61,8 @@ export type AntigravityAccountState = {
   /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
    *  login unrefreshed. Absent when unset and from older hosts. */
   agyAdcAuth?: true
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [

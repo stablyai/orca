@@ -1,5 +1,6 @@
 // Main restores unshown live terminals and reconnect facts at startup/window load, including headless hosts.
 
+import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -173,10 +174,12 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
         observedIds = inventory?.allLivePtyIds ?? new Set()
         return inventory && { ...inventory, workspaceIds }
       },
+      // A teammate's terminal comes back in their own list, never as a tab of the host's window.
       ptys: () =>
         [...this.ptysById.values()].filter(
           (pty) =>
             observedIds.has(pty.ptyId) &&
+            !teammateOfPty(pty) &&
             (scope === 'all' ||
               [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId)))
         ),

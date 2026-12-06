@@ -11,7 +11,10 @@ import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
 } from '../../media/images/native-chat-image-copy'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
@@ -192,15 +195,27 @@ function NativeChatImageThumbnail({
   const thumbnailSrc = attachment.previewUrl ?? localSrc
   const fullSizeSrc = localSrc ?? attachment.previewUrl
   const filename = attachmentLabel(attachment.path, t)
-  const pendingLabel = attachment.pendingName
-    ? t('components.native-chat.composer.uploadingFile', 'Uploading {{name}}…', {
-        name: attachment.pendingName
-      })
-    : t('components.native-chat.composer.imageSaving', 'Saving pasted image…')
-  const label = isPending ? (attachment.pendingName ?? pendingLabel) : filename
+  const converting =
+    attachment.pendingName !== undefined && isAgentConvertibleImagePath(attachment.pendingName)
+  const pendingLabel = !attachment.pendingName
+    ? t('components.native-chat.composer.imageSaving', 'Saving pasted image…')
+    : converting
+      ? t('components.native-chat.composer.convertingImage', 'Converting {{name}} to JPEG…', {
+          name: attachment.pendingName
+        })
+      : t('components.native-chat.composer.uploadingFile', 'Uploading {{name}}…', {
+          name: attachment.pendingName
+        })
+  const label = !isPending
+    ? filename
+    : converting
+      ? pendingLabel
+      : (attachment.pendingName ?? pendingLabel)
   // A dropped document uploads as a chip too, and becomes an `@` reference once stored.
   const isFile =
-    attachment.pendingName !== undefined && !isAgentInlineImagePath(attachment.pendingName)
+    attachment.pendingName !== undefined &&
+    !converting &&
+    !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   // The thumbnail may be the downscaled clipboard preview; copy only the file.
   const copySrc = copyableNativeChatImageSrc(localSrc)
@@ -232,7 +247,7 @@ function NativeChatImageThumbnail({
           ) : isPending ? (
             <span className="flex max-w-full flex-col items-center gap-1 px-1">
               <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName ? (
+              {attachment.pendingName && (!converting || number === undefined) ? (
                 <span className="max-w-full truncate text-xs text-muted-foreground">
                   {attachment.pendingName}
                 </span>

@@ -20,7 +20,7 @@ export type AcpTurnFlightContext = {
   sink: AcpTurnSettlementSink
   steerCancel: AcpSteerCancel<AcpTurnSend>
   isEnded: () => boolean
-  isStopped: () => boolean
+  stopCancel: () => Exclude<AcpPromptCancel, 'steer'> | null
   isPreparingSteers: () => boolean
   holdsSteers: () => boolean
   markEnded: () => void
@@ -28,6 +28,9 @@ export type AcpTurnFlightContext = {
   advanceSteers: () => void
   notifyIdle: () => void
 }
+
+const pickCancel = (a: AcpPromptCancel | null, b: AcpPromptCancel): AcpPromptCancel =>
+  a === 'stop' || b === 'stop' ? 'stop' : a === 'close' || b === 'close' ? 'close' : 'steer'
 
 /** Owns the active prompt and at most one overlapping steer on the wire. */
 export class AcpTurnFlight {
@@ -52,7 +55,7 @@ export class AcpTurnFlight {
       this.active.sent &&
       !this.active.send.adopted &&
       this.steering === null &&
-      !this.ctx.isStopped() &&
+      this.ctx.stopCancel() === null &&
       !this.ctx.steerCancel.isCancelled(this.active.send) &&
       !this.ctx.isPreparingSteers() &&
       !this.ctx.isEnded()
@@ -104,7 +107,7 @@ export class AcpTurnFlight {
 
   interruptActive(reason: AcpPromptCancel): void {
     if (this.steering !== null) {
-      this.cancelPromoted = this.cancelPromoted === 'stop' || reason === 'stop' ? 'stop' : 'steer'
+      this.cancelPromoted = pickCancel(this.cancelPromoted, reason)
     }
     this.cancelForSteer(reason)
   }
@@ -161,14 +164,18 @@ export class AcpTurnFlight {
       }
       return
     }
-    if (this.ctx.isStopped()) {
+    const stopCancel = this.ctx.stopCancel()
+    if (
+      interrupted === 'stop' ||
+      (stopCancel === null && (interrupted !== null || this.ctx.isPreparingSteers()))
+    ) {
+      this.cancelForSteer(interrupted ?? 'steer')
+      return
+    }
+    if (stopCancel !== null) {
       // Re-issue cancel in case the first notification landed before the agent picked up this prompt.
       this.ctx.deps.withdrawRequests()
       void this.ctx.deps.connection.cancel().catch(() => undefined)
-      return
-    }
-    if (interrupted !== null || this.ctx.isPreparingSteers()) {
-      this.cancelForSteer(interrupted === 'stop' ? 'stop' : 'steer')
       return
     }
     if (!this.ctx.steerCancel.is('recycling')) {
@@ -191,16 +198,29 @@ export class AcpTurnFlight {
     }
     const { lane, now } = this.ctx.deps
     const lost = lane.translator.failures.takeSessionLoss()
-    const stopped = !!lost || this.ctx.isStopped()
+    const retire = !!lost && !this.ctx.deps.keepSessionAfterLoss?.(lost)
+    const stopCancel = lost ? 'stop' : this.ctx.stopCancel()
     const cancel =
-      forcedCancel !== undefined
-        ? stopped || forcedCancel === 'stop' || !this.ctx.holdsSteers()
-          ? 'stop'
-          : 'steer'
-        : this.ctx.steerCancel.cause(entry.send, stopped)
+      forcedCancel === undefined
+        ? this.ctx.steerCancel.cause(entry.send, stopCancel)
+        : stopCancel !== null || forcedCancel !== 'steer'
+          ? pickCancel(stopCancel, forcedCancel)
+          : this.ctx.holdsSteers()
+            ? 'steer'
+            : 'stop'
+    const nextTurn =
+      !retire && !this.ctx.isEnded() && this.steering !== null
+        ? acpPromptTurnId(this.steering.send.clientMessageId)
+        : undefined
     const { clientMessageId } = entry.send
-    lane.apply(lane.translator.promptResult(clientMessageId, result, now(), cancel))
+    lane.apply(
+      nextTurn !== undefined
+        ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)
+        : lane.translator.promptResult(clientMessageId, result, now(), cancel)
+    )
     this.ctx.sink.accept(clientMessageId)
+    // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
+    this.ctx.deps.withdrawPromptRequests(clientMessageId)
     this.finish(entry, lost)
   }
 

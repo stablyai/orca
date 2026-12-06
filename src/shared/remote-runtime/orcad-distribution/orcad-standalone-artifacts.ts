@@ -78,7 +78,13 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     ripgrepArtifactForTarget(target)
   ]
   if (isWindowsTarget(target)) {
-    files.push('windows-process-tree.node', 'windows-security.node', 'bin/orca.exe')
+    files.push(
+      'windows-process-tree.node',
+      'windows-security.node',
+      'bin/orca.exe',
+      'bin/conpty/conpty.dll',
+      'bin/conpty/OpenConsole.exe'
+    )
   } else {
     files.push('bin/orca-provider-exec')
   }
@@ -93,6 +99,7 @@ export function orcadStandaloneArtifactFilenames(
   return [
     ...STANDALONE_COMMON_FILES,
     '.server-target',
+    '.build-hash',
     ...orcadStandaloneTargetNativeArtifacts(target),
     ...mobileWebAssets
   ]
@@ -107,5 +114,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

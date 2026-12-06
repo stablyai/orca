@@ -50,6 +50,8 @@ export type PrepaidAccountBalance = {
 }
 
 export type RateLimitBucket = RateLimitWindow & {
+  /** Stable provider bucket id when reported (e.g. Antigravity gemini-weekly, 3p-5h). */
+  id?: string
   name: string
   /** Named quota pool shared by sibling models (e.g. Antigravity model groups). */
   group?: string
@@ -90,12 +92,6 @@ export type UsageReadingAccount = {
   wslDistro: string | null
 }
 
-export type AntigravityQuotaReading = {
-  pool: 'gemini-weekly'
-  remainingFraction: number
-  resetsAt: number
-}
-
 export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
@@ -117,14 +113,13 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
-  /** Exact included quota from the native host CLI, before account attribution. */
-  antigravityQuota?: AntigravityQuotaReading
 }
 
 export type ProviderRateLimits = {
   provider:
     | 'claude'
     | 'codex'
+    | 'gemini'
     | 'opencode-go'
     | 'kimi'
     | 'minimax'
@@ -147,7 +142,7 @@ export type ProviderRateLimits = {
   extraUsage?: ExtraUsageBalance | null
   /** Prepaid monetary account balance for providers without percentage windows (DeepSeek). */
   prepaidBalance?: PrepaidAccountBalance | null
-  /** Named per-model buckets (Cursor plan pools). */
+  /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
   /** Available earned Codex rate-limit reset credits, if reported. */
   rateLimitResetCredits?: {
@@ -235,6 +230,7 @@ export type CopilotAccountStatus = {
 export type RateLimitState = {
   claude: ProviderRateLimits | null
   codex: ProviderRateLimits | null
+  gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
@@ -282,3 +278,10 @@ export type AttributedProviderUsage = {
 export type RuntimeTargetUsageRead = Partial<
   Record<RuntimeTargetUsageProvider, AttributedProviderUsage>
 >
+
+/** One runtime target's Antigravity reading and saved-account cache; `switched` flags a mid-read login change. */
+export type AntigravityTargetUsageRead = {
+  reading: ProviderRateLimits | null
+  accounts: AntigravityAccountUsage[]
+  switched?: true
+}

@@ -6,7 +6,7 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 
 import {
   HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS,
-  HIDDEN_OUTPUT_RESTORE_REMOTE_REARM_MAX
+  HIDDEN_OUTPUT_RESTORE_REARM_MAX
 } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
@@ -39,7 +39,7 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
           discardPendingLiveChunksSalvagingQueries()
           return 'refetch'
         }
-        session.answerSnapshotCoveredPrimaryDeviceAttributes(chunk, snapshotSeq)
+        session.answerSnapshotCoveredQueries(chunk, snapshotSeq)
         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
         if (typeof chunk.seq === 'number' && session.restoredSnapshotExpectedStartSeq !== null) {
           session.restoredSnapshotExpectedStartSeq = Math.max(
@@ -158,29 +158,32 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
       }
       session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
         quiet: replayed !== null,
+        snapshotPending: replayed === null && session.hiddenOutputRestoreInFlight !== null,
         preserveReplayState
       })
     }, HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS)
   }
 
   // Arm one quiet host/main repaint before resetting the PTY ID, matching other flood-abandon paths.
-  session.rearmRemoteHiddenOutputRestoreInsteadOfWarning = function (
+  session.rearmHiddenOutputRestoreInsteadOfWarning = function (
     ptyId: string,
-    reason: string
+    reason: string,
+    opts: { snapshotPending?: boolean } = {}
   ): boolean {
-    if (!isRemoteExecutionHostPtyId(ptyId)) {
+    // A local snapshot still in flight means main is slow; an explicit null answer keeps the immediate banner.
+    if (!isRemoteExecutionHostPtyId(ptyId) && opts.snapshotPending !== true) {
       return false
     }
-    if (session.hiddenOutputRestoreRemoteAbandonCycles >= HIDDEN_OUTPUT_RESTORE_REMOTE_REARM_MAX) {
+    if (session.hiddenOutputRestoreAbandonCycles >= HIDDEN_OUTPUT_RESTORE_REARM_MAX) {
       // Reset budgets after disclosed stalls so one outage cannot make every later unverifiable snapshot immediately banner.
-      session.hiddenOutputRestoreRemoteAbandonCycles = 0
+      session.hiddenOutputRestoreAbandonCycles = 0
       return false
     }
-    session.hiddenOutputRestoreRemoteAbandonCycles += 1
+    session.hiddenOutputRestoreAbandonCycles += 1
     recordTerminalFreezeBreadcrumb('restore-abandon-rearm', {
       id: redactPtyIdForDiagnostics(ptyId),
       reason,
-      cycle: session.hiddenOutputRestoreRemoteAbandonCycles
+      cycle: session.hiddenOutputRestoreAbandonCycles
     })
     session.noteHiddenOutputRestoreFloodBackpressure()
     session.writeAbandonedRestoreGap()

@@ -25,6 +25,7 @@ import {
 } from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
+import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
@@ -127,8 +128,14 @@ function removeAbandonedInitializers(directory: string): void {
   }
 }
 
-export function openJournalDomainDatabase(filename: string): OpenJournalDatabase {
-  const db = new Database(filename)
+export function openJournalDomainDatabase(
+  filename: string,
+  measureWriteVolume = false
+): OpenJournalDatabase {
+  const db =
+    measureWriteVolume === true
+      ? new JournalSqlWriteVolumeDatabase(filename)
+      : new Database(filename)
   let transferred = false
   try {
     const stored = journalPragmaNumber(db, 'user_version')

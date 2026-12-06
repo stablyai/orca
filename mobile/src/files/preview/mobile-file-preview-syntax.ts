@@ -4,6 +4,7 @@ import {
   type MobileHighlightedDiffLine,
   type MobileSyntaxSegment
 } from '../session-documents/mobile-file-syntax'
+import { editorTextOfFileText } from './mobile-file-preview-line-endings'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 
 type MobileFilePreviewSyntax = {
@@ -32,16 +33,12 @@ export function buildMobileFilePreviewLines(
   relativePath: string,
   content: string
 ): MobileHighlightedDiffLine<MobileDiffLine>[] {
-  const { segments } = buildMobileFilePreviewSyntax(relativePath, content)
+  // Lines break at CRLF and lone CR too, as the editor and desktop show them.
+  const { segments } = buildMobileFilePreviewSyntax(relativePath, editorTextOfFileText(content))
   const lines: MobileHighlightedDiffLine<MobileDiffLine>[] = []
   let current: MobileSyntaxSegment[] = []
   const endLine = () => {
     const number = lines.length + 1
-    // A CRLF file keeps its \r on each line; drawn, it would be a stray glyph.
-    const last = current.at(-1)
-    if (last?.text.endsWith('\r')) {
-      current[current.length - 1] = { ...last, text: last.text.slice(0, -1) }
-    }
     const text = current.map((segment) => segment.text).join('')
     lines.push({
       kind: 'context',

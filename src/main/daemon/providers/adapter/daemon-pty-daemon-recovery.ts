@@ -1,3 +1,4 @@
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
 import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
@@ -116,9 +117,13 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   protected notifyActiveSessionsWriteUnavailable(): void {
     // Snapshot IDs before callbacks mutate the set so no sibling misses recovery.
     const ids = [...this.activeSessionIds]
+    // A live connection that refused input lost no stream, so only a dropped one is named.
+    const lostConnection = this.client.isConnected()
+      ? undefined
+      : daemonConnectionOrdinal(this.client)
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable(id)
+      this.emitWriteUnavailable(id, lostConnection)
     }
   }
 

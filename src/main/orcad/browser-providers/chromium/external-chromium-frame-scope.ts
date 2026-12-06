@@ -7,6 +7,7 @@ import {
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import type { PageInputSession } from './external-chromium-page-input'
 import { readMainFrameDoc } from './external-chromium-snapshot-fallback'
+import { maskExternalChromiumExecSnapshotResult } from './external-chromium-password-mask'
 import type { ExternalChromiumPageRecord } from './external-chromium-tab-projection'
 
 const FRAME_LOADER_CDP_BUDGET_MS = 2_000
@@ -92,6 +93,7 @@ export async function runExternalChromiumCommandTrackingFrame(
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
       updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
+      return await maskExternalChromiumExecSnapshotResult(session, method, command, result)
     }
     return result
   } catch (error) {

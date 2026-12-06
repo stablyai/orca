@@ -103,6 +103,7 @@ async function listInScope(
 ): Promise<SweptSession[]> {
   const sessions = new Map<string, SweptSession>()
   for (let start = 0; start < scopePaths.length; start += AI_VAULT_SCOPE_PATHS_MAX_COUNT) {
+    deps.signal?.throwIfAborted()
     const batch = scopePaths.slice(start, start + AI_VAULT_SCOPE_PATHS_MAX_COUNT)
     for (const { agent, filePath, cwd, modifiedAt, executionHostId } of await deps.listSessions(
       batch,
@@ -119,12 +120,12 @@ export async function sweepDeletedWorkspaceChatHistory(
   deps: ChatHistorySweepDeps
 ): Promise<ChatHistorySweepParts> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
-  const listed = await readListedFolders(deps.store)
+  const listed = await readListedFolders(deps.store, deps.signal)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
     return { transcripts: result, orcaChats: result }
   }
-  const parents = await readWorkspaceParents(deps.store, listed)
+  const parents = await readWorkspaceParents(deps.store, listed, deps.signal)
   if (parents.ids.size === 0) {
     if (deps.isEnabled()) {
       console.info('[workspace-cleanup] Chat history sweep skipped: no workspace parent folders')
@@ -261,7 +262,9 @@ export function deleteChatHistoryOfDeletedWorkspaces(
       const codex = targets.filter(isCodex)
       const empty: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
       const swept =
-        others.length > 0 ? await deleteHostAiVaultSessionsPermanently(others, shouldDelete) : empty
+        others.length > 0
+          ? await deleteHostAiVaultSessionsPermanently(others, shouldDelete, signal)
+          : empty
       const rollouts =
         codex.length > 0
           ? await deleteCodexRolloutsPermanently(
@@ -287,7 +290,10 @@ export function deleteChatHistoryOfDeletedWorkspaces(
       !onlyOrcaChats && store.getSettings().deleteAgentTranscriptsWithWorkspace === true,
     isOrcaChatsEnabled: () => store.getSettings().deleteOrcaChatsWithWorkspace === true
   }).finally(async () => {
-    await references.save()
-    await references.close()
+    try {
+      await references.save()
+    } finally {
+      await references.close()
+    }
   })
 }

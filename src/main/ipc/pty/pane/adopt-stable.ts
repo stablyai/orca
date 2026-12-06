@@ -1,10 +1,8 @@
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { isClosedPaneFenced } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import {
-  toSshExecutionHostId,
-  getConnectionExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { reconcilePaneOwner } from './stable-pane-attach'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -278,7 +276,7 @@ export function consumeExitedPaneOperation(
   }
   if (args.renderer && args.worktreeId) {
     const session = store?.getWorkspaceSession(
-      args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+      paneSessionPartition(args.worktreeId, args.connectionId)
     )
     if (
       acquisition.surfaceWithdrawn ||
