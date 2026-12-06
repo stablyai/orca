@@ -517,7 +517,7 @@ describe('edge account switch guards', () => {
     expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
   })
 
-  it('an object behind this row (restarted under an earlier account) is reclaimed with a wipe, never pushed at the row epoch', async () => {
+  it('an object behind this row held by another account that is not live: held, then reclaimed with a wipe (no push at the row epoch)', async () => {
     const { edge, relay, raw, advance, rowEpoch } = await setup()
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     await raw.query(`UPDATE relay_assignments SET assignment_epoch = 3 WHERE user_id = ?`, [FIRST.userId])
@@ -714,7 +714,8 @@ describe('the edge read by probes that cannot change a placement', () => {
       expect(shape(relay.pushes)).toEqual([probe(FIRST, 1)])
       expect(relay.assignment?.userId).toBe(SECOND.userId)
     }
-    // This row at 5, the edge back at 1 (this placement or another): behind the row, wiped.
+    // This row at 5, the edge back at 1, this placement (its own leftover: wiped) or another account
+    // with no recent ask (held, then reclaimed): either way a wiped reclaim, never the row's epoch.
     for (const holder of [FIRST, SECOND]) {
       const { edge, relay, raw, advance } = await setup()
       await edge.moveToEdge(FIRST, 0, 'us-central1')
@@ -774,5 +775,78 @@ describe('the edge read by probes that cannot change a placement', () => {
     expect(await rowEpoch(FIRST)).toBe(40)
     expect(relay.pushes.filter((push) => push.devices !== undefined)).toEqual([])
     expect(relay.accepts(FIRST, 40)).toBe(true)
+  })
+
+  it('a live account holding an object behind a stale row is not reclaimed', async () => {
+    const { edge, relay, raw, advance, now } = await setup()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // This account's row is stale at 5; the object was erased and another account, live, took it at 2.
+    await raw.query(`UPDATE relay_assignments SET assignment_epoch = 5 WHERE user_id = ?`, [FIRST.userId])
+    relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 2 }
+    relay.devices = [device(SECOND, 'phone-second')]
+    await raw.query(
+      `INSERT INTO relay_assignments
+       (user_id, relay_host_id, cell_id, assignment_epoch, lease_expires_at, last_activity_at, reserved_controls,
+        reserved_splices, reserved_invites, pending_installs, pending_confirmations, migration_leases)
+       VALUES (?, ?, ?, 2, ?, ?, 0, 0, 0, 0, 0, 0)`,
+      [SECOND.userId, HOST, EDGE_CELL_ID, now() + 60_000, now()]
+    )
+    await raw.query(
+      `INSERT INTO relay_edge_host_regions (user_id, relay_host_id, region, recorded_at) VALUES (?, ?, 'us-central1', ?)`,
+      [SECOND.userId, HOST, now()]
+    )
+    relay.pushes.length = 0
+    advance(5_000)
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(5)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1)])
+    expect(relay.assignment).toMatchObject({ userId: SECOND.userId, assignmentEpoch: 2 })
+    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-second'])
+  })
+
+  it('the object changing between the two probes is read by the second answer', async () => {
+    // Equal epochs at the first probe; before the second, another account takes the object above it.
+    const { edge, relay, advance, rowEpoch } = await switchedAway()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    const assign = relay.assign.bind(relay)
+    let calls = 0
+    relay.assign = async (body) => {
+      const result = await assign(body)
+      calls += 1
+      if (calls === 1) {
+        relay.assignment = { userId: SECOND.userId, cellId: EDGE_CELL_ID, assignmentEpoch: reclaimed.assignmentEpoch + 1 }
+      }
+      return result
+    }
+    relay.pushes.length = 0
+    advance(EDGE_STICKY_VERIFIED_TTL_MS)
+    const answer = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    relay.assign = assign
+    // The second probe answered stale (another account, newer): held; that account has not asked
+    // within the guard's window here, so it is reclaimed above it, with a wipe.
+    expect(shape(relay.pushes)).toEqual([
+      probe(FIRST, 1),
+      probe(FIRST, reclaimed.assignmentEpoch),
+      [FIRST.userId, reclaimed.assignmentEpoch + 2, []]
+    ])
+    expect(answer.assignmentEpoch).toBe(reclaimed.assignmentEpoch + 2)
+    expect(await rowEpoch(FIRST)).toBe(answer.assignmentEpoch)
+  })
+
+  it('the per-second budget counts edge calls, not checks', async () => {
+    const { edge, relay, advance } = await switchedAway()
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    advance(5_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // Each re-ask now takes two calls (stale at 1, then the row's epoch, unchanged): the cache is
+    // cleared to force a fresh check every time, within one second.
+    relay.pushes.length = 0
+    for (let i = 0; i < EDGE_STICKY_VERIFY_PER_SECOND; i += 1) {
+      ;(edge as unknown as { stickyVerified: Map<string, unknown> }).stickyVerified.clear()
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+    }
+    expect(relay.pushes.length).toBeLessThanOrEqual(EDGE_STICKY_VERIFY_PER_SECOND)
   })
 })

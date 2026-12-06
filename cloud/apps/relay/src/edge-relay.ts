@@ -68,7 +68,8 @@ export const EDGE_DISPLACER_LIVE_MS = 2 * 60_000
 // ORCA_RELAY_EDGE_STICKY_VERIFY=1 (stickyVerify): the sticky check asks the edge itself
 // (verifyStickyOnEdge) instead of comparing Postgres epochs across accounts, which misses a
 // displacer whose row left the edge, has no region record, or never committed the epoch the edge
-// holds (#48050). Edge admin pushes, not Postgres reads: at most this many per second per director.
+// holds (#48050). Edge admin calls (a check makes one or two), not Postgres reads: at most this
+// many calls per second per director.
 export const EDGE_STICKY_VERIFY_PER_SECOND = 5
 // Verify pushes in flight per director, apart from the locked-call slots real moves use, so a slow
 // edge cannot starve moves. One over the cap is skipped (budget_skip) and checked at a later re-ask.
@@ -87,8 +88,8 @@ const EDGE_STICKY_VERIFIED_MAX = 4_096
 export const EDGE_EXPORT_FREEZE_MS = 30_000
 
 // The sticky check's reading of the edge, for the row's epoch it was made at. 'wipe': the object is
-// behind this row (an older epoch, or empty), so it is reclaimed with a wipe at once. 'held': another
-// account at this row's epoch, or a newer epoch, holds it: reclaimed unless that holder may be live.
+// empty or this account's own leftover behind the row, so it is reclaimed with a wipe at once.
+// 'held': another placement holds it, at any epoch: reclaimed unless that holder may be live.
 type StickyVerdict = { epoch: number; kind: 'wipe' | 'held'; floor: number }
 
 export type EdgeRelayConfig = {
@@ -1396,14 +1397,27 @@ export class EdgeAssignments {
   // push is never sent above the edge's epoch, where it would apply over another account's data.
   //   edge epoch = row epoch, this placement: verified ('unchanged'; not read again for
   //     EDGE_STICKY_VERIFIED_TTL_MS)
-  //   edge epoch = row epoch, another placement, or edge epoch > row epoch: 'held'
-  //   edge epoch < row epoch, or empty: 'wipe'
+  //   another placement at any epoch (newer, equal, or older: one that arrived after an erase or
+  //     sweep, possibly live): 'held'
+  //   empty, or this placement at epoch 1 under a newer row (its own leftover): 'wipe'
   // Any edge error or timeout answers the row as today and writes nothing.
   private stickyChecks = { second: -1, used: 0 }
   private verifyCalls = 0
   private readonly stickyVerified = new Map<string, { epoch: number; at: number }>()
   private readonly ownExports = new Map<string, number>()
   readonly stickyCounters = new StickyVerifyCounters(() => this.now())
+
+  // One edge call of the sticky check (EDGE_STICKY_VERIFY_PER_SECOND counts calls, not checks).
+  private takeStickyCall(now: number): boolean {
+    const second = Math.floor(now / 1000)
+    if (this.stickyChecks.second !== second) { this.stickyChecks = { second, used: 0 } }
+    if (this.stickyChecks.used >= EDGE_STICKY_VERIFY_PER_SECOND) {
+      this.stickyCounters.record('budget_skip')
+      return false
+    }
+    this.stickyChecks.used += 1
+    return true
+  }
 
   private async preVerifySticky(
     identity: Identity,
@@ -1436,13 +1450,10 @@ export class EdgeAssignments {
       this.stickyCounters.record('leave_skip')
       return undefined
     }
-    const second = Math.floor(now / 1000)
-    if (this.stickyChecks.second !== second) { this.stickyChecks = { second, used: 0 } }
-    if (this.stickyChecks.used >= EDGE_STICKY_VERIFY_PER_SECOND || this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY) {
-      this.stickyCounters.record('budget_skip')
+    if (this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY || !this.takeStickyCall(now)) {
+      if (this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY) { this.stickyCounters.record('budget_skip') }
       return undefined
     }
-    this.stickyChecks.used += 1
     const probe = (assignmentEpoch: number) =>
       admin.assign(
         {
@@ -1473,14 +1484,16 @@ export class EdgeAssignments {
         this.stickyCounters.record('applied')
         return wipe(1)
       }
-      if (first.outcome === 'unchanged' || first.outcome === 'conflict') {
-        // The edge is at epoch 1: this placement, or another.
-        if (rowEpoch > 1) { return wipe(1) }
-        return first.outcome === 'unchanged' ? verify() : held(1)
+      if (first.outcome === 'unchanged') {
+        // This placement at epoch 1: verified, or this account's own leftover under a newer row.
+        return rowEpoch > 1 ? wipe(1) : verify()
       }
+      // Another placement, at epoch 1 or at any epoch but this row's: held. One behind this row can
+      // only be another account that arrived after an erase or sweep, and it may be live.
+      if (first.outcome === 'conflict') { return held(1) }
       const edgeEpoch = first.assignmentEpoch
-      if (edgeEpoch > rowEpoch) { return held(edgeEpoch) }
-      if (edgeEpoch < rowEpoch) { return wipe(edgeEpoch) }
+      if (edgeEpoch !== rowEpoch) { return held(edgeEpoch) }
+      if (!this.takeStickyCall(now)) { return undefined }
       // Equal epochs: whose? The same epoch again can only answer unchanged or conflict, unless the
       // object changed meanwhile (then whatever it answers is read the same way).
       const same = await probe(rowEpoch)
