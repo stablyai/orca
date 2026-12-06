@@ -146,6 +146,10 @@ export function automationDeadlinePrompt(
   by: number,
   waitedForEvent: boolean
 ): string {
+  // A slash command takes the rest of its text as arguments, so a suffix would change the command.
+  if (prompt.trimStart().startsWith('/')) {
+    return prompt
+  }
   const line = waitedForEvent
     ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
     : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
