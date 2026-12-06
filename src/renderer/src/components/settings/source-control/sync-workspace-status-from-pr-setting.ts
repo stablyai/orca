@@ -2,8 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
-// One copy for the row, GitPane's filter and the Git search catalog, so a search never shows the
-// section while hiding the row, in any language.
+// Shared by the row, GitPane's filter and the search catalog so a localized search can't drift between them.
 export function getSyncWorkspaceStatusFromPRTitle(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.syncWorkspaceStatusFromPRTitle',
@@ -14,7 +13,7 @@ export function getSyncWorkspaceStatusFromPRTitle(t: Translate = translate): str
 export function getSyncWorkspaceStatusFromPRDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.syncWorkspaceStatusFromPRDescription',
-    'Moves a workspace on the board when its linked pull request changes: a draft stays In progress, an open pull request goes to In review, and a merged or closed one goes to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves workspaces whose pull request already changed.'
+    'Moves a workspace on the board when its linked pull request changes: a draft moves it to In progress, an open pull request to In review, and a merged or closed one to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves every workspace that already has a linked pull request to the matching column.'
   )
 }
 

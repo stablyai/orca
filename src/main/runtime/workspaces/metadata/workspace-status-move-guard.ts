@@ -3,10 +3,9 @@ import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualif
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-/** Drops a status move planned from a status that has since changed, so a newer manual move stands;
- *  the update's other fields still write. Call with no await before the store write. */
+/** Keeps a newer manual move: drops only the status from a move planned before it; call with no await before the write. */
 export function dropStaleWorkspaceStatusMove(
-  store: Pick<RuntimeStore, 'getWorktreeMeta' | 'getWorktreeMetaForHost'>,
+  store: Pick<RuntimeStore, 'peekWorktreeMetaForHost'>,
   target: HostWorktreeTarget,
   ifWorkspaceStatus: string | undefined,
   updates: Partial<WorktreeMeta>
@@ -14,10 +13,8 @@ export function dropStaleWorkspaceStatusMove(
   if (ifWorkspaceStatus === undefined) {
     return
   }
-  // No fallback to the unqualified row when the scoped lookup misses: it may be another host's.
-  const saved = store.getWorktreeMetaForHost
-    ? store.getWorktreeMetaForHost(target.id, target.hostId)
-    : store.getWorktreeMeta(target.id)
+  // Read-only and host-scoped: no legacy-row migration, never another host's row.
+  const saved = store.peekWorktreeMetaForHost?.(target.id, target.hostId)
   if ((saved?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== ifWorkspaceStatus) {
     delete updates.workspaceStatus
   }
