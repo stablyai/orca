@@ -28,6 +28,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type * as HistorySeedProtocol from '../history/seed-transfer/terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
+import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
 
@@ -290,6 +291,7 @@ export type DaemonRequest =
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest
   | PtyOwnerQueryProtocol.SetColorQueryReplyColorsRequest
   | SetLaunchNoteRequest
+  | DaemonHandoverRequest
 
 export type RpcResponseOk<T = unknown> = {
   id: string

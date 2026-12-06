@@ -281,6 +281,8 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 
 export type RigSendOptions = {
   internal?: true
+  /** With internal: a host send of a person's words, as a bot room delivers one. */
+  personsMessage?: true
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'

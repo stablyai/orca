@@ -13,6 +13,7 @@ import {
   botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
+  type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
@@ -43,6 +44,8 @@ import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/tr
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
@@ -141,6 +144,8 @@ export const MobileBotGroupReader = memo(function Reader({
 
 export function MobileBotGroupTurn({
   turn,
+  line,
+  detached,
   session,
   fontScale,
   onStop,
@@ -149,6 +154,8 @@ export function MobileBotGroupTurn({
   folderId
 }: {
   turn: BotGroupTurn
+  line?: BotGroupMessage
+  detached?: true
   client: RpcClient
   folderId?: string
   session?: MobileBotGroupSession
@@ -166,6 +173,11 @@ export function MobileBotGroupTurn({
       turn.frozenItems ??
       (session ? session.groupTurnItems(turn.operationId, turn.workerDispatchIds) : []),
     [turn.frozenItems, session?.groupTurnItems, turn.operationId, turn.workerDispatchIds]
+  )
+  const canHide = Boolean(line || detached)
+  const quiet = useMemo(
+    () => canHide && isQuietBotGroupWake(turn, items, detached),
+    [canHide, turn, items, detached]
   )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
@@ -229,9 +241,8 @@ export function MobileBotGroupTurn({
       }),
     [messages, turn.operationId, settled, expanded]
   )
-  // The answer a member asked for closes what shows, unless the shown words already said it: folding
-  // may hide the prose that held it.
-  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
+  // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
+  // journal, so prose that folding hid is not drawn again.
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
@@ -241,10 +252,14 @@ export function MobileBotGroupTurn({
             !undrawn.has(index) &&
             !isAgentSessionReplyBoundary(message)
         ),
-        { operationId: turn.operationId, answer }
+        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+        messages
       ),
-    [messages, fold, undrawn, turn.operationId, answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
   )
+  if (quiet) {
+    return null
+  }
   return (
     // Group turns keep the action sheet for every link; the phone's link setting isn't read here.
     <MobileNativeChatRowOverlaysHost
@@ -255,6 +270,7 @@ export function MobileBotGroupTurn({
       <MobileNativeChatVisualContext.Provider value={visuals}>
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
+            {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={

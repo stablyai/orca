@@ -25,7 +25,11 @@ import {
   type OrcadUpdateFailureHost
 } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
-import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
+import {
+  orcadSlotDir,
+  slotProvenStopped,
+  type OrcadSlotOptions
+} from '../../managed-server/activation/orcad-recovery-slot'
 import { adoptRunningOrcadVersion } from '../../managed-server/activation/orcad-running-version-adoption'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import type { OrcadUpdateForce } from '../../managed-server/activation/orcad-update-plan'
@@ -60,7 +64,8 @@ export async function admitWslOrcadUpdate(args: {
   moveRunning?: boolean
 }): Promise<WslOrcadUpdateAdmission> {
   const { record, candidateVersion, appVersion } = args
-  if (!record.active) {
+  const incumbent = record.active
+  if (!incumbent) {
     return { action: 'deploy', record }
   }
   const failure = orcadUpdateFailureThisLaunch(args.host)
@@ -74,7 +79,19 @@ export async function admitWslOrcadUpdate(args: {
   if (!heldForMove && (plan.action !== 'skip' || plan.reason === 'current')) {
     return { action: 'deploy', record }
   }
-  const adopted = await adoptRunningOrcadVersion(args.slot, record, candidateVersion)
+  const adopted = await adoptRunningOrcadVersion(args.slot, record, candidateVersion).catch(
+    async (error: unknown) => {
+      // An incumbent proven dead and unable to start has nothing to keep serving; deploy re-plans (#52171).
+      const dir = (version: string): string => orcadSlotDir(args.slot, version)
+      const stopped = await slotProvenStopped(args.slot, dir(incumbent), [
+        dir(candidateVersion)
+      ]).catch(() => false)
+      if (!stopped) {
+        throw error
+      }
+      return null
+    }
+  )
   if (!adopted) {
     // Nothing active any more: deploy on the record the wake read; its fenced admission re-plans.
     return { action: 'deploy', record: await readOrcadActivationRecord(args.slot) }
@@ -245,6 +262,7 @@ export async function wslOrcadDeferredUpdate(
     forceable:
       isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
     // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
-    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {})
+    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {}),
+    ...(incumbent.census?.incumbentStopped ? { incumbentStopped: true as const } : {})
   }
 }

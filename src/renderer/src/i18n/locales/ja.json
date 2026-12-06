@@ -1889,9 +1889,6 @@
           "0216895fb5": "ブランチの削除に失敗しました",
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
-          "78e08cd877": "Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
-          "3b57982bf6": "ワークスペース\"{{value1}}\"を削除した後、Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
-          "81f13f48d2": "ワークツリー\"{{value1}}\"を削除した後、Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
           "runtimeScopeForbiddenDescription": "モバイル向けペアリングではワークスペースを使用できません。[設定] → [リモート Orca サーバー] → [この Orca サーバーを共有する] から、ブラウザ用リンクで再接続してください。",
           "createdWithoutParentNesting": "「{{value0}}」の配下にネストせずに作成しました",
@@ -2064,7 +2061,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -9941,7 +9939,6 @@
           "30255b39dc": "タスクプロバイダー"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "ペイン分割線の太さ。",
           "db632cb50e": "現在アクティブではないペインに不透明度が適用されます。",
           "04cdf85dec": "ターミナルカーソルの不透明度。",
           "2de6b5a699": "選択したカーソル形状の点滅バリアントを使用します。",
@@ -9967,7 +9964,6 @@
           "4adb9364f4": "カーソル形状",
           "4d8b35c479": "非アクティブなペインの不透明度",
           "55c3f22e7c": "カーソルの不透明度",
-          "835aad4f9d": "ディバイダーの厚さ",
           "e4cccb139e": "フォントの合字",
           "0f6515bf50": "ターミナルペイン",
           "d9c0df9673": "線の高さ",
@@ -10085,32 +10081,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "{{value0}} テーマのプレビュー",
-          "2c248fcc27": "プレビューテーマ",
-          "f8931d407d": "プレビューでペイン分割線を表示",
-          "50419052fe": "ペインディバイダ"
+          "2c248fcc27": "プレビューテーマ"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "ライトモードでのペイン間の分割線を制御します。",
           "d56af60e6f": "Orca がライトモードのときに使用されるテーマを選択します。",
-          "cbe56a0f79": "ダークモードでのペイン間の分割線を制御します。",
           "7add204bd5": "ダークモードで使用するターミナルテーマを選択します。",
           "target_aria": "ターミナルテーマモード",
           "target_dark": "ダーク",
           "target_light": "ライト",
           "match_dark_mode": "ダークモードに合わせる",
-          "match_dark_mode_description": "ライトモードでダークのターミナルテーマとディバイダー色を共有します。",
           "light_preview_description": "有効なライトターミナルの外観を表示します。",
           "dark_preview_description": "有効なダークターミナルの外観を表示します。",
           "deleted_imported_theme": "「{{value0}}」を削除しました",
           "undo": "元に戻す",
           "3ebb499929": "ダークモードのプレビュー",
-          "43afde3df7": "ライトディバイダーの色",
           "2a11e028ff": "ライトモードのプレビュー",
           "a39d64fe4a": "ターミナルテーマ",
           "2318e07c68": "テーマモード",
-          "3a05b51211": "ダークディバイダーカラー",
           "3d91303d0d": "ライトテーマ",
-          "44a006ab99": "ダークテーマ"
+          "44a006ab99": "ダークテーマ",
+          "match_dark_mode_theme_description": "ライトモードでダークのターミナルテーマを共有します。"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSIマゼンタ色",
@@ -11861,15 +11851,12 @@
             "rows": "行",
             "f7d56b6281": "保持するデスクトップターミナル行数。",
             "411229c636": "ライト",
-            "781f49d942": "ディバイダー",
-            "77d9f9cd55": "ライトモードでのペイン間の分割線を制御します。",
             "7718d70356": "プレビュー",
             "1dee533bd9": "Orca がライトモードのときに使用されるテーマを選択します。",
             "da864e6cec": "ライトモード",
             "f268092ee3": "ライトモードでは独自のターミナルテーマを使用できます。",
             "match_dark_mode_title": "ダークモードに合わせる",
             "f785374072": "ダーク",
-            "9c32726f47": "ダークモードでのペイン間の分割線を制御します。",
             "13f6310dd3": "ダークモードで使用するターミナルテーマを選択します。",
             "f036794286": "アクティブ",
             "846a7a1204": "ペイン",
@@ -11877,8 +11864,6 @@
             "b5116e7b12": "続く",
             "f5d1e3d472": "集中",
             "17cc3ea102": "ターミナルペインにマウスを移動すると、クリックしなくてもターミナルペインがアクティブになります。 Ghostty のフォーカス追従マウス設定を反映します。選択とウィンドウの切り替えは安全に行われます。",
-            "f637a7dee9": "厚さ",
-            "e58d4040d0": "ペイン分割線の太さ。",
             "6c4c85ba43": "調光",
             "18dd5026c6": "現在アクティブではないペインに不透明度が適用されます。",
             "d4f7d1ce5c": "ターミナルカーソルの不透明度。",
@@ -11984,13 +11969,10 @@
             "6e795fc619": "非アクティブなペインの不透明度",
             "bf8746544c": "セッションの管理",
             "1b00063795": "実行中のターミナルを閉じる前に確認",
-            "9ae234eae2": "ディバイダーの厚さ",
-            "88f3d1cec0": "ダークディバイダーカラー",
             "e4d3288a81": "ライトテーマ",
             "3fdccf0277": "垂直パディング",
             "651c993c32": "フォントファミリー",
-            "64f6b4fdf6": "フォーカスはマウスに追従します",
-            "18a9f63aff": "ライトディバイダーの色"
+            "64f6b4fdf6": "フォーカスはマウスに追従します"
           },
           "windows": {
             "search": {
@@ -16087,7 +16069,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS の Option キー",
           "6c51398942": "マウス",
-          "8ca01945f2": "ディバイダー",
           "b3a99a2d29": "ウィンドウ",
           "86c0f1caa2": "パディング",
           "06a24f4f2d": "色",
@@ -20796,7 +20777,15 @@
         "interruptedAfter": "{{value0}} 後に中断",
         "failedAfter": "{{value0}} 後に失敗",
         "toggleDetails": "ターンの詳細を切り替えます",
-        "compacting": "コンテキストを圧縮中…"
+        "compacting": "コンテキストを圧縮中…",
+        "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "レート制限中 · {{duration}}後に再試行",
+        "rateLimitedRetryingAttempts": "レート制限中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "レート制限中 · 再試行中",
+        "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
+        "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -22445,7 +22434,9 @@
           "gitListFailed": "Git はワークツリーをリストできませんでした",
           "multipleErrorsWithMore_other": "{{count}} 件のリポジトリ（{{names}}、ほか {{moreCount}} 件）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "multipleErrorsCount_other": "{{count}} 件のリポジトリ（{{names}}）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
-          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。"
+          "readyCount_other": "{{count}} 件のワークスペースが見つかりました。",
+          "pairedServerDisconnected": "ペアリング済みの Orca サーバーとの接続が切断されています。",
+          "pairedScanStreamClosed": "ワークスペースのクリーンアップスキャンのストリームが閉じられました"
         },
         "relativeTime": {
           "never": "一度もない",
@@ -24081,6 +24072,38 @@
       "hoverReadFailed": "ホバー中の要素を読み取れませんでした",
       "noHover": "ホバー中の要素がありません",
       "copyFailed": "コピーできませんでした"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} が{{permission}}を要求しましたが、Orca が拒否しました。",
+        "deniedFromThisPage": "このページが{{permission}}を要求しましたが、Orca が拒否しました。",
+        "media": "カメラまたはマイクへのアクセス",
+        "pointerLock": "ポインターロック",
+        "storageAccess": "このページに埋め込まれている間の自身の Cookie とストレージへのアクセス",
+        "topLevelStorageAccess": "埋め込みサイトに代わる Cookie へのアクセス",
+        "geolocation": "位置情報",
+        "notifications": "通知",
+        "clipboardRead": "クリップボードへのアクセス",
+        "idleDetection": "アイドル状態の検出許可",
+        "displayCapture": "画面キャプチャの許可",
+        "windowManagement": "画面情報とマルチスクリーンでのウィンドウ配置",
+        "keyboardLock": "キーボード入力のキャプチャ許可",
+        "openExternal": "Orca の外部でリンクを開く許可",
+        "fileSystem": "ファイルまたはフォルダへのアクセス",
+        "hid": "接続されたヒューマンインターフェースデバイスへのアクセス",
+        "usb": "USB デバイスへのアクセス",
+        "serial": "シリアルデバイスへのアクセス",
+        "midi": "MIDI デバイスへのアクセス",
+        "midiSysex": "システム排他 MIDI メッセージへのアクセス",
+        "mediaKeySystem": "保護されたメディア再生へのアクセス",
+        "speakerSelection": "音声出力デバイスの選択許可"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} が既定のブラウザで新しいウィンドウを開きました。",
+        "openedExternalFromSite": "サイトが既定のブラウザで新しいウィンドウを開きました。",
+        "blockedFromOrigin": "{{origin}} が、Orca でここではサポートされていないポップアップを開こうとしました。",
+        "blockedFromSite": "サイトが、Orca でここではサポートされていないポップアップを開こうとしました。"
+      }
     }
   },
   "runtimeRpc": {
@@ -25031,6 +25054,8 @@
       "transcriptTooLarge": "{{label}} の会話が大きすぎるため、セッション履歴に読み込めません。{{label}} で直接再開してみてください。",
       "openCodeScannerUnavailable": "バックグラウンドスキャナーを起動できなかったため、OpenCode の履歴をスキップしました。アプリの応答性は保たれています。",
       "openCodeScanIncomplete": "OpenCode の履歴スキャンが完了しませんでした: {{detail}}",
+      "orcaJournalScannerUnavailable": "スキャナーを起動できなかったため、Orca のチャット履歴をスキップしました。",
+      "orcaJournalScanIncomplete": "Orca のチャット履歴スキャンが完了しませんでした: {{detail}}",
       "openCodeWslReaderPreparing": "WSL 用 SQLite リーダーを準備しています。セットアップ完了後に Vault を更新してください。",
       "openCodeWslReaderNotPrepared": "WSL 用 SQLite リーダーの準備ができていません。Vault を更新して再試行してください。",
       "openCodeDatabaseBusy": "{{label}} が現在 {{name}} に書き込み中のため、履歴をスキップしました。次回の更新時に再度読み取ります。",
@@ -25818,7 +25843,6 @@
       "reviews": "レビュー",
       "tasks": "Issue とタスク",
       "openItem": "{{label}} を開く",
-      "open": "リンクを開く",
       "unlinkItem": "{{label}} のリンクを解除",
       "unlink": "ワークスペースからリンクを解除",
       "details": "ワークスペースの詳細",
@@ -27801,7 +27825,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
-      "mentionPlaceholder": "何でも質問できます。@ または /",
+      "mentionPlaceholder": "何でも聞いてください、@ または /",
       "mentionLabel": "メンションされたボット: {{name}}",
       "mentionMissing": "このボットは存在しないため、このメッセージは届きません",
       "mentionStateTitle": "{{name}}: {{why}}",
@@ -30841,7 +30865,9 @@
     "caughtUp": "すべて確認済みです",
     "caughtUpDetail": "返信待ちの Agent、対応が必要なボットのタスク、完了した作業がここに表示されます。実行中の Agent はワークスペースカードに表示されます。",
     "itemNeedsYou": "要対応",
+    "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
-    "toDo": "要対応"
+    "toDo": "要対応",
+    "rowCount_other": "{{count}} 件"
   }
 }

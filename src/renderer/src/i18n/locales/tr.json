@@ -693,6 +693,38 @@
       "hoverReadFailed": "İşaretçinin üzerindeki öğe okunamadı",
       "noHover": "İşaretçinin altında öğe yok",
       "copyFailed": "Kopyalanamadı"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}}, {{permission}} istedi ve Orca bunu reddetti.",
+        "deniedFromThisPage": "Bu sayfa {{permission}} istedi ve Orca bunu reddetti.",
+        "media": "kamera veya mikrofon erişimi",
+        "pointerLock": "işaretçi kilidi",
+        "storageAccess": "bu sayfaya gömülüyken kendi çerezlerine ve depolama alanına erişim",
+        "topLevelStorageAccess": "gömülü bir site adına çerez erişimi",
+        "geolocation": "konumunuzu",
+        "notifications": "bildirim izni",
+        "clipboardRead": "panonuza erişim",
+        "idleDetection": "boşta olduğunuzu algılama izni",
+        "displayCapture": "ekranınızı yakalama izni",
+        "windowManagement": "ekran bilgisi ve çoklu ekran pencere yerleşimi",
+        "keyboardLock": "klavye girişini yakalama izni",
+        "openExternal": "Orca dışında bir bağlantı açma izni",
+        "fileSystem": "dosyalarınıza veya klasörlerinize erişim",
+        "hid": "bağlı bir insan arabirim aygıtına (HID) erişim",
+        "usb": "bir USB aygıtına erişim",
+        "serial": "bir seri aygıta erişim",
+        "midi": "MIDI aygıtlarınıza erişim",
+        "midiSysex": "sisteme özel MIDI iletilerine erişim",
+        "mediaKeySystem": "korumalı medya oynatımına erişim",
+        "speakerSelection": "ses çıkış aygıtı seçme izni"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}}, varsayılan tarayıcınızda yeni bir pencere açtı.",
+        "openedExternalFromSite": "Bir site varsayılan tarayıcınızda yeni bir pencere açtı.",
+        "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
+        "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
+      }
     }
   },
   "editor": {
@@ -2657,9 +2689,6 @@
           "c6cf133786": "Bu çalışma alanı artık kullanılamıyor.",
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
-          "78e08cd877": "Git, \"{{value0}}\" branch'ini güvenli şekilde silemedi, bu yüzden Orca yerel commit'leri kaybetmemek için onu korudu.",
-          "3b57982bf6": "\"{{value1}}\" çalışma alanı silindikten sonra Git, \"{{value0}}\" branch'ini güvenli şekilde silemedi, bu yüzden Orca yerel commit'leri kaybetmemek için onu korudu.",
-          "81f13f48d2": "\"{{value1}}\" worktree'si silindikten sonra Git, \"{{value0}}\" branch'ini güvenli şekilde silemedi, bu yüzden Orca yerel commit'leri kaybetmemek için onu korudu.",
           "runtimeScopeForbiddenTitle": "Bu bağlantının sınırlı (mobil) erişimi var",
           "runtimeScopeForbiddenDescription": "Mobil kapsamlı bir eşleştirmede çalışma alanları kullanılamaz. Ayarlar → Çalışma Zamanı Ortamları → Bu Orca Sunucusunu Paylaş üzerinden tarayıcı erişim bağlantısını kullanarak yeniden bağlanın.",
           "a17f4d2e93": "Bu çalışma alanı güncellenemedi.",
@@ -2816,7 +2845,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -10845,7 +10875,6 @@
           "30255b39dc": "Görev Sağlayıcıları"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Bölme ayırıcı çizgisinin kalınlığı.",
           "db632cb50e": "Şu anda etkin olmayan bölmelere uygulanan opaklık.",
           "04cdf85dec": "Terminal imlecinin opaklığı.",
           "2de6b5a699": "Seçilen imleç şeklinin yanıp sönen varyantını kullanır.",
@@ -10870,7 +10899,6 @@
           "4adb9364f4": "İmleç Şekli",
           "4d8b35c479": "Etkin Olmayan Bölme Opaklığı",
           "55c3f22e7c": "İmleç Opaklığı",
-          "835aad4f9d": "Ayırıcı Kalınlığı",
           "e4cccb139e": "Yazı Tipi Bitişik Harfleri",
           "0f6515bf50": "Terminal Bölmeleri",
           "d9c0df9673": "Satır Yüksekliği",
@@ -10993,32 +11021,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "{{value0}} temasını önizle",
-          "2c248fcc27": "Temayı önizle",
-          "f8931d407d": "Önizlemede bölme ayırıcıyı göster",
-          "50419052fe": "Bölme ayırıcı"
+          "2c248fcc27": "Temayı önizle"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Açık modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
           "d56af60e6f": "Orca açık modda olduğunda kullanılan temayı seçin.",
-          "cbe56a0f79": "Koyu modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
           "7add204bd5": "Koyu modda kullanılan terminal temasını seçin.",
           "target_aria": "Terminal tema modu",
           "target_dark": "Koyu",
           "target_light": "Açık",
           "match_dark_mode": "Koyu moda uydur",
-          "match_dark_mode_description": "Koyu terminal temasını ve ayırıcı rengini açık modda da paylaşın.",
           "light_preview_description": "Geçerli açık terminal görünümünü gösterir.",
           "dark_preview_description": "Geçerli koyu terminal görünümünü gösterir.",
           "3ebb499929": "Koyu Mod Önizlemesi",
-          "43afde3df7": "Açık Ayırıcı Rengi",
           "2a11e028ff": "Açık Mod Önizlemesi",
           "a39d64fe4a": "Terminal Temaları",
           "2318e07c68": "Tema Modu",
-          "3a05b51211": "Koyu Ayırıcı Rengi",
           "3d91303d0d": "Açık Tema",
           "44a006ab99": "Koyu Tema",
           "deleted_imported_theme": "“{{value0}}” silindi",
-          "undo": "Geri al"
+          "undo": "Geri al",
+          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI eflatun rengi",
@@ -12765,15 +12787,12 @@
             "rows": "satır",
             "f7d56b6281": "Saklanan masaüstü terminal satırları.",
             "411229c636": "açık",
-            "781f49d942": "ayırıcı",
-            "77d9f9cd55": "Açık modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
             "7718d70356": "önizleme",
             "1dee533bd9": "Orca açık moddayken kullanılan temayı seçin.",
             "da864e6cec": "açık mod",
             "f268092ee3": "Açık mod kendi terminal temasını kullanabilir.",
             "match_dark_mode_title": "Koyu modla eşleştir",
             "f785374072": "koyu",
-            "9c32726f47": "Koyu modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
             "13f6310dd3": "Koyu modda kullanılan terminal temasını seçin.",
             "f036794286": "etkin",
             "846a7a1204": "bölme",
@@ -12781,8 +12800,6 @@
             "b5116e7b12": "izler",
             "f5d1e3d472": "odak",
             "17cc3ea102": "Bir terminal bölmesinin üzerine gelmek, tıklamaya gerek kalmadan onu etkinleştirir. Ghostty'nin focus-follows-mouse ayarını yansıtır. Seçimler ve pencere geçişi güvende kalır.",
-            "f637a7dee9": "kalınlık",
-            "e58d4040d0": "Bölme ayırıcı çizgisinin kalınlığı.",
             "6c4c85ba43": "soluklaştırma",
             "18dd5026c6": "Şu anda etkin olmayan bölmelere uygulanan opaklık.",
             "d4f7d1ce5c": "Terminal imlecinin opaklığı.",
@@ -12886,13 +12903,10 @@
             "6e795fc619": "Etkin Olmayan Bölme Opaklığı",
             "bf8746544c": "Oturumları Yönet",
             "1b00063795": "Çalışan Terminalleri Kapatmadan Önce Sor",
-            "9ae234eae2": "Ayırıcı Kalınlığı",
-            "88f3d1cec0": "Koyu Mod Ayırıcı Rengi",
             "e4d3288a81": "Açık Mod Teması",
             "3fdccf0277": "Dikey İç Boşluk",
             "651c993c32": "Yazı Tipi Ailesi",
             "64f6b4fdf6": "Odak Fareyi İzler",
-            "18a9f63aff": "Açık Mod Ayırıcı Rengi",
             "kitty_import": "Kitty’den içe aktar",
             "kitty_import_description": "Desteklenen ayarları kitty.conf dosyasından bir kez içe aktarır."
           },
@@ -17007,7 +17021,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option tuşu",
           "6c51398942": "Fare",
-          "8ca01945f2": "Ayırıcılar",
           "b3a99a2d29": "Pencere",
           "86c0f1caa2": "Boşluk",
           "06a24f4f2d": "Renkler",
@@ -21872,7 +21885,15 @@
         "interruptedAfter": "{{value0}} sonra kesildi",
         "failedAfter": "{{value0}} sonra başarısız oldu",
         "toggleDetails": "Tur ayrıntılarını aç/kapat",
-        "compacting": "Bağlam sıkıştırılıyor…"
+        "compacting": "Bağlam sıkıştırılıyor…",
+        "rateLimitedRetryingInAttempts": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor",
+        "rateLimitedRetryingAttempts": "İstek sınırı aşıldı · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "İstek sınırı aşıldı · yeniden deneniyor",
+        "serverBusyRetryingInAttempts": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor",
+        "serverBusyRetryingAttempts": "Sunucu meşgul · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Sunucu meşgul · yeniden deneniyor"
       },
       "backgroundTasks": {
         "monitoring": "Arka plan görevleri izleniyor",
@@ -23485,7 +23506,9 @@
           "multipleErrorsCount_other": "{{count}} repository ({{names}}) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "multipleErrorsCount_one": "{{count}} repository ({{names}}) kontrol edilemedi. Bazı çalışma alanları eksik olabilir. Yeniden denemek için yenileyin.",
           "readyCount_other": "{{count}} çalışma alanı bulundu.",
-          "readyCount_one": "{{count}} çalışma alanı bulundu."
+          "readyCount_one": "{{count}} çalışma alanı bulundu.",
+          "pairedServerDisconnected": "Eşleştirilmiş Orca sunucusunun bağlantısı kesildi.",
+          "pairedScanStreamClosed": "Çalışma alanı temizlik taramasının veri akışı kapatıldı"
         },
         "relativeTime": {
           "never": "Hiçbir zaman",
@@ -25449,6 +25472,8 @@
       "transcriptTooLarge": "Bir {{label}} konuşması Oturum Geçmişi'nde yüklenemeyecek kadar büyük. Doğrudan {{label}} içinde sürdürmeyi deneyin.",
       "openCodeScannerUnavailable": "Arka plan tarayıcısı başlatılamadığı için OpenCode geçmişi atlandı; uygulama yanıt vermeye devam ediyor.",
       "openCodeScanIncomplete": "OpenCode geçmiş taraması tamamlanamadı: {{detail}}",
+      "orcaJournalScannerUnavailable": "Tarayıcısı başlatılamadığı için Orca sohbet geçmişi atlandı.",
+      "orcaJournalScanIncomplete": "Orca sohbet geçmişi taraması tamamlanamadı: {{detail}}",
       "openCodeWslReaderPreparing": "WSL SQLite okuyucusu hazırlanıyor. Kurulum tamamlandıktan sonra Vault bölümünü yenileyin.",
       "openCodeWslReaderNotPrepared": "WSL SQLite okuyucusu hazır değil. Yeniden denemek için Vault bölümünü yenileyin.",
       "openCodeDatabaseBusy": "{{label}} şu anda {{name}} dosyasına yazdığı için geçmişi atlandı. Sonraki yenilemede yeniden okunacak.",
@@ -26190,7 +26215,6 @@
       "reviews": "İncelemeler",
       "tasks": "Sorunlar ve görevler",
       "openItem": "{{label}} aç",
-      "open": "Bağlantıyı aç",
       "unlinkItem": "{{label}} bağlantısını kaldır",
       "unlink": "Çalışma alanıyla bağlantısını kaldır",
       "details": "Çalışma alanı ayrıntıları",
@@ -31681,7 +31705,10 @@
     "caughtUp": "Her şey güncel",
     "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
     "itemNeedsYou": "Sizi bekliyor",
+    "itemNoLongerNeedsYou": "Artık sizi beklemiyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
-    "toDo": "Yapılacak"
+    "toDo": "Yapılacak",
+    "rowCount_one": "{{count}} öğe",
+    "rowCount_other": "{{count}} öğe"
   }
 }

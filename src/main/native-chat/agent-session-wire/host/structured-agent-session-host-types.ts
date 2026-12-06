@@ -318,6 +318,9 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
+   *  host's tab table never records; absent: none does. */
+  teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */

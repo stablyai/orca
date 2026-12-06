@@ -1939,9 +1939,6 @@
           "0216895fb5": "No se pudo eliminar la rama",
           "5366d13eec": "Espacio de trabajo eliminado, rama conservada",
           "2e17f825d4": "Worktree eliminado, rama conservada",
-          "78e08cd877": "Git no pudo eliminar de forma segura la rama \"{{value0}}\", así que Orca la conservó para evitar perder commits locales.",
-          "3b57982bf6": "Git no pudo eliminar de forma segura la rama \"{{value0}}\" después de eliminar el espacio de trabajo \"{{value1}}\", así que Orca la conservó para evitar perder commits locales.",
-          "81f13f48d2": "Git no pudo eliminar de forma segura la rama \"{{value0}}\" después de eliminar el worktree \"{{value1}}\", así que Orca la conservó para evitar perder commits locales.",
           "runtimeScopeForbiddenTitle": "Esta conexión tiene acceso limitado (móvil)",
           "runtimeScopeForbiddenDescription": "Los espacios de trabajo no están disponibles con un emparejamiento de acceso móvil. Vuelve a conectarte con el enlace del navegador desde Ajustes → Servidores remotos de Orca → Comparte este servidor Orca.",
           "createdWithoutParentNesting": "Creado sin anidarlo bajo \"{{value0}}\"",
@@ -2114,7 +2111,8 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "opencode2_label": "OpenCode 2",
-          "qoder_cn_label": "Qoder CLI China"
+          "qoder_cn_label": "Qoder CLI China",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -10213,7 +10211,6 @@
           "30255b39dc": "Proveedores de tareas"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Grosor de la línea divisoria del panel.",
           "db632cb50e": "Opacidad aplicada a los paneles que no están activos actualmente.",
           "04cdf85dec": "Opacidad del cursor del terminal.",
           "2de6b5a699": "Utiliza la variante parpadeante de la forma del cursor seleccionada.",
@@ -10238,7 +10235,6 @@
           "4adb9364f4": "Forma del cursor",
           "4d8b35c479": "Opacidad del panel inactivo",
           "55c3f22e7c": "Opacidad del cursor",
-          "835aad4f9d": "Grosor del divisor",
           "e4cccb139e": "Ligaduras de fuente",
           "0f6515bf50": "Paneles de terminal",
           "d9c0df9673": "Altura de línea",
@@ -10357,32 +10353,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Vista previa del tema {{value0}}",
-          "2c248fcc27": "Vista previa del tema",
-          "f8931d407d": "Mostrar divisor de panel en la vista previa",
-          "50419052fe": "Divisor de panel"
+          "2c248fcc27": "Vista previa del tema"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controla la línea divisoria entre paneles en modo claro.",
           "d56af60e6f": "Elige el tema usado cuando Orca está en modo claro.",
-          "cbe56a0f79": "Controla la línea divisoria entre paneles en modo oscuro.",
           "7add204bd5": "Elige el tema del terminal usado en modo oscuro.",
           "target_aria": "Modo de tema del terminal",
           "target_dark": "Oscuro",
           "target_light": "Claro",
           "match_dark_mode": "Coincidir con el modo oscuro",
-          "match_dark_mode_description": "Comparte el tema de terminal oscuro y el color del divisor en modo claro.",
           "light_preview_description": "Muestra la apariencia clara efectiva del terminal.",
           "dark_preview_description": "Muestra la apariencia oscura efectiva del terminal.",
           "3ebb499929": "Vista previa del modo oscuro",
-          "43afde3df7": "Color del divisor claro",
           "2a11e028ff": "Vista previa del modo claro",
           "a39d64fe4a": "Temas de terminal",
           "2318e07c68": "Modo del tema",
-          "3a05b51211": "Color del divisor oscuro",
           "3d91303d0d": "Tema claro",
           "44a006ab99": "Tema oscuro",
           "deleted_imported_theme": "Se eliminó «{{value0}}»",
-          "undo": "Deshacer"
+          "undo": "Deshacer",
+          "match_dark_mode_theme_description": "Comparte el tema de terminal oscuro en modo claro."
         },
         "TerminalWindowSection": {
           "1705318506": "Color magenta ANSI",
@@ -12119,15 +12109,12 @@
             "rows": "filas",
             "f7d56b6281": "Filas de terminal de escritorio retenidas.",
             "411229c636": "claro",
-            "781f49d942": "divisor",
-            "77d9f9cd55": "Controla la línea divisoria entre paneles en modo claro.",
             "7718d70356": "vista previa",
             "1dee533bd9": "Elige el tema utilizado cuando Orca está en modo claro.",
             "da864e6cec": "modo claro",
             "f268092ee3": "El modo claro puede usar su propio tema de terminal.",
             "match_dark_mode_title": "Coincidir con modo oscuro",
             "f785374072": "oscuro",
-            "9c32726f47": "Controla la línea divisoria entre paneles en modo oscuro.",
             "13f6310dd3": "Elige el tema del terminal usado en modo oscuro.",
             "f036794286": "activo",
             "846a7a1204": "panel",
@@ -12135,8 +12122,6 @@
             "b5116e7b12": "sigue",
             "f5d1e3d472": "foco",
             "17cc3ea102": "Al pasar el cursor sobre un panel de terminal, se activa sin tener que hacer clic. Refleja la configuración focus-follows-mouse de Ghostty. Las selecciones y el cambio de ventana se mantienen seguros.",
-            "f637a7dee9": "grosor",
-            "e58d4040d0": "Grosor de la línea divisoria del panel.",
             "6c4c85ba43": "oscurecimiento",
             "18dd5026c6": "Opacidad aplicada a los paneles que no están activos actualmente.",
             "d4f7d1ce5c": "Opacidad del cursor del terminal.",
@@ -12254,13 +12239,10 @@
             "6e795fc619": "Opacidad del panel inactivo",
             "bf8746544c": "Administrar sesiones",
             "1b00063795": "Preguntar antes de cerrar terminales en ejecución",
-            "9ae234eae2": "Grosor del divisor",
-            "88f3d1cec0": "Color del divisor oscuro",
             "e4d3288a81": "Tema claro",
             "3fdccf0277": "Relleno vertical",
             "651c993c32": "Familia de fuentes",
             "64f6b4fdf6": "El foco sigue al mouse",
-            "18a9f63aff": "Color del divisor claro",
             "kitty_import": "Importar desde Kitty",
             "kitty_import_description": "Importación única de los ajustes compatibles de kitty.conf."
           },
@@ -16489,7 +16471,6 @@
         "ThemeStep": {
           "a4b254779d": "Tecla de opción de macOS",
           "6c51398942": "Ratón",
-          "8ca01945f2": "Divisores",
           "b3a99a2d29": "Ventana",
           "86c0f1caa2": "Relleno",
           "06a24f4f2d": "Colores",
@@ -21246,7 +21227,15 @@
         "workingFor": "Trabajando durante {{value0}}",
         "workedFor": "Trabajó durante {{value0}}",
         "toggleDetails": "Alternar detalles del turno",
-        "compacting": "Compactando el contexto…"
+        "compacting": "Compactando el contexto…",
+        "rateLimitedRetryingInAttempts": "Límite de solicitudes · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Límite de solicitudes · reintentando en {{duration}}",
+        "rateLimitedRetryingAttempts": "Límite de solicitudes · reintentando ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Límite de solicitudes · reintentando",
+        "serverBusyRetryingInAttempts": "Servidor ocupado · reintentando en {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Servidor ocupado · reintentando en {{duration}}",
+        "serverBusyRetryingAttempts": "Servidor ocupado · reintentando ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Servidor ocupado · reintentando"
       },
       "jumpToLatest": "Saltar a lo último",
       "newRowsAnnouncement": "Llegaron mensajes nuevos mientras no estabas",
@@ -22972,7 +22961,9 @@
           "multipleErrorsCount_many": "No se pudieron comprobar {{count}} repositorios ({{names}}). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "readyCount_one": "Se encontró {{count}} espacio de trabajo.",
           "readyCount_other": "Se encontraron {{count}} espacios de trabajo.",
-          "readyCount_many": "Se encontraron {{count}} espacios de trabajo."
+          "readyCount_many": "Se encontraron {{count}} espacios de trabajo.",
+          "pairedServerDisconnected": "El servidor Orca emparejado está desconectado.",
+          "pairedScanStreamClosed": "Se cerró el flujo del escaneo de limpieza del espacio de trabajo"
         },
         "host": {
           "candidateName": "{{value0}} en {{value1}}",
@@ -24786,6 +24777,38 @@
       "hoverReadFailed": "No se pudo leer el elemento bajo el cursor",
       "noHover": "Ningún elemento bajo el cursor",
       "copyFailed": "No se pudo copiar"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} solicitó {{permission}} y Orca lo denegó.",
+        "deniedFromThisPage": "Esta página solicitó {{permission}} y Orca lo denegó.",
+        "media": "acceso a la cámara o al micrófono",
+        "pointerLock": "el bloqueo del puntero",
+        "storageAccess": "acceso a sus propias cookies y almacenamiento desde un marco incrustado en esta página",
+        "topLevelStorageAccess": "acceso a cookies en nombre de un sitio incrustado",
+        "geolocation": "tu ubicación",
+        "notifications": "permiso para mostrar notificaciones",
+        "clipboardRead": "acceso a tu portapapeles",
+        "idleDetection": "permiso para detectar cuándo estás inactivo",
+        "displayCapture": "permiso para capturar tu pantalla",
+        "windowManagement": "información de la pantalla y ubicación de ventanas en varias pantallas",
+        "keyboardLock": "permiso para capturar la entrada del teclado",
+        "openExternal": "permiso para abrir un enlace fuera de Orca",
+        "fileSystem": "acceso a tus archivos o carpetas",
+        "hid": "acceso a un dispositivo de interfaz humana conectado",
+        "usb": "acceso a un dispositivo USB",
+        "serial": "acceso a un dispositivo serie",
+        "midi": "acceso a tus dispositivos MIDI",
+        "midiSysex": "acceso a mensajes MIDI exclusivos del sistema",
+        "mediaKeySystem": "acceso a la reproducción de contenido multimedia protegido",
+        "speakerSelection": "permiso para elegir un dispositivo de salida de audio"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} abrió una nueva ventana en tu navegador predeterminado.",
+        "openedExternalFromSite": "Un sitio abrió una nueva ventana en tu navegador predeterminado.",
+        "blockedFromOrigin": "{{origin}} intentó abrir una ventana emergente que Orca no admite aquí.",
+        "blockedFromSite": "Un sitio intentó abrir una ventana emergente que Orca no admite aquí."
+      }
     }
   },
   "runtimeRpc": {
@@ -26317,6 +26340,8 @@
       "transcriptTooLarge": "Una conversación de {{label}} es demasiado grande para cargarla en el historial de sesiones. Intenta reanudarla directamente en {{label}}.",
       "openCodeScannerUnavailable": "Se omitió el historial de OpenCode porque su escáner en segundo plano no pudo iniciarse; la aplicación sigue respondiendo.",
       "openCodeScanIncomplete": "El escaneo del historial de OpenCode no se completó: {{detail}}",
+      "orcaJournalScannerUnavailable": "Se omitió el historial de chat de Orca porque su escáner no pudo iniciarse.",
+      "orcaJournalScanIncomplete": "El escaneo del historial de chat de Orca no se completó: {{detail}}",
       "openCodeWslReaderPreparing": "Preparando el lector SQLite de WSL. Actualiza Vault cuando termine la configuración.",
       "openCodeWslReaderNotPrepared": "El lector SQLite de WSL no está preparado. Actualiza Vault para reintentarlo.",
       "openCodeDatabaseBusy": "{{label}} está escribiendo en {{name}}, por lo que se ha omitido su historial. Se volverá a leer en la próxima actualización.",
@@ -26694,7 +26719,6 @@
       "reviews": "Revisiones",
       "tasks": "Issues y tareas",
       "openItem": "Abrir {{label}}",
-      "open": "Abrir enlace",
       "unlinkItem": "Desvincular {{label}}",
       "unlink": "Desvincular del espacio de trabajo",
       "details": "Detalles del espacio de trabajo",
@@ -31756,7 +31780,11 @@
     "caughtUp": "Estás al día",
     "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
     "itemNeedsYou": "Te necesita",
+    "itemNoLongerNeedsYou": "Ya no te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
-    "toDo": "Pendiente"
+    "toDo": "Pendiente",
+    "rowCount_one": "{{count}} elemento",
+    "rowCount_many": "{{count}} elementos",
+    "rowCount_other": "{{count}} elementos"
   }
 }

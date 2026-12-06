@@ -1143,7 +1143,15 @@
       "workedFor": "{{value0}} 작업 완료",
       "working": "작업 중…",
       "workingFor": "{{value0}} 작업 중",
-      "compacting": "컨텍스트 압축 중…"
+      "compacting": "컨텍스트 압축 중…",
+      "rateLimitedRetryingInAttempts": "요청 한도 초과 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "요청 한도 초과 · {{duration}} 후 재시도",
+      "rateLimitedRetryingAttempts": "요청 한도 초과 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "요청 한도 초과 · 재시도 중",
+      "serverBusyRetryingInAttempts": "서버 혼잡 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "서버 혼잡 · {{duration}} 후 재시도",
+      "serverBusyRetryingAttempts": "서버 혼잡 · 재시도 중 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "서버 혼잡 · 재시도 중"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -2414,7 +2422,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "파일 목록으로 돌아가기",
-      "chooseWorkspaceFile": "이 워크스페이스 안의 파일을 선택하세요.",
       "discard": "버리기",
       "discardMessage": "저장하지 않은 편집 내용은 사라집니다.",
       "discardMessageSaving": "진행 중인 저장이 완료되지 않을 수 있습니다. 저장하지 않은 편집 내용은 사라집니다.",
@@ -5540,7 +5547,8 @@
       "trustFailed": "설정 스크립트 신뢰 설정에 실패했습니다."
     },
     "worktreeCreateRetry": {
-      "createFailed": "워크스페이스를 생성하지 못했습니다."
+      "createFailed": "워크스페이스를 생성하지 못했습니다.",
+      "hostBusy": "이 호스트가 혼잡합니다. 잠시 후 다시 시도하세요."
     },
     "jiraConnect": {
       "title": "Jira 연결",

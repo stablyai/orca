@@ -780,6 +780,38 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} elements"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} asked for {{permission}}, and Orca denied it.",
+        "deniedFromThisPage": "This page asked for {{permission}}, and Orca denied it.",
+        "media": "camera or microphone access",
+        "pointerLock": "pointer lock",
+        "storageAccess": "access to its own cookies and storage while embedded on this page",
+        "topLevelStorageAccess": "cookie access on behalf of an embedded site",
+        "geolocation": "your location",
+        "notifications": "notifications",
+        "clipboardRead": "access to your clipboard",
+        "idleDetection": "permission to detect when you are idle",
+        "displayCapture": "permission to capture your screen",
+        "windowManagement": "screen information and multi-screen window placement",
+        "keyboardLock": "permission to capture keyboard input",
+        "openExternal": "permission to open a link outside Orca",
+        "fileSystem": "access to your files or folders",
+        "hid": "access to a connected human interface device",
+        "usb": "access to a USB device",
+        "serial": "access to a serial device",
+        "midi": "access to your MIDI devices",
+        "midiSysex": "access to system-exclusive MIDI messages",
+        "mediaKeySystem": "access to protected media playback",
+        "speakerSelection": "permission to choose an audio output device"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} opened a new window in your default browser.",
+        "openedExternalFromSite": "A site opened a new window in your default browser.",
+        "blockedFromOrigin": "{{origin}} tried to open a popup Orca does not support here.",
+        "blockedFromSite": "A site tried to open a popup Orca does not support here."
+      }
     }
   },
   "editor": {
@@ -2962,9 +2994,6 @@
           "c6cf133786": "This workspace is no longer available.",
           "5366d13eec": "Workspace deleted, branch kept",
           "2e17f825d4": "Worktree deleted, branch kept",
-          "78e08cd877": "Git could not safely delete branch \"{{value0}}\", so Orca kept it to avoid losing local commits.",
-          "3b57982bf6": "Git could not safely delete branch \"{{value0}}\" after deleting workspace \"{{value1}}\", so Orca kept it to avoid losing local commits.",
-          "81f13f48d2": "Git could not safely delete branch \"{{value0}}\" after deleting worktree \"{{value1}}\", so Orca kept it to avoid losing local commits.",
           "runtimeScopeForbiddenTitle": "This connection has limited (mobile) access",
           "runtimeScopeForbiddenDescription": "Workspaces are unavailable on a mobile-scope pairing. Reconnect using the browser access link from Settings → Runtime Environments → Share this Orca server.",
           "a17f4d2e93": "Could not update this workspace.",
@@ -3160,7 +3189,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -5978,7 +6008,8 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openInNewTab": "Open in new tab"
+            "openInNewTab": "Open in new tab",
+            "openFailed": "Failed to open '{{value0}}'."
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",
@@ -8462,6 +8493,12 @@
           "runtimeHostDisconnectedNamed": "{{hostName}} disconnected",
           "runtimeHostProject": "Project on Orca server",
           "runtimeHostProjectNamed": "Project on {{hostName}}",
+          "runtimeHostNotConnected": "Not connected yet. Open this workspace to connect.",
+          "runtimeHostNotConnectedNamed": "{{hostName}} not connected yet. Open this workspace to connect.",
+          "runtimeHostConnecting": "Connecting…",
+          "runtimeHostConnectingNamed": "Connecting to {{hostName}}…",
+          "runtimeHostDistroStopped": "Distro stopped. Start it to connect.",
+          "runtimeHostDistroStoppedNamed": "{{hostName}}’s distro is stopped. Start it to connect.",
           "ef18787206": "Queued for deletion",
           "notificationsMuted": "Notifications muted"
         },
@@ -9197,6 +9234,8 @@
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
           "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "wslHostsOffOpenSettings": "Open settings",
+          "wslHostsOffHint": "Orca doesn't connect this host at launch while they're off. Connect it, or turn WSL hosts back on.",
           "cardTitle": "Couldn't scan worktrees",
           "xcodeLicenseCause": "Accept the Xcode license to run Git.",
           "developerToolsCause": "Apple developer tools are missing.",
@@ -9263,6 +9302,7 @@
           "serverFilesMissing": "This build of Orca can’t run WSL hosts (server files missing).",
           "serverFilesMissingShort": "This build can’t run WSL hosts",
           "removalPending": "Removal didn’t finish",
+          "notConnected": "Not connected",
           "paused": "WSL hosts are paused in this build. Your saved hosts and their projects keep working; adding hosts and moving projects onto them is paused.",
           "pausedShort": "Adding WSL distros is paused in this build."
         },
@@ -11276,7 +11316,6 @@
           "30255b39dc": "Task providers"
         },
         "TerminalAppearanceSection": {
-          "a14a427ae4": "Thickness of the pane divider line.",
           "db632cb50e": "Opacity applied to panes that are not currently active.",
           "04cdf85dec": "Opacity of the terminal cursor.",
           "2de6b5a699": "Uses the blinking variant of the selected cursor shape.",
@@ -11302,7 +11341,6 @@
           "4adb9364f4": "Cursor shape",
           "4d8b35c479": "Inactive pane opacity",
           "55c3f22e7c": "Cursor opacity",
-          "835aad4f9d": "Divider thickness",
           "e4cccb139e": "Font ligatures",
           "0f6515bf50": "Terminal panes",
           "d9c0df9673": "Line height",
@@ -11424,32 +11462,26 @@
         },
         "TerminalSettingsPreview": {
           "a63953a48a": "Preview {{value0}} theme",
-          "2c248fcc27": "Preview theme",
-          "f8931d407d": "Show pane divider in preview",
-          "50419052fe": "Pane divider"
+          "2c248fcc27": "Preview theme"
         },
         "TerminalThemeSections": {
-          "5e0c24b5c8": "Controls the split divider line between panes in light mode.",
           "d56af60e6f": "Choose the theme used when Orca is in light mode.",
-          "cbe56a0f79": "Controls the split divider line between panes in dark mode.",
           "7add204bd5": "Choose the terminal theme used in dark mode.",
           "target_aria": "Terminal theme mode",
           "target_dark": "Dark",
           "target_light": "Light",
           "match_dark_mode": "Match dark mode",
-          "match_dark_mode_description": "Share the dark terminal theme and divider color in light mode.",
           "light_preview_description": "Shows the effective light terminal appearance.",
           "dark_preview_description": "Shows the effective dark terminal appearance.",
           "deleted_imported_theme": "Deleted \"{{value0}}\"",
           "undo": "Undo",
           "3ebb499929": "Dark mode preview",
-          "43afde3df7": "Light divider color",
           "2a11e028ff": "Light mode preview",
           "a39d64fe4a": "Terminal themes",
           "2318e07c68": "Theme mode",
-          "3a05b51211": "Dark divider color",
           "3d91303d0d": "Light theme",
-          "44a006ab99": "Dark theme"
+          "44a006ab99": "Dark theme",
+          "match_dark_mode_theme_description": "Share the dark terminal theme in light mode."
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI magenta color",
@@ -13247,15 +13279,12 @@
             "rows": "rows",
             "f7d56b6281": "Retained desktop terminal rows.",
             "411229c636": "light",
-            "781f49d942": "divider",
-            "77d9f9cd55": "Controls the split divider line between panes in light mode.",
             "7718d70356": "preview",
             "1dee533bd9": "Choose the theme used when Orca is in light mode.",
             "da864e6cec": "light mode",
             "f268092ee3": "Light mode can use its own terminal theme.",
             "match_dark_mode_title": "Match dark mode",
             "f785374072": "dark",
-            "9c32726f47": "Controls the split divider line between panes in dark mode.",
             "13f6310dd3": "Choose the terminal theme used in dark mode.",
             "f036794286": "active",
             "846a7a1204": "pane",
@@ -13263,8 +13292,6 @@
             "b5116e7b12": "follows",
             "f5d1e3d472": "focus",
             "17cc3ea102": "Hovering a terminal pane activates it without needing to click. Mirrors Ghostty's focus-follows-mouse setting. Selections and window switching stay safe.",
-            "f637a7dee9": "thickness",
-            "e58d4040d0": "Thickness of the pane divider line.",
             "6c4c85ba43": "dimming",
             "18dd5026c6": "Opacity applied to panes that are not currently active.",
             "d4f7d1ce5c": "Opacity of the terminal cursor.",
@@ -13370,13 +13397,10 @@
             "6e795fc619": "Inactive pane opacity",
             "bf8746544c": "Manage sessions",
             "1b00063795": "Ask before closing running terminals",
-            "9ae234eae2": "Divider thickness",
-            "88f3d1cec0": "Dark divider color",
             "e4d3288a81": "Light theme",
             "3fdccf0277": "Vertical padding",
             "651c993c32": "Font family",
-            "64f6b4fdf6": "Focus follows mouse",
-            "18a9f63aff": "Light divider color"
+            "64f6b4fdf6": "Focus follows mouse"
           },
           "windows": {
             "search": {
@@ -15009,9 +15033,16 @@
           "connect": "Connect",
           "forceUpdate": "Force update",
           "updateKeepingTerminals": "Update now (terminals keep running)",
+          "stoppedServer": "Orca’s server on this host stopped and couldn’t restart. Update to repair it; open terminals keep running.",
+          "stoppedServerTerminalsRunning": "Orca’s server on this host stopped and can’t be updated while its terminals run. Close them, then update.",
+          "stoppedServerRetry": "Orca’s server on this host stopped and couldn’t restart. Try the update again.",
+          "stoppedServerConfirm": "Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.",
           "turnOn": "Open Experimental",
           "chip": "WSL",
           "notStartedAsWslHost": "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this.",
+          "connectOnLaunch": "Connect on launch",
+          "connectOnLaunchHelp": "When on, Orca connects this host at launch if its distro is already running. Orca never starts a stopped distro for this.",
+          "connectOnLaunchSaveFailed": "Could not save Connect on launch.",
           "restartAsWslHost": {
             "button": "Restart as WSL host",
             "title": "Restart as WSL host?",
@@ -17570,7 +17601,6 @@
         "ThemeStep": {
           "a4b254779d": "macOS Option key",
           "6c51398942": "Mouse",
-          "8ca01945f2": "Dividers",
           "b3a99a2d29": "Window",
           "86c0f1caa2": "Padding",
           "06a24f4f2d": "Colors",
@@ -18801,7 +18831,8 @@
           "6c043947ae": "File not found: {{value0}}",
           "759463a221": "Cannot open directory: {{value0}}",
           "docLinkAmbiguous": "Document link is ambiguous",
-          "docLinkNotFound": "Document not found"
+          "docLinkNotFound": "Document not found",
+          "sshChannelUnavailable": "This device cannot open files on that SSH host without a connected Orca server."
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",
@@ -22521,7 +22552,15 @@
         "interruptedAfter": "Interrupted after {{value0}}",
         "failedAfter": "Failed after {{value0}}",
         "toggleDetails": "Toggle turn details",
-        "compacting": "Compacting context…"
+        "compacting": "Compacting context…",
+        "rateLimitedRetryingInAttempts": "Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Rate limited · retrying in {{duration}}",
+        "rateLimitedRetryingAttempts": "Rate limited · retrying ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Rate limited · retrying",
+        "serverBusyRetryingInAttempts": "Server busy · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Server busy · retrying in {{duration}}",
+        "serverBusyRetryingAttempts": "Server busy · retrying ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Server busy · retrying"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -23315,8 +23354,6 @@
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
-        "allAccountsSpent": "All {{agent}} accounts are out",
-        "allAccountsSpentUntil": "All {{agent}} accounts are out · first back {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
         "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",
@@ -24001,7 +24038,9 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
-          "allowAutoClose": "Allow Auto-Close"
+          "allowAutoClose": "Allow Auto-Close",
+          "scrollColorsLeft": "Scroll colors left",
+          "scrollColorsRight": "Scroll colors right"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
@@ -24233,7 +24272,9 @@
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_other": "Could not check {{count}} repositories ({{names}}). Some workspaces may be missing. Refresh to try again.",
           "readyCount_one": "{{count}} workspace found.",
-          "readyCount_other": "{{count}} workspaces found."
+          "readyCount_other": "{{count}} workspaces found.",
+          "pairedServerDisconnected": "The paired Orca server is disconnected.",
+          "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
           "never": "Never",
@@ -26235,6 +26276,8 @@
       "transcriptTooLarge": "A {{label}} conversation is too large to load in Session History. Try resuming it in {{label}} directly.",
       "openCodeScannerUnavailable": "OpenCode history was skipped because its background scanner could not start; the app remains responsive.",
       "openCodeScanIncomplete": "OpenCode history scan did not complete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
+      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeDatabaseBusy": "{{label}} is writing to {{name}} right now, so its history was skipped. It is read again on the next refresh.",
@@ -26798,7 +26841,8 @@
     "moreActions": "More force delete options",
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
-    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions."
+    "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
+    "preservedBranchDescription": "Git couldn't safely delete it."
   },
   "worktree": {
     "setupTrust": {
@@ -26999,7 +27043,6 @@
       "reviews": "Reviews",
       "tasks": "Issues & tasks",
       "openItem": "Open {{label}}",
-      "open": "Open link",
       "unlinkItem": "Unlink {{label}}",
       "unlink": "Unlink from workspace",
       "details": "Workspace details",
@@ -28471,7 +28514,13 @@
         "linearTeam": "{{count}} Linear teams",
         "people": "{{count}} people",
         "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "linearProject_other": "{{count}} Linear projects",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
@@ -28870,6 +28919,9 @@
       "hostUnreachable": "Can’t reach {{host}}",
       "hostUpdate": "Update Orca on {{host}}",
       "hostNoBots": "Orca on {{host}} can’t run bots yet",
+      "defaultHostAsleep": "Your default host {{host}} is asleep. Pick it to wake it and make the bot there.",
+      "defaultHostNoBots": "Orca on your default host {{host}} can’t run bots yet.",
+      "defaultHostNotConnected": "Your default host {{host}} isn’t connected. Connect it to make the bot there.",
       "hostNeedsServer": "Needs Orca server",
       "hostNeedsServerHint": "Set up an Orca server on {{host}} in Settings → Remote Orca Servers to run bots.",
       "hostAs": "as {{account}}",
@@ -29948,6 +30000,10 @@
       "namesMore": "{{names}} and {{count}} more",
       "stepCreate": "Create bot",
       "stepReply": "First message",
+      "notSignedInOnHost": "{{agent}} isn’t signed in on {{host}}.",
+      "notSignedInOnBotComputer": "{{agent}} isn’t signed in on the computer running this bot.",
+      "notSignedInOnWindows": "{{agent}} isn’t signed in on Windows. Signed in inside WSL? Make the bot on your WSL host instead.",
+      "notSignedInHere": "{{agent}} isn’t signed in on this computer.",
       "projectsReading": "Projects: looking at what you have in Orca…",
       "projectsDone": "Looked at your projects",
       "projectsNone": "No projects in Orca yet",
@@ -32663,6 +32719,7 @@
     "caughtUp": "You’re all caught up",
     "caughtUpDetail": "Agents waiting on you, bots with tasks for you and finished work show up here. Running agents stay on their workspace cards.",
     "itemNeedsYou": "Needs you",
+    "itemNoLongerNeedsYou": "No longer needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do",
     "openInBotMacHint": "Open in bot (⌘-click)",
@@ -32694,7 +32751,9 @@
     "search": "Search activity",
     "searchPlaceholder": "Filter activity…",
     "clearSearch": "Clear search",
-    "filterByStatusActive": "Filter: {{status}}"
+    "filterByStatusActive": "Filter: {{status}}",
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
   },
   "orchestration": {
     "progressNote": {
@@ -32747,7 +32806,14 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+    }
+  },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} on {{machine}}",
+      "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
   }
 }

@@ -326,7 +326,7 @@ export function BotGroupChat({
                   </div>
                 ) : (
                   messages.map((message) => (
-                    <div key={message.id} className="space-y-5">
+                    <div key={message.id} className="space-y-5 empty:hidden">
                       {message.detached ? null : ownerRows.has(message.id) ? (
                         <MessageRow
                           message={ownerRows.get(message.id)!}
@@ -335,7 +335,7 @@ export function BotGroupChat({
                           runtimeContext={roomContext?.runtimeContext ?? null}
                           onScrollMessageToTop={follow.scrollMessageToTop}
                         />
-                      ) : (
+                      ) : message.fromItems && message.turns.length === 1 ? null : (
                         <BotGroupPeerRequestLine message={message} />
                       )}
                       {message.turns.map((turn) => (
@@ -343,6 +343,10 @@ export function BotGroupChat({
                           key={turn.operationId}
                           hostId={data.group.hostId}
                           turn={turn}
+                          line={
+                            message.fromItems && message.turns.length === 1 ? message : undefined
+                          }
+                          detached={message.detached}
                           tabId={tabId}
                           isVisible={isVisible}
                           files={fileContexts.get(turn.botId) ?? null}

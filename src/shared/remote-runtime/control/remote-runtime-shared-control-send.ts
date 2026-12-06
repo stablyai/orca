@@ -37,6 +37,9 @@ export function sendSharedControlSubscription(args: {
       deviceToken: args.deviceToken,
       method: args.subscription.method,
       params: args.subscription.params,
+      ...(args.subscription.executionHost
+        ? { executionHost: args.subscription.executionHost }
+        : {}),
       ...(args.subscription.binaryChannel === undefined
         ? {}
         : {

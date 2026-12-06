@@ -9,7 +9,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { resolveNextAccount, resolveNextAccountForHost } from './next-account-resolution'
+import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
@@ -17,11 +17,12 @@ const HOUR = 60 * 60_000
 function sessionReading(
   accountId: string | null,
   usedPercent: number,
-  resetHours: number
+  resetHours: number,
+  updatedAt = NOW
 ): ProviderRateLimits {
   return {
     provider: 'claude',
-    updatedAt: NOW,
+    updatedAt,
     status: 'ok',
     error: null,
     session: {
@@ -35,17 +36,19 @@ function sessionReading(
   }
 }
 
-async function withSharedClaudeLogin(
+async function withClaudeAccounts(
+  ids: readonly string[],
+  order: readonly string[],
   run: (input: {
-    home: string
-    nextHome: string
+    homeOf: (id: string) => string
+    systemHome: string
     transcriptPath: string
     settings: ReturnType<typeof getDefaultSettings>
   }) => Promise<void>
 ) {
   const root = await mkdtemp(join(tmpdir(), 'orca-resolver-'))
   const settings = getDefaultSettings(root)
-  settings.claudeManagedAccounts = ['current', 'next'].map((id) => ({
+  settings.claudeManagedAccounts = ids.map((id) => ({
     id,
     email: `${id}@example.test`,
     authMethod: 'subscription-oauth',
@@ -54,175 +57,190 @@ async function withSharedClaudeLogin(
     lastAuthenticatedAt: NOW,
     updatedAt: NOW
   }))
-  settings.providerAccountOrder = { claude: ['current', 'next'] }
+  settings.providerAccountOrder = { claude: [...order] }
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
     userHome: root,
     env: {}
   })
-  const home = router.systemDefaultHome()
-  const nextHome = router.accountHome('next')
-  const projects = join(home, 'projects')
+  const systemHome = router.systemDefaultHome()
+  const projects = join(systemHome, 'projects')
   const transcriptPath = join(projects, 'fixture.jsonl')
   try {
     await mkdir(projects, { recursive: true })
-    await mkdir(nextHome, { recursive: true })
     await writeFile(transcriptPath, '{}\n')
-    await symlink(projects, join(nextHome, 'projects'), 'junction')
-    for (const [id, loginHome] of [
-      ['current', home],
-      ['next', nextHome]
-    ] as const) {
+    for (const id of ids) {
+      const loginHome = id === 'covered' ? systemHome : router.accountHome(id)
+      await mkdir(loginHome, { recursive: true })
       await writeFile(
         claudeStateFile(loginHome, root),
         JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
       )
+      await writeFile(
+        join(loginHome, '.credentials.json'),
+        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
+      )
+      if (loginHome !== systemHome) {
+        await symlink(projects, join(loginHome, 'projects'), 'junction')
+      }
     }
-    await writeFile(
-      join(nextHome, '.credentials.json'),
-      JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
-    )
     installClaudeProfileRouter(router)
-    await run({ home, nextHome, transcriptPath, settings })
+    await run({
+      homeOf: (id) => (id === 'covered' ? systemHome : router.accountHome(id)),
+      systemHome,
+      transcriptPath,
+      settings
+    })
   } finally {
     installClaudeProfileRouter(undefined)
     await rm(root, { recursive: true, force: true })
   }
 }
 
-it('forecasts the first reset using the cut account’s shared System default quota', async () => {
-  await withSharedClaudeLogin(async ({ home, transcriptPath, settings }) => {
-    const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: home } as const
-    const record = agentSessionRecordFixture({
-      sessionId: 'cut-chat',
-      accountHome,
-      launchedAccount: { fence: 1, accountHome, accountId: 'current' }
-    })
-    const usage = indexAccountUsageObservations(sessionReading(null, 100, 5), [
-      { accountId: 'next', rateLimits: sessionReading('next', 100, 2) }
-    ])
-    await expect(
-      resolveNextAccount(
-        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
-        { settings: () => settings, rateLimits: { cachedAccountUsage: () => usage }, now: NOW }
-      )
-    ).resolves.toMatchObject({ kind: 'all-spent', firstBack: NOW + 2 * HOUR })
-  })
+it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
+  await withClaudeAccounts(
+    ['a', 'b', 'c'],
+    ['a', 'b', 'c'],
+    async ({ homeOf, transcriptPath, settings }) => {
+      const affected = [
+        {
+          record: agentSessionRecordFixture({
+            sessionId: 'cut-chat',
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('b') }
+          }),
+          transcriptPath
+        }
+      ]
+      // Starting on b picks c before wrapping to a, even with no usage observations (unknown is eligible).
+      await expect(
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: undefined,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ id: 'c' })
+
+      // Cooldown on c wraps to a.
+      await expect(
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: undefined,
+          cooldowns: { c: NOW + HOUR },
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ id: 'a' })
+
+      // Fresh spent reading vetoes c and falls through to unknown a; stale spent reading does not veto c.
+      const freshSpentC = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW) }
+      ])
+      await expect(
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: freshSpentC,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ id: 'a' })
+
+      const staleSpentC = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW - 10 * HOUR) }
+      ])
+      await expect(
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: staleSpentC,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'b', home: homeOf('b') },
+          affectedChats: affected,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ id: 'c' })
+    }
+  )
 })
 
-it('checks the active account’s Fable window only for affected Fable chats', async () => {
-  await withSharedClaudeLogin(async ({ home, transcriptPath, settings }) => {
-    const active = sessionReading(null, 40, 1)
-    active.fableWeekly = {
-      usedPercent: 100,
-      resetsAt: NOW + 5 * HOUR,
-      windowMinutes: 10080,
-      resetDescription: null
-    }
-    const next = sessionReading('next', 40, 2)
-    next.fableWeekly = { ...active.fableWeekly, usedPercent: 40 }
-    const usage = indexAccountUsageObservations(active, [{ accountId: 'next', rateLimits: next }])
-    const deps = {
-      settings: () => settings,
-      rateLimits: { cachedAccountUsage: () => usage },
-      now: NOW
-    }
-    const resolve = (model: string) =>
-      resolveNextAccountForHost(
-        {
+it('skips a candidate sharing System default quota and applies Fable veto only to Fable chats', async () => {
+  await withClaudeAccounts(
+    ['covered', 'next'],
+    ['covered', 'next'],
+    async ({ systemHome, transcriptPath, settings }) => {
+      const nextReading = sessionReading('next', 40, 2)
+      nextReading.fableWeekly = {
+        usedPercent: 100,
+        resetsAt: NOW + 5 * HOUR,
+        windowMinutes: 10080,
+        resetDescription: null
+      }
+      const observations = indexAccountUsageObservations(null, [
+        { accountId: 'next', rateLimits: nextReading }
+      ])
+      const pick = (model: string, cooldowns?: Record<string, number>) =>
+        selectNextHostAccount({
           provider: 'claude',
+          settings,
+          observations,
+          cooldowns,
           launchEnv: {},
-          activeAccount: { id: 'current', home, coveredBySystemDefault: true },
-          advances: [],
+          activeAccount: { id: 'covered', home: systemHome, coveredBySystemDefault: true },
           affectedChats: [
             {
               record: agentSessionRecordFixture({
                 sessionId: 'cut-chat',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home },
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
                 options: { model }
               }),
               transcriptPath
             }
-          ]
-        },
-        deps
-      )
-    await expect(resolve('claude-sonnet')).resolves.toEqual({ kind: 'not-exhausted' })
-    await expect(resolve('claude-fable-5')).resolves.toMatchObject({
-      kind: 'account',
-      id: 'next',
-      advance: { accountId: null, spentUntil: NOW + 5 * HOUR }
-    })
-  })
-})
-
-it('reuses display login evidence within TTL, reacts to usage updates, and keeps host switches live', async () => {
-  await withSharedClaudeLogin(async ({ home, nextHome, transcriptPath, settings }) => {
-    const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: home } as const
-    const record = agentSessionRecordFixture({
-      sessionId: 'cut-chat',
-      accountHome,
-      launchedAccount: { fence: 1, accountHome, accountId: 'current' }
-    })
-    const spentUsage = indexAccountUsageObservations(sessionReading(null, 100, 5), [
-      { accountId: 'next', rateLimits: sessionReading('next', 100, 2) }
-    ])
-    const readyUsage = indexAccountUsageObservations(sessionReading(null, 100, 5), [
-      { accountId: 'next', rateLimits: sessionReading('next', 20, 2) }
-    ])
-    await expect(
-      resolveNextAccount(
-        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
-        {
-          settings: () => settings,
-          rateLimits: { cachedAccountUsage: () => spentUsage },
+          ],
           now: NOW
-        }
-      )
-    ).resolves.toMatchObject({ kind: 'all-spent', firstBack: NOW + 2 * HOUR })
+        })
 
-    await rm(join(nextHome, '.credentials.json'), { force: true })
-    // Within TTL, unchanged credentials are not re-probed while fresh usage updates apply immediately.
-    await expect(
-      resolveNextAccount(
-        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
-        {
-          settings: () => settings,
-          rateLimits: { cachedAccountUsage: () => readyUsage },
-          now: NOW + 5_000
-        }
-      )
-    ).resolves.toMatchObject({ kind: 'account', id: 'next' })
+      // Fable spent reading vetoes 'next' for Fable chat, but allows Sonnet chat.
+      await expect(pick('claude-fable-5')).resolves.toBeUndefined()
+      await expect(pick('claude-sonnet')).resolves.toMatchObject({ id: 'next' })
 
-    // Live host switching bypasses the display cache and observes the removed credentials immediately.
-    await expect(
-      resolveNextAccountForHost(
-        {
+      // System-default shared cooldown key skips any covered destination candidate.
+      const systemKey = hostCooldownAccountKey('claude', null, false)
+      expect(hostCooldownAccountKey('claude', 'covered', true)).toBe(systemKey)
+      const pickCoveredFromNext = (cooldowns?: Record<string, number>) =>
+        selectNextHostAccount({
           provider: 'claude',
+          settings,
+          observations: undefined,
+          cooldowns,
           launchEnv: {},
-          activeAccount: { id: 'current', home, coveredBySystemDefault: true },
-          advances: [],
-          affectedChats: [{ record, transcriptPath }]
-        },
-        {
-          settings: () => settings,
-          rateLimits: { cachedAccountUsage: () => readyUsage },
-          now: NOW + 5_000
-        }
-      )
-    ).resolves.toMatchObject({ kind: 'none' })
-
-    // After TTL expiry, display resolution re-probes and observes the removed credentials.
-    await expect(
-      resolveNextAccount(
-        { record, cut: { fence: 1, resetsAt: NOW + HOUR }, transcriptPath, launchEnv: {} },
-        {
-          settings: () => settings,
-          rateLimits: { cachedAccountUsage: () => readyUsage },
-          now: NOW + 31_000
-        }
-      )
-    ).resolves.toMatchObject({ kind: 'none' })
-  })
+          activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
+          affectedChats: [
+            {
+              record: agentSessionRecordFixture({
+                sessionId: 'cut-next',
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
+                options: { model: 'claude-sonnet' }
+              }),
+              transcriptPath
+            }
+          ],
+          now: NOW
+        })
+      await expect(pickCoveredFromNext()).resolves.toMatchObject({ id: 'covered' })
+      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toBeUndefined()
+    }
+  )
 })

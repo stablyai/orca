@@ -1,14 +1,7 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import type { CheckpointGitTarget } from './git-checkpoint-env'
-import {
-  isGitCheckpointRepository,
-  resolveCheckpointGitCommonDir
-} from './git-checkpoint-repo-probe'
-import { captureGitCheckpoint } from './git-checkpoint-capture'
-import { copyGitCheckpointRefIfUnchanged, hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
@@ -17,13 +10,19 @@ import {
   CLEANUP_TIMEOUT_MS,
   combineCheckpointSignals,
   isCheckpointTimeoutError,
+  isWorkspaceRestoreWaitTimeoutError,
   turnCheckpointRef,
   unavailableReasonForCheckpointStatus,
   workspaceLockKey,
   WorkspaceLockMap,
   type RewindCheckpointWorkspaceBusyCheck,
-  type RewindFileRestoreOutcome
+  type RewindFileRestoreOutcome,
+  type WorkspaceScope
 } from './rewind-checkpoint-budget'
+import {
+  executeRewindCheckpointCapture,
+  saveRewindCheckpointRow
+} from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
@@ -48,26 +47,8 @@ export class RewindCheckpointService {
     this.cleaner = new RewindCheckpointCleaner(storage, this.workspaceLocks, logger, now)
   }
 
-  private async saveRow(row: RewindCheckpointRow, signal?: AbortSignal): Promise<boolean> {
-    if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
-      return false
-    }
-    try {
-      const write = this.storage.write({ kind: 'upsert', row })
-      await (signal ? waitForPromiseWithSignal(write, signal) : write)
-      return true
-    } catch (error) {
-      if (signal?.aborted) {
-        return false
-      }
-      this.logger.warn('saving rewind checkpoint metadata failed', {
-        scope: 'rewind-checkpoint-save',
-        sessionId: row.sessionId,
-        itemId: row.itemId,
-        error
-      })
-      return false
-    }
+  private saveRow(row: RewindCheckpointRow, signal?: AbortSignal): Promise<boolean> {
+    return saveRewindCheckpointRow(this.storage, this.logger, row, signal)
   }
 
   /** Wait for any overlapping active file restore, then capture a pre-turn baseline under a 5 s budget. */
@@ -83,7 +64,17 @@ export class RewindCheckpointService {
     if (signal?.aborted) {
       return
     }
-    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId)
+    let resolvedScope: WorkspaceScope | null = null
+    let resolvedScopeHasWslRealPath = false
+    const recordResolvedScope = (scope: WorkspaceScope, hasWslRealPath: boolean): void => {
+      if (!resolvedScope || (hasWslRealPath && !resolvedScopeHasWslRealPath)) {
+        resolvedScope = scope
+        resolvedScopeHasWslRealPath = hasWslRealPath
+      }
+    }
+    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
+      onScope: (scope) => recordResolvedScope(scope, true)
+    })
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
       return
     }
@@ -91,6 +82,7 @@ export class RewindCheckpointService {
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
     const lockKey = workspaceLockKey(cwd, wslDistro)
     const now = this.now()
+    let fenceTimedOut = false
     const baseRow: Omit<RewindCheckpointRow, 'status'> = {
       sessionId,
       itemId,
@@ -125,69 +117,62 @@ export class RewindCheckpointService {
       await this.workspaceLocks.run(
         cwd,
         wslDistro,
-        async () => {
-          if (budget.signal.aborted) {
-            throw budget.signal.reason
-          }
-          const target: CheckpointGitTarget = {
+        () =>
+          executeRewindCheckpointCapture({
+            storage: this.storage,
+            logger: this.logger,
+            timeouts: this.timeouts,
+            sessionId,
             cwd,
             wslDistro,
-            signal: budget.signal,
-            timeoutMs: BASELINE_CAPTURE_BUDGET_MS
-          }
-          if (!(await isGitCheckpointRepository(target))) {
-            await this.saveRow({ ...baseRow, status: 'missing' }, budget.signal)
-            return
-          }
-          baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
-          // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
-          if (!(await this.saveRow({ ...baseRow, status: 'capturing' }, budget.signal))) {
-            return
-          }
-          const latest = await this.storage
-            .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, budget.signal)
-            .catch(() => null)
-          if (
-            latest &&
-            latest.checkpointRef !== checkpointRef &&
-            (await copyGitCheckpointRefIfUnchanged(
-              target,
-              latest.checkpointRef,
-              checkpointRef
-            ).catch(() => false))
-          ) {
-            this.timeouts.clear(lockKey)
-            await this.saveRow(
-              {
-                ...baseRow,
-                gitCommonDir: latest.gitCommonDir ?? baseRow.gitCommonDir,
-                status: 'ready'
-              },
-              budget.signal
-            )
-            return
-          }
-          const captured = await captureGitCheckpoint(target, checkpointRef)
-          this.timeouts.clear(lockKey)
-          await this.saveRow(
-            {
-              ...baseRow,
-              gitCommonDir: captured.gitCommonDir ?? baseRow.gitCommonDir,
-              status: 'ready'
-            },
-            budget.signal
-          )
-        },
-        budget.signal
+            checkpointRef,
+            lockKey,
+            baseRow,
+            signal: budget.signal
+          }),
+        budget.signal,
+        {
+          scope: resolvedScope,
+          onScope: (scope) => recordResolvedScope(scope, false)
+        }
       )
       this.cleaner.scheduleExcessPrune(sessionId)
     } catch (error) {
-      if (signal?.aborted && !budget.timedOut()) {
+      if (signal?.aborted) {
         return
       }
-      const blockedByRestore =
-        budget.timedOut() &&
-        (await this.workspaceLocks.hasOverlappingActiveRestore(cwd, wslDistro, sessionId))
+      let blockedByRestore = false
+      if (budget.timedOut()) {
+        try {
+          blockedByRestore = await this.workspaceLocks.hasOverlappingActiveRestore(
+            cwd,
+            wslDistro,
+            sessionId,
+            {
+              signal,
+              workspaceId,
+              scope: resolvedScope,
+              scopeHasWslRealPath: resolvedScopeHasWslRealPath,
+              onScope: (scope) => recordResolvedScope(scope, true)
+            }
+          )
+        } catch (fenceError) {
+          if (isWorkspaceRestoreWaitTimeoutError(fenceError)) {
+            fenceTimedOut = true
+            this.logger.warn('blocking send while file rewind restore fence wait timed out', {
+              scope: 'rewind-checkpoint-restore-fence',
+              sessionId,
+              itemId,
+              cwd,
+              error: fenceError
+            })
+          }
+          throw fenceError
+        }
+        if (signal?.aborted) {
+          return
+        }
+      }
       if (!blockedByRestore) {
         if (budget.timedOut() || isCheckpointTimeoutError(error)) {
           this.timeouts.noteTimeout(lockKey, this.now())
@@ -209,8 +194,11 @@ export class RewindCheckpointService {
     } finally {
       budget.cleanup()
       // Re-fence on every non-aborted exit (cap, backoff, timeout, or capture) against restores started mid-flight.
-      if (!signal?.aborted) {
-        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId)
+      if (!signal?.aborted && !fenceTimedOut) {
+        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
+          scope: resolvedScope,
+          scopeHasWslRealPath: resolvedScopeHasWslRealPath
+        })
       }
     }
   }
@@ -271,10 +259,25 @@ export class RewindCheckpointService {
         : 'checkpoint-unavailable'
   }
 
-  hasActiveRestore = () => this.workspaceLocks.hasActiveRestore()
+  hasActiveRestore = (excludingSessionId?: string) =>
+    this.workspaceLocks.hasActiveRestore(excludingSessionId)
 
-  waitForWorkspaceRestore: WorkspaceLockMap['waitForActiveRestore'] = (...args) =>
-    this.workspaceLocks.waitForActiveRestore(...args)
+  waitForWorkspaceRestore: WorkspaceLockMap['waitForActiveRestore'] = async (...args) => {
+    try {
+      await this.workspaceLocks.waitForActiveRestore(...args)
+    } catch (error) {
+      if (isWorkspaceRestoreWaitTimeoutError(error)) {
+        this.logger.warn('blocking send while file rewind restore fence wait timed out', {
+          scope: 'rewind-checkpoint-restore-fence',
+          cwd: args[0],
+          sessionId: args[3],
+          workspaceId: args[4],
+          error
+        })
+      }
+      throw error
+    }
+  }
 
   /** Restore disk to `itemId`'s checkpoint under the workspace lock, rolling back on error. */
   async restoreForRewind(input: {
