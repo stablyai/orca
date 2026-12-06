@@ -20,6 +20,7 @@ import {
   resolveWebSessionVisibleTabId
 } from './web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from '../actions/web-session-tab-rpc-timeout'
+import { mirrorRestoredPaneAwaitsConfirmation } from '../../hosted-terminals/recovery/panes/mirror-restored-terminal-confirmation'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 
@@ -140,6 +141,10 @@ function reportIfStale(environmentId: string, snapshot: RuntimeMobileSessionTabs
     return
   }
   const { hostTabId, leafId: localLeafId } = visible
+  // A pane restored from the local mirror may name a leaf the host closed; its attach confirms it first.
+  if (mirrorRestoredPaneAwaitsConfirmation(environmentId, worktreeId, visible.tabId, localLeafId)) {
+    return
+  }
   // Name the exact pane: the server remembers a pane, not just a tab.
   const target = snapshot.tabs.find(
     (tab) =>
@@ -266,7 +271,7 @@ function isSessionTabsFrame(
 /** The terminal pane the desktop shows in a workspace, by the host's tab id. */
 function visibleTerminalPane(
   worktreeId: string
-): { hostTabId: string; leafId: string | undefined } | null {
+): { tabId: string; hostTabId: string; leafId: string | undefined } | null {
   const state = useAppStore.getState()
   const visibleId = resolveWebSessionVisibleTabId(state, worktreeId)
   const visible = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === visibleId)
@@ -274,6 +279,7 @@ function visibleTerminalPane(
     return null
   }
   return {
+    tabId: visible.entityId,
     hostTabId: toHostSessionTabId(visible.entityId),
     leafId: state.terminalLayoutsByTabId[visible.entityId]?.activeLeafId ?? undefined
   }
