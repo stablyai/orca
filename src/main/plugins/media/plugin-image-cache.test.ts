@@ -51,6 +51,19 @@ describe('PluginImageCache', () => {
     expect(await cache.get(staleSha!)).toBeNull()
   })
 
+  it('prunes an image whose sub-millisecond mtime is just past now when minAgeMs is 0', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
+    dirs.push(dir)
+    const cache = new PluginImageCache(dir, { minAgeMs: 0 })
+    const sha = await cache.put(fakePng(64, 64, 4, 100))
+    // APFS keeps sub-millisecond mtimes, so a file written this millisecond can read as newer.
+    const justAhead = (FIXED_NOW + 0.5) / 1000
+    await utimes(join(dir, sha!), justAhead, justAhead)
+
+    expect(await cache.prune(new Set(), { now: FIXED_NOW })).toBe(1)
+    expect(await cache.get(sha!)).toBeNull()
+  })
+
   it('evicts oldest unretained images first when over maxBytes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-plugin-image-cache-'))
     dirs.push(dir)

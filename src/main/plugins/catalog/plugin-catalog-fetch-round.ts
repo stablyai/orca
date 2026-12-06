@@ -76,10 +76,15 @@ export async function fetchCatalogRound(
   let pending = new Map([...requests].filter(([path]) => objects.has(path)))
   const local = new Set<string>()
   let fetchedBytes = 0
+  // Why by object: paths with the same bytes share one fetched blob.
+  const fetchedObjects = new Set<string>()
   for (const [path, blob] of listed) {
     if (blob) {
       local.add(path)
-      fetchedBytes += blob.size
+      if (!fetchedObjects.has(blob.object)) {
+        fetchedObjects.add(blob.object)
+        fetchedBytes += blob.size
+      }
     }
   }
   if (imageCache && expectedHashes && expectedHashes.size > 0) {

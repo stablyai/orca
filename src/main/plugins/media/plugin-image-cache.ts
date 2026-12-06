@@ -118,7 +118,9 @@ export class PluginImageCache {
       if (!info || !info.isFile()) {
         continue
       }
-      const ageMs = now - info.mtimeMs
+      // Why clamped: APFS keeps sub-millisecond mtimes, so a file written this millisecond can read
+      // as newer than `now`; minAgeMs 0 must still prune it.
+      const ageMs = Math.max(0, now - info.mtimeMs)
       if (isTemp) {
         if (ageMs >= minAgeMs) {
           await rm(fullPath, { force: true }).catch(() => undefined)
