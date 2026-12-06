@@ -160,11 +160,22 @@ export function McpRepoServersSection({
   return (
     <SettingsGroup
       title={t('settings.mcpServers.title', 'MCP servers')}
+      description={t(
+        'settings.mcpServers.repo.inheritedDescription',
+        'Inherits global MCP servers enabled for all workspaces on {{host}}. Toggle a server below to override it here.',
+        { host: hostName }
+      )}
       action={
-        <Button variant="ghost" size="xs" disabled={isBusyRefreshing} onClick={handleRefresh}>
-          <RefreshCw className={isBusyRefreshing ? 'size-3.5 animate-spin' : 'size-3.5'} />
-          {t('settings.mcpServers.refresh', 'Refresh')}
-        </Button>
+        <span className="flex items-center gap-1">
+          <Button variant="ghost" size="xs" onClick={() => openMcpServersSettings(target)}>
+            <ExternalLink className="size-3.5" />
+            {t('settings.mcpServers.repo.manageGlobal', 'Manage global')}
+          </Button>
+          <Button variant="ghost" size="xs" disabled={isBusyRefreshing} onClick={handleRefresh}>
+            <RefreshCw className={isBusyRefreshing ? 'size-3.5 animate-spin' : 'size-3.5'} />
+            {t('settings.mcpServers.refresh', 'Refresh')}
+          </Button>
+        </span>
       }
     >
       <SettingsGroupSubsection
@@ -203,6 +214,17 @@ export function McpRepoServersSection({
           const status = mcpServerStatus(server, undefined, hostName, t)
           const needsSignIn = mcpServerNeedsSignIn(server)
           const saving = savingIds.has(server.id)
+          const isOn = isMcpWorkspaceOn(server.workspaces, repo.id)
+          const isInherited =
+            isOn && server.workspaces.later && !server.workspaces.on.includes(repo.id)
+          const isExcluded = server.workspaces.later && server.workspaces.off.includes(repo.id)
+          const scopeLabel = isInherited
+            ? t('settings.mcpServers.repo.scopeInherited', 'Inherited')
+            : isExcluded
+              ? t('settings.mcpServers.repo.scopeOffHere', 'Off here')
+              : isOn
+                ? t('settings.mcpServers.repo.scopeOnlyHere', 'Project override')
+                : null
           return (
             <ServerRow
               key={server.id}
@@ -214,6 +236,9 @@ export function McpRepoServersSection({
               onOpen={() => openMcpServersSettings(target, server.id)}
               control={
                 <span className="flex shrink-0 items-center gap-2">
+                  {scopeLabel ? (
+                    <span className="text-xs text-muted-foreground">{scopeLabel}</span>
+                  ) : null}
                   {needsSignIn ? (
                     <Button
                       variant="secondary"
@@ -226,7 +251,7 @@ export function McpRepoServersSection({
                     </Button>
                   ) : null}
                   <Switch
-                    checked={isMcpWorkspaceOn(server.workspaces, repo.id)}
+                    checked={isOn}
                     disabled={saving}
                     pending={saving ? 'saving' : undefined}
                     aria-label={title}

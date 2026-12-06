@@ -73,6 +73,30 @@ export class RuntimeNestedRepoImport {
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
+    if (args.mode === 'project') {
+      if (!store.getProjectHostSetups || !store.getProjects || !store.updateProject) {
+        throw new Error('runtime_unavailable')
+      }
+      const { importNestedAsMultiRepoProject } =
+        await import('../../project-groups/nested-multi-repo-project-import')
+      const { result } = await importNestedAsMultiRepoProject({
+        store,
+        parentPath: scan.selectedPath,
+        projectName: args.groupName,
+        selectedPaths: selection.selectedPaths,
+        rejectedPaths: selection.rejectedPaths
+      })
+      if (result.importedCount + result.alreadyKnownCount > 0) {
+        for (const entry of result.projects) {
+          if (entry.projectId) {
+            this.deps.invalidateWorktreeScan(entry.projectId)
+          }
+        }
+        this.deps.invalidateResolvedWorktrees()
+        this.deps.notifyReposChanged()
+      }
+      return result
+    }
     const groupResolver = createNestedProjectGroupResolver({
       parentPath: args.parentPath,
       groupName: args.groupName,

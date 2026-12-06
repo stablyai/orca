@@ -247,6 +247,7 @@ export function MobileNativeChatView({
     turnJournal,
     thinking: turnIndicator?.thinking === true,
     activityText: turnIndicator?.activityText ?? null,
+    retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
     lineYields: ask != null || permission != null || question != null,
     receipts,
@@ -337,12 +338,10 @@ export function MobileNativeChatView({
       <DuoRailComposerTop keyboardInset={keyboardInset} hidden={composerHidden}>
         <MobileNativeChatDraftComposer
           {...composerFit}
-          draftScopeKey={composerScopeKey}
+          {...{ draftScopeKey: composerScopeKey, draftKey, sendSurfaceId }}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
