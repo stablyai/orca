@@ -17,30 +17,31 @@ export function createDesktopOrcaAccountService(
     activeProfileId: () => state.activeOrcaProfile?.profile.id ?? null,
     hooks: {
       onBeforeAccountLeave: async (leaving) => {
-        state.core.runtime?.getWebhooks()?.backfillOwner(leaving)
-        if (state.core.runtime?.bots) {
-          await backfillControllerBotLinkOwners(state.core.runtime.bots, leaving)
+        if (!state.core.runtime) {
+          throw new Error('Cannot switch accounts before local agents finish starting.')
         }
+        state.core.runtime.getWebhooks()?.backfillOwner(leaving)
+        await backfillControllerBotLinkOwners(state.core.runtime.bots, leaving)
       },
       onAuthMutation: () => {
         // An auth change retries relay installation after launch-time failure.
         state.core.relayHost?.accountChanged()
         mainProcessConnectorCloud()?.accountChanged()
-        void refreshSharedBotHosts()
+        refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
         broadcastOrcaProfileAuthStatusChanged()
       },
       onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
-      onBeforeSignOut: async () => {
+      onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
         mainProcessConnectorCloud()?.signOutStarted()
-        // Sharing hides and clears now, not once the logout or switch request returns.
-        await refreshSharedBotHosts()
+        // Sharing hides and clears synchronously in refresh(), not once the logout request returns.
+        refreshSharedBotHosts()
       },
       onAfterSignOut: () => {
         mainProcessConnectorCloud()?.signOutFinished()
-        void refreshSharedBotHosts()
+        refreshSharedBotHosts()
         redeclarePairedDesktopAccounts()
       }
     }

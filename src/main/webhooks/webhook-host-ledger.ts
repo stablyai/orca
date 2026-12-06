@@ -6,6 +6,7 @@ import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registr
 import { NewerAgentHooks } from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
+  mergeStoredNewerAgentHooks,
   StoredLedger,
   switchStoredLedgerAccount,
   type LedgerCall,
@@ -28,7 +29,7 @@ export class WebhookHostLedger {
   constructor(
     private readonly userDataPath: string,
     private readonly account: () => string | null,
-    newerAgentBotIds: () => ReadonlySet<string>,
+    private readonly newerAgentBotIds: () => ReadonlySet<string>,
     private readonly accountEmail?: () => string | undefined
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
@@ -45,12 +46,17 @@ export class WebhookHostLedger {
       return null
     }
     if (this.stored?.account !== account) {
-      const ledger = switchStoredLedgerAccount(
-        this.stored ?? this.read(),
-        account,
-        this.accountEmail?.()
-      )
-      ledger.hooks = this.newerAgentHooks.load(account, ledger.hooks)
+      const fromDisk = this.stored ? null : this.read()
+      const misfiled =
+        fromDisk !== null &&
+        [fromDisk.hooks, ...Object.values(fromDisk.otherAccounts ?? {}).map((o) => o.hooks)]
+          .flat()
+          .some((hook) => this.newerAgentBotIds().has(hook.botId))
+      const previous = this.stored
+        ? this.stored
+        : mergeStoredNewerAgentHooks(fromDisk, this.newerAgentHooks.readByAccount())
+      const ledger = switchStoredLedgerAccount(previous, account, this.accountEmail?.())
+      this.newerAgentHooks.noteLoaded(ledger, misfiled)
       this.stored = ledger
     } else if (!this.stored.email) {
       const email = this.accountEmail?.()
@@ -66,7 +72,10 @@ export class WebhookHostLedger {
     if (!owner.email) {
       return
     }
-    const ledger = this.stored?.account === owner.userId ? this.stored : this.read()
+    const ledger =
+      this.stored?.account === owner.userId
+        ? this.stored
+        : mergeStoredNewerAgentHooks(this.read(), this.newerAgentHooks.readByAccount())
     if (ledger?.account === owner.userId && !ledger.email) {
       ledger.email = owner.email
       this.stored = ledger
@@ -107,7 +116,7 @@ export class WebhookHostLedger {
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */
   refile(): void {
     const ledger = this.ledger()
-    if (ledger && this.newerAgentHooks.unfiled(ledger.hooks)) {
+    if (ledger && this.newerAgentHooks.unfiled(ledger)) {
       this.write()
     }
   }

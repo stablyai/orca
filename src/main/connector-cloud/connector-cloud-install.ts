@@ -17,7 +17,7 @@ import type { ConnectorGitHubInstallations } from './connector-github-installati
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { linkOwnedByAccount } from '../../shared/bot-link-owners'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
-import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
+import { connectorAccountOwner, desktopConnectorCredentials } from './connector-token-mint'
 import {
   acceptBotShare,
   answerBotShare,
@@ -130,12 +130,14 @@ export function createConnectorCloud({
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
   const muteDeps = threadMuteDeps(runtime, store)
-  const currentAccount = (): string | null => runtime.getConnectorCloud()?.knownAccount() ?? null
+  // Ordering invariant: filter by the account the connector actually runs as (activeAccount); no B
+  // connector client may start until A's connectors are stopped and stamped.
+  const currentAccount = (): string | null => runtime.getConnectorCloud()?.signedInAccount() ?? null
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
-    account: () => connectorAccount(userDataPath),
+    account: () => connectorAccountOwner(userDataPath)?.userId ?? null,
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,

@@ -94,6 +94,52 @@ export const StoredLedger = lazyZodSchema(() =>
 )
 export type StoredLedger = z.infer<typeof StoredLedger>
 
+/** Merges per-account newer-agent hooks from disk into a loaded ledger without overwriting ledger copies. */
+export function mergeStoredNewerAgentHooks(
+  stored: StoredLedger | null,
+  byAccount: Record<string, LedgerHook[]>
+): StoredLedger | null {
+  const accounts = Object.keys(byAccount)
+  if (accounts.length === 0) {
+    return stored
+  }
+  const mergeHooks = (existing: LedgerHook[], extra: LedgerHook[] | undefined): LedgerHook[] => {
+    if (!extra || extra.length === 0) {
+      return existing
+    }
+    const listed = new Set(existing.map((hook) => hook.hookId))
+    return [...existing, ...extra.filter((hook) => !listed.has(hook.hookId))]
+  }
+  if (!stored) {
+    const [first, ...rest] = accounts
+    const otherAccounts = Object.fromEntries(
+      rest.map((acct) => [acct, { hooks: byAccount[acct] ?? [], calls: [], intents: [] }])
+    )
+    return {
+      account: first,
+      hooks: byAccount[first] ?? [],
+      calls: [],
+      intents: [],
+      ...(rest.length > 0 ? { otherAccounts } : {})
+    }
+  }
+  const otherAccounts: Record<string, AccountLedger> = { ...stored.otherAccounts }
+  for (const [acct, hooks] of Object.entries(byAccount)) {
+    if (acct === stored.account) {
+      continue
+    }
+    const prior = otherAccounts[acct]
+    otherAccounts[acct] = prior
+      ? { ...prior, hooks: mergeHooks(prior.hooks, hooks) }
+      : { hooks, calls: [], intents: [] }
+  }
+  return {
+    ...stored,
+    hooks: mergeHooks(stored.hooks, byAccount[stored.account]),
+    ...(Object.keys(otherAccounts).length > 0 ? { otherAccounts } : {})
+  }
+}
+
 /** Preserves the outgoing account's hooks/calls/intents in `otherAccounts` when switching to `account`. */
 export function switchStoredLedgerAccount(
   previous: StoredLedger | null,

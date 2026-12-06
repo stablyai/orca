@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -18,19 +18,32 @@ vi.mock('../orca-profiles/cloud-auth/profile-cloud-client', async (importOrigina
 import {
   backfillBotLinkOwners,
   otherAccountOwner,
+  removesOtherAccountBotLink,
   stampBotLinkOwners
 } from '../../shared/bot-link-owners'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { webhookRuleId } from '../../shared/connector-webhook-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  CONNECTOR_PATHS
+} from '../../shared/connectors/connector-cloud-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { SIGNED_OUT } from '../connector-cloud/connector-cloud-request'
 import { connectorBots } from '../connector-cloud/connector-places'
 import { hostNeedsConnector } from '../connector-cloud/connector-connection-need'
+import { connectorAccountOwner } from '../connector-cloud/connector-token-mint'
 import { connectorTriggers } from '../connector-cloud/connector-triggers'
+import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
+import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
+import { FakeWakeSockets } from '../connector-cloud/fake-wake-socket.test-fixture'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_GITHUB_METHODS } from '../runtime/rpc/methods/bots-github'
+import { BOT_LINEAR_METHODS } from '../runtime/rpc/methods/bots-linear'
 import { SharedBotHosts } from './shared-with-me/shared-bot-hosts'
 import type { MineShare } from './shared-with-me/shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-with-me/shared-bots-cloud'
@@ -348,6 +361,127 @@ describe('webhooks per-account ledger preservation', () => {
       ownerEmail: 'bob@acme.com'
     })
   })
+
+  it('preserves newer-agent webhooks per account across cold restarts', async () => {
+    const dir = tempDir('orca-wh-newer-')
+    let currentAccount: { userId: string; email?: string } = {
+      userId: 'user-a',
+      email: 'jane@acme.com'
+    }
+    const automations: Automation[] = [
+      makeAutomation('auto-a', 'Deploy A', [
+        { id: webhookRuleId(HOOK_A), source: 'webhook', event: 'call', rev: 1 }
+      ]),
+      makeAutomation('auto-b', 'Deploy B', [
+        { id: webhookRuleId(HOOK_B), source: 'webhook', event: 'call', rev: 1 }
+      ])
+    ]
+    const makeService = () =>
+      new WebhookHostService({
+        userDataPath: dir,
+        account: () => currentAccount.userId,
+        accountEmail: () => currentAccount.email,
+        cloud: () => null,
+        automations: {
+          list: () => automations,
+          runs: () => [],
+          setTriggers: () => {},
+          remove: () => {}
+        },
+        botFolder: () => null,
+        botFolders: () => [],
+        botExists: () => true,
+        newerAgentBotIds: () => new Set(['bot-cos']),
+        bot: () => makeBot(),
+        notifyOwner: () => {},
+        runForEvent: async () => null,
+        routes: {
+          ...webhookCloudCalls(() => null),
+          list: vi.fn(async () => ({ ok: true as const, value: { hooks: [] } })),
+          get: vi.fn(async (hookId: string) => ({
+            ok: true as const,
+            value: {
+              hookId,
+              botId: 'bot-cos',
+              automationId: hookId === HOOK_A ? 'auto-a' : 'auto-b',
+              state: 'live' as const,
+              epoch: 1,
+              url: `https://hooks.example/${hookId}`,
+              adapter: null,
+              lastCall: null,
+              pendingCalls: 0,
+              keyGeneration: 1,
+              previousKeyExpiresAt: null
+            }
+          }))
+        }
+      })
+
+    // A saves a hook on a newer-agent bot, then signs out and the app restarts.
+    await makeService().card(HOOK_A)
+    const ledgerAfterA = JSON.parse(readFileSync(join(dir, 'webhook-host.json'), 'utf8'))
+    expect(ledgerAfterA.hooks).toEqual([])
+
+    // Cold restart signed in as B: A's newer-agent hook is preserved as Other account and survives B's write.
+    currentAccount = { userId: 'user-b', email: 'bob@acme.com' }
+    const serviceB = makeService()
+    expect(serviceB.ownsHook(HOOK_A)).toBe(false)
+    expect(await serviceB.list('bot-cos')).toMatchObject([
+      { hookId: HOOK_A, ownerUserId: 'user-a', ownerEmail: 'jane@acme.com' }
+    ])
+    await serviceB.card(HOOK_B)
+    const ledgerAfterB = JSON.parse(readFileSync(join(dir, 'webhook-host.json'), 'utf8'))
+    expect(ledgerAfterB.hooks).toEqual([])
+    expect(ledgerAfterB.otherAccounts?.['user-a']?.hooks ?? []).toEqual([])
+
+    // Second cold restart back as A: A's newer-agent hook returns intact.
+    currentAccount = { userId: 'user-a', email: 'jane@acme.com' }
+    const serviceA2 = makeService()
+    expect(serviceA2.ownsHook(HOOK_A)).toBe(true)
+    expect(serviceA2.ownsHook(HOOK_B)).toBe(false)
+  })
+})
+
+describe('main-process remove guards for Linear and GitHub', () => {
+  it('refuses unlinking or dropping another account’s Linear and GitHub connectors', async () => {
+    const botA = makeBot()
+    const call = vi.fn().mockResolvedValue({ ok: true, value: undefined })
+    const makeContext = (account: string, bots: Bot[]) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unlink handlers read only bots and connector cloud.
+      ({
+        runtime: {
+          bots: { assertEnabled: () => {}, list: () => bots },
+          getConnectorCloud: () => ({
+            call,
+            signedInAccount: () => account,
+            knownAccount: () => account
+          })
+        }
+      }) as unknown as RpcContext
+
+    const linearUnlink = BOT_LINEAR_METHODS.find((m) => m.name === 'bots.linear.unlink')!
+    const githubUnlink = BOT_GITHUB_METHODS.find((m) => m.name === 'bots.github.unlink')!
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid unlink params.
+    const linearParams = { workspaceId: 'L1' } as never
+    const linearRes = await linearUnlink.handler(linearParams, makeContext('user-b', [botA]))
+    expect(linearRes).toEqual({ ok: false, error: CONNECT_ACCOUNT_CHANGED })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: valid unlink params.
+    const githubParams = { userId: 'gh-1' } as never
+    const githubRes = await githubUnlink.handler(githubParams, makeContext('user-b', [botA]))
+    expect(githubRes).toEqual({ ok: false, error: CONNECT_ACCOUNT_CHANGED })
+    expect(call).not.toHaveBeenCalled()
+
+    // Direct bot update guard refuses dropping A's Linear or GitHub link while signed in as B.
+    expect(
+      removesOtherAccountBotLink(botA, { ...botA, linear: null, linearWorkspaces: [] }, 'user-b')
+    ).toBe(true)
+    expect(removesOtherAccountBotLink(botA, { ...botA, github: null }, 'user-b')).toBe(true)
+    expect(
+      removesOtherAccountBotLink(botA, { ...botA, linear: null, linearWorkspaces: [] }, 'user-a')
+    ).toBe(false)
+  })
 })
 
 describe('account switch goes through sign-out path for connectors and received shares', () => {
@@ -394,27 +528,68 @@ describe('account switch goes through sign-out path for connectors and received 
     }
   }
 
-  async function runScenario(directSwitch: boolean) {
+  async function runScenario(directSwitch: boolean, options: { failBackfill?: boolean } = {}) {
     installMemorySealing()
     const userDataPath = tempDir(`orca-switch-${directSwitch ? 'direct' : 'signout'}-`)
     const active = ensureActiveOrcaProfile(userDataPath)
-    let signingOut = false
     const hookOrder: string[] = []
+    // Unowned legacy link on A: backfill must stamp both ownerUserId and ownerEmail before B commits.
     let bot = makeBot({
-      slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'user-a' },
-      slackApps: [{ appId: 'A1', teamId: 'T1', ownerUserId: 'user-a' }]
+      slack: { appId: 'A1', teamId: 'T1' },
+      slackApps: [{ appId: 'A1', teamId: 'T1' }],
+      linear: null,
+      linearWorkspaces: [],
+      github: null
     })
+    const fakeCloud = new FakeConnectorCloud()
+    fakeCloud.signedIn.add('user-a')
+    fakeCloud.signedIn.add('user-b')
+    fakeCloud.features = ['slack.teams']
+    const wake = new FakeWakeSockets()
+    const seam = fakeSeam()
+    const helloInputListeners = new Set<() => void>()
+    const notifyBotsWritten = () => {
+      for (const listener of helloInputListeners) {
+        listener()
+      }
+    }
+
+    const baseMachine = fakeMachine(() => seam)
+    const connector = new ConnectorCloud({
+      userDataPath,
+      origin: fakeCloud.origin,
+      isFenced: () => false,
+      account: () => connectorAccountOwner(userDataPath)?.userId ?? null,
+      mintFor: (acct) => fakeCloud.mintFor(acct),
+      fetchImpl: fakeCloud.fetch,
+      wakeSocketFactory: wake.factory,
+      machine: {
+        ...baseMachine,
+        bots: () =>
+          connectorBots(
+            { getBots: () => [bot] },
+            true,
+            [],
+            connector.cloudFeatures(),
+            undefined,
+            undefined,
+            connector.signedInAccount()
+          ),
+        wantsConnection: () => hostNeedsConnector([bot], [], connector.signedInAccount()),
+        onHelloInputsChanged: (listener) => {
+          helloInputListeners.add(listener)
+        }
+      }
+    })
+    connector.connect()
 
     const sharesByAccount: Record<string, MineShare[]> = {
       'user-a': [shareFor('share-a', 'Ada')],
       'user-b': []
     }
-    const currentAccount = (): string | null =>
-      signingOut ? null : (account.getAuthStatus().cloud?.userId ?? null)
-
     const cloud: SharedBotsCloud = {
       mine: async () => {
-        const acct = currentAccount()
+        const acct = connector.signedInAccount()
         if (!acct) {
           return SIGNED_OUT
         }
@@ -427,89 +602,158 @@ describe('account switch goes through sign-out path for connectors and received 
 
     const sharedHosts = new SharedBotHosts({
       userDataPath,
-      account: currentAccount,
+      account: () => connector.signedInAccount(),
       cloud: () => cloud,
       publish: () => {},
       now: () => 1_000
     })
+
+    const leaveObservations: { connectorAccount: string | null; diskAccount: string | null }[] = []
 
     const account = new OrcaAccountService({
       openBrowser: async () => {},
       userDataPath: () => userDataPath,
       activeProfileId: () => active.profile.id,
       hooks: {
-        onBeforeAccountLeave: (leaving) => {
+        onBeforeAccountLeave: async (leaving) => {
           hookOrder.push(`leave:${leaving.userId}`)
+          leaveObservations.push({
+            connectorAccount: connector.signedInAccount(),
+            diskAccount: connectorAccountOwner(userDataPath)?.userId ?? null
+          })
+          if (options.failBackfill) {
+            throw new Error('disk_write_failed')
+          }
           const patch = backfillBotLinkOwners(bot, leaving)
           if (patch) {
             bot = { ...bot, ...patch }
+            // Mirrors BotController.update -> onBotsWritten -> helloInputsChanged -> reconcile().
+            notifyBotsWritten()
           }
         },
-        onBeforeSignOut: async () => {
+        onBeforeSignOut: () => {
           hookOrder.push('beforeSignOut')
-          signingOut = true
-          await sharedHosts.refresh()
+          connector.signOutStarted()
+          void sharedHosts.refresh()
         },
         onAfterSignOut: () => {
           hookOrder.push('afterSignOut')
-          signingOut = false
+          connector.signOutFinished()
+          void sharedHosts.refresh()
         },
         onAuthMutation: () => {
           hookOrder.push('authMutation')
+          connector.accountChanged()
+          void sharedHosts.refresh()
         },
         onSignedIn: () => {
           hookOrder.push('signedIn')
+          connector.signedIn()
         }
       }
     })
 
     const signIn = async (userId: string, email: string) => {
       mockExchange.mockResolvedValueOnce(exchangeFor(userId, email))
-      const result = await account.signInWithCode(authConfig, dummyCode)
-      expect(result.status).toBe('connected')
-      await sharedHosts.refresh()
+      return account.signInWithCode(authConfig, dummyCode)
     }
 
-    // Sign in as A (has Slack/Linear/GitHub connectors and a received share).
-    await signIn('user-a', 'jane@acme.com')
+    // Sign in as A and wait for A's real ConnectorCloud hello to reach the fake cloud.
+    expect((await signIn('user-a', 'jane@acme.com')).status).toBe('connected')
+    await vi.waitFor(() => expect(fakeCloud.hellos.length).toBeGreaterThanOrEqual(1))
+    await sharedHosts.refresh()
     expect(sharedHosts.listed().map((entry) => entry.shareId)).toEqual(['share-a'])
+
+    if (options.failBackfill) {
+      hookOrder.length = 0
+      const failed = await signIn('user-b', 'bob@acme.com')
+      connector.fence()
+      sharedHosts.stop()
+      await sharedHosts.flushed()
+      return {
+        failed,
+        diskAccountAfterFailure: connectorAccountOwner(userDataPath)?.userId ?? null,
+        connectorAccountAfterFailure: connector.signedInAccount(),
+        fakeCloud,
+        bot,
+        hookOrder,
+        leaveObservations
+      }
+    }
 
     // Move A -> B.
     if (!directSwitch) {
       await account.signOut()
     }
-    await signIn('user-b', 'bob@acme.com')
+    expect((await signIn('user-b', 'bob@acme.com')).status).toBe('connected')
+    await sharedHosts.refresh()
     expect(sharedHosts.listed()).toEqual([])
-    expect(bot.slack?.ownerEmail).toBe('jane@acme.com')
+    expect(bot.slack).toEqual({
+      appId: 'A1',
+      teamId: 'T1',
+      ownerUserId: 'user-a',
+      ownerEmail: 'jane@acme.com'
+    })
     expect(otherAccountOwner(bot.slack, 'user-b')).toEqual({
       userId: 'user-a',
       email: 'jane@acme.com'
     })
+    // Ordering invariant: B never minted a connector token or sent a hello with A's connectors.
+    const accountForToken = (token: string | null) =>
+      fakeCloud.minted.find((entry) => entry.token === token)?.account ?? null
+    const hellosAsB = fakeCloud.requests.filter(
+      (req) => req.path === CONNECTOR_PATHS.hello && accountForToken(req.token) === 'user-b'
+    )
+    expect(hellosAsB).toEqual([])
+    expect(connector.isIdle()).toBe(true)
 
-    // Move B -> A.
+    // Move B -> A: A's connector reconnects and received shares return.
+    const hellosBeforeReturn = fakeCloud.hellos.length
     if (!directSwitch) {
       await account.signOut()
     }
-    await signIn('user-a', 'jane@acme.com')
+    expect((await signIn('user-a', 'jane@acme.com')).status).toBe('connected')
+    await vi.waitFor(() => expect(fakeCloud.hellos.length).toBeGreaterThan(hellosBeforeReturn))
+    await sharedHosts.refresh()
     const finalShares = sharedHosts.listed().map((entry) => ({
       shareId: entry.shareId,
       botName: entry.botName,
       accepted: entry.acceptedAt !== undefined
     }))
+    connector.fence()
     sharedHosts.stop()
     await sharedHosts.flushed()
-    return { finalShares, bot, hookOrder }
+    return { finalShares, bot, hookOrder, leaveObservations, fakeCloud }
   }
 
-  it('allows switching with connectors and matches sign-out + sign-in for received shares across A -> B -> A', async () => {
+  it('stops and stamps A before B commits via real ConnectorCloud and matches sign-out + sign-in across A -> B -> A', async () => {
     const direct = await runScenario(true)
     const explicit = await runScenario(false)
 
+    // In direct switch, A's connector was already stopped (null) while disk was STILL user-a.
+    expect(direct.leaveObservations[0]).toEqual({
+      connectorAccount: null,
+      diskAccount: 'user-a'
+    })
+    expect(direct.hookOrder.indexOf('beforeSignOut')).toBeLessThan(
+      direct.hookOrder.indexOf('leave:user-a')
+    )
+    expect(direct.hookOrder.indexOf('leave:user-a')).toBeLessThan(
+      direct.hookOrder.indexOf('afterSignOut')
+    )
     expect(direct.finalShares).toEqual([{ shareId: 'share-a', botName: 'Ada', accepted: true }])
     expect(direct.finalShares).toEqual(explicit.finalShares)
     expect(direct.bot.slack).toEqual(explicit.bot.slack)
-    expect(direct.hookOrder).toContain('leave:user-a')
-    expect(direct.hookOrder).toContain('beforeSignOut')
-    expect(direct.hookOrder).toContain('afterSignOut')
+  })
+
+  it('refuses the switch loudly if stamping A’s unowned links fails so B never inherits them', async () => {
+    const outcome = await runScenario(true, { failBackfill: true })
+
+    expect(outcome.failed).toMatchObject({ status: 'failed', error: 'disk_write_failed' })
+    expect(outcome.diskAccountAfterFailure).toBe('user-a')
+    expect(outcome.fakeCloud.minted.some((entry) => entry.account === 'user-b')).toBe(false)
+    expect(outcome.hookOrder).toContain('beforeSignOut')
+    expect(outcome.hookOrder).toContain('afterSignOut')
+    expect(outcome.hookOrder).not.toContain('signedIn')
   })
 })

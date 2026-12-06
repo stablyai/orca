@@ -120,8 +120,8 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
 const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000
 
 /** Re-reads the agents shared with this account, as after a sign-in or a wake. */
-export function refreshSharedBotHosts(): Promise<void> {
-  return sharedBotHosts?.refresh() ?? Promise.resolve()
+export function refreshSharedBotHosts(): void {
+  void sharedBotHosts?.refresh()
 }
 
 /** This process's connector, for the startup, auth and quit hooks. */

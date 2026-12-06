@@ -31,6 +31,11 @@ export type CloudAccountTransition = {
   currentUserId: string | null
 }
 
+export type CloudAccountPreCommit = CloudAccountTransition & {
+  /** The profile's email before the change, when known. */
+  currentEmail?: string
+}
+
 export type CloudSessionCommitGuards = {
   /** Aborted when the person cancels; checked after the exchange, before anything is saved. */
   signal?: AbortSignal
@@ -38,6 +43,8 @@ export type CloudSessionCommitGuards = {
   requireSealedStorage?: boolean
   /** A reason this account may not replace the current one (for example, links it does not own). */
   mayCommit?: (transition: CloudAccountTransition) => string | null
+  /** Runs after `mayCommit` and before the new account is committed (e.g. stop & stamp A before B). */
+  beforeCommit?: (transition: CloudAccountPreCommit) => void | Promise<void>
   /** The link epoch when the sign-in began; a sign-out or another sign-in since then cancels it. */
   expectedLinkEpoch?: number
 }
@@ -63,7 +70,7 @@ export async function commitExchangedCloudSession(
 ): Promise<CloudSessionCommitOutcome> {
   let outcome: CloudSessionCommitOutcome | undefined
   try {
-    outcome = installExchangedSession(args)
+    outcome = await installExchangedSession(args)
     return outcome
   } catch (error) {
     return { status: 'refused', error: errorMessage(error) }
@@ -74,13 +81,13 @@ export async function commitExchangedCloudSession(
   }
 }
 
-function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
+async function installExchangedSession(args: CommitArgs): Promise<CloudSessionCommitOutcome> {
   const { config, profileId, userDataPath, attempt, exchange, guards = {} } = args
-  if (
+  const isCancelled = (): boolean =>
     isCloudConnectAttemptSuperseded(attempt) ||
-    guards.signal?.aborted ||
+    Boolean(guards.signal?.aborted) ||
     (guards.expectedLinkEpoch !== undefined && cloudConnectLinkEpoch() !== guards.expectedLinkEpoch)
-  ) {
+  if (isCancelled()) {
     return { status: 'cancelled' }
   }
   const managedState = getManagedPolicyState()
@@ -105,13 +112,21 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     }
   }
   const previousCloud = profileCloud(profileId, userDataPath)
-  const refusal = guards.mayCommit?.({
+  const transition: CloudAccountTransition = {
     profileId,
     nextUserId: exchange.cloud.userId,
     currentUserId: previousCloud?.userId ?? null
-  })
+  }
+  const refusal = guards.mayCommit?.(transition)
   if (refusal) {
     return { status: 'refused', error: refusal }
+  }
+  await guards.beforeCommit?.({
+    ...transition,
+    ...(previousCloud?.email ? { currentEmail: previousCloud.email } : {})
+  })
+  if (isCancelled()) {
+    return { status: 'cancelled' }
   }
   const replaced = readCloudSession(profileId, userDataPath)
   const previous = attributed(replaced, previousCloud)

@@ -1,3 +1,4 @@
+import { CONNECT_ACCOUNT_CHANGED } from './connectors/connector-cloud-contract'
 import {
   botLinearWorkspaces,
   botSlackApps,
@@ -8,10 +9,6 @@ import {
 
 export type BotLinkOwner = { userId: string; email?: string }
 export type OwnedLink = { ownerUserId?: string; ownerEmail?: string }
-
-function toOwner(value: BotLinkOwner | string | null): BotLinkOwner | null {
-  return typeof value === 'string' ? { userId: value } : value
-}
 
 /** Non-null when `link` belongs to a different account than `accountUserId` (null = signed out). */
 export function otherAccountOwner(
@@ -43,14 +40,25 @@ export function botHasConnectorForAccount(
   )
 }
 
+/** True when `links` belong solely to another Orca account than `accountUserId`. */
+export function linksBelongToOtherAccount(
+  links: readonly OwnedLink[],
+  accountUserId: string | null
+): boolean {
+  return (
+    links.some((link) => otherAccountOwner(link, accountUserId) !== null) &&
+    !links.some((link) => linkOwnedByAccount(link, accountUserId))
+  )
+}
+
 /** A link keeps the account it was made under; a new one takes the account signed in now. */
 export function stampBotLinkOwners(
   previous: Bot,
   next: Bot,
-  accountOwner: () => BotLinkOwner | string | null
+  accountOwner: () => BotLinkOwner | null
 ): Bot {
   const stamp = <T extends OwnedLink>(link: T, was: T | undefined): T => {
-    const current = toOwner(accountOwner())
+    const current = accountOwner()
     const ownerUserId = link.ownerUserId ?? was?.ownerUserId ?? current?.userId
     const ownerEmail =
       link.ownerEmail ??
@@ -111,7 +119,47 @@ export function backfillBotLinkOwners(
   }
 }
 
-/** Backfills missing owner ids/emails across a bot controller's bots before sign-out or switch. */
+/** True when `next` drops a Slack, Linear or GitHub link belonging to another account. */
+export function removesOtherAccountBotLink(
+  previous: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>,
+  next: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>,
+  accountUserId: string | null
+): boolean {
+  const nextSlack = new Set(botSlackApps(next).map((link) => link.teamId))
+  if (
+    botSlackApps(previous).some(
+      (link) => otherAccountOwner(link, accountUserId) !== null && !nextSlack.has(link.teamId)
+    )
+  ) {
+    return true
+  }
+  const nextLinear = new Set(botLinearWorkspaces(next).map((link) => link.workspaceId))
+  if (
+    botLinearWorkspaces(previous).some(
+      (link) => otherAccountOwner(link, accountUserId) !== null && !nextLinear.has(link.workspaceId)
+    )
+  ) {
+    return true
+  }
+  return Boolean(
+    previous.github && otherAccountOwner(previous.github, accountUserId) !== null && !next.github
+  )
+}
+
+/** Refuses dropping another account's link, then stamps owners on `next` for `accountOwner`. */
+export function applyBotLinkOwners(
+  previous: Bot,
+  next: Bot,
+  accountOwner: () => BotLinkOwner | null
+): Bot {
+  const owner = accountOwner()
+  if (removesOtherAccountBotLink(previous, next, owner?.userId ?? null)) {
+    throw new Error(CONNECT_ACCOUNT_CHANGED)
+  }
+  return stampBotLinkOwners(previous, next, () => owner)
+}
+
+/** Backfills missing owner ids/emails across a bot controller's bots; throws on write failure so a switch never leaves unowned links. */
 export async function backfillControllerBotLinkOwners(
   bots: {
     list: () => Bot[]
@@ -120,9 +168,8 @@ export async function backfillControllerBotLinkOwners(
   owner: BotLinkOwner
 ): Promise<void> {
   for (const bot of bots.list()) {
-    const patch = backfillBotLinkOwners(bot, owner)
-    if (patch) {
-      await bots.update(bot.id, () => patch).catch(() => undefined)
+    if (backfillBotLinkOwners(bot, owner)) {
+      await bots.update(bot.id, (saved) => backfillBotLinkOwners(saved, owner))
     }
   }
 }
