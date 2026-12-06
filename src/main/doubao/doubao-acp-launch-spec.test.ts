@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { withAcpSessionOpen } from '../acp/launch/acp-instructions'
-import { deliverDoubaoInstructions } from '../acp/launch/acp-instructions'
 import { AcpLaunchGate, withAcpSpawnWindow } from '../acp/launch/acp-launch-gate'
-import { parseDoubaoModelListing } from './doubao-acp-launch-spec'
+import { deliverDoubaoInstructions, parseDoubaoModelListing } from './doubao-acp-launch-spec'
 
 describe('Doubao ACP launch spec', () => {
   it('starts the ACP server', () => {
@@ -57,7 +56,33 @@ describe('Doubao ACP launch spec', () => {
     expect(parseDoubaoModelListing('error: not signed in')).toEqual([])
   })
 
-  it('leaves the folder AGENTS.md alone, which Doubao rereads every turn', async () => {
+  it("writes the text into a bot's own home, which every chat there carries", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'orca-doubao-home-'))
+    writeFileSync(
+      join(home, 'bot.json'),
+      JSON.stringify({ id: 'bot-1', name: 'Dev', agent: 'doubao', members: [] })
+    )
+    writeFileSync(join(home, 'AGENTS.md'), '# Dev\n\nYou are Dev, a bot that runs in Orca.\n')
+
+    const launch = await deliverDoubaoInstructions.launch({
+      text: 'Always answer in one line.',
+      file: async () => join(home, 'instructions.md'),
+      folder: async () => home,
+      emptyFolder: async () => home,
+      env: {},
+      cwd: home,
+      version: null
+    })
+    await withAcpSessionOpen(launch ?? {}, home, async () => undefined)
+
+    const written = readFileSync(join(home, 'AGENTS.md'), 'utf8')
+    expect(written).toContain('You are Dev, a bot that runs in Orca.')
+    expect(written).toContain('<!-- orca:begin -->\nAlways answer in one line.\n<!-- orca:end -->')
+    // The file is what every later turn reads, so no start leaves the previous text behind.
+    expect(deliverDoubaoInstructions.eachStart).toBe(true)
+  })
+
+  it('leaves a folder no bot owns alone, which Doubao rereads every turn', async () => {
     const cwd = mkdtempSync(join(tmpdir(), 'orca-doubao-open-'))
     const launch = await deliverDoubaoInstructions.launch({
       text: 'Always answer in one line.',
@@ -74,12 +99,40 @@ describe('Doubao ACP launch spec', () => {
     expect(existsSync(join(cwd, 'AGENTS.md'))).toBe(false)
   })
 
+  it("leaves another agent's home alone", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'orca-doubao-other-'))
+    writeFileSync(
+      join(home, 'bot.json'),
+      JSON.stringify({ id: 'bot-2', name: 'Reviewer', agent: 'claude', members: [] })
+    )
+
+    await deliverDoubaoInstructions.launch({
+      text: 'Always answer in one line.',
+      file: async () => join(home, 'instructions.md'),
+      folder: async () => home,
+      emptyFolder: async () => home,
+      env: {},
+      cwd: home,
+      version: null
+    })
+
+    expect(existsSync(join(home, 'AGENTS.md'))).toBe(false)
+  })
+
   it('serializes cold starts on the shared login', async () => {
     const spec = acpLaunchSpecFor('doubao')
     expect(spec?.launchGate).toBeInstanceOf(AcpLaunchGate)
     const gate = spec?.launchGate
     const order: string[] = []
-    const start = (name: string, holdMs: number) =>
+    let firstEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      firstEntered = resolve
+    })
+    let secondQueued!: () => void
+    const queued = new Promise<void>((resolve) => {
+      secondQueued = resolve
+    })
+    const open = (name: string, onOpen: () => void, until: Promise<void> | null) =>
       withAcpSpawnWindow(
         gate,
         undefined,
@@ -87,13 +140,18 @@ describe('Doubao ACP launch spec', () => {
         () => {},
         async (release) => {
           order.push(`${name}:enter`)
-          await new Promise((resolve) => setTimeout(resolve, holdMs))
+          onOpen()
+          await until
           order.push(`${name}:leave`)
           release()
         }
       )
 
-    await Promise.all([start('first', 20), start('second', 0)])
+    const first = open('first', firstEntered, queued)
+    await entered
+    const second = open('second', () => {}, null)
+    secondQueued()
+    await Promise.all([first, second])
 
     expect(order).toEqual(['first:enter', 'first:leave', 'second:enter', 'second:leave'])
   })
