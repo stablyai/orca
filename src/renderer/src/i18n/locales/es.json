@@ -27162,6 +27162,7 @@
       "editorFind": "Buscar en el editor",
       "editorReplace": "Reemplazar en el editor",
       "editorToggleChangesView": "Alternar vista de cambios",
+      "editorRevealInFileManager": "Revelar el archivo activo en el gestor de archivos",
       "fileExplorerUndo": "Deshacer operación de archivo",
       "fileExplorerRedo": "Rehacer operación de archivo",
       "fileExplorerCopyPath": "Copiar ruta del archivo",
