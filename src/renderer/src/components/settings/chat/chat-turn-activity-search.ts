@@ -51,17 +51,21 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
       },
       ciResultLines: {
         targetSectionId: NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI result lines'),
+        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'Pull request lines'),
         description: translate(
           'components.settings.nativeChat.ciResultLinesCopy',
-          'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          'A line in the chat when CI finishes or a review arrives on a pull request the agent opened or pushed to.'
         ),
         keywords: [
           ...translateSearchKeyword(
             'components.settings.nativeChat.ciResultLinesSearchChecks',
             'checks'
           ),
-          ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR')
+          ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR'),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.ciResultLinesSearchReview',
+            'review'
+          )
         ]
       }
     }) satisfies Record<string, SettingsSearchEntry>

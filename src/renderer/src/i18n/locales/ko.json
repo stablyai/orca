@@ -21958,8 +21958,8 @@
         "failingLead": "CI 실패:",
         "greenLead": "CI 통과:",
         "at": "시점:",
-        "hide": "CI 결과 줄 표시 안 함",
-        "hidden": "Orca가 더 이상 CI 결과 줄을 표시하지 않습니다"
+        "hide": "PR 줄 표시 안 함",
+        "hidden": "Orca가 더 이상 PR 줄을 표시하지 않습니다"
       },
       "openedPullRequests": {
         "one": "{{name}} 열림",
@@ -23066,10 +23066,11 @@
         "openedPullRequestsCopy": "각 턴에서 연 풀 리퀘스트를 제목 및 줄 수와 함께 응답 아래에 표시합니다.",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "풀 리퀘스트 카드",
-        "ciResultLinesTitle": "CI 결과 줄",
-        "ciResultLinesCopy": "에이전트가 열었거나 푸시한 PR의 CI가 끝나면 채팅에 한 줄을 표시합니다.",
+        "ciResultLinesTitle": "PR 줄",
+        "ciResultLinesCopy": "에이전트가 열었거나 푸시한 PR의 CI가 끝나거나 리뷰가 달리면 채팅에 한 줄을 표시합니다.",
         "ciResultLinesSearchChecks": "체크",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "리뷰",
         "turnActivityTitle": "턴 활동",
         "turnDiffsTitle": "턴 변경 사항",
         "turnDiffsCopy": "각 턴에서 변경한 파일을 줄 수와 함께 응답 아래에 표시합니다.",

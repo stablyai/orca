@@ -27,7 +27,7 @@ import { MobileNativeChatPullRequestLine } from './MobileNativeChatPullRequestLi
 import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
-import { isPullRequestHostLine } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-review'
+import { isPullRequestHostLine } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'

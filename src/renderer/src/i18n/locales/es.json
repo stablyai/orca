@@ -22185,8 +22185,8 @@
         "failingLead": "CI fallando en",
         "greenLead": "CI correcto en",
         "at": "en",
-        "hide": "No mostrar líneas de resultado de CI",
-        "hidden": "Orca ya no mostrará líneas de resultado de CI"
+        "hide": "No mostrar líneas de pull request",
+        "hidden": "Orca ya no mostrará líneas de pull request"
       },
       "openedPullRequests": {
         "one": "Solicitud de extracción creada: {{name}}",
@@ -23284,10 +23284,11 @@
         "usageLimitContinueUnsupported": "Actualiza Orca en {{host}} para cambiar este ajuste allí.",
         "usageLimitContinueUpdateFailed": "No se pudo actualizar el ajuste en {{host}}.",
         "openedPullRequestsSearchPr": "PR",
-        "ciResultLinesTitle": "Líneas de resultado de CI",
-        "ciResultLinesCopy": "Una línea en el chat cuando CI termina en un pull request que el agente abrió o al que hizo push.",
+        "ciResultLinesTitle": "Líneas de pull request",
+        "ciResultLinesCopy": "Una línea en el chat cuando CI termina o llega una revisión en un pull request que el agente abrió o al que hizo push.",
         "ciResultLinesSearchChecks": "checks",
-        "ciResultLinesSearchPr": "PR"
+        "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "revisión"
       },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Elimina el margen izquierdo tras el que se dibuja la salida del agente, para que el texto copiado no quede indentado. Solo se quita la indentación que comparten todas las líneas seleccionadas.",

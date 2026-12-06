@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-review'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { NativeChatPullRequestLinesHideButton } from './NativeChatPullRequestEventLine'
 
 function useLead(review: PullRequestReviewIdentity): string {
   const t = useTranslate()
@@ -40,6 +41,7 @@ export function NativeChatPullRequestReviewLine({
       icon={<MessageSquareText aria-hidden className="size-3.5" />}
       badge={block.tone === 'failure' ? 'failed' : null}
       timestamp={timestamp}
+      action={<NativeChatPullRequestLinesHideButton />}
     >
       {review ? <ReviewText review={review} /> : block.text}
     </NativeChatEventRow>

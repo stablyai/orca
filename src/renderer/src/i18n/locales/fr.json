@@ -22587,8 +22587,8 @@
         "failingLead": "CI en échec sur",
         "greenLead": "CI au vert sur",
         "at": "à",
-        "hide": "Ne pas afficher les lignes de résultat CI",
-        "hidden": "Orca n’affichera plus les lignes de résultat CI"
+        "hide": "Ne pas afficher les lignes de pull request",
+        "hidden": "Orca n’affichera plus les lignes de pull request"
       },
       "openedPullRequests": {
         "one": "Pull request créée : {{name}}",
@@ -23857,10 +23857,11 @@
         "openedPullRequestsCopy": "Affiche sous la réponse les pull requests créées à chaque tour, avec leurs titres et nombres de lignes.",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "carte de pull request",
-        "ciResultLinesTitle": "Lignes de résultat CI",
-        "ciResultLinesCopy": "Une ligne dans le chat lorsque la CI se termine sur une pull request que l'agent a ouverte ou sur laquelle il a poussé.",
+        "ciResultLinesTitle": "Lignes de pull request",
+        "ciResultLinesCopy": "Une ligne dans le chat lorsque la CI se termine ou qu'une review arrive sur une pull request que l'agent a ouverte ou sur laquelle il a poussé.",
         "ciResultLinesSearchChecks": "vérifications",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "review",
         "turnActivityTitle": "Activité des tours",
         "turnDiffsTitle": "Différences des tours",
         "turnDiffsCopy": "Affiche sous la réponse les fichiers modifiés à chaque tour, avec les nombres de lignes.",

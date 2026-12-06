@@ -222,7 +222,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             legacySessionTabIds: this.legacyStructuredSessionTabIds,
             teammateHomeBots: this.teammateHomeBots,
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
-            store: () => this.requireStore()
+            store: () => this.requireStore(),
+            prBotAuthorOverrides: () => this.requireStore().getSettings().prBotAuthorOverrides
           },
           options
         )
