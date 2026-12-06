@@ -48,12 +48,16 @@ let
 
   # Who the instance runs as, and whether this module owns that identity. One
   # rule, stated once: the unit, users.users and users.groups all read it from
-  # here instead of restating it.
+  # here instead of restating it, and every path the unit derives — the
+  # profile, the supervisor's brake — composes from stateDir below.
   identityOf =
     name: server:
     let
       serviceName = "orca-server-${name}";
       managedUser = server.user == null;
+      # Everything the instance writes goes here: the Electron profile, the
+      # agent data, the orcad artifacts it materialises for remote hosts.
+      stateDir = "/var/lib/${serviceName}";
     in
     {
       # A user the module names is a user the module creates. Naming one
@@ -74,9 +78,11 @@ let
       # explicitly means the caller already has one.
       managedGroup = managedUser && server.group == null;
 
-      # Everything the instance writes goes here: the Electron profile, the
-      # agent data, the orcad artifacts it materialises for remote hosts.
-      stateDir = "/var/lib/orca-server-${name}";
+      serviceName = serviceName;
+      stateDir = stateDir;
+      # --supervise's crash brake, inside the profile the unit fences the
+      # whole instance behind.
+      brakeFile = "${stateDir}/profile/serve-supervisor-brake.json";
     };
 
   # opencode takes the port from --port and reads the address from --bind, so
@@ -384,7 +390,9 @@ in
                     `WorkingDirectory`, `StateDirectory` and `Environment`.
 
                     Commonly useful here: `After`, `Wants`, `Requires`,
-                    `MemoryMax`, `Nice`, `SupplementaryGroups`.
+                    `MemoryMax`, `Nice`, `SupplementaryGroups`. Freeform on
+                    purpose: ADR 0001 in NIX.md records why typing the values
+                    would not catch directive-name typos.
                   '';
                 };
               };
@@ -403,7 +411,7 @@ in
         '';
         description = ''
           Named Orca server instances. Each enabled entry produces the systemd
-          service `orca-<name>.service` and, unless you set
+          service `orca-server-<name>.service` and, unless you set
           {option}`user`, the system user and group `orca-server-<name>`.
 
           The name is also the profile: the instance's Electron profile, agent
@@ -490,13 +498,13 @@ in
               # activation is the manager agreeing the cause is fixed; the
               # six-failure limit inside a start still holds, so a live crash
               # loop cannot spin the unit.
-              ExecStartPre = "-${pkgs.coreutils}/bin/rm -f ${identity.stateDir}/profile/serve-supervisor-brake.json";
+              ExecStartPre = "-${pkgs.coreutils}/bin/rm -f ${identity.brakeFile}";
 
               WorkingDirectory = toString server.projectRoot;
 
               # The Electron profile, the agent data and the orcad artifacts
               # are all under it.
-              StateDirectory = "orca-server-${name}";
+              StateDirectory = identity.serviceName;
 
               Environment = mkEnv name server identity;
             };
@@ -516,18 +524,9 @@ in
       })
     ];
 
-  # `gerrydoro` is not in upstream nixpkgs' maintainer list yet, so the
-  # attribute is spelled out rather than taken from `lib.maintainers`, which
-  # would fail to evaluate against an unmodified nixpkgs. Replace with
-  # `with lib.maintainers; [ gerrydoro ]` once it lands.
+  # The maintainer set is shared with the flake and the VM test; the reason it
+  # is spelled out rather than taken from `lib.maintainers` lives in that file.
   meta = {
-    maintainers = [
-      {
-        email = "gerrydoro97@gmail.com";
-        github = "gerrydoro";
-        githubId = 10131418;
-        name = "Gerardo Doro";
-      }
-    ];
+    maintainers = builtins.attrValues (import ../nixos/maintainers.nix);
   };
 }
