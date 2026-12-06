@@ -4,6 +4,7 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
@@ -70,7 +71,7 @@ export async function saveNativeChatClipboardImage(
     /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
+): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -82,12 +83,26 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard instead.
-    const eventImage = isWebClientLocation() ? report.eventImage : undefined
-    const tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      eventImage ? { ...target.args, eventImage } : target.args
+    const web = isWebClientLocation()
+    const eventImage = report.eventImage
+    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first.
+    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
+      web && eventImage ? { ...target.args, eventImage } : target.args
     )
-    return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
+    if (!tempPath && !web && eventImage) {
+      // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
+      assertClipboardImageByteLengthWithinLimit(eventImage.size)
+      tempPath = await window.api.ui.saveClipboardImageAsTempFile({
+        ...target.args,
+        eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
+      })
+    }
+    if (tempPath) {
+      return { status: 'saved', tempPath }
+    }
+    // Its chip is dropped, so say why instead of losing the picture silently.
+    report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
+    return { status: 'failed' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.
     setNativeChatPasteFailure(
