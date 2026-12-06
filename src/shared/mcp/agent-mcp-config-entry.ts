@@ -149,6 +149,13 @@ const READ_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
   'grok-toml': new Set(['command', 'args', 'env', 'url', 'headers'])
 }
 
+const STDIO_KEYS = ['command', 'args', 'env', 'environment'] as const
+const REMOTE_KEYS = ['url', 'httpUrl', 'serverUrl', 'headers', 'http_headers'] as const
+
+function hasAnyKey(entry: Record<string, unknown>, keys: readonly string[]): boolean {
+  return keys.some((key) => entry[key] !== undefined)
+}
+
 function carriesEveryKey(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect): boolean {
   return Object.entries(entry).every(
     ([key, value]) =>
@@ -189,7 +196,13 @@ function mcpJsonFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDi
       : null
   }
   if (entry.httpUrl !== undefined) {
-    return type === undefined ? remoteFields(entry.httpUrl, entry.headers) : null
+    // Untyped httpUrl keeps Gemini's precedence over url (pasted Gemini configs). Outside Gemini, a
+    // typed entry that also has url is left in its agent, which would connect to that url.
+    const readsHttpUrl =
+      type === undefined ||
+      (isStreamableHttp(type) &&
+        (dialect === 'gemini' || (entry.url ?? entry.serverUrl) === undefined))
+    return readsHttpUrl ? remoteFields(entry.httpUrl, entry.headers) : null
   }
   // Gemini reads a bare `url` as SSE; Orca's servers speak streamable HTTP only.
   if (dialect === 'gemini' && type !== 'http') {
@@ -221,10 +234,7 @@ function tomlFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDiale
     : null
 }
 
-function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
-  if (!carriesEveryKey(entry, dialect)) {
-    return null
-  }
+function readDialectFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
   switch (dialect) {
     case 'opencode-v1':
     case 'opencode-v2':
@@ -237,6 +247,19 @@ function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDial
     case 'gemini':
       return mcpJsonFields(entry, dialect)
   }
+}
+
+function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
+  if (!carriesEveryKey(entry, dialect)) {
+    return null
+  }
+  const fields = readDialectFields(entry, dialect)
+  if (!fields) {
+    return null
+  }
+  // Never accept an entry that mixes stdio and remote keys, which would silently drop one side.
+  const conflictingKeys = 'url' in fields ? STDIO_KEYS : REMOTE_KEYS
+  return hasAnyKey(entry, conflictingKeys) ? null : fields
 }
 
 /** Whether the agent keeps the entry but doesn't start it, whether or not Orca can carry it. */
