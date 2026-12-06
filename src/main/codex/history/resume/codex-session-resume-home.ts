@@ -1,5 +1,5 @@
-import { lstatSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstat, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison,
@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/file-access/cross-platform-path'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // Only the dated rollout layout may establish credential provenance.
 const CLAIMED_CODEX_ROLLOUT_TAIL = String.raw`\d{4}/\d{2}/\d{2}/rollout-[^/]+\.jsonl(?:\.zst)?`
@@ -46,42 +47,29 @@ export function codexDatedRolloutRelativePath(
   return relativePath && ROLLOUT_RELATIVE_PATH.test(relativePath) ? relativePath : null
 }
 
-function isCodexRolloutInsideSessionsRoot(sessionsRoot: string, filePath: string): boolean {
-  return codexDatedRolloutRelativePath(sessionsRoot, filePath) !== null
-}
+const isRegularFile = (filePath: string): Promise<boolean> =>
+  lstat(filePath).then(
+    (entry) => entry.isFile(),
+    () => false
+  )
 
-function isRegularFile(filePath: string): boolean {
-  try {
-    return lstatSync(filePath).isFile()
-  } catch {
-    return false
-  }
-}
-
-function resolveExistingRolloutPath(
+async function resolveExistingRolloutPath(
   transcriptPath: string,
-  fileIsRegular: (filePath: string) => boolean
-): string | null {
-  const plainPath = transcriptPath.endsWith('.jsonl.zst')
-    ? transcriptPath.slice(0, -'.zst'.length)
-    : transcriptPath.endsWith('.jsonl')
-      ? transcriptPath
-      : null
-  if (!plainPath) {
-    return fileIsRegular(transcriptPath) ? transcriptPath : null
-  }
-  if (fileIsRegular(plainPath)) {
+  fileIsRegular: (filePath: string) => boolean | Promise<boolean>
+): Promise<string | null> {
+  const plainPath = transcriptPath.replace(/\.zst$/, '')
+  if (await fileIsRegular(plainPath)) {
     return plainPath
   }
   const compressedPath = `${plainPath}.zst`
-  return fileIsRegular(compressedPath) ? compressedPath : null
+  return (await fileIsRegular(compressedPath)) ? compressedPath : null
 }
 
-function resolveTrustedCodexSessionResume(args: {
+async function resolveTrustedCodexSessionResume(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
   fileIsRegular?: (filePath: string) => boolean
-}): { homePath: string; transcriptPath: string } | null {
+}): Promise<{ homePath: string; transcriptPath: string } | null> {
   const persistedPath = args.transcriptPath?.trim()
   if (!persistedPath) {
     return null
@@ -89,18 +77,30 @@ function resolveTrustedCodexSessionResume(args: {
 
   for (const homePath of args.trustedCodexHomes) {
     const sessionsRoot = join(homePath, 'sessions')
-    if (!isCodexRolloutInsideSessionsRoot(sessionsRoot, persistedPath)) {
+    if (!codexDatedRolloutRelativePath(sessionsRoot, persistedPath)) {
       continue
     }
-    const transcriptPath = resolveExistingRolloutPath(
+    const transcriptPath = await resolveExistingRolloutPath(
       persistedPath,
       args.fileIsRegular ?? isRegularFile
     )
     if (transcriptPath) {
-      return { homePath, transcriptPath }
+      if (args.fileIsRegular) {
+        return { homePath, transcriptPath }
+      }
+      const root = await realpath(sessionsRoot).catch(() => null)
+      return root && (await resolvePhysicalRollout(transcriptPath, root))
+        ? { homePath, transcriptPath }
+        : null
     }
   }
-  return null
+  return args.fileIsRegular
+    ? null
+    : resolveCanonicalCodexSessionResume(persistedPath, args.trustedCodexHomes)
+}
+
+function isLocalAbsolutePath(path: string): boolean {
+  return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(path) : isAbsolute(path)
 }
 
 export function trustedCodexResumeHomes(
@@ -111,12 +111,12 @@ export function trustedCodexResumeHomes(
   return [systemHomePath, ...runtimeHome.getHostCodexHomePathsForSessionDiscovery()]
 }
 
-export function resolveTrustedCodexSessionResumeHome(args: {
+export async function resolveTrustedCodexSessionResumeHome(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
   fileIsRegular?: (filePath: string) => boolean
-}): string | null {
-  return resolveTrustedCodexSessionResume(args)?.homePath ?? null
+}): Promise<string | null> {
+  return (await resolveTrustedCodexSessionResume(args))?.homePath ?? null
 }
 
 /** Recognize rejected Codex provenance even under a removed or untrusted home. */
@@ -200,25 +200,51 @@ function isSelectedAccountHome(selectedAccountHome: string | null, homePath: str
 }
 
 // Only definitive absence may skip the selected account; transient errors risk wrong credentials.
-function sessionsTreeIsPresent(sessionsRoot: string, isSelectedAccount: boolean): boolean {
+async function sessionsTreeIsPresent(
+  sessionsRoot: string,
+  isSelectedAccount: boolean
+): Promise<boolean> {
   try {
-    statSync(sessionsRoot)
+    await stat(sessionsRoot)
     return true
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return false
-    }
-    if (isSelectedAccount) {
+    if (isSelectedAccount && !isDefinitiveAbsence(error)) {
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
     }
     return false
   }
 }
 
-function isDefinitiveSessionTreeAbsence(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
+async function resolvePhysicalRollout(path: string, root: string): Promise<boolean> {
+  const rollout = await realpath(path).catch(() => null)
+  return (
+    rollout !== null && ROLLOUT_RELATIVE_PATH.test(relative(root, rollout).split(sep).join('/'))
+  )
+}
+
+async function resolveCanonicalCodexSessionResume(
+  persistedPath: string,
+  trustedHomes: readonly string[]
+): Promise<{ homePath: string; transcriptPath: string } | null> {
+  const comparisonPath = toCodexTrustedPathComparisonCopy(persistedPath)
+  if (!comparisonPath || !isLocalAbsolutePath(comparisonPath)) {
+    return null
+  }
+  for (const homePath of trustedHomes) {
+    // Probing an unrelated UNC root can start WSL, and a native drive path cannot name its files.
+    if (!isLocalAbsolutePath(homePath)) {
+      continue
+    }
+    const sessionsRoot = join(homePath, 'sessions')
+    const root = await realpath(sessionsRoot).catch(() => null)
+    const tail = root && codexDatedRolloutRelativePath(root, persistedPath)
+    const transcriptPath =
+      tail && (await resolveExistingRolloutPath(join(sessionsRoot, tail), isRegularFile))
+    if (root && transcriptPath && (await resolvePhysicalRollout(transcriptPath, root))) {
+      return { homePath, transcriptPath }
+    }
+  }
+  return null
 }
 
 export async function findTrustedCodexSessionResume(args: {
@@ -231,13 +257,9 @@ export async function findTrustedCodexSessionResume(args: {
   fileIsRegular?: (filePath: string) => boolean
   listSessionFiles?: (sessionsRoot: string) => AsyncIterable<string>
 }): Promise<{ homePath: string; transcriptPath: string } | null> {
-  const directSession = resolveTrustedCodexSessionResume(args)
-  if (directSession) {
-    return directSession
-  }
   if (args.transcriptPath?.trim()) {
     // Rejected provenance must not fall back to a same-ID rollout under another account.
-    return null
+    return resolveTrustedCodexSessionResume(args)
   }
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.sessionId)) {
     return null
@@ -256,7 +278,7 @@ export async function findTrustedCodexSessionResume(args: {
         (_directoryPath, error) => {
           if (
             selectedSessionsRoot === normalizeRuntimePathForComparison(sessionsRoot) &&
-            !isDefinitiveSessionTreeAbsence(error)
+            !isDefinitiveAbsence(error)
           ) {
             throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
           }
@@ -273,7 +295,10 @@ export async function findTrustedCodexSessionResume(args: {
     const sessionsRoot = join(homePath, 'sessions')
     if (
       !args.listSessionFiles &&
-      !sessionsTreeIsPresent(sessionsRoot, isSelectedAccountHome(selectedAccountHome, homePath))
+      !(await sessionsTreeIsPresent(
+        sessionsRoot,
+        isSelectedAccountHome(selectedAccountHome, homePath)
+      ))
     ) {
       continue
     }
@@ -283,14 +308,14 @@ export async function findTrustedCodexSessionResume(args: {
         : filePath
       // The entry proves the compressed file exists; only probe its preferred plain sibling.
       const preferredFilePath =
-        plainFilePath !== filePath && (args.fileIsRegular ?? isRegularFile)(plainFilePath)
+        plainFilePath !== filePath && (await (args.fileIsRegular ?? isRegularFile)(plainFilePath))
           ? plainFilePath
           : filePath
       const plainFileName = getRuntimePathBasename(preferredFilePath)
         .toLowerCase()
         .replace(/\.zst$/, '')
       if (
-        isCodexRolloutInsideSessionsRoot(sessionsRoot, preferredFilePath) &&
+        codexDatedRolloutRelativePath(sessionsRoot, preferredFilePath) &&
         plainFileName.endsWith(expectedSuffix)
       ) {
         return { homePath, transcriptPath: preferredFilePath }

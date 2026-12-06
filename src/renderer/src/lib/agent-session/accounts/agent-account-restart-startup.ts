@@ -26,6 +26,12 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -44,6 +50,39 @@ type AccountRestartPane = {
 }
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
+
+export function refuseUnverifiedWindowsCodexRestart(
+  agent: AccountRestartAgent,
+  ptyId: string
+): boolean {
+  const state = useAppStore.getState()
+  if (
+    agent !== 'codex' ||
+    getRendererAppPlatform() !== 'win32' ||
+    isForeignMachineCodexPtyId(ptyId) ||
+    state.settings?.codexShareHistoryAcrossAccounts === false
+  ) {
+    return false
+  }
+  return showWindowsCodexRestartRefusal(ptyId)
+}
+
+export function showWindowsCodexRestartRefusal(ptyId: string): true {
+  useAppStore.getState().dismissCodexRestartNotices([ptyId])
+  toast.error(windowsCodexRestartRefusalText(), { id: 'codex-restart-shared-windows-history' })
+  return true
+}
+
+export function windowsCodexRestartRefusalText(t = translate): string {
+  return t(
+    'terminal.codexRestart.sharedWindowsHistory',
+    'Orca can’t safely restart Codex with shared history on Windows.'
+  )
+}
+
+export function readWindowsCodexRestartRefusal(error: string): string | null {
+  return error.includes(CODEX_WINDOWS_RESTART_UNAVAILABLE) ? windowsCodexRestartRefusalText() : null
+}
 
 /**
  * The resume startup for the pane's own session, or null when it has none to name.
