@@ -257,7 +257,10 @@ export const AgentLaunchPicker = memo(
     const shownLabel = triggerLabel ?? agentLabel
     const triggerName = shownLabel === selectLabel ? selectLabel : `${selectLabel}, ${shownLabel}`
     const close = useCallback(() => setOpen(false), [setOpen])
-    const tabbed = model.state === 'settled' && !setupDisabled
+    const tabbed =
+      model.state === 'settled' &&
+      !setupDisabled &&
+      (entries.length > 0 || Boolean(selectAgentOnTab) || !onSelectBlankTerminal)
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',

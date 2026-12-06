@@ -81,6 +81,20 @@ type TerminalTargetWorkspace = Pick<
   'worktreeId' | 'repoId' | 'executionHostId'
 >
 
+/** Match a repo id on its owning host, or its only row when no host is named. */
+export function findRepoForExecutionHost(
+  repos: AppState['repos'],
+  repoId: string | undefined,
+  executionHostId: string | undefined
+) {
+  const candidates = repoId ? getIndexedReposById(repos, repoId) : []
+  return executionHostId
+    ? candidates.find((row) => getRepoExecutionHostId(row) === executionHostId)
+    : candidates.length === 1
+      ? candidates[0]
+      : undefined
+}
+
 /**
  * The terminal host a menu's launch would use, from the resource's owner alone; null when none owns
  * it. Settings are out of its reach: a focused default only places a row-less setup terminal.
@@ -92,14 +106,7 @@ function resolveAgentMenuTerminalTarget(
   if (worktreeId) {
     return resolveWorktreeResourceTarget(state, worktreeId)
   }
-  // A workspace not created yet launches on its repo's owning host: the first row with that id
-  // on that host, or the id's only row. Rows on several hosts with none named settle as no owner.
-  const candidates = repoId ? getIndexedReposById(state.repos, repoId) : []
-  const repo = executionHostId
-    ? candidates.find((row) => getRepoExecutionHostId(row) === executionHostId)
-    : candidates.length === 1
-      ? candidates[0]
-      : undefined
+  const repo = findRepoForExecutionHost(state.repos, repoId, executionHostId)
   return repo ? resolveRepoExecutionHostTarget(repo) : null
 }
 

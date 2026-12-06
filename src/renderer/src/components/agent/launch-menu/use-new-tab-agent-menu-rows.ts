@@ -105,9 +105,8 @@ export function useAgentMenuObservation(
       ? { kind: workspaceKindForWorktreeId(target), worktreeId: target }
       : (target?.workspace ?? { kind: 'floating' as const })
   const facts = useAgentMenuLaunchFacts(workspace)
-  const prospective = typeof target === 'string' ? undefined : target?.workspace
-  const repoId = prospective?.repoId
-  const repoHostId = prospective?.executionHostId
+  const { repoId, executionHostId: repoHostId } =
+    typeof target === 'string' ? {} : (target?.workspace ?? {})
   const terminalPendingSelector = useMemo(
     () =>
       createAgentMenuTerminalPendingSelector({ worktreeId, repoId, executionHostId: repoHostId }),
@@ -267,6 +266,7 @@ export function useAgentMenuObservation(
   const { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices } = settings ?? {}
   return {
     model,
+    hostCapabilities: input.hostCapabilities,
     preferences: { defaultTuiAgent, disabledTuiAgents, agentLaunchChoices },
     preferencesPending,
     preferencesInherited: hostPreferences.inherited,

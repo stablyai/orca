@@ -5,12 +5,7 @@ import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
-import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
@@ -46,6 +41,7 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { newWorkspaceAgentSetupDisabled, useQuickAgentPick } from './new-workspace-agent-setup-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
@@ -207,30 +203,25 @@ function QuickTabBody({
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const [quickAgentPick, setQuickAgentPick] = useState<
-    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-  >(modalData.recovery ?? { agent: null })
-  const pickerDraft =
-    quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
-      ? quickAgentPick.draft
-      : undefined
-  const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
-
-  const handleQuickAgentChange = useCallback(
-    (
-      agent: TuiAgent | null,
-      surface?: AgentLaunchSurface,
-      draft?: AgentPickerDraft,
-      entry?: AgentPickerEntry
-    ) => {
-      setQuickAgentOverride(agent)
-      setQuickAgentPick({ agent, surface, draft, entry, contextKey: observation.contextKey })
-    },
-    [observation.contextKey]
+  const selectedProjectOption = cardProps.projectOptions.find(
+    (option) => option.id === cardProps.selectedProjectId
   )
+  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
+  const agentSetupDisabled = newWorkspaceAgentSetupDisabled(observation, isFolderWorkspaceTarget)
+  // Keyed by agent; draft follows workspace+host owner (surviving reconnects), surface follows host owner.
+  const {
+    quickAgentPick,
+    resolved: resolvedPick,
+    onPick: handleQuickAgentChange
+  } = useQuickAgentPick(
+    modalData.recovery,
+    quickAgent,
+    observation,
+    setQuickAgentOverride,
+    agentSetupDisabled
+  )
+  const launchSelection = observation.selectionFor(quickAgent, resolvedPick.surface)
+  const createDisabled = formDisabled || !launchSelection.ready
 
   const handleCreate = useCallback(async (): Promise<void> => {
     if (createDisabled) {
@@ -272,8 +263,8 @@ function QuickTabBody({
         })
       },
       ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
+        resolvedPick.draft,
+        resolvedPick.entry,
         launchSelection.choice?.executionHostId
       )
     })
@@ -282,7 +273,8 @@ function QuickTabBody({
     quickAgent,
     launchSelection.choice,
     submitQuick,
-    pickerDraft,
+    resolvedPick.draft,
+    resolvedPick.entry,
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
@@ -301,10 +293,6 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const selectedProjectOption = cardProps.projectOptions.find(
-    (option) => option.id === cardProps.selectedProjectId
-  )
-  const isFolderWorkspaceTarget = selectedProjectOption?.kind === 'project-group'
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -340,7 +328,7 @@ function QuickTabBody({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
-  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
+  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, resolvedPick.draft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
 
@@ -370,11 +358,8 @@ function QuickTabBody({
         onComposerNodeChange={onComposerNodeChange}
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
-        agentPickerDraft={pickerDraft}
-        agentSetupDisabled={
-          observation.model.state !== 'settled' ||
-          observation.model.pickerContext?.executionHostId !== 'local'
-        }
+        agentPickerDraft={resolvedPick.draft}
+        agentSetupDisabled={agentSetupDisabled}
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
@@ -385,7 +370,7 @@ function QuickTabBody({
             ? {
                 model: observation.model,
                 selection: launchSelection,
-                surface: quickAgentSurface,
+                surface: resolvedPick.surface,
                 contextKey: observation.contextKey,
                 onPick: handleQuickAgentChange
               }
