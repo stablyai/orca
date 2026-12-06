@@ -678,37 +678,50 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     }
   })
 
-  it('rewinds raw filter=lfs payloads captured while no LFS filter was configured even when .git/lfs exists', async () => {
+  it('keeps pre-checkpoint edits to a raw-blob filter=lfs path that capture skipped once the filter is removed', async () => {
     isolateProcessGitConfig()
-    const repo = await createTempRepo()
-    await mkdir(path.join(repo, '.git', 'lfs'), { recursive: true })
-    const largePayload = 'y'.repeat(64 * 1024)
-    await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
-    await writeFile(path.join(repo, 'model.bin'), 'raw-payload-v1\n', 'utf8')
-    await writeFile(path.join(repo, 'large.bin'), largePayload, 'utf8')
-    await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'init'])
-    const ctx = await prepareSeededRestoreContext({ cwd: repo })
-    await ctx.scratch.cleanup()
-    expect(ctx.lfsFilters).toEqual(['lfs'])
-    expect(await readLfsFilterNames({ cwd: repo })).toEqual([])
+    const variants = [
+      { withGitLfsDir: true, withSmudged: true },
+      { withGitLfsDir: true, withSmudged: false },
+      { withGitLfsDir: false, withSmudged: true }
+    ]
+    for (const { withGitLfsDir, withSmudged } of variants) {
+      const repo = await createTempRepo()
+      if (withGitLfsDir) {
+        await mkdir(path.join(repo, '.git', 'lfs'), { recursive: true })
+      }
+      // Committed raw before LFS tracking, so its HEAD blob is not a pointer
+      await writeFile(path.join(repo, 'legacy.bin'), 'legacy-head-v1\n', 'utf8')
+      await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'raw'])
+      await installMockLfsFilter(repo)
+      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+      if (withSmudged) {
+        await writeFile(path.join(repo, 'model.bin'), 'smudged-payload-v1\n', 'utf8')
+      }
+      await git(repo, ['add', '.gitattributes', ...(withSmudged ? ['model.bin'] : [])])
+      await git(repo, ['commit', '-m', 'track'])
+      await writeFile(path.join(repo, 'legacy.bin'), 'user-edit-before-checkpoint', 'utf8')
 
-    const ref = 'refs/orca/checkpoints/sta23544/raw-capture-git-lfs-dir'
-    await captureGitCheckpoint({ cwd: repo }, ref)
+      const ref = `refs/orca/checkpoints/sta23544/stale-head-${withGitLfsDir}-${withSmudged}`
+      await captureGitCheckpoint({ cwd: repo }, ref)
+      await unsetFilterConfig(repo, 'lfs')
+      await writeFile(path.join(repo, 'code.ts'), 'v2\n', 'utf8')
 
-    await writeFile(path.join(repo, 'model.bin'), 'raw-payload-v2', 'utf8')
-    await rm(path.join(repo, 'large.bin'))
-    await writeFile(path.join(repo, 'code.ts'), 'v2\n', 'utf8')
+      const backup = await RawWorkspaceBackup.create(
+        path.join(repo, '.git'),
+        `stale-${withSmudged}`
+      )
+      expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+      await backup.cleanup()
 
-    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23544-raw-capture')
-    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
-    await backup.cleanup()
-
-    expect(await readFile(path.join(repo, 'model.bin'), 'utf8')).toBe('raw-payload-v1\n')
-    expect(await readFile(path.join(repo, 'large.bin'), 'utf8')).toBe(largePayload)
-    expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v1\n')
-    expect(await listTempRestoreFiles(path.join(repo, '.git'))).toEqual([])
+      expect(await readFile(path.join(repo, 'legacy.bin'), 'utf8')).toBe(
+        'user-edit-before-checkpoint'
+      )
+      expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v1\n')
+      expect(await listTempRestoreFiles(path.join(repo, '.git'))).toEqual([])
+    }
   })
 
   it('rejects unsafe filter names inferred from .gitattributes, partitions non-LFS filters, and handles mixed configured/uninstalled filters', async () => {

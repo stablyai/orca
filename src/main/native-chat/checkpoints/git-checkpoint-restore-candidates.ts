@@ -1,13 +1,11 @@
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import {
-  collectNestedGitAttributesPaths,
   filterNonLfsCheckpointPaths,
   isGitAttributesPath,
-  isSafeGitFilterName,
-  readFilterAttributeValues,
   type LfsFilterConfig
 } from './git-checkpoint-lfs-filters'
+import { inferUnconfiguredLfsFilterNames } from './git-checkpoint-lfs-filter-inference'
 import {
   classifyCheckpointEntryMode,
   findGitLfsPointerBlobOids,
@@ -158,10 +156,7 @@ async function filterRestoreCandidatesByCheckpointAttributes(input: {
   }
 }
 
-/**
- * Filter tracked diff and sparse manual candidates by configured LFS filter attributes and checkpoint LFS-pointer blobs.
- * Fallback (unconfigured) LFS names are not applied here: a checkpoint captured without a filter holds raw payloads that must rewind.
- */
+/** Filter tracked diff and sparse manual candidates by configured LFS filter attributes and checkpoint LFS-pointer blobs. */
 export async function selectNonLfsRestoreCandidates(input: {
   target: CheckpointGitTarget
   topTarget: CheckpointGitTarget
@@ -206,62 +201,7 @@ export async function selectNonLfsRestoreCandidates(input: {
   return { diffEntries, manualEntries, detectedPointerPaths }
 }
 
-async function inferUnconfiguredLfsFilterNames(input: {
-  topTarget: CheckpointGitTarget
-  pointerPaths: readonly string[]
-  scratchEnv: NodeJS.ProcessEnv
-  checkpointCoreAttrsGitArgs: readonly string[]
-  liveAttrsEnv?: NodeJS.ProcessEnv
-  liveAttrsGitArgs?: readonly string[]
-  syncLiveAttributes?: (attrPaths: readonly string[]) => Promise<void>
-  configuredNonLfsFilters: ReadonlySet<string>
-}): Promise<string[]> {
-  if (input.liveAttrsEnv && input.syncLiveAttributes) {
-    const nestedAttrs = collectNestedGitAttributesPaths(input.pointerPaths)
-    if (nestedAttrs.length > 0) {
-      await input.syncLiveAttributes(nestedAttrs)
-    }
-  }
-  const batches = await Promise.all([
-    readFilterAttributeValues(input.topTarget, input.pointerPaths, {
-      cached: true,
-      env: input.scratchEnv
-    }),
-    input.checkpointCoreAttrsGitArgs.length > 0
-      ? readFilterAttributeValues(input.topTarget, input.pointerPaths, {
-          cached: true,
-          env: input.scratchEnv,
-          gitArgs: input.checkpointCoreAttrsGitArgs
-        })
-      : Promise.resolve([]),
-    readFilterAttributeValues(input.topTarget, input.pointerPaths, { env: input.scratchEnv }),
-    input.liveAttrsEnv
-      ? readFilterAttributeValues(input.topTarget, input.pointerPaths, {
-          cached: true,
-          env: input.liveAttrsEnv,
-          ...(input.liveAttrsGitArgs?.length ? { gitArgs: input.liveAttrsGitArgs } : {})
-        })
-      : Promise.resolve([])
-  ])
-  const inferred = new Set<string>()
-  for (const batch of batches) {
-    for (const { value } of batch) {
-      if (
-        value &&
-        value !== 'unspecified' &&
-        value !== 'unset' &&
-        value !== 'set' &&
-        isSafeGitFilterName(value) &&
-        !input.configuredNonLfsFilters.has(value)
-      ) {
-        inferred.add(value)
-      }
-    }
-  }
-  return [...inferred]
-}
-
-/** Select non-LFS restore candidates and lazily promote untracked/colliding-path LFS protection if uninstalled pointer blobs are detected. */
+/** Select non-LFS restore candidates, applying fallback (unconfigured) LFS filters from `.git/lfs` or detected pointer blobs. */
 export async function resolveRestoreCandidatesWithFallbackLfs(input: {
   target: CheckpointGitTarget
   topTarget: CheckpointGitTarget
@@ -283,27 +223,51 @@ export async function resolveRestoreCandidatesWithFallbackLfs(input: {
     ...input,
     configuredLfsFilters: input.lfsFilterConfig.lfsFilters
   })
-  if (detectedPointerPaths.length === 0) {
-    return { lfsFilters: input.lfsFilters, diffEntries, manualEntries }
-  }
+  let lfsFilters = input.lfsFilters
   let checkpointCoreAttrs = input.checkpointCoreAttrs
-  if (input.lfsFilters.length === 0) {
-    await input.liveAttrsTracker.seedFromLiveIndex({ enableLfs: true })
-    checkpointCoreAttrs = await input.liveAttrsTracker.getCheckpointCoreAttributes(input.commitOid)
+  if (detectedPointerPaths.length > 0) {
+    if (input.lfsFilters.length === 0) {
+      await input.liveAttrsTracker.seedFromLiveIndex({ enableLfs: true })
+      checkpointCoreAttrs = await input.liveAttrsTracker.getCheckpointCoreAttributes(
+        input.commitOid
+      )
+    }
+    const inferredFilters = await inferUnconfiguredLfsFilterNames({
+      topTarget: input.topTarget,
+      pointerPaths: detectedPointerPaths,
+      scratchEnv: input.scratchEnv,
+      checkpointCoreAttrsGitArgs: checkpointCoreAttrs.gitArgs,
+      liveAttrsEnv: input.liveAttrsTracker.getEnv(),
+      liveAttrsGitArgs: input.liveAttrsTracker.getGitArgs(),
+      syncLiveAttributes: input.liveAttrsTracker.syncPathsFromTop,
+      configuredNonLfsFilters: input.lfsFilterConfig.nonLfsFilters
+    })
+    lfsFilters = [...new Set([...input.lfsFilters, 'lfs', ...inferredFilters])]
   }
-  const inferredFilters = await inferUnconfiguredLfsFilterNames({
+  const configured = new Set(input.lfsFilterConfig.lfsFilters)
+  if (
+    lfsFilters.every((name) => configured.has(name)) ||
+    (diffEntries.length === 0 && manualEntries.length === 0)
+  ) {
+    return { lfsFilters, diffEntries, manualEntries }
+  }
+  // Capture may have skipped dirty paths under a since-removed filter, leaving a stale checkpoint blob that would overwrite
+  // pre-checkpoint edits; only pointer rewrites onto absent or pointer-text paths (still listed here) stay safe.
+  const refiltered = await filterRestoreCandidatesByCheckpointAttributes({
     topTarget: input.topTarget,
-    pointerPaths: detectedPointerPaths,
-    scratchEnv: input.scratchEnv,
-    checkpointCoreAttrsGitArgs: checkpointCoreAttrs.gitArgs,
-    liveAttrsEnv: input.liveAttrsTracker.getEnv(),
-    liveAttrsGitArgs: input.liveAttrsTracker.getGitArgs(),
-    syncLiveAttributes: input.liveAttrsTracker.syncPathsFromTop,
-    configuredNonLfsFilters: input.lfsFilterConfig.nonLfsFilters
-  })
-  return {
-    lfsFilters: [...new Set([...input.lfsFilters, 'lfs', ...inferredFilters])],
     diffEntries,
-    manualEntries
+    manualEntries,
+    lfsFilters,
+    scratchEnv: input.scratchEnv,
+    checkpointCoreAttrs
+  })
+  const keep = new Set([
+    ...detectedPointerPaths,
+    ...[...refiltered.diffEntries, ...refiltered.manualEntries].map((entry) => entry.relFromTop)
+  ])
+  return {
+    lfsFilters,
+    diffEntries: diffEntries.filter((entry) => keep.has(entry.relFromTop)),
+    manualEntries: manualEntries.filter((entry) => keep.has(entry.relFromTop))
   }
 }
