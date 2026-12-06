@@ -75,7 +75,7 @@ export function Avatar({
 }: AvatarProps) {
   const colors = useUiColors()
   const [imageFailed, setImageFailed] = useState(false)
-  const radius = shape === 'circle' ? 'rounded-full' : cn(SQUARE_RADIUS[size], 'curve-continuous')
+  const radius = shape === 'circle' ? 'rounded-full' : SQUARE_RADIUS[size]
   const showImage = imageUri !== undefined && !imageFailed
   const initials = name ? avatarInitials(name, size) : ''
   return (
@@ -99,7 +99,7 @@ export function Avatar({
         {showImage ? (
           <View
             pointerEvents="none"
-            className={cn('absolute inset-0 border border-fill', radius)}
+            className={cn('absolute inset-0 border border-[#0000000F]', radius)}
           />
         ) : null}
       </View>

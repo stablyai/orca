@@ -73,7 +73,7 @@ export function StatusBadge({
   return (
     <View
       className={cn(
-        'h-5 flex-row items-center self-start rounded-sm px-1.5 curve-continuous',
+        'h-5 flex-row items-center self-start rounded-sm px-1.5',
         STATUS_FILL[tone],
         className
       )}

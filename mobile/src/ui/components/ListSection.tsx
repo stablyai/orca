@@ -58,7 +58,7 @@ export function ListSection({
           <SectionHeaderText>{header}</SectionHeaderText>
         </View>
       ) : null}
-      <View className="overflow-hidden rounded-lg bg-card curve-continuous">{body}</View>
+      <View className="overflow-hidden rounded-lg bg-card">{body}</View>
       {footer ? <SectionFooter text={footer} /> : null}
     </View>
   )

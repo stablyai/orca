@@ -210,7 +210,7 @@ function ListRowLeadingSlot({ leading, color }: { leading: ListRowLeading; color
       return <View className="size-5" />
     case 'tile':
       return (
-        <View className="size-10 items-center justify-center rounded-md bg-fill curve-continuous">
+        <View className="size-10 items-center justify-center rounded-md bg-fill">
           <Icon icon={leading.icon} size={20} color={color} />
         </View>
       )

@@ -1,7 +1,10 @@
-import { ActivityIndicator } from 'react-native'
+import { Animated } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
+import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { Icon, type UiIcon } from '../icon'
 import { cn, MotionSurface, Pressable } from '../primitives'
+import { SPINNER_TURN_MS } from '../motion'
 import { pressScaleStyle } from '../press'
 import { useUiColors } from '../theme/use-ui-colors'
 import type { UiColorName } from '../theme/tokens'
@@ -100,7 +103,7 @@ export function Button({
           style={pressScaleStyle(pressed, reduceMotion)}
         >
           {loading ? (
-            <ActivityIndicator size="small" color={colors[label$.color]} />
+            <ButtonSpinner color={colors[label$.color]} />
           ) : icon ? (
             <Icon icon={icon} size={20} color={colors[label$.color]} />
           ) : null}
@@ -115,5 +118,33 @@ export function Button({
         </MotionSurface>
       )}
     </Pressable>
+  )
+}
+
+// Paper's in-button spinner: a 25% ring with a quarter arc, turning every 500 ms. It keeps turning
+// under Reduce Motion because it carries status.
+function ButtonSpinner({ color }: { color: string }) {
+  const ring = useWorkingRingRotation(true, SPINNER_TURN_MS)
+  return (
+    <Animated.View ref={ring.ref} style={[{ width: 20, height: 20 }, ring.style]}>
+      <Svg width={20} height={20} viewBox="0 0 20 20">
+        <Circle
+          cx={10}
+          cy={10}
+          r={7.5}
+          fill="none"
+          stroke={color}
+          strokeOpacity={0.25}
+          strokeWidth={2}
+        />
+        <Path
+          d="M10 2.5A7.5 7.5 0 0 1 17.5 10"
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </Animated.View>
   )
 }
