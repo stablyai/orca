@@ -71,6 +71,8 @@ export type ClaudeChildTreeReaper = {
   /** Once a reap reaches the live root, its later exit cannot count as voluntary. */
   readonly forcedReapAttempted: boolean
   readonly killDelivered?: boolean
+  /** The root exited with no usable snapshot, so every later reap stays `unverifiable`. */
+  readonly treeUnobservable?: boolean
 }
 
 // Pipe children have no PTY job to sweep; only explicit tree verification can prove their exit.
@@ -316,6 +318,10 @@ export function createClaudeChildTreeReaper(
     },
     get forcedReapAttempted() {
       return forcedReapAttempted
+    },
+    get treeUnobservable() {
+      // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
+      return snapshots && !snapshot && exited()
     }
   }
 }
