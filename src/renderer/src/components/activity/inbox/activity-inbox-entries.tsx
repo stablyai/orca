@@ -206,7 +206,13 @@ function AgentEntryRow({
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusLine === null ? null : plainLine(statusLine)}
-      contextIcon={<AgentStateDot state={activityThreadStatusId(thread)} size="sm" />}
+      contextIcon={
+        <AgentStateDot
+          state={activityThreadStatusId(thread)}
+          size="sm"
+          approval={thread.currentAgentEntry?.waitKind === 'approval'}
+        />
+      }
       context={`${threadAgentStateLabel(thread, t)} · ${where}`}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}

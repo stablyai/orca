@@ -31,6 +31,7 @@ import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
 import { applyCodexSessionStart } from './codex-session-start'
+import { codexWaitKind } from './codex-wait-kind'
 import {
   codexHookEventState,
   codexMainAgentStatusForPayload,
@@ -90,6 +91,7 @@ export function buildCodexStatusPayload(
     interactivePrompt: asyncQuestion?.prompt ?? snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
+    waitKind: codexWaitKind(options.stateName, eventName, snapshot, hookPayload, asyncQuestion),
     interrupted: mainAgentTurnInterrupted(lead),
     subagents: codexRosterToSnapshots(state.codexSubagentRosterByPaneKey.get(paneKey)),
     mainAgent: codexMainAgentStatusForPayload(lead)

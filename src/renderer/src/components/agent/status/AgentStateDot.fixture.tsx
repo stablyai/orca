@@ -43,6 +43,16 @@ export const withProgress = defineFixture({
   render: () => <StateGrid size="md" progress={42} />
 })
 
+export const approval = defineFixture({
+  width: 220,
+  render: () => (
+    <span className="flex items-center gap-2 text-xs">
+      <AgentStateDot state="waiting" approval title={null} />
+      <span className="text-muted-foreground">Needs approval</span>
+    </span>
+  )
+})
+
 // Unread only changes the label; every glyph, including the done check, stays as-is.
 export const unread = defineFixture({
   width: 420,

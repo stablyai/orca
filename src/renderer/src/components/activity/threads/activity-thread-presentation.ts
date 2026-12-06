@@ -14,6 +14,7 @@ import {
   getActivityThreadWorkspaceTitle,
   resolveActivityThreadStatusPreview
 } from '@/lib/workspace/activity/activity-thread-display'
+import { agentApprovalLabel } from '@/components/agent/status/AgentStateDot'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -199,8 +200,17 @@ function threadCurrentState(
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
+  const statusId = activityThreadStatusId(thread)
+  const approval =
+    thread.currentAgentEntry?.waitKind === 'approval' &&
+    (statusId === 'permission' || statusId === 'waiting' || statusId === 'blocked')
+  return approval ? agentApprovalLabel(t) : activityStatusLabel(statusId, t)
+}
+
+/** The state's own label, independent of any one thread's approval kind (group headers). */
+export function activityStatusLabel(statusId: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
-  switch (activityThreadStatusId(thread)) {
+  switch (statusId) {
     case 'working':
       return t('auto.components.activity.ActivityPrototypePage.state.working', 'Working')
     case 'monitoring':

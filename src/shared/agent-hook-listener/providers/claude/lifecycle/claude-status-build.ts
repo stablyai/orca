@@ -4,6 +4,7 @@ import {
   type AgentWorkingMode,
   type ParsedAgentStatusPayload
 } from '../../../../agent-status/contracts/agent-status-types'
+import { hookWaitKind } from '../../../../agent-status/lifecycle/agent-wait-kind'
 import { claudeRosterToSnapshots } from './claude-subagent-roster'
 import { resolvePrompt, resolveToolState } from '../../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../../provider-event-routing'
@@ -51,6 +52,10 @@ export function buildClaudeStatusPayload(
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,
+    waitKind:
+      options.stateName === 'waiting'
+        ? hookWaitKind(eventName, snapshot.toolName, hookPayload.notification_type)
+        : undefined,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     interrupted: mainAgentTurnInterrupted(mainAgentRecord),
