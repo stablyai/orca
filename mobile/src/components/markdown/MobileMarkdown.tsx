@@ -44,7 +44,8 @@ type Props = {
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownBlockContext['renderImage']
+  documentImages?: boolean
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
@@ -95,6 +96,7 @@ function MobileMarkdownContent({
   onOpenFile,
   renderVisual,
   renderImage,
+  documentImages = false,
   autoLoadRemoteImages = false,
   growing = false,
   streaming = false,
@@ -127,7 +129,8 @@ function MobileMarkdownContent({
       githubRepo: links?.githubRepo,
       slackMentions,
       slackPeople
-    }
+    },
+    documentImages
   )
   if (!text) {
     return fallback ? (
@@ -167,6 +170,7 @@ function MobileMarkdownContent({
     cards,
     renderVisual,
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
+    documentImages,
     mermaidOccurrences: new Map()
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
