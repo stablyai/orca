@@ -72,7 +72,9 @@ export function getWorkspaceAttachmentSourceLabel(item: WorkspaceAttachment): st
     }
   }
   if (item.provider === 'gitlab') {
-    const parsed = item.url ? parseGitLabIssueOrMRLink(item.url) : null
+    const parsed = item.url
+      ? parseGitLabIssueOrMRLink(item.url, { allowLegacyIssuePath: true })
+      : null
     if (parsed) {
       return `${parsed.slug.host}/${parsed.slug.path}`
     }

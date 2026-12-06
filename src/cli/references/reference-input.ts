@@ -1,3 +1,5 @@
+import type { GitLabAuthDiagnostic } from '../../shared/gitlab/gitlab-types'
+import type { ReferenceWorkspace } from '../../shared/workspace-attachments/runtime-reference-contracts'
 import type { WorkspaceAttachment } from '../../shared/worktree/types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { JiraIssue } from '../../shared/jira/jira-types'
@@ -7,6 +9,7 @@ import {
   parseJiraIssueUrl
 } from '../../shared/jira/jira-issue-url'
 import { WORKTREE_LINKED_ITEMS_DELTA_RUNTIME_CAPABILITY } from '../../shared/workspace-attachments/workspace-attachment-capabilities'
+import { getWorkspaceAttachments } from '../../shared/workspace-attachments/workspace-attachments'
 import {
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
@@ -18,7 +21,31 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { resolveJiraTarget } from '../jira/jira-target'
 
-type ReferenceInput = { key: string } | { item: WorkspaceAttachment }
+type AmbiguousGitLabIssueInput = {
+  ambiguousGitLabIssueUrl: string
+  message: string
+}
+
+type ReferenceInput = { key: string } | { item: WorkspaceAttachment } | AmbiguousGitLabIssueInput
+
+function parseReferenceUrlOrAmbiguousGitLabIssue(
+  value: string
+): WorkspaceAttachment | AmbiguousGitLabIssueInput {
+  try {
+    return parseWorkspaceReferenceUrl(value)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Pass a full issue or review URL.'
+    try {
+      const candidate = parseWorkspaceReferenceUrl(value, 'gitlab')
+      if (candidate.type === 'issue') {
+        return { ambiguousGitLabIssueUrl: value.trim(), message }
+      }
+    } catch {
+      // Keep the original error when even a GitLab hint cannot parse the URL.
+    }
+    throw new RuntimeClientError('invalid_argument', message)
+  }
+}
 
 export function parseReferenceUrls(urls: string[]): WorkspaceAttachment[] {
   try {
@@ -34,17 +61,110 @@ export function parseReferenceUrls(urls: string[]): WorkspaceAttachment[] {
   }
 }
 
+export function parseRemovableReferenceUrls(
+  urls: string[]
+): (WorkspaceAttachment | AmbiguousGitLabIssueInput)[] {
+  return urls.map((url) => parseReferenceUrlOrAmbiguousGitLabIssue(url))
+}
+
 export function parseReferenceInputs(values: string[]): ReferenceInput[] {
-  return values.map((value) =>
-    JIRA_ISSUE_KEY_PATTERN.test(value.trim())
-      ? { key: value.trim().toUpperCase() }
-      : { item: parseReferenceUrls([value])[0] }
-  )
+  return values.map((value) => {
+    if (JIRA_ISSUE_KEY_PATTERN.test(value.trim())) {
+      return { key: value.trim().toUpperCase() }
+    }
+    const parsed = parseReferenceUrlOrAmbiguousGitLabIssue(value)
+    return 'ambiguousGitLabIssueUrl' in parsed ? parsed : { item: parsed }
+  })
+}
+
+function hostFromUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) {
+    return null
+  }
+  try {
+    return new URL(rawUrl).host.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+function urlHostMatchesGitLabHost(url: URL, knownHost: string): boolean {
+  const normalizedKnown = knownHost.trim().toLowerCase()
+  if (!normalizedKnown) {
+    return false
+  }
+  const urlHost = url.host.toLowerCase()
+  if (urlHost === normalizedKnown) {
+    return true
+  }
+  return !normalizedKnown.includes(':') && url.hostname.toLowerCase() === normalizedKnown
+}
+
+function workspaceHasGitLabHostEvidence(
+  workspace: ReferenceWorkspace | undefined,
+  url: URL
+): boolean {
+  if (!workspace) {
+    return false
+  }
+  const context = workspace.linkedTaskSourceContext
+  if (context?.provider === 'gitlab' && context.providerIdentity?.provider === 'gitlab') {
+    const host = hostFromUrl(context.providerIdentity.webUrl)
+    if (host && urlHostMatchesGitLabHost(url, host)) {
+      return true
+    }
+  }
+  for (const item of getWorkspaceAttachments(workspace)) {
+    if (item.provider !== 'gitlab') {
+      continue
+    }
+    const itemHost = hostFromUrl(item.url)
+    if (itemHost && urlHostMatchesGitLabHost(url, itemHost)) {
+      return true
+    }
+    const identity = item.taskSourceContext?.providerIdentity
+    if (identity?.provider === 'gitlab') {
+      const identityHost = hostFromUrl(identity.webUrl)
+      if (identityHost && urlHostMatchesGitLabHost(url, identityHost)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+export function readDiagnosedGitLabHosts(client: RuntimeClient): Promise<readonly string[]> {
+  return client
+    .call<GitLabAuthDiagnostic>('gitlab.diagnoseAuth', {})
+    .then((response) => (Array.isArray(response.result?.hosts) ? response.result.hosts : []))
+    .catch(() => [])
+}
+
+export async function resolveAmbiguousGitLabIssueUrl(
+  client: RuntimeClient,
+  entry: AmbiguousGitLabIssueInput,
+  options?: {
+    workspace?: ReferenceWorkspace
+    readDiagnosedHosts?: () => Promise<readonly string[]>
+  }
+): Promise<WorkspaceAttachment> {
+  const url = new URL(entry.ambiguousGitLabIssueUrl)
+  if (workspaceHasGitLabHostEvidence(options?.workspace, url)) {
+    return parseWorkspaceReferenceUrl(entry.ambiguousGitLabIssueUrl, 'gitlab')
+  }
+  const hosts = await (options?.readDiagnosedHosts
+    ? options.readDiagnosedHosts()
+    : readDiagnosedGitLabHosts(client))
+  if (hosts.some((host) => urlHostMatchesGitLabHost(url, host))) {
+    return parseWorkspaceReferenceUrl(entry.ambiguousGitLabIssueUrl, 'gitlab')
+  }
+  throw new RuntimeClientError('invalid_argument', entry.message)
 }
 
 export async function resolveReferenceInputs(
   context: HandlerContext,
-  inputs: ReferenceInput[]
+  inputs: ReferenceInput[],
+  options?: { workspace?: ReferenceWorkspace }
 ): Promise<WorkspaceAttachment[]> {
   getOptionalStringFlag(context.flags, 'reference-site')
   const firstKey = inputs.find((input) => 'key' in input)
@@ -54,10 +174,20 @@ export async function resolveReferenceInputs(
       : undefined
   const resolvedKeys = new Map<string, WorkspaceAttachment>()
   const references = new Map<string, WorkspaceAttachment>()
+  let diagnosedHostsPromise: Promise<readonly string[]> | null = null
+  const readDiagnosedHosts = () => {
+    diagnosedHostsPromise ??= readDiagnosedGitLabHosts(context.client)
+    return diagnosedHostsPromise
+  }
   for (const input of inputs) {
     let item: WorkspaceAttachment
     if ('item' in input) {
       item = input.item
+    } else if ('ambiguousGitLabIssueUrl' in input) {
+      item = await resolveAmbiguousGitLabIssueUrl(context.client, input, {
+        workspace: options?.workspace,
+        readDiagnosedHosts
+      })
     } else {
       const cached = resolvedKeys.get(input.key)
       if (cached) {

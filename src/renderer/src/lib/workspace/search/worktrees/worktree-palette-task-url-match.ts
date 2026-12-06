@@ -141,14 +141,14 @@ export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null 
     return { provider: 'linear', intent: linear }
   }
 
-  const github = parseGitHubIssueOrPRLink(trimmed)
-  if (github) {
-    return { provider: 'github', link: github }
-  }
-
   const gitlab = parseGitLabIssueOrMRLink(trimmed)
   if (gitlab) {
     return { provider: 'gitlab', link: gitlab }
+  }
+
+  const github = parseGitHubIssueOrPRLink(trimmed)
+  if (github) {
+    return { provider: 'github', link: github }
   }
 
   const jira = parseJiraIssueUrl(trimmed)

@@ -80,7 +80,7 @@ export function useWorkItemSourcePresentation(
   const gitlabUrlIntent = useMemo(
     () =>
       isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'gitlab')
-        ? parseGitLabIssueOrMRLink(value)
+        ? parseGitLabIssueOrMRLink(value, { allowLegacyIssuePath: mode === 'gitlab' })
         : null,
     [mode, value]
   )
@@ -187,11 +187,17 @@ export function useWorkItemSourcePresentation(
     if (jiraSource.intent) {
       return 'jira'
     }
-    if (/^#\d+$/.test(trimmed) || parseGitHubIssueOrPRLink(trimmed) !== null) {
+    if (mode === 'gitlab' && gitlabUrlIntent !== null) {
+      return 'gitlab'
+    }
+    if (/^#\d+$/.test(trimmed)) {
       return 'github'
     }
     if (parseGitLabIssueOrMRLink(trimmed) !== null) {
       return 'gitlab'
+    }
+    if (parseGitHubIssueOrPRLink(trimmed) !== null) {
+      return 'github'
     }
     if (linearAvailable) {
       const linearIntent = parseBoundedSmartWorkspaceLinearIssueInput(trimmed)
@@ -206,7 +212,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [jiraSource.intent, linearAvailable, rows, value])
+  }, [gitlabUrlIntent, jiraSource.intent, linearAvailable, mode, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&

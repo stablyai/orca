@@ -44,7 +44,7 @@ export function getOptionalGitLabLinkFlag(
 
   const trimmed = value.trim()
   if (/^https?:\/\//i.test(trimmed)) {
-    const link = parseGitLabIssueOrMRLink(trimmed)
+    const link = parseGitLabIssueOrMRLink(trimmed, { allowLegacyIssuePath: true })
     if (link?.type === kind && Number.isSafeInteger(link.number) && link.number > 0) {
       return link.number
     }

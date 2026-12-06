@@ -32,7 +32,8 @@ export function resolveWorkItemSourceRow(
         : buildGitLabWorkspaceSource(row.item)
     const context = contexts[row.kind]
     const github = row.kind === 'github' ? parseGitHubIssueOrPRLink(url) : null
-    const gitlab = row.kind === 'gitlab' ? parseGitLabIssueOrMRLink(url) : null
+    const gitlab =
+      row.kind === 'gitlab' ? parseGitLabIssueOrMRLink(url, { allowLegacyIssuePath: true }) : null
     const identity = github
       ? { provider: 'github' as const, ...github.slug }
       : gitlab

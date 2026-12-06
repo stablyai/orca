@@ -1,7 +1,26 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { CircleDot, ExternalLink, GitMerge, LoaderCircle, RefreshCw, Send, X } from 'lucide-react'
+import {
+  ChevronDown,
+  CircleDot,
+  ExternalLink,
+  FolderKanban,
+  FolderOpen,
+  GitMerge,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  Send,
+  X
+} from 'lucide-react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import {
   Sheet,
   SheetClose,
@@ -14,6 +33,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -29,7 +49,10 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 type Props = {
   item: GitLabWorkItem | null
   onClose: () => void
+  onOpenWorkspace?: (item: GitLabWorkItem) => void
   onCreateWorkspace?: (item: GitLabWorkItem) => void
+  attachedWorkspace: Worktree | null
+  attachedWorkspaceLabel: string | null
   state: GitLabItemDialogState
   detailsEditing: GitLabDetailsEditing
   pipelineActions: GitLabPipelineActions
@@ -42,7 +65,10 @@ type Props = {
 export function GitLabItemDialogView({
   item,
   onClose,
+  onOpenWorkspace,
   onCreateWorkspace,
+  attachedWorkspace,
+  attachedWorkspaceLabel,
   state,
   detailsEditing,
   pipelineActions,
@@ -88,7 +114,7 @@ export function GitLabItemDialogView({
               <div className="flex items-start gap-3">
                 <Icon className="mt-0.5 size-5 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="font-mono">
                       {prefix}
                       {item.number}
@@ -97,6 +123,12 @@ export function GitLabItemDialogView({
                     {item.author ? (
                       <span>
                         {t('auto.components.GitLabItemDialog.9bfb4a24d7', 'by')} {item.author}
+                      </span>
+                    ) : null}
+                    {attachedWorkspaceLabel ? (
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        <FolderKanban className="size-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{attachedWorkspaceLabel}</span>
                       </span>
                     ) : null}
                   </div>
@@ -246,7 +278,46 @@ export function GitLabItemDialogView({
                   {t('auto.components.GitLabItemDialog.f2e64d1c20', 'Open in GitLab')}
                 </Button>
                 <div className="flex items-center gap-2">
-                  {onCreateWorkspace ? (
+                  {attachedWorkspace && (onOpenWorkspace || onCreateWorkspace) ? (
+                    <DropdownMenu modal={false}>
+                      <ButtonGroup>
+                        <Button
+                          variant={canMerge ? 'secondary' : 'default'}
+                          size="sm"
+                          onClick={() => (onOpenWorkspace ?? onCreateWorkspace)?.(item)}
+                          className="gap-1.5"
+                        >
+                          <FolderOpen className="size-3.5" />
+                          {t('auto.components.GitLabItemDialog.openWorkspace', 'Open workspace')}
+                        </Button>
+                        {onCreateWorkspace ? (
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant={canMerge ? 'secondary' : 'default'}
+                              size="icon-sm"
+                              aria-label={t(
+                                'auto.components.GitLabItemDialog.moreWorkspaceActions',
+                                'More workspace actions'
+                              )}
+                            >
+                              <ChevronDown className="size-3.5" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                        ) : null}
+                      </ButtonGroup>
+                      {onCreateWorkspace ? (
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => onCreateWorkspace(item)}>
+                            <Plus className="size-4" />
+                            {t(
+                              'auto.components.GitLabItemDialog.startNewWorkspace',
+                              'Start new workspace'
+                            )}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      ) : null}
+                    </DropdownMenu>
+                  ) : onCreateWorkspace ? (
                     <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
                       {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                     </Button>

@@ -6,6 +6,7 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
+import { openGitLabWorkItemWorkspaceOrStart } from '@/lib/work-items/gitlab/gitlab-work-item-workspace-open'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -122,19 +123,24 @@ export function useTaskPageWorkspaceActions<Model extends TaskPageWorkspaceActio
     },
     [openComposerForGitLabItem]
   )
-  const nextModel = model as typeof model & {
-    openComposerForItem: typeof openComposerForItem
-    handleUseWorkItem: typeof handleUseWorkItem
-    handleOpenOrUseGitHubWorkItem: typeof handleOpenOrUseGitHubWorkItem
-    openComposerForGitLabItem: typeof openComposerForGitLabItem
-    handleUseGitLabItem: typeof handleUseGitLabItem
-  }
-  nextModel.openComposerForItem = openComposerForItem
-  nextModel.handleUseWorkItem = handleUseWorkItem
-  nextModel.handleOpenOrUseGitHubWorkItem = handleOpenOrUseGitHubWorkItem
-  nextModel.openComposerForGitLabItem = openComposerForGitLabItem
-  nextModel.handleUseGitLabItem = handleUseGitLabItem
-  return nextModel
+  const handleOpenOrUseGitLabItem = useCallback(
+    (item: GitLabWorkItem): 'opened' | 'started' | 'failed' => {
+      const result = openGitLabWorkItemWorkspaceOrStart(item, () => handleUseGitLabItem(item))
+      if (result === 'opened') {
+        useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
+      }
+      return result
+    },
+    [handleUseGitLabItem]
+  )
+  return Object.assign({}, model, {
+    openComposerForItem,
+    handleUseWorkItem,
+    handleOpenOrUseGitHubWorkItem,
+    openComposerForGitLabItem,
+    handleUseGitLabItem,
+    handleOpenOrUseGitLabItem
+  })
 }
 export type TaskPageWorkspaceActionsModel = ReturnType<
   typeof useTaskPageWorkspaceActions<TaskPageSearchActionsModel>
