@@ -7,6 +7,8 @@ import { NativeChatComposer } from '../NativeChatComposer'
 import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { TerminalQuickCommand } from '../../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import { teammateViewOwner } from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 
 // The real composer over saved Quick Commands; the count below says whether a pick sent.
 const QUICK_COMMANDS: TerminalQuickCommand[] = [
@@ -95,14 +97,55 @@ async function scrollToPrompts(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 50))
 }
 
-function composerWith(draft: string, interact?: (frame: HTMLElement) => Promise<void>) {
-  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}`
+// A teammate's view runs on an environment no host catalog names, so its raw id is the host label.
+const TEAMMATE_VIEW = personWorkspaceKey({
+  folderWorkspaceId: 'ws4f9c2a7e5b1d4c8fa2e6b0d9c4f1a7e3',
+  botId: 'bot7d2e9a4c1f6b8e3a',
+  accountId: 'acct5e8b3d1a9c7f2b6d'
+})
+const TEAMMATE_PROMPTS: TerminalQuickCommand[] = [
+  {
+    id: 'teammate-deploy',
+    label: 'Revisar o deploy de hoje',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'Revise o deploy de hoje e aponte o que pode falhar.'
+  }
+]
+
+function composerWith(
+  draft: string,
+  interact?: (frame: HTMLElement) => Promise<void>,
+  teammateViewWidth?: number
+) {
+  const scope = `prompts-fixture:${draft}:${interact?.name ?? 'open'}:${teammateViewWidth ?? ''}`
+  const structuredTransport = teammateViewWidth
+    ? { ...transport, worktreeId: TEAMMATE_VIEW }
+    : transport
   return defineFixture({
-    width: 560,
+    width: teammateViewWidth ?? 560,
     setup: () => {
       sent = 0
       useAppStore.setState((state) => ({
-        settings: state.settings && { ...state.settings, terminalQuickCommands: QUICK_COMMANDS }
+        settings: state.settings && { ...state.settings, terminalQuickCommands: QUICK_COMMANDS },
+        ...(teammateViewWidth
+          ? {
+              loadRuntimeTerminalQuickCommands: async () => {},
+              runtimeTerminalQuickCommands: new Map([
+                [
+                  teammateViewOwner(TEAMMATE_VIEW),
+                  {
+                    commands: TEAMMATE_PROMPTS,
+                    connectionGeneration: 0,
+                    error: null,
+                    loading: false,
+                    ready: true,
+                    supported: true
+                  }
+                ]
+              ])
+            }
+          : {})
       }))
       updateNativeChatComposerDraft(scope, { text: draft, images: [] }, 'immediate')
     },
@@ -120,7 +163,7 @@ function composerWith(draft: string, interact?: (frame: HTMLElement) => Promise<
             paneKey={scope}
             targetPtyId={null}
             agent="claude"
-            structuredTransport={transport}
+            structuredTransport={structuredTransport}
           />
         </NativeChatDock>
         <SentCount />
@@ -134,3 +177,9 @@ export const slashMenu = composerWith('/', scrollToPrompts)
 
 /** `/revisar` after text: "Revisar mudanças" by prefix, then "Pré-revisar PR" by substring. */
 export const midDraftFiltered = composerWith('Antes de abrir o PR: /revisar')
+
+/** `/revisar` in a teammate's view: prompts from this computer and the view's host, whose label is a
+ *  long unbroken id, at 320px, 390px and 720px. */
+export const hostLabel320 = composerWith('/revisar', undefined, 320)
+export const hostLabel390 = composerWith('/revisar', undefined, 390)
+export const hostLabel720 = composerWith('/revisar', undefined, 720)
