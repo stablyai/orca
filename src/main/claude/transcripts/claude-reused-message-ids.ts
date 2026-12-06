@@ -203,9 +203,15 @@ export function createClaudeImportAssistantIdentityResolver(input: {
         return [own]
       }
       const savedSource = input.saved(sourceKey)
+      const sameTurnAsSaved =
+        savedSource?.turnScope?.kind === 'turn' &&
+        activeTurnId !== null &&
+        savedSource.turnScope.turnItemId === activeTurnId
       const fromEarlierStep =
         savedSource !== null &&
-        ((pastSavedLeaf && !turnStartedInImport) ||
+        ((pastSavedLeaf &&
+          !turnStartedInImport &&
+          !(sameTurnAsSaved && isCompatibleClaudeSourceContent(savedSource.body, envelope))) ||
           (unresolvedNewTurn && savedSource.turnScope?.kind === 'turn') ||
           (savedSource.turnScope?.kind === 'turn' &&
             activeTurnId !== null &&

@@ -246,12 +246,9 @@ export async function readVerifiedClaudeTranscriptTail(input: {
           }
         }
       }
-      const savedRunning =
-        savedEntry?.item?.body.kind === 'message' && savedEntry.item.body.state === 'running'
       if (
         !rejected &&
         savedEntry?.item != null &&
-        (!parentVerified || savedRunning) &&
         !matchesClaudeThroughAnchor(
           tail.rows,
           input.providerSessionId,

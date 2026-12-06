@@ -232,6 +232,8 @@ export function createClaudeTranscriptImportPlan(input: {
           // A hidden physical prompt still separates turns; caller-owned results settle first.
           if (internalTurnStart) {
             idle()
+            historicalScope = null
+            assistantIdentities.onPrompt(false)
           }
           return
         }
