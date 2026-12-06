@@ -1,4 +1,8 @@
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type {
+  OpenAiCompatibleSpeechProvider,
+  OpenAiCompatibleSpeechProviderSummary,
+  VoiceSettings
+} from '../../../shared/speech/speech-types'
 import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
   RuntimeSpeechModelSummary,
@@ -30,7 +34,14 @@ import {
   getOpenAiSpeechApiKeyProtection,
   hasOpenAiSpeechApiKey
 } from '../../speech/openai-api-key-store'
-import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
+import {
+  saveVerifiedOpenAiCompatibleSpeechProvider,
+  saveVerifiedOpenAiSpeechApiKey
+} from '../../speech/openai-api-key-verification'
+import {
+  clearOpenAiCompatibleSpeechProvider,
+  summarizeOpenAiCompatibleSpeechProvider
+} from '../../speech/openai-compatible-speech-provider-store'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export type OpenAiSpeechKeyStatus = {
@@ -181,6 +192,23 @@ export class RuntimeMobileSpeechCatalog {
   async clearOpenAiKey(): Promise<OpenAiSpeechKeyStatus> {
     await clearOpenAiSpeechApiKey()
     return this.openAiKeyStatus()
+  }
+
+  /** Never returns the key: only whether one is saved. */
+  async compatibleProviderStatus(): Promise<OpenAiCompatibleSpeechProviderSummary | null> {
+    return summarizeOpenAiCompatibleSpeechProvider().catch(() => null)
+  }
+
+  async setCompatibleProvider(
+    input: OpenAiCompatibleSpeechProvider
+  ): Promise<OpenAiCompatibleSpeechProviderSummary | null> {
+    await saveVerifiedOpenAiCompatibleSpeechProvider(input)
+    return this.compatibleProviderStatus()
+  }
+
+  async clearCompatibleProvider(): Promise<null> {
+    await clearOpenAiCompatibleSpeechProvider()
+    return null
   }
 
   private requireStore(): RuntimeStore {

@@ -25002,7 +25002,14 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own."
+        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.",
+        "web": {
+          "pageDescription": "Dictate with the microphone. The server transcribes, so the provider and key are saved there.",
+          "needsSecureContext": "This browser blocks the microphone on pages that are not https. Open the server over https to dictate.",
+          "searchTitle": "Cloud dictation provider",
+          "searchDescription": "Set the Groq or other OpenAI-compatible provider the server uses to transcribe dictation.",
+          "navDescription": "Dictate with the microphone through a cloud provider on the server."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
