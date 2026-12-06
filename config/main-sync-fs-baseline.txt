@@ -336,7 +336,7 @@
 9 src/main/persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
 11 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
-7 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
+5 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
 2 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts # one read per load (retried on a wake only while unreadable) and one rename setting an unparseable file aside (#49980)
