@@ -3,7 +3,7 @@ import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
-import { getReadyCowTemplate, warmCowTemplateInBackground } from './worktree-cow-template'
+import { getReadyCowTemplate } from './worktree-cow-template'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
@@ -119,9 +119,6 @@ export async function prepareWorktreeCreateCheckout(
           })
         }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
-        if (!readyTemplate) {
-          warmCowTemplateInBackground(repoPath, workspaceRoot, materializationBase, options)
-        }
       })
     )
   } finally {
