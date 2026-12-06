@@ -1,3 +1,5 @@
+import { OrchestrationMailboxPointerAnnouncements } from './mailbox-pointer-announcements'
+
 export type OrchestrationMailboxDeliveryFlight = {
   enterTimer: ReturnType<typeof setTimeout> | null
   stagedMessageIds: string[]
@@ -66,6 +68,7 @@ export class OrchestrationMailboxPointerState {
   private readonly watermarkByMailbox = new Map<string, MailboxWatermark>()
   private readonly watermarkMailboxesByPtyId = new Map<string, Set<string>>()
   private readonly parkedTypesByMailbox = new Map<string, ReadonlySet<string> | null>()
+  readonly announcements = new OrchestrationMailboxPointerAnnouncements()
 
   hasFlight(ptyId: string): boolean {
     return this.flightsByPtyId.has(ptyId)
