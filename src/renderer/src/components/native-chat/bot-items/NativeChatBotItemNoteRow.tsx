@@ -40,6 +40,8 @@ import type { AgentMessageSender } from '../../../../../shared/agent-session/jou
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
+import { AskStateLabel, useBotItemAskState, withAskState } from './bot-item-ask-state-label'
+import type { ResolvedAskState } from './bot-item-ask-state-label'
 
 /** The Items panel of the chat's home, a bot's or a group's, opens the item. */
 function openChipItem(uid: string): void {
@@ -65,10 +67,12 @@ function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
 
 export function ItemChip({
   item,
-  className
+  className,
+  stale
 }: {
   item: BotItemNoteItem
   className?: string
+  stale?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   // The preview, and its live read, exist only while the tooltip is open.
@@ -86,7 +90,7 @@ export function ItemChip({
           className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
           onClick={() => openChipItem(item.uid)}
         >
-          <BotItemStatusIcon status={item.status} />
+          <BotItemStatusIcon status={item.status} stale={stale} />
           <span className="min-w-0 truncate">{item.title}</span>
         </button>
       </TooltipTrigger>
@@ -165,13 +169,15 @@ function LineWords({
   allChips,
   onAllChips,
   detailRef,
-  ownerName
+  ownerName,
+  askState
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   allChips: boolean
   onAllChips: () => void
   detailRef?: React.Ref<HTMLSpanElement>
   ownerName?: string | null
+  askState?: ResolvedAskState | null
 }): React.JSX.Element {
   const t = useTranslate()
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
@@ -187,7 +193,7 @@ function LineWords({
       {line.link ? <LinkName link={line.link} /> : null}
       {after ? <span className="shrink-0">{after}</span> : null}
       {chips.map((item) => (
-        <ItemChip key={item.uid} item={item} />
+        <ItemChip key={item.uid} item={item} stale={!!askState} />
       ))}
       {hiddenChips > 0 ? (
         <button
@@ -215,6 +221,7 @@ function LineWords({
           </span>
         </span>
       ) : null}
+      {askState ? <AskStateLabel state={askState} /> : null}
     </>
   )
 }
@@ -238,13 +245,17 @@ function lineLabel(line: BotItemNoteLine & { kind: 'line' }, ownerLabel?: string
 function QuietLine({
   line,
   at,
-  ownerName
+  ownerName,
+  note
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   at?: number
   ownerName?: string | null
+  /** The note it is from, naming the ask it asked. */
+  note?: BotItemNoteView
 }): React.JSX.Element {
   const t = useTranslate()
+  const askState = useBotItemAskState(line, note)
   const [allChips, setAllChips] = useState(false)
   const [cut, setCut] = useState(false)
   const measuredCut = useRef(false)
@@ -285,7 +296,7 @@ function QuietLine({
     >
       <NativeChatEventRow
         icon={<ListTodo className="size-3.5" aria-hidden />}
-        label={lineLabel(line, ownerLabel)}
+        label={withAskState(lineLabel(line, ownerLabel), askState, t)}
         timestamp={at}
         details={cut ? <p className="whitespace-pre-wrap">{line.detail}</p> : undefined}
       >
@@ -295,6 +306,7 @@ function QuietLine({
           onAllChips={() => setAllChips(true)}
           detailRef={detail}
           ownerName={ownerName}
+          askState={askState}
         />
       </NativeChatEventRow>
     </div>
@@ -370,6 +382,7 @@ function Lines({
             line={line}
             at={at}
             ownerName={index === firstActivityIndex ? ownerName : null}
+            note={note}
           />
         )
       )}
