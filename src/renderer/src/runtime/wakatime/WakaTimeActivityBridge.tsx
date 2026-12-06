@@ -68,13 +68,16 @@ export function WakaTimeActivityBridge(): null {
         .map(
           ([envId, list]) =>
             `${envId}:${list
-              .map((item) => `${item.projectFolder}|${item.branch ?? ''}`)
+              .map((item) => `${item.project}|${item.projectFolder}|${item.branch ?? ''}`)
               .sort()
               .join(',')}`
         )
         .join('\n')
       const localKey = partitioned.localProjects
-        .map((item) => `${item.projectFolder}|${item.branch ?? ''}|${item.isRemote ? '1' : '0'}`)
+        .map(
+          (item) =>
+            `${item.hostId ?? ''}|${item.project}|${item.projectFolder}|${item.branch ?? ''}|${item.isRemote ? '1' : '0'}`
+        )
         .sort()
         .join(',')
       const nextKey = `${localKey}\n---\n${remoteKey}`
