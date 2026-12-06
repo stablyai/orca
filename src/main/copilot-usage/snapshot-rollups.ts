@@ -101,6 +101,7 @@ export function buildCopilotUsageBreakdownRows(
       cacheWriteTokens: number
       longContextInputTokens: number
       longContextCachedInputTokens: number
+      longContextCacheWriteTokens: number
       longContextOutputTokens: number
     }
   >()
@@ -122,11 +123,13 @@ export function buildCopilotUsageBreakdownRows(
         cacheWriteTokens: 0,
         longContextInputTokens: 0,
         longContextCachedInputTokens: 0,
+        longContextCacheWriteTokens: 0,
         longContextOutputTokens: 0
       }
       billable.cacheWriteTokens += daily.cacheWriteTokens
       billable.longContextInputTokens += daily.longContextInputTokens
       billable.longContextCachedInputTokens += daily.longContextCachedInputTokens
+      billable.longContextCacheWriteTokens += daily.longContextCacheWriteTokens
       billable.longContextOutputTokens += daily.longContextOutputTokens
       billableByKey.set(key, billable)
     }
@@ -161,6 +164,7 @@ export function buildCopilotUsageBreakdownRows(
             outputTokens: row.outputTokens,
             longContextInputTokens: billable?.longContextInputTokens ?? 0,
             longContextCachedInputTokens: billable?.longContextCachedInputTokens ?? 0,
+            longContextCacheWriteTokens: billable?.longContextCacheWriteTokens ?? 0,
             longContextOutputTokens: billable?.longContextOutputTokens ?? 0
           })
         : null

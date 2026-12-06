@@ -9,6 +9,7 @@ export type CopilotBillableTokens = Pick<
   | 'outputTokens'
   | 'longContextInputTokens'
   | 'longContextCachedInputTokens'
+  | 'longContextCacheWriteTokens'
   | 'longContextOutputTokens'
 >
 
@@ -48,6 +49,7 @@ function subtractLongContext(
     outputTokens: Math.max(tokens.outputTokens - longContext.outputTokens, 0),
     longContextInputTokens: 0,
     longContextCachedInputTokens: 0,
+    longContextCacheWriteTokens: 0,
     longContextOutputTokens: 0
   }
 }
@@ -71,7 +73,13 @@ export function estimateCostUsd(
     tokens.cachedInputTokens,
     longInput
   )
-  const longWrite = Math.min(Math.max(tokens.cacheWriteTokens, 0), longCached, longInput)
+  // Use the long-tier write subset — never promote short-request writes into long rates.
+  const longWrite = Math.min(
+    Math.max(tokens.longContextCacheWriteTokens, 0),
+    Math.max(tokens.cacheWriteTokens, 0),
+    longCached,
+    longInput
+  )
   const longOutput = Math.min(Math.max(tokens.longContextOutputTokens, 0), tokens.outputTokens)
   const longTokens: CopilotBillableTokens = {
     inputTokens: longInput,
@@ -80,6 +88,7 @@ export function estimateCostUsd(
     outputTokens: longOutput,
     longContextInputTokens: 0,
     longContextCachedInputTokens: 0,
+    longContextCacheWriteTokens: 0,
     longContextOutputTokens: 0
   }
   return (

@@ -3,7 +3,7 @@ import { scanCopilotUsageDatabasesViaWorker } from '../usage/scan-worker/usage-s
 import type { CopilotUsageDailyAggregate, CopilotUsageSession } from './types'
 
 // v4: per-event long-context token subsets for Codex/Claude tiered list prices.
-export const COPILOT_USAGE_SCHEMA_VERSION = 4
+export const COPILOT_USAGE_SCHEMA_VERSION = 5
 
 export const copilotUsageProvider = {
   id: 'copilot',

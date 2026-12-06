@@ -15,18 +15,21 @@ export const copilotUsageAggregation = createUsageEventAggregation<
       cacheWriteTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     }),
     fromEvent: (event) => ({
       cacheWriteTokens: event.cacheWriteTokens,
       longContextInputTokens: event.longContextInputTokens,
       longContextCachedInputTokens: event.longContextCachedInputTokens,
+      longContextCacheWriteTokens: event.longContextCacheWriteTokens,
       longContextOutputTokens: event.longContextOutputTokens
     }),
     fold: (target, source) => {
       target.cacheWriteTokens += source.cacheWriteTokens
       target.longContextInputTokens += source.longContextInputTokens
       target.longContextCachedInputTokens += source.longContextCachedInputTokens
+      target.longContextCacheWriteTokens += source.longContextCacheWriteTokens
       target.longContextOutputTokens += source.longContextOutputTokens
     }
   },

@@ -12,6 +12,7 @@ export type CopilotUsageMetric = {
   /** Subsets of the matching totals for requests billed at long-context list rates. */
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 
@@ -79,6 +80,7 @@ export type CopilotUsageParsedEvent = {
   totalTokens: number
   longContextInputTokens: number
   longContextCachedInputTokens: number
+  longContextCacheWriteTokens: number
   longContextOutputTokens: number
 }
 

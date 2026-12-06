@@ -23,6 +23,7 @@ describe('copilot model pricing', () => {
       outputTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(0.1, 5)
@@ -37,6 +38,7 @@ describe('copilot model pricing', () => {
       outputTokens: 0,
       longContextInputTokens: 300_000,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(1.5, 5)
@@ -47,6 +49,7 @@ describe('copilot model pricing', () => {
       outputTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     })
     // Aggregating several short requests must keep base rates when longContext subsets stay 0.
@@ -134,8 +137,46 @@ describe('copilot model pricing', () => {
       outputTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(3.75, 3)
+  })
+
+  it('keeps short-request cache writes on base rates when mixed with long reads', () => {
+    // Short write (100k) + long read (300k) must not bill the write at long-context rates.
+    const shortOnly = estimateCostUsd('claude-sonnet-4-5', {
+      inputTokens: 100_000,
+      cachedInputTokens: 100_000,
+      cacheWriteTokens: 100_000,
+      outputTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    })
+    const longOnly = estimateCostUsd('claude-sonnet-4-5', {
+      inputTokens: 300_000,
+      cachedInputTokens: 300_000,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 300_000,
+      longContextCachedInputTokens: 300_000,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    })
+    const mixed = estimateCostUsd('claude-sonnet-4-5', {
+      inputTokens: 400_000,
+      cachedInputTokens: 400_000,
+      cacheWriteTokens: 100_000,
+      outputTokens: 0,
+      longContextInputTokens: 300_000,
+      longContextCachedInputTokens: 300_000,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    })
+    expect(shortOnly).not.toBeNull()
+    expect(longOnly).not.toBeNull()
+    expect(mixed).toBeCloseTo((shortOnly ?? 0) + (longOnly ?? 0), 5)
   })
 })

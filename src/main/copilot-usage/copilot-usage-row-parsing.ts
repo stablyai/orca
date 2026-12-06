@@ -57,6 +57,8 @@ export function parseCopilotUsageRow(row: CopilotUsageRow): CopilotUsageParsedEv
     totalTokens,
     longContextInputTokens: isLongContext ? inputTokens : 0,
     longContextCachedInputTokens: isLongContext ? cachedInputTokens : 0,
+    // Keep cache writes on the tier that produced them so mixed rollups stay accurate.
+    longContextCacheWriteTokens: isLongContext ? cacheWriteTokens : 0,
     longContextOutputTokens: isLongContext ? outputTokens : 0
   }
 }

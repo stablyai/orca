@@ -22,6 +22,7 @@ function daily(
     cacheWriteTokens: overrides.cacheWriteTokens ?? 0,
     longContextInputTokens: overrides.longContextInputTokens ?? 0,
     longContextCachedInputTokens: overrides.longContextCachedInputTokens ?? 0,
+    longContextCacheWriteTokens: overrides.longContextCacheWriteTokens ?? 0,
     longContextOutputTokens: overrides.longContextOutputTokens ?? 0
   }
 }
