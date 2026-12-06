@@ -2034,6 +2034,8 @@
     "workspaceDeletion.moreBranchActions",
     "workspaceDeletion.preferenceSaveFailed",
     "workspaceDeletion.preservedBranchDescription",
+    "worktree.archiveTrust.deletedApproveBody",
+    "worktree.archiveTrust.deletedApproveTitle",
     "worktree.delete.allVerb",
     "worktree.delete.alwaysForceDelete",
     "worktree.delete.batchTitle",

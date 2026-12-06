@@ -5,15 +5,26 @@ import {
   makeFolderWorkspace,
   makeProjectGroup
 } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit-fixtures'
-import { confirmScriptContent } from '@/runtime/repo-hooks/hook-script-confirmation'
+import {
+  confirmScriptContent,
+  isDesktopHookRepoTrusted
+} from '@/runtime/repo-hooks/hook-script-confirmation'
+import { reviewOrcaYamlApproval } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import {
   hasEffectiveLocalArchiveScript,
+  prepareWorktreeArchiveHookRemoval,
   resolveArchiveHookWarningCopy,
   type ArchiveHookWarningInput
 } from './archive-hook-warning-toast'
 
+type ToastWarningOptions = {
+  description?: string
+  action?: { label: string; onClick: () => void }
+  cancel?: { label: string; onClick: () => void }
+}
+
 const { toastWarningSpy, callRuntimeRpcMock, supportsCapabilityMock } = vi.hoisted(() => ({
-  toastWarningSpy: vi.fn(),
+  toastWarningSpy: vi.fn<(message: string, opts?: ToastWarningOptions) => void>(),
   callRuntimeRpcMock: vi.fn(),
   supportsCapabilityMock: vi.fn(async () => true)
 }))
@@ -136,5 +147,126 @@ describe('archive hook warning state machine', () => {
     )
     expect(res).toEqual({ decision: 'skip', skipReason: 'cancelled', hasSharedScript: true })
     expect(closeModal).toHaveBeenCalledTimes(1)
+  })
+
+  it('approves from the declined delete toast, revokes, and approves again from settings', async () => {
+    const checkHooks = vi.fn().mockResolvedValue({
+      status: 'ok',
+      hasHooks: true,
+      hooks: { scripts: { setup: 'pnpm install', archive: 'sh a.sh' } },
+      mayNeedUpdate: false
+    })
+    vi.stubGlobal('window', {
+      api: {
+        hooks: { check: checkHooks },
+        ui: { set: vi.fn().mockResolvedValue(undefined) }
+      }
+    })
+    try {
+      const store = createTestStore()
+      const decisions: ('skip' | 'trust')[] = ['skip', 'trust', 'skip', 'trust']
+      const modalCalls: Record<string, unknown>[] = []
+      const openModal = vi.fn((_kind: string, data?: Record<string, unknown>) => {
+        if (!data) {
+          return
+        }
+        modalCalls.push(data)
+        const decision = decisions.shift() ?? 'skip'
+        if (decision === 'trust' && typeof data.repoId === 'string') {
+          store.getState().markOrcaHookRepoAlwaysTrusted(data.repoId)
+        }
+        if (typeof data.onResolve === 'function') {
+          data.onResolve(decision)
+        }
+      })
+      seedStore(store, {
+        repos: [TEST_REPO],
+        trustedOrcaHooks: {},
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      // (a) Decline during delete -> warning toast offers "Review & approve" + "Project settings".
+      const first = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(first.skipArchive).toBe(true)
+      expect(first.warn({ archiveHookSkipped: { reason: 'skipped' } })).toBe(true)
+      const lastToastCall = toastWarningSpy.mock.calls.at(-1)
+      expect(lastToastCall?.[0]).toBe("Archive script didn't run: orca.yaml hasn't been approved.")
+      const toastOpts = lastToastCall?.[1]
+      expect(toastOpts?.description).toBe('Or run the archive script manually from the repository.')
+      expect(toastOpts?.action?.label).toBe('Review & approve')
+      expect(toastOpts?.cancel?.label).toBe('Project settings')
+
+      // Approving from the toast opens the deleted-archive review dialog and grants repo-wide trust.
+      toastOpts?.action?.onClick()
+      await vi.waitFor(() => expect(modalCalls).toHaveLength(2))
+      expect(modalCalls[1]).toMatchObject({
+        repoId: TEST_REPO.id,
+        scriptKind: 'archive',
+        skippedSetupReview: 'deleted-archive'
+      })
+      expect(isDesktopHookRepoTrusted(store.getState(), TEST_REPO.id, 'workspace', 'archive')).toBe(
+        true
+      )
+
+      toastWarningSpy.mockClear()
+      const afterToastApprove = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(afterToastApprove.skipArchive).toBe(false)
+      expect(modalCalls).toHaveLength(2)
+      expect(afterToastApprove.warn({ archiveHookRan: true })).toBe(false)
+      expect(toastWarningSpy).not.toHaveBeenCalled()
+
+      // (b) Revoke clears trust -> next delete prompts again.
+      store.getState().clearOrcaHookTrustForRepo(TEST_REPO.id)
+      expect(isDesktopHookRepoTrusted(store.getState(), TEST_REPO.id, 'workspace', 'archive')).toBe(
+        false
+      )
+      const afterRevoke = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(afterRevoke.skipArchive).toBe(true)
+      expect(modalCalls).toHaveLength(3)
+
+      // (c) Settings Approve sets the same trust and next delete runs without prompting.
+      const settingsApproval = await reviewOrcaYamlApproval(
+        store.getState,
+        TEST_REPO.id,
+        'setup',
+        'local',
+        'settings'
+      )
+      expect(settingsApproval.decision).toBe('run')
+      expect(modalCalls[3]).toMatchObject({
+        repoId: TEST_REPO.id,
+        scriptKind: 'setup',
+        skippedSetupReview: 'settings'
+      })
+      expect(isDesktopHookRepoTrusted(store.getState(), TEST_REPO.id, 'workspace', 'archive')).toBe(
+        true
+      )
+      const afterSettingsApprove = await prepareWorktreeArchiveHookRemoval(
+        store.getState,
+        TEST_REPO.id,
+        'local',
+        false
+      )
+      expect(afterSettingsApprove.skipArchive).toBe(false)
+      expect(modalCalls).toHaveLength(4)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

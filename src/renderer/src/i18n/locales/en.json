@@ -25123,7 +25123,15 @@
         "folderSetupDescription": "Local and shared scripts that run after a new workspace is created.",
         "folderArchiveDescription": "Local and shared scripts that run before a workspace is removed.",
         "folderSetupFieldDescription": "Runs after a new workspace is created; create child worktrees, install deps, copy env files.",
-        "folderArchiveFieldDescription": "Runs before a workspace is removed."
+        "folderArchiveFieldDescription": "Runs before a workspace is removed.",
+        "orcaYamlApprovalTitle": "orca.yaml scripts",
+        "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
+        "orcaYamlApproved": "Approved",
+        "orcaYamlNeedsApproval": "Needs approval",
+        "approveOrcaYaml": "Approve",
+        "approveOrcaYamlAria": "Approve orca.yaml scripts",
+        "revokeOrcaYamlApproval": "Revoke",
+        "revokeOrcaYamlApprovalAria": "Revoke approval of orca.yaml scripts"
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",
@@ -27225,6 +27233,10 @@
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
+    "archiveTrust": {
+      "deletedApproveTitle": "Approve archive script from {{repo}}?",
+      "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>."
+    },
     "archiveWarning": {
       "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
       "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
@@ -27236,10 +27248,12 @@
       "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
       "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
       "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "orManualHowToRun": "Or run the archive script manually from the repository.",
       "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
       "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
       "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
-      "openSettings": "Project settings"
+      "openSettings": "Project settings",
+      "reviewAndApprove": "Review & approve"
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",

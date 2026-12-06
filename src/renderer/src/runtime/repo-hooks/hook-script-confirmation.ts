@@ -18,16 +18,18 @@ export function showHookSkippedWarningToast(args: {
   message: string
   description?: string
   action?: { label: string; onClick: () => void }
+  secondaryAction?: { label: string; onClick: () => void }
 }): void {
   toast.warning(args.message, {
     duration: HOOK_SKIPPED_WARNING_TOAST_MS,
     ...(args.description ? { description: args.description } : {}),
-    ...(args.action ? { action: args.action } : {})
+    ...(args.action ? { action: args.action } : {}),
+    ...(args.secondaryAction ? { cancel: args.secondaryAction } : {})
   })
 }
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
-export type SkippedSetupReview = 'created-branch' | 'automation'
+export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
 export function usesVersionedHookTrust(
   state: AppState,
@@ -106,7 +108,9 @@ export async function confirmScriptContent(
   if (isCancelled() || signal?.aborted) {
     return skipHookApproval('cancelled')
   }
-  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
+  const trustCheckKind: OrcaHookTrustKind =
+    skippedSetupReview === 'settings' ? 'archive' : scriptKind
+  if (isDesktopHookRepoTrusted(state, repoId, context, trustCheckKind, hostId)) {
     return RUN_ANY
   }
 
@@ -121,7 +125,8 @@ export async function confirmScriptContent(
   // A folder archive's own approval of this content still counts, as on the phone.
   if (
     !scriptContent ||
-    ((versionOnly || sharedFolder !== null) &&
+    (skippedSetupReview !== 'settings' &&
+      (versionOnly || sharedFolder !== null) &&
       isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
   ) {
     return approved
