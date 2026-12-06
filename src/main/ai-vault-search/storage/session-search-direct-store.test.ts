@@ -68,15 +68,15 @@ describe('in-process session search writer and service invariants', () => {
     }
 
     // A write fenced by concurrent file deletion must report cancelled so the consumer never marks it failed.
-    const now = Date.now()
+    const fixedMtimeMs = 1_740_000_000_000
     const write = createdStore!.beginWrite(
       {
         agent: 'claude',
         codexHome: null,
         file: {
           path: transcriptPath,
-          mtimeMs: now,
-          modifiedAt: new Date(now).toISOString(),
+          mtimeMs: fixedMtimeMs,
+          modifiedAt: new Date(fixedMtimeMs).toISOString(),
           sizeBytes: 128
         }
       },
@@ -242,14 +242,14 @@ describe('in-process session search writer and service invariants', () => {
     })
     await store.prepare()
 
-    const now = Date.now()
+    const fixedMtimeMs = 1_740_000_000_000
     const makeCandidate = (name: string) => ({
       agent: 'claude' as const,
       codexHome: null,
       file: {
         path: join(harness.claudeProjectDir, name),
-        mtimeMs: now,
-        modifiedAt: new Date(now).toISOString(),
+        mtimeMs: fixedMtimeMs,
+        modifiedAt: new Date(fixedMtimeMs).toISOString(),
         sizeBytes: 700_000
       }
     })
@@ -292,8 +292,8 @@ describe('in-process session search writer and service invariants', () => {
           branch: null,
           model: null,
           createdAt: null,
-          updatedAt: new Date(now).toISOString(),
-          modifiedAt: new Date(now).toISOString(),
+          updatedAt: new Date(fixedMtimeMs).toISOString(),
+          modifiedAt: new Date(fixedMtimeMs).toISOString(),
           messageCount: 50,
           totalTokens: 0,
           previewMessages: [],
