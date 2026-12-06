@@ -1,18 +1,20 @@
-import { useRef, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { use, useRef, useState } from 'react'
+import { StyleSheet } from 'react-native'
 import { FileClock, Trash2 } from 'lucide-react-native'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { MobileStateView } from '../../../components/feedback/MobileStateView'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { SheetSecondaryButton } from '../../../components/sheets/SheetSecondaryButton'
+import { SheetHeader as BackSheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { radii, spacing, type } from '../../../theme/mobile-theme'
+import { Button } from '../../../ui/components/Button'
+import { EmptyState } from '../../../ui/components/EmptyState'
+import { ListRow, ListRowSeparatorContext } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { Sheet } from '../../../ui/components/Sheet'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { Text } from '../../../ui/components/Text'
+import { MotionSurface, Pressable, ScrollView, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { commentRelativeTime } from '../../../source-control/review/pull-request/comments/pr-comment-relative-time'
 import {
   clearTerminalInputHistory,
@@ -66,13 +68,38 @@ export function MobileTerminalHistorySheet({
       setPendingMultiline(null)
     }
   }
+  const close = () => {
+    sendAfterCloseRef.current = null
+    onClose()
+  }
   return (
-    <BottomDrawer
+    <Sheet
       visible={visible}
-      onClose={() => {
-        sendAfterCloseRef.current = null
-        onClose()
-      }}
+      // Up to 50 entries; the medium half would show only a few.
+      detent="large"
+      header={
+        pendingMultiline !== null ? (
+          // Not in Paper: a page pushed inside the sheet keeps the back chevron.
+          <BackSheetHeader
+            title={t('session.terminalHistory.multilineConfirmTitle', 'Send multiline entry?')}
+            onBack={{
+              label: t('common.back', 'Back'),
+              onPress: () => {
+                sendAfterCloseRef.current = null
+                setPendingMultiline(null)
+              }
+            }}
+          />
+        ) : (
+          <SheetHeader
+            kind="picker"
+            title={t('session.terminalHistory.title', 'History')}
+            onClose={close}
+            closeLabel={t('common.close', 'Close')}
+          />
+        )
+      }
+      onClose={close}
       // The terminal takes the text once the sheet is gone, so focus and the keyboard return first.
       onAfterClose={() => {
         const pending = sendAfterCloseRef.current
@@ -84,8 +111,6 @@ export function MobileTerminalHistorySheet({
           })
         }
       }}
-      dragContentToDismiss
-      scrollResetKey={pendingMultiline !== null ? 'confirm' : null}
     >
       {/* A closed drawer renders nothing, so each opening reads what other screens saved since. */}
       <HistoryContent
@@ -119,7 +144,7 @@ export function MobileTerminalHistorySheet({
           onClose()
         }}
       />
-    </BottomDrawer>
+    </Sheet>
   )
 }
 
@@ -138,8 +163,7 @@ function HistoryContent({
   onCancelMultiline: () => void
   onConfirmMultiline: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const entries = useTerminalInputHistory()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // Ages are read once per opening; the content remounts each time.
@@ -152,9 +176,9 @@ function HistoryContent({
     const when = commentRelativeTime(new Date(entry.at).toISOString(), now, t)
     return when ? `${source} · ${when}` : source
   }
-  return (
-    <View ref={keepsKeyboard}>
-      {pendingMultiline !== null ? (
+  if (pendingMultiline !== null) {
+    return (
+      <View ref={keepsKeyboard}>
         <HistoryMultilineConfirm
           t={t}
           text={pendingMultiline}
@@ -162,66 +186,102 @@ function HistoryContent({
           onCancel={onCancelMultiline}
           onConfirm={onConfirmMultiline}
         />
+      </View>
+    )
+  }
+  return (
+    <View ref={keepsKeyboard} className="pb-4">
+      <Text variant="footnote" tone="muted" className="px-4 pt-2">
+        {t('session.terminalHistory.subtitle', 'Tap an entry to send it directly to the terminal.')}
+      </Text>
+      {entries.length === 0 ? (
+        <EmptyState
+          icon={FileClock}
+          title={t('session.terminalHistory.emptyTitle', 'No history yet')}
+          body={t(
+            'session.terminalHistory.emptyMessage',
+            'Dictation and sent chat messages will appear here.'
+          )}
+          className="py-12"
+        />
       ) : (
         <>
-          <SheetHeader
-            title={t('session.terminalHistory.title', 'History')}
-            subtitle={t(
-              'session.terminalHistory.subtitle',
-              'Tap an entry to send it directly to the terminal.'
-            )}
-          />
-          {entries.length === 0 ? (
-            <MobileStateView
-              icon={FileClock}
-              title={t('session.terminalHistory.emptyTitle', 'No history yet')}
-              message={t(
-                'session.terminalHistory.emptyMessage',
-                'Dictation and sent chat messages will appear here.'
-              )}
+          <ListSection variant="plain">
+            {entries.map((entry) => (
+              <SwipeRowActions
+                key={entry.id}
+                trailing={{
+                  label: t('session.terminalHistory.delete', 'Delete'),
+                  accessibilityLabel: t('session.terminalHistory.deleteEntry', 'Delete entry'),
+                  icon: Trash2,
+                  background: colors.danger,
+                  foreground: colors.brandForeground,
+                  onPress: () => void removeTerminalInputHistoryEntry(entry.id).catch(() => {})
+                }}
+              >
+                {(guardPress) => (
+                  <HistoryEntryRow
+                    title={formatTerminalHistoryPreviewText(entry.text)}
+                    subtitle={meta(entry)}
+                    disabled={!canSend}
+                    onPress={guardPress(() => onPick(entry.text))}
+                  />
+                )}
+              </SwipeRowActions>
+            ))}
+          </ListSection>
+          {/* Its own row under the list, so the hint stays whole. */}
+          <ListSection variant="plain">
+            <ListRow
+              title={t('session.terminalHistory.clear', 'Clear history')}
+              tone="destructive"
+              onPress={() => void clearTerminalInputHistory().catch(() => {})}
             />
-          ) : (
-            <View style={styles.list}>
-              <ListGroup>
-                {entries.map((entry) => (
-                  <SwipeRowActions
-                    key={entry.id}
-                    trailing={{
-                      label: t('session.terminalHistory.delete', 'Delete'),
-                      accessibilityLabel: t('session.terminalHistory.deleteEntry', 'Delete entry'),
-                      icon: Trash2,
-                      background: colors.statusRed,
-                      foreground: colors.onStatusRed,
-                      onPress: () => void removeTerminalInputHistoryEntry(entry.id).catch(() => {})
-                    }}
-                  >
-                    {(guardPress) => (
-                      <ListRow
-                        title={formatTerminalHistoryPreviewText(entry.text)}
-                        wrapTitle
-                        titleLines={2}
-                        subtitle={meta(entry)}
-                        emphasis="content"
-                        accessibilityRole="button"
-                        disabled={!canSend}
-                        onPress={guardPress(() => onPick(entry.text))}
-                      />
-                    )}
-                  </SwipeRowActions>
-                ))}
-              </ListGroup>
-              {/* Its own row under the list, so the header keeps the whole hint. */}
-              <ListGroup>
-                <ListRow
-                  title={t('session.terminalHistory.clear', 'Clear history')}
-                  destructive
-                  onPress={() => void clearTerminalInputHistory().catch(() => {})}
-                />
-              </ListGroup>
-            </View>
-          )}
+          </ListSection>
         </>
       )}
+    </View>
+  )
+}
+
+// Paper's two-line ListRow, except the entry may take two lines so a long one stays readable.
+function HistoryEntryRow({
+  title,
+  subtitle,
+  disabled,
+  onPress
+}: {
+  title: string
+  subtitle: string
+  disabled: boolean
+  onPress: () => void
+}) {
+  const colors = useUiColors()
+  const separator = use(ListRowSeparatorContext)
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+      >
+        {({ pressed }) => (
+          <MotionSurface className="px-4 py-3" style={pressFillStyle(pressed, colors.fillPressed)}>
+            <Text variant="headline" tone={disabled ? 'faint' : 'foreground'} numberOfLines={2}>
+              {title}
+            </Text>
+            <Text variant="subhead" tone={disabled ? 'faint' : 'muted'} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          </MotionSurface>
+        )}
+      </Pressable>
+      {separator ? (
+        <View className="pl-4">
+          <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -239,86 +299,50 @@ function HistoryMultilineConfirm({
   onCancel: () => void
   onConfirm: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const previewText = formatTerminalHistoryPreviewText(text)
   const trailingBreak = hasTrailingTerminalHistoryLineBreak(text)
   return (
-    <View style={styles.confirm}>
-      <SheetHeader
-        title={t('session.terminalHistory.multilineConfirmTitle', 'Send multiline entry?')}
-        onBack={{ label: t('common.back', 'Back'), onPress: onCancel }}
-      />
-      <Text style={styles.confirmMessage} accessibilityLiveRegion="polite" aria-live="polite">
+    <View className="gap-3 px-4 pt-2 pb-4">
+      <Text variant="footnote" tone="muted" accessibilityLiveRegion="polite" aria-live="polite">
         {t(
           'session.terminalHistory.multilineConfirmMessage',
           'This terminal may treat each line break as Enter and run lines as separate commands.'
         )}
       </Text>
-      <View style={styles.previewBox}>
+      <View className="rounded-lg bg-card p-3">
         <ScrollView
-          style={styles.previewScroll}
+          className="max-h-60"
           nestedScrollEnabled
           showsVerticalScrollIndicator
           keyboardShouldPersistTaps="always"
         >
-          <Text style={styles.previewText} selectable>
+          <Text variant="mono" selectable>
             {previewText}
           </Text>
         </ScrollView>
       </View>
       {trailingBreak ? (
-        <Text style={styles.trailingNote}>
+        <Text variant="footnote" tone="warning">
           {t(
             'session.terminalHistory.multilineTrailingBreak',
             'Ends with a line break, which may press Enter.'
           )}
         </Text>
       ) : null}
-      <View style={styles.confirmActions}>
-        <SheetPrimaryButton
+      <View className="gap-2 pt-1">
+        <Button
           label={t('session.terminalHistory.multilineConfirmAction', 'Send anyway')}
+          size="lg"
           disabled={!canSend}
           onPress={onConfirm}
         />
-        <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={onCancel} />
+        <Button
+          label={t('common.cancel', 'Cancel')}
+          variant="secondary"
+          size="lg"
+          onPress={onCancel}
+        />
       </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  list: {
-    gap: spacing.lg,
-    paddingBottom: spacing.lg
-  },
-  confirm: {
-    gap: spacing.md,
-    paddingBottom: spacing.lg
-  },
-  confirmMessage: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    paddingHorizontal: spacing.xs
-  },
-  previewBox: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    padding: spacing.md
-  },
-  previewScroll: {
-    maxHeight: 240
-  },
-  previewText: {
-    ...type.code,
-    color: colors.textPrimary
-  },
-  trailingNote: {
-    ...type.footnote,
-    color: colors.statusAmberText,
-    paddingHorizontal: spacing.xs
-  },
-  confirmActions: {
-    gap: spacing.xs,
-    paddingTop: spacing.xs
-  }
-}))

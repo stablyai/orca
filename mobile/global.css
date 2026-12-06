@@ -1,0 +1,7 @@
+@import 'tailwindcss/theme.css' layer(theme) source(none);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import 'nativewind/theme';
+@import './src/ui/theme/ui-theme.native.generated.css';
+
+@source './app';
+@source './src';

@@ -3357,7 +3357,6 @@
       "keysModeLabel": "Modo de teclas: a digitação vai direto para o terminal. Mudar para o modo de mensagem",
       "messageModeLabel": "Modo de mensagem: escreva e depois envie. Mudar para o modo de teclas",
       "moreKeys": "Mais teclas e ações",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Mostrar teclado",
       "pasteFromClipboard": "Colar da área de transferência",
       "control": "Ctrl",

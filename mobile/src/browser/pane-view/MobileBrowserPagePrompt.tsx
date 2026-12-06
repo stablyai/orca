@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { TextField } from '../../components/composer-input/TextField'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../src/shared/browser/site-settings/browser-site-permission'
@@ -10,8 +8,9 @@ import {
   mobileBrowserPermissionLine,
   mobileBrowserSiteName
 } from './mobile-browser-page-prompt-copy'
-import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { TextField } from '../../ui/components/TextField'
+import { View } from '../../ui/primitives'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -103,7 +102,6 @@ export function MobileBrowserPagePrompt({
   prompt: MobileBrowserPagePromptState | null
   answer: (value: unknown) => Promise<void>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -143,38 +141,40 @@ export function MobileBrowserPagePrompt({
       details={
         <>
           {moreLines.map((line) => (
-            <Text key={line} style={styles.promptLine}>
+            <Text key={line} variant="subhead" tone="muted" className="mt-1">
               {line}
             </Text>
           ))}
           {kind === 'http-auth' ? (
-            <View style={styles.promptFields}>
+            <View className="mt-3 gap-2">
               <TextField
+                label={t('browser.pagePrompt.username', 'Username')}
                 value={username}
                 onChangeText={setUsername}
-                placeholder={t('browser.pagePrompt.username', 'Username')}
-                accessibilityLabel={t('browser.pagePrompt.username', 'Username')}
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="username"
                 autoFocus
-                editable={!shown.pending}
+                disabled={!!shown.pending}
               />
               <TextField
+                label={t('browser.pagePrompt.password', 'Password')}
                 value={password}
                 onChangeText={setPassword}
-                placeholder={t('browser.pagePrompt.password', 'Password')}
-                accessibilityLabel={t('browser.pagePrompt.password', 'Password')}
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="current-password"
                 secureTextEntry
-                editable={!shown.pending}
+                disabled={!!shown.pending}
                 onSubmitEditing={accept}
               />
             </View>
           ) : null}
-          {shown.error ? <Text style={styles.dialogError}>{shown.error}</Text> : null}
+          {shown.error ? (
+            <Text variant="footnote" tone="danger" className="mt-2">
+              {shown.error}
+            </Text>
+          ) : null}
         </>
       }
       confirmLabel={copy.confirm}

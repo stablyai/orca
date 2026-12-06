@@ -3263,7 +3263,6 @@
       "keysModeLabel": "Tuş modu: yazılanlar doğrudan terminale gider. Mesaj moduna geç",
       "messageModeLabel": "Mesaj modu: yazın, ardından gönderin. Tuş moduna geç",
       "moreKeys": "Diğer tuşlar ve işlemler",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Klavyeyi göster",
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",

@@ -3258,7 +3258,6 @@
       "keysModeLabel": "キーモード：入力はターミナルに直接送られます。メッセージモードに切り替える",
       "messageModeLabel": "メッセージモード：入力してから送信します。キーモードに切り替える",
       "moreKeys": "その他のキーと操作",
-      "latchWithState": "{{key}}、{{state}}",
       "showKeyboard": "キーボードを表示",
       "pasteFromClipboard": "クリップボードから貼り付け"
     },

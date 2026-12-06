@@ -1,19 +1,14 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import {
-  ScrollView,
-  Text,
-  View,
-  useWindowDimensions,
-  type HostInstance,
-  type ScrollViewInstance
-} from 'react-native'
+import { useWindowDimensions, type HostInstance, type ScrollViewInstance } from 'react-native'
 import { Image, Paperclip, Plus, type LucideIcon } from 'lucide-react-native'
 import { triggerMediumImpact } from '../../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { cn, ScrollView, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import type {
   AgentSmartKey,
@@ -35,12 +30,8 @@ import { PhoneDockKey } from './PhoneDockKey'
 import { sendPhoneDockShortcut } from './phone-dock-shortcuts'
 import { useTerminalKeyRowTouch } from './use-terminal-key-row-touch'
 import { usePhoneDockKeyPresses } from './use-phone-dock-key-presses'
-import {
-  PANEL_PADDING,
-  TOOLBAR_MARGIN,
-  terminalToolbarStylesSheet
-} from './terminal-toolbar-styles'
-import { spacing } from '../../../theme/mobile-theme'
+import { KeyCap, type KeyCapTone } from './terminal-key-cap'
+import { PANEL_GAP, PANEL_PADDING, TOOLBAR_MARGIN } from './terminal-toolbar-styles'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
 const builtIn = (id: string): TerminalAccessoryKey => BUILT_IN.get(id)!
@@ -81,8 +72,7 @@ export function MobileTerminalPhoneDockKeys({
   moreRef: RefObject<HostInstance | null>
   onCollapse: () => void
 }) {
-  const styles = useThemedStyles(terminalToolbarStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const {
     activeHandle,
@@ -139,8 +129,25 @@ export function MobileTerminalPhoneDockKeys({
   )
   const innerWidth =
     screen.width - insets.left - insets.right - 2 * TOOLBAR_MARGIN - 2 - 2 * PANEL_PADDING
-  const halfWidth = Math.floor((innerWidth - spacing.sm) / 2)
+  const halfWidth = Math.floor((innerWidth - PANEL_GAP) / 2)
 
+  // A 44 control tile: Paper's fill, pressed fill-pressed.
+  const panelKey = (
+    pressed: boolean,
+    children: ReactNode,
+    tone: KeyCapTone,
+    off: boolean,
+    className: string
+  ) => (
+    <KeyCap
+      pressed={pressed}
+      tone={tone}
+      disabled={off}
+      className={cn('h-11 min-w-11 gap-1 rounded-md', className)}
+    >
+      {children}
+    </KeyCap>
+  )
   const cell = (
     id: string,
     send: () => void,
@@ -152,20 +159,22 @@ export function MobileTerminalPhoneDockKeys({
     return (
       <PhoneDockKey
         key={id}
-        style={({ pressed }) => [
-          styles.panelKey,
-          extra.width === undefined ? null : { width: extra.width },
-          extra.flex && styles.panelKeyFlex,
-          extra.armed && styles.itemArmed,
-          pressed && styles.pressed,
-          off && styles.disabled
-        ]}
+        style={extra.width === undefined ? null : { width: extra.width }}
+        className={cn(extra.flex && 'flex-1')}
         disabled={off}
         {...once(id, send)}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
-        {children}
+        {({ pressed }) =>
+          panelKey(
+            pressed,
+            children,
+            extra.armed ? 'brand' : 'fill',
+            off,
+            extra.flex ? 'px-1' : 'px-3'
+          )
+        }
       </PhoneDockKey>
     )
   }
@@ -191,16 +200,22 @@ export function MobileTerminalPhoneDockKeys({
   const section = (title: string | null, children: ReactNode) => (
     <View>
       {title ? (
-        <Text style={styles.panelHeading} numberOfLines={1} accessibilityRole="header">
+        <Text
+          variant="footnote"
+          tone="muted"
+          numberOfLines={1}
+          accessibilityRole="header"
+          className="mb-2 px-1"
+        >
           {title}
         </Text>
       ) : null}
-      <View style={styles.panelGrid}>{children}</View>
+      <View className="flex-row flex-wrap gap-2">{children}</View>
     </View>
   )
   const action = (
     id: string,
-    Icon: LucideIcon,
+    ActionIcon: LucideIcon,
     text: string,
     onPress: () => void,
     disabled: boolean
@@ -210,8 +225,8 @@ export function MobileTerminalPhoneDockKeys({
       onPress,
       text,
       <>
-        <Icon size={16} color={colors.textPrimary} strokeWidth={2} />
-        <Text style={styles.panelActionText} numberOfLines={1}>
+        <Icon icon={ActionIcon} size={20} color={colors.foreground} />
+        <Text numberOfLines={1} className="shrink">
           {text}
         </Text>
       </>,
@@ -222,15 +237,17 @@ export function MobileTerminalPhoneDockKeys({
   return (
     <View
       ref={setRegion}
-      style={[styles.panelFrame, { height }]}
+      className="px-4 pb-2"
+      style={{ height }}
       role="group"
       accessibilityLabel={t('session.terminalToolbar.shortcuts', 'Shortcuts')}
       {...touch.rowTouchHandlers}
     >
-      <View style={styles.panel}>
+      {/* A card of the pill's surface floating above it. */}
+      <View className="flex-1 overflow-hidden rounded-xl border border-separator bg-card">
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.panelContent}
+          contentContainerClassName="gap-4 p-3"
           // Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106).
           keyboardShouldPersistTaps="always"
           onScroll={touch.onScroll}
@@ -241,7 +258,7 @@ export function MobileTerminalPhoneDockKeys({
             <MobileSessionSmartKeys
               keySet={smartKeys}
               disabled={!canSend}
-              groupStyle={styles.panelSmartGroup}
+              variant="dock"
               KeyComponent={PhoneDockKey}
               onPressIn={(key) => touch.arm(`smart:${key.id}`)}
               onPress={(key, event) =>
@@ -258,10 +275,10 @@ export function MobileTerminalPhoneDockKeys({
                 () => sendPhoneDockShortcut(key, controller),
                 terminalAccessoryKeyAccessibilityLabel(key, t) ?? shortcutNames[id],
                 <>
-                  <Text style={styles.panelWord} numberOfLines={1}>
+                  <Text numberOfLines={1} className="flex-1">
                     {shortcutNames[id]}
                   </Text>
-                  <Text style={styles.panelCombo}>{`⌃${key.label.slice(-1)}`}</Text>
+                  <Text variant="mono" tone="muted">{`⌃${key.label.slice(-1)}`}</Text>
                 </>,
                 { width: halfWidth }
               )
@@ -272,7 +289,11 @@ export function MobileTerminalPhoneDockKeys({
               'latch:alt',
               () => dockKeys.tapModifier('alt'),
               t('session.accessoryKeys.alt', 'Alt'),
-              <Text style={[styles.panelKeyText, altLatch !== 'off' && styles.itemTextArmed]}>
+              <Text
+                variant="mono"
+                weight="medium"
+                tone={altLatch !== 'off' ? 'onBrand' : 'foreground'}
+              >
                 {t('session.accessoryKeys.alt', 'Alt')}
               </Text>,
               { flex: true, armed: altLatch !== 'off' }
@@ -282,7 +303,7 @@ export function MobileTerminalPhoneDockKeys({
                 key.id,
                 () => void preparePress(key).tap(),
                 terminalAccessoryKeyAccessibilityLabel(key, t) ?? key.label,
-                <Text style={styles.panelKeyText} numberOfLines={1}>
+                <Text variant="mono" weight="medium" numberOfLines={1}>
                   {key.label}
                 </Text>,
                 { flex: true }
@@ -295,12 +316,7 @@ export function MobileTerminalPhoneDockKeys({
               return (
                 <PhoneDockKey
                   key={id}
-                  style={({ pressed }) => [
-                    styles.panelKey,
-                    styles.panelCustomKey,
-                    pressed && styles.pressed,
-                    !canSend && styles.disabled
-                  ]}
+                  className="max-w-full"
                   disabled={!canSend}
                   {...once(id, () => void prepareAccessoryPress({ bytes: custom.bytes }).tap())}
                   onLongPress={() => {
@@ -319,26 +335,39 @@ export function MobileTerminalPhoneDockKeys({
                     'Long press to delete this key'
                   )}
                 >
-                  <Text style={styles.panelKeyText} numberOfLines={1}>
-                    {custom.label}
-                  </Text>
+                  {({ pressed }) =>
+                    panelKey(
+                      pressed,
+                      <Text variant="mono" weight="medium" numberOfLines={1}>
+                        {custom.label}
+                      </Text>,
+                      'fill',
+                      !canSend,
+                      'px-3'
+                    )
+                  }
                 </PhoneDockKey>
               )
             }),
             <PhoneDockKey
               key="add"
-              style={({ pressed }) => [
-                styles.panelKey,
-                styles.panelCustomKey,
-                styles.panelAddKey,
-                pressed && styles.pressed
-              ]}
+              className="max-w-full"
               onPress={() => closeThen(() => controller.setShowCustomKeyModal(true))}
               accessibilityRole="button"
               accessibilityLabel={t('session.terminalMoreKeys.addCustomKey', 'Add custom key')}
             >
-              <Plus size={15} color={colors.textSecondary} strokeWidth={2.2} />
-              <Text style={styles.panelAddText}>{t('session.terminalMoreKeys.add', 'Add')}</Text>
+              {({ pressed }) =>
+                panelKey(
+                  pressed,
+                  <>
+                    <Icon icon={Plus} size={20} color={colors.mutedForeground} />
+                    <Text tone="muted">{t('session.terminalMoreKeys.add', 'Add')}</Text>
+                  </>,
+                  'clear',
+                  false,
+                  'border border-separator px-3'
+                )
+              }
             </PhoneDockKey>
           ])}
           {section(null, [

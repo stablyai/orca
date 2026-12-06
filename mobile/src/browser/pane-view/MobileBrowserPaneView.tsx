@@ -1,18 +1,20 @@
 import { memo, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
-  ActivityIndicator,
   Image,
-  Text,
-  TextInput,
-  View,
+  View as FrameView,
+  type HostInstance,
+  type ImageStyle,
   type PanResponderInstance,
-  type HostInstance
+  type ViewStyle
 } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { MobileStateButton } from '../../components/feedback/MobileStateView'
+import { Banner } from '../../ui/components/Banner'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { TextInput, View } from '../../ui/primitives'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
@@ -23,7 +25,6 @@ import { MobileBrowserLoadFailure, useMobileBrowserLoadFailure } from './MobileB
 import { useMobileBrowserPageMenu } from './use-mobile-browser-page-menu'
 import { useMobileBrowserLiveTyping } from '../page-interaction/use-mobile-browser-live-typing'
 import type { MobileBrowserPageInput } from '../page-interaction/use-mobile-browser-page-input-queue'
-import { mobileBrowserPaneStylesSheet as stylesSheet } from './mobile-browser-pane-styles'
 import type { BrowserFrameLayerBinding } from '../screencast/browser-frame-pacer'
 import type {
   BrowserFrameGeometry,
@@ -34,7 +35,6 @@ import type { MobileBrowserViewMode } from '../screencast/browser-screencast-req
 import type { MobileBrowserTab } from '../../session/tabs/mobile-session-tabs'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
 import type { MobileCertificateProceedFailure } from '../certificate/mobile-browser-certificate-proceed'
-import { useThemedStyles } from '../../theme/themed-styles'
 
 type MobileBrowserPaneViewProps = {
   /** Just the page and typing, for a sign-in: no address, page buttons or ⋯. */
@@ -87,8 +87,6 @@ type MobileBrowserPaneViewProps = {
 // Frame cap can leave viewport unpainted despite live stream; oversized frames are dropped, never fatal.
 // Area budget prevents starvation: C6.6 with budget disabled measured 299 dropped/6 applied and a persistent spinner.
 export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
     bare = false,
@@ -155,10 +153,10 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     onToast
   })
   return (
-    <View ref={setRootViewRef} style={styles.root}>
+    <View ref={setRootViewRef} className="min-h-0 flex-1 bg-background">
       <View
         ref={typing.focused ? keepsKeyboard : undefined}
-        style={styles.viewport}
+        className="min-h-0 flex-1 overflow-hidden bg-background"
         onLayout={(event) => {
           const next = {
             width: event.nativeEvent.layout.width,
@@ -174,28 +172,24 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         {...panResponder.panHandlers}
       >
         {renderedFrameSource ? (
-          <View style={styles.browserImageHost}>
+          <View className="absolute inset-0 items-center justify-center overflow-hidden">
             {frameGeometry ? (
               <View
                 pointerEvents="none"
-                style={[
-                  styles.browserZoomOffset,
-                  {
-                    width: frameGeometry.renderedWidth,
-                    height: frameGeometry.renderedHeight,
-                    transform: [{ translateX: zoom.offsetX }, { translateY: zoom.offsetY }]
-                  }
-                ]}
+                className="items-center justify-center"
+                style={{
+                  width: frameGeometry.renderedWidth,
+                  height: frameGeometry.renderedHeight,
+                  transform: [{ translateX: zoom.offsetX }, { translateY: zoom.offsetY }]
+                }}
               >
                 <View
-                  style={[
-                    styles.browserFrameBox,
-                    {
-                      width: frameGeometry.renderedWidth,
-                      height: frameGeometry.renderedHeight,
-                      transform: [{ scale: zoom.scale }]
-                    }
-                  ]}
+                  className="items-center justify-center overflow-hidden"
+                  style={{
+                    width: frameGeometry.renderedWidth,
+                    height: frameGeometry.renderedHeight,
+                    transform: [{ scale: zoom.scale }]
+                  }}
                 >
                   <MobileBrowserFrameLayers
                     frameLayers={frameLayers}
@@ -223,22 +217,28 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           />
         ) : null}
         {!renderedFrameSource || busy || error || streamStopped ? (
-          <View pointerEvents={streamStopped ? 'box-none' : 'none'} style={styles.overlay}>
+          // Only the spinner or the reason; no scrim, which read as a grey wash over a light page.
+          <View
+            pointerEvents={streamStopped ? 'box-none' : 'none'}
+            className="absolute inset-0 items-center justify-center gap-2 p-8"
+          >
             {/* Key busy indicator on received pixels, not ready status: ready streams may send no frames. */}
-            {busy || (!renderedFrameSource && !error && !streamStopped) ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : null}
+            {busy || (!renderedFrameSource && !error && !streamStopped) ? <Spinner /> : null}
             {streamStopped ? (
-              <View style={styles.streamStopped}>
-                <Text style={styles.streamStoppedText}>{streamStopped}</Text>
-                <MobileStateButton
-                  inRow
+              // One line like desktop's stream toast (Paper's Toast): the reason, then Reconnect.
+              <View className="max-w-full flex-row items-center gap-3 rounded-lg bg-popover py-1.5 pr-1 pl-4 shadow-menu">
+                <Text variant="subhead" className="shrink">
+                  {streamStopped}
+                </Text>
+                <Button
                   label={t('browser.paneView.reconnect', 'Reconnect')}
+                  variant="tertiary"
+                  size="sm"
                   onPress={reconnectStream}
                 />
               </View>
             ) : error ? (
-              <Text style={styles.errorText}>{error}</Text>
+              <Banner tone="danger" title={error} className="self-stretch" />
             ) : null}
           </View>
         ) : null}
@@ -272,9 +272,10 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         onKeyboard={typing.focus}
         menuGroups={menuGroups}
       />
+      {/* The hidden field the keyboard types into, at a size the page never zooms to. */}
       <TextInput
         {...typing.inputProps}
-        style={styles.liveInput}
+        className="absolute bottom-0 left-0 size-px text-body opacity-0"
         accessibilityLabel={t('browser.bottomBar.typeOnPage', 'Type on page')}
         autoCapitalize="none"
         autoCorrect={false}
@@ -311,20 +312,16 @@ const MobileBrowserFrameLayers = memo(function MobileBrowserFrameLayers({
   width?: number
   height?: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const sized = width !== undefined && height !== undefined
   return (
     <>
+      {/* The page canvas: plain views, since the frame pacer sets their opacity natively. */}
       {([0, 1] as const).map((layer) => (
-        <View
+        <FrameView
           key={layer}
           ref={frameLayers[layer].attachView}
           pointerEvents="none"
-          style={
-            layer === 0
-              ? styles.browserImageLayer
-              : [styles.browserImageLayer, styles.browserImageLayerHidden]
-          }
+          style={layer === 0 ? FRAME_LAYER : FRAME_LAYER_HIDDEN}
         >
           <Image
             ref={frameLayers[layer].attachImage}
@@ -333,10 +330,22 @@ const MobileBrowserFrameLayers = memo(function MobileBrowserFrameLayers({
             fadeDuration={0}
             onLoad={frameLayers[layer].onLoad}
             onError={frameLayers[layer].onError}
-            style={sized ? [styles.browserImage, { width, height }] : styles.browserImageFill}
+            style={sized ? { width, height } : FRAME_FILL}
           />
-        </View>
+        </FrameView>
       ))}
     </>
   )
 })
+
+const FRAME_LAYER: ViewStyle = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+  alignItems: 'center',
+  justifyContent: 'center'
+}
+const FRAME_LAYER_HIDDEN: ViewStyle = { ...FRAME_LAYER, opacity: 0 }
+const FRAME_FILL: ImageStyle = { width: '100%', height: '100%' }

@@ -18,3 +18,4 @@ dist/
 *.mobileprovision
 *.orig.*
 web-build/
+src/ui/theme/ui-theme.native.generated.css

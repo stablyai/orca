@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { PanResponder, Pressable, View, type PressableProps } from 'react-native'
+import { PanResponder, type PressableProps } from 'react-native'
 import {
   BrushCleaning,
   ChevronDown,
@@ -14,17 +14,19 @@ import {
 } from 'lucide-react-native'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { spacing } from '../../../theme/mobile-theme'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
+import { Icon } from '../../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { pressFillStyle, pressScaleStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
 import type { TerminalDirectionPadPlacement } from '../../key-input/terminal-direction-pad-placement'
 import {
   DIRECTION_PAD_HEIGHT,
   DIRECTION_PAD_WIDTH,
-  TOOLBAR_HEIGHT,
-  terminalToolbarStylesSheet
+  TOOLBAR_GAP,
+  TOOLBAR_HEIGHT
 } from './terminal-toolbar-styles'
 
 const BUILT_IN = new Map(TERMINAL_ACCESSORY_KEY_DEFINITIONS.map((key) => [key.id, key]))
@@ -47,7 +49,7 @@ const ROWS: readonly (readonly (PadKey | null)[])[] = [
   [null, { key: builtIn('arrowDown'), Icon: ChevronDown, arrow: true }, null]
 ]
 
-const EDGE = spacing.sm
+const EDGE = 8
 
 /** Clamps a placement so the whole pad stays over the terminal, between the screen sides. */
 export function clampDirectionPadPlacement(
@@ -84,8 +86,8 @@ export function MobileTerminalDirectionPad({
   pressProps: (key: TerminalAccessoryKey) => PressableProps
   onPlacementChange: (placement: TerminalDirectionPadPlacement, settled: boolean) => void
 }) {
-  const styles = useThemedStyles(terminalToolbarStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const { left, bottom } = clampDirectionPadPlacement(
@@ -126,20 +128,24 @@ export function MobileTerminalDirectionPad({
   return (
     <View
       ref={keepsKeyboard}
-      style={[styles.pad, { left, bottom: TOOLBAR_HEIGHT + spacing.sm + bottom }]}
+      // DIRECTION_PAD_WIDTH: three 44 keys and two 4 gaps.
+      className="absolute z-30 w-35 items-center"
+      style={{ left, bottom: TOOLBAR_HEIGHT + TOOLBAR_GAP + bottom }}
       role="group"
       accessibilityLabel={t('session.terminalToolbar.directionPad', 'D-pad')}
     >
-      <View style={styles.padHandleRow}>
+      <View className="mb-1 h-7 w-full items-center justify-center">
         <View
-          style={styles.padHandleHit}
+          className="h-7 w-18 items-center justify-center"
           {...pan.panHandlers}
           accessibilityLabel={t('session.terminalToolbar.moveDirectionPad', 'Move D-pad')}
         >
-          <View style={[styles.padGrabber, placement.locked && styles.padGrabberLocked]} />
+          {/* Paper's sheet grabber, dimmed while the pad is locked in place. */}
+          <View className={cn('h-1 w-8 rounded-full bg-input', placement.locked && 'opacity-50')} />
         </View>
         <Pressable
-          style={({ pressed }) => [styles.padLock, pressed && styles.pressed]}
+          className="absolute right-0 size-7"
+          hitSlop={8}
           onPress={() =>
             onPlacementChange({ ...placement, left, bottom, locked: !placement.locked }, true)
           }
@@ -150,27 +156,36 @@ export function MobileTerminalDirectionPad({
               : t('session.terminalToolbar.lockDirectionPad', 'Lock D-pad position')
           }
         >
-          <LockIcon size={14} color={colors.textMuted} strokeWidth={2} />
+          {({ pressed }) => (
+            <MotionSurface
+              className="size-7 items-center justify-center rounded-full"
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <Icon icon={LockIcon} size={16} color={colors.mutedForeground} />
+            </MotionSurface>
+          )}
         </Pressable>
       </View>
       {ROWS.map((row, rowIndex) => (
-        <View key={rowIndex} style={styles.padRow}>
+        <View key={rowIndex} className="mb-1 flex-row gap-1">
           {row.map((cell, cellIndex) =>
             cell ? (
-              <Pressable
-                key={cell.key.id}
-                style={({ pressed }) => [
-                  styles.padKey,
-                  cell.arrow ? styles.padArrow : styles.padAction,
-                  pressed && styles.pressed
-                ]}
-                {...pressProps(cell.key)}
-                accessibilityRole="button"
-              >
-                <cell.Icon size={20} color={colors.textPrimary} strokeWidth={2} />
+              <Pressable key={cell.key.id} {...pressProps(cell.key)} accessibilityRole="button">
+                {({ pressed }) => (
+                  // Arrows sit raised on the popover; the other keys sit back on the card.
+                  <MotionSurface
+                    className={cn(
+                      'size-11 items-center justify-center rounded-md',
+                      cell.arrow ? 'bg-popover shadow-menu' : 'border border-separator bg-card'
+                    )}
+                    style={pressScaleStyle(pressed, reduceMotion)}
+                  >
+                    <Icon icon={cell.Icon} size={20} color={colors.foreground} />
+                  </MotionSurface>
+                )}
               </Pressable>
             ) : (
-              <View key={`spacer-${cellIndex}`} style={styles.padSpacer} />
+              <View key={`spacer-${cellIndex}`} className="size-11" />
             )
           )}
         </View>

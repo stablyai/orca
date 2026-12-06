@@ -1,9 +1,10 @@
-import { ActivityIndicator, View } from 'react-native'
 import { Download, Trash2 } from 'lucide-react-native'
-import { feedback } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { cn, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -78,18 +79,18 @@ export function VoiceModelList({
   onDownload,
   onDelete
 }: Props): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anyBusy = busyAction !== null
   return (
+    // Off, the list dims as Paper's disabled controls do (50%).
     <View
-      style={disabled ? styles.disabled : undefined}
+      className={cn(disabled && 'opacity-50')}
       pointerEvents={disabled ? 'none' : 'auto'}
       accessibilityRole="radiogroup"
     >
-      <ListGroup>
+      <ListSection variant="plain">
         {setup.models.map((model) => {
           const action = dictationModelRowAction(model, setup.selectedModelId)
           const rowBusy = busyAction?.modelId === model.id
@@ -101,13 +102,13 @@ export function VoiceModelList({
               subtitle={
                 modelSubtitle(model, action === 'needs-api-key', t, intlLocale) || undefined
               }
+              subtitleLines={2}
               selected={ready ? action === 'in-use' : undefined}
-              busy={anyBusy}
-              accessory={
+              trailing={
                 rowBusy || action === 'downloading' ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                  <Spinner />
                 ) : action === 'download' ? (
-                  <Download size={18} color={colors.textSecondary} strokeWidth={2.2} />
+                  <Icon icon={Download} size={20} color={colors.mutedForeground} />
                 ) : undefined
               }
               accessibilityLabel={
@@ -115,12 +116,15 @@ export function VoiceModelList({
                   ? t('components.voiceModelList.downloadModel', 'Download {{label}}', { label })
                   : undefined
               }
+              // While any model is busy the rows take no taps.
               onPress={
-                action === 'use'
-                  ? guardPress(() => onUseModel(model))
-                  : action === 'download'
-                    ? guardPress(() => onDownload(model))
-                    : undefined
+                anyBusy
+                  ? undefined
+                  : action === 'use'
+                    ? guardPress(() => onUseModel(model))
+                    : action === 'download'
+                      ? guardPress(() => onDownload(model))
+                      : undefined
               }
             />
           )
@@ -135,8 +139,8 @@ export function VoiceModelList({
                   label
                 }),
                 icon: Trash2,
-                background: colors.statusRed,
-                foreground: colors.onStatusRed,
+                background: colors.danger,
+                foreground: colors.brandForeground,
                 onPress: () => onDelete(model)
               }}
             >
@@ -146,11 +150,7 @@ export function VoiceModelList({
             <View key={model.id}>{row((onPress) => onPress)}</View>
           )
         })}
-      </ListGroup>
+      </ListSection>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  disabled: { opacity: feedback.disabledOpacity }
-}))

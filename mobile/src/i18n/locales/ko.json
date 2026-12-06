@@ -3276,7 +3276,6 @@
       "moreKeys": "더 많은 키와 작업",
       "latchOnce": "다음 키 한 번",
       "latchLocked": "고정됨",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "키보드 표시",
       "pasteFromClipboard": "클립보드에서 붙여넣기"
     },

@@ -3268,7 +3268,6 @@
       "keysModeLabel": "Tastenmodus: Eingaben gehen direkt an das Terminal. Zum Nachrichtenmodus wechseln",
       "messageModeLabel": "Nachrichtenmodus: Schreiben, dann senden. Zum Tastenmodus wechseln",
       "moreKeys": "Weitere Tasten und Aktionen",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Tastatur anzeigen",
       "pasteFromClipboard": "Aus der Zwischenablage einfügen"
     },

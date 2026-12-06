@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
 import { CircleAlert, ShieldAlert } from 'lucide-react-native'
 import type {
   BrowserCertificateFailure,
@@ -19,7 +18,7 @@ import {
   isBrowserNetworkLoadFailure
 } from '../../../../src/shared/browser/navigation/browser-load-failure'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { HostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 
@@ -133,14 +132,14 @@ export function MobileBrowserLoadFailure({
   onRetry: () => void
   showProceedUnsafe: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Each refused proceed says it once; Retry then asks for a new approval anyway.
   const [dismissedChallenge, setDismissedChallenge] = useState<string | null>(null)
   const challenge = failure.hostUpdateChallengeId
   const dismissToast = useCallback(() => setDismissedChallenge(challenge), [challenge])
   return (
-    <View style={styles.page}>
+    // MobileStateView stays: Paper's EmptyState has no loading, details or second action.
+    <View className="absolute inset-0 bg-background">
       <HostUpdateToast
         visible={challenge !== null && challenge !== dismissedChallenge}
         onDismiss={dismissToast}
@@ -233,10 +232,3 @@ function certificateProceedFailureText(
     'This certificate request is no longer available. Retry the page to request a new one.'
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.chatCanvas
-  }
-}))
