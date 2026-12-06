@@ -11,7 +11,7 @@ import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
@@ -66,7 +66,7 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   const locale = useIntlLocale()
   const label = useNowSnapshot(
     30_000,
-    (now) => (at === null ? '' : formatShortTimeAgo(at, now)),
+    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
     visible && at !== null
   )
   return at === null ? null : (

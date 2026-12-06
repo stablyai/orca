@@ -3,8 +3,15 @@ import { AppState, Platform } from 'react-native'
 import { File as FsFile } from 'expo-file-system'
 import { useFocusEffect, useNavigation } from 'expo-router'
 import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
+import { attachmentBase64Ranges } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import {
+  createMobileChatAttachmentReader,
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+} from '../../files/attachments/mobile-chat-attachment-read'
+import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import {
   downloadMobileFileMedia,
+  MOBILE_MEDIA_MAX_BYTES,
   MobileMediaHostOutdatedError,
   MobileMediaTooLargeError,
   type MobileMediaSink,
@@ -26,10 +33,35 @@ import {
   setCachedHandoff
 } from './native-host-file-handoff-cache'
 
-export type HostFileRequest = {
-  worktreeId: string
-  relativePath: string
-  executionHost?: `runtime:${string}`
+export type HostFileRequest =
+  | { worktreeId: string; relativePath: string; executionHost?: `runtime:${string}` }
+  | { attachmentPath: string; executionHost?: `runtime:${string}` }
+
+/** The host-side name of the requested file: its workspace path or its attachment store path. */
+export function hostFileRequestPath(request: HostFileRequest): string {
+  return 'attachmentPath' in request ? request.attachmentPath : request.relativePath
+}
+
+// A chat attachment lives in the host's attachment store, read by range like the page's preview.
+async function downloadChatAttachment(
+  client: RpcClient,
+  path: string,
+  sink: MobileMediaSink,
+  signal: AbortSignal
+): Promise<string> {
+  const read = createMobileChatAttachmentReader(client)
+  for await (const range of attachmentBase64Ranges(
+    (request) => read(request, signal),
+    path,
+    MOBILE_MEDIA_MAX_BYTES
+  )) {
+    const bytes = decodeCanonicalBase64Bytes(range.base64)
+    if (!bytes) {
+      throw new Error('the attachment reply was not base64')
+    }
+    sink.append(bytes)
+  }
+  return sink.finish()
 }
 
 function filePresentationUri(file: FsFile): string {
@@ -94,7 +126,7 @@ export function createNativeHostFileHandoff(options: {
   let current: AbortController | null = null
   return {
     open: async (request: HostFileRequest): Promise<void> => {
-      const { worktreeId, relativePath, executionHost } = request
+      const { executionHost } = request
       if (!options.isFocused()) {
         throw new Error(`the ${options.noun} page is not focused`)
       }
@@ -102,7 +134,7 @@ export function createNativeHostFileHandoff(options: {
       if (!client) {
         throw new Error(`no desktop connection to download the ${options.noun} from`)
       }
-      const basename = safeStageBasename(relativePath)
+      const basename = safeStageBasename(hostFileRequestPath(request))
       const token = clientToken(client)
       const generation = client.getGeneration?.()
       current?.abort()
@@ -114,11 +146,35 @@ export function createNativeHostFileHandoff(options: {
           throw new Error(`the ${options.noun} open was cancelled`)
         }
       }
+      const scoped = executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+      if ('attachmentPath' in request) {
+        clearCachedHandoff(options.folder)
+        const file = new FsFile(freshCacheFolder(options.folder), basename)
+        const sink = cacheFileSink(file)
+        const uri = await downloadChatAttachment(
+          scoped,
+          request.attachmentPath,
+          sink,
+          controller.signal
+        ).catch((error: unknown) => {
+          sink.dispose()
+          throw error instanceof Error && error.message === TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+            ? new BridgeNativeVerbRefusedError(options.outdatedHostCode, error.message)
+            : error
+        })
+        if (controller.signal.aborted || !options.isFocused()) {
+          discardUnreturnedMediaFile(file)
+          throw new Error(`the ${options.noun} open was cancelled`)
+        }
+        await options.present(uri, file)
+        return
+      }
+      const { worktreeId, relativePath } = request
       const key = JSON.stringify([worktreeId, relativePath, executionHost ?? ''])
       let stagedFile: FsFile | null = null
       let newlyStagedStat: MobileMediaStat | null = null
       const uri = await downloadMobileFileMedia(
-        executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client,
+        scoped,
         { worktreeId, relativePath },
         () => {
           clearCachedHandoff(options.folder)

@@ -49,7 +49,9 @@ async function loadWithRetries(
     }
     if (outcome.ok) {
       setState((shown) =>
-        shown.status === 'ready' && shown.document.revision === outcome.document.revision
+        shown.status === 'ready' &&
+        shown.document.revision === outcome.document.revision &&
+        shown.document.hasLocalImages === outcome.document.hasLocalImages
           ? shown
           : { status: 'ready', document: outcome.document }
       )

@@ -147,9 +147,11 @@ export type RuntimeStore = {
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
-    experimentalAccountSwitching?: GlobalSettings['experimentalAccountSwitching']
     experimentalRustTerminalHost?: GlobalSettings['experimentalRustTerminalHost']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']
+    automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
+    automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
+    automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
     deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']
@@ -164,7 +166,7 @@ export type RuntimeStore = {
     // Read by worktree placement: decides whether this project's worktrees
     // mirror into a WSL distro instead of the Windows drive.
     localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
-    // Stage 1 is opt-in: WSL-host-only explanations and routing need the setting on.
+    // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
     refreshLocalBaseRefOnWorktreeCreate: boolean
     localBaseRefSuggestionDismissed?: boolean

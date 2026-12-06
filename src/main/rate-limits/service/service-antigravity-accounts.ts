@@ -15,7 +15,7 @@ import {
   stampAttributedAntigravityReading
 } from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { RateLimitServiceAntigravityQuotaEvidence } from './service-antigravity-quota-evidence'
+import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import { hasKnownProvenanceChange } from './service-result-policy'
 
 type AntigravityAccountRead = {
@@ -23,10 +23,7 @@ type AntigravityAccountRead = {
   login: AntigravityUsageLoginToken | null
 }
 
-export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceAntigravityQuotaEvidence {
-  private switchEvidenceVersion = 0
-
-  antigravitySwitchEvidenceVersion = () => this.switchEvidenceVersion
+export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
   protected abstract fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -82,10 +79,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       }
       if (!sameAntigravityAccountList(this.antigravityAccounts, snapshot.accounts)) {
         this.antigravityAccounts = snapshot.accounts
-        if (target.runtime === 'host') {
-          this.switchEvidenceVersion += 1
-          this.notifySwitchUsage('antigravity')
-        }
         this.pushToRenderer()
       }
     } catch {
@@ -214,7 +207,6 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      accountSwitchingEnabled: this.accountSwitchingEnabled,
       isStillValid
     })
     if (!rawAntigravity || !isStillValid()) {
