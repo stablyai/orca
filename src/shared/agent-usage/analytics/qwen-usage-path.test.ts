@@ -46,4 +46,14 @@ describe('resolveQwenHomeDir', () => {
       resolveQwenScanRoots({ QWEN_HOME: qwenHome, QWEN_RUNTIME_DIR: `${qwenHome}/` }, home)
     ).toEqual([qwenHome])
   })
+
+  it('preserves a literal trailing backslash in POSIX QWEN_HOME directory names', () => {
+    if (process.platform === 'win32') {
+      return
+    }
+    const home = '/Users/me'
+    const weird = '/tmp/qwen-home\\'
+    expect(resolveQwenHomeDir({ QWEN_HOME: weird }, home)).toBe(weird)
+    expect(resolveQwenScanRoots({ QWEN_HOME: weird }, home)).toContain(weird)
+  })
 })

@@ -183,9 +183,9 @@ async function indexProjectChatFile(
   if (!sessionId) {
     return
   }
-  try {
-    await stat(path)
-  } catch {
+  // Symlinks to directories can pass Dirent checks; only regular files are chat logs.
+  const info = await stat(path).catch(() => null)
+  if (!info?.isFile()) {
     return
   }
   const firstLine = await readBoundedFirstLine(path, CHAT_HEAD_BYTES)

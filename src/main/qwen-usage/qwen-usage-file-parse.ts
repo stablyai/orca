@@ -16,6 +16,8 @@ export type QwenUsageFileParseInput = {
   cwdBySession: ReadonlyMap<string, string | null>
   resolveWorktree: UsageWorktreeResolver
   claimEventKey: (eventKey: string) => boolean
+  /** Drop this file's claims from the shared map before a mid-read retry. */
+  releaseClaimedEventKeys: () => void
   previous?: QwenUsagePersistedFile
 }
 
@@ -38,8 +40,8 @@ export async function parseQwenUsageFile(
       const unresolvedSessionIds = new Set(
         startOffset > 0 ? (input.previous?.unresolvedSessionIds ?? []) : []
       )
-      // Only this pass's deferred claims stick; a clean reclaim must clear the sticky flag.
-      let deferredThisPass = false
+      // Resume must keep deferred prefix claims until a full reread settles them.
+      let deferredThisPass = startOffset > 0 && input.previous?.hasDeferredClaims === true
       let parsedBytes = startOffset
       let partialTailProducedEvent = false
 
@@ -64,6 +66,10 @@ export async function parseQwenUsageFile(
           occurrence,
           parsed.hasStableEventId
         )
+        // Already counted in this file's projection (resume prefix or earlier duplicate id).
+        if (ownedEventKeys.has(eventKey)) {
+          continue
+        }
         if (!input.claimEventKey(eventKey)) {
           deferredThisPass = true
           continue
@@ -83,6 +89,8 @@ export async function parseQwenUsageFile(
 
       if (!(await validateQwenUsageJsonlReader(reader, resume))) {
         await reader.handle.close()
+        // Roll back this attempt before the full reread so another shard can claim correctly.
+        input.releaseClaimedEventKeys()
         allowResume = false
         continue
       }
@@ -119,6 +127,7 @@ export async function parseQwenUsageFile(
       }
     } catch (error) {
       await reader.handle.close().catch(() => {})
+      input.releaseClaimedEventKeys()
       throw error
     }
   }

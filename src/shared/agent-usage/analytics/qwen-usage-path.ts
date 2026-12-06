@@ -5,7 +5,9 @@ import { normalizeRuntimePathForComparison } from '../../file-access/cross-platf
 
 /** Drop trailing separators so `~/.qwen` and `~/.qwen/` share one scan root. */
 function canonicalizeQwenScanRoot(path: string): string {
-  const trimmed = path.replace(/[/\\]+$/, '')
+  // Keep literal trailing backslashes on POSIX; only strip this platform's separator.
+  const trailing = new RegExp(`[${sep === '\\' ? '\\\\' : '/'}]+$`)
+  const trimmed = path.replace(trailing, '')
   return trimmed.length > 0 ? trimmed : path
 }
 

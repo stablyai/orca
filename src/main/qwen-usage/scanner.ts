@@ -54,6 +54,18 @@ function retainPreviousProjection(
   processedByPath: Map<string, QwenUsagePersistedFile>,
   eventOwnerByKey: Map<string, string>
 ): void {
+  // Another shard may already own some keys; restoring would double-count those events.
+  const hasConflict = previous.ownedEventKeys.some((eventKey) => {
+    const owner = eventOwnerByKey.get(eventKey)
+    return owner !== undefined && owner !== filePath
+  })
+  if (hasConflict) {
+    console.warn(
+      '[qwen-usage] Skipping previous projection restore due to ownership conflict:',
+      filePath
+    )
+    return
+  }
   processedByPath.set(filePath, {
     ...previous,
     cwdIndexFingerprint: previous.cwdIndexFingerprint ?? cwdIndexFingerprint
@@ -100,12 +112,20 @@ export async function scanQwenUsageFiles(
     (path: string) =>
     (eventKey: string): boolean => {
       const owner = eventOwnerByKey.get(eventKey)
-      if (owner !== undefined && owner !== path) {
+      // Same-path duplicates must not recount; other owners stay deferred.
+      if (owner !== undefined) {
         return false
       }
       eventOwnerByKey.set(eventKey, path)
       return true
     }
+  const releaseClaimsFor = (path: string): void => {
+    for (const [eventKey, owner] of eventOwnerByKey) {
+      if (owner === path) {
+        eventOwnerByKey.delete(eventKey)
+      }
+    }
+  }
 
   const needsParsing = (file: QwenTokenUsageFileInfo): boolean => {
     const previous = previousByPath.get(file.path)
@@ -147,9 +167,14 @@ export async function scanQwenUsageFiles(
     return true
   }
 
+  // Reserve retained totals before other shards can claim the same events.
   for (const file of files) {
-    if (isStatUnchanged(file)) {
-      for (const eventKey of previousByPath.get(file.path)?.ownedEventKeys ?? []) {
+    const previous = previousByPath.get(file.path)
+    if (!previous) {
+      continue
+    }
+    if (isStatUnchanged(file) || needsParsing(file)) {
+      for (const eventKey of previous.ownedEventKeys) {
         if (!eventOwnerByKey.has(eventKey)) {
           eventOwnerByKey.set(eventKey, file.path)
         }
@@ -183,24 +208,32 @@ export async function scanQwenUsageFiles(
           : mustFullReparse
             ? { ...previous, parseCheckpoint: null }
             : previous
+      // Full reread replaces reserved keys; release first so this pass can reclaim cleanly.
+      if (mustFullReparse || attributionRefresh || !previous?.parseCheckpoint) {
+        releaseClaimsFor(file.path)
+      }
       const processed = await parseQwenUsageFile({
         info: file,
         cwdBySession,
         resolveWorktree,
         claimEventKey: claimFor(file.path),
+        releaseClaimedEventKeys: () => releaseClaimsFor(file.path),
         previous: previousForParse
       })
+      // Drop stale reserved keys that this successful parse no longer owns.
+      releaseClaimsFor(file.path)
+      for (const eventKey of processed.ownedEventKeys) {
+        if (!eventOwnerByKey.has(eventKey)) {
+          eventOwnerByKey.set(eventKey, file.path)
+        }
+      }
       processedByPath.set(file.path, {
         ...processed,
         cwdIndexFingerprint
       })
     } catch (error) {
       // Drop claims from the failed attempt so another shard can still own those events.
-      for (const [eventKey, owner] of eventOwnerByKey) {
-        if (owner === file.path) {
-          eventOwnerByKey.delete(eventKey)
-        }
-      }
+      releaseClaimsFor(file.path)
       if (previous) {
         console.warn(
           '[qwen-usage] Keeping previous projection for unreadable shard:',
