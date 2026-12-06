@@ -65,9 +65,9 @@ export class RelayReconnectController {
       () => this.nextAttemptAt
     )
     this.credentials = new RelayCredentialEligibility(dependencies.now)
+    this.failureCount.handoffs.useClock(dependencies)
   }
 
-  getFailureCount = (): number => this.failureCount.current()
   setHeld = (held: boolean): void => this.retryTimer.setHeld(held, this.recoveryGate !== null)
   assertHostReachability = (reachability: RelayHostReachability): void =>
     this.evidence.assert(reachability)
@@ -314,6 +314,7 @@ export class RelayReconnectController {
     this.retryTimer.clear()
     this.retryTimer.forgetPause()
     this.reprobe.dropPass()
+    this.failureCount.handoffs.dispose()
     this.activeSession = this.activeRelayConnectedAt = null
   }
 

@@ -36,7 +36,8 @@ function sameNetworkReported(type = 'cellular'): void {
  * escalated streak: its next scheduled retry is about 30 s (network drops) or 60 s (desktop offline)
  * away.
  */
-function host(failure: () => Error = networkDrop) {
+function host(firstFailure: () => Error = networkDrop, slowDialMs = 0) {
+  let failure = firstFailure
   let dials = 0
   let inFlight = false
   let holdNext = false
@@ -58,6 +59,15 @@ function host(failure: () => Error = networkDrop) {
         inFlight = true
         return
       }
+      if (slowDialMs > 0) {
+        // A dial on a flapping network: open for a while, then the network drops it.
+        inFlight = true
+        setTimeout(() => {
+          inFlight = false
+          reconnect.registerFailure(failure())
+        }, slowDialMs)
+        return
+      }
       reconnect.registerFailure(failure())
     }
   )
@@ -74,6 +84,9 @@ function host(failure: () => Error = networkDrop) {
       holdNext = true
     },
     inFlight: () => inFlight,
+    failWith: (next: () => Error) => {
+      failure = next
+    },
     failHeld: (error: Error = failure()) => {
       inFlight = false
       reconnect.registerFailure(error)
@@ -121,11 +134,11 @@ describe('Relay recovery on a connectivity handoff', () => {
     vi.advanceTimersByTime(40_000)
     expect(inFlight()).toBe(true)
     const before = dials()
-    const streak = reconnect.getFailureCount()
+    const streak = reconnect.failureCount.current()
     handoff(reconnect, 'wifi')
     // The dial from the old network fails afterwards: it counts nothing and books no backoff.
     failHeld()
-    expect(reconnect.getFailureCount()).toBe(streak)
+    expect(reconnect.failureCount.current()).toBe(streak)
     vi.advanceTimersByTime(0)
     expect(dials() - before).toBe(1)
     // That one dial failing books the escalated wait again, not another immediate dial.
@@ -145,11 +158,62 @@ describe('Relay recovery on a connectivity handoff', () => {
     expect(dials() - before).toBe(0)
   })
 
-  it('race 2: a resume that fires before the network callback in the same flap dials once', () => {
+  it('race 2: a resume before the network callback in the same flap dials once; the handoff trails', () => {
     const { reconnect, dials } = host()
     reconnect.handleActiveNudge(downLogical, 'app-resume')
     expect(dials()).toBe(1)
-    // The OS callback for the same flap lands right after the resume's dial.
+    // The OS callback for the same flap lands right after the resume's dial: no second dial now.
+    handoff(reconnect)
+    expect(dials()).toBe(1)
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(true)
+    // The handoff gets its one trailing dial at the window's end.
+    vi.advanceTimersByTime(RELAY_HANDOFF_REDIAL_WINDOW_MS - 1)
+    const beforeTrailing = dials()
+    vi.advanceTimersByTime(1)
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(false)
+    expect(dials()).toBe(beforeTrailing + 1)
+  })
+
+  it('flapping while dials stay in flight and fail later never loops: at most four dials in 30 s', () => {
+    const { reconnect, dials } = host(networkDrop, 1_200)
+    for (let elapsed = 0; elapsed < 30_000; elapsed += 500) {
+      handoff(reconnect, elapsed % 1_000 === 0 ? 'wifi' : 'cellular')
+      vi.advanceTimersByTime(500)
+    }
+    expect(dials()).toBeGreaterThanOrEqual(3)
+    expect(dials()).toBeLessThanOrEqual(4)
+  })
+
+  it('teardown cancels a pending trailing dial', () => {
+    const { reconnect, dials } = host()
+    handoff(reconnect)
+    handoff(reconnect)
+    expect(dials()).toBe(1)
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(true)
+    reconnect.clear()
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(false)
+    vi.advanceTimersByTime(RELAY_HANDOFF_REDIAL_WINDOW_MS * 2)
+    expect(dials()).toBe(1)
+  })
+
+  it('a screen opening the host replaces a pending trailing dial with its own', () => {
+    const { reconnect, dials } = host()
+    handoff(reconnect)
+    vi.advanceTimersByTime(1_000)
+    handoff(reconnect)
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(true)
+    reconnect.handleDemand(downLogical)
+    expect(dials()).toBe(2)
+    expect(reconnect.failureCount.handoffs.trailingPending).toBe(false)
+  })
+
+  it('a session after a HOST_OFFLINE answer re-enables the handoff dial', () => {
+    const { reconnect, dials, failWith } = host(hostOffline)
+    handoff(reconnect)
+    expect(dials()).toBe(0)
+    // The desktop came back: a session was established, then the phone's network dropped it.
+    reconnect.failureCount.handoffs.noteConnected()
+    failWith(networkDrop)
     handoff(reconnect)
     expect(dials()).toBe(1)
   })
