@@ -60,6 +60,7 @@ function refoldUnderLatchedMainAgent(
   )
   const {
     workingMode: _workingMode,
+    passiveWaitReason: _passiveWaitReason,
     interrupted: _interrupted,
     turnCompletedAt: _turnCompletedAt,
     ...rest

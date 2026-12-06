@@ -297,7 +297,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       () => {
         if (applyClaudeBackgroundWork) {
           if (envelope.claudeRunningNonAgentTask) {
-            tasks.set(paneKey, [])
+            tasks.set(paneKey, { commands: [] })
           } else {
             tasks.delete(paneKey)
           }

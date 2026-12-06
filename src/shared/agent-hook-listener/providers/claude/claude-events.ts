@@ -277,6 +277,7 @@ export function normalizeClaudeEvent(
         previousLead?.taskWakeupTurn === true
   const resolvedStatus = resolveClaudePaneStatus(state, paneKey, {
     state: reportedStateName,
+    ...(outcome ? { outcome } : {}),
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
   })
   // Reuse resolved state for compact ownership instead of folding twice (#15202).
