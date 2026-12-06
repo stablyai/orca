@@ -1705,7 +1705,6 @@
       }
     },
     "groupHooks": {
-      "title": "Projekteinstellungen > {{name}}",
       "example": "Beispiel: in jedem Repo einen Worktree erstellen (nur auf diesem Computer)",
       "useExample": "Dieses Beispiel verwenden",
       "description": "Skripte, die in diesem Ordner ausgeführt werden, wenn ein Arbeitsbereich erstellt wird. Alle Arbeitsbereiche teilen sich den Ordner. Lokale Skripte werden auf diesem Computer gespeichert; `orca.yaml`-Skripte werden mit deinem Team geteilt.",
@@ -7537,11 +7536,7 @@
           "a32bef9516": "Suche beenden",
           "2f8298f3c3": "Suche beenden",
           "8db50afe1a": "Repositorys aus Ordner importieren",
-          "fb33359f69": "Diese Repositorys gruppieren?",
-          "d75170194e": "Für zusammengehörige Projekte auswählen — ein Monorepo oder eine Gruppe verwandter Repos. Orca gruppiert sie und ermöglicht die Arbeit im übergeordneten Ordner.",
-          "39d51212cc": "Gruppenname",
           "aa0247680d": "Getrennt importieren",
-          "a0bc4d1f8e": "Ja, als Gruppe importieren",
           "24eda6c8b2": "Suche läuft… {{value0}}",
           "6149d5203f": "Keine Repositorys ausgewählt. Stattdessen den übergeordneten Ordner öffnen, um Editor, Terminal und Suche ohne Git-Funktionen zu verwenden.",
           "e52454b7f6": "Als Ordner öffnen",
@@ -10392,7 +10387,6 @@
           "useGlobal": "Globale Einstellung verwenden",
           "07deadaa00": "Anzeigename",
           "41ccd99b57": "Projektlaufzeitumgebung",
-          "04eebebbea": "Projekt entfernen",
           "38df44846b": "Standardbasis für Worktrees",
           "077dc18a4a": "Globale Einstellung verwenden",
           "5ff7788414": "Worktree-Speicherort",
@@ -10551,7 +10545,6 @@
           "unusedLinkExpires": "Unbenutzter Link läuft um {{time}} ab"
         },
         "Settings": {
-          "3bf149e873": "Projekteinstellungen > {{value0}}",
           "075341c763": "Neue Funktionen, die noch in Entwicklung sind. Einfach ausprobieren.",
           "8b017f2506": "Experimentell",
           "499c1cd7f9": "Systemnahe Kompatibilitätseinstellungen zur Fehlerbehebung.",

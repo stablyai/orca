@@ -2134,7 +2134,8 @@
     "breadcrumb": {
       "settings": "Settings",
       "label": "Settings breadcrumb",
-      "close": "Close settings"
+      "close": "Close settings",
+      "projectSettings": "Project Settings"
     },
     "search": {
       "clear": "Clear search",
@@ -2148,7 +2149,6 @@
       }
     },
     "groupHooks": {
-      "title": "Project Settings > {{name}}",
       "example": "Example: create a worktree in each repo (this machine only)",
       "useExample": "Use this example",
       "description": "Scripts that run in this folder when a workspace is created. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.",
@@ -2507,7 +2507,12 @@
         "on": "On in this repo",
         "add": "Add a server for this repo",
         "files": "From this repo’s files",
-        "open": "Open {{file}}"
+        "open": "Open {{file}}",
+        "inheritedDescription": "Inherits global MCP servers enabled for all workspaces on {{host}}. Toggle a server below to override it here.",
+        "manageGlobal": "Manage global",
+        "scopeInherited": "Inherited",
+        "scopeOffHere": "Off here",
+        "scopeOnlyHere": "Project override"
       },
       "refresh": "Refresh",
       "retry": "Retry",
@@ -2700,6 +2705,188 @@
       "checkouts": "Checkouts",
       "cancelHostSetup": "Cancel host setup",
       "removeCheckout": "Remove checkout {{path}}"
+    },
+    "project": {
+      "header": {
+        "repoCount_one": "{{count}} repository",
+        "repoCount_other": "{{count}} repositories",
+        "folderCount_one": "{{count}} folder",
+        "folderCount_other": "{{count}} folders"
+      },
+      "dangerZone": "Danger Zone",
+      "connectors": {
+        "awsRequired": "Provide an AWS region.",
+        "awsTitle": "AWS Secrets Manager",
+        "connectAwsTitle": "Connect AWS Secrets Manager",
+        "awsLocalHelp": "Uses the aws CLI signed in on this machine.",
+        "awsRegionShort": "Region",
+        "awsRegionPlaceholder": "us-east-1",
+        "awsProfileShort": "Profile (optional)",
+        "awsProfilePlaceholder": "default",
+        "verifyCliLabel": "Verify CLI connection",
+        "awsVerifyHelp": "Run this in a terminal to confirm the AWS CLI is signed in:",
+        "copyVerifyCmd": "Copy verify command",
+        "disconnect": "Disconnect",
+        "opTitle": "1Password",
+        "connectOpTitle": "Connect 1Password",
+        "opLocalHelp": "Uses the 1Password CLI (op) signed in on this machine.",
+        "installOpCli": "CLI docs",
+        "opVaultLabel": "Default vault (optional)",
+        "opVaultPlaceholder": "Engineering",
+        "opAccountShort": "Account (optional)",
+        "opAccountPlaceholder": "my.1password.com",
+        "opVerifyHelp": "Run this in a terminal to confirm the 1Password CLI is signed in:",
+        "providersTitle": "Secret providers",
+        "providersDesc": "Fetch secrets from a manager instead of saving values in Orca.",
+        "cloudSandboxesRole": "Cloud sandboxes: role",
+        "notSetUp": "Not set up",
+        "manage": "Manage",
+        "setUp": "Set up",
+        "cloudSandboxesConnect": "Cloud sandboxes:"
+      },
+      "env": {
+        "keyPlaceholder": "ENV_NAME",
+        "valuePlaceholder": "Value",
+        "emptyPlain": "Empty",
+        "editValue": "Edit value",
+        "remove": "Remove environment variable",
+        "removeShort": "Remove variable",
+        "importEmpty": "No valid KEY=VALUE pairs found in .env text.",
+        "importedOne": "Added 1 variable",
+        "importedMany": "Added {{count}} variables",
+        "invalidNameShort": "Use A–Z, 0–9, and _",
+        "duplicateName": "{{key}} already exists",
+        "removedToast": "Removed {{key}}",
+        "title": "Environment variables",
+        "descriptionShort": "Non-secret values for terminals, agents, and hooks.",
+        "importDotenv": "Import .env",
+        "emptyState": "No variables yet",
+        "addVariable": "Add variable",
+        "pasteHint": "or paste a .env block",
+        "edit": "Edit"
+      },
+      "members": {
+        "anchorRemoveDisabled": "The initial repository anchors this project and cannot be removed.",
+        "lastMemberRemoveDisabled": "A project must include at least one repository or folder.",
+        "badgeFolder": "Folder",
+        "badgeGit": "Git",
+        "badgeInitial": "Initial",
+        "localOnlyRemote": "Local Git repository (no remote)",
+        "defaultRemoteLabel": "Remote",
+        "defaultRemoteAria": "Default git remote",
+        "defaultRemotePlaceholder": "origin",
+        "defaultBaseBranchLabel": "Base branch",
+        "defaultBaseBranchAria": "Default base branch",
+        "defaultBasePlaceholder": "Default",
+        "saveFailed": "Could not save project members. Try again.",
+        "remove": "Remove member",
+        "upgradedToGit": "Detected a Git repository and added {{name}} as Git",
+        "refreshNoneFound": "No new repositories found in folder",
+        "refreshAdded_one": "Added {{count}} repository from folder",
+        "refreshAdded_other": "Added {{count}} repositories from folder",
+        "title": "Repositories & folders",
+        "description": "New workspaces include these members. Changes in linked folders are shared.",
+        "addMenu": "Add",
+        "addPlainFolder": "Add repository or folder from disk…",
+        "refreshFolderRepos": "Scan folder for repositories…",
+        "connectGitHubRepo": "Connect GitHub repository…",
+        "connectGitHubRepoSoon": "GitHub App · Coming with Cloud",
+        "linkExistingSubmenu": "Link existing repository"
+      },
+      "secrets": {
+        "duplicateName": "{{name}} already exists",
+        "whitespaceValueError": "Secret value cannot be only spaces.",
+        "addSecret": "Add secret",
+        "editDialogTitle": "Edit {{name}}",
+        "setDialogTitle": "Set {{name}}",
+        "savedOnHost": "Saved on {{host}}",
+        "nameLabel": "Name",
+        "addPlaceholder": "DATABASE_URL",
+        "sourceShort": "Source",
+        "sourceValue": "Value",
+        "providerAws": "AWS Secrets Manager",
+        "providerOnePassword": "1Password",
+        "valueOptionalLabel": "Value (optional)",
+        "placeholderVaultShort": "Paste secret value",
+        "hideValue": "Hide value",
+        "showValue": "Show value",
+        "awsNotSetup": "AWS Secrets Manager isn't set up for this project.",
+        "setupAws": "Set up AWS",
+        "awsSecretIdLabel": "Secret name or ARN",
+        "placeholderAws": "prod/app/secrets or arn:aws:secretsmanager:…",
+        "optionsLabel": "Options",
+        "placeholderAwsJsonKey": "JSON key (optional)",
+        "placeholderAwsRegion": "AWS region (optional)",
+        "opNotSetup": "1Password isn't set up for this project.",
+        "setupOp": "Set up 1Password",
+        "opRefLabelShort": "Secret reference",
+        "placeholderOnePasswordVault": "op://{{vault}}/item/field",
+        "placeholderOnePassword": "op://vault/item/field",
+        "opRefFormatHint": "Use op://<vault>/<item>/<field>",
+        "localHost": "This device",
+        "notSet": "Not set",
+        "savedOnThisDevice": "Saved on this device",
+        "hostEnvPrefix": "Host env",
+        "yamlSourceBadge": "orca.yaml",
+        "statusReady": "Ready",
+        "statusFailed": "Failed",
+        "setValue": "Set value",
+        "moreActions": "Secret actions",
+        "clearValue": "Clear value",
+        "removeSecret": "Remove secret",
+        "declaredInYaml": "Declared in orca.yaml",
+        "secretsTitle": "Secrets",
+        "descriptionShort": "Resolved on each host when a terminal or agent starts.",
+        "readySummary": "{{ready}} of {{total}} ready",
+        "docsLink": "Docs",
+        "targetHost": "Bindings on host",
+        "checkShort": "Check",
+        "emptyState": "No secrets yet"
+      },
+      "hub": {
+        "general": "General",
+        "members": "Repositories & folders",
+        "secrets": "Secrets & environment",
+        "hooks": "Hooks & cleanup",
+        "worktrees": "Worktrees & files",
+        "hosts": "Hosts & runtime",
+        "agents": "Agent trust & browser",
+        "mcp": "MCP servers",
+        "sourceControl": "Source Control & GitHub",
+        "memberCount_one": "{{count}} member",
+        "memberCount_other": "{{count}} members",
+        "envCount": "{{count}} env",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets",
+        "none": "None",
+        "generalDesc": "Display name, icon, Jira project, and sidebar visibility",
+        "contextGroup": "Project context",
+        "contextGroupDesc": "Code, secrets, MCP servers, and setup hooks provided to workspaces, bots, and sandboxes.",
+        "membersDesc": "Git repositories and non-git folders included in this project",
+        "secretsDesc": "Declared secret names and host-local vault bindings",
+        "mcpDesc": "Inherits global MCP servers; toggle overrides for this project",
+        "hooksDesc": "Setup and archive scripts, orca.yaml, and workspace cleanup",
+        "workspaceHostsGroup": "Workspace & hosts",
+        "workspaceHostsGroupDesc": "Host-specific checkouts, worktree defaults, and local preferences.",
+        "worktreesDesc": "Shared paths, sparse checkout presets, and formatter",
+        "hostsDesc": "Host setups and local runtime preferences",
+        "agentsDesc": "Folder trust policy and shared browser profile",
+        "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
+      },
+      "general": {
+        "identityDesc": "Name, icon, and project-wide defaults."
+      },
+      "worktrees": {
+        "defaultsTitle": "Worktree defaults",
+        "defaultsDesc": "Default branch, directory, and visibility for new worktrees."
+      }
+    },
+    "projectGroup": {
+      "upgradedToMultiRepo": "Upgraded \"{{name}}\" to a Multi-Repo Project",
+      "upgradeUnavailable": "This group has no local repositories to upgrade.",
+      "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
+      "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
+      "upgradeButton": "Upgrade to Multi-Repo Project"
     }
   },
   "menu": {
@@ -7949,16 +8136,17 @@
           "a32bef9516": "Stop scanning",
           "2f8298f3c3": "Stop scan",
           "8db50afe1a": "Import repositories from folder",
-          "fb33359f69": "Group these repositories?",
-          "d75170194e": "Choose this if these projects belong together — a monorepo, or just a set of related repos. Orca will group them and let you work from the parent folder.",
-          "39d51212cc": "Group name",
           "aa0247680d": "Import separately",
-          "a0bc4d1f8e": "Yes, import as group",
           "24eda6c8b2": "Scanning... {{value0}}",
           "6149d5203f": "No repositories are selected. Open the parent folder instead to use editor, terminal, and search without Git features.",
           "e52454b7f6": "Open as Folder",
           "foundRepositories_one": "Found {{count}} repository in {{path}}.",
-          "foundRepositories_other": "Found {{count}} repositories in {{path}}."
+          "foundRepositories_other": "Found {{count}} repositories in {{path}}.",
+          "multiRepoPromptTitle": "Create a Multi-Repo Project?",
+          "multiRepoPromptDescription": "Recommended when these repositories belong together. Orca creates one project with coordinated multi-repo worktrees and unified Source Control.",
+          "projectNameLabel": "Project name",
+          "groupSeparatelyInSidebar": "Group in sidebar when importing separately",
+          "createMultiRepoProject": "Create Multi-Repo Project"
         },
         "AddRepoRemoteStep": {
           "6680289908": "/home/user/project",
@@ -8148,7 +8336,25 @@
           "issueCommand": "Issue command",
           "newVmRecipe": "New VM recipe",
           "vmRecipe": "VM recipe",
-          "thisRepository": "this repository"
+          "thisRepository": "this repository",
+          "initializeChangedTitle": "{{repo}}'s initialize script changed — run the new version?",
+          "refreshChangedTitle": "{{repo}}'s refresh script changed — run the new version?",
+          "commandsChangedTitle": "{{repo}}'s project commands changed — run the new version?",
+          "initializeRunTitle": "Run initialize script from {{repo}}?",
+          "refreshRunTitle": "Run refresh script from {{repo}}?",
+          "commandsRunTitle": "Run project command from {{repo}}?",
+          "initializeChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it initializes a fresh checkout.",
+          "refreshChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it refreshes this checkout.",
+          "commandsChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before running project commands.",
+          "initializeRunBody": "This repository's <code>orca.yaml</code> initializes fresh checkouts on your machine. Only run if you trust <repo/>.",
+          "refreshRunBody": "This repository's <code>orca.yaml</code> refreshes updated checkouts on your machine. Only run if you trust <repo/>.",
+          "commandsRunBody": "This repository's <code>orca.yaml</code> defines commands that run on your machine. Only run if you trust <repo/>.",
+          "newInitializeScript": "New initialize script",
+          "initializeScript": "Initialize script",
+          "newRefreshScript": "New refresh script",
+          "refreshScript": "Refresh script",
+          "newCommands": "New project commands",
+          "commands": "Project commands"
         },
         "PendingWorktreeRow": {
           "af21e953d1": "Cancel worktree creation",
@@ -10404,7 +10610,7 @@
           "b900cd6282": "No MCP config found. Add an empty workspace config when you want this repo to define its own MCP servers.",
           "f34c152dc0": "Refresh MCP configs",
           "6bac9ddfc6": "SSH repos are read through the remote filesystem. Starter creation is limited to the workspace root config.",
-          "96f5609b04": "Inspect MCP server definitions that agents can use while working in this repo.",
+          "96f5609b04": "Inspect MCP server definitions that agents can use while working in this project.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP config created",
           "82436439eb": "Add MCP config",
@@ -10778,7 +10984,7 @@
           "lucideDescription": "{{label}} icon with repo color",
           "defaultIcon": "Default",
           "cc76342291": "Use GitHub avatar",
-          "43bf3709dd": "Repo icon",
+          "43bf3709dd": "Project icon",
           "autoColor": "Automatic color (kept distinct from other projects)",
           "lettersDescription": "Letters “{{text}}”"
         },
@@ -10842,7 +11048,6 @@
           "useGlobal": "Use global",
           "07deadaa00": "Display name",
           "41ccd99b57": "Project runtime",
-          "04eebebbea": "Remove project",
           "38df44846b": "Default worktree base",
           "077dc18a4a": "Use global",
           "5ff7788414": "Worktree location",
@@ -11004,7 +11209,6 @@
           "unusedLinkExpires": "Unused link expires at {{time}}"
         },
         "Settings": {
-          "3bf149e873": "Project Settings > {{value0}}",
           "075341c763": "New features that are still taking shape. Give them a try.",
           "8b017f2506": "Experimental",
           "499c1cd7f9": "Low-level compatibility settings for troubleshooting.",
@@ -21589,10 +21793,10 @@
         }
       },
       "agent-workspace-trust-decision": {
-        "trust-repository": "Trust repository",
+        "trust-repository": "Trust project",
         "let-agents-ask": "Let agents ask",
         "setting-title": "Agent Folder Trust",
-        "setting-description": "Whether agents Orca starts in this repository's worktrees skip their \"Do you trust this folder?\" prompt and load the project's agent settings and hooks right away.",
+        "setting-description": "Whether agents Orca starts in this project's workspaces skip their \"Do you trust this folder?\" prompt and load the project's agent settings and hooks right away.",
         "setting-global-off": "Folder trust is turned off in Agents settings, so agents always ask.",
         "keyword-trust": "trust",
         "keyword-hooks": "hooks"
@@ -25803,6 +26007,14 @@
       "relink": "Link PR #{{number}}"
     }
   },
+  "newWorkspace": {
+    "memberBaseBranches": {
+      "title": "Member base branches ({{count}})",
+      "overrideCount": "{{count}} overridden",
+      "usingDefaults": "Project defaults",
+      "memberInputAria": "Base branch for {{name}}"
+    }
+  },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
     "actionSaveFailed": "Could not save this action. Try saving it again in Settings.",
@@ -26098,6 +26310,44 @@
       "switchedIn": "In {{workspace}}",
       "thisComputer": "this computer",
       "updateHost": "Update Orca on {{host}} to switch branches from here."
+    },
+    "multiRepo": {
+      "heading": "Workspace repositories ({{count}})",
+      "clean": "Working tree clean",
+      "emptyDiff": "No textual diff available",
+      "includeRepo": "Include {{name}} in batch",
+      "excluded": "Excluded",
+      "pushPr": "Push & PR",
+      "loadingDiff": "Loading diff...",
+      "allRepos": "All repos",
+      "refresh": "Refresh repositories",
+      "prSummaryTooltip": "Pull requests across repositories",
+      "prCountSummary": "{{open}}/{{total}} PRs",
+      "prPopoverTitle": "Pull requests",
+      "refreshPrs": "Refresh pull requests",
+      "createPrShort": "Create PR",
+      "noPr": "No PR",
+      "prRefreshFailed": "Could not refresh pull request status.",
+      "committed": "Committed {{name}} ({{hash}})",
+      "pushed": "Pushed {{name}} to {{remote}} ({{branch}})",
+      "batchCommitted": "Committed {{summary}}",
+      "batchPushed": "Pushed {{repos}}",
+      "batchCommitStaged": "Commit staged ({{count}})",
+      "batchStageAllAndCommit": "Stage all & commit ({{count}})",
+      "commitStaged": "Commit staged",
+      "stageAllAndCommit": "Stage all & commit",
+      "commitPlaceholder": "Commit message...",
+      "batchCommitPlaceholder": "Commit message for {{count}} selected repo(s)...",
+      "batchPushPr": "Push & PR ({{count}})",
+      "includedSummary": "{{included}} of {{total}} repos included",
+      "includeAll": "Include all"
+    },
+    "projectSecrets": {
+      "checkFailedTitle": "Could not check required secrets on this host",
+      "missingTitle": "{{count}} required secret(s) unbound",
+      "failedTitle": "{{count}} required secret(s) failed to resolve",
+      "attentionTitle": "{{count}} required secret(s) need attention",
+      "configure": "Configure"
     }
   },
   "agentsSidebarIntro": {
@@ -26309,7 +26559,9 @@
     "unassigned": "Unassigned",
     "copy": "Copy",
     "delete": "Delete",
-    "close": "Close"
+    "close": "Close",
+    "save": "Save",
+    "undo": "Undo"
   },
   "terminal": {
     "recentImages": {
@@ -31729,7 +31981,12 @@
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others",
       "shareAction": "Share",
-      "sharingOn": "On"
+      "sharingOn": "On",
+      "project": "Project",
+      "boundProject": "Bound project",
+      "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
+      "standaloneBot": "None (standalone)",
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
     "items": {
       "activity": {

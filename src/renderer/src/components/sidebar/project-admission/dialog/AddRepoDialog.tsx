@@ -59,6 +59,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       : null
   const {
     nestedScan,
+    nestedConnectionId,
     nestedSelectedPaths,
     nestedGroupName,
     nestedScanInProgress,
@@ -307,6 +308,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         remoteError={remoteError}
         isAddingRemote={isAddingRemote}
         nestedScan={nestedScan}
+        nestedIsSsh={Boolean(nestedConnectionId)}
         nestedSelectedPaths={nestedSelectedPaths}
         nestedGroupName={nestedGroupName}
         createName={createName}
