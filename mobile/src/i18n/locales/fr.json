@@ -5437,7 +5437,12 @@
       "status": "Statut",
       "team": "Équipe",
       "updated": "Mis à jour",
-      "updatedSortDescription": "Activité la plus récente d'abord"
+      "updatedSortDescription": "Activité la plus récente d'abord",
+      "giteaOpenDescription": "Issues et pull requests ouvertes",
+      "giteaAssignedDescription": "Issues et pull requests ouvertes qui vous sont assignées",
+      "giteaCreatedDescription": "Issues et pull requests ouvertes créées par vous",
+      "giteaClosedDescription": "Issues et pull requests fermées",
+      "giteaDescription": "Issues et pull requests"
     },
     "pickerProjection": {
       "allRepos": "Tous les dépôts",
@@ -5607,7 +5612,8 @@
       "noGitLabTasks": "Aucune tâche GitLab",
       "noJiraTasks": "Aucune tâche Jira",
       "noLinearTasks": "Aucune tâche Linear",
-      "reportedSubtitle": "Tickets non résolus que vous avez signalés"
+      "reportedSubtitle": "Tickets non résolus que vous avez signalés",
+      "noGiteaTasks": "Aucune tâche Gitea"
     },
     "tasksCreateDrawers": {
       "connect": "Se connecter",
@@ -5712,6 +5718,9 @@
     "trackerAccount": {
       "destinationChanged": "L'ordinateur qui enregistre ce compte a changé. Rouvrez la configuration pour confirmer la nouvelle destination.",
       "destinationUnconfirmed": "Impossible de confirmer quel ordinateur enregistre ce compte. Reconnectez-vous, puis réessayez."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Impossible de charger les tâches Gitea"
     }
   },
   "terminal": {

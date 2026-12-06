@@ -1,5 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
+import { readGiteaRepoTasks } from '../providers/gitea/mobile-gitea-task-source'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
@@ -28,6 +29,8 @@ export type TaskListReadInput = Pick<
   ProviderLoadActionsModel,
   | 'appliedQuery'
   | 'fetchGitHubItemsPage'
+  | 'giteaFilter'
+  | 'giteaView'
   | 'gitlabFilter'
   | 'gitlabView'
   | 'jiraConnection'
@@ -39,7 +42,7 @@ export type TaskListReadInput = Pick<
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
-  // GitHub and GitLab only: the hosted repos the filter covers, already resolved.
+  // GitHub, GitLab and Gitea only: the hosted repos the filter covers, already resolved.
   repos: RepoSummary[]
 }
 
@@ -121,6 +124,15 @@ export async function readTaskListRows(
         page.failedCount > 0 ? buildPartialRepositoryNotice(page.failedCount, repos.length) : ''
     }
   }
+  if (provider === 'gitea') {
+    const view = { view: input.giteaView, filter: input.giteaFilter }
+    return readEachRepo(
+      repos,
+      live,
+      translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, view) })
+    )
+  }
   if (input.gitlabView === 'todos') {
     const reply = await gitlabTodoListRead.request(client, { repo: `id:${repos[0]!.id}` })
     const todos = gitlabTodoListRead.interpret(reply)
@@ -130,38 +142,47 @@ export async function readTaskListRows(
         .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
     }
   }
+  return readEachRepo(repos, live, 'Failed to load GitLab tasks', async (repo) => {
+    const reply = await gitlabWorkItemSearchRead.request(client, {
+      repo: `id:${repo.id}`,
+      state: input.gitlabFilter,
+      page: 1,
+      perPage: GITLAB_PER_PAGE,
+      query: appliedQuery.trim() || undefined
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.
+    const envelope = gitlabWorkItemSearchRead.interpret(reply) as {
+      items: Omit<GitLabWorkItem, 'repoId' | 'repoName'>[]
+      error?: { type?: string; message: string }
+    }
+    if (envelope.error?.type && envelope.error.type !== 'not_found') {
+      return { items: [], error: envelope.error.message }
+    }
+    return { items: envelope.items.map((item) => createGitLabTask(repo, item)) }
+  })
+}
+
+/** Reads every repo, newest first; fails only when every repo failed, else notes how many did. */
+async function readEachRepo(
+  repos: RepoSummary[],
+  live: () => boolean,
+  failedMessage: string,
+  readRepo: (repo: RepoSummary) => Promise<{ items: TaskItem[]; error?: string }>
+): Promise<TaskListSnapshot> {
   const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
     if (!live()) {
       return { items: [] }
     }
     try {
-      const reply = await gitlabWorkItemSearchRead.request(client, {
-        repo: `id:${repo.id}`,
-        state: input.gitlabFilter,
-        page: 1,
-        perPage: GITLAB_PER_PAGE,
-        query: appliedQuery.trim() || undefined
-      })
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.
-      const envelope = gitlabWorkItemSearchRead.interpret(reply) as {
-        items: Omit<GitLabWorkItem, 'repoId' | 'repoName'>[]
-        error?: { type?: string; message: string }
-      }
-      if (envelope.error?.type && envelope.error.type !== 'not_found') {
-        return { items: [], error: envelope.error.message }
-      }
-      return { items: envelope.items.map((item) => createGitLabTask(repo, item)) }
+      return await readRepo(repo)
     } catch (err) {
-      console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
-      return {
-        items: [] as TaskItem[],
-        error: err instanceof Error ? err.message : 'Failed to load GitLab tasks'
-      }
+      console.warn('[mobile tasks] failed to fetch work items', repo.id, err)
+      return { items: [] as TaskItem[], error: err instanceof Error ? err.message : failedMessage }
     }
   })
   const failedCount = results.filter((result) => result.error).length
   if (failedCount === repos.length) {
-    throw new Error(results.find((result) => result.error)?.error ?? 'Failed to load GitLab tasks')
+    throw new Error(results.find((result) => result.error)?.error ?? failedMessage)
   }
   return {
     items: results

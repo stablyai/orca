@@ -11,6 +11,7 @@ import {
   getWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
 } from '../../shared/workspace-attachments/workspace-reference-identity'
+import { isUnattributedSelfHostedUrl } from '../../shared/workspace-attachments/workspace-reference-attribution'
 
 import type { HandlerContext } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
@@ -18,19 +19,40 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
 import { resolveJiraTarget } from '../jira/jira-target'
 
-type ReferenceInput = { key: string } | { item: WorkspaceAttachment }
+// `selfHostedUrl`: a self-hosted issue or PR URL the host must attribute (only Gitea servers it knows).
+type ReferenceInput = { key: string } | { item: WorkspaceAttachment } | { selfHostedUrl: string }
+
+function invalidReference(error: unknown): RuntimeClientError {
+  return new RuntimeClientError(
+    'invalid_argument',
+    error instanceof Error ? error.message : 'Pass a full issue or review URL.'
+  )
+}
+
+function dedupeReferences(references: WorkspaceAttachment[]): WorkspaceAttachment[] {
+  return [
+    ...new Map(references.map((item) => [getWorkspaceReferenceIdentity(item), item])).values()
+  ]
+}
 
 export function parseReferenceUrls(urls: string[]): WorkspaceAttachment[] {
   try {
-    const references = urls.map((url) => parseWorkspaceReferenceUrl(url))
-    return [
-      ...new Map(references.map((item) => [getWorkspaceReferenceIdentity(item), item])).values()
-    ]
+    return dedupeReferences(urls.map((url) => parseWorkspaceReferenceUrl(url)))
   } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      error instanceof Error ? error.message : 'Pass a full issue or review URL.'
-    )
+    throw invalidReference(error)
+  }
+}
+
+function parseReferenceUrlInput(
+  value: string
+): { item: WorkspaceAttachment } | { selfHostedUrl: string } {
+  try {
+    return { item: parseWorkspaceReferenceUrl(value) }
+  } catch (error) {
+    if (isUnattributedSelfHostedUrl(value)) {
+      return { selfHostedUrl: value }
+    }
+    throw invalidReference(error)
   }
 }
 
@@ -38,8 +60,44 @@ export function parseReferenceInputs(values: string[]): ReferenceInput[] {
   return values.map((value) =>
     JIRA_ISSUE_KEY_PATTERN.test(value.trim())
       ? { key: value.trim().toUpperCase() }
-      : { item: parseReferenceUrls([value])[0] }
+      : parseReferenceUrlInput(value)
   )
+}
+
+async function resolveSelfHostedUrl(
+  context: HandlerContext,
+  url: string
+): Promise<WorkspaceAttachment> {
+  // Older hosts lack the method; they keep the plain unsupported-URL error.
+  const gitea = await context.client
+    .call<{ gitea: boolean }>('gitea.matchReferenceUrl', { url })
+    .then(({ result }) => result.gitea)
+    .catch(() => false)
+  if (!gitea) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Unsupported reference URL. For a Gitea issue or pull request, connect its server in Settings → Integrations (or set ORCA_GITEA_API_BASE_URL) on the Orca host.'
+    )
+  }
+  try {
+    return parseWorkspaceReferenceUrl(url, 'gitea')
+  } catch (error) {
+    throw invalidReference(error)
+  }
+}
+
+/** URLs to remove: matched against saved links, so a disconnected Gitea server's links stay removable. */
+export function parseRemovalReferenceUrls(urls: string[]): WorkspaceAttachment[] {
+  try {
+    return dedupeReferences(
+      urls.map((url) => {
+        const input = parseReferenceUrlInput(url)
+        return 'item' in input ? input.item : parseWorkspaceReferenceUrl(url, 'gitea')
+      })
+    )
+  } catch (error) {
+    throw invalidReference(error)
+  }
 }
 
 export async function resolveReferenceInputs(
@@ -58,6 +116,8 @@ export async function resolveReferenceInputs(
     let item: WorkspaceAttachment
     if ('item' in input) {
       item = input.item
+    } else if ('selfHostedUrl' in input) {
+      item = await resolveSelfHostedUrl(context, input.selfHostedUrl)
     } else {
       const cached = resolvedKeys.get(input.key)
       if (cached) {

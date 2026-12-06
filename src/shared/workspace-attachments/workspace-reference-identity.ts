@@ -143,7 +143,12 @@ function parseReferenceRoute(
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])
   }
-  const git = /^(\/[^/]+\/[^/]+)\/(pull|pulls|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  // Only a known Gitea host may sit under a subpath (https://host/gitea/owner/repo/issues/1).
+  const git =
+    /^(\/[^/]+\/[^/]+)\/(pull|pulls|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname) ??
+    (providerHint === 'gitea'
+      ? /^(\/.+\/[^/]+\/[^/]+)\/(pulls|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+      : null)
   if (git && url.hostname !== 'linear.app' && url.hostname !== 'gitlab.com') {
     const provider =
       url.hostname === 'github.com' || git[2] === 'pull'
@@ -203,6 +208,10 @@ function externalUrl(item: WorkspaceAttachment): string | undefined {
         : undefined
     case 'linear':
       return undefined
+    case 'gitea':
+      return identity.baseUrl && identity.owner && identity.repo
+        ? `${identity.baseUrl.replace(/\/+$/, '')}/${identity.owner}/${identity.repo}/${item.type === 'pr' ? 'pulls' : 'issues'}/${item.number}`
+        : undefined
   }
 }
 

@@ -4,6 +4,7 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import type { SmartWorkspaceGiteaItem } from '../../../../shared/new-workspace/smart-workspace-source-results'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import type { PendingSmartGitHubSubmitResolution } from './linked-work-items/source-selection-decisions'
 import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
@@ -55,6 +56,7 @@ export type ComposerSourceModel = {
   handleSmartGitHubItemSelect: (item: GitHubWorkItem) => void
   handleSmartGitLabItemSelect: (item: GitLabWorkItem) => void
   handleSmartJiraIssueSelect: (issue: JiraIssue, sourceContext: TaskSourceContext) => void
+  handleSmartGiteaItemSelect: (item: SmartWorkspaceGiteaItem) => void
   handleSmartLinearIssueSelect: (issue: LinearIssue) => void
   handleSparseSelectPreset: (preset: SparsePreset | null) => void
   insertComposerFolderPaths: (folderPaths: string[]) => void

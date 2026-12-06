@@ -9,7 +9,7 @@ import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { MobileTasksStyles } from '../mobile-tasks-legacy-styles'
 
 export function taskKindLabel(item: TaskItem): string {
-  if (item.provider === 'github') {
+  if (item.provider === 'github' || item.provider === 'gitea') {
     return item.source.type === 'pr' ? 'Pull request' : 'Issue'
   }
   if (item.provider === 'gitlab') {
@@ -34,12 +34,15 @@ export function taskExternalOpenLabel(item: TaskItem): string {
   if (item.provider === 'jira') {
     return 'Open in Jira'
   }
+  if (item.provider === 'gitea') {
+    return 'Open in Gitea'
+  }
   return 'Open in Linear'
 }
 
 export function taskStatusActionLabel(item: TaskItem): string {
   const verb =
-    item.provider === 'github' || item.provider === 'gitlab'
+    item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
       ? item.source.state === 'closed'
         ? 'Reopen'
         : 'Close'

@@ -25,11 +25,12 @@ function searchPlaceholder(model: ConnectionPresentationModel): string {
   })
 }
 
-/** GitLab todos and unconnected sources have nothing to search; the bar stays for its filter button. */
+/** GitLab todos, Gitea and unconnected sources have no search; the bar stays for its filter button. */
 function mobileTasksSearchable(model: ConnectionPresentationModel): boolean {
   const { gitlabView, jiraConnection, linearConnected, provider } = model
   return !(
     (provider === 'gitlab' && gitlabView === 'todos') ||
+    provider === 'gitea' ||
     (provider === 'linear' && !linearConnected) ||
     (provider === 'jira' && !jiraConnection.connected)
   )
