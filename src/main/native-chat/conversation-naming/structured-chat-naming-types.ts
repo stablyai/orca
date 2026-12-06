@@ -15,7 +15,7 @@ export type StructuredChatNamingDeps = {
     AgentSessionRecordStore,
     'getRecord' | 'compareAndSetConversationName' | 'setUserConversationName'
   > | null
-  getSettings: () => Pick<GlobalSettings, 'nativeChatAutoName'>
+  getSettings: () => Pick<GlobalSettings, 'nativeChatAutoName' | 'sourceControlAi'>
   readFirstPrompt: (sessionId: string, hostStartedAt: number) => Promise<string>
   /** The current context's first prompt, for a name the user asked for again. */
   readJournalFirstPrompt: (sessionId: string) => Promise<string>

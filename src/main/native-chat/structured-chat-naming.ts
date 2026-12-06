@@ -26,10 +26,26 @@ import type {
   StructuredChatNamingFailure
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
+import { DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES } from '../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
 const FAILURE_OUTPUT_ENTRIES = 32
+
+function hasCustomConversationNameRecipe(
+  settings: Pick<GlobalSettings, 'sourceControlAi'>
+): boolean {
+  const recipe = settings.sourceControlAi?.actions?.conversationName
+  return (
+    !!recipe &&
+    (recipe.agentId !== undefined ||
+      recipe.agentArgs !== undefined ||
+      (recipe.commandInputTemplate !== undefined &&
+        recipe.commandInputTemplate !==
+          DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName))
+  )
+}
 
 const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -229,7 +245,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     request.record = seeded
     request.firstPrompt = firstPrompt
     refresh(seeded.location.workspaceId, seeded.sessionId)
-    return request
+    return hasCustomConversationNameRecipe(deps.getSettings()) ? request : null
   }
 
   const observe = (
