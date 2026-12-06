@@ -13,7 +13,6 @@ import type { ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
-import { reportConversationFor } from './external-conversation-report-claim'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
@@ -129,6 +128,7 @@ export function createReportContinuationRig() {
   function bootProcess(): void {
     release?.()
     seam?.dispose('connectors_disabled')
+    recovery?.dispose()
     setConnectorClaimSource(null)
     events = []
     recovery = new ConnectorReplyRecovery({
@@ -141,10 +141,9 @@ export function createReportContinuationRig() {
       fillTurn: fill,
       filled: () => {},
       usageLimitDisposition,
-      reportConversationOf: (id) => reportConversationFor(backing.store, id),
       continuationsSettled: Promise.resolve()
     })
-    setConnectorClaimSource((id, cut) => recovery.claimFor(id, cut))
+    setConnectorClaimSource((id, cut) => recovery.claimFor(id, cut, backing.store))
     const liveFill = async (turn: Parameters<typeof fill>[0]) => {
       const filledTurn = await fill(turn)
       recovery.turnEnded(turn.sessionId)

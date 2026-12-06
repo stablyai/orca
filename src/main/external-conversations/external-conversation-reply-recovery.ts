@@ -19,6 +19,8 @@ import type {
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import { fillRecoveredTurn } from './external-conversation-reply-turn-fill'
 import { heldHeads } from './external-conversation-reply-empty-retry'
+import { reportConversationFor } from './external-conversation-report-claim'
+import type { ExternalConversationLinkStore } from './external-conversation-links'
 import {
   claimCut,
   expectOf,
@@ -77,10 +79,6 @@ export class ConnectorReplyRecovery {
       continuationsSettled?: Promise<unknown>
       /** Rows held for an empty turn's retry still being sent: its send settles them. */
       retrySending?: (row: Unfilled) => boolean
-      /** Current non-home connector thread linked to this chat, for continuing cut report turns. */
-      reportConversationOf?: (
-        sessionId: string
-      ) => { source: string; externalId: string } | undefined
     }
   ) {
     this.continuationsSettled = deps.continuationsSettled === undefined
@@ -264,7 +262,8 @@ export class ConnectorReplyRecovery {
   /** A continuation about to be sent for a cut of this chat (Phase 1 §1.4): claimCut. */
   async claimFor(
     sessionId: string,
-    cut: JournalConnectorReplyCut
+    cut: JournalConnectorReplyCut,
+    store?: ExternalConversationLinkStore
   ): Promise<AgentJournalConnectorClaim | undefined> {
     const journal = this.deps.journal()
     const chat = this.deps.chat()
@@ -275,7 +274,7 @@ export class ConnectorReplyRecovery {
           sessionId,
           cut,
           (submission) => this.rejectionOf(sessionId, submission),
-          this.deps.reportConversationOf
+          store ? (id) => reportConversationFor(store, id) : undefined
         )
       : undefined
   }

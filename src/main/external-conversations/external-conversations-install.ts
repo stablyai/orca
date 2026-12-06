@@ -36,7 +36,6 @@ import {
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
-import { reportConversationFor } from './external-conversation-report-claim'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -250,7 +249,9 @@ function connectorReplyOutbox(
       const shown = await getStructuredAgentSessionHost()?.readUsageLimitContinue(sessionId)
       return shown?.state === 'scheduled' ? (shown.continueAt ?? shown.resetsAt) : undefined
     }),
-    journalAskedByOwner(async (id) => getStructuredAgentSessionHost()?.journalReads(id)),
+    journalAskedByOwner(async (sessionId) =>
+      getStructuredAgentSessionHost()?.journalReads(sessionId)
+    ),
     retry
   )
   const recovery = new ConnectorReplyRecovery({
@@ -265,14 +266,13 @@ function connectorReplyOutbox(
     filled,
     usageLimitDisposition,
     retrySending: retry.sending,
-    reportConversationOf: (sessionId) => reportConversationFor(store, sessionId),
     // This start's own continuations of restart cuts claim first; whatever they left closes then.
     ...(runtime.structuredAgentSessionLaunchContinuation
       ? { continuationsSettled: runtime.structuredAgentSessionLaunchContinuation.continued }
       : {})
   })
   settleWith(recovery)
-  setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut))
+  setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut, store))
   let unwatchStatus: (() => void) | undefined
   let unwatchPauses: (() => void) | undefined
   const boot = () => {
