@@ -1,6 +1,9 @@
 import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PLUGIN_MANIFEST_FILENAME } from '../../../shared/plugins/manifest/plugin-manifest'
+import { PLUGIN_DEV_FOLDER_MISSING_ERROR } from '../../../shared/plugins/plugin-list-entry'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 // Bound startup/preview metadata reads independently of artifact payload sizes.
@@ -25,4 +28,30 @@ export async function readPluginManifestFileText(rootDir: string): Promise<strin
 export async function readPluginManifestText(rootDir: string): Promise<string> {
   // Why strip here: every caller parses this text as JSON, and an editor's BOM is not a syntax error.
   return withoutByteOrderMark(await readPluginManifestFileText(rootDir))
+}
+
+/** Why `readPluginManifestText` failed, worded for the plugin list. */
+export async function unreadablePluginManifestError(
+  rootDir: string,
+  isDev: boolean,
+  cause: unknown
+): Promise<string> {
+  if (cause instanceof Error && cause.message.includes('exceeds')) {
+    return cause.message
+  }
+  // Why dev only: installed trees are found by listing them, so their folder exists.
+  return isDev && (await isMissingFolder(rootDir))
+    ? PLUGIN_DEV_FOLDER_MISSING_ERROR
+    : `missing ${PLUGIN_MANIFEST_FILENAME}`
+}
+
+/** Only codes that prove absence; a folder we may not read still exists. */
+async function isMissingFolder(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return false
+  } catch (error) {
+    const code = errnoCodeOrUnknown(error)
+    return code === 'ENOENT' || code === 'ENOTDIR'
+  }
 }
