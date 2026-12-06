@@ -9604,9 +9604,6 @@
           "515baa0f5c": "Ekran Kaydı"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Terminal zili veya ajan tamamlama olaylarından sonra siz o bölmeyle etkileşime geçene kadar bölme düzeyinde bir vurguyu görünür tutar. Sinyali ayarlarken deneysel.",
-          "ec897e8d89": "Terminal dikkati",
-          "88b7613afb": "Terminal zili ve ajan tamamlama olayları için kalıcı bölme vurgusu.",
           "agentHibernation": {
             "copy": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir. Ajan uykusu, Orca tarafından başlatılan ajanlar için başlatma seçeneklerini korur. Manuel olarak başlatılan ajanlar mevcut Orca varsayılanlarınızla devam edebilir. Güvenlik modelini ayarlarken deneysel.",
             "description": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir.",
@@ -11782,17 +11779,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "deneysel",
-            "7b79081695": "okunmamış",
-            "f10d307468": "tamamlanma",
-            "5f067ba0f9": "ajan",
-            "7695fd30e9": "bildirim",
-            "8facf10138": "zil",
-            "edc49480a1": "bölme",
-            "268e99d957": "vurgulama",
-            "01567f19ca": "dikkat",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Terminal zili ve ajan tamamlanma olayları için kalıcı bölme vurgusu.",
-            "9e4ddf776d": "Terminal uyarıları",
             "agentHibernation": {
               "agent": "ajan",
               "agents": "ajanlar",
@@ -22589,10 +22575,13 @@
       "settings": "Sohbet ayarları",
       "textAttachmentPreview": {
         "copiedContents": "İçerik kopyalandı",
-        "textAttachment": "Metin eki",
-        "byteSize": "{{size}} bayt",
         "copyContents": "İçeriği kopyala",
         "saveFile": "Dosyayı kaydet",
+        "tooLargeToCopy": "Kopyalamak için çok büyük",
+        "moreActions": "Diğer işlemler",
+        "openInOrcaBrowser": "Orca Tarayıcıda aç",
+        "openInSystemBrowser": "Sistem tarayıcısında aç",
+        "openInEditor": "Düzenleyicide aç",
         "copyTooLarge": "Bu dosya kopyalanamayacak kadar büyük. Bunun yerine kaydedin.",
         "exportError": "Ek dışa aktarılamıyor. Tekrar deneyin.",
         "unreadableReply": "Ek yanıtı okunamıyor. Tekrar deneyin.",

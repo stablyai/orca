@@ -27,7 +27,7 @@ function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): s
     case 'unstaged':
       return t('auto.components.right.sidebar.SourceControl.d4ef4bafc5', 'Changes')
     case 'staged':
-      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged Changes')
+      return t('auto.components.right.sidebar.SourceControl.48a003c1b1', 'Staged')
     case 'untracked':
       return t('auto.components.editor.CombinedDiffViewer.untrackedFiles', 'Untracked Files')
   }
