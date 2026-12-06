@@ -62,13 +62,13 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       handoff?: ComposerCreateHandoff,
       preSnapshottedMemberBaseBranches?: Record<string, string>
     ): Promise<void> => {
-      const fallbackProjectId =
+      const activeProjectId =
         workspaceRunContext?.projectId ??
         (selectedWorkspaceTarget.status === 'ready'
           ? selectedWorkspaceTarget.target.projectId
           : null)
       const memberBaseBranches =
-        preSnapshottedMemberBaseBranches ?? getComposerMemberBaseBranches(fallbackProjectId)
+        preSnapshottedMemberBaseBranches ?? getComposerMemberBaseBranches(activeProjectId)
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,

@@ -113,7 +113,7 @@ export function ProjectSecretRow({
           ) : null}
         </span>
         {isDisconnected ? (
-          <SettingsBadge tone="warning">
+          <SettingsBadge tone="muted">
             {t('settings.project.secrets.providerDisconnected', 'Disconnected')}
           </SettingsBadge>
         ) : null}

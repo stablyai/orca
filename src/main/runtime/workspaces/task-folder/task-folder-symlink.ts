@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
-import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export type TaskFolderRootIdentity = {
   rootPath: string
@@ -27,6 +28,10 @@ export async function removeSymlinkOrJunction(targetPath: string): Promise<void>
 export async function assertRealTaskFolderRoot(
   taskFolderRoot: string
 ): Promise<TaskFolderRootIdentity | null> {
+  const resolved = path.resolve(taskFolderRoot)
+  if (path.parse(resolved).root === resolved || resolved === path.resolve(os.homedir())) {
+    throw new Error(`Refusing to clean up dangerous TaskFolder root path: ${taskFolderRoot}`)
+  }
   const rootStat = await fs.lstat(taskFolderRoot).catch(() => null)
   if (!rootStat) {
     return null
@@ -38,7 +43,7 @@ export async function assertRealTaskFolderRoot(
   }
   const canonicalRoot = await fs.realpath(taskFolderRoot)
   return {
-    rootPath: path.resolve(taskFolderRoot),
+    rootPath: resolved,
     canonicalRoot,
     dev: rootStat.dev,
     ino: rootStat.ino
@@ -78,7 +83,7 @@ export async function assertPathContainedWithoutIntermediateSymlinks(
   targetPath: string
 ): Promise<boolean> {
   const resolvedTarget = path.resolve(targetPath)
-  if (!isDescendantOrEqual(resolvedTarget, identity.rootPath)) {
+  if (!isDescendantOrEqualExact(resolvedTarget, identity.rootPath)) {
     return false
   }
   const rel = path.relative(identity.rootPath, resolvedTarget)
@@ -99,7 +104,31 @@ export async function assertPathContainedWithoutIntermediateSymlinks(
     }
   }
   const parentCanonical = await fs.realpath(path.dirname(resolvedTarget)).catch(() => null)
-  return parentCanonical !== null && isDescendantOrEqual(parentCanonical, identity.canonicalRoot)
+  return (
+    parentCanonical !== null && isDescendantOrEqualExact(parentCanonical, identity.canonicalRoot)
+  )
+}
+
+/** Verifies a git member checkout exists as a real non-symlink directory inside `identity`. Returns false if absent. */
+export async function verifyGitMemberCheckoutDir(
+  identity: TaskFolderRootIdentity | null,
+  checkoutPath: string,
+  displayName: string
+): Promise<boolean> {
+  const checkoutStat = await fs.lstat(checkoutPath).catch(() => null)
+  if (!checkoutStat) {
+    return false
+  }
+  if (
+    checkoutStat.isSymbolicLink() ||
+    !checkoutStat.isDirectory() ||
+    (identity && !(await assertPathContainedWithoutIntermediateSymlinks(identity, checkoutPath)))
+  ) {
+    throw new Error(
+      `Refusing to remove companion "${displayName}" because its checkout path is not a real directory inside the TaskFolder`
+    )
+  }
+  return true
 }
 
 /** Reads a manifest only if it is a real regular file (never a symlink). */
@@ -109,6 +138,47 @@ export async function readRealManifestFile(manifestPath: string): Promise<string
     return null
   }
   return fs.readFile(manifestPath, 'utf8').catch(() => null)
+}
+
+/** Parses pending member IDs and linked root entries from a real (non-symlink) manifest file. */
+export async function readPendingManifestState(manifestPath: string): Promise<{
+  pendingIds: Set<string>
+  cleanupPending: boolean
+  linkedRootEntries: string[]
+} | null> {
+  try {
+    const raw = await readRealManifestFile(manifestPath)
+    if (!raw) {
+      return null
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const membersVal = 'members' in parsed ? parsed.members : undefined
+    if (!Array.isArray(membersVal)) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const entry of membersVal) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        'memberId' in entry &&
+        typeof entry.memberId === 'string'
+      ) {
+        ids.add(entry.memberId)
+      }
+    }
+    const cleanupPending = 'cleanupPending' in parsed && parsed.cleanupPending === true
+    const rawLinked =
+      'linkedRootEntries' in parsed && Array.isArray(parsed.linkedRootEntries)
+        ? parsed.linkedRootEntries.filter((entry): entry is string => typeof entry === 'string')
+        : []
+    return { pendingIds: ids, cleanupPending, linkedRootEntries: rawLinked }
+  } catch {
+    return null
+  }
 }
 
 /** Writes a manifest only if the existing file is a real regular file (never a symlink) and root identity holds. */

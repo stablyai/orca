@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { DiscoveredGitRepoRoot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
-import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export type NestedGitDiscoveryOptions = {
   /** Maximum directory depth below workspaceRoot to scan (default: 2). */
@@ -11,6 +11,8 @@ export type NestedGitDiscoveryOptions = {
   maxRepos?: number
   /** Forward-slash relative paths to skip (e.g. `vendor/big`). */
   ignoreRelativePaths?: readonly string[]
+  /** Canonical authorized roots that `.git` `gitdir:` pointer files may target (e.g. linked worktrees). */
+  authorizedRoots?: readonly string[]
 }
 
 const DEFAULT_SKIP_DIRS = new Set([
@@ -35,7 +37,8 @@ function normalizeRel(raw: string): string {
 
 async function probeGitMarker(
   dirPath: string,
-  canonicalRoot: string
+  canonicalRoot: string,
+  authorizedRoots?: readonly string[]
 ): Promise<'dir' | 'file' | null> {
   try {
     const gitEntryPath = path.join(dirPath, '.git')
@@ -59,7 +62,14 @@ async function probeGitMarker(
       }
       const resolvedTarget = path.resolve(dirPath, targetRaw)
       const canonicalTarget = await fs.realpath(resolvedTarget).catch(() => null)
-      if (!canonicalTarget || !isDescendantOrEqual(canonicalTarget, canonicalRoot)) {
+      if (!canonicalTarget) {
+        return null
+      }
+      const insideWorkspace = isDescendantOrEqualExact(canonicalTarget, canonicalRoot)
+      const insideAuthorized = authorizedRoots
+        ? authorizedRoots.some((root) => isDescendantOrEqualExact(canonicalTarget, root))
+        : canonicalTarget.includes(`${path.sep}.git${path.sep}worktrees${path.sep}`)
+      if (!insideWorkspace && !insideAuthorized) {
         return null
       }
       return 'file'
@@ -102,11 +112,11 @@ export async function discoverNestedGitRoots(
       continue
     }
     const currentReal = await fs.realpath(current.dirPath).catch(() => null)
-    if (!currentReal || !isDescendantOrEqual(currentReal, canonicalRoot)) {
+    if (!currentReal || !isDescendantOrEqualExact(currentReal, canonicalRoot)) {
       continue
     }
 
-    const marker = await probeGitMarker(current.dirPath, canonicalRoot)
+    const marker = await probeGitMarker(current.dirPath, canonicalRoot, options.authorizedRoots)
     if (marker) {
       results.push({
         rootPath: current.dirPath,

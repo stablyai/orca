@@ -12,7 +12,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
-import { getComposerMemberBaseBranches } from '@/components/new-workspace-composer/composer-member-base-branches-draft'
+import { getComposerMemberBaseBranches } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 

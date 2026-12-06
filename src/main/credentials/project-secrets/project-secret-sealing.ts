@@ -1,3 +1,6 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import {
   getSecretStore,
   hasSecretStore,
@@ -31,4 +34,32 @@ export async function sealProjectSecretString(plainText: string): Promise<string
 export function unsealProjectSecretString(cipherB64: string): string {
   const store = requireEncryptedSecretStore()
   return store.decryptString(Buffer.from(cipherB64, 'base64'))
+}
+
+/** Atomically writes a secret-bindings file with owner-only permissions (0o700 dir, 0o600 exclusive temp file) without sync fs. */
+export async function writePrivateSecretStoreFile(
+  targetPath: string,
+  contents: string
+): Promise<void> {
+  const dir = path.dirname(targetPath)
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+  if (process.platform !== 'win32') {
+    await fs.chmod(dir, 0o700).catch(() => undefined)
+  }
+  const tmpPath = `${targetPath}.${crypto.randomUUID()}.tmp`
+  try {
+    const handle = await fs.open(tmpPath, 'wx', 0o600)
+    try {
+      await handle.writeFile(contents, 'utf8')
+      if (process.platform !== 'win32') {
+        await handle.chmod(0o600)
+      }
+    } finally {
+      await handle.close()
+    }
+    await fs.rename(tmpPath, targetPath)
+  } catch (error) {
+    await fs.rm(tmpPath, { force: true }).catch(() => undefined)
+    throw error
+  }
 }

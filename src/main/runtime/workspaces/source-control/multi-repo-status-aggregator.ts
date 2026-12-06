@@ -198,9 +198,12 @@ export async function collectMultiRepoWorkspaceStatus(
   for (let i = 0; i < candidates.length; i += MAX_STATUS_CONCURRENCY) {
     const batch = candidates.slice(i, i + MAX_STATUS_CONCURRENCY)
     const batchResults = await Promise.all(
-      batch.map((candidate) =>
-        queryRepoStatus(candidate, candidate.memberId ? undefined : discoveredCeilingDir)
-      )
+      batch.map(async (candidate) => {
+        const ceilingDir = candidate.memberId
+          ? path.dirname(await safeRealpath(candidate.rootPath))
+          : discoveredCeilingDir
+        return queryRepoStatus(candidate, ceilingDir)
+      })
     )
     repositories.push(...batchResults)
   }

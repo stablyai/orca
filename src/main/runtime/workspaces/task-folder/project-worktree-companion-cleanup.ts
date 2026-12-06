@@ -17,8 +17,10 @@ import {
   assertRealTaskFolderRoot,
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
+  readPendingManifestState,
   readRealManifestFile,
   removeSymlinkOrJunction,
+  verifyGitMemberCheckoutDir,
   writeRealManifestFile
 } from './task-folder-symlink'
 
@@ -32,46 +34,6 @@ type WorktreeMetaStore = {
 
 async function pathExists(targetPath: string): Promise<boolean> {
   return (await fs.lstat(targetPath).catch(() => null)) !== null
-}
-
-async function readPendingManifestState(manifestPath: string): Promise<{
-  pendingIds: Set<string>
-  cleanupPending: boolean
-  linkedRootEntries: string[]
-} | null> {
-  try {
-    const raw = await readRealManifestFile(manifestPath)
-    if (!raw) {
-      return null
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null
-    }
-    const membersVal = 'members' in parsed ? parsed.members : undefined
-    if (!Array.isArray(membersVal)) {
-      return null
-    }
-    const ids = new Set<string>()
-    for (const entry of membersVal) {
-      if (
-        entry &&
-        typeof entry === 'object' &&
-        'memberId' in entry &&
-        typeof entry.memberId === 'string'
-      ) {
-        ids.add(entry.memberId)
-      }
-    }
-    const cleanupPending = 'cleanupPending' in parsed && parsed.cleanupPending === true
-    const rawLinked =
-      'linkedRootEntries' in parsed && Array.isArray(parsed.linkedRootEntries)
-        ? parsed.linkedRootEntries.filter((entry): entry is string => typeof entry === 'string')
-        : []
-    return { pendingIds: ids, cleanupPending, linkedRootEntries: rawLinked }
-  } catch {
-    return null
-  }
 }
 
 export async function assertStoredWorktreeCompanionsClean(
@@ -209,7 +171,11 @@ export async function cleanupCompanionMembersForWorktree(args: {
           }
         }
       } else {
-        const exists = await pathExists(member.checkoutPath)
+        const exists = await verifyGitMemberCheckoutDir(
+          rootIdentity,
+          member.checkoutPath,
+          member.displayName
+        )
         let checkedOutBranch: string | null = null
         if (exists) {
           if (!member.gitMarkerInode || member.gitMarkerIdentityOrigin !== 'creation') {

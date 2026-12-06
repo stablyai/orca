@@ -14,10 +14,13 @@ import {
   type ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { sealProjectSecretString, unsealProjectSecretString } from './project-secret-sealing'
+import {
+  sealProjectSecretString,
+  unsealProjectSecretString,
+  writePrivateSecretStoreFile
+} from './project-secret-sealing'
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -124,7 +127,7 @@ export class HostProjectSecretBindingStore {
   }
 
   private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    await writeSecureFileAsync(this.getFilePath(), JSON.stringify(data, null, 2))
+    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -186,12 +189,14 @@ export class HostProjectSecretBindingStore {
           reference,
           ...(input.account?.trim() ? { account: input.account.trim() } : {})
         }
-      } else {
+      } else if (input.kind === 'host-env') {
         const envVarName = input.envVarName.trim()
         if (!envVarName) {
           throw new Error('Host environment variable name is required')
         }
         value = { kind: 'host-env', envVarName }
+      } else {
+        throw new Error('Unsupported secret binding kind')
       }
 
       const nextBinding: HostProjectSecretBinding = {

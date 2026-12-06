@@ -128,7 +128,7 @@ export const PROJECT_RUNTIME_METHODS = [
       return {
         binding: await getHostProjectSecretBindingStore().setBinding(
           params,
-          project?.config?.secretConnectors
+          project?.config?.secretConnectors ?? {}
         )
       }
     }

@@ -5,7 +5,10 @@ import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
 import { getProjectSetupRuntimeTarget } from './project-host-routing'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   getReposById,
   mergeUpdatedProjectCompatibilityProject
@@ -69,28 +72,33 @@ export function createProjectUpdateActions(
           get().clearLocalDetectedAgents()
           notifyInstalledAgentSkillsChanged()
         }
-        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired runtime hosts.
+        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
         if (updates.config) {
+          const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
           const siblingHostIds = new Set(
             get()
-              .projectHostSetups.filter(
-                (setup) =>
-                  setup.projectId === projectId &&
-                  setup.hostId !== hostId &&
-                  parseExecutionHostId(setup.hostId)?.kind === 'runtime'
-              )
+              .projectHostSetups.filter((setup) => {
+                if (setup.projectId !== projectId || setup.hostId === primaryHostId) {
+                  return false
+                }
+                const kind = parseExecutionHostId(setup.hostId)?.kind
+                return kind === 'runtime' || kind === 'local'
+              })
               .map((setup) => setup.hostId)
           )
           if (siblingHostIds.size > 0) {
             await Promise.allSettled(
-              [...siblingHostIds].map((siblingHostId) =>
-                callRuntimeRpc<{ project: Project }>(
-                  getProjectSetupRuntimeTarget(siblingHostId),
-                  'project.update',
-                  { projectId, updates: { config: updates.config } },
-                  { timeoutMs: 10_000 }
-                )
-              )
+              [...siblingHostIds].map((siblingHostId) => {
+                const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
+                return siblingTarget.kind === 'local'
+                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
+                  : callRuntimeRpc<{ project: Project }>(
+                      siblingTarget,
+                      'project.update',
+                      { projectId, updates: { config: updates.config } },
+                      { timeoutMs: 10_000 }
+                    )
+              })
             )
           }
         }
