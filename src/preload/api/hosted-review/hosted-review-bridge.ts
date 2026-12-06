@@ -1,3 +1,4 @@
+import type { CnbReviewApi } from '../../../shared/source-control/hosted-review/cnb-review-configuration'
 import { ipcRenderer } from 'electron'
 import type { HostedReviewForBranchArgs } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PreloadApi } from '../../api-types'
@@ -10,3 +11,10 @@ export const hostedReviewApi = {
   create: (args: unknown) => ipcRenderer.invoke('hostedReview:create', args),
   createStacked: (args: unknown) => ipcRenderer.invoke('hostedReview:createStacked', args)
 } satisfies PreloadApi['hostedReview']
+
+export const cnbReviewSettingsApi: CnbReviewApi = {
+  configuration: () => ipcRenderer.invoke('cnbReview:configuration'),
+  setToken: (token) => ipcRenderer.invoke('cnbReview:setToken', token),
+  scopes: () => ipcRenderer.invoke('cnbReview:scopes'),
+  files: (args) => ipcRenderer.invoke('cnbReview:files', args)
+}

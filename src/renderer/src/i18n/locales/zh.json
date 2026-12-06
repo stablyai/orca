@@ -1,4 +1,34 @@
 {
+  "cnbReview": {
+    "checks": {
+      "unavailable": "无法获取 CNB 检查"
+    },
+    "files": {
+      "title": "改动的文件",
+      "loading": "正在加载改动的文件…",
+      "unavailable": "无法加载改动的文件。请重新展开重试。",
+      "empty": "没有改动的文件"
+    },
+    "settings": {
+      "configure": "配置 CNB",
+      "reviewProvider": "查看 CNB 仓库的 PR、检查和评审状态。",
+      "reviewSignIn": "前往设置 → 集成连接 CNB",
+      "tokenConfigured": "已配置令牌",
+      "reviewTokenFailed": "无法更新令牌。请检查系统密钥库。",
+      "loading": "正在读取 CNB…",
+      "accessToken": "访问令牌",
+      "replaceToken": "替换访问令牌",
+      "saveToken": "保存令牌",
+      "keyringUnavailable": "连接系统密钥库后才能保存 CNB 访问令牌。",
+      "scopes": "令牌权限",
+      "unknown": "无法查询令牌权限范围。",
+      "tokenStored": "令牌已保存在系统密钥库。",
+      "removeToken": "移除令牌",
+      "publicAccess": "仅可读取公开仓库",
+      "unavailable": "CNB 设置不可用",
+      "provider": "CNB"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

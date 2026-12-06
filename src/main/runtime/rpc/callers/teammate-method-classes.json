@@ -832,6 +832,8 @@
     "browser.profileImportFromBrowser",
     "browser.profileList",
     "browser.screencast.reclaimForDesktop",
+    "cnb.clearReviewToken",
+    "cnb.saveReviewToken",
     "computer.capabilities",
     "computer.click",
     "computer.drag",

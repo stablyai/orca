@@ -1,4 +1,34 @@
 {
+  "cnbReview": {
+    "checks": {
+      "unavailable": "CNB checks are unavailable"
+    },
+    "files": {
+      "title": "Changed files",
+      "loading": "Loading changed files…",
+      "unavailable": "Could not load changed files. Reopen to retry.",
+      "empty": "No changed files"
+    },
+    "settings": {
+      "configure": "Configure CNB",
+      "reviewProvider": "Pull requests, checks, and review status for CNB repositories.",
+      "reviewSignIn": "Connect CNB in Settings > Integrations",
+      "tokenConfigured": "Token configured",
+      "reviewTokenFailed": "Could not update the token. Check the OS keyring.",
+      "loading": "Loading CNB…",
+      "accessToken": "Access token",
+      "replaceToken": "Replace access token",
+      "saveToken": "Save token",
+      "keyringUnavailable": "Connect an OS keyring to save a CNB access token.",
+      "scopes": "Token scopes",
+      "unknown": "Token scope lookup unavailable.",
+      "tokenStored": "Token stored in the OS keyring.",
+      "removeToken": "Remove token",
+      "publicAccess": "Public reads only",
+      "unavailable": "CNB settings unavailable",
+      "provider": "CNB"
+    }
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

@@ -8,7 +8,11 @@ export const HOSTED_REVIEW_IPC_CHANNELS = [
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',
-  'hostedReview:createStacked'
+  'hostedReview:createStacked',
+  'cnbReview:configuration',
+  'cnbReview:setToken',
+  'cnbReview:scopes',
+  'cnbReview:files'
 ] as const
 
 export const WORKSPACE_SPACE_IPC_CHANNELS = [

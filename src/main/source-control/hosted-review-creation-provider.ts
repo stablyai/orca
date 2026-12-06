@@ -99,6 +99,14 @@ export function reviewCopy(provider: HostedReviewProvider): {
       authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
     }
   }
+  if (provider === 'cnb') {
+    return {
+      shortLabel: 'PR',
+      reviewLabel: 'pull request',
+      providerName: 'CNB',
+      authInstruction: 'Connect CNB in Settings > Integrations'
+    }
+  }
   if (provider === 'bitbucket') {
     return {
       shortLabel: 'PR',
@@ -121,6 +129,10 @@ export async function isProviderAuthenticated(
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
+  if (provider === 'cnb') {
+    const { getCnbReviewToken } = await import('../host/cnb-review-credential')
+    return !!(await getCnbReviewToken())
+  }
   if (provider === 'azure-devops') {
     return (
       await import('../azure-devops/pull-request-creation')

@@ -1,3 +1,4 @@
+import { CnbIntegrationCard } from '@/components/integrations/cnb/CnbIntegrationCard'
 import {
   AzureDevOpsIntegrationCard,
   GiteaIntegrationCard
@@ -60,6 +61,11 @@ export function IntegrationsPane(): React.JSX.Element {
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
             <GiteaIntegrationCard />
           </ProviderRow>
+          {window.api.cnbReview && (
+            <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.cnb}>
+              <CnbIntegrationCard />
+            </ProviderRow>
+          )}
         </SettingsGroup>
 
         <SettingsGroup

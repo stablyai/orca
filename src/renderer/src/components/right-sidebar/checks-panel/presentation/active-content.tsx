@@ -24,6 +24,8 @@ import { openAnnotationLocation } from '@/components/editor/check-details/action
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { ChecksPanelReviewHeader } from './review-header'
+import { CnbReviewFiles } from './cnb-review-files'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function ChecksPanelActiveContent({
   model,
@@ -110,6 +112,7 @@ export function ChecksPanelActiveContent({
   if (!activeReview) {
     return null
   }
+  const isCnb = activeReview.provider === 'cnb'
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
   // A failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix.
   const shouldShowReviewTriageStrip =
@@ -120,8 +123,8 @@ export function ChecksPanelActiveContent({
     settings,
     Boolean(activeWorktreeId)
   )
-  return (
-    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+  const header = (
+    <>
       {refreshError ? (
         <div
           role="alert"
@@ -152,7 +155,9 @@ export function ChecksPanelActiveContent({
           />
         ) : null}
 
-        {editingTitle ? (
+        {isCnb ? (
+          <p className="text-xs leading-snug text-foreground">{activeReview.title}</p>
+        ) : editingTitle ? (
           <div className="flex items-center gap-1">
             <ImeInput
               ref={titleInputRef}
@@ -201,7 +206,7 @@ export function ChecksPanelActiveContent({
             updatedAt={activeReview.updatedAt}
           />
         )}
-        {activeReview && activeWorktree && repo && (
+        {!isCnb && activeWorktree && repo && (
           <HostedReviewActions
             review={activeReview}
             githubPR={pr}
@@ -211,7 +216,43 @@ export function ChecksPanelActiveContent({
           />
         )}
       </div>
-
+    </>
+  )
+  if (isCnb) {
+    return (
+      <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+        {header}
+        {repo && activeWorktree && (
+          <CnbReviewFiles
+            key={JSON.stringify([activeWorktree.id, activeReview.url, activeReview.headSha])}
+            repoId={repo.id}
+            repoPath={repo.path}
+            repoOwnerExecutionHostId={getRepoExecutionHostId(repo)}
+            worktreePath={activeWorktree.path}
+            number={activeReview.number}
+            reviewUrl={activeReview.url}
+          />
+        )}
+        <ChecksList
+          checks={activeReview.cnbChecks ?? []}
+          checksError={
+            activeReview.cnbChecks
+              ? null
+              : t('cnbReview.checks.unavailable', 'CNB checks are unavailable')
+          }
+          checksLoading={false}
+          checkDetailsContextKey={JSON.stringify([
+            activeWorktreeId,
+            activeReview.url,
+            activeReview.headSha
+          ])}
+        />
+      </div>
+    )
+  }
+  return (
+    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+      {header}
       {shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
         <PRTriageStrip
           review={activeConflictReview ?? activeReview}

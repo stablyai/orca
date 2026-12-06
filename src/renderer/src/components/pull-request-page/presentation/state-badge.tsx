@@ -10,7 +10,7 @@ export function getStateTone(item: GitHubWorkItem): string {
 }
 
 /** Filled counterpart of `getStateTone` for high-emphasis surfaces like the PR page header. */
-export function getSolidStateTone(item: GitHubWorkItem): string {
+export function getSolidStateTone(item: Pick<GitHubWorkItem, 'state' | 'type'>): string {
   if (item.type === 'pr') {
     if (item.state === 'merged') {
       return 'bg-purple-600 text-white'
