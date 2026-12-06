@@ -28062,6 +28062,7 @@
       "worktreePalette": "Search everything",
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
+      "workspaceNextAttention": "Go to next workspace that needs you",
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
@@ -33061,5 +33062,8 @@
       "label": "{{distro}} on {{machine}}",
       "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
+  },
+  "workspaceAttention": {
+    "nothingWaiting": "Nothing needs you right now"
   }
 }

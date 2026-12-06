@@ -96,6 +96,25 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'workspace.nextAttention',
+    title: 'Go to next workspace that needs you',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: [
+      'shortcut',
+      'global',
+      'workspace',
+      'next',
+      'attention',
+      'needs you',
+      'waiting'
+    ],
+    // Why: unbound so no chord is taken; once bound it must work from the agent terminal you answer in.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true,
+    runsInChatPrompt: true
+  },
+  {
     id: 'terminal.clearPaneTitle',
     title: 'Clear Pane Title',
     group: 'Terminal Panes',
