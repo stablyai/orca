@@ -525,7 +525,25 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/home/ada/ov.conf)')).toBe(
       '`~/ov.conf`'
     )
+    expect(redactLocalPaths('[ov.conf](file://wsl%24/Ubuntu/home/Ada%23Lovelace/ov.conf)')).toBe(
+      '`~/ov.conf`'
+    )
+    expect(redactLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/mnt/c/Users/ada/ov.conf)')).toBe(
+      '`~/ov.conf`'
+    )
+    expect(
+      redactLocalPaths('[ov.conf](file://wsl.localhost%5CUbuntu%5Chome%5Cada%5Cov.conf)')
+    ).toBe('`~\\ov.conf`')
     expect(redactLocalPaths('[secret](file://wsl.localhost/Ubuntu/tmp/secret.log)')).toBe('secret')
+    expect(redactLocalPaths('[secret](file://wsl%24/Ubuntu/tmp/secret.log)')).toBe('secret')
+    expect(redactLocalPaths('[secret](file://%77sl.localhost/Ubuntu/tmp/secret.log)')).toBe(
+      'secret'
+    )
+    expect(redactLocalPaths('file://wsl%24/Ubuntu/tmp/secret.log')).toBe('secret.log')
+    expect(redactLocalPaths('file://%77sl.localhost/Ubuntu/tmp/secret.log')).toBe('secret.log')
+    expect(redactLocalPaths('[ov.conf](file://%6cocalhost/Users/ada/ov.conf)')).toBe('`~/ov.conf`')
+    expect(redactLocalPaths('[secret](file://%6cocalhost/tmp/secret.log)')).toBe('secret')
+    expect(redactLocalPaths('file://%6cocalhost/tmp/secret.log')).toBe('secret.log')
     expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/ov.conf)')).toBe('`~/ov.conf`')
     expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/a%0Ab.conf)')).toBe(
       'ov.conf (`~/a%0Ab.conf`)'

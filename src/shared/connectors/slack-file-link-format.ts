@@ -1,7 +1,8 @@
 export const FILE_URL_PREFIX = /^file:\/\//i
-export const WSL_FILE_URL = /^file:\/\/wsl(?:\$|\.localhost)(?:[\\/]|$)/i
+export const WSL_DECODED_PATH = /^\/\/wsl(?:\$|\.localhost)(?:[\\/]|$)/i
 
 const LOCAL_FILE_URL = /^file:\/\/(?:localhost(?=\/|$))?(?=\/|$)/i
+const DECODED_LOCALHOST_AUTHORITY = /^\/\/localhost(?=\/|$)/i
 const LEADING_DRIVE_SLASH = /^\/(?=[A-Za-z]:)/
 
 function decodePercentSequences(value: string): string {
@@ -35,7 +36,11 @@ export function decodedPathOf(target: string): string {
     const decoded = decodePercentSequences(target.replace(LOCAL_FILE_URL, ''))
     return decoded.replace(LEADING_DRIVE_SLASH, '')
   }
-  return decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
+  const decoded = decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
+  if (DECODED_LOCALHOST_AUTHORITY.test(decoded)) {
+    return decoded.replace(DECODED_LOCALHOST_AUTHORITY, '').replace(LEADING_DRIVE_SLASH, '')
+  }
+  return decoded
 }
 
 /** Splits raw `?query`/`#fragment` before decoding so encoded `%23`/`%3F` stay inside path segments. */

@@ -9,13 +9,12 @@ import {
   type MarkdownValidation
 } from './markdown-reference-bounds'
 import {
-  decodedPathOf,
   displayPathOf,
   escapeDisplayLineBreaks,
   FILE_URL_PREFIX,
   formatLocalReference,
   splitFileUrlParts,
-  WSL_FILE_URL
+  WSL_DECODED_PATH
 } from './slack-file-link-format'
 
 const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
@@ -47,7 +46,8 @@ const HOME_PREFIX = new RegExp(String.raw`^${HOME}${END}`, 'u')
 const DECODED_SEGMENT = String.raw`[^\\/]+`
 const DECODED_HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${DECODED_SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${DECODED_SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${DECODED_SEGMENT})`
 const DECODED_HOME_PREFIX = new RegExp(String.raw`^${DECODED_HOME}(?=[\\/]|$)`, 'u')
-const WSL_HOME_PREFIX = /^\/\/wsl(?:\$|\.localhost)\/[^/]+\/(?:home\/[^/]+|root)(?=\/|$)/i
+const WSL_HOME_PREFIX =
+  /^\/\/wsl(?:\$|\.localhost)[\\/][^\\/]+[\\/](?:home[\\/][^\\/]+|root|mnt[\\/][A-Za-z][\\/]Users[\\/][^\\/]+)(?=[\\/]|$)/i
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/
 
 function parseTarget(raw: string): { target: string; bracketed: boolean } {
@@ -90,10 +90,16 @@ function nameOf(path: string, allowSpacedProfile = false): string {
   return local.split(/[\\/]+/).findLast(Boolean) ?? '~'
 }
 
-const isLocal = (target: string): boolean =>
-  STARTS_LOCAL.test(target) ||
-  WSL_FILE_URL.test(target) ||
-  (FILE_URL_PREFIX.test(target) && STARTS_LOCAL.test(decodedPathOf(target)))
+function isLocal(target: string): boolean {
+  if (STARTS_LOCAL.test(target)) {
+    return true
+  }
+  if (!FILE_URL_PREFIX.test(target)) {
+    return false
+  }
+  const decoded = splitFileUrlParts(target).path
+  return STARTS_LOCAL.test(decoded) || WSL_DECODED_PATH.test(decoded)
+}
 
 // Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
 const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
