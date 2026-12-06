@@ -36,7 +36,7 @@ import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
 import { useMobileWebShellSession } from './session/use-mobile-web-shell-session'
 import { useShellBanner } from './session/use-shell-update-check'
-import { useShellPageStorageRefresh } from './page-storage/use-shell-page-storage-refresh'
+import { useShellPageStorageAndSideRelease } from './page-storage/use-shell-page-storage-refresh'
 import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
 import { isHostRouteOf } from './routing/page-route-policy'
@@ -320,14 +320,12 @@ export function MobileWebShellScreen({
   })
 
   // paneKey changes keep the session mounted; the host deduplicates routes and preserves in-flight frames.
-  useShellPageStorageRefresh(refreshStorage, bridge.publishStorage)
+  useShellPageStorageAndSideRelease(refreshStorage, bridge.publishStorage, overlay, routeGrants)
   useEffect(() => bridge.publishRoute(pageRoute), [bridge.publishRoute, pageRoute])
 
   usePublishedSafeAreaInsets(bridge.publishSafeAreaInsets, pageInsets)
   const publishKeyboardInset = bridge.publishKeyboardInset
-  useEffect(() => {
-    publishKeyboardInset(keyboardInset)
-  }, [publishKeyboardInset, keyboardInset])
+  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
   usePublishedFoldDivision(bridge.publishFoldDivision, pageFold.division)
   usePublishedShellKeyRail(keyRail.keys, bridge, keyRail.inputOwner, keyRail.toolbar)
 

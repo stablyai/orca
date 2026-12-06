@@ -326,6 +326,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       notifications.notifyPageLocation(href)
     },
     claimBack: back.claim,
+    pressBack: () => back.dispatch() || notifications.notifyNavigateBack(),
     claimConnectorReturns: connectorReturnClaims.set,
     close,
     ...shellSessionListeners(shellSession),
