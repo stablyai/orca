@@ -82,6 +82,8 @@ export async function openLocalBrowserLink(params: {
     useAppStore.subscribe,
     context.canReveal
   )
+  const signal = context.initialNavigationSignal
+  signal?.addEventListener('abort', reveal.dispose, { once: true })
   const validate = (current: AppState): void => {
     if (
       !browserLinkCommitIsValid(
@@ -152,6 +154,7 @@ export async function openLocalBrowserLink(params: {
       retainCreatedTab = true
       return { status: 'opened', result }
     }
+    context.onBeforeReveal?.()
     params.reveal?.()
     const current = useAppStore.getState()
     validate(current)
@@ -194,6 +197,7 @@ export async function openLocalBrowserLink(params: {
       ? { status: 'failed', cause: 'client-create-rejected' }
       : { status: 'failed' }
   } finally {
+    signal?.removeEventListener('abort', reveal.dispose)
     reveal.dispose()
     if (createdTabId && !retainCreatedTab) {
       if (createdPageId) {

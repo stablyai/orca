@@ -60,6 +60,9 @@ import { AutomationListTableHeader } from './AutomationListTableHeader'
 import { AutomationListToolbar } from './AutomationListToolbar'
 import { AutomationListGroupSection } from './AutomationListGroupSection'
 import { useAutomationListGroups } from './use-automation-list-groups'
+import { LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS } from '@/lib/list-interaction/list-table-layout'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
+import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
 export type AutomationsListPanelProps = {
@@ -171,6 +174,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   // Use the Filters toolbar as focus fallback now that it owns host controls.
   const toolbarRef = useRef<HTMLDivElement>(null)
   const pendingKeyboardScrollRef = useRef(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   const { groups, showHost, orderedItems } = useAutomationListGroups({
     sortedListItems,
     needsMigration,
@@ -304,6 +308,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     <>
       <RailPageToolbar
         start={tabs}
+        className={AUTOMATIONS_FLUSH_TABS_CLASS}
         endRef={toolbarRef}
         end={
           <AutomationListToolbar
@@ -347,12 +352,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
           data-contextual-tour-target="automations-list"
           className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
         >
+          <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
           {hasFilteredListItems ? (
             <div className="min-w-full w-fit">
               <AutomationListTableHeader
                 sort={listSort}
                 onSort={onListSortChange}
                 showHost={showHost}
+                scrolledUnder={scrolledUnder}
               />
               {groups.map((group, groupIndex) => (
                 <AutomationListGroupSection

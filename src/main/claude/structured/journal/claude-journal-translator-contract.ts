@@ -1,5 +1,6 @@
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
+import type { KeptClaudeSourceBlock } from '../../relay/claude-kept-turn'
 import type { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type { AgentSessionContextReport } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -22,6 +23,7 @@ import type { ClaudeToolUse } from './claude-structured-item-translation'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
+import type { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 
 export type ClaudeJournalTranslatorDeps = {
@@ -84,6 +86,7 @@ export type ClaudeJournalTranslator = {
     report: AgentSessionContextReport,
     askedAt: number
   ) => void
+  readonly promptCache: ClaudePromptCacheClock
   /** Defer context estimates until a model change yields a new window. */
   modelMayHaveChanged: () => void
   /** Size interim estimates with the applied model until its window is measured. */
@@ -95,6 +98,8 @@ export type ClaudeJournalTranslator = {
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
+    /** Unfollowed tail `block:<id>:<index>` rows eligible for in-place unacked replay completion. */
+    sourceBlocks?: readonly KeptClaudeSourceBlock[]
   }) => void
   dispose: () => void
 }

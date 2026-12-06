@@ -2,6 +2,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectCreateArgs,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -34,14 +35,16 @@ import {
 } from '../workspace-lineage/metadata-lineage-operations'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
-import {
-  folderWorkspaceKey,
-  type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   applyWslMoveRetainedMarks,
   type WslMoveRetainedMark
 } from '../../moving-wsl-projects/cutover-recovery/wsl-move-retained-marks'
+import {
+  FOLDER_SCAN_UPGRADE_SAVE_DOMAINS,
+  upgradeFolderScanGroupToMultiRepoProject,
+  type FolderScanGroupUpgradeResult
+} from '../profile-loading/folder-scan-group-project-migration'
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -87,8 +90,27 @@ export class ProjectCollectionOperations {
     return getProjectHostOperations(this).getProjects()
   }
 
+  createProject(args: ProjectCreateArgs): Project {
+    return getProjectHostOperations(this).createProject(args)
+  }
+
+  deleteStandaloneProject(target: { projectId: string }): Project | null {
+    return getProjectHostOperations(this).deleteStandaloneProject(target)
+  }
+
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
     return getProjectHostOperations(this).updateProject(id, updates)
+  }
+
+  upgradeProjectGroupToMultiRepoProject(target: { groupId: string }): FolderScanGroupUpgradeResult {
+    const context = this[projectCollectionOperationsContext]
+    const result = upgradeFolderScanGroupToMultiRepoProject(context.runtime.state, target.groupId, {
+      allowCustomHooks: true
+    })
+    if (result.upgraded) {
+      scheduleSave(context.scheduling, FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
+    }
+    return result
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {
@@ -188,8 +210,8 @@ export class ProjectCollectionOperations {
     return getFolderWorkspaceOperations(this).updateFolderWorkspace(id, updates)
   }
 
-  removeFolderWorkspace(id: string, reportDetached?: (children: WorkspaceKey[]) => void): boolean {
-    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id, reportDetached)
+  removeFolderWorkspace(id: string): boolean {
+    const removed = getFolderWorkspaceOperations(this).removeFolderWorkspace(id)
     if (removed) {
       const workspaceKey = folderWorkspaceKey(id)
       dropOrcadTerminalRestoreHintsForWorktrees(

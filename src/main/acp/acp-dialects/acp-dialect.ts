@@ -27,6 +27,7 @@ import type {
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -173,8 +174,8 @@ export type AcpTurnEnding = {
   nextTurn?: string
 }
 
-/** Why Orca cancelled a prompt: a Stop, or to take a newer message (an agent without steering). */
-export type AcpPromptCancel = 'stop' | 'steer'
+/** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
+export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
@@ -312,8 +313,8 @@ export type AcpDialect = {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
-  /** Context tokens left after a compaction, as its reply states them. */
-  compactedContextTokens?(reply: string): number | undefined
+  /** Context tokens before and after a compaction, as its reply states them. */
+  compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
   /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */

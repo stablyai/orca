@@ -53,7 +53,6 @@ import {
   useFollowReassignedItem
 } from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
-import { useBotItemLinkContext } from './bot-item-links-background'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
@@ -241,8 +240,6 @@ export function BotItemBody({
   )
   const fileContext = useBotGroupFileContexts(NO_FOLDERS, bot, sourceTabId).get(bot.id)
   const runtimeContext = fileContext?.runtimeContext
-  // Every link surface here (text, chips, image previews) reads this one context, so the flag reaches all of them.
-  const fileLinkContext = useBotItemLinkContext(fileContext?.fileLinkContext ?? null)
   const attachTo = useMemo(
     () =>
       runtimeContext?.worktreeId
@@ -255,11 +252,11 @@ export function BotItemBody({
   )
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
-      fileLinkContext,
+      fileLinkContext: fileContext?.fileLinkContext ?? null,
       runtimeContext: runtimeContext ?? null,
       isVisible: true
     }),
-    [fileLinkContext, runtimeContext]
+    [fileContext?.fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
@@ -298,7 +295,7 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useNativeChatLinkActions(fileLinkContext, pane, {
+  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
     sessionId: null,
     isVisible: true
   })
@@ -318,7 +315,10 @@ export function BotItemBody({
           {/* A size container: the comment box caps its height to a share of this pane's (`cqh`). */}
           <NativeChatPaneFileDropSurface className="flex min-h-0 flex-1 flex-col [container-type:size]">
             {/* Links in the text and the header chips find their repo from the bot's folder on its own host. */}
-            <NativeChatLinkPeekProvider fileLinkContext={fileLinkContext} hostId={bot.hostId}>
+            <NativeChatLinkPeekProvider
+              fileLinkContext={fileContext?.fileLinkContext ?? null}
+              hostId={bot.hostId}
+            >
               <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
                 <NativeChatLinkClickContext value={links.onLinkClick}>
                   <div className="relative flex min-h-0 flex-1 flex-col">

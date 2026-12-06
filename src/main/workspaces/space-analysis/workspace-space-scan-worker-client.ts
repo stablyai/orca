@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { spawnHeavyWorker } from '../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -15,24 +16,26 @@ import type {
 
 const WORKER_FILENAME = 'workspace-space-scan-worker-entry.js'
 const WORKER_TIMEOUT_MS = 5 * 60_000
-const RECLAIMABLE_SIZE_TIMEOUT_MS = 2_500
 const IDLE_TEARDOWN_MS = 10_000
 
 function createWorker(): HostedWorkerThread {
   const path = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
+  if (!existsSync(path)) {
+    throw new Error(`Workspace space scan worker entry not found: ${path}`)
+  }
   return spawnHeavyWorker(path, { name: 'orca-workspace-space-scan' })
 }
 
-type ScanQueue = WorkerThreadRequestQueue<
+let queue: WorkerThreadRequestQueue<
   WorkspaceSpaceScanWorkerRequest,
   WorkspaceSpaceScanWorkerResponse
->
+> | null = null
 
-let scanQueue: ScanQueue | undefined
-let measurementQueue: ScanQueue | undefined
-
-function createQueue(): ScanQueue {
-  return new WorkerThreadRequestQueue({
+function getQueue(): WorkerThreadRequestQueue<
+  WorkspaceSpaceScanWorkerRequest,
+  WorkspaceSpaceScanWorkerResponse
+> {
+  queue ??= new WorkerThreadRequestQueue({
     factory: createWorker,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 3,
@@ -44,6 +47,7 @@ function createQueue(): ScanQueue {
     describeCrashLoop: (error) => `Workspace space worker crashed repeatedly: ${error}`,
     onUnavailable: (error) => console.warn('[workspace-space] Scan worker unavailable:', error)
   })
+  return queue
 }
 
 export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
@@ -53,46 +57,13 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
   duOutput: string | null,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceWorktree> {
-  const response = await (scanQueue ??= createQueue()).dispatch(
-    (id) => ({ id, kind: 'scan', repo, worktree, scannedAt, duOutput }),
+  const response = await getQueue().dispatch(
+    (id) => ({ id, repo, worktree, scannedAt, duOutput }),
     WORKER_TIMEOUT_MS,
     signal
   )
   if (!response.ok) {
     throw new Error(response.error)
   }
-  if (!('row' in response)) {
-    throw new Error('Workspace space worker did not return a scan row')
-  }
   return response.row
-}
-
-export async function measureWorkspaceReclaimableSizeViaWorker(
-  path: string,
-  budgetMs: number,
-  signal?: AbortSignal
-): Promise<number | undefined> {
-  // A cleanup timeout must never retire the worker serving interactive storage scans.
-  const timeoutMs = Math.min(RECLAIMABLE_SIZE_TIMEOUT_MS, budgetMs)
-  const deadline = AbortSignal.timeout(timeoutMs)
-  const measurementSignal = signal ? AbortSignal.any([deadline, signal]) : deadline
-  try {
-    measurementSignal.throwIfAborted()
-    let windowsInventory: string | undefined
-    if (process.platform === 'win32') {
-      const { readWindowsWorkspaceInventory } = await import('./workspace-space-windows-inventory')
-      windowsInventory = await readWindowsWorkspaceInventory(path, timeoutMs, measurementSignal)
-      if (windowsInventory === undefined) {
-        return undefined
-      }
-    }
-    const response = await (measurementQueue ??= createQueue()).dispatch(
-      (id) => ({ id, kind: 'measure-reclaimable', path, windowsInventory }),
-      timeoutMs,
-      measurementSignal
-    )
-    return response.ok && 'sizeBytes' in response ? response.sizeBytes : undefined
-  } catch {
-    return undefined
-  }
 }

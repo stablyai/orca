@@ -37,13 +37,15 @@ describe('standing instructions on every start', () => {
       aug: true,
       kilo: true,
       'mimo-code': true,
+      gemini: true,
       droid: true,
       qoder: true,
       'qwen-code': true,
       cline: true,
       devin: false,
       codebuddy: true,
-      dsh: true
+      dsh: true,
+      'qoder-cn': true
     })
   })
 
