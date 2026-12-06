@@ -35,6 +35,8 @@ async function getIssueProjectRefWithSignature(
     connectionId,
     localGitOptions
   )
+  // A failed SSH host probe on origin must not go unhandled when upstream wins.
+  void originPromise.catch(() => {})
   if (await shouldProbeGitRemote(repoPath, 'upstream', connectionId, localGitOptions)) {
     const upstream = await getProjectRefForRemoteWithSignature(
       initialSignature,

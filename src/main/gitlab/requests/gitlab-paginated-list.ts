@@ -1,5 +1,5 @@
 import { glabApiWithHeaders } from './glab-request-admission'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList } from './glab-api-response'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -58,7 +58,7 @@ export async function consumeGitLabPages<T>(
           ...glabHostnameArgs(projectRef, connectionId),
           `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+        glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
       )
       pageItems = parseGlabJsonList<T>(body)
       nextPageHeader = headers['x-next-page']
