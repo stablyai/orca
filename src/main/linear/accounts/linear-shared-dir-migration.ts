@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { credentialFileExists } from '../../credentials/credential-file-io'
 import {
@@ -19,10 +19,15 @@ import {
 import { normalizeWorkspace, type LinearWorkspaceFile } from './linear-workspace-record'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 
+const MIGRATION_MARKER_FILENAME = '.legacy-shared-migrated'
 const migrationByRoot = new Map<string, Promise<void>>()
 
 export function resetLegacySharedLinearMigrationForTests(): void {
   migrationByRoot.clear()
+}
+
+function getMigrationMarkerPath(): string {
+  return join(getLinearCredentialRootDir(), MIGRATION_MARKER_FILENAME)
 }
 
 /**
@@ -59,23 +64,35 @@ async function readDecryptableFile(path: string): Promise<Buffer | null> {
 }
 
 async function migrateFromLegacySharedDir(): Promise<void> {
-  const targetWorkspaceFilePath = getWorkspaceFilePath()
-  const targetLegacyTokenPath = getWorkspaceTokenPath(LEGACY_WORKSPACE_ID)
-  if (
-    (await credentialFileExists(targetWorkspaceFilePath)) ||
-    (await credentialFileExists(targetLegacyTokenPath))
-  ) {
+  const markerPath = getMigrationMarkerPath()
+  if (await credentialFileExists(markerPath)) {
     return
   }
 
+  const targetWorkspaceFilePath = getWorkspaceFilePath()
+  const targetLegacyTokenPath = getWorkspaceTokenPath(LEGACY_WORKSPACE_ID)
   const sharedDir = getLegacySharedOrcaDir()
   const legacyWorkspacesPath = join(sharedDir, 'linear-workspaces.json')
   const legacyTokensDir = join(sharedDir, 'linear-tokens')
   const legacySingleTokenPath = join(sharedDir, 'linear-token.enc')
   const legacyViewerPath = join(sharedDir, 'linear-viewer.json')
 
-  await migrateWorkspacesRegistry(legacyWorkspacesPath, legacyTokensDir, targetWorkspaceFilePath)
-  await migrateLegacySingleToken(legacySingleTokenPath, legacyViewerPath, targetLegacyTokenPath)
+  const hasLegacySource =
+    (await credentialFileExists(legacyWorkspacesPath)) ||
+    (await credentialFileExists(legacySingleTokenPath))
+  if (!hasLegacySource) {
+    return
+  }
+
+  if (!(await credentialFileExists(targetWorkspaceFilePath))) {
+    await migrateWorkspacesRegistry(legacyWorkspacesPath, legacyTokensDir, targetWorkspaceFilePath)
+  }
+  if (!(await credentialFileExists(targetLegacyTokenPath))) {
+    await migrateLegacySingleToken(legacySingleTokenPath, legacyViewerPath, targetLegacyTokenPath)
+  }
+
+  await ensureOrcaDir()
+  await writeCredentialFileAtomic(markerPath, Buffer.from('1\n', 'utf-8'))
 }
 
 async function migrateWorkspacesRegistry(
@@ -115,11 +132,13 @@ async function migrateWorkspacesRegistry(
     }
     await ensureOrcaDir()
     await ensureWorkspaceTokenDir()
-    if (tokenRaw) {
-      await writeCredentialFileAtomic(getWorkspaceTokenPath(workspace.id), tokenRaw)
+    const targetTokenPath = getWorkspaceTokenPath(workspace.id)
+    if (tokenRaw && !(await credentialFileExists(targetTokenPath))) {
+      await writeCredentialFileAtomic(targetTokenPath, tokenRaw)
     }
-    if (loginRaw) {
-      await writeCredentialFileAtomic(getWorkspaceLoginPath(workspace.id), loginRaw)
+    const targetLoginPath = getWorkspaceLoginPath(workspace.id)
+    if (loginRaw && !(await credentialFileExists(targetLoginPath))) {
+      await writeCredentialFileAtomic(targetLoginPath, loginRaw)
     }
     migratedWorkspaces.push(workspace)
   }
@@ -146,10 +165,10 @@ async function migrateWorkspacesRegistry(
     selectedWorkspaceId,
     workspaces: migratedWorkspaces
   }
-  await writeFile(targetWorkspaceFilePath, JSON.stringify(next, null, 2), {
-    encoding: 'utf-8',
-    mode: 0o600
-  })
+  await writeCredentialFileAtomic(
+    targetWorkspaceFilePath,
+    Buffer.from(JSON.stringify(next, null, 2), 'utf-8')
+  )
 }
 
 async function migrateLegacySingleToken(
@@ -166,7 +185,7 @@ async function migrateLegacySingleToken(
   if (await credentialFileExists(legacyViewerPath)) {
     try {
       const viewerRaw = await readFile(legacyViewerPath, 'utf-8')
-      await writeFile(getLegacyViewerPath(), viewerRaw, { encoding: 'utf-8', mode: 0o600 })
+      await writeCredentialFileAtomic(getLegacyViewerPath(), Buffer.from(viewerRaw, 'utf-8'))
     } catch {
       // Best-effort viewer metadata copy; token still works without it.
     }

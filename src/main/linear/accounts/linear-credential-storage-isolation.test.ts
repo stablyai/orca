@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretStore } from '../../../shared/secure-storage/secret-store'
-import { loadToken, saveWorkspaceToken } from './linear-token-store'
+import { clearToken, loadToken, saveWorkspaceToken } from './linear-token-store'
+import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
 import {
   getWorkspaceState,
   resetCredentialCaches,
@@ -161,5 +162,64 @@ describe('Linear credential storage isolation across userData instances', () => 
     const prodState = await getWorkspaceState()
     expect(prodState.workspaces.map((w) => w.id)).toEqual([workspaceId])
     expect(await loadToken({ force: true, workspaceId })).toBe('lin_api_from_legacy')
+  })
+
+  it('does not resurrect a disconnected legacy single token after restart and does not overwrite a freshly saved key', async () => {
+    const prodStore = createSealedSecretStore('prod')
+    const legacyDir = join(fakeHome, '.orca')
+    mkdirSync(legacyDir, { recursive: true })
+    writeFileSync(
+      join(legacyDir, 'linear-token.enc'),
+      prodStore.encryptString('lin_api_old_single')
+    )
+
+    process.env.ORCA_USER_DATA_PATH = prodUserData
+    setSecretStore(prodStore)
+    expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe(
+      'lin_api_old_single'
+    )
+
+    // Disconnect legacy single token, then simulate restart
+    await clearToken(LEGACY_WORKSPACE_ID)
+    resetCredentialCaches()
+    resetWorkspaceFileCacheToEmpty()
+    resetLegacySharedLinearMigrationForTests()
+    expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBeNull()
+
+    // Saving a new workspace key before any registry read must not be overwritten by legacy shared data
+    const wsId = 'ws-fresh'
+    const encodedId = Buffer.from(wsId).toString('base64url')
+    const legacyTokensDir = join(legacyDir, 'linear-tokens')
+    mkdirSync(legacyTokensDir, { recursive: true })
+    writeFileSync(
+      join(legacyTokensDir, `${encodedId}.enc`),
+      prodStore.encryptString('lin_api_stale_shared')
+    )
+    writeFileSync(
+      join(legacyDir, 'linear-workspaces.json'),
+      JSON.stringify({
+        version: 1,
+        activeWorkspaceId: wsId,
+        selectedWorkspaceId: wsId,
+        workspaces: [
+          {
+            id: wsId,
+            organizationId: wsId,
+            organizationName: 'BidChex',
+            displayName: 'jpster',
+            email: 'joao@bidchex.com'
+          }
+        ]
+      }),
+      'utf8'
+    )
+
+    process.env.ORCA_USER_DATA_PATH = devUserData
+    setSecretStore(prodStore)
+    resetCredentialCaches()
+    resetWorkspaceFileCacheToEmpty()
+    resetLegacySharedLinearMigrationForTests()
+    await saveWorkspaceToken(wsId, 'lin_api_brand_new')
+    expect(await loadToken({ force: true, workspaceId: wsId })).toBe('lin_api_brand_new')
   })
 })

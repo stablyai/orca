@@ -89,7 +89,7 @@ type ProviderStatusFacts = {
   jiraStatusChecked: boolean
   jiraStatusContextKey: string | null
   providerRuntimeContextKey: string
-  linearRuntimeContextKey?: string
+  linearRuntimeContextKey: string
 }
 
 export type IntegrationConnectionStatus = {
@@ -156,9 +156,7 @@ export function deriveIntegrationConnectionStatus(
   const giteaConnected =
     reviewReadyForConnection && isGiteaReviewConfigured(facts.preflightStatus?.gitea)
 
-  const linearStatusCurrent =
-    facts.linearStatusContextKey ===
-    (facts.linearRuntimeContextKey ?? facts.providerRuntimeContextKey)
+  const linearStatusCurrent = facts.linearStatusContextKey === facts.linearRuntimeContextKey
   const jiraStatusCurrent = facts.jiraStatusContextKey === facts.providerRuntimeContextKey
   const linearChecking = !linearStatusCurrent || !facts.linearStatusChecked
   const jiraChecking = !jiraStatusCurrent || !facts.jiraStatusChecked

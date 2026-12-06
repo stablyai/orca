@@ -10,6 +10,7 @@ import {
 } from '../../../shared/secure-storage/secure-file'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
+  getLegacySharedOrcaDir,
   getWorkspaceTokenDir,
   getWorkspaceTokenPath,
   LEGACY_WORKSPACE_ID
@@ -53,9 +54,15 @@ export function orcadCredentialRoot(): string {
 }
 
 function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
+  const legacySharedDir = getLegacySharedOrcaDir()
+  const linearPaths = new Set<string>([
+    getWorkspaceTokenPath(LEGACY_WORKSPACE_ID),
+    ...encFilesIn(getWorkspaceTokenDir()),
+    join(legacySharedDir, 'linear-token.enc'),
+    ...encFilesIn(join(legacySharedDir, 'linear-tokens'))
+  ])
   return [
-    { path: getWorkspaceTokenPath(LEGACY_WORKSPACE_ID), raw: true },
-    ...encFilesIn(getWorkspaceTokenDir()).map((path) => ({ path, raw: true })),
+    ...[...linearPaths].map((path) => ({ path, raw: true })),
     ...encFilesIn(getJiraTokenDir()).map((path) => ({ path, raw: true })),
     { path: getBitbucketSecretPath(), raw: true },
     { path: getOpenAiKeyPath(), raw: true },

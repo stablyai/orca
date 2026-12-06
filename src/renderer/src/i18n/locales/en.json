@@ -28612,7 +28612,10 @@
       "remoteHostScopeDescription": "Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.",
       "localHostScopePickerDescription": "Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.",
       "localHostScopeDescription": "Credentials and issue requests for Linear run on this desktop client.",
-      "hostScopeSelectLabel": "Linear host"
+      "hostScopeSelectLabel": "Linear host",
+      "pairedServerKeyStorage": "This key is stored by the paired Orca server.",
+      "pairedServerHostLabel": "Paired server",
+      "pairedServerHostScopeDescription": "Credentials and issue requests for Linear run on the paired Orca server."
     },
     "jira": {
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",

@@ -1,6 +1,6 @@
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, LoaderCircle, ServerCog, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
@@ -20,6 +20,7 @@ import {
   SettingsSearchableSelect,
   type SettingsSearchableSelectOption
 } from '@/components/settings/form-controls/SettingsSearchableSelect'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
 import {
   IntegrationCardDetails,
@@ -61,6 +62,10 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const connected = contextMatches && linearStatus.connected
   const workspaces = linearStatus.workspaces ?? []
   const linearHostTarget = getLinearHostTarget(settings)
+  const linearRuntimeContextKeyRef = useRef(linearRuntimeContextKey)
+  useEffect(() => {
+    linearRuntimeContextKeyRef.current = linearRuntimeContextKey
+  }, [linearRuntimeContextKey])
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
 
   const handleHostChange = (nextHostId: ExecutionHostId | null): void => {
@@ -77,6 +82,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
 
   // Decrypt Linear keys only on explicit verification to avoid surprise keychain prompts.
   const handleTest = async (workspaceId: string): Promise<void> => {
+    const startedContextKey = linearRuntimeContextKey
     setTestingWorkspaceId(workspaceId)
     setTestResultByWorkspace((prev) => {
       const next = { ...prev }
@@ -84,7 +90,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
       return next
     })
     const result = await testLinearConnection(workspaceId)
-    if (!mountedRef.current) {
+    if (!mountedRef.current || linearRuntimeContextKeyRef.current !== startedContextKey) {
       return
     }
     setTestResultByWorkspace((prev) => ({
@@ -237,7 +243,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
             <p className="text-[11px] text-muted-foreground/70">
               {t(
                 'auto.components.settings.task.tracker.integration.cards.6224fe9d34',
-                'Each connected Linear workspace has one key stored by the active runtime. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
+                'Each connected Linear workspace has one key stored by the selected Linear host. Full-access keys can cover all teams the key owner can access; restricted keys can be replaced any time.'
               )}
             </p>
           </div>
@@ -283,7 +289,10 @@ function LinearHostScopeRow({
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
-  const localLabel = translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+  const isWebClient = isPairedWebClientWindow()
+  const localLabel = isWebClient
+    ? t('taskProviders.linear.pairedServerHostLabel', 'Paired server')
+    : translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
   const selectedEnvironmentId = target.kind === 'environment' ? target.environmentId : null
   const selectedEnvironment = selectedEnvironmentId
     ? environments.find((env) => env.id === selectedEnvironmentId)
@@ -300,7 +309,7 @@ function LinearHostScopeRow({
       : t('auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed', 'Remote server')
     : localLabel
 
-  const showPicker = environments.length > 0 || selectedEnvironmentId !== null
+  const showPicker = !isWebClient && (environments.length > 0 || selectedEnvironmentId !== null)
   const selectedValue = selectedEnvironmentId
     ? toRuntimeExecutionHostId(selectedEnvironmentId)
     : 'local'
@@ -326,20 +335,25 @@ function LinearHostScopeRow({
     })
   }
 
-  const description = selectedEnvironmentId
+  const description = isWebClient
     ? t(
-        'taskProviders.linear.remoteHostScopeDescription',
-        'Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.'
+        'taskProviders.linear.pairedServerHostScopeDescription',
+        'Credentials and issue requests for Linear run on the paired Orca server.'
       )
-    : showPicker
+    : selectedEnvironmentId
       ? t(
-          'taskProviders.linear.localHostScopePickerDescription',
-          'Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.'
+          'taskProviders.linear.remoteHostScopeDescription',
+          'Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.'
         )
-      : t(
-          'taskProviders.linear.localHostScopeDescription',
-          'Credentials and issue requests for Linear run on this desktop client.'
-        )
+      : showPicker
+        ? t(
+            'taskProviders.linear.localHostScopePickerDescription',
+            'Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.'
+          )
+        : t(
+            'taskProviders.linear.localHostScopeDescription',
+            'Credentials and issue requests for Linear run on this desktop client.'
+          )
 
   const openHostsSettings = (): void => {
     openSettingsPage()

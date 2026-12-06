@@ -16,6 +16,7 @@ import {
   clearRuntimeCompatibilityCache
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { bumpProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
 import { evictInstalledAgentSkillDiscoveryForRuntimeEnvironments } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import {
@@ -228,8 +229,13 @@ export const createRuntimeStatusSlice: (
       // Same-runtime recovery preserves mirror generation; advance a separate epoch to reinstall streams that ended with transport loss.
       const hostContactEpoch =
         (previous?.hostContactEpoch ?? status.hostContactEpoch ?? 0) + (contactRegained ? 1 : 0)
+      const linearHost = parseExecutionHostId(s.settings?.linearHostId)
+      const linearEnvironmentId = linearHost?.kind === 'runtime' ? linearHost.environmentId : null
       // Provider readiness tracks session start, including first publication, rather than connection changes alone.
-      if (activeEnvironmentId === environmentId && (sessionEnded || runtimeSessionStarted)) {
+      if (
+        (activeEnvironmentId === environmentId || linearEnvironmentId === environmentId) &&
+        (sessionEnded || runtimeSessionStarted)
+      ) {
         bumpProviderRuntimeSessionGeneration()
       }
       const nextEntry = { ...status, connectionGeneration, hostContactEpoch }

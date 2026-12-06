@@ -22,8 +22,10 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 
 import {
   type TaskSourceContext,
-  buildTaskSourceContextFromRepo
+  buildTaskSourceContextFromRepo,
+  normalizeTaskSourceContext
 } from '../../../../../shared/work-items/task-source-context'
+import { getLinearExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
 export type CmdJLinearIssuePreview = {
@@ -110,14 +112,12 @@ export function useWorktreeJumpPaletteTaskUrl({
     }
     const state = useAppStore.getState()
     const target = getComposerDefaultWorkspaceTarget(state)
-    const sourceContext = target
-      ? buildTaskSourceContextFromRepo({
-          provider: 'linear',
-          projectId: target.projectId,
-          repo: target.repo,
-          projectHostSetupId: target.projectHostSetupId
-        })
-      : null
+    const sourceContext = normalizeTaskSourceContext({
+      provider: 'linear',
+      projectId: target?.projectId ?? 'account-backed-task-source',
+      hostId: getLinearExecutionHostId(state.settings),
+      repoId: target?.repoId ?? null
+    })
     const pending: CmdJLinearIssuePreview = {
       query: createWorktreeName,
       issue: null,

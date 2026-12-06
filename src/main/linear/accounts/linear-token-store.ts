@@ -31,6 +31,7 @@ import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refr
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
+  await ensureLegacySharedLinearMigrated()
   return inCredentialFileOrder(`${getWorkspaceTokenPath(workspaceId)}.mutation`, async () => {
     await ensureOrcaDir()
     if (workspaceId !== LEGACY_WORKSPACE_ID) {
