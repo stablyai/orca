@@ -37,13 +37,24 @@ function tlsSessionKey(
   )
 }
 
-/** Returns the HTTP(S) proxy to tunnel through, or null to dial the target directly. */
-export type WebSocketProxyResolver = (target: URL) => Promise<URL | null>
+/**
+ * The route for one dial: null dials directly. A proxy route tunnels over HTTP CONNECT; with
+ * `directFallback` a tunnel that fails (refused, a 407 login, a TLS handshake that does not
+ * complete through it) dials directly instead, for routes the host never used to take.
+ */
+export type WebSocketRoute = { proxy: URL; directFallback: boolean }
+export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | null>
+
+type ConnectCallback = (err: Error | null, stream: Duplex) => void
+
+function asError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error))
+}
 
 /**
  * A long-lived WebSocket agent that picks each connection's route as it opens, so sockets follow
- * proxy changes without being rebuilt: a proxy URL tunnels over HTTP CONNECT, null dials directly.
- * Direct TLS dials resume the previous session to the same target, like https.Agent.
+ * proxy changes without being rebuilt. Direct TLS dials resume the previous session to the same
+ * target, like https.Agent.
  */
 export class RoutedWebSocketAgent extends Agent {
   readonly protocol: 'http:' | 'https:'
@@ -59,7 +70,7 @@ export class RoutedWebSocketAgent extends Agent {
 
   override createConnection(
     options: ConnectRequestOptions,
-    callback?: (err: Error | null, stream: Duplex) => void
+    callback?: ConnectCallback
   ): Duplex | null | undefined {
     if (!callback) {
       return undefined
@@ -71,26 +82,57 @@ export class RoutedWebSocketAgent extends Agent {
     try {
       target = new URL(`${secure ? 'wss' : 'ws'}://${formatHostForAuthority(host)}:${port}`)
     } catch (error) {
-      invokeConnectError(callback, error instanceof Error ? error : new Error(String(error)))
+      invokeConnectError(callback, asError(error))
       return undefined
     }
+    const direct = (): void => {
+      let socket: Duplex
+      try {
+        socket = secure ? this.connectTls(options, host, port) : netConnect({ host, port })
+      } catch (error) {
+        invokeConnectError(callback, asError(error))
+        return
+      }
+      callback(null, socket)
+    }
     void this.resolveProxy(target).then(
-      (proxy) => {
-        if (proxy) {
-          new HttpConnectProxyAgent(proxy, target).createConnection(options, callback)
+      (route) => {
+        if (!route) {
+          direct()
           return
         }
-        let socket: Duplex
-        try {
-          socket = secure ? this.connectTls(options, host, port) : netConnect({ host, port })
-        } catch (error) {
-          invokeConnectError(callback, error instanceof Error ? error : new Error(String(error)))
+        const tunnel = new HttpConnectProxyAgent(route.proxy, target)
+        if (!route.directFallback) {
+          tunnel.createConnection(options, callback)
           return
         }
-        callback(null, socket)
+        tunnel.createConnection(options, (error, stream) => {
+          if (error) {
+            direct()
+            return
+          }
+          if (!secure) {
+            callback(null, stream)
+            return
+          }
+          // Only a completed handshake proves the tunnel: an intercepting proxy fails it here.
+          const settle = (ok: boolean): void => {
+            stream.off('secureConnect', onSecure)
+            stream.off('error', onError)
+            if (ok) {
+              callback(null, stream)
+            } else {
+              stream.destroy()
+              direct()
+            }
+          }
+          const onSecure = (): void => settle(true)
+          const onError = (): void => settle(false)
+          stream.once('secureConnect', onSecure)
+          stream.once('error', onError)
+        })
       },
-      (error: unknown) =>
-        invokeConnectError(callback, error instanceof Error ? error : new Error(String(error)))
+      (error: unknown) => invokeConnectError(callback, asError(error))
     )
     return undefined
   }

@@ -18,7 +18,7 @@ import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
 } from './env-proxy-websocket-agent'
-import { RoutedWebSocketAgent } from './routed-websocket-agent'
+import { RoutedWebSocketAgent, type WebSocketRoute } from './routed-websocket-agent'
 
 function tlv(tag: number, ...parts: Buffer[]): Buffer {
   const body = Buffer.concat(parts)
@@ -571,7 +571,10 @@ describe('env-proxy-websocket-agent', () => {
     cleanups.push(proxy.close)
     withProcessProxyEnv({})
 
-    let route: URL | null = new URL(`http://127.0.0.1:${proxy.port}`)
+    let route: WebSocketRoute | null = {
+      proxy: new URL(`http://127.0.0.1:${proxy.port}`),
+      directFallback: false
+    }
     const targets: string[] = []
     const agent = new RoutedWebSocketAgent({
       secure: true,
@@ -651,7 +654,10 @@ describe('env-proxy-websocket-agent', () => {
     const proxy = await startConnectProxy({ forwardPort: wsServer.port })
     cleanups.push(proxy.close)
     withProcessProxyEnv({})
-    const routes = createRelayNetworkRoutes(async () => new URL(`http://127.0.0.1:${proxy.port}`))
+    const routes = createRelayNetworkRoutes(async () => ({
+      proxy: new URL(`http://127.0.0.1:${proxy.port}`),
+      directFallback: false
+    }))
 
     const control = routes.createControlSocket(`ws://127.0.0.1:${wsServer.port}/control`, 'jwt')
     cleanups.push(async () => control.terminate())
@@ -666,5 +672,43 @@ describe('env-proxy-websocket-agent', () => {
       undefined
     ])
     expect(wsServer.requests[1]?.headers['x-probe']).toBe('1')
+  })
+
+  it('falls back to a direct dial when a tunnel on an OS-sourced route fails, and stays strict otherwise', async () => {
+    const tlsServer = await startWsEchoServer('127.0.0.1')
+    cleanups.push(tlsServer.close)
+    // An intercepting proxy: it tunnels to a server whose certificate this client does not trust.
+    const interceptor = await startWsEchoServer('127.0.0.1')
+    cleanups.push(interceptor.close)
+    const loginProxy = await startConnectProxy({ rejectStatus: 407 })
+    cleanups.push(loginProxy.close)
+    const interceptingProxy = await startConnectProxy({ forwardPort: interceptor.port })
+    cleanups.push(interceptingProxy.close)
+    withProcessProxyEnv({})
+    const url = `wss://127.0.0.1:${tlsServer.port}/v1/host/control`
+    const dial = (proxy: string, directFallback: boolean): WebSocket => {
+      const agent = new RoutedWebSocketAgent({
+        secure: true,
+        resolveProxy: async () => ({ proxy: new URL(proxy), directFallback })
+      })
+      const ws = createEnvProxiedWebSocket(url, { agent, ca: tlsServer.cert })
+      cleanups.push(async () => ws.terminate())
+      return ws
+    }
+
+    const cases = [
+      ['407', `http://127.0.0.1:${loginProxy.port}`],
+      ['refused', 'http://127.0.0.1:1'],
+      ['tls', `http://127.0.0.1:${interceptingProxy.port}`]
+    ] as const
+    for (const [label, proxy] of cases) {
+      expect(await waitForOpenAndEcho(dial(proxy, true), label)).toBe(label)
+      expect((await waitForError(dial(proxy, false))).message).toMatch(
+        /407|ECONNREFUSED|certificate|self.signed|verify/i
+      )
+    }
+    expect(loginProxy.connects).toHaveLength(2)
+    expect(interceptingProxy.connects).toHaveLength(2)
+    expect(tlsServer.requests).toHaveLength(3)
   })
 })

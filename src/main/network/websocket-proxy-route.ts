@@ -1,21 +1,75 @@
+import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { resolveEnvProxyUrlForWebSocket } from '../../shared/network/websocket/env-proxy-websocket-agent'
+import type {
+  WebSocketProxyResolver,
+  WebSocketRoute
+} from '../../shared/network/websocket/routed-websocket-agent'
+import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
 
+// Data dials follow their control within seconds: one lookup serves them all, and a proxy
+// change (settings or a new session policy) starts over at once.
+export const WEBSOCKET_ROUTE_CACHE_MS = 10_000
+const MAX_CACHED_ORIGINS = 32
+
 /**
- * The HTTP(S) proxy a main-process WebSocket to `target` should tunnel through, in the same order as
- * child processes: the inherited proxy environment, then Orca's proxy setting, then the OS proxy
- * (PAC included) as the Chromium session resolves it. SOCKS-only routes, lookups that time out and
- * hosts without a session fall back to the environment alone, which was the only source before.
+ * The route a main-process WebSocket to `target` takes, in the same order as child processes: the
+ * inherited proxy environment, then Orca's proxy setting, then the OS proxy (PAC included) as the
+ * Chromium session resolves it. SOCKS-only routes, lookups that time out and hosts without a
+ * session use the environment alone, which was the only source before. An OS-sourced proxy was
+ * never used before, so a tunnel through it that fails dials directly (directFallback); the
+ * environment and Orca's setting are explicit choices and stay strict.
  */
-export async function resolveWebSocketProxy(target: URL): Promise<URL | null> {
+export async function lookupWebSocketRoute(target: URL): Promise<WebSocketRoute | null> {
   const httpTarget = new URL(target.href)
   httpTarget.protocol = target.protocol === 'wss:' ? 'https:' : 'http:'
-  let env: NodeJS.ProcessEnv | undefined
+  let resolved: Awaited<ReturnType<typeof resolveConfiguredOrSystemProxyEnv>> | null
   try {
-    env = (await resolveConfiguredOrSystemProxyEnv(undefined, { targetUrls: [httpTarget.href] }))
-      .env
+    resolved = await resolveConfiguredOrSystemProxyEnv(undefined, {
+      targetUrls: [httpTarget.href]
+    })
   } catch {
-    env = undefined
+    resolved = null
   }
-  return resolveEnvProxyUrlForWebSocket(target, env ?? process.env)
+  const proxy = resolveEnvProxyUrlForWebSocket(target, resolved?.env ?? process.env)
+  return proxy ? { proxy, directFallback: resolved?.source === 'system' } : null
 }
+
+export function createCachedWebSocketRouteResolver(
+  lookup: WebSocketProxyResolver = lookupWebSocketRoute,
+  now: () => number = Date.now
+): { resolve: WebSocketProxyResolver; clear: () => void } {
+  const cache = new Map<
+    string,
+    { settings: string; at: number; route: Promise<WebSocketRoute | null> }
+  >()
+  const resolve: WebSocketProxyResolver = (target) => {
+    const settings = JSON.stringify(readNetworkProxySettings() ?? null)
+    const cached = cache.get(target.origin)
+    if (cached && cached.settings === settings && now() - cached.at < WEBSOCKET_ROUTE_CACHE_MS) {
+      return cached.route
+    }
+    const route = lookup(target)
+    cache.delete(target.origin)
+    cache.set(target.origin, { settings, at: now(), route })
+    if (cache.size > MAX_CACHED_ORIGINS) {
+      const oldest = cache.keys().next().value
+      if (oldest !== undefined) {
+        cache.delete(oldest)
+      }
+    }
+    // A failed lookup is never served from the cache.
+    route.catch(() => {
+      if (cache.get(target.origin)?.route === route) {
+        cache.delete(target.origin)
+      }
+    })
+    return route
+  }
+  return { resolve, clear: () => cache.clear() }
+}
+
+const defaultResolver = createCachedWebSocketRouteResolver()
+onProxySessionReadinessChanged(() => defaultResolver.clear())
+
+export const resolveWebSocketProxy: WebSocketProxyResolver = defaultResolver.resolve

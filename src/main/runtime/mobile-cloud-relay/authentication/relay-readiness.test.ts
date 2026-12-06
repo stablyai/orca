@@ -17,6 +17,9 @@ describe('relayUnavailableReasonFor', () => {
     expect(relayUnavailableReasonFor(new Error('net::ERR_CONNECTION_TIMED_OUT'))).toBe(
       'connect_timeout'
     )
+    expect(relayUnavailableReasonFor(new Error('net::ERR_BLOCKED_BY_CLIENT'))).toBe(
+      'proxy_policy_unavailable'
+    )
     expect(relayUnavailableReasonFor(new Error('net::ERR_PROXY_CONNECTION_FAILED'))).toBe('network')
   })
 })
