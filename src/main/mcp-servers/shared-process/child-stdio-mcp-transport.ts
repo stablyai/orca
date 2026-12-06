@@ -11,36 +11,62 @@ export class ChildStdioMcpTransport implements Transport {
   onmessage?: (message: JSONRPCMessage) => void
   // One message past the SDK's 10 MiB default would end the server for every agent using it.
   private readonly buffer = new ReadBuffer({ maxBufferSize: 64 * 1024 * 1024 })
+  private started = false
   private closed = false
 
   constructor(private readonly child: ChildProcessWithoutNullStreams) {}
 
-  async start(): Promise<void> {
-    this.child.stdout.on('data', (chunk: Buffer) => {
-      try {
-        this.buffer.append(chunk)
-      } catch (error) {
-        this.onerror?.(error instanceof Error ? error : new Error(String(error)))
-        void this.close()
+  private readonly onStdoutData = (chunk: Buffer): void => {
+    if (this.closed) {
+      return
+    }
+    try {
+      this.buffer.append(chunk)
+    } catch (error) {
+      this.onerror?.(error instanceof Error ? error : new Error(String(error)))
+      void this.close()
+      return
+    }
+    for (;;) {
+      if (this.closed) {
         return
       }
-      for (;;) {
-        let message: JSONRPCMessage | null
-        try {
-          message = this.buffer.readMessage()
-        } catch {
-          // A line that isn't JSON-RPC (a server logging to stdout) is skipped, as agents skip it.
-          continue
-        }
-        if (!message) {
-          return
-        }
-        this.onmessage?.(message)
+      let message: JSONRPCMessage | null
+      try {
+        message = this.buffer.readMessage()
+      } catch {
+        // A line that isn't JSON-RPC (a server logging to stdout) is skipped, as agents skip it.
+        continue
       }
-    })
-    this.child.stdout.on('error', (error) => this.onerror?.(error))
-    this.child.stdin.on('error', (error) => this.onerror?.(error))
-    this.child.once('close', () => void this.close())
+      if (!message) {
+        return
+      }
+      this.onmessage?.(message)
+    }
+  }
+
+  private readonly onStreamError = (error: Error): void => {
+    if (!this.closed) {
+      this.onerror?.(error)
+    }
+  }
+
+  private readonly onChildClose = (): void => {
+    void this.close()
+  }
+
+  async start(): Promise<void> {
+    if (this.started) {
+      throw new Error('ChildStdioMcpTransport already started')
+    }
+    if (this.closed) {
+      throw new Error('ChildStdioMcpTransport is closed')
+    }
+    this.started = true
+    this.child.stdout.on('data', this.onStdoutData)
+    this.child.stdout.on('error', this.onStreamError)
+    this.child.stdin.on('error', this.onStreamError)
+    this.child.once('close', this.onChildClose)
   }
 
   send(message: JSONRPCMessage): Promise<void> {
@@ -65,6 +91,8 @@ export class ChildStdioMcpTransport implements Transport {
       return
     }
     this.closed = true
+    this.child.stdout.off('data', this.onStdoutData)
+    this.child.off('close', this.onChildClose)
     this.buffer.clear()
     this.child.stdin.end()
     this.onclose?.()
