@@ -5679,7 +5679,7 @@
     },
     "hostWorkspaceListStates": {
       "loadIncomplete": "Tüm çalışma alanları yüklenemedi",
-      "workspaceTooLarge": "Bir çalışma alanı yüklenemeyecek kadar büyük.",
+      "workspaceTooLarge": "Çalışma alanı yüklenemeyecek kadar büyük",
       "loadedOfTotal": "{{totalCount}} çalışma alanından {{enumerated}} tanesi yüklendi",
       "moreAffected": "ve {{count}} tane daha",
       "checkHost": "Bilgisayarınızın uyanık ve Orca'nın çalışır durumda olduğunu kontrol edin",
