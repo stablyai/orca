@@ -38,10 +38,14 @@ export class AcpSessionLaneSlot {
   private readingPaused = false
   private laneBackpressured = false
   private observerPaused = false
+  private disposed = false
   private readonly deferredChildUpdates: unknown[] = []
   private readonly early: (() => void)[] = []
 
   whenReady(deliver: () => void): void {
+    if (this.disposed) {
+      return
+    }
     if (this.lane) {
       deliver()
     } else if (this.early.length < 2_048) {
@@ -57,6 +61,9 @@ export class AcpSessionLaneSlot {
     onReplayOverflow: () => void
     now: () => number
   }): void {
+    if (this.disposed) {
+      return
+    }
     this.lane = input.lane
     this.reattaching = input.attaching
     this.disposeChildObserver()
@@ -93,16 +100,24 @@ export class AcpSessionLaneSlot {
     if (input.attaching) {
       input.lane.translator.beginLoad()
     }
-    this.early.splice(0).forEach((deliver) => deliver())
+    for (const deliver of this.early.splice(0)) {
+      if (this.disposed || this.lane !== input.lane) {
+        break
+      }
+      deliver()
+    }
   }
 
   setReadingPaused(paused: boolean): void {
+    if (this.disposed) {
+      return
+    }
     this.readingPaused = paused
     this.syncChildObserverPause()
   }
 
   observeChildUpdate(update: unknown, isReplay = false): void {
-    if (isReplay) {
+    if (isReplay || this.disposed) {
       return
     }
     if (this.reattaching) {
@@ -115,6 +130,9 @@ export class AcpSessionLaneSlot {
   }
 
   finishLoad() {
+    if (this.disposed) {
+      return null
+    }
     this.reattaching = false
     const replayed = this.history?.frames() ?? null
     this.history = null
@@ -131,26 +149,36 @@ export class AcpSessionLaneSlot {
   }
 
   clear(): void {
-    this.disposeChildObserver()
     this.lane = null
+    this.reattaching = false
     this.history = null
+    this.disposeChildObserver()
   }
 
   disposeChildObserver(): void {
+    const observer = this.childObserver
+    this.childObserver = null
     this.unbindLaneBackpressure?.()
     this.unbindLaneBackpressure = null
     this.laneBackpressured = false
     this.observerPaused = false
     this.deferredChildUpdates.length = 0
-    this.childObserver?.dispose()
-    this.childObserver = null
+    observer?.dispose()
   }
 
   dispose(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
     this.readingPaused = false
-    this.disposeChildObserver()
-    this.lane?.dispose()
+    const lane = this.lane
     this.early.length = 0
+    try {
+      this.clear()
+    } finally {
+      lane?.dispose()
+    }
   }
 
   private syncChildObserverPause(): void {
