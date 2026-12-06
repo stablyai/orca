@@ -68,8 +68,6 @@ export type CodexAppServerConnection = {
     spawnSources?: CodexThreadSpawnSources
     /** The last seq of this attach's replay (lines the daemon spooled before it); 0 when none. */
     replayThrough?: () => number
-    /** Handed (or being handed) to its daemon: an exit reported now is no observation of it. */
-    handedOff?: () => boolean
     /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; present on a reattached app-server. */
     launchOutgrown?: (
       toolsOutdated: boolean,

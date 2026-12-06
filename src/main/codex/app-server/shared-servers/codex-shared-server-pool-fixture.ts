@@ -10,7 +10,6 @@ import type {
 } from '../codex-app-server-connection-types'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexSharedServerWindowsJob } from './codex-shared-server-windows-job'
-import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import { codexOpenedThreadId } from './codex-shared-server-frames'
 
 /** A scripted Codex app-server and chat handlers for the shared-server tests. */
@@ -28,8 +27,7 @@ export type FakeServer = {
   /** Answers the thread/start held by `holdOpen`. */
   releaseOpen: () => void
   finishUnload: (threadId: string) => void
-  /** Its exit, as Codex's connection reports it (a lost relay's error is marked so). */
-  crash: (error?: Error) => void
+  crash: () => void
   /** The server goes unusable without its exit being proven yet. */
   closeTransport: () => void
 }
@@ -48,8 +46,6 @@ export function fakeCodex(
     rejectOtherWriters?: boolean
     interruptRefused?: boolean
     windowsJob?: () => CodexSharedServerWindowsJob
-    /** Replaces the host sweep, so a test can hold a chat's release inside it. */
-    sweep?: CodexSharedServerProcessSweep
   } = {}
 ) {
   const servers: FakeServer[] = []
@@ -78,10 +74,10 @@ export function fakeCodex(
         closingThreads.delete(threadId)
         handlers.onNotification?.('thread/closed', { threadId })
       },
-      crash: (error = new Error('codex crashed')) => {
+      crash: () => {
         closed = true
-        handlers.onClose?.(error)
-        handlers.onExit?.(error, { expected: false })
+        handlers.onClose?.(new Error('codex crashed'))
+        handlers.onExit?.(new Error('codex crashed'), { expected: false })
       },
       closeTransport: () => {
         closed = true
@@ -286,7 +282,7 @@ export function fakeCodex(
     pool: withKnownVersion(
       new CodexSharedServerPool(
         connect,
-        codex.sweep ?? (async () => !sweep.leftovers),
+        async () => !sweep.leftovers,
         codex.windowsJob ?? (() => undefined)
       )
     )
@@ -317,7 +313,7 @@ export async function startThread(connection: CodexAppServerConnection): Promise
 }
 
 /** Chats share only a Codex whose version is known; the tests' launches all report one. */
-export function withKnownVersion(pool: CodexSharedServerPool): CodexSharedServerPool {
+function withKnownVersion(pool: CodexSharedServerPool): CodexSharedServerPool {
   const open = pool.open.bind(pool)
   pool.open = (launch, handlers, options) =>
     open(launch, handlers, { codexVersion: 'codex-cli 0.167.0', ...options })
