@@ -66,7 +66,16 @@ export const opened = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-label^="Show diff:"]')?.click()
+  }
+})
+export const openedByRow = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label^="Show diff:"]')
+      ?.parentElement?.click()
   }
 })
 export const hideShown = defineFixture({

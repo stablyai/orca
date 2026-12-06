@@ -54,7 +54,11 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
   const shownPath = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
   return (
     <div>
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div
+        className="flex min-w-0 cursor-pointer items-center gap-0.5 rounded-md hover:bg-accent/50"
+        onClick={() => setOpen(!open)}
+        onPointerEnter={() => warmNativeChatDiffHighlighter(file.path)}
+      >
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -72,6 +76,7 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
             </>
           }
           action={openAction}
+          actionTarget="label"
         />
         <Button
           variant="ghost"
@@ -81,9 +86,11 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           aria-label={t('components.native-chat.turnDiff.showDiff', 'Show diff: {{path}}', {
             path: file.path
           })}
-          onClick={() => setOpen(!open)}
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(!open)
+          }}
           // Its patches open with the row, before a card of theirs could load the grammar.
-          onPointerEnter={() => warmNativeChatDiffHighlighter(file.path)}
           onFocus={() => warmNativeChatDiffHighlighter(file.path)}
         >
           <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
