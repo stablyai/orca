@@ -181,11 +181,27 @@ export function WorktreeCardReferenceDetailsHover({
         ? () => card.handleUnlinkReview()
         : undefined
   // Why: marked as an identity indicator so a whole-card hover (rename error) yields to it.
+  const indicator = createIndicatorHoverHandlers(
+    card.detailsHoverControl.handleHoverOpenChange,
+    hasHoverDetails
+  )
   const indicatorProps: React.HTMLAttributes<HTMLElement> & {
     'data-worktree-card-identity-indicator': string
   } = {
     'data-worktree-card-identity-indicator': '',
-    ...createIndicatorHoverHandlers(card.detailsHoverControl.handleHoverOpenChange, hasHoverDetails)
+    ...indicator,
+    onPointerLeave: (event) => {
+      indicator.onPointerLeave(event)
+      // Why: handing back to the whole-card hover must not leave this one open beside it.
+      const next = event.relatedTarget
+      if (
+        hasHoverDetails &&
+        next instanceof Element &&
+        event.currentTarget.closest('[data-worktree-card-hover-trigger]')?.contains(next)
+      ) {
+        handleHoverOpenChange(false)
+      }
+    }
   }
   const canOpenLinear =
     Boolean(card.linearIssue?.url) && card.linearIssue?.identifier === linearIssue?.identifier
@@ -325,7 +341,8 @@ export function WorktreeCardIdentityHover({
           if (
             !open ||
             !identityRef.current?.querySelector(
-              '[data-worktree-card-identity-indicator]:hover, [data-worktree-card-identity-indicator]:focus-visible'
+              // Why: an indicator may wrap its focusable control, e.g. the PR icon's link.
+              '[data-worktree-card-identity-indicator]:hover, [data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
             )
           ) {
             hoverControl.handleHoverOpenChange(open)

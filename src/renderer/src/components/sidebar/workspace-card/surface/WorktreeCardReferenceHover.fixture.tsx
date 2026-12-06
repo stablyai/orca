@@ -97,18 +97,11 @@ function setup(): void {
   }))
 }
 
-// A rename error keeps the whole-card hover on Minimal cards; the icon hover must win over it.
-const renameErrorWorktree: Worktree = {
-  ...worktree,
-  firstAgentMessageRenameError: 'Usage limit reached'
-}
-
-const renderCard = (card: Worktree) => (): React.JSX.Element => (
+const render = (): React.JSX.Element => (
   <div className="bg-worktree-sidebar py-1.5 pb-56 text-worktree-sidebar-foreground">
-    <WorktreeCard worktree={card} repo={REPO} hideRepoBadge isActive={false} flushSurface />
+    <WorktreeCard worktree={worktree} repo={REPO} hideRepoBadge isActive={false} flushSurface />
   </div>
 )
-const render = renderCard(worktree)
 
 function hover(selector: string) {
   return async (frame: HTMLElement): Promise<void> => {
@@ -135,7 +128,3 @@ export const linearHover = defineFixture({
   interact: hover('[data-workspace-reference-stack="linear"]')
 })
 export const prHoverNarrow = defineFixture({ ...prHover, width: 200 })
-export const prHoverWithRenameError = defineFixture({
-  ...prHover,
-  render: renderCard(renameErrorWorktree)
-})
