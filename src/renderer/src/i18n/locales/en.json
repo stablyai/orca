@@ -27166,8 +27166,8 @@
       "title": "Switch accounts automatically"
     },
     "pause": {
-      "pause": "Pause auto switching for this account",
-      "resume": "Resume auto switching for this account"
+      "pause": "Pause account from auto switching",
+      "resume": "Resume account for auto switching"
     },
     "rowMenu": {
       "moreActions": "More actions",

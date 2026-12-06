@@ -110,8 +110,8 @@ export function AccountRowMoreMenu({
           <DropdownMenuItem disabled={pause.disabled} onSelect={pause.onToggle}>
             {pause.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
             {pause.paused
-              ? t('accounts.pause.resume', 'Resume auto switching for this account')
-              : t('accounts.pause.pause', 'Pause auto switching for this account')}
+              ? t('accounts.pause.resume', 'Resume account for auto switching')
+              : t('accounts.pause.pause', 'Pause account from auto switching')}
           </DropdownMenuItem>
         ) : null}
         {(rename || pause) && remove ? <DropdownMenuSeparator /> : null}
