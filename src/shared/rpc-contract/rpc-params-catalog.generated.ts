@@ -985,6 +985,7 @@ import {
   HostedReviewCreationEligibility,
   HostedReviewForBranch
 } from './source-control/hosted-review-params'
+import { JjWorkspaceParams } from './source-control/jj-params'
 import {
   DictationChunk,
   DictationHandle,
@@ -1998,6 +1999,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'jira.status': null,
   'jira.testConnection': SiteSelection,
   'jira.updateIssue': IssueUpdate,
+  'jj.refreshWorkspace': JjWorkspaceParams,
+  'jj.workspaceState': JjWorkspaceParams,
   'layout.apply': LayoutApplyParams,
   'layout.getRemoteSnapshots': null,
   'layout.reopenHeldPanes': LayoutReopenHeldPanesParams,

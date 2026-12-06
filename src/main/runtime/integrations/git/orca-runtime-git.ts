@@ -3,6 +3,7 @@ import type { RuntimeGitGenerationCommands } from './runtime-git-generation-comm
 import type { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 import type { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
+import type { RuntimeJjCommands } from './runtime-jj-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -38,6 +39,8 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitRemoteFileUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteFileUrl']
   readonly getRuntimeGitRemoteCommitUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteCommitUrl']
   readonly getRuntimeGitBlame: RuntimeGitDiffCommands['getRuntimeGitBlame']
+  readonly getRuntimeJjWorkspaceState: RuntimeJjCommands['getRuntimeJjWorkspaceState']
+  readonly refreshRuntimeJjWorkspace: RuntimeJjCommands['refreshRuntimeJjWorkspace']
   readonly abortRuntimeGitMerge: RuntimeGitSyncCommands['abortRuntimeGitMerge']
   readonly abortRuntimeGitRebase: RuntimeGitSyncCommands['abortRuntimeGitRebase']
   readonly continueRuntimeGitRebase: RuntimeGitSyncCommands['continueRuntimeGitRebase']
@@ -82,6 +85,9 @@ export class RuntimeGitCommands {
       import('./runtime-git-diff-commands').then(
         ({ RuntimeGitDiffCommands: Ctor }) => new Ctor(host)
       )
+    )
+    const getJj = lazyInstance(() =>
+      import('./runtime-jj-commands').then(({ RuntimeJjCommands: Ctor }) => new Ctor(host))
     )
     const getSync = lazyInstance(() =>
       import('./runtime-git-sync-commands').then(
@@ -133,6 +139,10 @@ export class RuntimeGitCommands {
     this.getRuntimeGitRemoteCommitUrl = async (...args) =>
       (await getDiff()).getRuntimeGitRemoteCommitUrl(...args)
     this.getRuntimeGitBlame = async (...args) => (await getDiff()).getRuntimeGitBlame(...args)
+    this.getRuntimeJjWorkspaceState = async (...args) =>
+      (await getJj()).getRuntimeJjWorkspaceState(...args)
+    this.refreshRuntimeJjWorkspace = async (...args) =>
+      (await getJj()).refreshRuntimeJjWorkspace(...args)
 
     this.abortRuntimeGitMerge = async (...args) => (await getSync()).abortRuntimeGitMerge(...args)
     this.abortRuntimeGitRebase = async (...args) => (await getSync()).abortRuntimeGitRebase(...args)

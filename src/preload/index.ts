@@ -76,6 +76,7 @@ import { docPreviewApi } from './api/document-preview/doc-preview-bridge'
 import { notebookApi } from './api/document-preview/notebook-bridge'
 import { fsApi } from './api/filesystem/fs-bridge'
 import { gitApi } from './api/source-control/git-bridge'
+import { jjApi } from './api/source-control/jj-bridge'
 import { uiApi } from './api/window-ui/ui-bridge'
 import { statsApi } from './api/diagnostics/stats-bridge'
 import { memoryApi } from './api/diagnostics/memory-bridge'
@@ -195,6 +196,7 @@ const api = {
   notebook: notebookApi,
   fs: fsApi,
   git: gitApi,
+  jj: jjApi,
   ui: uiApi,
   stats: statsApi,
   memory: memoryApi,
