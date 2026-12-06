@@ -89,6 +89,22 @@ describe('bot home', () => {
     expect(JSON.parse(await readFile(join(folder, 'bot.json'), 'utf8')).agent).toBe('codex')
   })
 
+  it('keeps the Orca block a running Doubao chat reads on every turn', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot({ agent: 'doubao' }))
+    const home = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    await writeFile(
+      join(folder, 'AGENTS.md'),
+      `${home}\n<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->\n`
+    )
+
+    await writeBotHome(fs, folder, makeBot({ agent: 'doubao', name: 'Critic' }))
+
+    const text = await readFile(join(folder, 'AGENTS.md'), 'utf8')
+    expect(text).toContain('You are Critic')
+    expect(text).toContain('<!-- orca:begin -->\nAnswer in one line.\n<!-- orca:end -->')
+  })
+
   it('refuses only a home another bot owns', async () => {
     const folder = join(root, 'reviewer')
     await writeBotHome(fs, folder, makeBot())

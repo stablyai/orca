@@ -10,6 +10,7 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
+import { withKeptOrcaBlock } from '../acp/launch/acp-folder-context-file'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
@@ -225,8 +226,12 @@ export async function writeBotHome(
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
-    if ((await fs.readText(path)) !== file.text) {
-      await fs.writeText(path, file.text)
+    const existing = await fs.readText(path)
+    // A Doubao chat keeps its standing instructions in this file's Orca block and rereads it on every
+    // turn, so rewriting the file whole would take them from a chat that is running.
+    const text = file.path === 'AGENTS.md' ? withKeptOrcaBlock(existing, file.text) : file.text
+    if (existing !== text) {
+      await fs.writeText(path, text)
     }
   }
 }

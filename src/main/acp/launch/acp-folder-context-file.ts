@@ -47,6 +47,16 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
   return start && end ? { start: start.index, end: end.index + end[0].length } : null
 }
 
+/** `text` followed by the Orca block `existing` carries, so a writer that owns the whole file keeps
+ *  what a chat's launch put there for its agent to read. */
+export function withKeptOrcaBlock(existing: string | null, text: string): string {
+  if (existing === null) {
+    return text
+  }
+  const range = orcaBlockRange(existing)
+  return range ? `${text.trimEnd()}\n\n${existing.slice(range.start, range.end)}\n` : text
+}
+
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
