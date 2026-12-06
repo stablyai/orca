@@ -1,40 +1,40 @@
 # Security Policy
 
-> **Read this first:** Orca is built by a small 5-person team.
+> **Please note before submitting:**
 >
-> - **No bug bounty.**
+> - **No bug bounty program.**
 > - **We do not request or issue CVEs.**
-> - **No AI-generated reports, automated scanner dumps, or batch submissions.**
-> - **No private advisory / embargo theater for non-Critical bugs.**
->
-> If you are looking for CVE numbers, GHSA trophies, or bounty payouts, please do not submit reports here. Reports that violate the rules below will be closed immediately without comment.
+> - **We do not publish GitHub Security Advisories for routine fixes, Low/Medium bugs, or hardening.**
+> - **Every private report must include a complete, human-verified, end-to-end working reproducer against the latest release or `main`.** Reports that do not meet these requirements will be closed without comment.
 
 ## Reporting a Vulnerability
 
-**Please do not report exploitable High/Critical vulnerabilities through public GitHub issues, pull requests, or discussions.**
+**Please do not report exploitable High or Critical vulnerabilities through public GitHub issues, pull requests, or discussions.**
 
 Report genuine, high-impact vulnerabilities privately through GitHub:
 [**Security → Report a vulnerability**](https://github.com/stablyai/orca/security/advisories/new).
 
-Reserve private reports strictly for **exploitable High or Critical trust-boundary vulnerabilities** where public filing would put users at immediate risk before a fix ships. For everything else — Low/Medium bugs, hardening ideas, defense-in-depth improvements, privacy/redaction tweaks, or ordinary bugs — open a normal public issue or PR.
+Reserve private security reports strictly for **exploitable High or Critical trust-boundary vulnerabilities** where public filing would put users at immediate risk before a fix ships. For Low/Medium issues, hardening ideas, defense-in-depth improvements, privacy/redaction tweaks, or ordinary bugs, please open a normal public issue or pull request.
 
-### Strict Submission Requirements
+### Submission Requirements
 
-Like the Linux kernel security policy, an untriggerable, partial, or theoretical finding is not a security bug. Every private report **must**:
+Like the Linux kernel security policy, an untriggerable, partial, or theoretical finding is not a security vulnerability. Every private report must:
 
-- be written **concisely by a human** (direct prose, not pasted AI-generated walls of text)
-- name the affected component, exact Orca release or `main` commit hash, and OS
-- include a **complete, self-contained, end-to-end working reproducer** verified by you on the latest release or `main` (no source-only speculation, no partial chains, no "step X didn't reproduce")
-- clearly state the **trust boundary crossed**: who the attacker is, what access they start with, and what new capability they gain that they did not already have
+- be written concisely in your own words (not pasted walls of generated text)
+- identify the affected component, exact Orca release or `main` commit hash, and operating system
+- include a **complete, self-contained, end-to-end working reproducer** verified on the latest release or `main` (no source-only speculation, partial chains, or unverified steps)
+- clearly describe the **trust boundary crossed**: who the attacker is, what access they start with, and what new capability they gain that they did not already have
 
-### Zero-Tolerance Policy for AI Slop & Advisory Farming
+### AI-Assisted Research
 
-We have zero bandwidth to triage automated audits or CVE-farming batches. We will **immediately close without response** any report that:
+Using AI tools during security research is acceptable **only** when a human researcher personally reproduces the full exploit end-to-end against a current build, confirms it crosses a real trust boundary in our threat model below, and submits a concise, direct report.
 
-- appears to be AI-generated, automated scanner output, or copy-pasted boilerplate
-- lacks a complete end-to-end working reproducer on the latest release or `main`
-- submits multiple minor/speculative findings in a batch or splits one root cause across multiple advisories
-- falls outside our Threat Model below, or asks to negotiate CVEs, CVSS scores, or private embargoes
+We will immediately close without comment any report that:
+
+- consists of unverified automated scanner output or unverified AI-generated text
+- omits a complete end-to-end working reproducer on the latest release or `main`
+- submits batches of minor or speculative findings, or splits one root cause across multiple advisories
+- falls outside the threat model below, or requests CVE assignment, CVSS negotiation, or private embargoes for non-Critical issues
 
 ## Threat Model & Scope
 
@@ -59,8 +59,8 @@ Real trust-boundary crossings on a properly configured installation:
 ## Supported Versions, CVEs, Credit & Disclosure
 
 - **Supported versions**: Fixes land on `main` and ship in the next release. Always verify against the latest release or `main` before reporting.
-- **No bug bounty**: Orca does not run a bug bounty program.
-- **No CVEs**: We do **not** request or issue CVEs. We fix real vulnerabilities quickly in normal releases rather than spending engineering time on CVE administration.
+- **No bug bounty**: Orca does not run a paid bug bounty program.
+- **No CVEs**: Orca does **not** request or issue CVEs. We prioritize shipping fast fixes in normal releases rather than CVE administration.
 - **Advisories**: We do not publish GitHub Security Advisories for routine fixes, Low/Medium bugs, or hardening. We only publish a GitHub Security Advisory (without a CVE) in the rare case of a Critical vulnerability where users must be notified to upgrade urgently.
-- **Credit**: We genuinely appreciate real security research and gladly credit valid fixes via `Reported-by:` commit trailers and release notes (including named co-researchers when requested).
-- **Disclosure**: We prefer fast public fixes over embargoes. Sub-Critical issues may be fixed publicly in normal PRs without an embargo window. For Critical issues, please give us a brief window to ship a fix before sharing exploit details publicly.
+- **Credit**: We appreciate responsible security research and gladly credit valid fixes via `Reported-by:` commit trailers and release notes (including named co-researchers when requested).
+- **Disclosure**: We prefer fast public fixes over lengthy embargoes. Non-Critical issues may be fixed publicly in normal pull requests without an embargo window. For Critical issues, please allow a brief window to ship a fix before sharing exploit details publicly.
