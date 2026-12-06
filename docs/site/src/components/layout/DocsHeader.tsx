@@ -25,7 +25,7 @@ async function getGithubStars(): Promise<number | undefined> {
 }
 
 function formatStars(stars: number): string {
-  return stars >= 1000 ? `${parseFloat((stars / 1000).toFixed(1))}k` : String(stars)
+  return stars >= 1000 ? `${Number.parseFloat((stars / 1000).toFixed(1))}k` : String(stars)
 }
 
 export async function DocsHeader() {
