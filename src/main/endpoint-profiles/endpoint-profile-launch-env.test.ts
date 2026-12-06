@@ -1,9 +1,11 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync
@@ -357,5 +359,94 @@ describe('endpoint profile launch env', () => {
       models: ['other-model']
     })
     expect(state.profiles[0].defaultModel).toBeUndefined()
+  })
+  it('never moves a chat that already has a session onto a profile', async () => {
+    const id = await addProfile()
+    await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
+    const existing = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'old-chat',
+      hasSession: true
+    })
+    expect(existing).toEqual({})
+    const again = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'old-chat'
+    })
+    expect(again).toEqual({})
+  })
+
+  it('does not replace saved bindings after a failed read, and launches without a profile', async () => {
+    const id = await addProfile()
+    await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
+    const file = join(userData, 'endpoint-profile-session-bindings.json')
+    writeFileSync(file, '{ not json')
+    const warnings: string[] = []
+    const unreadable = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-a',
+      logger: { warn: (message) => warnings.push(message) }
+    })
+    expect(unreadable).toEqual({})
+    expect(warnings).toHaveLength(1)
+    expect(readFileSync(file, 'utf8')).toBe('{ not json')
+
+    writeFileSync(file, JSON.stringify({ 'chat-a': { profileId: null, unattended: false } }))
+    const recovered = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-a'
+    })
+    expect(recovered).toEqual({})
+    const fresh = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-b'
+    })
+    expect(fresh.QWEN_CONFIG_DIR).toBe(managedDir(id))
+    expect(JSON.parse(readFileSync(file, 'utf8'))['chat-a']).toEqual({
+      profileId: null,
+      unattended: false
+    })
+  })
+
+  it('keeps a chat off the profile when its binding cannot be saved, and saves it later', async () => {
+    const id = await addProfile()
+    await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
+    const file = join(userData, 'endpoint-profile-session-bindings.json')
+    chmodSync(userData, 0o500)
+    let failed: Record<string, string>
+    try {
+      failed = await chatEndpointProfileEnv('qwen-code', settings, {
+        bot: false,
+        sessionId: 'chat-a'
+      })
+    } finally {
+      chmodSync(userData, 0o700)
+    }
+    expect(failed).toEqual({})
+    expect(existsSync(file)).toBe(false)
+
+    const later = await chatEndpointProfileEnv('qwen-code', settings, {
+      bot: false,
+      sessionId: 'chat-b'
+    })
+    expect(later.QWEN_CONFIG_DIR).toBe(managedDir(id))
+    expect(JSON.parse(readFileSync(file, 'utf8'))['chat-a']).toEqual({
+      profileId: null,
+      unattended: false
+    })
+  })
+
+  it('relinks shared folders when the config folder they come from changes', async () => {
+    const first = join(homeState.dir, 'first')
+    const second = join(homeState.dir, 'second')
+    for (const dir of [first, second]) {
+      mkdirSync(join(dir, 'skills'), { recursive: true })
+    }
+    const id = await addProfile()
+    await selectEndpointProfile({ agent: 'qwen-code', id }, selection)
+    await endpointProfileLaunchEnv('qwen-code', settings, { env: { QWEN_CONFIG_DIR: first } })
+    expect(realpathSync(join(managedDir(id), 'skills'))).toBe(realpathSync(join(first, 'skills')))
+    await endpointProfileLaunchEnv('qwen-code', settings, { env: { QWEN_CONFIG_DIR: second } })
+    expect(realpathSync(join(managedDir(id), 'skills'))).toBe(realpathSync(join(second, 'skills')))
   })
 })

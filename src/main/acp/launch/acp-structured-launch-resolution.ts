@@ -237,6 +237,7 @@ export function acpStructuredLaunchPart(
     const endpointEnv = await chatEndpointProfileEnv(spec.agent, basis.commandSettings(), {
       bot: !!tools.botId,
       sessionId: identity.sessionId,
+      hasSession: record.providerHandleChain.length > 0,
       env: childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
       logger: deps.logger
     })

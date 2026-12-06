@@ -3,7 +3,10 @@ import type {
   EndpointProfile,
   EndpointProfileActiveIds
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
-import { bindEndpointProfileSession } from './endpoint-profile-session-binding'
+import {
+  bindEndpointProfileSession,
+  type EndpointProfileSessionBinding
+} from './endpoint-profile-session-binding'
 import {
   prepareQwenEndpointProfileHome,
   qwenEndpointProfileHomeGeneration
@@ -100,18 +103,29 @@ export async function chatEndpointProfileEnv(
   options: {
     bot: boolean
     sessionId?: string
+    /** The chat already has a provider session, so it began before any profile applied to it. */
+    hasSession?: boolean
     env?: Record<string, string | undefined>
     logger?: { warn: (message: string, fields: { scope: string; agent: string }) => void }
   }
 ): Promise<Record<string, string>> {
   const selected = agent === 'qwen-code' ? settings?.activeEndpointProfileIds?.[agent] : undefined
   const unattendedNow = options.bot || isUnattendedLaunch()
-  const binding = options.sessionId
-    ? await bindEndpointProfileSession(options.sessionId, () => ({
-        profileId: selected ?? null,
-        unattended: unattendedNow
-      }))
-    : { profileId: selected ?? null, unattended: unattendedNow }
+  // A chat that already has a session saved in the person's own Qwen folder (or predates this feature) never moves to a profile: the managed folder holds no history to resume.
+  const first = (): EndpointProfileSessionBinding => ({
+    profileId: options.hasSession ? null : (selected ?? null),
+    unattended: unattendedNow
+  })
+  const bound = options.sessionId
+    ? await bindEndpointProfileSession(options.sessionId, first)
+    : { binding: first() }
+  if (bound.notice) {
+    options.logger?.warn(bound.notice, { scope: 'endpoint-profiles', agent })
+  }
+  const binding = bound.binding
+  if (binding === null) {
+    return {}
+  }
   if (binding.profileId === null) {
     return {}
   }

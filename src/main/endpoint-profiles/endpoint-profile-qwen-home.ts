@@ -6,6 +6,7 @@ import {
   lstat,
   mkdir,
   readFile,
+  readlink,
   rename,
   rm,
   stat,
@@ -122,10 +123,21 @@ async function linkSharedFolders(managedDir: string, ownDir: string): Promise<vo
     const target = join(ownDir, name)
     const link = join(managedDir, name)
     try {
-      if (!(await stat(target)).isDirectory() || (await lstat(link).catch(() => null))) {
+      const existing = await lstat(link).catch(() => null)
+      if (existing && !existing.isSymbolicLink()) {
         continue
       }
-      await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir')
+      const hasTarget = (await stat(target).catch(() => null))?.isDirectory() === true
+      if (existing) {
+        // A link left by an earlier launch that read another config folder must not mix its folders with these settings.
+        if (hasTarget && (await readlink(link).catch(() => null)) === target) {
+          continue
+        }
+        await unlink(link)
+      }
+      if (hasTarget) {
+        await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir')
+      }
     } catch {
       // Sharing is best effort; Qwen then starts with an empty folder.
     }
