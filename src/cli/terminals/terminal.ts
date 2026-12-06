@@ -1,7 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import type {
-  RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
@@ -21,7 +20,8 @@ import {
   formatTerminalSetPaneTitle,
   formatTerminalShow,
   formatTerminalSplit,
-  formatTerminalWait
+  formatTerminalWait,
+  type TerminalFocusResult
 } from './terminal-format'
 import { printResult } from '../output/command-result-output'
 import {
@@ -59,13 +59,35 @@ import { terminalSendHandler } from './terminal-send'
 const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
 
 const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
+  const here = flags.get('here') === true
+  if (here && client.isRemote && !client.environmentSelector) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'terminal switch --here needs a saved environment. Save it with `orca environment add --name <name> --pairing-code <code>`, then retry with --environment <name>.'
+    )
+  }
   const terminal = await getTerminalHandle(flags, cwd, client)
-  const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
+  if (here && client.isRemote) {
+    // 'caller' validates the handle without moving the host's own window.
+    const result = await client.call<TerminalFocusResult>('terminal.focus', {
+      terminal,
+      navigation: 'caller'
+    })
+    const revealedHere = await revealPairedTerminalOnLocalDesktop(client, terminal)
+    result.result.focus.navigated = revealedHere
+    result.result.focus.revealedHere = revealedHere
+    printResult(result, json, formatTerminalFocus)
+    return
+  }
+  const result = await client.call<TerminalFocusResult>('terminal.focus', {
     terminal,
     navigation: 'host'
   })
   if (client.isRemote && result.result.focus.navigated === false) {
     result.result.focus.navigated = await revealPairedTerminalOnLocalDesktop(client, terminal)
+  }
+  if (here) {
+    result.result.focus.revealedHere = result.result.focus.navigated === true
   }
   printResult(result, json, formatTerminalFocus)
 }
