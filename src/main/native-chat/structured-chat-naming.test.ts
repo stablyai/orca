@@ -391,3 +391,234 @@ describe('automatic naming of a hand-off chat', () => {
     ).toMatchObject({ name: 'Generated', generatedFrom: ['Plan the release'] })
   })
 })
+
+describe('automatic Claude own-title adoption', () => {
+  function setupOwnTitle(options: {
+    provider?: 'claude' | 'codex' | 'antigravity'
+    firstPrompt: string
+    ownTitle: () => Promise<string | null>
+    settings?: ReturnType<StructuredChatNamingDeps['getSettings']>
+  }) {
+    let currentPrompt = options.firstPrompt
+    let lastStatus: 'working' | 'idle' | undefined
+    let record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: options.provider ?? 'claude'
+    })
+    let ownTitleCalls = 0
+    const generatedFrom: string[] = []
+    const naming = createStructuredChatNamingHandler({
+      getStore: () => ({
+        getRecord: (id) => (id === SESSION ? record : null),
+        compareAndSetConversationName: async (id, name, expected, expectedContextId = null) => {
+          const currentContext = record.providerContextBoundary?.operationId ?? null
+          if (
+            id !== SESSION ||
+            record.conversationNameSource === 'user' ||
+            (record.conversationName ?? null) !== expected ||
+            currentContext !== expectedContextId
+          ) {
+            return null
+          }
+          record = { ...record, conversationName: name ?? undefined }
+          return record
+        },
+        setUserConversationName: async (_id, name, write) => {
+          record =
+            write === 'release'
+              ? { ...record, conversationName: undefined, conversationNameSource: undefined }
+              : { ...record, conversationName: name, conversationNameSource: 'user' }
+          return { record, applied: true }
+        }
+      }),
+      getSettings: () => options.settings ?? {},
+      readFirstPrompt: async () => currentPrompt,
+      readJournalFirstPrompt: async () => currentPrompt,
+      workerTaskTitle: () => null,
+      ownTitle: async () => {
+        ownTitleCalls += 1
+        return options.ownTitle()
+      },
+      generate: async (_record, prompt) => {
+        generatedFrom.push(prompt)
+        return { name: 'Generated' }
+      },
+      onNamed: () => {},
+      logger: createStructuredAgentSessionLogger(),
+      wait: async () => {}
+    })
+    const emit = async (status: 'working' | 'idle', replay = false) => {
+      const previousStatus = lastStatus
+      if (!replay) {
+        lastStatus = status
+      }
+      naming(
+        {
+          sessionId: SESSION,
+          workspaceId: 'workspace-1',
+          agent: record.provider,
+          status,
+          latestPrompt: currentPrompt,
+          updatedAt: 1
+        },
+        { replay, firstInputSubmissionKey: 'submission-1', previousStatus }
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    return {
+      naming,
+      emit,
+      getRecord: () => record,
+      setRecord: (next: typeof record) => {
+        record = next
+      },
+      setPrompt: (prompt: string) => {
+        currentPrompt = prompt
+      },
+      getOwnTitleCalls: () => ownTitleCalls,
+      generatedFrom
+    }
+  }
+
+  it('adopts Claude own title on non-replay turn end and stops reading after adoption', async () => {
+    let availableTitle: string | null = null
+    const rig = setupOwnTitle({
+      firstPrompt: 'hi',
+      ownTitle: async () => availableTitle
+    })
+    await rig.emit('working')
+    expect(rig.getRecord().conversationName).toBe('hi')
+    expect(rig.generatedFrom).toEqual([])
+
+    await rig.emit('idle', true)
+    expect(rig.getOwnTitleCalls()).toBe(0)
+
+    await rig.emit('idle')
+    await rig.emit('idle')
+    expect(rig.getRecord().conversationName).toBe('hi')
+    expect(rig.getOwnTitleCalls()).toBe(1)
+
+    availableTitle = 'Why the sky looks blue'
+    await rig.emit('working')
+    await rig.emit('idle')
+    expect(rig.getRecord().conversationName).toBe('Why the sky looks blue')
+    expect(rig.getOwnTitleCalls()).toBe(2)
+
+    availableTitle = 'Later title should be ignored'
+    await rig.emit('working')
+    await rig.emit('idle')
+    expect(rig.getRecord().conversationName).toBe('Why the sky looks blue')
+    expect(rig.getOwnTitleCalls()).toBe(2)
+  })
+
+  it('never overwrites a user rename, hand-off title, regenerated name, or custom recipe', async () => {
+    const userRenamed = setupOwnTitle({
+      firstPrompt: 'Explain how TLS handshakes work in detail',
+      ownTitle: async () => 'TLS Handshake Explained'
+    })
+    await userRenamed.emit('working')
+    await userRenamed.naming.setUserName(SESSION, 'My Custom Title', 'rename')
+    await userRenamed.emit('idle')
+    expect(userRenamed.getRecord().conversationName).toBe('My Custom Title')
+    expect(userRenamed.getOwnTitleCalls()).toBe(0)
+
+    let resolveRace!: (title: string | null) => void
+    const racing = setupOwnTitle({
+      firstPrompt: 'Explain how TLS handshakes work in detail',
+      ownTitle: () => new Promise<string | null>((resolve) => (resolveRace = resolve))
+    })
+    await racing.emit('working')
+    const idlePromise = racing.emit('idle')
+    await Promise.resolve()
+    await racing.naming.setUserName(SESSION, 'Renamed Mid Flight', 'rename')
+    resolveRace('TLS Handshake Explained')
+    await idlePromise
+    expect(racing.getRecord().conversationName).toBe('Renamed Mid Flight')
+
+    const regenRig = setupOwnTitle({
+      firstPrompt: 'Plan the release',
+      ownTitle: async () => 'Should Not Overwrite Regen'
+    })
+    await regenRig.emit('working')
+    expect(regenRig.naming.regenerate(SESSION)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(regenRig.getRecord().conversationName).toBe('Generated')
+    await regenRig.emit('idle')
+    expect(regenRig.getRecord().conversationName).toBe('Generated')
+    expect(regenRig.getOwnTitleCalls()).toBe(0)
+
+    const handoffRig = setupOwnTitle({
+      firstPrompt: handOff({ sourceTitle: 'Auth Redirect Fix' }),
+      ownTitle: async () => 'Should Not Overwrite'
+    })
+    await handoffRig.emit('working')
+    await handoffRig.emit('idle')
+    expect(handoffRig.getRecord().conversationName).toBe('Auth Redirect Fix')
+    expect(handoffRig.getOwnTitleCalls()).toBe(0)
+
+    const customRecipe = setupOwnTitle({
+      firstPrompt: 'Plan the release',
+      ownTitle: async () => 'Should Not Run',
+      settings: {
+        sourceControlAi: {
+          enabled: true,
+          actions: { conversationName: { commandInputTemplate: 'Name: {firstPrompt}' } },
+          agentId: 'claude',
+          selectedModelByAgent: {},
+          selectedThinkingByModel: {},
+          customAgentCommand: '',
+          instructionsByOperation: {}
+        }
+      }
+    })
+    await customRecipe.emit('working')
+    await customRecipe.emit('idle')
+    expect(customRecipe.getRecord().conversationName).toBe('Generated')
+    expect(customRecipe.getOwnTitleCalls()).toBe(0)
+
+    for (const provider of ['codex', 'antigravity'] as const) {
+      const other = setupOwnTitle({
+        provider,
+        firstPrompt: 'Plan the release',
+        ownTitle: async () => 'Should Not Run'
+      })
+      await other.emit('working')
+      await other.emit('idle')
+      expect(other.getRecord().conversationName).toBe('Plan the release')
+      expect(other.getOwnTitleCalls()).toBe(0)
+    }
+  })
+
+  it('keeps the post-/clear seed when Claude produces no title and rejects stale pre-clear reads', async () => {
+    let resolvePreClear!: (title: string | null) => void
+    let call = 0
+    const rig = setupOwnTitle({
+      firstPrompt: 'First conversation prompt about billing exports',
+      ownTitle: () => {
+        call += 1
+        return call === 1
+          ? new Promise<string | null>((resolve) => (resolvePreClear = resolve))
+          : Promise.resolve(null)
+      }
+    })
+    await rig.emit('working')
+    const staleIdle = rig.emit('idle')
+    await Promise.resolve()
+
+    rig.setRecord({
+      ...rig.getRecord(),
+      conversationName: undefined,
+      providerContextBoundary: { operationId: 'clear-1', afterFence: 1, clearedAt: 2 }
+    })
+    rig.setPrompt('Fresh prompt after clear')
+    await rig.emit('working')
+    expect(rig.getRecord().conversationName).toBe('Fresh prompt after clear')
+
+    resolvePreClear('Old Pre-Clear Title')
+    await staleIdle
+    expect(rig.getRecord().conversationName).toBe('Fresh prompt after clear')
+
+    await rig.emit('idle')
+    expect(rig.getRecord().conversationName).toBe('Fresh prompt after clear')
+  })
+})

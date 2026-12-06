@@ -24,6 +24,7 @@ export type StructuredChatNamingDeps = {
   readJournalFirstPrompt: (sessionId: string) => Promise<string>
   now?: () => number
   workerTaskTitle: (record: AgentSessionRecord) => { title: string } | null
+  ownTitle?: (record: AgentSessionRecord) => Promise<string | null>
   generate: (
     record: AgentSessionRecord,
     firstPrompt: string,

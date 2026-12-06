@@ -272,6 +272,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (id, roots) =>
     this.liveOwnerOrNull(id)?.prepareChatDelete?.(id, roots)
+  ownTitle = (id: string) => this.liveOwnerOrNull(id)?.ownTitle?.(id) ?? Promise.resolve(null)
 
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))

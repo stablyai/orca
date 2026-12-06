@@ -53,6 +53,8 @@ export function structuredChatNamingDeps(
       return host ? host.namingPrompt(sessionId) : ''
     },
     workerTaskTitle: runtime.workerTaskTitle,
+    ownTitle: async (record) =>
+      (await getStructuredAgentSessionHost()?.deps.adapter.ownTitle?.(record.sessionId)) ?? null,
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
       if (record.location.wslDistro !== null) {
