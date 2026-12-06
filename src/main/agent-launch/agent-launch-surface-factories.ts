@@ -30,6 +30,7 @@ export type AgentLaunchSurfaceFactory = {
     agent: StructuredAgentId
     chatOptions?: Readonly<Record<string, string>>
     options?: Readonly<Record<string, unknown>>
+    launchSource?: string
     /** Caller-minted ID; reject with AgentLaunchSessionAlreadyExistsError if taken. */
     sessionId?: string
     /** Caller-reserved tab ID; omit to use the ID clients derive. */

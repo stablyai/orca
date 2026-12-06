@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
@@ -12,6 +13,7 @@ import { callAgentLaunch, readCliAgentLaunch } from './agent-launch-request'
 const FULL_CAPABILITIES = [
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
@@ -77,7 +79,7 @@ it('maps --fast-mode on|off into both sessionOptions and chatOptions for support
   expect(omitted.chatOptions).toBeUndefined()
 })
 
-it('refuses --fast-mode for unsupported agents, invalid values, and hosts lacking chatOptions support', async () => {
+it('refuses --fast-mode for unsupported agents, invalid values, and hosts lacking launch fast mode', async () => {
   expect(() =>
     readCliAgentLaunch(new Map<string, string | boolean>([['fast-mode', 'on']]), 'codex', {
       createsWorktree: false
@@ -118,7 +120,7 @@ it('refuses --fast-mode for unsupported agents, invalid values, and hosts lackin
       client,
       launch,
       { target: { kind: 'existing', worktree: 'id:wt-1' }, presentation: 'background' },
-      FULL_CAPABILITIES.filter((cap) => cap !== AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY)
+      FULL_CAPABILITIES.filter((cap) => cap !== AGENT_LAUNCH_FAST_MODE_RUNTIME_CAPABILITY)
     )
   ).rejects.toMatchObject({ code: 'incompatible_runtime' })
   expect(call).not.toHaveBeenCalled()
