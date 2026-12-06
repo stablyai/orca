@@ -519,20 +519,27 @@ describe('workspace cleanup kept replacement folder settlement', () => {
         finishRemovalSnapshotPruneBatch: () => finishBatch.promise
       }
     })
+    const successorPending = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
+    let callCount = 0
     useAppStore.setState({
-      removeWorkspaceCleanupCandidates: () =>
-        Promise.resolve({
-          removedIds: [],
-          removedIdentities: [],
-          failures: [],
-          keptReplacementFolders: [
-            {
-              worktreeId: row.worktreeId,
-              executionHostId: row.executionHostId,
-              displayName: row.displayName
-            }
-          ]
-        })
+      removeWorkspaceCleanupCandidates: () => {
+        callCount += 1
+        if (callCount === 1) {
+          return Promise.resolve({
+            removedIds: [],
+            removedIdentities: [],
+            failures: [],
+            keptReplacementFolders: [
+              {
+                worktreeId: row.worktreeId,
+                executionHostId: row.executionHostId,
+                displayName: row.displayName
+              }
+            ]
+          })
+        }
+        return successorPending.promise
+      }
     })
 
     const { result } = renderHook(() =>
@@ -548,10 +555,6 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     )
 
     // A successor attempt now takes ownership while the earlier attempt's finishBatch is still pending.
-    const successorPending = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
-    useAppStore.setState({
-      removeWorkspaceCleanupCandidates: () => successorPending.promise
-    })
     act(() => result.current.confirmRemove([row]))
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(result.current.deletionPhaseByIdentity[identity]).toBe('deleting')
