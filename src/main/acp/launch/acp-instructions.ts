@@ -213,12 +213,16 @@ export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => 
   return {}
 })
 
-// Doubao reads AGENTS.md from the chat folder at every start and takes no system prompt over ACP;
-// a file the user wrote keeps its text and gains Orca's block.
-export const deliverDoubaoInstructions = keptWithSession(async ({ text, cwd }) => {
-  await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
-  return {}
-})
+// Doubao reads AGENTS.md from the chat folder when its session opens, after boot (checked live on
+// 2.39.2), and takes no system prompt over ACP; a file the user wrote keeps its text and gains
+// Orca's block. The write waits for the open so the account's spawn window orders it: a second
+// chat in the same folder cannot replace the block between this chat's write and its read.
+export const deliverDoubaoInstructions = keptWithSession(async ({ text }) => ({
+  aroundSessionOpen: async (cwd) => {
+    await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
+    return async () => {}
+  }
+}))
 
 // Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
 // reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
