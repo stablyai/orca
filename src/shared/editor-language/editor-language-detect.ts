@@ -24,6 +24,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.jsonc': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
+  // Flutter ARB localization files are JSON documents.
+  '.arb': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
   '.jsonl': 'jsonl',
   '.env': 'dotenv',
@@ -49,6 +51,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.twig': 'twig',
   '.xml': 'xml',
   '.svg': 'xml',
+  // Xcode property lists, entitlements, interface files and schemes are XML.
+  '.plist': 'xml',
+  '.entitlements': 'xml',
+  '.storyboard': 'xml',
+  '.xib': 'xml',
+  '.xcscheme': 'xml',
   '.py': 'python',
   '.pyi': 'python',
   '.rs': 'rust',
@@ -63,6 +71,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cc': 'cpp',
   '.cxx': 'cpp',
   '.hpp': 'cpp',
+  // Why: stopgap until an Objective-C++ grammar; 'objective-c' colors most of it.
+  '.mm': 'objective-c',
   '.cu': 'cuda-cpp',
   '.cuh': 'cuda-cpp',
   '.cs': 'csharp',
@@ -71,6 +81,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.trigger': 'apex',
   '.apex': 'apex',
   '.rb': 'ruby',
+  '.podspec': 'ruby',
   '.php': 'php',
   '.swift': 'swift',
   '.sh': 'shell',
@@ -141,6 +152,11 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Jenkinsfile: 'groovy',
   Makefile: 'makefile',
   Justfile: 'shell',
+  Fastfile: 'ruby',
+  Appfile: 'ruby',
+  // Named lockfiles only: yarn.lock and Cargo.lock are not YAML.
+  'pubspec.lock': 'yaml',
+  'Podfile.lock': 'yaml',
   '.justfile': 'shell',
   'CMakeLists.txt': 'cmake',
   '.gitignore': 'ini',
