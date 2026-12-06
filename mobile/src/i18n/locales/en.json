@@ -2299,7 +2299,9 @@
       "automaticName": "Automatic name"
     },
     "activity": {
-      "permission": "Needs permission"
+      "permission": "Needs permission",
+      "failed": "Failed",
+      "unconfirmed": "Couldn’t confirm"
     }
   },
   "browser": {

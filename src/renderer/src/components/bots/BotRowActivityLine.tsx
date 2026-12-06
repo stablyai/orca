@@ -47,7 +47,13 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  attention: boolean
+} {
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
   const chats = useBotOwnChats(bot.paused ? null : bot)
@@ -159,7 +165,9 @@ export function useBotRowLine(
     t
   )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  // The folded bar's attention mark: asks or items waiting on the owner outside its home.
+  const attention = !bot.paused && (hasNeedsYou || (listedItems ?? 0) > 0 || (published ?? 0) > 0)
+  return { line, limit, now, needsYou: hasNeedsYou, attention }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

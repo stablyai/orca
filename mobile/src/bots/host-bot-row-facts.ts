@@ -126,6 +126,10 @@ export function botStatusLine(status: BotRowStatus, paused: boolean, t: Translat
       return t('sidebar.cardSlot.working', 'Working')
     case 'permission':
       return t('workspace.activity.permission', 'Needs permission')
+    case 'failed':
+      return t('workspace.activity.failed', 'Failed')
+    case 'unconfirmed':
+      return t('workspace.activity.unconfirmed', 'Couldn’t confirm')
     case 'active':
     case 'inactive':
       return t('bots.row.idle', 'Idle')
