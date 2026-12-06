@@ -2,6 +2,10 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import {
+  isPendingAutomationRecovery,
+  type AutomationMissedOccurrenceRecovery
+} from '../automation-missed-occurrence-recovery'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -44,6 +48,12 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
     status === 'skipped_unavailable' ||
     status === 'skipped_needs_interactive_auth'
   )
+}
+
+export function isRecoveringAutomationRun(
+  run: Pick<AutomationRun, 'missedOccurrenceRecovery'>
+): boolean {
+  return isPendingAutomationRecovery(run.missedOccurrenceRecovery)
 }
 
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
@@ -157,6 +167,8 @@ export type AutomationRun = {
   occurrenceCount?: number
   /** `scheduledFor` of the most recently folded occurrence; absent until one folds. */
   lastOccurrenceAt?: number
+  /** A fixed historical interval still being counted in bounded batches; never dispatches. */
+  missedOccurrenceRecovery?: AutomationMissedOccurrenceRecovery
   /** The latest event folded into it; a manual run of an event automation replays the latest one. */
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
