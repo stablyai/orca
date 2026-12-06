@@ -233,7 +233,8 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
-    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
+    followUpOf: dispatch.followUpOf
   })
   const record = recordRemoteDispatchState(
     db,

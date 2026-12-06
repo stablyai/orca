@@ -27,6 +27,9 @@ export type BotWorkWorker = {
   startedAt: number
   /** When it last finished; null while it runs or when unread. */
   settledAt: number | null
+  /** The Run link a server-owned worker was read through, kept when it moves on to a follow-up
+   *  this Orca never recorded, so its workspace is read through that same Run. */
+  ownerConversationId?: string
 }
 
 export type BotWorkWorkspace = {
