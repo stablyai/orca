@@ -22438,7 +22438,10 @@
         "loadingBotChats": "Загрузка чатов: {{name}}…",
         "noMatchingChats": "Подходящих чатов нет",
         "noOtherChats": "Других чатов нет",
-        "retryChats": "Повторить"
+        "retryChats": "Повторить",
+        "findInMessage": "Найти в сообщении",
+        "replaceInMessage": "Заменить в сообщении",
+        "findChipReadOnly": "Совпадение внутри метки нельзя заменить."
       },
       "tool": {
         "exitCode": "код {{value0}}",

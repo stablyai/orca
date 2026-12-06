@@ -1,0 +1,7 @@
+/* In the message box the bar takes its own row, so it never covers the text it searches. */
+.rich-markdown-search.native-chat-composer-find {
+  position: static;
+  max-width: 100%;
+  margin: 0 0 4px auto;
+  box-shadow: none;
+}

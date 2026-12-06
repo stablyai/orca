@@ -56,6 +56,10 @@ export function useRichMarkdownSearchHighlights({
     const navigationRequested =
       previous?.editor === editor && previous.navigationRequest !== navigationRequest
     lastNavigationRef.current = { editor, query, matchCase, wholeWord, navigationRequest }
+    // Closed with nothing painted: skip a no-op transaction on every host render.
+    if (!query && !richMarkdownSearchPluginKey.getState(editor.state)?.query) {
+      return
+    }
 
     // Refreshing matches after an edit must preserve the user's caret and viewport.
     const activeElement = rootRef.current?.ownerDocument.activeElement

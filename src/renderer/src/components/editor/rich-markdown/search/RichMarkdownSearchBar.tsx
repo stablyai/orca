@@ -10,13 +10,23 @@ import {
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 
+/** Copy for a host editor that isn't the rich Markdown editor. */
+export type RichMarkdownSearchBarLabels = {
+  find: string
+  replace: string
+  readOnlyReplace: string
+}
+
 type RichMarkdownSearchBarProps = {
   activeMatchIndex: number
+  className?: string
+  labels?: RichMarkdownSearchBarLabels
   isOpen: boolean
   isReplaceMode: boolean
   matchCase: boolean
@@ -39,6 +49,8 @@ type RichMarkdownSearchBarProps = {
 
 export function RichMarkdownSearchBar({
   activeMatchIndex,
+  className,
+  labels,
   isOpen,
   isReplaceMode,
   matchCase,
@@ -73,10 +85,12 @@ export function RichMarkdownSearchBar({
   }
 
   const noMatches = matchCount === 0
-  const readOnlyReplaceExplanation = t(
-    'auto.components.editor.RichMarkdownSearchBar.preservedRichContentReadOnly',
-    'Preserved rich content is read-only in rich mode.'
-  )
+  const readOnlyReplaceExplanation =
+    labels?.readOnlyReplace ??
+    t(
+      'auto.components.editor.RichMarkdownSearchBar.preservedRichContentReadOnly',
+      'Preserved rich content is read-only in rich mode.'
+    )
   const toggleReplaceLabel = isReplaceMode
     ? t('auto.components.editor.RichMarkdownSearchBar.e8c147435f', 'Hide replace')
     : t('auto.components.editor.RichMarkdownSearchBar.9cdc38be33', 'Toggle replace')
@@ -85,7 +99,10 @@ export function RichMarkdownSearchBar({
     : toggleReplaceLabel
 
   return (
-    <div className="rich-markdown-search" onKeyDown={(event) => event.stopPropagation()}>
+    <div
+      className={cn('rich-markdown-search', className)}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
       <Button
         type="button"
         variant="ghost"
@@ -126,15 +143,18 @@ export function RichMarkdownSearchBar({
                   onClose()
                 }
               }}
-              placeholder={t(
-                'auto.components.editor.RichMarkdownSearchBar.98b89276f3',
-                'Find in rich editor'
-              )}
+              placeholder={
+                labels?.find ??
+                t('auto.components.editor.RichMarkdownSearchBar.98b89276f3', 'Find in rich editor')
+              }
               className="rich-markdown-search-input h-7 !border-0 bg-transparent px-2 shadow-none focus-visible:!border-0 focus-visible:ring-0"
-              aria-label={t(
-                'auto.components.editor.RichMarkdownSearchBar.158c645829',
-                'Find in rich markdown editor'
-              )}
+              aria-label={
+                labels?.find ??
+                t(
+                  'auto.components.editor.RichMarkdownSearchBar.158c645829',
+                  'Find in rich markdown editor'
+                )
+              }
             />
             <Button
               type="button"
@@ -251,10 +271,13 @@ export function RichMarkdownSearchBar({
                   'Replace'
                 )}
                 className="rich-markdown-search-input h-7 !border-0 bg-transparent px-2 shadow-none focus-visible:!border-0 focus-visible:ring-0"
-                aria-label={t(
-                  'auto.components.editor.RichMarkdownSearchBar.44682b4159',
-                  'Replace in rich markdown editor'
-                )}
+                aria-label={
+                  labels?.replace ??
+                  t(
+                    'auto.components.editor.RichMarkdownSearchBar.44682b4159',
+                    'Replace in rich markdown editor'
+                  )
+                }
                 aria-describedby={replaceDisabled ? readOnlyExplanationId : undefined}
               />
             </div>

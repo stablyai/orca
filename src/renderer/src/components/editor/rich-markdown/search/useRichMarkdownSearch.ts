@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
-import {
-  isMarkdownPreviewFindShortcut,
-  isMarkdownPreviewReplaceShortcut
-} from '../../markdown-preview/search/markdown-preview-search'
 import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
 import {
   createRichMarkdownSearchPlugin,
@@ -14,17 +9,19 @@ import {
 } from './rich-markdown-search'
 import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-matches-cache'
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useRichMarkdownSearchShortcuts } from './use-rich-markdown-search-shortcuts'
 
 export function useRichMarkdownSearch({
   editor,
   rootRef,
-  scrollContainerRef
+  scrollContainerRef,
+  hostManaged = false
 }: {
   editor: Editor | null
   rootRef: RefObject<HTMLDivElement | null>
   scrollContainerRef: RefObject<HTMLDivElement | null>
+  /** The host editor carries the search plugin itself and routes Find keys to openSearch/openReplace. */
+  hostManaged?: boolean
 }) {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const keybindings = useAppStore((state) => state.keybindings)
@@ -225,7 +222,7 @@ export function useRichMarkdownSearch({
   }, [])
 
   useEffect(() => {
-    if (!editor) {
+    if (!editor || hostManaged) {
       return
     }
 
@@ -235,7 +232,7 @@ export function useRichMarkdownSearch({
     return () => {
       editor.unregisterPlugin(richMarkdownSearchPluginKey)
     }
-  }, [editor])
+  }, [editor, hostManaged])
 
   useEffect(() => {
     if (!editor || !isSearchOpen) {
@@ -269,47 +266,20 @@ export function useRichMarkdownSearch({
     searchDocument
   })
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      const root = rootRef.current
-      if (!root || isImeOwnedKeyboardEvent(event)) {
-        return
-      }
-
-      const target = event.target
-      const targetInsideEditor = target instanceof Node && root.contains(target)
-      const platform = getShortcutPlatform()
-      const openFromShortcut = !targetInsideEditor
-        ? null
-        : isMarkdownPreviewFindShortcut(event, platform, keybindings)
-          ? openSearch
-          : isMarkdownPreviewReplaceShortcut(event, platform, keybindings)
-            ? openReplace
-            : null
-      if (openFromShortcut) {
-        event.preventDefault()
-        event.stopPropagation()
-        openFromShortcut()
-        return
-      }
-
-      if (
-        event.key === 'Escape' &&
-        isSearchOpen &&
-        (targetInsideEditor || target === searchInputRef.current)
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
-        closeSearch()
-      }
-    }
-
-    addAppKeyListener('keydown', handleKeyDown)
-    return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [closeSearch, isSearchOpen, keybindings, openReplace, openSearch, rootRef])
+  useRichMarkdownSearchShortcuts({
+    enabled: !hostManaged,
+    rootRef,
+    searchInputRef,
+    isSearchOpen,
+    keybindings,
+    openSearch,
+    openReplace,
+    closeSearch
+  })
 
   return {
     openSearch,
+    openReplace,
     searchState: {
       activeMatchIndex,
       isReplaceMode,

@@ -21542,7 +21542,10 @@
         "loadingBotChats": "正在載入 {{name}} 的聊天…",
         "noMatchingChats": "沒有符合的聊天",
         "noOtherChats": "沒有其他聊天",
-        "retryChats": "重試"
+        "retryChats": "重試",
+        "findInMessage": "在訊息中尋找",
+        "replaceInMessage": "在訊息中取代",
+        "findChipReadOnly": "無法取代標籤內的相符項目。"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
