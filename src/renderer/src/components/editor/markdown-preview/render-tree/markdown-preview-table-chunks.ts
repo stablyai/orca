@@ -133,6 +133,11 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     rowOffset += groupRows.length
     const start = index === 0 ? node.position?.start : groupRows[0].position?.start
     const end = groupRows.at(-1)?.position?.end ?? headerGroupEnd
+    // Each chunk maps to its own source lines, not the whole table's, so scroll sync can tell them apart.
+    if (start && end) {
+      properties.dataSyncLine = start.line
+      properties.dataSyncEndLine = end.line
+    }
     return {
       ...node,
       properties,
