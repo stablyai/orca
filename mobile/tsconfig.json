@@ -4,6 +4,9 @@
     "strict": true,
     "paths": {
       "@/*": ["./src/*"],
+      "react-native-css/components/*": [
+        "./node_modules/react-native-css/dist/typescript/module/src/components/*.d.ts"
+      ],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
       "smol-toml": ["./node_modules/smol-toml"],
       "tweetnacl": ["./node_modules/tweetnacl"],

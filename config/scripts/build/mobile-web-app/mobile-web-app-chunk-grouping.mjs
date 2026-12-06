@@ -26,6 +26,12 @@ export function entryStaticClosure(metafile, entryOutputPath) {
 // 18 KiB (was 16): ListGroup's shared chunk outgrew 16 and un-merged 16 chunks; owner approved.
 const MERGED_SHARED_CHUNK_MAX_BYTES = 18 * 1024
 
+// The design system and the shared primitives built on it (mobile/src/ui, mobile/src/components) merge
+// whatever their size: nearly every screen draws them, and a chunk that imports them can only merge when
+// they do.
+const isSharedUiInput = (input) =>
+  input.startsWith('src/ui/') || input.startsWith('src/components/')
+
 // Small route-shared chunks whose static imports already load at boot or merge too, so merging adds only their own bytes.
 // ESM only: a bare import runs a CommonJS module's body at route load, not where its importer first needs it.
 export function sharedModulesToMerge(metafile, entryOutputPath) {
@@ -44,7 +50,8 @@ export function sharedModulesToMerge(metafile, entryOutputPath) {
           !output.entryPoint &&
           !boot.has(path) &&
           routeReached.has(path) &&
-          output.bytes <= MERGED_SHARED_CHUNK_MAX_BYTES &&
+          (output.bytes <= MERGED_SHARED_CHUNK_MAX_BYTES ||
+            Object.keys(output.inputs).some(isSharedUiInput)) &&
           Object.keys(output.inputs).every((input) => inputs[input]?.format === 'esm')
       )
       .map(([path]) => path)

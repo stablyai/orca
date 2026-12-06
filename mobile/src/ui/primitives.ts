@@ -2,7 +2,14 @@
 // runs without its global polyfill, so a plain react-native View ignores it, and the types say so.
 import type { ComponentPropsWithRef, ElementType, ReactNode } from 'react'
 import type * as RN from 'react-native'
-import * as Css from 'react-native-css/components'
+import { ActivityIndicator as CssActivityIndicator } from 'react-native-css/components/ActivityIndicator'
+import { Image as CssImage } from 'react-native-css/components/Image'
+import { KeyboardAvoidingView as CssKeyboardAvoidingView } from 'react-native-css/components/KeyboardAvoidingView'
+import { Pressable as CssPressable } from 'react-native-css/components/Pressable'
+import { ScrollView as CssScrollView } from 'react-native-css/components/ScrollView'
+import { Text as CssText } from 'react-native-css/components/Text'
+import { TextInput as CssTextInput } from 'react-native-css/components/TextInput'
+import { View as CssView } from 'react-native-css/components/View'
 import { styled } from 'react-native-css'
 import { MotionView } from '../components/motion/css-transition'
 
@@ -19,22 +26,23 @@ function withClassName<C extends ElementType, Extra = ClassNameProps>(
   return component as WithClassName<C, Extra>
 }
 
-export const View = withClassName<typeof RN.View>(Css.View)
-export const Text = withClassName<typeof RN.Text>(Css.Text)
-export const Pressable = withClassName<typeof RN.Pressable>(Css.Pressable)
-export const Image = withClassName<typeof RN.Image>(Css.Image)
-export const TextInput = withClassName<typeof RN.TextInput>(Css.TextInput)
-export const ActivityIndicator = withClassName<typeof RN.ActivityIndicator>(Css.ActivityIndicator)
-export const KeyboardAvoidingView = withClassName<typeof RN.KeyboardAvoidingView>(
-  Css.KeyboardAvoidingView
-)
-export const ScrollView = withClassName<
+// Per-component modules: the package index is CommonJS, which keeps the page from merging its chunk.
+export const View: WithClassName<typeof RN.View> = withClassName(CssView)
+export const Text: WithClassName<typeof RN.Text> = withClassName(CssText)
+export const Pressable: WithClassName<typeof RN.Pressable> = withClassName(CssPressable)
+export const Image: WithClassName<typeof RN.Image> = withClassName(CssImage)
+export const TextInput: WithClassName<typeof RN.TextInput> = withClassName(CssTextInput)
+export const ActivityIndicator: WithClassName<typeof RN.ActivityIndicator> =
+  withClassName(CssActivityIndicator)
+export const KeyboardAvoidingView: WithClassName<typeof RN.KeyboardAvoidingView> =
+  withClassName(CssKeyboardAvoidingView)
+export const ScrollView: WithClassName<
   typeof RN.ScrollView,
   ClassNameProps & { contentContainerClassName?: string }
->(Css.ScrollView)
+> = withClassName(CssScrollView)
 
 // A MotionView (native CSS transitions, real CSS on the page) that takes className.
-export const MotionSurface = withClassName<typeof MotionView>(styled(MotionView))
+export const MotionSurface: WithClassName<typeof MotionView> = withClassName(styled(MotionView))
 
 export { styled }
 
