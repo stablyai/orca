@@ -21,14 +21,18 @@ export type HostAutomaticAccountSwitchRequest = {
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 
+export type AutomaticAccountSwitchSkip = {
+  cut: AutomaticAccountSwitchCut
+  reason: AutomaticAccountSwitchSkipReason
+}
+
 export type AutomaticAccountSwitchResult =
-  | (AutomaticAccountSwitchCut & { movedTo?: string })
-  | {
-      reasons: readonly {
-        cut: AutomaticAccountSwitchCut
-        reason: AutomaticAccountSwitchSkipReason
-      }[]
-    }
+  | (AutomaticAccountSwitchCut & {
+      movedTo?: string
+      handled?: readonly AutomaticAccountSwitchCut[]
+      skippedReasons?: readonly AutomaticAccountSwitchSkip[]
+    })
+  | { reasons: readonly AutomaticAccountSwitchSkip[] }
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider

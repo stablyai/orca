@@ -24,6 +24,7 @@ import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-struct
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
+import { createAutomaticSwitchNoteWriter } from '../../structured-agent-session-orca-note'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -684,6 +685,73 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     expect(await readNotices(otherJournal)).toEqual([
       "Didn't switch accounts: Orca has no saved accounts for Codex."
     ])
+
+    // Writer attempts remaining cuts after one write fails and revises all handled cuts on move.
+    let failNext = true
+    const realHost = rig.host
+    const realRecord = rig.store.getRecord(SESSION)!
+    const noteHost: Parameters<typeof createAutomaticSwitchNoteWriter>[0] = {
+      deps: realHost.deps,
+      conversation: async (id) => {
+        if (failNext) {
+          failNext = false
+          throw new Error('transient')
+        }
+        return realHost.conversation(id)
+      }
+    }
+    const writer = createAutomaticSwitchNoteWriter(
+      noteHost,
+      () => true,
+      () => {}
+    )
+    const cutBad = {
+      id: SESSION,
+      record: realRecord,
+      home,
+      cut: {
+        chain: 0 as const,
+        fence: realRecord.lease.runtimeFence,
+        turnItemId: 't-bad',
+        turnEndedAt: NOW,
+        resetsAt: RESET
+      }
+    }
+    const cutGood = {
+      id: SESSION,
+      record: realRecord,
+      home,
+      cut: {
+        chain: 0 as const,
+        fence: realRecord.lease.runtimeFence,
+        turnItemId: 't-good',
+        turnEndedAt: NOW,
+        resetsAt: RESET
+      }
+    }
+    const wroteAll = await writer.writeResult(
+      {
+        reasons: [
+          { cut: cutBad, reason: 'all-cooling-down' },
+          { cut: cutGood, reason: 'all-cooling-down' }
+        ]
+      },
+      'Claude',
+      () => true
+    )
+    expect(wroteAll).toBe(false)
+    expect(await readNotices(journal)).toContain(
+      "Didn't switch Claude accounts: all other saved accounts are cooling down."
+    )
+    await writer.writeResult(
+      { ...cutBad, movedTo: 'later@example.test', handled: [cutBad, cutGood] },
+      'Claude',
+      () => true
+    )
+    const movedNotices = (await readNotices(journal)).filter(
+      (t) => t === 'Moved to later@example.test.'
+    )
+    expect(movedNotices).toHaveLength(2)
   } finally {
     await unsupportedRig?.dispose()
     await rig?.dispose()

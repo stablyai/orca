@@ -484,4 +484,18 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
   expect(await noHistory.runSwitch([cutNoHistory])).toMatchObject({
     reasons: [{ cut: cutNoHistory, reason: 'history-cannot-move' }]
   })
+
+  // A skipped Gemini cut's reason is preserved alongside a later 3p cut that switches to b.
+  const mixed = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+  })
+  mixed.settings().accountCooldowns = { antigravity: { 'b:gemini': RESET } }
+  const blockedGemini = await mixed.makeCut('chat-mixed-gemini', 'a', 'gemini-4-neon-high')
+  const moving3p = await mixed.makeCut('chat-mixed-3p', 'a', 'claude-opus-5-5-high')
+  expect(await mixed.runSwitch([blockedGemini, moving3p])).toMatchObject({
+    id: 'chat-mixed-3p',
+    movedTo: 'b@example.invalid',
+    handled: [moving3p],
+    skippedReasons: [{ cut: blockedGemini, reason: 'all-cooling-down' }]
+  })
 })

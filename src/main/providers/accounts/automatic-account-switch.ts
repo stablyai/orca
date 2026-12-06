@@ -279,7 +279,7 @@ export async function switchAccountAfterLimit(
           }
         })
         moved = selected?.activeAccountId === candidate.id
-        return moved ? { ...trigger, movedTo: candidate.label } : undefined
+        return moved ? { ...trigger, movedTo: candidate.label, handled: affected } : undefined
       } catch (error) {
         if (error === superseded) {
           return

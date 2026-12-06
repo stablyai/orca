@@ -46,11 +46,10 @@ import {
   type AccountSwitchStatePatch
 } from './automatic-account-switch'
 import type {
-  AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
-import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason'
 
 export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
@@ -140,7 +139,7 @@ export async function switchAntigravityAfterLimit(
     return found
   }
 
-  const reasons: { cut: AutomaticAccountSwitchCut; reason: AutomaticAccountSwitchSkipReason }[] = []
+  const reasons: AutomaticAccountSwitchSkip[] = []
   for (const { trigger, cutId, source, handle, group } of eligibleCuts) {
     const { cut, home } = trigger
     if (
@@ -247,7 +246,22 @@ export async function switchAntigravityAfterLimit(
           }
         )
         committed = selected?.activeAccountId === candidate.accountId
-        return committed ? { ...trigger, movedTo: candidate.label } : undefined
+        if (!committed) {
+          return undefined
+        }
+        const handledSet = new Set(handledIds)
+        const handled = eligibleCuts
+          .map((entry) => entry.trigger)
+          .filter((entry) => handledSet.has(automaticSwitchCutIdentity(entry.id, entry.cut)))
+        const skippedReasons = reasons.filter(
+          (entry) => !handledSet.has(automaticSwitchCutIdentity(entry.cut.id, entry.cut.cut))
+        )
+        return {
+          ...trigger,
+          movedTo: candidate.label,
+          handled,
+          ...(skippedReasons.length ? { skippedReasons } : {})
+        }
       } catch (error) {
         definiteUnpublished = isDefinitePrePublishFailure(error)
         if (!(error instanceof AntigravitySelectionSuperseded)) {

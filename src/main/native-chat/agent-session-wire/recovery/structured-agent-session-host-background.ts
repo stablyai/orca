@@ -220,18 +220,16 @@ function beginAccountSwitch(
               return undefined
             })
           const moved = result && !('reasons' in result) ? result : undefined
+          const canNote = (cut: AutomaticAccountSwitchCut) =>
+            cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(
-                  result,
-                  adapter.label,
-                  (cut) => cut.cut.turnEndedAt > adapter.after() && isCurrent(cut)
-                )
+              ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             if (active()) {
-              await notes.writeResult(moved, adapter.label, () => true)
+              await notes.writeResult(moved, adapter.label, canNote)
             }
           } else if (
             wroteReasons &&

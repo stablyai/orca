@@ -80,12 +80,27 @@ export function createAutomaticSwitchNoteWriter(
         const text = result.movedTo
           ? `Moved to ${result.movedTo}.`
           : `Switched this host to the next ${label} account automatically.`
-        return isOpen(result.id) ? write(result.id, result.cut, text) : true
+        for (const cut of result.handled?.length ? result.handled : [result]) {
+          if (isOpen(cut.id)) {
+            await write(cut.id, cut.cut, text)
+          }
+        }
+        for (const { cut, reason } of result.skippedReasons ?? []) {
+          if (canWriteReason(cut)) {
+            await write(cut.id, cut.cut, automaticAccountSwitchReasonText(reason, label))
+          }
+        }
+        return true
       }
       let ok = true
       for (const { cut, reason } of result.reasons) {
         if (canWriteReason(cut)) {
-          ok &&= await write(cut.id, cut.cut, automaticAccountSwitchReasonText(reason, label))
+          const wrote = await write(
+            cut.id,
+            cut.cut,
+            automaticAccountSwitchReasonText(reason, label)
+          )
+          ok = ok && wrote
         }
       }
       return ok
