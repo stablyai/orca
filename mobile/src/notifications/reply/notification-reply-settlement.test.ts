@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { NotificationResponse } from 'expo-notifications'
 import { parseAgentSessionOperationTimestamp } from '../../../../src/shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { NOTIFICATION_REPLY_ACTION } from '../../../../src/shared/notifications/notification-reply'
 import { deriveHostFingerprint } from '../payload-identity/push-host-fingerprint'
@@ -73,23 +74,30 @@ const CHAT_PUSH_DATA = {
   }
 }
 
-function makeReplyResponse(identifier: string, userText: string) {
+function makeReplyResponse(identifier: string, userText: string): NotificationResponse {
   return {
     actionIdentifier: NOTIFICATION_REPLY_ACTION,
     userText,
     notification: {
-      date: Date.now(),
+      date: 1_735_689_600_000,
       request: {
         identifier,
         content: {
           title: 'Claude finished',
+          subtitle: null,
           body: 'Done',
+          categoryIdentifier: null,
+          sound: null,
+          launchImageName: null,
+          badge: null,
+          attachments: [],
+          threadIdentifier: null,
           data: CHAT_PUSH_DATA
         },
         trigger: null
       }
     }
-  } as never
+  }
 }
 
 beforeEach(() => {
@@ -108,14 +116,23 @@ describe('notification reply chat operation id and Android settlement', () => {
         return { ok: true, result: { page: { fence: 3 } } }
       }
       if (method === 'agentSession.send') {
-        const envelope = params.envelope as { clientOperationId?: string }
-        sentEnvelopes.push(envelope)
+        const rawEnvelope = params.envelope
+        const rawOperationId =
+          rawEnvelope !== null &&
+          typeof rawEnvelope === 'object' &&
+          'clientOperationId' in rawEnvelope
+            ? rawEnvelope.clientOperationId
+            : undefined
+        if (typeof rawOperationId !== 'string') {
+          throw new Error('Expected a structured chat operation id')
+        }
+        sentEnvelopes.push({ clientOperationId: rawOperationId })
         return {
           ok: true,
           result: {
             ok: true,
             value: {
-              clientMessageId: envelope.clientOperationId,
+              clientMessageId: rawOperationId,
               submission: { dispatchState: 'accepted' }
             }
           }

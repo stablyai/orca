@@ -280,7 +280,7 @@ export class PushDispatcher {
         notificationHasReplyFields(notification)
       ) {
         this.replyCategory?.refuse()
-        return this.deliver(
+        return await this.deliver(
           currentTargets,
           notificationWithoutReplyFields(notification),
           attempt + 1
