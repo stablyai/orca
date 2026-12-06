@@ -101,13 +101,7 @@ export const aiMemoryImportInputSchema = lazyZodSchema(() =>
   z.object({
     workspace: z.string().trim().min(1),
     project: z.string().trim().min(1),
-    format: z.enum([
-      'okf-archive',
-      'backup-archive',
-      'claude-memory',
-      'omc-wiki',
-      'markdown-folder'
-    ]),
+    format: z.enum(['markdown-folder']),
     sourcePath: z.string().trim().min(1),
     dryRun: z.boolean().optional(),
     pinned: z.boolean().optional()
@@ -118,7 +112,14 @@ export const aiMemoryMaintenanceInputSchema = lazyZodSchema(() =>
   z.object({
     workspace: z.string().trim().min(1),
     project: z.string().trim().min(1),
-    action: z.enum(['lint', 'consolidate', 'auto-improve', 'forget-sweep', 'reindex', 'bootstrap'])
+    action: z.enum([
+      'lint',
+      'forget-sweep',
+      'curator',
+      'auto-improve-report',
+      'compact',
+      'bootstrap'
+    ])
   })
 )
 

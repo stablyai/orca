@@ -32,11 +32,7 @@ type AiMemoryImportDialogProps = {
 }
 
 const FORMAT_IDS: readonly { id: AiMemoryImportFormat; isFolder: boolean }[] = [
-  { id: 'markdown-folder', isFolder: true },
-  { id: 'okf-archive', isFolder: false },
-  { id: 'backup-archive', isFolder: false },
-  { id: 'claude-memory', isFolder: false },
-  { id: 'omc-wiki', isFolder: true }
+  { id: 'markdown-folder', isFolder: true }
 ]
 
 export function AiMemoryImportDialog({
@@ -56,11 +52,7 @@ export function AiMemoryImportDialog({
   const [output, setOutput] = useState<string | null>(null)
 
   const formatLabels: Record<AiMemoryImportFormat, string> = {
-    'markdown-folder': t('aiMemory.importDialog.formatMarkdown', 'Markdown folder (.md files)'),
-    'okf-archive': t('aiMemory.importDialog.formatOkf', 'OKF v0.2 bundle (.tar.gz / folder)'),
-    'backup-archive': t('aiMemory.importDialog.formatBackup', 'AI Memory backup (.tar.gz)'),
-    'claude-memory': t('aiMemory.importDialog.formatClaude', 'Claude Memory (memory.jsonl)'),
-    'omc-wiki': t('aiMemory.importDialog.formatOmc', 'OMC Karpathy Wiki folder')
+    'markdown-folder': t('aiMemory.importDialog.formatMarkdown', 'Markdown folder (.md files)')
   }
 
   const selectedOption = FORMAT_IDS.find((item) => item.id === format) ?? FORMAT_IDS[0]

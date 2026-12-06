@@ -191,19 +191,33 @@ export async function writeAkitaRepoMarker(
   }
 
   const lines = existing ? existing.split(/\r?\n/) : []
-  const updateKey = (key: string, value: string): void => {
+  const firstTableIdx = lines.findIndex((line) => /^\s*\[/.test(line))
+  const rootEnd = firstTableIdx === -1 ? lines.length : firstTableIdx
+  const rootLines = lines.slice(0, rootEnd)
+  const restLines = lines.slice(rootEnd)
+
+  const updateRootKey = (key: string, value: string): void => {
     const escaped = JSON.stringify(value)
-    const idx = lines.findIndex((line) => new RegExp(`^\\s*${key}\\s*=`).test(line))
-    if (idx !== -1) {
-      lines[idx] = `${key} = ${escaped}`
+    const keyPattern = new RegExp(`^\\s*(?:${key}|"${key}"|'${key}')\\s*=`)
+    const matchingIndices: number[] = []
+    for (let i = 0; i < rootLines.length; i += 1) {
+      if (keyPattern.test(rootLines[i] ?? '')) {
+        matchingIndices.push(i)
+      }
+    }
+    if (matchingIndices.length > 0) {
+      rootLines[matchingIndices[0]] = `${key} = ${escaped}`
+      for (let i = matchingIndices.length - 1; i >= 1; i -= 1) {
+        rootLines.splice(matchingIndices[i], 1)
+      }
     } else {
-      lines.unshift(`${key} = ${escaped}`)
+      rootLines.unshift(`${key} = ${escaped}`)
     }
   }
 
-  updateKey('project', project)
-  updateKey('workspace', workspace)
-  const content = `${lines.join('\n').replace(/\n+$/, '')}\n`
+  updateRootKey('project', project)
+  updateRootKey('workspace', workspace)
+  const content = `${[...rootLines, ...restLines].join('\n').replace(/\n+$/, '')}\n`
   await writeFile(markerPath, content, 'utf8')
   return markerPath
 }

@@ -71,6 +71,40 @@ describe('AiMemoryConfigStore', () => {
     await store.removeProjectLink('repo-1')
     const afterUnlink = await new AiMemoryConfigStore(dir).load()
     expect(afterUnlink.projectLinks['repo-1']).toBeUndefined()
+    expect(afterUnlink.unlinkedRepoIds).toContain('repo-1')
+  })
+
+  it('serializes concurrent link mutations without losing updates and throws on corrupt JSON', async () => {
+    const dir = await createTempDir()
+    const store = new AiMemoryConfigStore(dir)
+
+    await Promise.all([
+      store.setProjectLink({
+        repoId: 'repo-a',
+        repoPath: '/repos/a',
+        repoName: 'a',
+        providerId: DEFAULT_AI_MEMORY_PROVIDER_ID,
+        workspace: 'default',
+        project: 'proj-a',
+        linkedAt: '2026-12-06T00:00:00.000Z'
+      }),
+      store.setProjectLink({
+        repoId: 'repo-b',
+        repoPath: '/repos/b',
+        repoName: 'b',
+        providerId: DEFAULT_AI_MEMORY_PROVIDER_ID,
+        workspace: 'default',
+        project: 'proj-b',
+        linkedAt: '2026-12-06T00:00:00.000Z'
+      })
+    ])
+
+    const reloaded = await new AiMemoryConfigStore(dir).load()
+    expect(reloaded.projectLinks['repo-a']?.project).toBe('proj-a')
+    expect(reloaded.projectLinks['repo-b']?.project).toBe('proj-b')
+
+    await writeFile(path.join(dir, 'ai-memory-config.json'), '{not-valid-json', 'utf8')
+    await expect(new AiMemoryConfigStore(dir).load()).rejects.toThrow()
   })
 })
 

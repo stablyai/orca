@@ -19,7 +19,11 @@ import type {
 } from '../../../../shared/ai-memory/ai-memory-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AiMemoryPickPathOptions } from '../../../../preload/api/ai-memory/ai-memory-api'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+
+const LONG_OPERATION_TIMEOUT_MS = 130_000
+const SETUP_OPERATION_TIMEOUT_MS = 310_000
 
 export const LOCAL_AI_MEMORY_TARGET: RuntimeClientTarget = { kind: 'local' }
 
@@ -32,8 +36,18 @@ export function isAiMemoryUnsupportedOnHostError(error: unknown): boolean {
   )
 }
 
-function call<T>(target: RuntimeClientTarget, method: string, params: unknown = {}): Promise<T> {
-  return callRuntimeRpc<T>(target, `aiMemory.${method}`, params)
+function call<T>(
+  target: RuntimeClientTarget,
+  method: string,
+  params: unknown = {},
+  timeoutMs?: number
+): Promise<T> {
+  return callRuntimeRpc<T>(
+    target,
+    `aiMemory.${method}`,
+    params,
+    timeoutMs ? { timeoutMs } : undefined
+  )
 }
 
 export function getAiMemoryBootstrapSnapshot(
@@ -133,32 +147,32 @@ export function exportAiMemory(
   target: RuntimeClientTarget,
   input: AiMemoryExportRequest
 ): Promise<AiMemoryExportResult> {
-  return call<AiMemoryExportResult>(target, 'exportMemory', input)
+  return call<AiMemoryExportResult>(target, 'exportMemory', input, LONG_OPERATION_TIMEOUT_MS)
 }
 
 export function importAiMemory(
   target: RuntimeClientTarget,
   input: AiMemoryImportRequest
 ): Promise<AiMemoryImportResult> {
-  return call<AiMemoryImportResult>(target, 'importMemory', input)
+  return call<AiMemoryImportResult>(target, 'importMemory', input, LONG_OPERATION_TIMEOUT_MS)
 }
 
 export function runAiMemoryMaintenance(
   target: RuntimeClientTarget,
   input: { workspace: string; project: string; action: AiMemoryMaintenanceAction }
 ): Promise<AiMemoryMaintenanceResult> {
-  return call<AiMemoryMaintenanceResult>(target, 'runMaintenance', input)
+  return call<AiMemoryMaintenanceResult>(target, 'runMaintenance', input, LONG_OPERATION_TIMEOUT_MS)
 }
 
 export function runAiMemorySetup(
   target: RuntimeClientTarget,
   action: AiMemorySetupAction
 ): Promise<AiMemorySetupResult> {
-  return call<AiMemorySetupResult>(target, 'runSetup', { action })
+  return call<AiMemorySetupResult>(target, 'runSetup', { action }, SETUP_OPERATION_TIMEOUT_MS)
 }
 
 export function canPickAiMemoryPath(target: RuntimeClientTarget): boolean {
-  return target.kind === 'local'
+  return !isWebClientLocation() && target.kind === 'local'
 }
 
 export function pickAiMemoryLocalPath(options: AiMemoryPickPathOptions): Promise<string | null> {

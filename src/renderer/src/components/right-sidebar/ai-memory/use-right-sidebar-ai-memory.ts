@@ -3,15 +3,17 @@ import { toast } from 'sonner'
 import type {
   AiMemoryBootstrapSnapshot,
   AiMemoryPageDetail,
-  AiMemoryPageSummary,
-  AiMemorySearchResult
+  AiMemoryPageSummary
 } from '../../../../../shared/ai-memory/ai-memory-types'
+import {
+  formatErrorMessage,
+  useAiMemorySearch
+} from '@/components/ai-memory/ai-memory-request-guards'
 import {
   getAiMemoryBootstrapSnapshot,
   isAiMemoryUnsupportedOnHostError,
   listAiMemoryPages,
-  readAiMemoryPage,
-  searchAiMemory
+  readAiMemoryPage
 } from '@/runtime/ai-memory/ai-memory-client'
 import { useAppStore } from '@/store'
 import { aiMemoryTargetKey, useWorkspaceAiMemoryTarget } from './use-ai-memory-availability'
@@ -30,6 +32,7 @@ export function useRightSidebarAiMemory() {
 
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loadingSnapshot, setLoadingSnapshot] = useState(false)
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null)
   const [unsupportedHost, setUnsupportedHost] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [pages, setPages] = useState<AiMemoryPageSummary[]>([])
@@ -37,44 +40,81 @@ export function useRightSidebarAiMemory() {
   const [selectedPagePath, setSelectedPagePath] = useState<string | null>(null)
   const [pageDetail, setPageDetail] = useState<AiMemoryPageDetail | null>(null)
   const [loadingPage, setLoadingPage] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<AiMemorySearchResult[] | null>(null)
-  const [searching, setSearching] = useState(false)
+
+  const reqRef = useRef({ bootstrap: 0, pages: 0, detail: 0 })
+  const selectionRef = useRef<{
+    targetKey: string | null
+    selectedKey: string | null
+    pagePath: string | null
+  }>({
+    targetKey,
+    selectedKey: null,
+    pagePath: null
+  })
+  useEffect(() => {
+    selectionRef.current = { targetKey, selectedKey, pagePath: selectedPagePath }
+  }, [targetKey, selectedKey, selectedPagePath])
 
   const loadSnapshot = useCallback(async () => {
+    const id = ++reqRef.current.bootstrap
     if (!target) {
       setSnapshot(null)
+      setBootstrapError(null)
+      setLoadingSnapshot(false)
       return
     }
     setLoadingSnapshot(true)
     setUnsupportedHost(false)
+    setBootstrapError(null)
     try {
       const next = await getAiMemoryBootstrapSnapshot(target)
+      if (reqRef.current.bootstrap !== id) {
+        return
+      }
       setSnapshot(next)
     } catch (error) {
+      if (reqRef.current.bootstrap !== id) {
+        return
+      }
       if (isAiMemoryUnsupportedOnHostError(error)) {
         setUnsupportedHost(true)
       } else {
-        toast.error(error instanceof Error ? error.message : String(error))
+        const message = formatErrorMessage(error)
+        setBootstrapError(message)
+        toast.error(message)
       }
       setSnapshot(null)
     }
-    setLoadingSnapshot(false)
+    if (reqRef.current.bootstrap === id) {
+      setLoadingSnapshot(false)
+    }
   }, [target])
-
-  useEffect(() => {
-    setSelectedKey(null)
-    setSelectedPagePath(null)
-    setPageDetail(null)
-    setSearchQuery('')
-    setSearchResults(null)
-    void loadSnapshot()
-  }, [targetKey, loadSnapshot])
 
   const projectOptions = useMemo<RightSidebarMemoryProjectOption[]>(
     () => buildRightSidebarProjectOptions(snapshot, workspaceRepoScope),
     [snapshot, workspaceRepoScope]
   )
+
+  const activeProject = useMemo(
+    () => projectOptions.find((item) => item.key === selectedKey) ?? null,
+    [projectOptions, selectedKey]
+  )
+
+  const { searchQuery, searchResults, searching, clearSearch, invalidateSearch, runSearch } =
+    useAiMemorySearch(target, activeProject, 20)
+
+  useEffect(() => {
+    reqRef.current.pages += 1
+    reqRef.current.detail += 1
+    clearSearch()
+    setSnapshot(null)
+    setBootstrapError(null)
+    setSelectedKey(null)
+    setPages([])
+    setSelectedPagePath(null)
+    setPageDetail(null)
+    void loadSnapshot()
+  }, [targetKey, loadSnapshot, clearSearch])
 
   const lastWorkspaceSwitchKeyRef = useRef<string | null>(null)
   const workspaceSwitchKey = `${activeWorktreeId ?? ''}::${activeWorkspaceKey ?? ''}`
@@ -83,32 +123,26 @@ export function useRightSidebarAiMemory() {
     const workspaceChanged = lastWorkspaceSwitchKeyRef.current !== workspaceSwitchKey
     if (workspaceChanged) {
       lastWorkspaceSwitchKeyRef.current = workspaceSwitchKey
+      reqRef.current.detail += 1
+      clearSearch()
       setSelectedPagePath(null)
       setPageDetail(null)
-      setSearchQuery('')
-      setSearchResults(null)
     }
-
     if (projectOptions.length === 0) {
       setSelectedKey(null)
       return
     }
     const workspaceDefault = projectOptions.find((item) => item.inActiveWorkspace)
-    setSelectedKey((prev) => {
-      if (!workspaceChanged && prev && projectOptions.some((item) => item.key === prev)) {
-        return prev
-      }
-      return (workspaceDefault ?? projectOptions[0]).key
-    })
-  }, [projectOptions, workspaceSwitchKey])
-
-  const activeProject = useMemo(
-    () => projectOptions.find((item) => item.key === selectedKey) ?? null,
-    [projectOptions, selectedKey]
-  )
+    setSelectedKey((prev) =>
+      !workspaceChanged && prev && projectOptions.some((item) => item.key === prev)
+        ? prev
+        : (workspaceDefault ?? projectOptions[0]).key
+    )
+  }, [projectOptions, workspaceSwitchKey, clearSearch])
 
   const loadPages = useCallback(
     async (project: RightSidebarMemoryProjectOption) => {
+      const id = ++reqRef.current.pages
       if (!target) {
         return
       }
@@ -118,31 +152,39 @@ export function useRightSidebarAiMemory() {
           workspace: project.workspace,
           project: project.project
         })
+        if (reqRef.current.pages !== id) {
+          return
+        }
         setPages(next)
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
+        if (reqRef.current.pages !== id) {
+          return
+        }
+        toast.error(formatErrorMessage(error))
         setPages([])
       }
-      setLoadingPages(false)
+      if (reqRef.current.pages === id) {
+        setLoadingPages(false)
+      }
     },
     [target]
   )
 
   useEffect(() => {
-    if (!activeProject) {
-      setPages([])
-      setSelectedPagePath(null)
-      setPageDetail(null)
-      return
-    }
+    reqRef.current.detail += 1
+    invalidateSearch()
     setSelectedPagePath(null)
     setPageDetail(null)
-    setSearchResults(null)
+    if (!activeProject) {
+      setPages([])
+      return
+    }
     void loadPages(activeProject)
-  }, [activeProject, loadPages])
+  }, [activeProject, loadPages, invalidateSearch])
 
   const openPage = useCallback(
     async (pagePath: string) => {
+      const id = ++reqRef.current.detail
       if (!target || !activeProject) {
         return
       }
@@ -154,44 +196,83 @@ export function useRightSidebarAiMemory() {
           project: activeProject.project,
           path: pagePath
         })
+        if (reqRef.current.detail !== id) {
+          return
+        }
         setPageDetail(detail)
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
+        if (reqRef.current.detail !== id) {
+          return
+        }
+        toast.error(formatErrorMessage(error))
         setPageDetail(null)
       }
-      setLoadingPage(false)
+      if (reqRef.current.detail === id) {
+        setLoadingPage(false)
+      }
     },
     [activeProject, target]
   )
 
   const closePage = useCallback(() => {
+    reqRef.current.detail += 1
     setSelectedPagePath(null)
     setPageDetail(null)
+    setLoadingPage(false)
   }, [])
 
-  const runSearch = useCallback(
-    async (query: string) => {
-      setSearchQuery(query)
-      const trimmed = query.trim()
-      if (!trimmed || !target || !activeProject) {
-        setSearchResults(null)
+  const handlePageSaved = useCallback(
+    (
+      originTargetKey: string | null,
+      originProject: RightSidebarMemoryProjectOption,
+      updated: AiMemoryPageDetail
+    ) => {
+      const cur = selectionRef.current
+      if (
+        cur.targetKey !== originTargetKey ||
+        cur.selectedKey !== originProject.key ||
+        cur.pagePath !== updated.path
+      ) {
         return
       }
-      setSearching(true)
-      try {
-        const results = await searchAiMemory(target, {
-          workspace: activeProject.workspace,
-          project: activeProject.project,
-          query: trimmed,
-          limit: 20
-        })
-        setSearchResults(results)
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
-      }
-      setSearching(false)
+      setPageDetail(updated)
+      void loadPages(originProject)
     },
-    [activeProject, target]
+    [loadPages]
+  )
+
+  const handlePageDeleted = useCallback(
+    async (
+      originTargetKey: string | null,
+      originProject: RightSidebarMemoryProjectOption,
+      deletedPath: string
+    ) => {
+      const cur = selectionRef.current
+      if (cur.targetKey !== originTargetKey || cur.selectedKey !== originProject.key) {
+        return
+      }
+      if (cur.pagePath === deletedPath) {
+        closePage()
+      }
+      await loadPages(originProject)
+    },
+    [closePage, loadPages]
+  )
+
+  const handlePageCreated = useCallback(
+    async (
+      originTargetKey: string | null,
+      originProject: RightSidebarMemoryProjectOption,
+      pagePath: string
+    ) => {
+      const cur = selectionRef.current
+      if (cur.targetKey !== originTargetKey || cur.selectedKey !== originProject.key) {
+        return
+      }
+      await loadPages(originProject)
+      await openPage(pagePath)
+    },
+    [loadPages, openPage]
   )
 
   const handleRefresh = useCallback(async () => {
@@ -206,8 +287,10 @@ export function useRightSidebarAiMemory() {
 
   return {
     target,
+    targetKey,
     snapshot,
     loadingSnapshot,
+    bootstrapError,
     unsupportedHost,
     isMultiRoot: workspaceRepoScope.isMultiRoot,
     projectOptions,
@@ -218,7 +301,6 @@ export function useRightSidebarAiMemory() {
     loadingPages,
     selectedPagePath,
     pageDetail,
-    setPageDetail,
     loadingPage,
     searchQuery,
     searchResults,
@@ -226,7 +308,9 @@ export function useRightSidebarAiMemory() {
     openPage,
     closePage,
     runSearch,
-    loadPages,
+    handlePageSaved,
+    handlePageDeleted,
+    handlePageCreated,
     handleRefresh
   }
 }

@@ -31,7 +31,30 @@ async function collectMarkdownFiles(dir: string, rootDir: string): Promise<strin
       results.push(path.relative(rootDir, full).replace(/\\/g, '/'))
     }
   }
-  return results
+  return results.sort((a, b) => a.localeCompare(b))
+}
+
+function buildImportPlan(files: readonly string[]): {
+  entries: { rel: string; targetPath: string }[]
+  collisions: string[]
+} {
+  const seen = new Map<string, string>()
+  const collisions: string[] = []
+  const entries: { rel: string; targetPath: string }[] = []
+
+  for (const rel of files) {
+    const targetPath = rel.includes('/') ? rel : `imported/${rel}`
+    const key = targetPath.toLowerCase()
+    const existing = seen.get(key)
+    if (existing) {
+      collisions.push(`${existing} and ${rel} -> ${targetPath}`)
+      continue
+    }
+    seen.set(key, rel)
+    entries.push({ rel, targetPath })
+  }
+
+  return { entries, collisions }
 }
 
 export async function exportAkitaMemory(
@@ -87,88 +110,58 @@ export async function importAkitaMemory(
   config: AiMemoryProviderConfig,
   request: AiMemoryImportRequest
 ): Promise<AiMemoryImportResult> {
-  if (request.format === 'backup-archive') {
-    const cli = await runAkitaCli(config, ['restore', '--from', request.sourcePath])
+  const files = await collectMarkdownFiles(request.sourcePath, request.sourcePath)
+  const { entries, collisions } = buildImportPlan(files)
+  if (collisions.length > 0) {
     return {
-      ok: cli.ok,
-      message: cli.ok ? 'Backup restored.' : cli.stderr || 'Restore failed.',
-      output: cli.stdout || cli.stderr
+      ok: false,
+      importedCount: 0,
+      message: `Import aborted due to ${collisions.length} destination path collision(s).`,
+      output: collisions.join('\n')
     }
   }
 
-  if (request.format === 'claude-memory' || request.format === 'omc-wiki') {
-    const args = [
-      'import',
-      '--source',
-      request.format,
-      '--workspace',
-      request.workspace,
-      '--project',
-      request.project,
-      '--path',
-      request.sourcePath
-    ]
-    if (request.dryRun) {
-      args.push('--dry-run')
-    }
-    if (request.pinned) {
-      args.push('--pinned')
-    }
-    const cli = await runAkitaCli(config, args)
-    return {
-      ok: cli.ok,
-      message: cli.ok ? 'Import completed.' : cli.stderr || 'Import failed.',
-      output: cli.stdout || cli.stderr
-    }
-  }
-
-  if (request.format === 'markdown-folder') {
-    const files = await collectMarkdownFiles(request.sourcePath, request.sourcePath)
-    if (request.dryRun) {
-      return {
-        ok: true,
-        importedCount: files.length,
-        message: `Dry run: ${files.length} markdown files ready to import.`,
-        output: files.slice(0, 30).join('\n')
-      }
-    }
-    let importedCount = 0
-    for (const rel of files) {
-      const content = await readFile(path.join(request.sourcePath, rel), 'utf8')
-      const targetPath = rel.includes('/') ? rel : `imported/${rel}`
-      await writeAkitaPage(config, {
-        workspace: request.workspace,
-        project: request.project,
-        path: targetPath,
-        title: inferTitleFromPath(rel),
-        content,
-        pinned: request.pinned
-      })
-      importedCount += 1
-    }
+  if (request.dryRun) {
     return {
       ok: true,
-      importedCount,
-      message: `Imported ${importedCount} markdown pages.`
+      importedCount: entries.length,
+      message: `Dry run: ${entries.length} markdown files ready to import.`,
+      output: entries
+        .slice(0, 30)
+        .map((entry) => `${entry.rel} -> ${entry.targetPath}`)
+        .join('\n')
     }
   }
 
-  const cli = await runAkitaCli(config, [
-    'import',
-    '--source',
-    'omc-wiki',
-    '--workspace',
-    request.workspace,
-    '--project',
-    request.project,
-    '--path',
-    request.sourcePath
-  ])
-  return {
-    ok: cli.ok,
-    message: cli.ok ? 'Archive imported.' : cli.stderr || 'Import failed.',
-    output: cli.stdout || cli.stderr
+  let importedCount = 0
+  for (const entry of entries) {
+    const content = await readFile(path.join(request.sourcePath, entry.rel), 'utf8')
+    await writeAkitaPage(config, {
+      workspace: request.workspace,
+      project: request.project,
+      path: entry.targetPath,
+      title: inferTitleFromPath(entry.rel),
+      content,
+      pinned: request.pinned
+    })
+    importedCount += 1
   }
+  return {
+    ok: true,
+    importedCount,
+    message: `Imported ${importedCount} markdown pages.`
+  }
+}
+
+function buildMaintenanceArgs(
+  action: AiMemoryMaintenanceAction,
+  workspace: string,
+  project: string
+): string[] {
+  if (action === 'compact') {
+    return ['compact']
+  }
+  return [action, '--workspace', workspace, '--project', project]
 }
 
 export async function runAkitaMaintenance(
@@ -177,9 +170,8 @@ export async function runAkitaMaintenance(
   project: string,
   action: AiMemoryMaintenanceAction
 ): Promise<AiMemoryMaintenanceResult> {
-  const cli = await runAkitaCli(config, [action, '--workspace', workspace, '--project', project], {
-    timeoutMs: 120_000
-  })
+  const args = buildMaintenanceArgs(action, workspace, project)
+  const cli = await runAkitaCli(config, args, { timeoutMs: 120_000 })
   return {
     ok: cli.ok,
     action,

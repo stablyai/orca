@@ -24,6 +24,7 @@ type AiMemoryCreatePageDialogProps = {
   onOpenChange: (open: boolean) => void
   workspace: string
   project: string
+  existingPaths?: readonly string[]
   onCreated: (pagePath: string) => Promise<void> | void
 }
 
@@ -50,6 +51,7 @@ export function AiMemoryCreatePageDialog({
   onOpenChange,
   workspace,
   project,
+  existingPaths,
   onCreated
 }: AiMemoryCreatePageDialogProps): React.JSX.Element {
   const t = useTranslate()
@@ -65,6 +67,22 @@ export function AiMemoryCreatePageDialog({
   const handleCreate = async (): Promise<void> => {
     if (!title.trim()) {
       toast.error(t('aiMemory.createDialog.titleRequired', 'Enter a page title.'))
+      return
+    }
+    const normalizedPath = computedPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()
+    if (
+      existingPaths?.some(
+        (existing) =>
+          existing.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase() === normalizedPath
+      )
+    ) {
+      toast.error(
+        t(
+          'aiMemory.createDialog.pathExists',
+          'A page already exists at {{path}}. Choose a different wiki path.',
+          { path: computedPath }
+        )
+      )
       return
     }
     setSubmitting(true)

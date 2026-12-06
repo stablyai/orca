@@ -2937,7 +2937,8 @@
       "authTokenPlaceholder": "Bearer token if auth is enabled",
       "save": "Save configuration",
       "title": "AI Memory",
-      "description": "Configure persistent AI memory providers and link projects."
+      "description": "Configure persistent AI memory providers and link projects.",
+      "loadFailed": "Failed to load AI Memory configuration."
     },
     "repoAiMemory": {
       "title": "AI Memory",
@@ -2946,7 +2947,8 @@
       "unlinked": "No memory project linked",
       "markerPath": "Marker file: {{path}}",
       "hint": "Link an existing project or create a new one with .ai-memory.toml.",
-      "view": "View"
+      "view": "View",
+      "loadFailed": "Could not load AI Memory status"
     }
   },
   "menu": {
@@ -33257,7 +33259,8 @@
       "content": "Markdown content",
       "contentPlaceholder": "Write durable project knowledge, decisions, or gotchas...",
       "pin": "Pin page for high-priority recall",
-      "confirm": "Create page"
+      "confirm": "Create page",
+      "pathExists": "A page already exists at {{path}}. Choose a different wiki path."
     },
     "exportDialog": {
       "formatOkf": "Portable OKF v0.2 bundle (.tar.gz)",
@@ -33276,10 +33279,6 @@
     "browse": "Browse",
     "importDialog": {
       "formatMarkdown": "Markdown folder (.md files)",
-      "formatOkf": "OKF v0.2 bundle (.tar.gz / folder)",
-      "formatBackup": "AI Memory backup (.tar.gz)",
-      "formatClaude": "Claude Memory (memory.jsonl)",
-      "formatOmc": "OMC Karpathy Wiki folder",
       "pickTitle": "Select import source",
       "pathRequired": "Choose a source file or folder first.",
       "title": "Import memory",
@@ -33314,11 +33313,11 @@
     },
     "maintenance": {
       "lint": "Lint wiki",
-      "consolidate": "Consolidate sessions",
-      "autoImprove": "Auto-improve",
       "forgetSweep": "Forget sweep",
-      "reindex": "Reindex SQLite",
-      "bootstrap": "Bootstrap from repo"
+      "bootstrap": "Bootstrap from repo",
+      "curator": "Curator report",
+      "autoImproveReport": "Auto-improve report",
+      "compact": "Compact database"
     },
     "page": {
       "title": "AI Memory",
@@ -33361,7 +33360,8 @@
       "searchResults": "{{count}} results",
       "noPages": "No pages in this project yet.",
       "selectProject": "Select or link a project to browse memory.",
-      "noMatches": "No matching memory pages."
+      "noMatches": "No matching memory pages.",
+      "clearSearch": "Clear search"
     },
     "setup": {
       "installingAndSettingUp": "Installing & setting up...",
@@ -33389,7 +33389,8 @@
       "searchPlaceholder": "Search memories...",
       "noProjects": "No AI Memory projects found on this host yet.",
       "searching": "Searching...",
-      "loadingPages": "Loading pages..."
+      "loadingPages": "Loading pages...",
+      "loadErrorTitle": "Could not load AI Memory"
     }
   }
 }

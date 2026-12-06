@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   AiMemoryBootstrapSnapshot,
   AiMemoryMaintenanceAction,
   AiMemoryPageDetail,
-  AiMemoryPageSummary,
-  AiMemorySearchResult
+  AiMemoryPageSummary
 } from '../../../../shared/ai-memory/ai-memory-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -13,20 +12,22 @@ import {
   isAiMemoryUnsupportedOnHostError,
   listAiMemoryPages,
   readAiMemoryPage,
-  runAiMemoryMaintenance,
-  searchAiMemory
+  runAiMemoryMaintenance
 } from '@/runtime/ai-memory/ai-memory-client'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  formatErrorMessage,
+  pickDefaultMemoryScope,
+  scopeKeyOf,
+  useAiMemorySearch,
+  type SelectedMemoryScope
+} from './ai-memory-request-guards'
 
-export type SelectedMemoryScope = {
-  workspace: string
-  project: string
-  repoId?: string
-  label: string
-}
+export type { SelectedMemoryScope }
 
 export function useAiMemoryController(rawTarget: RuntimeClientTarget, available = true) {
   const envId = runtimeTargetEnvironmentId(rawTarget)
+  const targetKey = envId ? `env:${envId}` : 'local'
   const target: RuntimeClientTarget = useMemo(
     () => (envId ? { kind: 'environment', environmentId: envId } : { kind: 'local' }),
     [envId]
@@ -41,15 +42,37 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
   const [selectedPagePath, setSelectedPagePath] = useState<string | null>(null)
   const [pageDetail, setPageDetail] = useState<AiMemoryPageDetail | null>(null)
   const [pageLoading, setPageLoading] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<AiMemorySearchResult[] | null>(null)
-  const [searching, setSearching] = useState(false)
+  const [pageReloadTick, setPageReloadTick] = useState(0)
   const [runningMaintenance, setRunningMaintenance] = useState<AiMemoryMaintenanceAction | null>(
     null
   )
+  const {
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searching,
+    clearSearch,
+    invalidateSearch,
+    runSearch
+  } = useAiMemorySearch(target, selectedScope)
+
+  const reqRef = useRef({ bootstrap: 0, pages: 0, detail: 0 })
+  const selectionRef = useRef<{ targetKey: string; scopeKey: string; pagePath: string | null }>({
+    targetKey,
+    scopeKey: '',
+    pagePath: null
+  })
+  useEffect(() => {
+    selectionRef.current = {
+      targetKey,
+      scopeKey: scopeKeyOf(selectedScope),
+      pagePath: selectedPagePath
+    }
+  }, [targetKey, selectedScope, selectedPagePath])
 
   const loadSnapshot = useCallback(
     async (resetSelection = false) => {
+      const id = ++reqRef.current.bootstrap
       if (!available) {
         setLoading(false)
         setSnapshot(null)
@@ -60,84 +83,85 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
       setConnectionError(null)
       try {
         const next = await getAiMemoryBootstrapSnapshot(target)
+        if (reqRef.current.bootstrap !== id) {
+          return
+        }
         setSnapshot(next)
-        setSelectedScope((current) => {
-          if (current && !resetSelection) {
-            return current
-          }
-          const firstLinked = next.linkedRepos.find((r) => r.link)
-          if (firstLinked?.link) {
-            return {
-              workspace: firstLinked.link.workspace,
-              project: firstLinked.link.project,
-              repoId: firstLinked.repoId,
-              label: firstLinked.repoName
-            }
-          }
-          const firstProject = next.projects[0]
-          if (firstProject) {
-            return {
-              workspace: firstProject.workspace,
-              project: firstProject.project,
-              label: firstProject.project
-            }
-          }
-          return null
-        })
+        setSelectedScope((cur) => (cur && !resetSelection ? cur : pickDefaultMemoryScope(next)))
       } catch (error) {
+        if (reqRef.current.bootstrap !== id) {
+          return
+        }
         setSnapshot(null)
         setSelectedScope(null)
         if (isAiMemoryUnsupportedOnHostError(error)) {
           setUnsupportedHost(true)
         } else {
-          const message = error instanceof Error ? error.message : String(error)
+          const message = formatErrorMessage(error)
           setConnectionError(message)
           toast.error(message)
         }
       }
-      setLoading(false)
+      if (reqRef.current.bootstrap === id) {
+        setLoading(false)
+      }
     },
     [target, available]
   )
 
   useEffect(() => {
+    reqRef.current.pages += 1
+    reqRef.current.detail += 1
+    clearSearch()
+    setSnapshot(null)
     setSelectedScope(null)
     setPages([])
     setSelectedPagePath(null)
     setPageDetail(null)
-    setSearchQuery('')
-    setSearchResults(null)
     void loadSnapshot(true)
-  }, [loadSnapshot])
+  }, [loadSnapshot, clearSearch])
 
   const loadPagesForScope = useCallback(
-    async (scope: SelectedMemoryScope | null) => {
+    async (scope: SelectedMemoryScope | null, reloadSelectedDetail = false) => {
+      const id = ++reqRef.current.pages
+      invalidateSearch()
       if (!scope || !available) {
         setPages([])
         setSelectedPagePath(null)
         setPageDetail(null)
+        setPagesLoading(false)
         return
       }
       setPagesLoading(true)
-      setSearchResults(null)
       try {
         const nextPages = await listAiMemoryPages(target, {
           workspace: scope.workspace,
           project: scope.project
         })
+        if (reqRef.current.pages !== id) {
+          return
+        }
         setPages(nextPages)
         setSelectedPagePath((prev) =>
           prev && nextPages.some((p) => p.path === prev) ? prev : (nextPages[0]?.path ?? null)
         )
+        if (reloadSelectedDetail) {
+          setPageReloadTick((tick) => tick + 1)
+        }
       } catch (error) {
+        if (reqRef.current.pages !== id) {
+          return
+        }
         setPages([])
         setSelectedPagePath(null)
         setPageDetail(null)
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(formatErrorMessage(error))
       }
-      setPagesLoading(false)
+      if (reqRef.current.pages === id) {
+        setPagesLoading(false)
+      }
     },
-    [target, available]
+    [target, available, invalidateSearch]
   )
 
   useEffect(() => {
@@ -146,8 +170,10 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
 
   const loadPageDetail = useCallback(
     async (pagePath: string | null) => {
+      const id = ++reqRef.current.detail
       if (!selectedScope || !pagePath || !available) {
         setPageDetail(null)
+        setPageLoading(false)
         return
       }
       setPageLoading(true)
@@ -157,42 +183,57 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
           project: selectedScope.project,
           path: pagePath
         })
+        if (reqRef.current.detail !== id) {
+          return
+        }
         setPageDetail(detail)
       } catch (error) {
+        if (reqRef.current.detail !== id) {
+          return
+        }
         setPageDetail(null)
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(formatErrorMessage(error))
       }
-      setPageLoading(false)
+      if (reqRef.current.detail === id) {
+        setPageLoading(false)
+      }
     },
     [selectedScope, target, available]
   )
 
   useEffect(() => {
     void loadPageDetail(selectedPagePath)
-  }, [selectedPagePath, loadPageDetail])
+  }, [selectedPagePath, pageReloadTick, loadPageDetail])
 
-  const runSearch = useCallback(
-    async (query: string) => {
-      const trimmed = query.trim()
-      setSearchQuery(query)
-      if (!trimmed || !selectedScope) {
-        setSearchResults(null)
+  const handlePageSaved = useCallback(
+    (originTargetKey: string, originScope: SelectedMemoryScope, updated: AiMemoryPageDetail) => {
+      const cur = selectionRef.current
+      if (
+        cur.targetKey !== originTargetKey ||
+        cur.scopeKey !== scopeKeyOf(originScope) ||
+        cur.pagePath !== updated.path
+      ) {
         return
       }
-      setSearching(true)
-      try {
-        const results = await searchAiMemory(target, {
-          workspace: selectedScope.workspace,
-          project: selectedScope.project,
-          query: trimmed
-        })
-        setSearchResults(results)
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
-      }
-      setSearching(false)
+      setPageDetail(updated)
+      void loadPagesForScope(originScope)
     },
-    [selectedScope, target]
+    [loadPagesForScope]
+  )
+
+  const handlePageDeleted = useCallback(
+    async (originTargetKey: string, originScope: SelectedMemoryScope, deletedPath: string) => {
+      const cur = selectionRef.current
+      if (cur.targetKey !== originTargetKey || cur.scopeKey !== scopeKeyOf(originScope)) {
+        return
+      }
+      if (cur.pagePath === deletedPath) {
+        setPageDetail(null)
+        setSelectedPagePath(null)
+      }
+      await loadPagesForScope(originScope)
+    },
+    [loadPagesForScope]
   )
 
   const runMaintenance = useCallback(
@@ -200,28 +241,36 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
       if (!selectedScope) {
         return
       }
+      const originTargetKey = targetKey
+      const originScope = selectedScope
       setRunningMaintenance(action)
       try {
         const result = await runAiMemoryMaintenance(target, {
-          workspace: selectedScope.workspace,
-          project: selectedScope.project,
+          workspace: originScope.workspace,
+          project: originScope.project,
           action
         })
         if (result.ok) {
           toast.success(result.message)
-          await loadPagesForScope(selectedScope)
+          if (
+            selectionRef.current.targetKey === originTargetKey &&
+            selectionRef.current.scopeKey === scopeKeyOf(originScope)
+          ) {
+            await loadPagesForScope(originScope, true)
+          }
         } else {
           toast.error(result.message)
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
+        toast.error(formatErrorMessage(error))
       }
       setRunningMaintenance(null)
     },
-    [selectedScope, loadPagesForScope, target]
+    [selectedScope, loadPagesForScope, target, targetKey]
   )
 
   return {
+    targetKey,
     snapshot,
     loading,
     unsupportedHost,
@@ -233,17 +282,18 @@ export function useAiMemoryController(rawTarget: RuntimeClientTarget, available 
     selectedPagePath,
     setSelectedPagePath,
     pageDetail,
-    setPageDetail,
     pageLoading,
     searchQuery,
     setSearchQuery,
     searchResults,
-    setSearchResults,
     searching,
     runningMaintenance,
     loadSnapshot,
     loadPagesForScope,
+    clearSearch,
     runSearch,
+    handlePageSaved,
+    handlePageDeleted,
     runMaintenance
   }
 }

@@ -154,7 +154,9 @@ export function AiMemoryProjectRail({
                     : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
                 )}
               >
-                <span className="truncate font-mono text-2xs">{proj.project}</span>
+                <span className="truncate font-mono text-2xs">
+                  {proj.workspace}/{proj.project}
+                </span>
                 {typeof proj.pageCount === 'number' ? (
                   <span className="shrink-0 text-3xs text-muted-foreground">{proj.pageCount}</span>
                 ) : null}
@@ -184,6 +186,7 @@ export function AiMemoryProjectRail({
           {searchQuery ? (
             <button
               type="button"
+              aria-label={t('aiMemory.rail.clearSearch', 'Clear search')}
               onClick={onClearSearch}
               className="shrink-0 text-muted-foreground hover:text-foreground"
             >

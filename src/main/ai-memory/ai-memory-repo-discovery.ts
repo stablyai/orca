@@ -22,8 +22,15 @@ async function hasChildProjectMarker(dirPath: string): Promise<boolean> {
   return false
 }
 
+function pathKey(targetPath: string): string {
+  const resolved = path.resolve(targetPath)
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? resolved.toLowerCase()
+    : resolved
+}
+
 export async function expandMultiRootFolders(repos: OrcaKnownRepo[]): Promise<OrcaKnownRepo[]> {
-  const seenPaths = new Set(repos.map((repo) => path.resolve(repo.path).toLowerCase()))
+  const seenPaths = new Set(repos.map((repo) => pathKey(repo.path)))
   const expanded: OrcaKnownRepo[] = [...repos]
 
   for (const repo of repos) {
@@ -37,7 +44,7 @@ export async function expandMultiRootFolders(repos: OrcaKnownRepo[]): Promise<Or
           continue
         }
         const childPath = path.join(repo.path, entry.name)
-        const normalized = path.resolve(childPath).toLowerCase()
+        const normalized = pathKey(childPath)
         if (seenPaths.has(normalized)) {
           continue
         }

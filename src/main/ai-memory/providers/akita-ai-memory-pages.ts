@@ -143,7 +143,7 @@ export async function writeAkitaPage(
       path: input.path,
       title: input.title,
       kind: input.kind,
-      content: input.content,
+      body: input.content,
       pinned: input.pinned
     }
   })

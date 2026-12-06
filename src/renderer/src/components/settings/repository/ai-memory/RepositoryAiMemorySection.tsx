@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Brain, Link2, Loader2, Unlink } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Brain, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
@@ -32,27 +32,34 @@ export function RepositoryAiMemorySection({
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const openAiMemoryPage = useAppStore((state) => state.openAiMemoryPage)
   const owner = getRepoExecutionHostId(repo)
-  const target =
-    repo.connectionId || parseExecutionHostId(owner)?.kind === 'ssh'
-      ? null
-      : ipcOrRuntimeTargetForHostId(owner)
+  const target = useMemo(
+    () =>
+      repo.connectionId || parseExecutionHostId(owner)?.kind === 'ssh'
+        ? null
+        : ipcOrRuntimeTargetForHostId(owner),
+    [owner, repo.connectionId]
+  )
 
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const load = useCallback(async () => {
     if (!target) {
       setSnapshot(null)
+      setLoadError(null)
       setLoading(false)
       return
     }
     setLoading(true)
+    setLoadError(null)
     try {
       const next = await getAiMemoryBootstrapSnapshot(target)
       setSnapshot(next)
-    } catch {
+    } catch (error) {
       setSnapshot(null)
+      setLoadError(error instanceof Error ? error.message : String(error))
     }
     setLoading(false)
   }, [target])
@@ -97,6 +104,19 @@ export function RepositoryAiMemorySection({
               <Loader2 className="size-3.5 animate-spin" />
               {t('settings.aiMemory.loading', 'Loading AI Memory configuration...')}
             </div>
+          ) : loadError ? (
+            <>
+              <div className="min-w-0 space-y-1">
+                <span className="text-sm font-medium text-foreground">
+                  {t('settings.repoAiMemory.loadFailed', 'Could not load AI Memory status')}
+                </span>
+                <p className="text-2xs break-words text-muted-foreground">{loadError}</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" onClick={() => void load()}>
+                <RefreshCw className="mr-1.5 size-3.5" />
+                {t('common.retry', 'Retry')}
+              </Button>
+            </>
           ) : (
             <>
               <div className="min-w-0 space-y-1">

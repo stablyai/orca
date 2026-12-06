@@ -20,7 +20,7 @@ import type {
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../shared/ai-memory/ai-memory-types'
-import { AiMemoryConfigStore } from './ai-memory-config-store'
+import { type AiMemoryConfigStore, getSharedAiMemoryConfigStore } from './ai-memory-config-store'
 import { resolveAutoMatchedProject } from './ai-memory-auto-link'
 import type { AiMemoryProvider } from './ai-memory-provider'
 import { getAiMemoryProvider, listAiMemoryProviders } from './ai-memory-provider-registry'
@@ -33,7 +33,7 @@ export class AiMemoryService {
   private readonly getKnownRepos: () => OrcaKnownRepo[]
 
   constructor(userDataPath: string, getKnownRepos: () => OrcaKnownRepo[]) {
-    this.configStore = new AiMemoryConfigStore(userDataPath)
+    this.configStore = getSharedAiMemoryConfigStore(userDataPath)
     this.getKnownRepos = getKnownRepos
   }
 
@@ -75,12 +75,15 @@ export class AiMemoryService {
     return Promise.all(
       repos.map(async (repo) => {
         const detectedMarker = await provider.detectRepoLink(providerConfig, repo.path)
-        const savedLink = config.projectLinks[repo.id]
-          ? { ...config.projectLinks[repo.id], source: 'manual' as const }
-          : null
+        const rawSavedLink = config.projectLinks[repo.id]
+        const savedLink =
+          rawSavedLink?.providerId === config.activeProviderId
+            ? { ...rawSavedLink, source: 'manual' as const }
+            : null
+        const explicitlyUnlinked = config.unlinkedRepoIds?.includes(repo.id) ?? false
 
         let effectiveLink: AiMemoryProjectLink | null = savedLink
-        if (!effectiveLink && detectedMarker) {
+        if (!effectiveLink && !explicitlyUnlinked && detectedMarker) {
           effectiveLink = {
             repoId: repo.id,
             repoPath: repo.path,
@@ -93,7 +96,7 @@ export class AiMemoryService {
             linkedAt: new Date().toISOString()
           }
         }
-        if (!effectiveLink && projects.length > 0) {
+        if (!effectiveLink && !explicitlyUnlinked && projects.length > 0) {
           const autoMatched = await resolveAutoMatchedProject(
             repo.path,
             projects,
@@ -277,7 +280,7 @@ export class AiMemoryService {
       }
     }
     const result = await provider.runSetup(providerConfig, action)
-    if (result.detectedConfig) {
+    if (result.ok && result.detectedConfig) {
       await this.configStore.updateConfig({
         providerId: config.activeProviderId,
         providerConfig: result.detectedConfig

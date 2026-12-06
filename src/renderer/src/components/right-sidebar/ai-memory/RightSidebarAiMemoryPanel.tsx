@@ -125,6 +125,23 @@ export default function RightSidebarAiMemoryPanel(): React.JSX.Element {
           <Loader2 className="size-4 animate-spin" />
           {t('aiMemory.page.loading', 'Loading AI Memory...')}
         </div>
+      ) : state.bootstrapError ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-4 text-center text-xs text-muted-foreground">
+          <Brain className="size-6 opacity-40" />
+          <p className="font-medium text-foreground">
+            {t('aiMemory.rightSidebar.loadErrorTitle', 'Could not load AI Memory')}
+          </p>
+          <p className="text-2xs break-words">{state.bootstrapError}</p>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void state.handleRefresh()}
+          >
+            <RefreshCw className="mr-1.5 size-3" />
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
       ) : state.snapshot && !state.snapshot.status.running ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center text-xs text-muted-foreground">
           <Brain className="size-6 opacity-40" />
@@ -230,6 +247,7 @@ export default function RightSidebarAiMemoryPanel(): React.JSX.Element {
             </div>
           ) : state.selectedPagePath ? (
             <RightSidebarAiMemoryPageDetail
+              key={`${state.targetKey ?? ''}:${state.activeProject.key}:${state.selectedPagePath}`}
               target={state.target}
               workspace={state.activeProject.workspace}
               project={state.activeProject.project}
@@ -238,15 +256,17 @@ export default function RightSidebarAiMemoryPanel(): React.JSX.Element {
               onBack={state.closePage}
               onSelectRelated={(path) => void state.openPage(path)}
               onSaved={(updated) => {
-                state.setPageDetail(updated)
                 if (state.activeProject) {
-                  void state.loadPages(state.activeProject)
+                  state.handlePageSaved(state.targetKey, state.activeProject, updated)
                 }
               }}
               onDeleted={async () => {
-                state.closePage()
-                if (state.activeProject) {
-                  await state.loadPages(state.activeProject)
+                if (state.activeProject && state.selectedPagePath) {
+                  await state.handlePageDeleted(
+                    state.targetKey,
+                    state.activeProject,
+                    state.selectedPagePath
+                  )
                 }
               }}
             />
@@ -333,11 +353,11 @@ export default function RightSidebarAiMemoryPanel(): React.JSX.Element {
           onOpenChange={setCreateOpen}
           workspace={state.activeProject.workspace}
           project={state.activeProject.project}
+          existingPaths={state.pages.map((p) => p.path)}
           onCreated={async (pagePath) => {
             if (state.activeProject) {
-              await state.loadPages(state.activeProject)
+              await state.handlePageCreated(state.targetKey, state.activeProject, pagePath)
             }
-            await state.openPage(pagePath)
           }}
         />
       ) : null}

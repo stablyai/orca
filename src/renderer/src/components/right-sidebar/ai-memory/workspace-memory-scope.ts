@@ -31,7 +31,10 @@ export type WorkspaceMemoryRepoScope = {
 }
 
 export function normalizeFsPath(filePath: string): string {
-  return filePath.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
+  return /^[a-zA-Z]:\//.test(normalized) || filePath.includes('\\')
+    ? normalized.toLowerCase()
+    : normalized
 }
 
 export function projectOptionKey(workspace: string, project: string): string {

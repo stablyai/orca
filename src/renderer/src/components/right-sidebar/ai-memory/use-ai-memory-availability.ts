@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getAiMemoryStatus } from '@/runtime/ai-memory/ai-memory-client'
 import { useAppStore } from '@/store'
@@ -37,7 +37,7 @@ export function useWorkspaceAiMemoryTarget(
   activeWorktreeId: string | null
 ): RuntimeClientTarget | null {
   const ownerKey = useAppStore((state) => getPortsPanelOwnerKey(state, activeWorktreeId))
-  const host = portsPanelHostForOwnerKey(ownerKey)
+  const host = useMemo(() => portsPanelHostForOwnerKey(ownerKey), [ownerKey])
   return host.kind === 'endpoint' ? host.target : null
 }
 

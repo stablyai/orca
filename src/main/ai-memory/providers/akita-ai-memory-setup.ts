@@ -14,9 +14,9 @@ const INSTALL_TIMEOUT_MS = 180_000
 const SETUP_TIMEOUT_MS = 120_000
 
 const WINDOWS_INSTALL_CMD =
-  'irm https://github.com/akitaonrails/ai-memory/releases/latest/download/install.ps1 | iex'
+  '$ErrorActionPreference = "Stop"; $script = Invoke-RestMethod https://github.com/akitaonrails/ai-memory/releases/latest/download/install.ps1; Invoke-Expression $script'
 const UNIX_INSTALL_CMD =
-  'curl -fsSL https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh | sh'
+  'set -e; tmp=$(mktemp); trap "rm -f \\"$tmp\\"" EXIT; curl -fsSL https://github.com/akitaonrails/ai-memory/releases/latest/download/install.sh -o "$tmp"; sh "$tmp"'
 
 export type AkitaSetupExecutionResult = {
   ok: boolean
@@ -65,8 +65,9 @@ export async function runAkitaSetup(
 ): Promise<AkitaSetupExecutionResult> {
   const logs: string[] = []
   const dataDir = config.dataDir.trim() || getDefaultAkitaDataDir()
+  const didInstall = action === 'install' || action === 'install-and-setup'
 
-  if (action === 'install' || action === 'install-and-setup') {
+  if (didInstall) {
     const installRes = await runOfficialInstaller()
     if (installRes.output) {
       logs.push(installRes.output)
@@ -81,11 +82,14 @@ export async function runAkitaSetup(
     }
   }
 
-  const detectedBinary = await detectAkitaBinaryPath(dataDir)
+  // Preserve an explicitly configured binary path for `setup`; only re-detect after install or when blank.
+  const configuredBinary = config.binaryPath.trim()
+  const resolvedBinary =
+    didInstall || !configuredBinary ? await detectAkitaBinaryPath(dataDir) : configuredBinary
   const effectiveConfig: AiMemoryProviderConfig = {
     ...config,
     dataDir,
-    binaryPath: detectedBinary
+    binaryPath: resolvedBinary
   }
 
   if (action === 'setup' || action === 'install-and-setup') {
@@ -101,8 +105,7 @@ export async function runAkitaSetup(
         ok: false,
         action,
         message: setupRes.stderr || 'ai-memory setup failed.',
-        output: logs.join('\n\n'),
-        detectedConfig: { dataDir, binaryPath: detectedBinary }
+        output: logs.join('\n\n')
       }
     }
   }
@@ -122,7 +125,7 @@ export async function runAkitaSetup(
     output: logs.join('\n\n') || undefined,
     detectedConfig: {
       dataDir,
-      binaryPath: detectedBinary,
+      binaryPath: resolvedBinary,
       serverUrl: detectedServerUrl
     }
   }

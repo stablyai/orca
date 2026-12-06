@@ -1,12 +1,12 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { AiMemoryRemoteProject } from '../../shared/ai-memory/ai-memory-types'
 
 function normalizePathForCompare(targetPath: string): string {
-  return path
-    .resolve(targetPath)
-    .replace(/[\\/]+$/, '')
-    .toLowerCase()
+  const resolved = path.resolve(targetPath).replace(/[\\/]+$/, '')
+  return process.platform === 'win32' || process.platform === 'darwin'
+    ? resolved.toLowerCase()
+    : resolved
 }
 
 export function getFolderBasename(repoPath: string): string {
@@ -26,6 +26,21 @@ export function normalizeMemorySlug(name: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+function extractRepoRelativePath(rawUrl: string): string | null {
+  const cleaned = rawUrl.replace(/\.git$/i, '').replace(/\/+$/, '')
+  if (/^(https?|ssh|git):\/\//i.test(cleaned)) {
+    try {
+      const parsed = new URL(cleaned)
+      const pathname = parsed.pathname.replace(/^\/+/, '')
+      return pathname || null
+    } catch {
+      return null
+    }
+  }
+  const scpMatch = cleaned.match(/^[^@]+@[^:]+:(.+)$/)
+  return scpMatch?.[1]?.replace(/^\/+/, '') ?? null
+}
+
 function parseGitRemoteIdentitySlug(gitConfigText: string): string | null {
   const remoteRegex = /\[remote "(upstream|origin)"\]([\s\S]*?)(?=\n\[|$)/g
   let originSlug: string | null = null
@@ -37,10 +52,7 @@ function parseGitRemoteIdentitySlug(gitConfigText: string): string | null {
     if (!rawUrl) {
       continue
     }
-    const cleaned = rawUrl.replace(/\.git$/i, '').replace(/\/+$/, '')
-    const sshMatch = cleaned.match(/^[^@]+@[^:]+:(.+)$/)
-    const httpMatch = cleaned.match(/^https?:\/\/[^/]+\/(.+)$/i)
-    const repoRel = sshMatch?.[1] ?? httpMatch?.[1]
+    const repoRel = extractRepoRelativePath(rawUrl)
     if (!repoRel) {
       continue
     }
@@ -53,9 +65,43 @@ function parseGitRemoteIdentitySlug(gitConfigText: string): string | null {
   return originSlug
 }
 
+async function resolveGitConfigPath(repoPath: string): Promise<string | null> {
+  const dotGit = path.join(repoPath, '.git')
+  try {
+    const info = await stat(dotGit)
+    if (info.isDirectory()) {
+      return path.join(dotGit, 'config')
+    }
+    if (info.isFile()) {
+      const pointer = await readFile(dotGit, 'utf8')
+      const match = pointer.match(/^gitdir:\s*(.+)$/m)
+      if (!match?.[1]) {
+        return null
+      }
+      const gitDir = path.resolve(repoPath, match[1].trim())
+      try {
+        const commonRel = (await readFile(path.join(gitDir, 'commondir'), 'utf8')).trim()
+        if (commonRel) {
+          return path.join(path.resolve(gitDir, commonRel), 'config')
+        }
+      } catch {
+        // Standalone gitdir without commondir.
+      }
+      return path.join(gitDir, 'config')
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 async function readGitRemoteSlug(repoPath: string): Promise<string | null> {
   try {
-    const gitConfig = await readFile(path.join(repoPath, '.git', 'config'), 'utf8')
+    const configPath = await resolveGitConfigPath(repoPath)
+    if (!configPath) {
+      return null
+    }
+    const gitConfig = await readFile(configPath, 'utf8')
     return parseGitRemoteIdentitySlug(gitConfig)
   } catch {
     return null
