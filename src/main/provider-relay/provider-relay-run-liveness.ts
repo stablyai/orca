@@ -1,3 +1,4 @@
+export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -342,6 +343,10 @@ let runGate:
 
 export function installProviderRelayRunGate(gate: typeof runGate): void {
   runGate = gate
+}
+
+export function providerRelayRunGateInstalled(): boolean {
+  return runGate !== null
 }
 
 export async function providerRelayRunGate(
