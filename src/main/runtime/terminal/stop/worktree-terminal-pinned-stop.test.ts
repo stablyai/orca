@@ -117,6 +117,29 @@ describe('an in-process stop of a pinned terminal', () => {
     expect(savedTabOfPty(store as never, WORKTREE_ID, PTY_B, list)).toBe(TAB_B_ID)
   })
 
+  it('reads a teammate’s pinned row that has no saved layout entry', () => {
+    const list = TEAMMATE_LIST
+    const listWorkspaceId = listSleepWorkspaceId(WORKTREE_ID, list)
+    const store = {
+      getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local', TEAMMATE_HOMES_SESSION_PARTITION],
+      getWorkspaceSession: (hostId: string) =>
+        hostId === TEAMMATE_HOMES_SESSION_PARTITION
+          ? {
+              ...getDefaultWorkspaceSession(),
+              // A row restored before pane layouts: it holds the PTY, but has no layout to read.
+              tabsByWorktree: {
+                [listWorkspaceId]: [{ id: TAB_B_ID, ptyId: PTY_B, isPinned: true }]
+              },
+              terminalLayoutsByTabId: {}
+            }
+          : { ...getDefaultWorkspaceSession(), tabsByWorktree: {} }
+    }
+
+    // Main's surface index cannot name it, and no saved layout does either; the row must.
+    expect(savedTabOfPty(store as never, WORKTREE_ID, PTY_B, list)).toBe(TAB_B_ID)
+  })
+
   it('stops a terminal main binds by tab even when no record names it', async () => {
     const { runtime, stopped, dropPtyRecord } = await setupMainOwnedWorkspace({ pinned: false })
     // A saved SSH terminal re-registers after a restart; until then only main's layout names it.

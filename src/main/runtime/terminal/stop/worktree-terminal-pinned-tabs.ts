@@ -37,6 +37,12 @@ export function savedTabOfPty(
         return tabId
       }
     }
+    // A tab restored as a row before pane layouts existed has no layout entry, so the loop above
+    // never names it; its row still holds the PTY, and a pinned row must keep that terminal running.
+    const row = (session.tabsByWorktree[listWorkspaceId] ?? []).find((tab) => tab.ptyId === ptyId)
+    if (row) {
+      return row.id
+    }
   }
   return null
 }
