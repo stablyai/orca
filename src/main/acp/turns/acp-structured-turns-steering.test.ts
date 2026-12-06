@@ -667,10 +667,14 @@ it('does not fire prompt-reply quiet timeout during reasoning, running tools, po
   }
   try {
     turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1_000, prompt: [] }, 'cancel')
-    // Pure reasoning never arms the quiet timer.
+    // Pure reasoning or whitespace-only assistant chunks never arm the quiet timer.
     notify(
       { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking...' } },
       2_000
+    )
+    notify(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '   \n' } },
+      3_000
     )
     await vi.advanceTimersByTimeAsync(120_000)
     expect(onPromptQuietTimeout).not.toHaveBeenCalled()
@@ -708,6 +712,47 @@ it('does not fire prompt-reply quiet timeout during reasoning, running tools, po
     await vi.advanceTimersByTimeAsync(120_000)
     expect(onPromptQuietTimeout).not.toHaveBeenCalled()
     lane.agentTurn.awaitRequests(false)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+
+    // A live background task or open subagent keeps the child alive even after assistant prose.
+    lane.apply(
+      lane.translator.backgroundTasks.translate(
+        [{ taskId: 'bg-1', state: 'working', fallbackLabel: 'pnpm dev' }],
+        { thread: 'agy-session' }
+      )
+    )
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Started dev server.' }
+      },
+      500_000
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(onPromptQuietTimeout).not.toHaveBeenCalled()
+    lane.apply(
+      lane.translator.backgroundTasks.translate(
+        [{ taskId: 'bg-1', state: 'done', settledAt: 625_000 }],
+        {
+          thread: 'agy-session'
+        }
+      )
+    )
+    lane.apply(
+      lane.translator.subagents.translate(
+        [{ id: 'sub-1', state: 'working', label: 'Research' }],
+        { thread: 'agy-session' },
+        626_000
+      )
+    )
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Waiting on helper.' }
+      },
+      627_000
+    )
     await vi.advanceTimersByTimeAsync(120_000)
     expect(onPromptQuietTimeout).not.toHaveBeenCalled()
     expect(ends).toHaveLength(0)

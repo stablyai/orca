@@ -62,7 +62,9 @@ export class AcpPromptReplyQuiet implements AcpPromptObserver {
     let sawOtherSubstantive = false
     for (const event of events) {
       if (event.type === 'text.delta' && event.channel === 'assistant' && !event.producer) {
-        sawAssistantText = true
+        if (event.text.trim().length > 0) {
+          sawAssistantText = true
+        }
       } else if (!PASSIVE_PROMPT_EVENTS.has(event.type)) {
         sawOtherSubstantive = true
       }
@@ -103,10 +105,13 @@ export class AcpPromptReplyQuiet implements AcpPromptObserver {
 
   private canSchedule(): AcpTurnSend | null {
     const send = this.armedSend()
+    const translator = this.deps.lane.translator
     return !send ||
       this.disposed ||
       this.asking ||
-      this.deps.lane.translator?.promptCanSettleQuietly?.() !== true
+      translator?.promptCanSettleQuietly?.() !== true ||
+      (translator.backgroundTasks?.runningIds.length ?? 0) > 0 ||
+      (translator.subagents?.openIds.length ?? 0) > 0
       ? null
       : send
   }
