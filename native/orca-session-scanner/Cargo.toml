@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-[dependencies]
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 base64 = "0.23.1"
 memchr = "2"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -16,9 +17,6 @@ sha2 = "0.11.3"
 unicode-normalization = "0.1"
 uuid = { version = "1.29.3", features = ["v4"] }
 zstd = { version = "0.13", default-features = false }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 [profile.release]
 opt-level = 3
