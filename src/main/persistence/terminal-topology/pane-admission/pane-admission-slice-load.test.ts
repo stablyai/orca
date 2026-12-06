@@ -15,6 +15,14 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type * as Crypto from 'node:crypto'
 import type * as SliceLoad from './pane-admission-slice-load'
 import { SLICE_FIELD_SCOPES } from './pane-admission-slice-records'
+import { reboundLeafIds } from '../pane-ownership/layout-command-binding-generations'
+import { applyPtyBinding } from '../../loading-store/terminal-bindings/pty-binding-session-update'
+import { removeWorkspaceSessionOwner } from '../../restoring-sessions/session-owner-removal'
+import {
+  buildFreshSessionRefsForSession,
+  cachedSessionRefsForSession
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
   admitPaneToSession,
   applyCommandToSession,
@@ -279,6 +287,53 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   [
     'a promoted preview',
     (s) => apply(s, { type: 'promotePreviewTab', workspace: key(51), tabId: 'e51' })
+  ],
+  [
+    'a new chat tab',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(3),
+        sessionId: 'chat-new',
+        agent: 'codex',
+        tabId: 'agent-session:chat-new',
+        afterTabId: 't3'
+      })
+  ],
+  [
+    'a chat tab in a workspace with no tabs yet',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(40),
+        sessionId: 'chat-first',
+        agent: 'claude',
+        tabId: 'agent-session:chat-first'
+      })
+  ],
+  [
+    'a chat tab whose drawn id another workspace holds',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-taken',
+        agent: 'codex',
+        tabId: 't3'
+      })
+  ],
+  [
+    'a chat tab opened into a new split group',
+    (s) =>
+      apply(s, {
+        type: 'openAgentSessionTab',
+        workspace: key(50),
+        sessionId: 'chat-split',
+        agent: 'claude',
+        tabId: 'agent-session:chat-split',
+        groupId: 'group-chat-split',
+        split: { besideGroupId: 'group-t50', direction: 'right' }
+      })
   ],
   [
     'a tab rename',
@@ -569,4 +624,132 @@ it('keeps records the slice never loaded when a sliced window-owned write rewrit
   expect(sliced.session?.terminalLayoutsByTabId.orphan).toEqual(
     whole.session?.terminalLayoutsByTabId.orphan
   )
+})
+
+describe('session-refs lineage and reboundLeafIds invariants', () => {
+  it('updates cached session refs on a single applyPtyBinding step and matches a fresh uncached build', () => {
+    mode.main = true
+    mode.slice = true
+    const before = fleet()
+    expect(cachedSessionRefsForSession(before)).not.toBeNull()
+
+    const after = applyPtyBinding(
+      {
+        worktreeId: key(4),
+        tabId: 't4',
+        leafId: leaf(4),
+        ptyId: 'pty-single-bind-4',
+        incarnationId: 'inc-single-4'
+      },
+      before,
+      key(4),
+      `t4:${leaf(4)}`
+    ).session
+    expect(hasPendingSessionPatchDeltaFor(after)).toBe(true)
+
+    const cached = cachedSessionRefsForSession(after)
+    const fresh = buildFreshSessionRefsForSession(after)
+    expect(cached).not.toBeNull()
+    expect(fresh).not.toBeNull()
+    expect([...(cached!.refs.get(key(4)) ?? [])].sort()).toEqual(
+      [...(fresh!.get(key(4)) ?? [])].sort()
+    )
+    expect(cached!.refs.get(key(4))?.has('pty:pty-single-bind-4')).toBe(true)
+  })
+
+  it('keeps cached session refs identical to a fresh build across chained commands, PTY binds, and workspace removal', () => {
+    mode.main = true
+    mode.slice = true
+    let session = fleet()
+    const checkParity = (label: string): void => {
+      const cached = cachedSessionRefsForSession(session)
+      const fresh = buildFreshSessionRefsForSession(session)
+      expect(cached, `${label}: cached`).not.toBeNull()
+      expect(fresh, `${label}: fresh`).not.toBeNull()
+      expect([...cached!.refs.keys()].sort()).toEqual([...fresh!.keys()].sort())
+      for (const ws of fresh!.keys()) {
+        expect([...(cached!.refs.get(ws) ?? [])].sort(), `${label}[${ws}]`).toEqual(
+          [...(fresh!.get(ws) ?? [])].sort()
+        )
+      }
+    }
+
+    checkParity('initial')
+    const split = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'splitPane',
+      workspace: key(3),
+      tabId: 't3',
+      leafId: leaf(3),
+      newLeafId: leaf(701),
+      direction: 'vertical'
+    })
+    session = split.session!
+    const bound = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(701),
+        ptyId: 'pty-chain-701',
+        incarnationId: 'inc-701'
+      },
+      session,
+      key(3),
+      `t3:${leaf(701)}`
+    )
+    session = bound.session
+    const created = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'createTerminalTab',
+      workspace: key(40),
+      tabId: 't40-new',
+      leafId: leaf(702)
+    })
+    session = created.session!
+    session = removeWorkspaceSessionOwner(session, key(5))!
+    // Consumes the full chained lineage without calling cachedSessionRefs between intermediate steps.
+    checkParity('after-chain')
+  })
+
+  it('reboundLeafIds detects changed and new bindings without scanning unchanged tabs', () => {
+    mode.main = true
+    const before = fleet()
+    expect(reboundLeafIds(before, before)).toEqual([])
+
+    const bound = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        ptyId: 'pty-rebound-1',
+        incarnationId: 'inc-r1'
+      },
+      before,
+      key(3),
+      `t3:${leaf(3)}`
+    ).session
+    expect(reboundLeafIds(before, bound)).toEqual([leaf(3)])
+
+    const reboundAgain = applyPtyBinding(
+      {
+        worktreeId: key(3),
+        tabId: 't3',
+        leafId: leaf(3),
+        ptyId: 'pty-rebound-2',
+        incarnationId: 'inc-r2'
+      },
+      bound,
+      key(3),
+      `t3:${leaf(3)}`
+    ).session
+    expect(reboundLeafIds(bound, reboundAgain)).toEqual([leaf(3)])
+
+    // Rename does not touch terminalLayoutsByTabId.
+    const renamed = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, reboundAgain, {
+      type: 'renameTab',
+      workspace: key(3),
+      tabId: 't3',
+      kind: 'custom',
+      title: 'no-rebind'
+    }).session!
+    expect(reboundLeafIds(reboundAgain, renamed)).toEqual([])
+  })
 })

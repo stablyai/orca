@@ -1,7 +1,14 @@
 import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import '../layout-owner/server-layout-owner-claim'
+import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import process from 'node:process'
+import {
+  ORCAD_VERSION,
+  ORCAD_VERSION_FILENAME
+} from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { installSiblingDir } from '../../shared/runtime/install-sibling-require'
 import { main } from './serve-startup/orcad-command-startup'
 import { resolveOrcadExitCode } from './serve-startup/orcad-exit-code'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
@@ -35,7 +42,7 @@ import { runWindowsBreakawayLaunchIfRequested } from './runtime-launch/windows-b
 import { parseArgs } from './serve-startup/orcad-command-arguments'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
-import { resolveRustDaemonBinary } from '../daemon/launch/rust-daemon-launch'
+import { resolveRustPtyHostBinary } from '../pty/rust-pty-host/rust-pty-binary-path'
 import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
@@ -76,9 +83,30 @@ if (process.argv.includes('--orcad-smoke-load-check')) {
   startOrcadProcess()
 }
 
+async function readOrcadCliVersion(): Promise<string> {
+  try {
+    const raw = (
+      await readFile(join(installSiblingDir(dirname(__filename)), ORCAD_VERSION_FILENAME), 'utf8')
+    ).trim()
+    if (raw) {
+      return raw
+    }
+  } catch {
+    // Fall back to the compiled version constant when `.version` is absent (dev runs).
+  }
+  return ORCAD_VERSION
+}
+
 function startOrcadProcess(): void {
   try {
     const argv = process.argv.slice(2)
+    if ((argv.includes('--version') || argv.includes('-v')) && parseArgs(argv).version) {
+      void readOrcadCliVersion().then((version) => {
+        process.stdout.write(`${version}\n`)
+        process.exit(0)
+      }, failStartup)
+      return
+    }
     if ((argv.includes('--help') || argv.includes('-h')) && parseArgs(argv).help) {
       void main(argv).catch(failStartup)
       return
@@ -86,7 +114,7 @@ function startOrcadProcess(): void {
     assertOrcadServerRuntime()
     const flag = process.argv[2]
     if (flag === ORCAD_NATIVE_PREFLIGHT_FLAG && process.argv.length === 3) {
-      void resolveRustDaemonBinary()
+      void resolveRustPtyHostBinary()
         .then((rustBin) => {
           if (rustBin) {
             const report = formatOrcadNativePreflightReport('ok', null)
@@ -125,9 +153,9 @@ function startOrcadProcess(): void {
           onNodePtyLoadFailure(() => void discardBundledOrcadStartupQualification())
           // Probe before deferred node-pty loading can crash this process; skip when the Rust
           // orca-terminal-host binary is active or a slot qualified on this unchanged host.
-          const rustDaemonActive = (await resolveRustDaemonBinary()) !== null
+          const rustPtyHostActive = (await resolveRustPtyHostBinary()) !== null
           if (
-            runOrcadNativePreflightVerdict({ qualified: qualified || rustDaemonActive }) !== 'ok'
+            runOrcadNativePreflightVerdict({ qualified: qualified || rustPtyHostActive }) !== 'ok'
           ) {
             forgetBundledOrcadStartupQualification()
           }

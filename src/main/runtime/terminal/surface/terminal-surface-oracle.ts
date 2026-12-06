@@ -1,6 +1,6 @@
 // Compares TerminalSurfaceIndex, WorkspaceSurfaceCache, MainOwnedSessionRows, and republish caches against full recomputes.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   diffJsonValues,
@@ -50,13 +50,13 @@ function summarizePaneFacts(paneFacts: MainTerminalSurfaces['paneFacts']): Recor
 export function verifyTerminalSurfaceIndexResult(
   actual: MainTerminalSurfaces,
   actualProjectedWorkspaces: ReadonlyMap<string, ProjectedWorkspace>,
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-  homeOf: (key: string) => ExecutionHostId | null,
+  homeOf: (key: string) => WorkspaceSessionPartitionId | null,
   projectFresh: (
-    hostIds: readonly ExecutionHostId[],
+    hostIds: readonly WorkspaceSessionPartitionId[],
     loaded: readonly (LoadedWorkspaceLayoutRead | null)[],
-    routes: ReadonlyMap<string, ExecutionHostId | null>
+    routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
   ) => MainTerminalSurfaces
 ): void {
   if (
@@ -65,7 +65,7 @@ export function verifyTerminalSurfaceIndexResult(
   ) {
     return
   }
-  const freshRoutes = new Map<string, ExecutionHostId | null>(
+  const freshRoutes = new Map<string, WorkspaceSessionPartitionId | null>(
     loaded.flatMap((partition) =>
       Object.keys(partition?.layout.workspaces ?? {}).map((key) => [key, homeOf(key)] as const)
     )

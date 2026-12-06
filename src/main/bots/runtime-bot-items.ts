@@ -8,6 +8,11 @@ import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/add
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, type BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemNumbers } from './bot-item-numbers'
+import {
+  disposePrRefreshPool,
+  fetchLiveBotItemPrState,
+  type LivePrCheckResult
+} from './bot-item-close-guard'
 import { botItemsStoreFile } from './bot-items-input'
 import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -23,7 +28,10 @@ export function runtimeBotItems(runtime: {
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
-}): BotItemsHost & { numbers: BotItemNumbers } {
+}): BotItemsHost & {
+  numbers: BotItemNumbers
+  refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+} {
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -67,5 +75,12 @@ export function runtimeBotItems(runtime: {
     )
     return opened ? await host.store(false).newestNumber() : 0
   })
-  return Object.assign(host, { numbers })
+  const refreshPrState = (ref: string, signal?: AbortSignal) =>
+    fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
+  const disposeHost = host.dispose.bind(host)
+  host.dispose = () => {
+    disposePrRefreshPool(refreshPrState)
+    disposeHost()
+  }
+  return Object.assign(host, { numbers, refreshPrState })
 }

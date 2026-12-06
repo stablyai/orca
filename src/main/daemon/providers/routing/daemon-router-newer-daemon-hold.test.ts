@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -51,12 +52,25 @@ describe('attach-only lookups while a newer daemon may run the session', () => {
     return attachOrHold({ cols: 80, rows: 24 }, SESSION, resolver, current)
   }
 
-  it('holds a restorable session this daemon does not know, instead of reporting it ended', async () => {
-    await holdForNewerDaemon()
-    await expect(attach(new SessionNotFoundError(SESSION), true)).rejects.toThrow(
-      new Error(NEWER_DAEMON_HOLD_ERROR)
-    )
-  })
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'holds a restorable session this daemon does not know, instead of reporting it ended',
+    async () => {
+      await holdForNewerDaemon()
+      await expect(attach(new SessionNotFoundError(SESSION), true)).rejects.toThrow(
+        new Error(NEWER_DAEMON_HOLD_ERROR)
+      )
+    }
+  )
+
+  it.runIf(!ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'keeps SessionNotFoundError with switch off to match main',
+    async () => {
+      await holdForNewerDaemon()
+      await expect(attach(new SessionNotFoundError(SESSION), true)).rejects.toBeInstanceOf(
+        SessionNotFoundError
+      )
+    }
+  )
 
   it('reports the session ended when it has no history or no newer daemon holds', async () => {
     await holdForNewerDaemon()

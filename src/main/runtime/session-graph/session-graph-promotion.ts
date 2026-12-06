@@ -1,4 +1,5 @@
 import type { OrcaRuntimeWithResolveExitWaiters as ResolveExitWaitersMethods } from '../terminal/wait/terminal-wait-settlements'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithHasTerminalsForWorktree as HasTerminalsForWorktreeMethods } from './session-graph-reload-lifecycle'
 import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import type { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees as CollectMobileVisibleGraphChangedWorktreesMethods } from '../session-tabs/inventory/session-tabs-inventory'
@@ -14,7 +15,6 @@ import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-ho
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WorkspaceViewReports } from '../view-facts/workspace-view-reports'
 import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type {
@@ -197,6 +197,11 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ...args: Parameters<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
   ): ReturnType<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
 
+  protected abstract emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void
+
   attachWindow(windowId: number): void {
     if (this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
       if (
@@ -224,7 +229,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       return
     }
     const partitions = new Map<
-      ExecutionHostId,
+      WorkspaceSessionPartitionId,
       {
         session: WorkspaceSessionState
         ptys: { pty: RuntimePtyWorktreeRecord; tabId: string }[]

@@ -50,6 +50,7 @@
 23 test-no-wall-clock:src/main/runtime/terminal/output/terminal-query-responder.test.ts
 1 test-no-wall-clock:src/main/skills/install/skill-install-recovery.test.ts
 6 test-no-wall-clock:src/main/skills/transaction-state/skill-install-lock.test.ts
+1 test-no-wall-clock:src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.test.ts
 1 test-no-wall-clock:src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts
 7 test-no-wall-clock:src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts
 1 test-no-wall-clock:src/shared/agent-hook-listener/transport/agent-hook-spool-drain.test.ts

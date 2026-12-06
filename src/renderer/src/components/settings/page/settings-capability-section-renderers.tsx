@@ -106,6 +106,7 @@ export function renderAccountsSettingsSection(
         'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
+      hideHeaderDivider
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
@@ -161,7 +162,11 @@ export function renderOrchestrationSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('orchestration')}
     >
       {view.isSectionMounted('orchestration') ? (
-        <OrchestrationPane settings={model.settings} updateSettings={model.updateSettings} />
+        <OrchestrationPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+        />
       ) : null}
     </SettingsSection>
   )

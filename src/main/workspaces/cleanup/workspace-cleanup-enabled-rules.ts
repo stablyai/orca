@@ -8,10 +8,14 @@ import {
   WORKSPACE_CLEANUP_RULE_KEYS,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type {
+  WorkspaceCleanupEvaluation,
+  WorkspaceCleanupRuleReason
+} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type {
   WorkspaceCleanupRowDetails,
   WorkspaceCleanupRun,
+  WorkspaceCleanupRunRow,
   WorkspaceCleanupWorkspaceRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -20,8 +24,9 @@ import {
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
-import { workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
+import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -29,7 +34,30 @@ export type DecidedCleanupWorkspace = {
   evaluation: WorkspaceCleanupEvaluation
 }
 
-/** Every owned workspace with its verdict now; preview and runs share it so they never disagree. */
+/** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused. */
+export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedCleanupWorkspace[]): {
+  keptRows: WorkspaceCleanupRunRow[]
+  keptIds: string[]
+  removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[]
+} {
+  const keptRows: WorkspaceCleanupRunRow[] = []
+  const keptIds: string[] = []
+  const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+  for (const { workspace, ref, evaluation } of decided) {
+    if (evaluation.action === 'delete') {
+      removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
+      continue
+    }
+    keptRows.push({ ...ref, ...keptRunOutcome(evaluation) })
+    // An archive verdict would remove the workspace; only a real keep may skip its next read.
+    if (evaluation.action === 'keep') {
+      keptIds.push(ref.worktreeId)
+    }
+  }
+  return { keptRows, keptIds, removals }
+}
+
+/** Every owned workspace with its verdict now; an hourly run may keep a row on evidence up to a day old. */
 export async function evaluateWorkspaceCleanupPass(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
@@ -38,6 +66,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   now: number
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
+  gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
   const [workspaces, sizes] = await Promise.all([
@@ -48,6 +77,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
       now: args.now,
       reviewNow: args.reviewNow,
       readAutomationIndex: args.readAutomationIndex,
+      gitEvidenceReuse: args.gitEvidenceReuse,
       signal: args.signal
     }),
     readWorkspaceCleanupSizes(args.historyDirectory)

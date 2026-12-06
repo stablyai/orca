@@ -235,8 +235,34 @@ export type RemoveWorktreeResult = {
   archiveHookOverride?: ArchiveHookOverride
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
-  /** Present when a replacement checkout was detected (or could not be ruled out) at the vacated path, so host purge was skipped. */
+  /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */
   replacementCheckoutAtPath?: true
+  /** Only with `replacementCheckoutAtPath`: Git could not be checked, so nothing is known about the path. */
+  replacementCheckoutUnconfirmed?: true
+}
+
+export type KeptForCheckoutAtPath = {
+  replacementCheckoutAtPath: true
+  replacementCheckoutUnconfirmed?: true
+}
+
+/** Forward a kept outcome: the qualifier is rebuilt as a literal only alongside the gate. */
+export function keptForCheckoutAtPath(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): KeptForCheckoutAtPath {
+  return result.replacementCheckoutUnconfirmed === true
+    ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
+    : { replacementCheckoutAtPath: true }
+}
+
+/** Kept-path certainty. 'listed' is a compatibility category only, never proof that a new checkout exists. */
+export function keptCheckoutCertainty(
+  result: Pick<RemoveWorktreeResult, 'replacementCheckoutAtPath' | 'replacementCheckoutUnconfirmed'>
+): 'none' | 'unconfirmed' | 'listed' {
+  if (result.replacementCheckoutAtPath !== true) {
+    return 'none'
+  }
+  return result.replacementCheckoutUnconfirmed === true ? 'unconfirmed' : 'listed'
 }
 
 export type ForceDeleteWorktreeBranchResult = {

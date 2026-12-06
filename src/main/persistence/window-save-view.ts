@@ -49,8 +49,11 @@ function withVisitedRowOwners(
   layout: WorkspaceLayoutModel,
   visited: Readonly<Record<string, number>> | undefined
 ): WorkspaceLayoutModel {
-  const added = Object.keys(visited ?? {}).filter(
-    (key) => layout.workspaces[key] && !layout.legacy.terminalRowOwners[key]
+  if (!visited) {
+    return layout
+  }
+  const added = Object.keys(layout.workspaces).filter(
+    (key) => Object.hasOwn(visited, key) && !layout.legacy.terminalRowOwners[key]
   )
   if (added.length === 0) {
     return layout
@@ -69,14 +72,15 @@ function storedWithViewRecord(
   save: WorkspaceSessionPatch,
   record: WindowViewRecord,
   touched?: TouchedSessionRecords
-): { session: WorkspaceSessionState; joined: WorkspaceSessionState } {
+): { session: WorkspaceSessionState; joined: WorkspaceSessionState; sliced: boolean } {
   const saved = { ...stored, ...save }
   const context = nameBasedLoadContext()
   const tied = tieWorkspaces([stored], record.workspaces, [])
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
+  // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
   const joined = saveWorkspaceLayout({
-    ...withWindowViewRecord(loaded, record, saved),
+    ...withWindowViewRecord(loaded, record, slice ? slice.slice : saved),
     layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
   })
   const before = saveWorkspaceLayout(loaded)
@@ -108,7 +112,7 @@ function storedWithViewRecord(
     )
   }
   // `joined`: only the loaded workspaces' records, cheap to read back.
-  return { session, joined }
+  return { session, joined, sliced: slice !== null }
 }
 
 function withMainLayoutFields<T extends WorkspaceSessionPatch>(
@@ -206,7 +210,9 @@ export function windowViewPatchForMain(
     written && record && Object.keys(record).length > 1
       ? unkeptViewRecordEntries(
           record,
-          windowViewRecordOf(partition, written.joined, record.workspaces)
+          windowViewRecordOf(partition, written.joined, record.workspaces, null, {
+            alreadySliced: written.sliced
+          })
         )
       : undefined
   // Replace only reconnect fields actually present in the patch.

@@ -18,9 +18,9 @@ export const rootOf = (message: {
   rootSequence: message.rootSequence ?? message.sequence
 })
 
-/** Mail that starts a request of its own: a change to the member's items, a worker's report
- *  that lands after the request it served was stopped, which the bot's own chat reads too, or the
- *  same bot's request from one of its other chats. */
+/** Mail that starts a request of its own: a change to the member's items, a worker's report or
+ *  another computer's reply that lands after the request it served was stopped, which the bot's own
+ *  chat reads too, or the same bot's request from one of its other chats. */
 export type OwnRequestMail = 'items' | 'reports' | 'chat'
 
 /** Own-request mail's root before its line is saved: after every earlier request. */
@@ -62,14 +62,42 @@ function ownRequest(
   return line && !mailTurnRan(line.turns[0]) ? { ...root, rootSequence: line.sequence } : root
 }
 
-/** The group request a mail to this member continues: a member's peer request, a report from a
- *  worker one of this member's turns started, or a new request (a change to its items, a report
- *  from a worker whose request was stopped, or the same bot's request from another of its chats). */
+/** The room request owned by `member` that ran `operationId`, or a follow-up request after Stop. */
+function operationRoot(
+  groups: BotGroupRuntime,
+  groupId: string,
+  member: BotGroupMember,
+  mailId: string,
+  operationId: string | null
+): BotGroupPeerScope | null {
+  const message = operationId ? groups.store.operationMessage(operationId) : null
+  const owned = message?.turns.some(
+    (turn) => turn.operationId === operationId && turn.sessionId === member.sessionId
+  )
+  if (!message || !owned) {
+    return null
+  }
+  const root = rootOf(message)
+  // Stop ends the turn, not the workers or paired-host asks it started: their later replies wake the member.
+  return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
+    ? ownRequest(groups, groupId, member, mailId, 'reports')
+    : {
+        id: message.groupId,
+        ...root,
+        sourceSessionId: member.sessionId,
+        targetSessionId: member.sessionId
+      }
+}
+
+/** The group request a mail to this member continues: a member's peer request, a reply to a
+ *  cross-machine ask this member sent, a report from a worker one of this member's turns started,
+ *  or a new request (a change to its items, a late reply/report after Stop, or the same bot's
+ *  request from another of its chats). */
 export function mailRoot(
   groups: BotGroupRuntime,
   groupId: string,
   member: BotGroupMember,
-  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>
+  mail: Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>
 ): BotGroupPeerScope | null {
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
@@ -91,6 +119,13 @@ export function mailRoot(
     const scope = BotGroupPeerScopeSchema.safeParse(parsed.group)
     return scope.success ? scope.data : null
   }
+  // Replies to cross-machine peer asks (and unpair notices on their threads) follow the turn that asked.
+  const peerOperationId =
+    (mail.reply_to ? groups.store.peerMailOperation(mail.reply_to) : null) ??
+    (mail.thread_id ? groups.store.peerMailOperation(mail.thread_id) : null)
+  if (peerOperationId) {
+    return operationRoot(groups, groupId, member, mail.id, peerOperationId)
+  }
   // A worker's final report settles its Dispatch as it lands, so its recorded sender comes first.
   const dispatch =
     readMessageSenderDispatch(db, mail.id)?.dispatchId ??
@@ -106,23 +141,7 @@ export function mailRoot(
   if (!operationId) {
     warnUnboundWorkerMail(mail.id, dispatch)
   }
-  const message = operationId ? groups.store.operationMessage(operationId) : null
-  const owned = message?.turns.some(
-    (turn) => turn.operationId === operationId && turn.sessionId === member.sessionId
-  )
-  if (!message || !owned) {
-    return null
-  }
-  const root = rootOf(message)
-  // Stop ends the turn, not the workers it started: their later reports wake the member.
-  return root.rootSequence <= (member.stoppedThroughSequence ?? 0)
-    ? ownRequest(groups, groupId, member, mail.id, 'reports')
-    : {
-        id: message.groupId,
-        ...root,
-        sourceSessionId: member.sessionId,
-        targetSessionId: member.sessionId
-      }
+  return operationRoot(groups, groupId, member, mail.id, operationId)
 }
 
 const warnedUnboundMail = new Set<string>()

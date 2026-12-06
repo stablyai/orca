@@ -26,6 +26,9 @@ import { REMOTE_RUNTIME_SELECTOR_ENV_KEYS } from '../../../ipc/pty/host-env/inhe
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { LAYOUT_OWNER_ENV_KEYS } from '../../../../shared/workspace-layout/layout-owner-startup'
 
+/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
+declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
+
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_PANE_KEY',
@@ -38,7 +41,10 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ...AGENT_HOOK_RUNTIME_ENV_KEYS,
   // Orca's own layout path, as in terminals (build-mode-env.ts).
-  ...LAYOUT_OWNER_ENV_KEYS
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
+  ...(typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
+    ? LAYOUT_OWNER_ENV_KEYS
+    : [])
 ]
 
 export type SealedStructuredSessionChild = {

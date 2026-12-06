@@ -1,4 +1,5 @@
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -41,6 +42,7 @@ export async function attachOrHold(
     return await ownerResolver.spawnAttachOnly({ ...opts, sessionId })
   } catch (error) {
     if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
       error instanceof SessionNotFoundError &&
       isHoldingForNewerProtocolDaemon() &&
       current.hasRestorableHistory(sessionId)

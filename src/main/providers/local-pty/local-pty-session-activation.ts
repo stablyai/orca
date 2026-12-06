@@ -122,12 +122,18 @@ export function activateLocalPtySession(args: {
   })
   const initialOutput =
     ownerBackend === 'windows-conpty' ? createGitBashConsoleCapacityDetector(4096) : null
+  const fencedProc: pty.IPty & {
+    fencedWrite?: (expectedFgPgid: number, data: string) => void
+  } = proc
   const startupIngress = new PtyStartupIngress({
     ...(spawn.startupIngress ? { intent: spawn.startupIngress } : {}),
     suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(spawn.launchAgent),
     ownerBackend,
     readForegroundGroup: ptyForegroundGroupReader(proc),
     write: (data) => proc.write(data),
+    ...(typeof fencedProc.fencedWrite === 'function'
+      ? { fencedWrite: (fgPgid: number, data: string) => fencedProc.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: emitIngressData
   })
   startupIngressByPty.set(id, startupIngress)

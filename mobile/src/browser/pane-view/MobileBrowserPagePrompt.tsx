@@ -24,10 +24,17 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
       return {
         title:
           origin === BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
-            ? t('browser.pagePrompt.fileTitle', 'This file wants to')
-            : t('browser.pagePrompt.permissionTitle', '{{site}} wants to', {
-                site: mobileBrowserSiteName(origin, t)
-              }),
+            ? t(
+                'browser.pagePrompt.fileTitle',
+                'All local files in this browser share these permissions on the host computer'
+              )
+            : t(
+                'browser.pagePrompt.permissionTitle',
+                'On the computer running this page, {{site}} wants to:',
+                {
+                  site: mobileBrowserSiteName(origin, t)
+                }
+              ),
         lines: permissions.map((permission) => mobileBrowserPermissionLine(permission, t)),
         cancel: t('browser.pagePrompt.block', 'Block'),
         confirm: t('browser.pagePrompt.allow', 'Allow')
@@ -49,7 +56,7 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
             ? [
                 t(
                   'browser.pagePrompt.signInInsecure',
-                  "Your connection to this site isn't private."
+                  'The computer running this page has an unencrypted connection to this site.'
                 )
               ]
             : []),
@@ -64,19 +71,21 @@ function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
     case 'external-app': {
       const { origin, scheme } = request.details
       return {
-        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link?', { scheme }),
+        title: t('browser.pagePrompt.openLinkTitle', 'Open this {{scheme}} link on this device?', {
+          scheme
+        }),
         lines: [
           origin
             ? t(
                 'browser.pagePrompt.openLinkDescription',
-                '{{origin}} wants to open another application.',
+                '{{origin}} wants to open another app on this device.',
                 {
                   origin
                 }
               )
             : t(
                 'browser.pagePrompt.openLinkAnonymous',
-                'A page in the browser wants to open another application.'
+                'A page in the browser wants to open another app on this device.'
               )
         ],
         cancel: t('common.cancel', 'Cancel'),

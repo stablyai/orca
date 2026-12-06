@@ -75,6 +75,18 @@ export function readPromptBindingPayloadHash(payloadHash: string): string | null
   return separator === -1 ? null : payloadHash.slice(separator + 1)
 }
 
+/** Gone or unreadable prompt terminals count as changed bindings. */
+export function readTerminalPromptBindingHash(
+  runtime: OrcaRuntimeService,
+  handle: string
+): string | null {
+  try {
+    return hashCanonical(runtime.getTerminalPromptRequestBinding(handle))
+  } catch {
+    return null
+  }
+}
+
 /** A stored `observation` only describes the incarnation the prompt was written to. */
 export function markReplayedPromptIncarnationReplaced(receipt: unknown): unknown {
   if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) {

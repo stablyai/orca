@@ -196,6 +196,13 @@ export const fsApi = {
     wakeWslDistro?: boolean
   }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
     ipcRenderer.invoke('fs:stat', args),
+  saveConvertedImage: (args: {
+    name: string
+    bytes: Uint8Array
+    destination: 'chat-store' | 'paste-folder' | 'temp'
+  }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
+  discardConvertedImages: (paths: string[]): Promise<void> =>
+    ipcRenderer.invoke('fs:discardConvertedImages', paths),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string

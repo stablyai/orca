@@ -42,6 +42,9 @@ export class DirectReturnProbe {
       hysteresis: MobileEndpointHysteresis
       canSchedule: () => boolean
       canAttempt: () => boolean
+      // Nothing live to flap away from, so an authenticated direct session is taken without hysteresis.
+      adoptsAtOnce: () => boolean
+      onProbeResult: (reachable: boolean) => void
       beginOperation: () => void
       migrate: (
         client: RpcClient,
@@ -63,6 +66,11 @@ export class DirectReturnProbe {
     }, delayMs)
   }
 
+  probeNow(): void {
+    this.clear()
+    this.schedule(0)
+  }
+
   // A dial begun on the previous network can only time out, so drop it uncounted and probe now.
   arrive(): void {
     if (this.stopped || !this.hooks.canSchedule()) {
@@ -79,6 +87,11 @@ export class DirectReturnProbe {
       this.deps.clearTimer(this.timer)
       this.timer = null
     }
+  }
+
+  // Abort an in-flight probe without stopping future scheduled probes (e.g. when relay recovery needs the mutex).
+  abort(): void {
+    this.activeProbe?.abort()
   }
 
   stop(): void {
@@ -108,11 +121,15 @@ export class DirectReturnProbe {
       if (this.stopped || controller.signal.aborted) {
         return
       }
+      this.hooks.onProbeResult(successful !== null)
       if (!successful) {
         this.hooks.hysteresis.recordDirectFailure(this.deps.now())
         return
       }
-      if (!this.hooks.hysteresis.recordDirectSuccess(this.deps.now())) {
+      if (
+        !this.hooks.adoptsAtOnce() &&
+        !this.hooks.hysteresis.recordDirectSuccess(this.deps.now())
+      ) {
         successful.close()
         return
       }

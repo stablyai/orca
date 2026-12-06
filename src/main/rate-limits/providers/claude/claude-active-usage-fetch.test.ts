@@ -88,6 +88,16 @@ it("routes the usage request through the proxy in the account's settings.json", 
   ])
 })
 
+it('reads a settings.json saved with a UTF-8 BOM', async () => {
+  writeFileSync(
+    join(configDir, 'settings.json'),
+    `\uFEFF${JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7890' } })}`
+  )
+  expect(await routedProxies()).toEqual([
+    { httpProxyUrl: 'http://127.0.0.1:7890', httpProxyBypassRules: '' }
+  ])
+})
+
 it('lets the managed settings proxy win, as it does for Claude', async () => {
   writeSettings(managed.file, { HTTPS_PROXY: 'http://10.0.0.1:3128' })
   expect(await routedProxies()).toEqual([

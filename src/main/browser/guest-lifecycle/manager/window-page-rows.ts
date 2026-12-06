@@ -79,3 +79,28 @@ export class WindowPageRows {
     this.changed(worktreeId)
   }
 }
+
+export function recordWindowPageAudioMuted(
+  manager: {
+    getWorkspaceIdForPage(pageId: string): string | null | undefined
+    getWorktreeIdForTab(pageId: string): string | null | undefined
+    windowPageRows: Pick<WindowPageRows, 'setTabMuted'>
+  },
+  args: { browserPageId: string; muted: boolean; browserTabId?: unknown; worktreeId?: unknown },
+  hasGuest: boolean
+): boolean {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || (typeof args.browserTabId !== 'string' && !hasGuest)) {
+    return false
+  }
+  // Older windows name only the page: its live registration names the tab and workspace.
+  const tabId =
+    typeof args.browserTabId === 'string'
+      ? args.browserTabId
+      : (manager.getWorkspaceIdForPage(args.browserPageId) ?? args.browserPageId)
+  const worktreeId =
+    typeof args.worktreeId === 'string'
+      ? args.worktreeId
+      : (manager.getWorktreeIdForTab(args.browserPageId) ?? null)
+  manager.windowPageRows.setTabMuted(tabId, args.muted, worktreeId)
+  return true
+}

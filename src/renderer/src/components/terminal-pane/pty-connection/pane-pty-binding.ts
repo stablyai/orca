@@ -1,4 +1,5 @@
 import type { IDisposable } from '@xterm/xterm'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
 import { consumeRestartReplacement } from './spawn/restart-replacement-on-show'
@@ -21,7 +22,8 @@ export type PanePtyBinding = IDisposable & {
   /** Mobile wake resumes hidden panes without reveal’s size/process reads; return the provider-session claim for started or latched wakes to prevent generic duplicate resume. */
   wakeHibernatedAgentIfArmed: (
     claimedProviderSessions?: Set<string>,
-    paneKey?: string
+    paneKey?: string,
+    skipDeferredRetry?: boolean
   ) => string | null
   /** Focus changes resample active-leaf identity because a live agent with stale shell state may emit no correcting command boundary. */
   sampleForegroundAgentOnFocus: () => void
@@ -105,7 +107,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       consumeRestartReplacement(session)
       session.resumeDeferredSpawnOnReveal()
       session.mainPaneStartOnReveal?.()
-      session.transport.wakeForUse?.()
+      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+        session.transport.wakeForUse?.()
+      }
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
@@ -115,8 +119,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
     },
-    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey) {
-      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey)
+    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey, skipDeferredRetry) {
+      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey, skipDeferredRetry)
     },
     sampleForegroundAgentOnFocus() {
       session.requestKnownWindowsShiftEnterReconfirmation()

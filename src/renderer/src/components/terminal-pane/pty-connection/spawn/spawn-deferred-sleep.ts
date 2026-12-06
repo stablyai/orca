@@ -26,6 +26,8 @@ type DeferredSpawn = {
   reason: SpawnDeferralReason
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
+  /** Preserves dead-session reattach identity and WSL restore args across deferral retries. */
+  retry?: () => Promise<string | null>
 }
 
 /** Adds "Resume automatic restores" once the pane's host proves it can clear the pause. */
@@ -75,11 +77,12 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
     options: FreshSpawnOptions,
-    visibleAtSpawn: boolean
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
   ): void => {
     releaseDeferredCwdFence(session)
     session.keepUnrunResumeHandle(startupOverride)
-    session.deferredSpawn = { reason, startupOverride, options }
+    session.deferredSpawn = { reason, startupOverride, options, ...(retry ? { retry } : {}) }
     const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }
     setPaneSpawnDeferral(session.cacheKey, deferral)
     if (reason === 'paused') {
@@ -93,8 +96,8 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       )
     }
     session.settlePaneAttachAttempt?.('failed')
-    if (!visibleAtSpawn) {
-      // Why: a pane opened while its hidden restore was in flight resumes as the user's own.
+    if (!requestedUserResume) {
+      // Why: a pane opened (on desktop or mobile) while its automatic restore was in flight retries as user-resume.
       queueMicrotask(() => session.resumeDeferredSpawnOnReveal())
     }
   }
@@ -118,16 +121,23 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
         clearPaneSpawnDeferral(session.cacheKey)
       }
     }
-    const startup = deferred.startupOverride
+    // Rebuild fresh-spawn cold-restore startup so a newer mail-wake launchToken replaces any pre-deferral token; deferred.retry rebuilds its own plan.
+    const startup = deferred.retry
+      ? deferred.startupOverride
+      : isColdRestoreStartup(deferred.startupOverride)
+        ? (session.buildColdRestoreAgentResumeStartup() ?? deferred.startupOverride)
+        : deferred.startupOverride
     const mainStartup =
       isColdRestoreStartup(startup) && mainResumedSleepPane(session, startup) ? startup : null
     const generation = session.transportStreamGeneration
     const visibleAtDispatch = session.deps.isVisibleRef.current === true
     const spawned: Promise<string | null> = mainStartup
       ? session.spawnColdRestoreAgentResume(mainStartup, deferred.options, !visibleAtDispatch)
-      : startPaneThroughMainThenAttach(session, () =>
-          session.startFreshSpawn(startup, deferred.options)
-        )
+      : deferred.retry
+        ? deferred.retry()
+        : startPaneThroughMainThenAttach(session, () =>
+            session.startFreshSpawn(startup, deferred.options)
+          )
     return spawned.then(
       (ptyId: string | null) => {
         settle()

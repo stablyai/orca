@@ -40,6 +40,9 @@ function layoutOwnerBuildRequested(): boolean {
 
 /** Same rules as resolveHostLayoutOwner (src/main/layout-owner/host-layout-owner.ts). */
 export function createLayoutOwnerBanner(buildEnabled = layoutOwnerBuildRequested()): string {
+  if (!buildEnabled) {
+    return ''
+  }
   return `${MARKER}
 ;(() => {
   const env = process.env
@@ -93,6 +96,9 @@ export function createLayoutOwnerBannerGuardPlugin(): Plugin {
   return {
     name: 'orca-layout-owner-banner-guard',
     generateBundle(_options, bundle) {
+      if (!layoutOwnerBuildRequested()) {
+        return
+      }
       const chunk = bundle['index.js']
       if (chunk?.type === 'chunk' && !resolvesLayoutOwnerBeforeModules(chunk.code)) {
         throw new Error('index.js must resolve the layout owner before it loads any module')

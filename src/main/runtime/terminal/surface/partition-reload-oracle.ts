@@ -1,6 +1,6 @@
 // Compares partial partition reloads and incremental layout stream frames against full recomputes.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import {
   diffJsonValues,
@@ -36,7 +36,7 @@ function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {
 
 /** Verify a partial partition reload matches a full-partition load and full workspace publication. */
 export function verifyPartialPartitionReload(args: {
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
   session: WorkspaceSessionState
   context: WorkspaceLayoutLoadContext
   reloaded: LoadedWorkspaceLayoutRead
@@ -87,6 +87,44 @@ export function verifyPartialPartitionReload(args: {
     failMainLayoutCacheOracle(
       'partition-partial-reload',
       `host=${hostId} written=[${[...written].join(',')}]`,
+      diffs
+    )
+  }
+}
+
+/** Verify an incrementally routed published map matches a full route across partitions. */
+export function verifyIncrementalProjectionRoutes(
+  actual: ReadonlyMap<string, ProjectedLayout>,
+  expected: () => ReadonlyMap<string, ProjectedLayout>
+): void {
+  if (!isMainLayoutCacheOracleEnabled() || actual.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
+    return
+  }
+  const full = expected()
+  if (full.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
+    return
+  }
+  const diffs: string[] = []
+  const keyDiff = diffStringSets('published.keys', actual.keys(), full.keys())
+  if (keyDiff) {
+    diffs.push(keyDiff)
+  }
+  for (const key of new Set([...actual.keys(), ...full.keys()])) {
+    if (diffs.length >= 8) {
+      break
+    }
+    const actualLayout = actual.get(key)?.layout
+    const expectedLayout = full.get(key)?.layout
+    if (actualLayout !== expectedLayout) {
+      diffs.push(
+        ...diffJsonValues(`published[${JSON.stringify(key)}]`, actualLayout, expectedLayout)
+      )
+    }
+  }
+  if (diffs.length > 0) {
+    failMainLayoutCacheOracle(
+      'projection-incremental-routes',
+      `actual=${actual.size} expected=${full.size}`,
       diffs
     )
   }

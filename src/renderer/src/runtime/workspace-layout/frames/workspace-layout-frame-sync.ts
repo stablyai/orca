@@ -4,29 +4,27 @@ import { showFramePatch, withMovedTabsSelected } from '@/store/slices/tabs/moved
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import {
-  applyLayoutFrame,
-  EMPTY_WORKSPACE_LAYOUT_CACHE,
-  type WorkspaceLayoutCache
-} from '@/store/workspace-layout/workspace-layout-cache'
+import { MutableWorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 
 import { terminalLayoutsPatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
 import {
   layoutHoldsBoundPane,
   onWorkspaceStartsDrawing
 } from './workspace-layout-frame-drawn-workspaces'
-import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { liveTitleUpdates } from './workspace-layout-frame-changes'
 import { terminalLayoutsWithFramePaneTrees } from './workspace-layout-frame-pane-trees'
 import { framePaneFactsShown, showFramePaneStarts } from './workspace-layout-frame-pane-starts'
-import { layoutFrameFlushPatch, type LayoutFrameBuildPatch } from './workspace-layout-frame-builds'
+import {
+  hasPatchKeys,
+  layoutFrameFlushPatch,
+  type LayoutFrameBuildPatch
+} from './workspace-layout-frame-builds'
 import { layoutFrameSourceHolds } from './layout-frame-source-holds'
 import { heldTabGroupFocus } from '../intents/held-tab-group-follow'
 import { shownContentRekeyPatch } from '../intents/layout-owner-content-rekeys'
 import { provideLayoutFrameWorkspaces } from './layout-frame-workspaces'
 import {
-  collectFlushCandidates,
+  classifyFlushWorkspaces,
   markWorkspacesShown,
   markWorkspacesUnshown,
   noteWorkspaceLayoutFrame,
@@ -34,7 +32,12 @@ import {
   syncUnshownKeys,
   type PendingWorkspaceChanges
 } from './workspace-layout-frame-pending'
-import { notifyLayoutFrameApplied } from '../testing/workspace-layout-frame-apply-observer'
+import {
+  isLayoutFrameApplyObserved,
+  notifyLayoutFrameApplied
+} from '../testing/workspace-layout-frame-apply-observer'
+import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
+import { createRendererLayoutCacheOracle } from '../testing/renderer-open-files-oracle-harness'
 import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
 import {
   provideLayoutFrameTerminalPanes,
@@ -71,7 +74,11 @@ export function openWorkspaceLayoutFrameSync(
   store: FrameSyncStore,
   source: LayoutFrameSource = LOCAL_LAYOUT_FRAMES
 ): WorkspaceLayoutFrameSync {
-  let cache: WorkspaceLayoutCache = EMPTY_WORKSPACE_LAYOUT_CACHE
+  const cacheStore = new MutableWorkspaceLayoutCache()
+  const cacheOracle =
+    import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
+      ? createRendererLayoutCacheOracle()
+      : null
   /** Workspaces the store shows from frames; any other the frames draw takes a full build. */
   const shown = new Set<string>()
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
@@ -99,7 +106,7 @@ export function openWorkspaceLayoutFrameSync(
   const showPaneTrees = (state: AppState): Partial<AppState> => {
     const shownTrees = terminalLayoutsWithFramePaneTrees(
       state.terminalLayoutsByTabId,
-      cache,
+      cacheStore.current,
       paneTreeKeys,
       source.draws(state)
     )
@@ -117,64 +124,35 @@ export function openWorkspaceLayoutFrameSync(
       removed.clear()
       return
     }
+    const cache = cacheStore.current
     const state = store.getState()
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)
-    const changed: string[] = []
-    const fullBuilt: string[] = []
-    const workspaceBuilt: string[] = []
-    const rebound: string[] = []
-    const titleUpdates: TerminalTabTitleUpdate[] = []
-    const candidates = collectFlushCandidates(cache, shown, unshown, pending)
-    for (const key of candidates) {
-      const layout = cache[key]
-      if (!layout) {
-        shown.delete(key)
-        unshown.delete(key)
-        continue
-      }
-      const changes = pending.get(key)
-      if (!drawn(key)) {
-        // Frames the window did not draw: its next draw takes the full build.
-        if (changes) {
-          shown.delete(key)
-          unshown.add(key)
-        }
-        continue
-      }
-      if (shown.has(key) && !changes) {
-        unshown.delete(key)
-        continue
-      }
-      changed.push(key)
-      if (!shown.has(key)) {
-        fullBuilt.push(key)
-      } else if (changes?.rebuild) {
-        workspaceBuilt.push(key)
-      } else if (changes) {
-        titleUpdates.push(
-          ...liveTitleUpdates(
-            changes.titled,
-            layout,
-            (tabId) => state.terminalLayoutsByTabId[tabId]?.activeLeafId
-          )
-        )
-        if (changes.rebound) {
-          rebound.push(key)
-        }
-      }
-    }
-    pending.clear()
+    const { changed, fullBuilt, workspaceBuilt, rebound, titleUpdates } = classifyFlushWorkspaces(
+      cache,
+      shown,
+      unshown,
+      pending,
+      drawn,
+      (tabId) => state.terminalLayoutsByTabId[tabId]?.activeLeafId
+    )
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = shownContentRekeyPatch(state, cache)
-    const base: AppState = { ...state, ...rekeyed }
+    const hasRekeys = hasPatchKeys(rekeyed)
+    const base: AppState = hasRekeys ? { ...state, ...rekeyed } : state
     const builtKeys = [...fullBuilt, ...workspaceBuilt]
     const builds = { fullBuilt, workspaceBuilt, rebound }
     const patch = layoutFrameFlushPatch(base, cache, builds, holds)
     // Builds name the keys and rows they changed (chained after the rekeys), as rekeys do.
-    show({ ...rekeyed, ...patch }, builtKeys)
+    // Before the flush writes any title: the oracle's full build reads the layer as it stood.
+    const liveTitles =
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isLayoutFrameApplyObserved()
+        ? liveTitlesAcrossFlush(store)
+        : null
+    show(hasRekeys ? { ...rekeyed, ...patch } : patch, builtKeys)
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -188,7 +166,10 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const treePatch = paneTreeKeys.size > 0 ? showPaneTrees(store.getState()) : {}
-    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    if (
+      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+      isLayoutFrameApplyObserved()
+    ) {
       const selectTakenMovedTabs = (nextState: AppState) =>
         withMovedTabsSelected(nextState, selectionsTaken)
       notifyLayoutFrameApplied({
@@ -205,7 +186,8 @@ export function openWorkspaceLayoutFrameSync(
         held: holds.held,
         hidesHosted: holds.hidesHosted,
         bindsRows: holds.bindsRows,
-        selectTakenMovedTabs
+        selectTakenMovedTabs,
+        ...(liveTitles ? { liveTitles } : {})
       })
     }
     followHeldTabs()
@@ -230,10 +212,11 @@ export function openWorkspaceLayoutFrameSync(
   }
 
   const receive = (frame: WorkspaceLayoutChangeFrame): void => {
-    const before = cache
-    cache = applyLayoutFrame(cache, frame)
-    removed.noteFrame(before, cache, frame, shown)
-    noteWorkspaceLayoutFrame(pending, shown, unshown, before, cache, frame, snapshotReceived)
+    const previous = cacheStore.apply(frame)
+    const after = cacheStore.current
+    cacheOracle?.verify(after, frame)
+    removed.noteFrame(previous, after, shown)
+    noteWorkspaceLayoutFrame(pending, shown, unshown, previous, after, frame, snapshotReceived)
     if (frame.type === 'snapshot') {
       snapshotReceived = true
       live = started
@@ -256,7 +239,7 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     rebuildWorkspaces(
-      Object.entries(cache).flatMap(([key, layout]) =>
+      Object.entries(cacheStore.current).flatMap(([key, layout]) =>
         layout.tabs.some((tab) => tab.entityId === tabId) ? [key] : []
       )
     )
@@ -278,7 +261,7 @@ export function openWorkspaceLayoutFrameSync(
       // window's own main provides it; a paired server's stream would replace it with its own.
       if (source.target.kind === 'local') {
         stopWorkspaceReader = provideLayoutFrameWorkspaces((worktreeId) =>
-          streamOpen ? cache[worktreeId] : undefined
+          streamOpen ? cacheStore.get(worktreeId) : undefined
         )
       }
       // Before its snapshot, the snapshot starts it; a stream that ends first leaves restore's.
@@ -286,17 +269,17 @@ export function openWorkspaceLayoutFrameSync(
       // A re-run restore rebuilt the slices, so every workspace is shown again.
       shown.clear()
       removed.clear()
-      syncUnshownKeys(cache, shown, unshown)
+      syncUnshownKeys(cacheStore.current, shown, unshown)
       flush()
     },
     receive,
     release: () => {
       shown.clear()
       removed.clear()
-      syncUnshownKeys(cache, shown, unshown)
+      syncUnshownKeys(cacheStore.current, shown, unshown)
     },
     redraw: (keys) => {
-      markWorkspacesUnshown(cache, shown, unshown, keys)
+      markWorkspacesUnshown(cacheStore.current, shown, unshown, keys)
       if (streamOpen) {
         scheduleFlush()
       }
@@ -311,11 +294,14 @@ export function openWorkspaceLayoutFrameSync(
     },
     // Only a pane flush draws: the same workspaces it shows.
     holdsTerminalPane: (worktreeId, pane) =>
-      source.draws(store.getState())(worktreeId) && layoutHoldsBoundPane(cache[worktreeId], pane),
+      source.draws(store.getState())(worktreeId) &&
+      layoutHoldsBoundPane(cacheStore.get(worktreeId), pane),
     // A closed stream's cache is frozen: main may have closed the tab since.
     terminalTab: (worktreeId, tabId) =>
       streamOpen
-        ? cache[worktreeId]?.tabs.find((tab) => tab.kind === 'terminal' && tab.entityId === tabId)
+        ? cacheStore
+            .get(worktreeId)
+            ?.tabs.find((tab) => tab.kind === 'terminal' && tab.entityId === tabId)
         : undefined
   }
 }

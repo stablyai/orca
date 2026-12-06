@@ -183,8 +183,8 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     if (
       !hasStructuralReplay &&
       connectResult?.isReattach &&
-      // Why: main already judged this terminal after its start; asking again would loop.
-      !(mainStarts && session.mainStartAttach) &&
+      // Why: main already judged this terminal after its start; asking again would loop or kill a live mobile PTY.
+      !session.mainStartAttach &&
       hasEmptyReattachRetireEvidence(
         ptyId,
         connectResult.agentResumeRefused

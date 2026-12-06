@@ -114,11 +114,15 @@ function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<s
 function loadWindowWorkspaces(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
-  workspaces: readonly string[] | null
+  workspaces: readonly string[] | null,
+  alreadySliced = false
 ): LoadedWorkspaceLayout {
   const context = nameBasedLoadContext()
+  if (alreadySliced) {
+    return loadWorkspaceLayoutWithoutReport(hostId, session, context)
+  }
   const tied = workspaces ? tieWorkspaces([session], workspaces, []) : null
-  const slice = tied ? loadTiedSlice(hostId, session, tied, context) : null
+  const slice = tied ? loadTiedSlice(hostId, session, tied, context, { forRead: true }) : null
   return slice?.loaded ?? loadWorkspaceLayoutWithoutReport(hostId, session, context)
 }
 
@@ -130,7 +134,8 @@ export function windowViewRecordOf(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
   workspaces: readonly string[] | null,
-  changed: ReadonlySet<string> | null = null
+  changed: ReadonlySet<string> | null = null,
+  options?: { alreadySliced?: boolean }
 ): WindowViewRecord {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     return { workspaces: [] }
@@ -142,7 +147,12 @@ export function windowViewRecordOf(
   if (maps.length === 0 && keys) {
     return { workspaces: keys }
   }
-  const { layout, desktopView, facts } = loadWindowWorkspaces(hostId, session, keys)
+  const { layout, desktopView, facts } = loadWindowWorkspaces(
+    hostId,
+    session,
+    keys,
+    options?.alreadySliced === true
+  )
   // Every workspace includes one known only by a visit, whose owner rows main keeps.
   const covered = keys ?? [
     ...new Set([
