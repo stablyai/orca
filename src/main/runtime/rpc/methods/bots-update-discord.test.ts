@@ -18,10 +18,10 @@ const params: BotUpdateParams = {
 
 function contextFor(caller: RpcCallerIdentity) {
   const update = vi.fn(async () => ({ id: 'bot-1' }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Discord limits update only saves through runtime.bots.update and reads the caller.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Discord limits update only reads the bot list, saves through runtime.bots.update and reads the caller.
   const context = {
     caller,
-    runtime: { bots: { update } }
+    runtime: { bots: { list: () => [], update } }
   } as unknown as RpcContext
   return { context, update }
 }
