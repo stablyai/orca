@@ -1,3 +1,8 @@
+import { recordUsageLimitContinueCut as recordCut } from './structured-agent-session-usage-limit-continue-record'
+import type {
+  ContinueCut,
+  UsageLimitCutRecords
+} from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -40,6 +45,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
+  private readonly records: UsageLimitCutRecords
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
   private readonly told = new Set<(sessionId?: string) => void>()
@@ -55,6 +61,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork)
     const switchReset = (id: string, cut: HostUsageLimitCut) => this.holds.withSwitchReset(id, cut)
     this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
+    this.records = { serialize: deps.serialize, cold: this.cold, publish: deps.publish }
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
@@ -202,21 +209,18 @@ export class StructuredAgentSessionUsageLimitContinue {
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)
 
-  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
-    const key = JSON.stringify([input.sessionId, identity(input)])
-    this.cancelling.add(key)
-    return this.deps
-      .serialize(input.sessionId, async () => {
-        const cut = await this.cold.read(input.sessionId, true)
-        if (!cut || identity(cut) !== identity(input)) {
-          return
-        }
-        const { sessionId, turnItemId, resetsAt } = input
-        await this.deps.host.store.cancelUsageLimitContinue(sessionId, { turnItemId, resetsAt })
-        this.deps.publish(sessionId)
-      })
-      .finally(() => this.cancelling.delete(key))
+  /** A person's "Don't continue at <time>" for this cut. */
+  cancel = (input: ContinueCut): Promise<void> => {
+    this.cancelling.add(JSON.stringify([input.sessionId, identity(input)]))
+    return recordCut(this.records, input, (id, cut) =>
+      this.deps.host.store.cancelUsageLimitContinue(id, cut)
+    ).finally(() => this.cancelling.delete(JSON.stringify([input.sessionId, identity(input)])))
   }
+  /** Withdraws that cancel, so the host schedules the same cut again where it still can. */
+  resume = (input: ContinueCut): Promise<void> =>
+    recordCut(this.records, input, (id, cut, resetFromSwitch) =>
+      this.deps.host.store.resumeUsageLimitContinue(id, { ...cut, resetFromSwitch })
+    )
 
   tick = async (): Promise<void> => {
     if (this.disposed) {

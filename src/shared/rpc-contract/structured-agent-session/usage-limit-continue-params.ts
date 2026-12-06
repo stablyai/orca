@@ -10,3 +10,14 @@ export const CancelUsageLimitContinueParams = lazyZodSchema(() =>
     })
     .strict()
 )
+
+/** Undo the person's cancel of this very cut, so the host schedules it again. Same fields. */
+export const ResumeUsageLimitContinueParams = lazyZodSchema(() =>
+  z
+    .object({
+      sessionId: z.string().min(1),
+      turnItemId: z.string().min(1),
+      resetsAt: z.number().finite()
+    })
+    .strict()
+)

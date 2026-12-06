@@ -5,7 +5,10 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from '../../setti
 export type NativeChatUsageLimitAutoContinueState =
   | { kind: 'off' }
   | { kind: 'scheduled'; resetsAt: number; cancel: () => void; cancelDisabled?: boolean }
-  | { kind: 'cancelled' }
+  /** The person stopped it; the clock turns it back on for this same cut. */
+  | { kind: 'cancelled'; resume: () => void; resumeDisabled?: boolean }
+  /** Orca stopped trying for this cut after repeated refusals; the clock only explains that. */
+  | { kind: 'failed' }
 
 export function openUsageLimitContinueSetting(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()

@@ -23525,6 +23525,8 @@
         "copyFailed": "Couldn't copy the error.",
         "cancelAt": "Don't continue at {{time}}",
         "wontContinue": "Won't continue automatically",
+        "stoppedRetrying": "Orca stopped retrying this chat after repeated limits",
+        "statusCanContinueAtStoppedRetrying": "You can continue at {{time}}. Orca stopped retrying this chat automatically.",
         "autoContinueSettings": "Auto-continue settings",
         "hideDetails": "Hide details",
         "showDetails": "Show details",
@@ -23563,6 +23565,7 @@
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Couldn't cancel automatic continuation. Try again.",
+        "resumeFailed": "Couldn't turn automatic continuation back on. Try again.",
         "scheduled": "Orca will continue this chat at {{time}}."
       },
       "botRequest": {

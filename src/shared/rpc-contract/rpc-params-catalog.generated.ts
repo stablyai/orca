@@ -1073,7 +1073,10 @@ import {
   LiveTextShownParams,
   SubscribeParams
 } from './structured-agent-session/structured-agent-session-subscribe-params'
-import { CancelUsageLimitContinueParams } from './structured-agent-session/usage-limit-continue-params'
+import {
+  CancelUsageLimitContinueParams,
+  ResumeUsageLimitContinueParams
+} from './structured-agent-session/usage-limit-continue-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './terminal/agent-session-params'
 import { TerminalInferCodexQuestionSkip } from './terminal/terminal-codex-question-params'
 import { TerminalDaemonRestartSeveredParams } from './terminal/terminal-daemon-params'
@@ -1334,6 +1337,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.restartResumable': RestartResumableParams,
   'agentSession.restartResumableDismiss': RestartResumableParams,
   'agentSession.restartResume': RestartResumeParams,
+  'agentSession.resumeUsageLimitContinue': ResumeUsageLimitContinueParams,
   'agentSession.reveal': RevealParams,
   'agentSession.rewind': RewindParams,
   'agentSession.rewindCheckpoint': RewindCheckpointParams,

@@ -1,8 +1,21 @@
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
-import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
+import type {
+  UsageLimitColdCuts,
+  UsageLimitCutReads
+} from './structured-agent-session-usage-limit-cold-cuts'
 import type { MigratedUsageLimitCutRead } from './structured-agent-session-usage-limit-chain'
+
+/** The cut a person acts on from the card: the session and the identity the host published. */
+export type ContinueCut = { sessionId: string; turnItemId: string; resetsAt: number }
+
+/** What one cut's record change needs: the serialized writer, its cold read, and a republish. */
+export type UsageLimitCutRecords = {
+  serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>
+  cold: Pick<UsageLimitColdCuts, 'read'>
+  publish: (id: string) => void
+}
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Read-only cold lookup that never promotes legacy conversions; used by background cleanup. */
@@ -20,6 +33,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
       | 'listBackgroundSessionIds'
       | 'isSessionInBackground'
       | 'cancelUsageLimitContinue'
+      | 'resumeUsageLimitContinue'
     >
   }
   serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>

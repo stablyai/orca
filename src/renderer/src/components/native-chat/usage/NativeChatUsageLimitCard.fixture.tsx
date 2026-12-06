@@ -106,6 +106,12 @@ export const autoCancelled = fixture({
   resetIn: 134,
   auto: 'cancelled'
 })
+export const autoFailed = fixture({
+  agent: 'Codex',
+  window: 'session',
+  resetIn: 134,
+  auto: 'failed'
+})
 export const resetPassed = fixture({ agent: 'Codex', window: 'session', resetIn: -1, frame: true })
 export const readyAutoPending = fixture({
   agent: 'Codex',
@@ -154,6 +160,30 @@ export const detailsExpanded = fixture(
         Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
           .find((item) => item.textContent === 'Show details')
           ?.click()
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement) {
+        focused.blur()
+      }
+    }
+  }
+)
+
+// Presses the clock to cancel the schedule, then opens More: resume replaces Settings on the clock,
+// so Settings must still be in the menu.
+export const clockCancelledMoreOpen = fixture(
+  { agent: 'Codex', window: 'session', resetIn: 134, auto: 'scheduled' },
+  {
+    widths: [390],
+    interact: async (frame) => {
+      const clock = frame.querySelector<HTMLButtonElement>('button[aria-label^="Don\'t continue"]')
+      clock?.click()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      for (const trigger of frame.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label="More actions"]'
+      )) {
+        trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
       const focused = document.activeElement

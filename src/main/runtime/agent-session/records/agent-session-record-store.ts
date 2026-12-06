@@ -297,6 +297,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   cancelUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitContinueIdentity) =>
     this.updateRecord(id, { kind: 'cancel-continue', cut })
 
+  resumeUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitResumeCut) =>
+    this.updateRecord(id, { kind: 'resume-continue', cut })
+
   skipAsyncQuestions = (id: string, itemId: string) =>
     this.updateRecord(id, { kind: 'skip-async-questions', itemId })
 

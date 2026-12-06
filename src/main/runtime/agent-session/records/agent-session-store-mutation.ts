@@ -12,8 +12,14 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { agentSessionOperationKey } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { cancelAgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type {
+  UsageLimitContinueIdentity,
+  UsageLimitResumeCut
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import {
+  cancelAgentSessionUsageLimitContinue,
+  resumeAgentSessionUsageLimitContinue
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {
   insertAcceptedAgentSessionOperationInto,
   settleAgentSessionOperationInto,
@@ -63,6 +69,7 @@ export type AgentSessionStoreMutation =
       operation: { callerKey: string; operationId: string }
     }
   | { kind: 'cancel-continue'; sessionId: string; cut: UsageLimitContinueIdentity }
+  | { kind: 'resume-continue'; sessionId: string; cut: UsageLimitResumeCut }
   | { kind: 'submission-wake'; sessionId: string }
 
 export function agentSessionStoreMutationKeys(mutation: AgentSessionStoreMutation): {
@@ -199,6 +206,9 @@ export function applyAgentSessionStoreMutation(
     case 'cancel-continue':
       cancelContinue(state, mutation.sessionId, mutation.cut)
       return
+    case 'resume-continue':
+      resumeContinue(state, mutation.sessionId, mutation.cut)
+      return
     case 'submission-wake':
       return wake(state, mutation.sessionId, at)
   }
@@ -212,6 +222,17 @@ function cancelContinue(
   const record = state.records.get(sessionId)
   if (record) {
     state.records.set(sessionId, cancelAgentSessionUsageLimitContinue(record, cut))
+  }
+}
+
+function resumeContinue(
+  state: AgentSessionStoreState,
+  sessionId: string,
+  cut: UsageLimitResumeCut
+) {
+  const record = state.records.get(sessionId)
+  if (record) {
+    state.records.set(sessionId, resumeAgentSessionUsageLimitContinue(record, cut))
   }
 }
 

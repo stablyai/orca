@@ -25,7 +25,7 @@ export type UsageLimitFixtureState = {
   resetIn?: number
   /** Minutes until Orca's own continue, when it differs from the reset. */
   autoIn?: number
-  auto?: 'off' | 'scheduled' | 'cancelled'
+  auto?: 'off' | 'scheduled' | 'cancelled' | 'failed'
   account?: 'switch' | 'loading'
   handOff?: 'ready' | 'preparing' | 'none'
   frame?: boolean
@@ -33,10 +33,12 @@ export type UsageLimitFixtureState = {
   limitedAccount?: { email: string; resetIn: number }
 }
 
+type UsageLimitFixtureBlock = NativeChatTextBlock & Required<Pick<NativeChatTextBlock, 'failure'>>
+
 export function usageLimitFixtureBlock(
   state: UsageLimitFixtureState,
   now: number
-): NativeChatTextBlock {
+): UsageLimitFixtureBlock {
   const resetsAt = state.resetIn === undefined ? undefined : now + state.resetIn * MINUTE + OFFSET
   return {
     type: 'text',
@@ -88,18 +90,20 @@ export function usageLimitFixtureMessages(block: NativeChatTextBlock): NativeCha
 function autoState(
   state: UsageLimitFixtureState,
   now: number,
-  cancel: () => void
+  cancel: () => void,
+  resume: () => void
 ): NativeChatUsageLimitAutoContinueState | null {
   if (!state.auto || (state.resetIn === undefined && state.autoIn === undefined)) {
     return null
   }
-  return state.auto === 'scheduled'
-    ? {
-        kind: 'scheduled',
-        resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
-        cancel
-      }
-    : { kind: state.auto }
+  if (state.auto === 'scheduled') {
+    return {
+      kind: 'scheduled',
+      resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
+      cancel
+    }
+  }
+  return state.auto === 'cancelled' ? { kind: 'cancelled', resume } : { kind: state.auto }
 }
 
 /** The host's stop view and the row's actions for one seeded stop; `children` gets its block. */
@@ -110,7 +114,7 @@ export function UsageLimitFixtureProviders({
 }: {
   state: UsageLimitFixtureState
   active: boolean
-  children: (block: NativeChatTextBlock) => ReactNode
+  children: (block: UsageLimitFixtureBlock) => ReactNode
 }): ReactNode {
   const [now] = useState(Date.now)
   // Continue ends the stop and a cancel clears the schedule, so the built fixture can be clicked through.
@@ -124,7 +128,13 @@ export function UsageLimitFixtureProviders({
       offeredTurnItemId: null,
       continueNow: () => {},
       usageLimitTurnItemId: stopped ? 'cut-turn' : null,
-      usageLimitAutoContinue: autoState({ ...state, auto }, now, () => setAuto('cancelled')),
+      // The clock cancels a schedule and the same clock turns a cancelled cut back on.
+      usageLimitAutoContinue: autoState(
+        { ...state, auto },
+        now,
+        () => setAuto('cancelled'),
+        () => setAuto('scheduled')
+      ),
       ...(state.limitedAccount
         ? {
             usageLimitLimitedAccount: state.limitedAccount.email,

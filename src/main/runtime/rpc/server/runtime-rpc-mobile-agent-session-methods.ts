@@ -66,6 +66,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.restartResumableDismiss',
   // "Don't continue" on a usage-limit row the host will continue at its reset.
   'agentSession.cancelUsageLimitContinue',
+  // Undo that "Don't continue" so the host schedules the same cut again.
+  'agentSession.resumeUsageLimitContinue',
   // Skip on a Codex async question card; phones offer it where the host advertises it.
   'agentSession.skipAsyncQuestions',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.
