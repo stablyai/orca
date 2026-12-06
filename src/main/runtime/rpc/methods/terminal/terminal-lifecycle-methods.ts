@@ -213,7 +213,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const result = await runtime.resizeForClient(
         leaf.ptyId,
         params.mode,
-        params.mode === 'mobile-fit' && pairedDeviceId ? pairedDeviceId : params.clientId,
+        pairedDeviceId ?? params.clientId,
         params.mode === 'mobile-fit' ? params.cols : undefined,
         params.mode === 'mobile-fit' ? params.rows : undefined
       )
