@@ -1,6 +1,9 @@
-import { readFile } from 'node:fs/promises'
-import { normalize } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, normalize } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operation-options'
 import { discardPreparedWorktree } from './worktree-preparation-discard'
 
 const MAX_COW_TEMPLATES = 4
@@ -43,21 +46,9 @@ export function readCowTemplateMachineIdentity(): Promise<string | null> {
   return machineIdentityPromise
 }
 
-const CHECKOUT_CORE_CONFIG_KEYS = new Set([
-  'autocrlf',
-  'eol',
-  'safecrlf',
-  'filemode',
-  'symlinks',
-  'sparsecheckout',
-  'sparsecheckoutcone',
-  'splitindex',
-  'longpaths',
-  'precomposeunicode',
-  'ignorecase',
-  'protecthfs',
-  'protectntfs'
-])
+const CHECKOUT_CONFIG_REGEXP =
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
 
 export type CowTemplateEntry = {
   key: string
@@ -66,7 +57,7 @@ export type CowTemplateEntry = {
   workspaceRoot: string
   templatePath: string
   gitDir: string
-  configPath: string
+  commonDir: string
   configFingerprint: string | null
   lockPath: string
   lockReason: string
@@ -79,49 +70,85 @@ export type CowTemplateEntry = {
   ready: Promise<boolean>
 }
 
-const FILTER_DRIVER_CONFIG_KEYS = new Set(['smudge', 'clean', 'process', 'required'])
-
-/** Fingerprint only checkout-affecting config so per-branch lineage writes never churn templates. */
-export async function readRepoConfigFingerprint(configPath: string): Promise<string | null> {
+async function statToken(filePath: string): Promise<string> {
   try {
-    const raw = await readFile(configPath, 'utf8')
-    let section = ''
-    const entries: string[] = []
-    for (const rawLine of raw.split(/\r?\n/)) {
-      const line = rawLine.trim()
-      if (!line || line.startsWith('#') || line.startsWith(';')) {
-        continue
-      }
-      if (line.startsWith('[')) {
-        const close = line.indexOf(']')
-        if (close > 1) {
-          section = line.slice(1, close).trim().toLowerCase()
-          if (section.startsWith('filter ')) {
-            entries.push(section)
-          }
-        }
-        continue
-      }
-      const isCore = section === 'core'
-      const isFilter = section.startsWith('filter ')
-      if (!isCore && !isFilter) {
-        continue
-      }
-      const eq = line.indexOf('=')
-      if (eq === -1) {
-        continue
-      }
-      const key = line.slice(0, eq).trim().toLowerCase()
-      if (isCore ? !CHECKOUT_CORE_CONFIG_KEYS.has(key) : !FILTER_DRIVER_CONFIG_KEYS.has(key)) {
-        continue
-      }
-      const value = line.slice(eq + 1).trim()
-      entries.push(`${section}.${key}=${isCore ? value.toLowerCase() : value}`)
-    }
-    return entries.join('\n')
-  } catch {
-    return null
+    const info = await stat(filePath)
+    return `${info.mtimeMs}:${info.size}:${info.ino}`
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'err'
   }
+}
+
+function expandHomePath(filePath: string): string {
+  if (filePath === '~') {
+    return homedir()
+  }
+  if (filePath.startsWith('~/') || filePath.startsWith('~\\')) {
+    return join(homedir(), filePath.slice(2))
+  }
+  return filePath
+}
+
+function resolveDefaultGlobalAttributesPath(): string {
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
+  return xdgConfigHome
+    ? join(xdgConfigHome, 'git', 'attributes')
+    : join(homedir(), '.config', 'git', 'attributes')
+}
+
+function extractLastConfigValue(nulOutput: string, targetKey: string): string | null {
+  let value: string | null = null
+  for (const entry of nulOutput.split('\0')) {
+    if (!entry) {
+      continue
+    }
+    const nl = entry.indexOf('\n')
+    const key = (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase()
+    if (key === targetKey) {
+      value = nl === -1 ? '' : entry.slice(nl + 1)
+    }
+  }
+  return value
+}
+
+/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
+export async function readEffectiveCheckoutConfigFingerprint(
+  repoPath: string,
+  commonDir: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<string | null> {
+  let configText = ''
+  try {
+    const result = await gitExecFileAsync(
+      ['config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
+      {
+        ...gitExecOptions(repoPath, options),
+        timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
+      }
+    )
+    configText = result.stdout
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    // Exit 1 means no matching keys; any other failure fails closed so stale templates are not trusted.
+    if ((error as { code?: unknown }).code !== 1) {
+      return null
+    }
+  }
+  const configuredAttributesFile = extractLastConfigValue(configText, 'core.attributesfile')
+  const globalAttributesPath =
+    configuredAttributesFile !== null
+      ? configuredAttributesFile
+        ? expandHomePath(configuredAttributesFile)
+        : null
+      : resolveDefaultGlobalAttributesPath()
+  const [repoInfoAttrToken, globalAttrToken] = await Promise.all([
+    statToken(join(commonDir, 'info', 'attributes')),
+    globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
+  ])
+  return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
 }
 
 export const cowTemplates = new Map<string, CowTemplateEntry>()

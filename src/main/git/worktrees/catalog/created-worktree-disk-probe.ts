@@ -20,6 +20,8 @@ export async function withDeadline<T>(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<T> {
+  // Observe rejections from `work` even if an early guard throws before awaiting the race.
+  work.catch(() => {})
   throwIfSignalAborted(signal)
   if (timeoutMs <= 0) {
     throw new Error('deadline exceeded')

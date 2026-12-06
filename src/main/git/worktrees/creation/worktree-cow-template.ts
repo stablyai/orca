@@ -32,7 +32,7 @@ import {
   evictOverflowCowTemplates,
   isCowTemplateMarkedIneligible,
   readCowTemplateMachineIdentity,
-  readRepoConfigFingerprint,
+  readEffectiveCheckoutConfigFingerprint,
   scheduleCowTemplateIdleEviction,
   type CowTemplateEntry
 } from './worktree-cow-template-registry'
@@ -114,7 +114,7 @@ export function ensureCowTemplateForRepo(
     workspaceRoot,
     templatePath,
     gitDir: '',
-    configPath: '',
+    commonDir: '',
     configFingerprint: null,
     lockPath: '',
     lockReason: '',
@@ -168,9 +168,15 @@ export function ensureCowTemplateForRepo(
             )
             entry.lockPath = lockPath
             entry.gitDir = dirname(lockPath)
-            const commonDir = await resolveGitCommonDir(entry.gitDir)
-            entry.configPath = join(commonDir, 'config')
-            entry.configFingerprint = await readRepoConfigFingerprint(entry.configPath)
+            entry.commonDir = await resolveGitCommonDir(entry.gitDir)
+            entry.configFingerprint = await readEffectiveCheckoutConfigFingerprint(
+              repoPath,
+              entry.commonDir,
+              buildOptions
+            )
+            if (entry.configFingerprint === null) {
+              throw new Error('Could not fingerprint effective Git checkout configuration')
+            }
             await gitExecFileAsync(
               [
                 ...TEMPLATE_CLEAN_INDEX_GIT_ARGS,

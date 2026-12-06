@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { createWorktreePreparationLockReason } from '../../../../shared/worktree/creation/create-preparation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   getErrorCode,
@@ -11,7 +12,9 @@ import {
   type AddWorktreeOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 import { trySeedWorktreeFromReadyCowTemplate } from './worktree-cow-template'
+import { readCowTemplateMachineIdentity } from './worktree-cow-template-registry'
 import { refreshPreparationCheckoutIdentity } from './worktree-preparation-lock'
 
 function createPathExistsError(message: string): Error {
@@ -24,6 +27,7 @@ export async function addWorktreeWithCowTemplate(args: {
   workspaceRoot: string
   worktreePath: string
   branch: string
+  base?: { effectiveBase?: string; effectiveBaseOid?: string }
   gitAddArgs: readonly string[]
   checkoutWorkersArgs: Promise<readonly string[]> | readonly string[]
   onCheckoutStderr?: (chunk: string) => void
@@ -34,24 +38,35 @@ export async function addWorktreeWithCowTemplate(args: {
     workspaceRoot,
     worktreePath,
     branch,
+    base,
     gitAddArgs,
     checkoutWorkersArgs,
     onCheckoutStderr,
     options
   } = args
-  // Lock during the brief unlink/CoW-seed window so concurrent `worktree prune`/gc cannot reap the admin dir.
+  // Use Orca's PID+machine lock reason so concurrent prune skips it while crash recovery can reclaim it.
+  const lockReason = createWorktreePreparationLockReason(
+    randomUUID(),
+    await readCowTemplateMachineIdentity()
+  )
   const addIndex = gitAddArgs.indexOf('add')
   const noCheckoutArgs = [
     ...gitAddArgs.slice(0, addIndex + 1),
     '--no-checkout',
     '--lock',
     '--reason',
-    'orca-cow-seeding',
+    lockReason,
     ...gitAddArgs.slice(addIndex + 1)
   ]
-  await gitExecFileAsync(noCheckoutArgs, {
-    ...gitExecOptions(repoPath, options),
-    timeout: resolveWorktreeAddTimeoutMs()
+  await runWorktreeAddWithMissingRegistrationRecovery({
+    repoPath,
+    worktreePath,
+    branch,
+    base,
+    addArgs: noCheckoutArgs,
+    checkoutWorkersArgs: [],
+    noCheckout: true,
+    options
   })
 
   let targetHead = ''
@@ -105,13 +120,7 @@ export async function addWorktreeWithCowTemplate(args: {
     }
     if (!seeded) {
       await gitExecFileAsync(
-        [
-          ...(await checkoutWorkersArgs),
-          ...windowsLongPathGitArgs(worktreePath),
-          'reset',
-          '--hard',
-          '--no-recurse-submodules'
-        ],
+        [...(await checkoutWorkersArgs), 'reset', '--hard', '--no-recurse-submodules'],
         {
           ...gitExecOptions(worktreePath, options),
           admissionClass: 'checkout',
