@@ -161,6 +161,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'chat',
       'here',
       'link',
+      'everyone',
       'limit',
       'cursor'
     ],

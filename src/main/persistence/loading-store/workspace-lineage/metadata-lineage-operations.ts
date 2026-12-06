@@ -14,7 +14,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { workspaceSessionPartitionIdsForHost } from '../../restoring-sessions/session-owner-removal'
+import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -156,8 +156,8 @@ export class MetadataLineageOperations {
       hostId
     )
     // Do not materialize partitions: that would fence sibling worktrees the host never persisted.
-    const partitions = new Set<ExecutionHostId>(
-      workspaceSessionPartitionIdsForHost(owner).filter(
+    const partitions = new Set(
+      workspaceSessionPartitionIdsFor(worktreeId, owner).filter(
         (partition) =>
           hasPersistedWorkspaceSession(
             this[metadataLineageOperationsContext].sessions,
@@ -270,11 +270,11 @@ export class MetadataLineageOperations {
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
-  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): void {
+  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
     const state = this[metadataLineageOperationsContext].runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
-      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId)
+      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       target.id,

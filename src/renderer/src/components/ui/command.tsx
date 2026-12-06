@@ -37,11 +37,10 @@ const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded
       default: '',
       // Why: matches DropdownMenuItem type so a searchable picker reads like its sibling menus.
       menu: '[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-[12px]',
-      // Why: the agent picker's flat pane: a 36px search row over full-width 36px model rows.
+      // Why: the agent picker's compact list: inset pill search over rounded 32px model rows.
       model: [
-        '[&_[data-cmdk-input-wrapper]]:h-9 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:px-2.5 [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:size-3.5',
-        '[&_[cmdk-input]]:h-9 [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:text-[13px] [&_[cmdk-group]]:p-0',
-        '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
+        '[&_[cmdk-group]]:p-1',
+        '[&_[cmdk-item]]:h-8 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-[13px]'
       ],
       // Why: a flat launcher card (split-pane landing): field on a divider over a fixed-height list of 36px rows.
       card: [
@@ -117,9 +116,10 @@ function CommandDialog({
             ref={focusScopeRef}
             // Match DialogContent’s surface/border/shadow recipe so the palette remains distinct in dark mode.
             className={cn(
-              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-              surface === 'palette' &&
-                'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)]',
+              'fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+              surface === 'palette'
+                ? 'rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)] data-[state=open]:duration-100'
+                : 'data-[state=open]:zoom-in-95',
               contentClassName
             )}
             onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
@@ -192,6 +192,8 @@ function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
+        variant === 'pill' && 'h-7 py-0 text-[12.5px]',
+        variant === 'picker' && 'h-full py-0 text-[13px]',
         className
       )}
       {...props}
@@ -216,7 +218,9 @@ function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
+          variant === 'pill' && 'mr-1.5 size-3.5 text-muted-foreground opacity-70',
           variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
+          variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
           iconClassName
         )}
       />

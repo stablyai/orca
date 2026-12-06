@@ -46,6 +46,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.subscribeStatus',
   // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
   'agentSession.readVisual',
+  // An image that visual names by path, inlined by the phone.
+  'agentSession.readVisualImage',
   // One item whole, for "Show full output" and "Show full message".
   'agentSession.item',
   // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
@@ -54,6 +56,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.earlierOperations',
   // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
   'agentSession.rewind',
+  // File-checkpoint availability for "Rewind files too"; gated on AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY.
+  'agentSession.rewindCheckpoint',
   // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
   'agentSession.restartResumable',
   'agentSession.restartContinue',

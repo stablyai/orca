@@ -31,6 +31,19 @@ describe('scanning a prefix slice whose parent continues past the slice', () => 
   })
 })
 
+describe('clampUtf8TextPrefix', () => {
+  it('does not split a surrogate pair when only part of an astral character fits', () => {
+    expect(clampUtf8TextPrefix('😀', 3)).toBe('')
+    expect(clampUtf8TextPrefix('a😀b', 4)).toBe('a')
+    expect(clampUtf8TextPrefix('a😀b', 5)).toBe('a😀')
+    expect(clampUtf8TextPrefix('aé中🚀', 9)).toBe('aé中')
+  })
+
+  it('keeps a lone surrogate from the input as three bytes', () => {
+    expect(clampUtf8TextPrefix('a\uD83Dbcd', 4)).toBe('a\uD83D')
+  })
+})
+
 describe('getUtf8ChunkEndIndex', () => {
   it.each([
     { name: 'ASCII', text: 'abcdef', maxBytes: 3, endIndex: 3 },
