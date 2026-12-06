@@ -316,6 +316,8 @@ export class TerminalHost {
   listSessions = (sessionIds?: readonly string[]): SessionInfo[] =>
     listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners, sessionIds)
   hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
+  hasAttachedClients = (sessionId: string): boolean =>
+    this.sessions.get(sessionId)?.hasAttachedClients ?? false
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {

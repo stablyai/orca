@@ -30,6 +30,8 @@ export type DaemonServerOptions = {
   preparePtySpawn?: () => Promise<void>
   onPtySessionExit?: (sessionId: string) => void
   onAuthenticatedClientPair?: () => void
+  /** 0 disables; otherwise idle sessions with no attached clients are fenced-killed after this long. */
+  idleSessionRetentionMs?: number
   log?: DaemonFileLog
   /** Headless hosts enforce; desktop only observes until the client handles deferral. */
   spawnAdmission?: TerminalSpawnAdmissionMode
