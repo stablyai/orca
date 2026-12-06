@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { GENERIC_ACP_DIALECT } from '../acp/acp-dialects/acp-dialect'
 import { deliverDoubaoInstructions } from '../acp/launch/acp-instructions'
+import { AcpLaunchGate } from '../acp/launch/acp-launch-gate'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 type DoubaoModelListing = {
@@ -58,6 +59,10 @@ const DOUBAO_ACCOUNT: AcpAccountBinding = {
   environment: (_home, env) => env
 }
 
+// Every chat starts a process on the same OS-user login, so cold starts share a spawn window: the
+// next one waits for the previous to open its session or exit, as the other shared-home agents do.
+export const DOUBAO_LAUNCH_GATE = new AcpLaunchGate('Doubao Work')
+
 export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'doubao',
   command: 'doubao',
@@ -66,6 +71,7 @@ export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
   dialect: GENERIC_ACP_DIALECT,
   loginCommand: ['doubao', 'login'],
   account: DOUBAO_ACCOUNT,
+  launchGate: DOUBAO_LAUNCH_GATE,
   installDirectories: ({ homePath }) => [
     join(homePath, '.local', 'bin'),
     '/opt/homebrew/bin',
@@ -77,9 +83,10 @@ export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseDoubaoModelListing,
     listingNamesConfiguredModel: false
   },
-  // Its ACP declares no system-prompt channel; Doubao reads the folder's AGENTS.md instead.
+  // Its ACP declares no system-prompt channel; Doubao reads the folder's AGENTS.md itself, on every
+  // turn, so the delivery writes nothing and leaves that file to the user.
   instructions: deliverDoubaoInstructions,
-  // The same writer owns that file, so Orca never adds one just for visuals.
+  // Nothing is written into the folder, so Orca does not treat it as carrying the visuals section.
   instructionsInWorkspace: true,
   // Its ACP server keeps sessions in Doubao's own store; Orca's Session History does not read it.
   transcriptImport: null,
