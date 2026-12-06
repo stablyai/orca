@@ -202,7 +202,7 @@ export async function callAgentLaunch(
       launch.callerOperationId ??
       createStructuredAgentSessionOperationId(randomUUID))
     : undefined
-  const { retryOperationId, callerOperationId: _callerOperationId, ...launchFields } = launch
+  const { retryOperationId, callerOperationId, ...launchFields } = launch
   const params = {
     ...request,
     ...launchFields,
@@ -211,7 +211,13 @@ export async function callAgentLaunch(
   }
   const result = await withCliAgentLaunchRecovery(
     client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
-    { operationId, replayed: retryOperationId !== undefined, rawArgs, params }
+    {
+      operationId,
+      replayed: retryOperationId !== undefined,
+      callerSuppliedId: callerOperationId !== undefined,
+      rawArgs,
+      params
+    }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
 }

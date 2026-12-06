@@ -10,6 +10,7 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { createStructuredAgentSessionOperationId } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   closeTestAgentSessionRecordStores,
   openTestAgentSessionRecordStore
@@ -71,7 +72,9 @@ it('replays caller-chosen --operation-id through agent.launchReplay once and ref
   vi.spyOn(state.runtime, 'isTerminalLaunchStarting').mockReturnValue(false)
   vi.spyOn(state.runtime, 'isTerminalRunningAgent').mockResolvedValue(false)
 
-  const dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_LAUNCH_METHODS })
+  const cliRuntimeTypesPath = '../../../../../cli/runtime/connection/types'
+  const { RuntimeRpcFailureError } = await import(cliRuntimeTypesPath)
+  let dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_LAUNCH_METHODS })
   const calledMethods: string[] = []
   let rpcSeq = 0
   const client = {
@@ -84,7 +87,7 @@ it('replays caller-chosen --operation-id through agent.launchReplay once and ref
         params
       })
       if (!response.ok) {
-        throw new Error(`${response.error.code}: ${response.error.message}`)
+        throw new RuntimeRpcFailureError(response)
       }
       return response
     }
@@ -93,7 +96,9 @@ it('replays caller-chosen --operation-id through agent.launchReplay once and ref
   const cliAgentLaunchRequestPath = '../../../../../cli/agents/agent-launch-request'
   const { readCliAgentLaunch, callAgentLaunch } = await import(cliAgentLaunchRequestPath)
 
-  const callerOperationId = `${Date.now()}-0123456789abcdef0123456789abcdef`
+  const callerOperationId = createStructuredAgentSessionOperationId(
+    () => '01234567-89ab-cdef-0123-456789abcdef'
+  )
   const launch = readCliAgentLaunch(
     new Map<string, string | boolean>([
       ['surface', 'terminal'],
@@ -129,4 +134,35 @@ it('replays caller-chosen --operation-id through agent.launchReplay once and ref
     )
   ).rejects.toMatchObject({ code: 'incompatible_runtime' })
   expect(calledMethods).toHaveLength(2)
+
+  dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: [] })
+  const rawArgs = [
+    'agent',
+    'launch',
+    'codex',
+    '--surface',
+    'terminal',
+    '--operation-id',
+    callerOperationId
+  ]
+  await expect(
+    callAgentLaunch(client, launch, request, FULL_CAPABILITIES, rawArgs)
+  ).rejects.toMatchObject({
+    code: 'agent_session_operation_unknown',
+    data: {
+      launchOutcome: 'unknown',
+      operationId: callerOperationId,
+      recoveryCommand: [
+        expect.any(String),
+        'agent',
+        'launch',
+        'codex',
+        '--surface',
+        'terminal',
+        '--retry-launch',
+        callerOperationId
+      ]
+    }
+  })
+  expect(calledMethods).toEqual(['agent.launchReplay', 'agent.launchReplay', 'agent.launchReplay'])
 })
