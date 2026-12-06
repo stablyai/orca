@@ -11,7 +11,8 @@ const RECEIPT_ONLY_AND_MARKER_TABLES: ReadonlySet<string> = new Set([
   'worker_dock_revision',
   'worker_dock_backfill',
   'worker_dock_delegation_backfill_scan',
-  'bot_group_remote_asks_scanned'
+  'bot_group_remote_asks_scanned',
+  'paired_server_access_migration'
 ])
 
 /** Whether the database holds any durable orchestration/relay state beyond receipts and schema markers. */

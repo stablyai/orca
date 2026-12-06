@@ -37,6 +37,7 @@ type ColdRuntimeFields = {
   orchestrationDbMaintenance: { stop(): Promise<void> } | undefined
   orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
   orchestrationDbPath: () => string
+  stopQuestionReconciler?: () => void
 }
 
 function asColdRuntime(runtime: unknown): ColdRuntimeFields {
@@ -212,6 +213,7 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callba
     expect(startSpy).toHaveBeenCalledTimes(3)
     expect(coldRuntime.orchestrationDbServicesStarted).toBe(true)
   } finally {
+    coldRuntime.stopQuestionReconciler?.()
     await coldRuntime.orchestrationDbMaintenance?.stop()
     await coldRuntime.orchestrationCheckpoints?.stop()
     coldRuntime.orchestrationDbMaintenance = undefined
