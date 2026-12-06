@@ -9,3 +9,11 @@ it('reads numbers written without a leading zero, as kitty does', () => {
     unsupportedKeys: []
   })
 })
+
+it('imports a hex color followed by a trailing comment, as kitty does', () => {
+  const options = new Map(parseKittyLines('background #1e1e2e # base\ncolor1 #F00  # red\n'))
+  expect(mapKittyToOrca({ options, unsupportedKeys: [] }, false)).toEqual({
+    diff: { terminalColorOverrides: { background: '#1e1e2e', red: '#ff0000' } },
+    unsupportedKeys: []
+  })
+})

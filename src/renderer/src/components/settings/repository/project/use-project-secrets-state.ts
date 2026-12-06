@@ -128,6 +128,14 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     void loadBindings()
   }, [loadBindings])
 
+  // Clear cached readiness badges whenever secret connector enablement/config changes.
+  const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
+  useEffect(() => {
+    readinessSeqRef.current += 1
+    setReadinessByName({})
+    setCheckingReadiness(false)
+  }, [connectorsKey])
+
   const switchHost = (nextId: string): void => {
     const matched = bindingTargets.find((entry) => entry.id === nextId)
     if (!matched) {
@@ -162,18 +170,35 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     }
   }
 
-  const clearValueOnAllHosts = async (name: string): Promise<void> => {
+  const clearValueOnAllHosts = async (name: string): Promise<string[]> => {
     if (!project) {
-      return
+      return []
     }
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       bindingTargets.map((target) => deleteProjectSecretBinding(project.id, name, target.id))
     )
+    const failedHosts: string[] = []
+    for (let i = 0; i < results.length; i++) {
+      if (results[i]?.status === 'rejected') {
+        failedHosts.push(bindingTargets[i]?.label ?? bindingTargets[i]?.id ?? 'unknown')
+      }
+    }
     clearReadinessFor(name)
     await loadBindings()
+    return failedHosts
   }
 
   const saveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
+    // Ensure a newly paired remote host has the project's portable secretConnectors before binding an external provider.
+    if (
+      project?.config &&
+      activeTarget?.isRemote &&
+      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+    ) {
+      await useAppStore
+        .getState()
+        .updateProject(project.id, { config: project.config }, activeHostId)
+    }
     await setProjectSecretBinding(input, activeHostId)
     clearReadinessFor(input.name)
     await loadBindings()
