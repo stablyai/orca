@@ -14,17 +14,23 @@ const DBUS_REPLY_TIMEOUT_MS = 2_000
 async function run(
   program: string,
   args: string[],
-  env?: NodeJS.ProcessEnv
+  options: { env?: NodeJS.ProcessEnv; allowPartialOnTimeout?: boolean } = {}
 ): Promise<string | null> {
   try {
     const result = await runProcess({
       program,
       args,
-      env,
+      env: options.env,
       timeoutMs: MEDIA_COMMAND_TIMEOUT_MS,
       maxOutputBytes: 64 * 1024
     })
-    return result.code === 0 && !result.timedOut ? result.stdout : null
+    if (result.code === 0 && !result.timedOut) {
+      return result.stdout
+    }
+    if (options.allowPartialOnTimeout && result.timedOut && result.stdout.length > 0) {
+      return result.stdout
+    }
+    return null
   } catch {
     return null
   }
@@ -73,15 +79,16 @@ $manager = Await ($managerType::RequestAsync()) $managerType
 if (-not $manager) { return }
 $sessions = $manager.GetSessions()
 `
+// Emit each paused app id immediately as a JSON string line so already-paused players survive a later timeout.
 const GSMTC_PAUSE_SCRIPT = `${GSMTC_SESSIONS}
-$paused = @(foreach ($session in $sessions) {
+foreach ($session in $sessions) {
   try {
     if ($session.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and (Await ($session.TryPauseAsync()) ([bool]))) {
-      $session.SourceAppUserModelId
+      $id = $session.SourceAppUserModelId
+      if ($id) { ConvertTo-Json -Compress -InputObject $id }
     }
   } catch {}
-})
-ConvertTo-Json -Compress -InputObject $paused`
+}`
 // App ids arrive through the environment so they never become script text.
 const GSMTC_RESUME_SCRIPT = `${GSMTC_SESSIONS}
 $ids = @(ConvertFrom-Json $env:ORCA_RESUME_MEDIA_APPS)
@@ -91,31 +98,50 @@ foreach ($session in $sessions) {
   } catch {}
 }`
 
-const runPowerShell = (script: string, env?: NodeJS.ProcessEnv): Promise<string | null> =>
-  run(windowsPowerShellPath(), ['-NoProfile', '-NonInteractive', '-Command', script], env)
+const runPowerShell = (
+  script: string,
+  options: { env?: NodeJS.ProcessEnv; allowPartialOnTimeout?: boolean } = {}
+): Promise<string | null> =>
+  run(windowsPowerShellPath(), ['-NoProfile', '-NonInteractive', '-Command', script], options)
 
-function parseAppIds(output: string | null): string[] {
-  try {
-    const parsed: unknown = JSON.parse(output ?? '')
-    return Array.isArray(parsed)
-      ? [...new Set(parsed.filter((id): id is string => typeof id === 'string' && id.length > 0))]
-      : []
-  } catch {
-    return []
+/** JSON-encoded app id lines emitted by GSMTC_PAUSE_SCRIPT; ignores partial trailing lines on timeout. */
+export function parseWindowsPausedAppIds(output: string | null): string[] {
+  const ids = new Set<string>()
+  for (const line of (output ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      continue
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (typeof parsed === 'string' && parsed.length > 0) {
+        ids.add(parsed)
+      }
+    } catch {
+      // Ignore a truncated line if PowerShell timed out mid-write.
+    }
   }
+  return [...ids]
 }
 
 const windowsPlayers: SystemMediaPlayers = {
-  pausePlaying: async () => parseAppIds(await runPowerShell(GSMTC_PAUSE_SCRIPT)),
+  pausePlaying: async () =>
+    parseWindowsPausedAppIds(
+      await runPowerShell(GSMTC_PAUSE_SCRIPT, { allowPartialOnTimeout: true })
+    ),
   resume: async (paused) => {
     await runPowerShell(GSMTC_RESUME_SCRIPT, {
-      ...process.env,
-      ORCA_RESUME_MEDIA_APPS: JSON.stringify(paused)
+      env: {
+        ...process.env,
+        ORCA_RESUME_MEDIA_APPS: JSON.stringify(paused)
+      }
     })
   }
 }
 
 const MPRIS_PATH = '/org/mpris/MediaPlayer2'
+const PLAYERCTL_PREFIX = 'playerctl:'
+const PLAYERCTL_NAME_RE = /^[A-Za-z0-9_.-]+$/
 
 const dbusCall = (dest: string, path: string, method: string, ...args: string[]) =>
   run('dbus-send', [
@@ -140,15 +166,51 @@ export function isMprisPlaying(playbackStatusReply: string | null): boolean {
   return /variant\s+string "Playing"/.test(playbackStatusReply ?? '')
 }
 
+/** Player names currently Playing from `playerctl --all-players --format '{{playerName}}\t{{status}}' status`. */
+export function parsePlayerctlPlayingNames(output: string | null): string[] {
+  const names = new Set<string>()
+  for (const line of (output ?? '').split(/\r?\n/)) {
+    const tab = line.indexOf('\t')
+    if (tab <= 0) {
+      continue
+    }
+    const name = line.slice(0, tab).trim()
+    const status = line.slice(tab + 1).trim()
+    if (status === 'Playing' && PLAYERCTL_NAME_RE.test(name)) {
+      names.add(name)
+    }
+  }
+  return [...names]
+}
+
+async function pauseViaPlayerctl(): Promise<string[]> {
+  const statusOutput = await run('playerctl', [
+    '--all-players',
+    '--format',
+    '{{playerName}}\t{{status}}',
+    'status'
+  ])
+  const playing = parsePlayerctlPlayingNames(statusOutput)
+  const paused = await Promise.all(
+    playing.map(async (name) => {
+      const reply = await run('playerctl', [`--player=${name}`, 'pause'])
+      return reply === null ? null : `${PLAYERCTL_PREFIX}${name}`
+    })
+  )
+  return paused.filter((name): name is string => name !== null)
+}
+
 const linuxPlayers: SystemMediaPlayers = {
   pausePlaying: async () => {
-    const names = parseMprisPlayerNames(
-      await dbusCall(
-        'org.freedesktop.DBus',
-        '/org/freedesktop/DBus',
-        'org.freedesktop.DBus.ListNames'
-      )
+    const listReply = await dbusCall(
+      'org.freedesktop.DBus',
+      '/org/freedesktop/DBus',
+      'org.freedesktop.DBus.ListNames'
     )
+    if (listReply === null) {
+      return pauseViaPlayerctl()
+    }
+    const names = parseMprisPlayerNames(listReply)
     const paused = await Promise.all(
       names.map(async (name) => {
         const status = await dbusCall(
@@ -169,7 +231,11 @@ const linuxPlayers: SystemMediaPlayers = {
   },
   resume: async (paused) => {
     await Promise.all(
-      paused.map((name) => dbusCall(name, MPRIS_PATH, 'org.mpris.MediaPlayer2.Player.Play'))
+      paused.map((entry) =>
+        entry.startsWith(PLAYERCTL_PREFIX)
+          ? run('playerctl', [`--player=${entry.slice(PLAYERCTL_PREFIX.length)}`, 'play'])
+          : dbusCall(entry, MPRIS_PATH, 'org.mpris.MediaPlayer2.Player.Play')
+      )
     )
   }
 }

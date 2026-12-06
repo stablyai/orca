@@ -27,20 +27,23 @@ describe('useDictationMediaPause', () => {
     voice: Parameters<typeof useDictationMediaPause>[0],
     playingRef: { playing: boolean },
     events: string[],
-    startCapture: () => Promise<{ ok: true } | undefined> = async () => {
-      events.push('capture-start')
-      return { ok: true }
-    }
+    options: {
+      startCapture?: () => Promise<{ ok: true } | undefined>
+      finishCapture?: () => Promise<void>
+      pausePlaying?: () => Promise<string[]>
+    } = {}
   ): { current: () => HookResult; unmount: () => void } {
     const mediaPause = createSystemMediaPause({
-      pausePlaying: async () => {
-        events.push('pause')
-        if (!playingRef.playing) {
-          return []
-        }
-        playingRef.playing = false
-        return ['spotify']
-      },
+      pausePlaying:
+        options.pausePlaying ??
+        (async () => {
+          events.push('pause')
+          if (!playingRef.playing) {
+            return []
+          }
+          playingRef.playing = false
+          return ['spotify']
+        }),
       resume: async (paused) => {
         events.push(`resume:${paused.join(',')}`)
         playingRef.playing = true
@@ -58,9 +61,14 @@ describe('useDictationMediaPause', () => {
 
     let latest!: HookResult
     const capture: TestCapture = {
-      start: startCapture,
+      start:
+        options.startCapture ??
+        (async () => {
+          events.push('capture-start')
+          return { ok: true }
+        }),
       stop: () => undefined,
-      finish: async () => undefined
+      finish: options.finishCapture ?? (async () => undefined)
     }
 
     function Harness(): null {
@@ -152,9 +160,10 @@ describe('useDictationMediaPause', () => {
     expect(playingRef.playing).toBe(true)
   })
 
-  it('resumes media immediately when microphone capture fails to start', async () => {
+  it('waits for pause completion even with a 0 ms start delay and resumes immediately when capture fails', async () => {
     const playingRef = { playing: true }
     const events: string[] = []
+    let finishPause: (paused: string[]) => void = () => undefined
     const hook = mountHook(
       {
         pauseMediaWhileDictating: true,
@@ -163,16 +172,125 @@ describe('useDictationMediaPause', () => {
       },
       playingRef,
       events,
-      async () => {
-        throw new Error('NotAllowedError')
+      {
+        pausePlaying: () => {
+          events.push('pause')
+          return new Promise<string[]>((resolve) => (finishPause = resolve))
+        },
+        startCapture: async () => {
+          events.push('capture-start')
+          throw new Error('NotAllowedError')
+        }
       }
     )
 
-    await expect(hook.current().start(undefined, () => true)).rejects.toThrow('NotAllowedError')
+    const starting = hook.current().start(undefined, () => true)
     await act(async () => {
       await Promise.resolve()
     })
-    expect(events).toEqual(['pause', 'resume:spotify'])
+    // Capture must not begin before the pause finishes.
+    expect(events).toEqual(['pause'])
+
+    playingRef.playing = false
+    finishPause(['spotify'])
+    await expect(starting).rejects.toThrow('NotAllowedError')
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(events).toEqual(['pause', 'capture-start', 'resume:spotify'])
     expect(playingRef.playing).toBe(true)
+  })
+
+  it('prevents a canceled start or stale stop-tail from releasing a newer dictation hold', async () => {
+    const playingRef = { playing: true }
+    const events: string[] = []
+    let finishFirstPause: (paused: string[]) => void = () => undefined
+    let resolveStopTail: () => void = () => undefined
+    const hook = mountHook(
+      {
+        pauseMediaWhileDictating: true,
+        pauseMediaStartDelayMs: 0,
+        pauseMediaResumeDelayMs: 2000
+      },
+      playingRef,
+      events,
+      {
+        pausePlaying: () => {
+          events.push('pause')
+          return new Promise<string[]>((resolve) => (finishFirstPause = resolve))
+        },
+        finishCapture: () => new Promise<void>((resolve) => (resolveStopTail = resolve))
+      }
+    )
+
+    // Start A is canceled while its pause is still pending, and start B takes over immediately.
+    let aLive = true
+    const startA = hook.current().start(undefined, () => aLive)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    aLive = false
+    const startB = hook.current().start(undefined, () => true)
+
+    playingRef.playing = false
+    finishFirstPause(['spotify'])
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(await startA).toBeUndefined()
+    expect(await startB).toEqual({ ok: true })
+    expect(events).toEqual(['pause', 'capture-start'])
+
+    // Start B begins stopping (in stop tail), then start C begins before B's stop tail resolves.
+    const finishingB = hook.current().finish()
+    const startC = hook.current().start(undefined, () => true)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(await startC).toEqual({ ok: true })
+
+    // B's stale stop tail resolves: must NOT release C's hold.
+    resolveStopTail()
+    await act(async () => {
+      await finishingB
+      await vi.advanceTimersByTimeAsync(2500)
+    })
+    expect(events).toEqual(['pause', 'capture-start', 'capture-start'])
+  })
+
+  it('invalidates a pending start on unmount so capture never begins after teardown', async () => {
+    const playingRef = { playing: true }
+    const events: string[] = []
+    let finishPause: (paused: string[]) => void = () => undefined
+    const hook = mountHook(
+      {
+        pauseMediaWhileDictating: true,
+        pauseMediaStartDelayMs: 300,
+        pauseMediaResumeDelayMs: 0
+      },
+      playingRef,
+      events,
+      {
+        pausePlaying: () => {
+          events.push('pause')
+          return new Promise<string[]>((resolve) => (finishPause = resolve))
+        }
+      }
+    )
+
+    const starting = hook.current().start(undefined, () => true)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    hook.unmount()
+    playingRef.playing = false
+    finishPause(['spotify'])
+    await act(async () => {
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    expect(await starting).toBeUndefined()
+    expect(events).toEqual(['pause', 'resume:spotify'])
   })
 })
