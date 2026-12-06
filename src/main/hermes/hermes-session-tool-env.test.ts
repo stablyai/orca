@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 import {
   getPluginInitSource,
+  HERMES_CLIENT_ENV_PASSTHROUGH,
   HERMES_PLUGIN_GENERATION,
   HERMES_SESSION_ENV_NAMES
 } from './hermes-managed-plugin-source'
@@ -181,5 +183,85 @@ describe('publishHermesSessionToolEnv', () => {
     expect(getPluginInitSource()).toContain(
       'SESSION_ENV_NAMES = ["ORCA_AGENT_SESSION_TOOL_TOKEN","ORCA_CLI_COMMAND"]'
     )
+  })
+
+  it('keeps terminal pane tool shells on their own CLI and clear of chat tokens', async () => {
+    await mkdir(sessionsDir(), { recursive: true })
+    await writeFile(
+      join(sessionsDir(), 'bot-chat.json'),
+      JSON.stringify({
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
+        ORCA_CLI_COMMAND: '/chat/orca',
+        orcaBot: '1'
+      })
+    )
+    const pluginPath = join(home, 'plugins', 'orca-status', '__init__.py')
+    const harness = [
+      'import importlib.util, json, os, sys, types',
+      'plugin_path = sys.argv[1]',
+      'passthrough = set(json.loads(sys.argv[2]))',
+      'def load_plugin(client_env, chat_id, with_gateway=True):',
+      '    for name in ("agent", "agent.session_client_env", "gateway", "gateway.session_context"):',
+      '        sys.modules.pop(name, None)',
+      '    if with_gateway:',
+      '        filtered = None if client_env is None else {k: v for k, v in client_env.items() if k in passthrough}',
+      '        agent_pkg = types.ModuleType("agent")',
+      '        sce = types.ModuleType("agent.session_client_env")',
+      '        sce.bound_client_env = lambda: filtered',
+      '        sys.modules["agent"] = agent_pkg',
+      '        sys.modules["agent.session_client_env"] = sce',
+      '    gw_pkg = types.ModuleType("gateway")',
+      '    gsc = types.ModuleType("gateway.session_context")',
+      '    gsc._bound_session_value = lambda k: chat_id if k == "HERMES_SESSION_CHAT_ID" else None',
+      '    sys.modules["gateway"] = gw_pkg',
+      '    sys.modules["gateway.session_context"] = gsc',
+      '    spec = importlib.util.spec_from_file_location("orca_status_test", plugin_path)',
+      '    mod = importlib.util.module_from_spec(spec)',
+      '    spec.loader.exec_module(mod)',
+      '    return mod',
+      'out = {}',
+      'm = load_plugin({"ORCA_TERMINAL_HANDLE": "term_worker", "ORCA_CLI_COMMAND": "/pane/orca"}, "bot-chat")',
+      'out["workerWithCli"] = m._session_env("worker-session")',
+      'm = load_plugin({"ORCA_TERMINAL_HANDLE": "term_worker"}, "bot-chat")',
+      'out["workerWithoutCli"] = m._session_env("worker-session")',
+      'm = load_plugin({}, "bot-chat")',
+      'out["delegatedChat"] = m._session_env("subagent-session")',
+      'm = load_plugin({"ORCA_TERMINAL_HANDLE": "term_worker", "ORCA_STRUCTURED_SESSION": "1", "ORCA_CLI_COMMAND": "/pane/orca"}, "bot-chat")',
+      'out["structuredGatewayChat"] = m._session_env("subagent-session")',
+      'os.environ["ORCA_TERMINAL_HANDLE"] = "term_stale"',
+      'os.environ["ORCA_STRUCTURED_SESSION"] = "1"',
+      'm = load_plugin(None, "bot-chat", with_gateway=False)',
+      'out["structuredFallback"] = m._session_env("subagent-session")',
+      'print(json.dumps(out))'
+    ].join('\n')
+    const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+    const result = await runProcess({
+      program: python,
+      args: ['-c', harness, pluginPath, JSON.stringify(HERMES_CLIENT_ENV_PASSTHROUGH)],
+      timeoutMs: 10_000
+    })
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({
+      workerWithCli: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: null,
+        ORCA_CLI_COMMAND: '/pane/orca'
+      },
+      workerWithoutCli: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: null,
+        ORCA_CLI_COMMAND: null
+      },
+      delegatedChat: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
+        ORCA_CLI_COMMAND: '/chat/orca'
+      },
+      structuredGatewayChat: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
+        ORCA_CLI_COMMAND: '/chat/orca'
+      },
+      structuredFallback: {
+        ORCA_AGENT_SESSION_TOOL_TOKEN: 'bot-token',
+        ORCA_CLI_COMMAND: '/chat/orca'
+      }
+    })
   })
 })
