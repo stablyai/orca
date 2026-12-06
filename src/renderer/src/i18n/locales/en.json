@@ -27183,8 +27183,8 @@
       "title": "Switch accounts automatically"
     },
     "pause": {
-      "pause": "Pause",
-      "resume": "Resume"
+      "pause": "Pause account from auto switching",
+      "resume": "Resume account for auto switching"
     }
   },
   "fileSearch": {
