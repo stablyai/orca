@@ -64,8 +64,12 @@ function canBeRow(line: string): boolean {
 }
 
 /** The lines above `start` that one table could hold with it, top first. */
-function rowsAbove(text: string, start: number): string[] {
-  const code = fencedLineStarts(text.slice(0, start))
+function rowsAbove(text: string, start: number, structure: MarkdownStructure): string[] {
+  // A fence inside HTML is HTML text, so the lines after it are no code.
+  const code = fencedLineStarts(
+    text.slice(0, start),
+    (line) => !structure.inHtmlBlock(text, line.start)
+  )
   const rows: string[] = []
   for (let from = start; from > 0;) {
     const above = lineAt(text, from - 1)
@@ -90,7 +94,7 @@ export function tableLineBreak(text: string, caret: number, structure: MarkdownS
   ) {
     return null
   }
-  const above = rowsAbove(text, line.start)
+  const above = rowsAbove(text, line.start, structure)
   const block = [...above, line.text]
   const delimiter = block.findIndex((row, at) => at > 0 && isDelimiterFor(block[at - 1], row))
   const indent = leadingSpace(line.text)

@@ -4,6 +4,7 @@ import {
   columns,
   fencedLines,
   type FencedBlock,
+  type Line,
   leadingSpace,
   lineAt,
   mapOffset,
@@ -32,10 +33,16 @@ export type MarkdownTextEdit = {
 
 const INDENT = '  '
 
-/** The fenced code block holding the line at `offset`, read from the top; null on its closing fence. */
-function codeBlockAt(text: string, offset: number): FencedBlock | null {
+/** The fenced code block holding the line at `offset`, read from the top; null on its closing fence.
+ *  A fence inside HTML is HTML text and opens none. */
+function codeBlockAt(
+  text: string,
+  offset: number,
+  structure: MarkdownStructure
+): FencedBlock | null {
   const target = lineAt(text, offset).start
-  for (const { line, block, closes } of fencedLines(text)) {
+  const opens = (line: Line): boolean => !structure.inHtmlBlock(text, line.start)
+  for (const { line, block, closes } of fencedLines(text, 0, opens)) {
     if (line.start === target) {
       return closes ? null : block
     }
@@ -65,12 +72,13 @@ function indentCode(
   start: number,
   end: number,
   block: FencedBlock,
-  outdent: boolean
+  outdent: boolean,
+  structure: MarkdownStructure
 ) {
   // A selection ending at a line's start leaves that line alone, as in a code editor.
   const stop = end > start && lineAt(text, end).start === end ? end - 1 : end
   const first = lineAt(text, start)
-  const last = stop === start ? block : codeBlockAt(text, stop)
+  const last = stop === start ? block : codeBlockAt(text, stop, structure)
   if (first.start === block.open.start || last?.open.start !== block.open.start) {
     return null
   }
@@ -126,7 +134,7 @@ function blockLineBreak(
   caret: number,
   structure: MarkdownStructure
 ): MarkdownTextEdit | null {
-  const block = codeBlockAt(text, caret)
+  const block = codeBlockAt(text, caret, structure)
   if (!block) {
     return nestedBlockBreak(text, caret, structure)
   }
@@ -195,12 +203,12 @@ export function markdownKeyEdit(
   shift: boolean,
   structure: MarkdownStructure
 ): MarkdownTextEdit | null {
-  const block = codeBlockAt(text, start)
+  const block = codeBlockAt(text, start, structure)
   let changes: MarkdownTextChange[] | null = null
   if (block) {
     changes =
       key === 'Tab'
-        ? indentCode(text, start, end, block, shift)
+        ? indentCode(text, start, end, block, shift, structure)
         : codeLineBreak(text, start, end, block)
   } else if (start === end && key === 'Tab') {
     changes = indentListItem(text, start, shift)

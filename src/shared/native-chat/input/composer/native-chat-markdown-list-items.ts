@@ -5,6 +5,7 @@ import {
   leadingSpace,
   lineAt,
   parseListItem,
+  reindent,
   type Line,
   type ListItem,
   type MarkdownTextChange
@@ -97,29 +98,30 @@ function renumberFollowing(
     if (number !== text.slice(from, from + digits)) {
       changes.push({ from, to: from + digits, text: number })
       // 9 to 10 moves the item's text a column, and what is nested under it with it.
-      changes.push(...shiftChildren(text, below, sibling.width, number.length - digits))
+      changes.push(...shiftChildren(text, below, sibling, number.length - digits))
     }
   }
   return changes
 }
 
-/** Shifts the lines nested under an item at `width` by `delta` columns, so they move with it. */
+/** Shifts the lines nested under `item` by `delta` columns, so they move with it. Only the indent
+ *  that reaches the item's text moves; past it a line's whitespace, such as a code tab, is its own. */
 function shiftChildren(
   text: string,
   line: Line,
-  width: number,
+  item: ListItem,
   delta: number
 ): MarkdownTextChange[] {
   if (delta === 0) {
     return []
   }
   // An empty line in nested code has no indent to move.
-  const moved = [...linesUnder(text, line, width)].filter(([below]) => below.text !== '')
-  return moved.map(([below]) => {
-    const space = leadingSpace(below.text)
-    // Spaces from here on, so a tab can't swallow or hide part of the step.
-    const kept = Math.max(columns(space) + delta, 0)
-    return { from: below.start, to: below.start + space.length, text: ' '.repeat(kept) }
+  const moved = [...linesUnder(text, line, item.width)].filter(([below]) => below.text !== '')
+  return moved.map(([below, indent]) => {
+    const boundary = Math.min(indent, item.contentColumn)
+    // Spaces up to there, so a tab can't swallow or hide part of the step.
+    const { cut, indent: moved } = reindent(below.text, boundary, Math.max(boundary + delta, 0))
+    return { from: below.start, to: below.start + cut, text: moved }
   })
 }
 
@@ -167,7 +169,7 @@ export function indentListItem(
     ...shiftChildren(
       text,
       line,
-      item.width,
+      item,
       columns(move.indent) -
         item.width +
         (move.number ? move.number.length - item.ordered!.digits : 0)

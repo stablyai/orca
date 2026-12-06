@@ -285,6 +285,25 @@ describe('markdown formatting round trips', () => {
   it('takes a code span off with its own delimiter runs', () => {
     const text = '```a`b```'
     expect(applyEdit(text, markdownFormatEdit(text, 3, 6, 'inlineCode'))).toBe('a`b')
+    expect(applyEdit('``code``', markdownFormatEdit('``code``', 2, 6, 'inlineCode'))).toBe('code')
+  })
+
+  it('keeps a bare caret bare, on its line, after a block command', () => {
+    for (const command of ['bulletList', 'numberedList', 'quote', 'heading1'] as const) {
+      const edit = markdownFormatEdit('hello', 5, 5, command)
+      const next = applyEdit('hello', edit)
+      expect([edit.selectionStart, edit.selectionEnd]).toEqual([next.length, next.length])
+    }
+  })
+
+  it('starts a task in an empty message, and leaves blank lines between selected lines blank', () => {
+    const empty = markdownFormatEdit('', 0, 0, 'taskList')
+    expect(applyEdit('', empty)).toBe('- [ ] ')
+    expect(empty.selectionStart).toBe(6)
+    const text = 'a\n\nb'
+    expect(applyEdit(text, markdownFormatEdit(text, 0, text.length, 'taskList'))).toBe(
+      '- [ ] a\n\n- [ ] b'
+    )
   })
 
   it('styles a whole line whose number the parser reads as paragraph text', () => {

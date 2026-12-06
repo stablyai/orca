@@ -26,6 +26,24 @@ export function columns(space: string, from = 0): number {
   return column - from
 }
 
+/** The indent of `line` up to column `boundary`, as `cut` characters, and the `to` spaces that
+ *  replace it. Past that column the line keeps its whitespace as written, so a code line's tab
+ *  stays a tab; a tab across the boundary gives the columns past it as spaces, as Markdown reads
+ *  them. */
+export function reindent(
+  line: string,
+  boundary: number,
+  to: number
+): { cut: number; indent: string } {
+  const space = leadingSpace(line)
+  let cut = 0
+  while (cut < space.length && columns(space.slice(0, cut)) < boundary) {
+    cut++
+  }
+  const over = Math.max(0, columns(space.slice(0, cut)) - boundary)
+  return { cut, indent: ' '.repeat(Math.max(0, to + over)) }
+}
+
 /** Where `offset` lands after the sorted changes; one inside a replaced range goes to its end. */
 export function mapOffset(changes: readonly MarkdownTextChange[], offset: number): number {
   let shift = 0
@@ -39,6 +57,33 @@ export function mapOffset(changes: readonly MarkdownTextChange[], offset: number
     shift += change.text.length - (change.to - change.from)
   }
   return offset + shift
+}
+
+export type LineBlock = { start: number; end: number; lines: string[] }
+
+/** The whole lines the selection touches. */
+export function lineBlock(text: string, start: number, end: number): LineBlock {
+  const probe = end > start && text[end - 1] === '\n' ? end - 1 : end
+  const blockStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1
+  const newline = text.indexOf('\n', probe)
+  const blockEnd = newline === -1 ? text.length : newline
+  return { start: blockStart, end: blockEnd, lines: text.slice(blockStart, blockEnd).split('\n') }
+}
+
+/** Where a bare caret goes once the lines of its block are replaced, one for one: as far from its
+ *  line's end as it was, and never before the line's start. */
+export function caretInLines(
+  text: string,
+  caret: number,
+  blockStart: number,
+  lines: readonly string[]
+): number {
+  const index = text.slice(blockStart, caret).split('\n').length - 1
+  const newline = text.indexOf('\n', caret)
+  const fromEnd = (newline === -1 ? text.length : newline) - caret
+  const lineStart =
+    blockStart + lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0)
+  return Math.max(lineStart, lineStart + lines[index].length - fromEnd)
 }
 
 /** A fence's marker (```` ``` ```` or `~~~`, three or more) and the column it starts at. */
@@ -123,7 +168,12 @@ export type FencedLine = {
 
 /** Every line from `from` with the fenced code block it opens, continues or closes. A block opened
  *  in a list item ends with the item, at the first non-blank line indented less than its text. */
-export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
+export function* fencedLines(
+  text: string,
+  from = 0,
+  /** Whether a fence-like line opens a block; one inside HTML, say, is HTML text. */
+  opens: (line: Line) => boolean = () => true
+): Generator<FencedLine> {
   // The list items open at the line, innermost last.
   const items: Pick<ListItem, 'width' | 'contentColumn'>[] = []
   let block: FencedBlock | null = null
@@ -157,7 +207,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
         line.text.slice(listed.contentStart).trim() === '')
         ? null
         : listed
-    const fence = openingFence(line.text)
+    const fence = openingFence(line.text) && opens(line) ? openingFence(line.text) : null
     // A line that only goes on with the paragraph above stays in the items that hold it.
     const lazy = prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
     while (
@@ -193,9 +243,9 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
 }
 
 /** The starts of every line inside a fenced code block or closing one. */
-export function fencedLineStarts(text: string): Set<number> {
+export function fencedLineStarts(text: string, opens?: (line: Line) => boolean): Set<number> {
   const starts = new Set<number>()
-  for (const { line, block } of fencedLines(text)) {
+  for (const { line, block } of fencedLines(text, 0, opens)) {
     if (block && block.open.start !== line.start) {
       starts.add(line.start)
     }

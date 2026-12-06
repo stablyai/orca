@@ -1,6 +1,7 @@
 import {
   columns,
-  leadingSpace
+  leadingSpace,
+  reindent
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 
 const NUMBERED_ITEM = /^[ \t]*(\d{1,9})[.)][ \t]/
@@ -84,13 +85,8 @@ export function nester() {
  *  keeps its whitespace as written, so a code line's tab stays a tab; a tab across the boundary
  *  gives the columns past it as spaces, as Markdown reads them. */
 export function reindented(line: string, boundary: number, to: number): string {
-  const space = leadingSpace(line)
-  let length = 0
-  while (length < space.length && columns(space.slice(0, length)) < boundary) {
-    length++
-  }
-  const over = Math.max(0, columns(space.slice(0, length)) - boundary)
-  return `${' '.repeat(Math.max(0, to + over))}${line.slice(length)}`
+  const { cut, indent } = reindent(line, boundary, to)
+  return indent + line.slice(cut)
 }
 
 /** The column the text of the line's list marker starts at, or null without one. */

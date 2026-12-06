@@ -1,8 +1,10 @@
 import type { Nodes } from 'mdast'
 import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
+  caretInLines,
   columns,
-  leadingSpace
+  leadingSpace,
+  lineBlock
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { contentColumn, nester, numberer, reindented } from './native-chat-markdown-list-nesting'
@@ -109,17 +111,6 @@ function codeValues(nodes: readonly Nodes[]): string {
   return JSON.stringify(nodes.flatMap((node) => (node.type === 'code' ? [node.value] : [])))
 }
 
-type LineBlock = { start: number; end: number; lines: string[] }
-
-/** The whole lines the selection touches. */
-export function lineBlock(text: string, start: number, end: number): LineBlock {
-  const probe = end > start && text[end - 1] === '\n' ? end - 1 : end
-  const blockStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1
-  const newline = text.indexOf('\n', probe)
-  const blockEnd = newline === -1 ? text.length : newline
-  return { start: blockStart, end: blockEnd, lines: text.slice(blockStart, blockEnd).split('\n') }
-}
-
 export function transformLines(
   text: string,
   start: number,
@@ -127,7 +118,12 @@ export function transformLines(
   transform: (lines: string[]) => string[]
 ): MarkdownFormatEdit {
   const block = lineBlock(text, start, end)
-  const next = transform(block.lines).join('\n')
+  const lines = transform(block.lines)
+  const next = lines.join('\n')
+  if (start === end && lines.length === block.lines.length) {
+    const caret = caretInLines(text, start, block.start, lines)
+    return edit(block.start, block.end, next, caret, caret)
+  }
   return edit(block.start, block.end, next, block.start, block.start + next.length)
 }
 
@@ -163,6 +159,10 @@ function addLinePrefix(
       }
       const from = columns(leadingSpace(line))
       return line.trim() === '' ? line : nest.move(line, from, nest.indent(from))
+    }
+    // A blank line between selected lines stays blank; only an empty line alone gets a marker.
+    if (command !== 'quote' && line.trim() === '' && lines.length > 1) {
+      return line
     }
     // Only a marker the parser reads is replaced; one that is text stays in the line. A task
     // keeps its checkbox when it stays a task.
@@ -328,12 +328,16 @@ export function linePrefixEdit(
   const insert = [...selected, ...moved].join('\n')
   // A marker never changes what is shown: `- [ ] # Heading` would show its hash as text.
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
+  // A new empty task shows its box as text until its text is typed, so that box is left out here.
+  const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
   // Nor does it change code, whose every space and tab counts.
-  if (
-    shownText(next) !== shownText(text) ||
-    codeValues(markdownNodes(next)) !== codeValues(nodes)
-  ) {
+  const same = codeValues(markdownNodes(next)) === codeValues(nodes)
+  if (!same || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
+  }
+  if (start === end) {
+    const caret = caretInLines(text, start, block.start, selected)
+    return edit(block.start, block.end + replaced, insert, caret, caret)
   }
   return edit(
     block.start,
@@ -343,3 +347,6 @@ export function linePrefixEdit(
     block.start + selected.join('\n').length
   )
 }
+
+// A task with nothing after its box, inside any quotes.
+const EMPTY_TASK = /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/gm

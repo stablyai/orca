@@ -119,6 +119,15 @@ describe('markdown line edits', () => {
     expect(lineBreak('1. p\n   - a\n\n   - |')).toBe('1. p\n   - a\n\n2. |')
     expect(lineBreak('-|')).toBeNull()
     expect(lineBreak('|- one')).toBeNull()
+    // Past the item's indent, a code line's tab is code and stays a tab.
+    expect(lineBreak('8. h|\n9. ```make\n   a:\n   \tcc\n   ```')).toBe(
+      '8. h\n9. |\n10. ```make\n    a:\n    \tcc\n    ```'
+    )
+  })
+
+  it('opens no code from a fence inside quoted HTML', () => {
+    expect(enter('> <!--\n> ```\n> -->\n> x|')).toBeNull()
+    expect(lineBreak('> <!--\n> ```\n> -->\n> x|')).toBe('> <!--\n> ```\n> -->\n> x\n> |')
   })
 
   it('nests and unnests list items with Tab and Shift+Tab', () => {
