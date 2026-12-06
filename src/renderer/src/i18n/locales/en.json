@@ -28843,7 +28843,7 @@
       "reactionFallbackDm": "Received in Orca. I’m working on this.",
       "reactionFallbackGroup": "Received in Orca. I’ll reply to this message when it’s done.",
       "busyDm": "Orca is busy right now. Please try again in a minute.",
-      "busyGroup": "Orca is handling a lot of messages right now. Please try again in a minute.",
+      "busyGroup": "Orca is handling as many group messages as it can right now. Please try again later.",
       "listeningGroup": "Listening for DMs from you and DM allowlist members, and for @mentions from trusted group senders. Images and files are accepted only in your DM.",
       "choose": "Choose a Feishu CLI profile on the computer that runs this bot.",
       "connecting": "Starting the Feishu listener…",

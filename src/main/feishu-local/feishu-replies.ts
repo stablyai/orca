@@ -128,7 +128,7 @@ export async function notifyFeishuBusy(
         text: group
           ? translateMain(
               'bots.feishu.busyGroup',
-              'Orca is handling a lot of messages right now. Please try again in a minute.'
+              'Orca is handling as many group messages as it can right now. Please try again later.'
             )
           : translateMain(
               'bots.feishu.busyDm',
