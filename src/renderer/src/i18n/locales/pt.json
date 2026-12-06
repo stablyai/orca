@@ -14058,6 +14058,9 @@
           "livePorts_other": "{{count}} portas ativas",
           "livePorts_many": "{{count}} portas ativas"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Abrir o terminal que executa a porta {{port}}"
+        },
         "WorkspaceKanbanDrawer": {
           "1975a4e480": "Falha na sincronização do status da tarefa",
           "e02b0d92ff": "Sincronização do status da tarefa ignorada",

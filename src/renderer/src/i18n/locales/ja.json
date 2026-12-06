@@ -7209,6 +7209,9 @@
           "unknownProcess": "不明なプロセス",
           "livePorts_other": "稼働中のポート {{count}} 個"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "ポート {{port}} を実行しているターミナルを開く"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "6664418e98": "新規プロジェクトグループ",

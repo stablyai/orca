@@ -8769,6 +8769,9 @@
           "livePorts_one": "{{count}} live port",
           "livePorts_other": "{{count}} live ports"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Open the terminal running port {{port}}"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "Create a group and move this project into it.",
           "6664418e98": "New Project Group",

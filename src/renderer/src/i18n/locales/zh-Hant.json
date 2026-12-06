@@ -7989,6 +7989,9 @@
           "unknownProcess": "未知行程",
           "livePorts_other": "{{count}} 個作用中的連接埠"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "開啟執行連接埠 {{port}} 的終端機"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "建立一個群組並將該專案移入其中。",
           "6664418e98": "新專案群組",

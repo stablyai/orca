@@ -7310,6 +7310,9 @@
           "livePorts_one": "활성 포트 {{count}}개",
           "livePorts_other": "활성 포트 {{count}}개"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "포트 {{port}}을(를) 실행 중인 터미널 열기"
+        },
         "WorktreeContextMenu": {
           "c39c37676a": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "6664418e98": "새로운 프로젝트 그룹",
