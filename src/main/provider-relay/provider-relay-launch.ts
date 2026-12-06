@@ -28,8 +28,6 @@ export type ProviderRelayLaunch = {
   inheritedEnv?: Record<string, string>
   /** `spawn`: a still-listed kept agent refuses the start (its reattach is the caller's own). */
   only?: 'spawn' | 'reattach'
-  /** Reattach only: the start that follows runs in this app, outside the daemon. */
-  appBound?: true
   /** Session state the daemon keeps for the next attach; only a daemon that can keep it relays. */
   keep?: ProviderRelayKeepSpec
   /** Right before the daemon spawns a fresh agent; null falls back cleanly, throw refuses. */
