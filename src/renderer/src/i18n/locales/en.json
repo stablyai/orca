@@ -9460,6 +9460,7 @@
           "added": "{{value0}} added."
         },
         "AddWslHostFormPanel": {
+          "startingDistro": "Starting {{distro}}…",
           "wsl1": "WSL 1 · not supported",
           "added": "Already a host",
           "running": "Running",
