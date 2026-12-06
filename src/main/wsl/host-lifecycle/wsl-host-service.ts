@@ -7,6 +7,7 @@ import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { wakeWslHost } from './wsl-host-focus-reachability'
 import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
+import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
@@ -158,6 +159,7 @@ export class WslHostService {
     }
     this.visible.delete(environmentId)
     this.parked.delete(environmentId)
+    forgetWslHostSwitchOffStateRead(environmentId)
     this.connectionChanges.delete(wslDistroHolderKey(record.distro))
     this.board.delete(environmentId)
     await this.deps.removed(environmentId)
@@ -231,15 +233,15 @@ export class WslHostService {
    */
   async focusHost(environmentId: string | null): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
-    if (!record || !this.mayWake(record)) {
+    const gate = { deps: this.deps, ready: this.readyGenerations }
+    if (!record || !this.mayWake(record) || wslHostFocusRefused(gate, record)) {
       return
     }
     this.parked.delete(record.environmentId)
     // The focused workspace's work is visible even before the window re-reports it.
     // Switching to it is the user's intent, so it wakes a host Orca stopped idle (#46567).
-    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {
-      // Refused (stopped, settling, unconfirmed): the published status tells the panes.
-    })
+    // Refused (stopped, settling, unconfirmed): the published status tells the panes.
+    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {})
   }
 
   /** E9: an enabled automation came due with the host off; boots the distro once, lifting a park. */
@@ -269,12 +271,10 @@ export class WslHostService {
   }
 
   /** Re-saves the live connection's pairing and ports, which the deployment link overlays onto. */
-  readonly resaveConnection = async (environmentId: string): Promise<void> =>
-    await saveWslHostConnection(
-      this.deps,
-      await this.recordForEnvironment(environmentId),
-      this.connector
-    )
+  readonly resaveConnection = async (environmentId: string): Promise<void> => {
+    const record = await this.recordForEnvironment(environmentId)
+    await saveWslHostConnection(this.deps, record, this.connector)
+  }
 
   /** Whether anything may still be started for this distro (spawn guard). */
   async isKnownDistro(distro: string): Promise<boolean> {
