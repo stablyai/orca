@@ -68,7 +68,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         data-status-glyph-ink={glyphInk}
         {...rest}
       >
-        <Activity className="size-3 text-agent-working" aria-hidden="true" />
+        <Activity className="size-3 text-agent-working-text" strokeWidth={2.4} aria-hidden="true" />
       </span>
     )
   } else if (status === 'failed') {

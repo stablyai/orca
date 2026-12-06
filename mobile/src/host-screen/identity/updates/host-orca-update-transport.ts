@@ -90,7 +90,8 @@ export function stageTransport(
     check: async (_id, options) =>
       updaterCheck.interpret(await updaterCheck.request(client(), options)),
     download: async () => updaterDownload.interpret(await updaterDownload.request(client())),
-    install: async () => updaterInstall.interpret(await updaterInstall.request(client())),
+    install: async (_id, options) =>
+      updaterInstall.interpret(await updaterInstall.request(client(), options ?? {})),
     // A removed computer ends the stage at its next tick instead of polling out its deadline.
     wait: (milliseconds) =>
       new Promise((resolve, reject) =>

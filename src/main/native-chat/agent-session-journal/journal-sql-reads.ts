@@ -7,6 +7,8 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import { withJournalSqlFindReads } from './journal-find-reads'
+import { collectJournalHistoryItems } from './journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -51,7 +53,7 @@ export function journalSqlReads(
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
-  return {
+  return withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -139,6 +141,8 @@ export function journalSqlReads(
       (await read({ kind: 'message-options', clientMessageId })).options,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
+    continuationExcerpts: async (epoch, parts, signal) =>
+      (await read({ kind: 'continuation-excerpts', epoch, parts }, { signal })).excerpts,
     continuationSpill: async (spill) => (await read({ kind: 'continuation-spill', spill })).bytes,
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
@@ -164,12 +168,11 @@ export function journalSqlReads(
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
-    historyItems: async (itemIds, { signal, includeOpeners } = {}) => {
-      const options = includeOpeners === undefined ? undefined : { includeOpeners }
-      return (
-        await read({ kind: 'history-items', itemIds, ...(options ? { options } : {}) }, { signal })
-      ).items
-    },
+    historyItems: (itemIds, options = {}) =>
+      collectJournalHistoryItems(itemIds, options, async (request, signal) => {
+        const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
+        return { items, bytes }
+      }),
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>
@@ -185,7 +188,8 @@ export function journalSqlReads(
     receiptFor: async (clientMessageId) =>
       (await read({ kind: 'acceptance', clientMessageId })).receipt,
     lastProviderActivityAt: async (fence) => (await read({ kind: 'provider-activity', fence })).at,
-    runningTurn: async () => (await read({ kind: 'running-turn' })).running,
+    runningTurn: async (options) =>
+      (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
@@ -214,5 +218,5 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
-  }
+  })
 }

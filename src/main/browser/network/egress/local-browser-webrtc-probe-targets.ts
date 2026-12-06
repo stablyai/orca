@@ -202,7 +202,10 @@ export type SessionProbeSnapshots = Map<
   { target: GuestProbeTarget | null; guestGen: number }
 >
 
-export function collectSessionProbeSnapshots(guests: Map<WebContents, TrackedGuestState>): {
+export function collectSessionProbeSnapshots(
+  guests: Map<WebContents, TrackedGuestState>,
+  fencedOnly = false
+): {
   snapshots: SessionProbeSnapshots
   uniqueUrls: Set<string>
 } {
@@ -211,6 +214,9 @@ export function collectSessionProbeSnapshots(guests: Map<WebContents, TrackedGue
   for (const [guest, state] of guests) {
     if (guest.isDestroyed()) {
       guests.delete(guest)
+      continue
+    }
+    if (fencedOnly && state.appliedPolicy === 'default' && !state.reverifyRequested) {
       continue
     }
     const target = collectGuestProbeTarget(guest, state)
@@ -228,7 +234,8 @@ export function applySessionProbeSnapshots(
   guests: Map<WebContents, TrackedGuestState>,
   snapshots: SessionProbeSnapshots,
   urlDirectness: ReadonlyMap<string, boolean>,
-  sessionStillDirect: boolean
+  sessionStillDirect: boolean,
+  fencedOnly = false
 ): void {
   for (const [guest, state] of guests) {
     if (guest.isDestroyed()) {
@@ -236,7 +243,13 @@ export function applySessionProbeSnapshots(
       continue
     }
     const snapshot = snapshots.get(guest)
-    if (!snapshot || state.probeGeneration !== snapshot.guestGen) {
+    if (!snapshot) {
+      if (!fencedOnly || !sessionStillDirect || state.appliedPolicy !== 'default') {
+        fenceTrackedGuest(guest, state)
+      }
+      continue
+    }
+    if (state.probeGeneration !== snapshot.guestGen) {
       fenceTrackedGuest(guest, state)
       continue
     }

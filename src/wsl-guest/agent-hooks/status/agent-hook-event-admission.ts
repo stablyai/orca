@@ -94,6 +94,13 @@ export function applyRelayHookEvent(
   ) {
     return undefined
   }
+  if (incoming.restatesClientRow) {
+    // Why: if cached, its placeholder turn would replay as real state.
+    if (!host.isPaneSurfaceRetired(incoming.paneKey)) {
+      host.forward(buildRelayHookEnvelope(incoming, source, env, version, options))
+    }
+    return undefined
+  }
   const cancellation = reconcileRelayClaudeCancel(host.state, previous, incoming, source)
   if (cancellation.hold) {
     return previous

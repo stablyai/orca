@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ConnectSignInPage } from '../bots/connectors/connect-host-trip'
 import { usePhoneConnectTrips } from '../bots/connectors/use-phone-connect-trip'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
+import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 function isMobileBrowserTab(candidate: unknown): candidate is MobileBrowserTab {
@@ -46,19 +47,90 @@ function browserTabOf(tabs: readonly MobileSessionTab[], browserPageId: string |
     : undefined
 }
 
-function browserTabInSnapshot(snapshot: unknown, browserPageId: string): MobileBrowserTab | null {
+type DirectSignInSnapshot = {
+  tab: MobileBrowserTab
+  epoch: string | null
+  version: number | null
+}
+
+type SignInFallbackState = {
+  hostId: string | undefined
+  worktreeId: string
+  tab: MobileBrowserTab
+  capturedEpoch: string | null
+  capturedVersion: number | null
+  baselineRevision: number
+  baselineEpoch: string | null
+}
+
+const noopSubscribe = () => () => {}
+
+function readDirectSignInSnapshot(
+  snapshot: unknown,
+  browserPageId: string
+): DirectSignInSnapshot | null {
   if (!snapshot || typeof snapshot !== 'object' || !('tabs' in snapshot)) {
     return null
   }
   if (!Array.isArray(snapshot.tabs)) {
     return null
   }
+  let tab: MobileBrowserTab | null = null
   for (const candidate of snapshot.tabs) {
     if (isMobileBrowserTab(candidate) && candidate.browserPageId === browserPageId) {
-      return candidate
+      tab = candidate
+      break
     }
   }
-  return null
+  if (!tab) {
+    return null
+  }
+  const epoch =
+    'publicationEpoch' in snapshot && typeof snapshot.publicationEpoch === 'string'
+      ? snapshot.publicationEpoch
+      : null
+  const version =
+    'snapshotVersion' in snapshot &&
+    typeof snapshot.snapshotVersion === 'number' &&
+    Number.isFinite(snapshot.snapshotVersion)
+      ? snapshot.snapshotVersion
+      : null
+  return { tab, epoch, version }
+}
+
+function isSnapshotNewerThanCaptured(
+  snapshot: AuthoritativeBrowserSnapshot,
+  capturedEpoch: string | null,
+  capturedVersion: number | null,
+  baselineEpoch: string | null
+): boolean {
+  if (capturedVersion !== null && snapshot.epoch === capturedEpoch) {
+    return snapshot.version > capturedVersion
+  }
+  if (
+    baselineEpoch !== null &&
+    capturedEpoch !== null &&
+    baselineEpoch !== capturedEpoch &&
+    snapshot.epoch === baselineEpoch
+  ) {
+    return false
+  }
+  return true
+}
+
+function isFallbackSupersededBySnapshot(
+  latest: AuthoritativeBrowserSnapshot | null,
+  fallback: SignInFallbackState
+): boolean {
+  if (!latest || latest.revision <= fallback.baselineRevision) {
+    return false
+  }
+  return isSnapshotNewerThanCaptured(
+    latest,
+    fallback.capturedEpoch,
+    fallback.capturedVersion,
+    fallback.baselineEpoch
+  )
 }
 
 /** Coordinates connector sign-in trips and their browser sign-in sheet for a bot's session host. */
@@ -66,15 +138,21 @@ export function useMobileConnectSignIn(
   controller: MobileSessionController,
   closePanel: () => void
 ) {
-  const { client, worktreeId, sessionTabs, sessionTabsRef, fetchSessionTabs, openBotPanel } =
-    controller
+  const {
+    client,
+    hostId,
+    worktreeId,
+    sessionTabs,
+    sessionTabsRef,
+    fetchSessionTabs,
+    openBotPanel,
+    getAuthoritativeBrowserSnapshot,
+    subscribeAuthoritativeBrowserSnapshot
+  } = controller
   const openInOrca = useOpenUrlInOrca(controller)
   // A Connect's sign-in shows in a sheet of its own, or as a new tab when the computer closed the trip's.
   const [signInPageId, setSignInPageId] = useState<string | null>(null)
-  const [signInFallback, setSignInFallback] = useState<{
-    tab: MobileBrowserTab
-    staleTabs: readonly MobileSessionTab[]
-  } | null>(null)
+  const [signInFallback, setSignInFallback] = useState<SignInFallbackState | null>(null)
   const showSignInRequestRef = useRef(0)
   useEffect(() => {
     showSignInRequestRef.current += 1
@@ -83,15 +161,18 @@ export function useMobileConnectSignIn(
     return () => {
       showSignInRequestRef.current += 1
     }
-  }, [worktreeId])
+  }, [hostId, worktreeId])
 
   const showSignIn = async (page: ConnectSignInPage) => {
     const requestId = ++showSignInRequestRef.current
     closePanel()
     if (!page.browserPageId) {
+      setSignInPageId(null)
+      setSignInFallback(null)
       openInOrca?.(page.url)
       return
     }
+    setSignInFallback((prev) => (prev?.tab.browserPageId === page.browserPageId ? prev : null))
     if (browserTabOf(sessionTabsRef.current, page.browserPageId)) {
       setSignInFallback(null)
       setSignInPageId(page.browserPageId)
@@ -116,18 +197,35 @@ export function useMobileConnectSignIn(
           return
         }
         if (response.ok) {
-          const tab = browserTabInSnapshot(
+          const direct = readDirectSignInSnapshot(
             sessionTabsListRead.interpret(response),
             page.browserPageId
           )
-          if (tab) {
-            setSignInPageId(page.browserPageId)
-            setSignInFallback(
-              browserTabOf(sessionTabsRef.current, page.browserPageId)
-                ? null
-                : { tab, staleTabs: sessionTabsRef.current }
-            )
-            return
+          if (direct) {
+            if (browserTabOf(sessionTabsRef.current, page.browserPageId)) {
+              setSignInFallback(null)
+              setSignInPageId(page.browserPageId)
+              return
+            }
+            const currentAuthoritative = getAuthoritativeBrowserSnapshot()
+            const alreadySuperseded =
+              currentAuthoritative !== null &&
+              direct.version !== null &&
+              currentAuthoritative.epoch === direct.epoch &&
+              currentAuthoritative.version > direct.version
+            if (!alreadySuperseded) {
+              setSignInPageId(page.browserPageId)
+              setSignInFallback({
+                hostId,
+                worktreeId,
+                tab: direct.tab,
+                capturedEpoch: direct.epoch,
+                capturedVersion: direct.version,
+                baselineRevision: currentAuthoritative?.revision ?? 0,
+                baselineEpoch: currentAuthoritative?.epoch ?? null
+              })
+              return
+            }
           }
         }
       } catch {
@@ -136,6 +234,8 @@ export function useMobileConnectSignIn(
         }
       }
     }
+    setSignInPageId(null)
+    setSignInFallback(null)
     openInOrca?.(page.url)
   }
 
@@ -154,12 +254,32 @@ export function useMobileConnectSignIn(
   const signInTrip =
     trip?.trip.status === 'waiting' && trip.trip.page?.browserPageId === signInPageId ? trip : null
   const liveSignInTab = browserTabOf(sessionTabs, signInPageId)
-  const fallbackSignInTab =
+  const pendingFallback =
+    signInTrip &&
     signInFallback &&
+    signInFallback.hostId === hostId &&
+    signInFallback.worktreeId === worktreeId &&
     signInFallback.tab.browserPageId === signInPageId &&
-    sessionTabs === signInFallback.staleTabs
-      ? signInFallback.tab
+    !liveSignInTab
+      ? signInFallback
       : null
+  const fallbackSuperseded = useSyncExternalStore(
+    pendingFallback ? subscribeAuthoritativeBrowserSnapshot : noopSubscribe,
+    () =>
+      pendingFallback
+        ? isFallbackSupersededBySnapshot(getAuthoritativeBrowserSnapshot(), pendingFallback)
+        : false
+  )
+  const liveSignInPageId = liveSignInTab?.browserPageId ?? null
+  useEffect(() => {
+    if (
+      signInFallback &&
+      (liveSignInPageId === signInFallback.tab.browserPageId || fallbackSuperseded)
+    ) {
+      setSignInFallback(null)
+    }
+  }, [fallbackSuperseded, liveSignInPageId, signInFallback])
+  const fallbackSignInTab = pendingFallback && !fallbackSuperseded ? pendingFallback.tab : null
   const signInTab = (signInTrip && (liveSignInTab ?? fallbackSignInTab)) || null
 
   return { connectTrips, signInTrip, signInTab }

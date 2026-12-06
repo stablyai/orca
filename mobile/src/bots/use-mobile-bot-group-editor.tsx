@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
@@ -13,21 +13,28 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
 import type { ListedHostBots } from './host-bot-listing'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
+import { botGroupRouteHref } from './bot-group-room-host'
+import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type MobileBotGroupEditor = {
   /** The paired host makes groups, so the Bots "+" offers New group beside New bot. */
   supported: boolean
   /** The Bots "+": New bot, and New group where the host makes them, as the desktop's menu. */
   chooseNew: (newBot: () => void, botCount: number, anchor: RefObject<HostInstance | null>) => void
-  /** A group row's long press: Manage members and Delete, as the desktop's row menu. */
-  showActions: (group: BotGroup) => void
-  open: (group: Pick<BotGroup, 'id'>) => void
+  /** A group row's long press: Manage members and Delete, as the desktop's row menu, on the row's host. */
+  showActions: (group: BotGroup, on?: ExecutionHostId) => void
+  /** Opens the room on its host; a relayed server's keeps the paired computer in the route and rides `executionHost`. */
+  open: (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => void
   sheets: ReactNode
 }
 
-/** New group, a group's menu and its members sheet, for the paired host's groups in the Bots list. */
+/** New group, a group's menu and its members sheet, for the paired host's and relayed servers' groups. */
 export function useMobileBotGroupEditor(controller: HostScreenController): MobileBotGroupEditor {
   const t = useMobileTranslation()
   const { client, hostId, router, hostCapabilities } = controller
@@ -50,26 +57,54 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     local?.view.sortBy === 'manual' &&
     local.groups !== undefined &&
     local.bots.length + local.groups.length > 1
-  const [actions, setActions] = useState<BotGroup | null>(null)
-  const [editing, setEditing] = useState<BotGroup | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<BotGroup | null>(null)
+  const scopedClient = (on: ExecutionHostId): RpcClient | null =>
+    client ? rpcClientForExecutionHost(client, hostCapabilities, on) : null
+  const [actions, setActions] = useState<{
+    pairedHostId: string
+    group: BotGroup
+    hostId: ExecutionHostId
+  } | null>(null)
+  const [editing, setEditing] = useState<{
+    pairedHostId: string
+    group: BotGroup | 'new'
+    hostId: ExecutionHostId
+  } | null>(null)
+  const [deleting, setDeleting] = useState<{
+    pairedHostId: string
+    group: BotGroup
+    hostId: ExecutionHostId
+  } | null>(null)
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
-  const open = (group: Pick<BotGroup, 'id'>) =>
-    router.push(`/h/${encodeURIComponent(hostId ?? '')}/group/${encodeURIComponent(group.id)}`)
-  const edit = (group: BotGroup | 'new') => {
-    if (!client || !hostId) {
+  const editRequest = useRef(0)
+  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
+    router.push(botGroupRouteHref(hostId ?? '', group.id, on))
+  const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
+    const scoped = scopedClient(on)
+    if (!scoped || !hostId) {
       return
     }
-    void readHostBots(client, hostBotsKey(hostId)).then((read) => {
-      if (read.kind === 'bots') {
+    const targetPairedHostId = hostId
+    const ticket = ++editRequest.current
+    void readHostBots(scoped, hostBotsKey(targetPairedHostId, on)).then((read) => {
+      if (read.kind === 'bots' && ticket === editRequest.current) {
         setBots(read.bots)
-        setEditing(group)
+        setEditing({ pairedHostId: targetPairedHostId, group, hostId: on })
       }
     })
   }
   const changed = controller.newBot.created
+  const currentActions = actions?.pairedHostId === hostId ? actions : null
+  const currentDeleting = deleting?.pairedHostId === hostId ? deleting : null
+  const currentEditing = editing?.pairedHostId === hostId ? editing : null
+  const deleteClient = currentDeleting ? scopedClient(currentDeleting.hostId) : null
+  const editClient = currentEditing ? scopedClient(currentEditing.hostId) : null
+  const editingHostName =
+    currentEditing && currentEditing.hostId !== LOCAL_EXECUTION_HOST_ID
+      ? (controller.bots.find((listing) => listing.hostId === currentEditing.hostId)?.hostLabel ??
+        controller.state.hostName)
+      : controller.state.hostName
   const sheets = (
     <>
       {/* Tap-opened, so it drops from the "+" like the page's ⋯ menu, and stays silent. */}
@@ -82,7 +117,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
               t,
               botCount: newMenu.botCount,
               onNewBot: newMenu.newBot,
-              onNewGroup: () => edit('new'),
+              onNewGroup: () => edit('new', LOCAL_EXECUTION_HOST_ID),
               onReorder: canReorder ? () => setReordering(true) : null
             })
           ]}
@@ -97,24 +132,28 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         listing={local ?? null}
       />
       <ActionSheetModal
-        visible={actions !== null}
-        title={actions?.name}
+        visible={currentActions !== null}
+        title={currentActions?.group.name}
         onClose={() => setActions(null)}
         actions={botGroupMenuActions({
           t,
           onManageMembers: () => {
-            if (actions) {
-              edit(actions)
+            if (currentActions) {
+              edit(currentActions.group, currentActions.hostId)
             }
           },
-          onDelete: actions && client ? () => setDeleting(actions) : null
+          onDelete:
+            currentActions && scopedClient(currentActions.hostId)
+              ? () => setDeleting(currentActions)
+              : null
         })}
       />
-      {client && hostId ? (
+      {currentDeleting && deleteClient && hostId ? (
         <MobileBotGroupDeleteConfirm
-          client={client}
-          hostId={hostId}
-          group={deleting}
+          client={deleteClient}
+          draftHostId={hostId}
+          executionHost={currentDeleting.hostId}
+          group={currentDeleting.group}
           onClose={() => setDeleting(null)}
           onDeleted={changed}
           onError={setDeleteFailure}
@@ -126,18 +165,23 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
         cancelLabel={null}
         onCancel={() => setDeleteFailure(null)}
       />
-      {editing && client ? (
+      {currentEditing && editClient ? (
         <MobileBotGroupMembers
-          key={editing === 'new' ? 'new' : `${editing.id}:${editing.revision}`}
-          group={editing === 'new' ? undefined : editing}
+          key={
+            currentEditing.group === 'new'
+              ? 'new'
+              : `${currentEditing.group.id}:${currentEditing.group.revision}`
+          }
+          group={currentEditing.group === 'new' ? undefined : currentEditing.group}
           bots={bots}
-          client={client}
-          hostName={controller.state.hostName}
+          client={editClient}
+          hostName={editingHostName}
           onClose={() => setEditing(null)}
           onSaved={(group) => {
+            const on = currentEditing.hostId
             setEditing(null)
             changed()
-            open(group)
+            open(group, on)
           }}
         />
       ) : null}
@@ -150,7 +194,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       supported && (botCount >= 2 || canReorder)
         ? setNewMenu({ visible: true, newBot: next, botCount, anchor })
         : next(),
-    showActions: setActions,
+    showActions: (group, on) =>
+      hostId && setActions({ pairedHostId: hostId, group, hostId: on ?? LOCAL_EXECUTION_HOST_ID }),
     open,
     sheets
   }

@@ -9,6 +9,8 @@ const FULL_CHECK_QUIET_MS = 60_000
 /** A check slower than this pushes that bot's next one further out. */
 const FULL_CHECK_BUDGET_MS = 100
 const FULL_CHECK_MAX_INTERVAL_MS = 4 * 60 * 60_000
+/** Minimum spacing between consecutive bot full checks so dueAll() cannot burst synchronously. */
+const FULL_CHECK_STAGGER_MS = 2_000
 
 export type BotChatTreeFullCheckDeps = {
   /** Whether the host is quiet (nothing streaming); absent, no check ever runs on its own. */
@@ -23,6 +25,7 @@ export class BotChatTreeFullChecks {
   /** One timer, for the next bot due; none while nothing is. */
   private timer: { at: number; handle: ReturnType<typeof setTimeout> } | null = null
   private lastChangeAt = 0
+  private lastVerifiedAt = Number.NEGATIVE_INFINITY
 
   constructor(private readonly deps: BotChatTreeFullCheckDeps) {}
 
@@ -44,19 +47,22 @@ export class BotChatTreeFullChecks {
     this.arm()
   }
 
-  /** A store or database swap: every bot is due once the host is quiet. */
+  /** A store or database swap: every bot is due once the host is quiet, spaced by lastVerifiedAt. */
   dueAll(): void {
+    const now = this.deps.now()
     for (const entry of this.schedule.values()) {
-      entry.checkedAt = 0
+      entry.checkedAt = now - entry.everyMs
     }
     this.arm()
   }
 
   /** A check ran: the next is one interval out, further when this one ran over its budget. */
   private checked(botId: string, ms: number): void {
+    const now = this.deps.now()
+    this.lastVerifiedAt = now
     const entry = this.schedule.get(botId)
     if (entry) {
-      entry.checkedAt = this.deps.now()
+      entry.checkedAt = now
       entry.everyMs =
         ms > FULL_CHECK_BUDGET_MS
           ? Math.min(entry.everyMs * 2, FULL_CHECK_MAX_INTERVAL_MS)
@@ -71,7 +77,13 @@ export class BotChatTreeFullChecks {
       const at = entry.checkedAt + entry.everyMs
       due = due === null ? at : Math.min(due, at)
     }
-    return due === null ? null : Math.max(due, this.lastChangeAt + FULL_CHECK_QUIET_MS)
+    return due === null
+      ? null
+      : Math.max(
+          due,
+          this.lastChangeAt + FULL_CHECK_QUIET_MS,
+          this.lastVerifiedAt + FULL_CHECK_STAGGER_MS
+        )
   }
 
   private arm(): void {
@@ -96,7 +108,10 @@ export class BotChatTreeFullChecks {
   /** One due bot, only while idle; a busy host's next change arms the timer again. */
   private fire(): void {
     const now = this.deps.now()
-    if (now - this.lastChangeAt < FULL_CHECK_QUIET_MS) {
+    if (
+      now - this.lastChangeAt < FULL_CHECK_QUIET_MS ||
+      now - this.lastVerifiedAt < FULL_CHECK_STAGGER_MS
+    ) {
       this.arm()
       return
     }

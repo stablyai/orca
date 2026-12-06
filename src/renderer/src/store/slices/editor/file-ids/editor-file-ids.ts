@@ -7,6 +7,7 @@ import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-acc
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
@@ -75,11 +76,7 @@ export function buildDiffEditorFileId(
   relativePath: string,
   runtimeEnvironmentId: string | null | undefined
 ): string {
-  const legacyId = `${worktreeId}::diff::${diffSource}::${relativePath}`
-  const runtimeKey = runtimeOwnerKey(runtimeEnvironmentId)
-  return runtimeKey
-    ? `editor-diff:${encodeURIComponent(worktreeId)}:${encodeURIComponent(runtimeKey)}:${encodeURIComponent(diffSource)}:${encodeURIComponent(relativePath)}`
-    : legacyId
+  return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {

@@ -9,12 +9,20 @@ import type {
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
-import { serverEditorFileId } from './server-layout-frame-ids'
+import { serverEditorFileId, serverEditorViewFile } from './server-layout-editor-ids'
+import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  areDesktopOwnBrowserEntries,
+  isDesktopOwnBrowserTab,
+  type DesktopBrowserPages
+} from './desktop-own-browser-tab'
 
-/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks and editor opens. Never send close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
+/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens and a desktop's own browser tabs (open, pages, close). Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
+  'createEmptyGroup',
+  'closeEmptyGroup',
   'setGroupRatios',
   'setPaneRatios',
   'equalizePanes',
@@ -24,7 +32,11 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'renameTab',
   'movePaneToNewTab',
   'setDefaultTabsApplied',
-  'openEditorTab'
+  'openEditorTab',
+  'openBrowserTab',
+  'openBrowserPage',
+  'closeBrowserPage',
+  'closeTabs'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
 type ServerRoutedCommand = Extract<
@@ -34,7 +46,11 @@ type ServerRoutedCommand = Extract<
 
 const ROUTED: ReadonlySet<string> = new Set(SERVER_ROUTED_LAYOUT_COMMANDS)
 
-function isServerRouted(command: WindowLayoutCommand): command is ServerRoutedCommand {
+function isServerRouted(
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  worktreeId: string
+): command is ServerRoutedCommand {
   // A terminal's own name goes by terminal.rename, which also names the server's terminal.
   if (command.type === 'renameTab' && command.kind === 'custom') {
     return !isWebTerminalSurfaceTabId(command.tabId)
@@ -42,6 +58,17 @@ function isServerRouted(command: WindowLayoutCommand): command is ServerRoutedCo
   // This desktop's guess that a launched agent exited must not clear the server's relaunch record.
   if (command.type === 'setTabProps' && command.clearLaunchAgent) {
     return false
+  }
+  // Only this desktop's own browser tab: a server's page is created there (browser.tabCreate).
+  if (command.type === 'openBrowserTab') {
+    return command.clientHost?.desktopOnly === true
+  }
+  // Its pages and close too; a server tab's go by browser.tabCreate/tabClose, a terminal's by its RPC.
+  if (command.type === 'openBrowserPage' || command.type === 'closeBrowserPage') {
+    return isDesktopOwnBrowserTab(drawn, worktreeId, command.browserTabId)
+  }
+  if (command.type === 'closeTabs') {
+    return areDesktopOwnBrowserEntries(drawn, worktreeId, command.tabIds)
   }
   return ROUTED.has(command.type)
 }
@@ -53,9 +80,7 @@ export type ServerLayoutApply = {
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
-export type ServerMoveDrawnTabs = Partial<
-  Pick<AppState, 'groupsByWorktree' | 'unifiedTabsByWorktree'>
->
+export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> & DesktopBrowserPages
 
 /** Null when the intent keeps today's path: off the list, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
@@ -65,20 +90,38 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
-  if (!isServerRouted(command)) {
+  if (!isServerRouted(command, drawn, worktreeId)) {
     return null
   }
   const route = serverLayoutApplyRoute(environmentId, worktreeId)
   if (!route) {
     return null
   }
-  if (command.type === 'setGroupRatios' || command.type === 'setDefaultTabsApplied') {
-    // Group ids are the server's own: frames carry them unchanged; the mark names no tab.
+  if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
+    // An older server holds none of the window's empty groups and would refuse, redrawing the pane
+    // away: they stay the window's, as today.
+    return null
+  }
+  if (
+    command.type === 'setGroupRatios' ||
+    command.type === 'createEmptyGroup' ||
+    command.type === 'closeEmptyGroup' ||
+    command.type === 'setDefaultTabsApplied' ||
+    command.type === 'openBrowserTab' ||
+    command.type === 'openBrowserPage' ||
+    command.type === 'closeBrowserPage'
+  ) {
+    // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
     return { route, command }
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
     return { route, command: serverEditorOpen(worktreeId, command) }
+  }
+  if (command.type === 'closeTabs') {
+    // A tab the server's frames never held is this desktop's alone to close.
+    const serverTabId = route.serverTabId(command.tabIds[0])
+    return serverTabId ? { route, command: { ...command, tabIds: [serverTabId] } } : null
   }
   const tabId = route.serverTabId(command.tabId)
   if (!tabId) {
@@ -100,12 +143,38 @@ export function serverLayoutApplyFor(
     : { route, command: { ...command, tabId } }
 }
 
+function namesWindowEmptyGroup(
+  command: WindowLayoutCommand,
+  drawn: ServerMoveDrawnTabs,
+  worktreeId: string
+): boolean {
+  if (command.type === 'createEmptyGroup' || command.type === 'closeEmptyGroup') {
+    return true
+  }
+  const groupId =
+    command.type === 'moveTab'
+      ? command.toGroupId
+      : command.type === 'splitGroup'
+        ? command.besideGroupId
+        : undefined
+  return (
+    groupId !== undefined &&
+    (drawn.groupsByWorktree?.[worktreeId] ?? []).some(
+      (group) => group.id === groupId && group.tabOrder.length === 0
+    )
+  )
+}
+
 type EditorOpen = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
 
 /** An editor open under the server's ids: its own file id, and a record owned by no environment. */
 export function serverEditorOpen(worktreeId: string, command: EditorOpen): EditorOpen {
-  const { file, ...rest } = command
-  const fileId = serverEditorFileId(command.fileId, worktreeId, file ? [file] : [])
+  const { file, view, ...open } = command
+  const rest = view ? { ...open, view: { ...view, file: serverEditorViewFile(view.file) } } : open
+  const fileId =
+    command.contentType === 'diff'
+      ? reownedDiffEditorFileId(command.fileId, worktreeId, undefined)
+      : serverEditorFileId(command.fileId, worktreeId, file ? [file] : [])
   if (!file) {
     return { ...rest, fileId }
   }

@@ -6,6 +6,7 @@ import {
 } from '../../../memory/local-daemon-pid'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
 import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
@@ -192,14 +193,24 @@ export async function countInProcessTerminals(): Promise<number> {
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */
-export async function requestIdleDaemonRetirement(): Promise<DaemonIdleRetirementResult> {
+export async function requestIdleDaemonRetirement(
+  expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
+  canDispatch?: () => boolean
+): Promise<DaemonIdleRetirementResult> {
   if (!adapter) {
     return { state: 'unverifiable' }
   }
   if (adapter instanceof DegradedDaemonPtyProvider) {
     return { state: 'unverifiable' }
   }
-  return adapter.requestIdleRetirement()
+  if (adapter instanceof DaemonPtyRouter) {
+    return adapter.requestIdleRetirement(expected, canDispatch)
+  }
+  const instance = expected?.get(adapter)
+  if (expected && (expected.size !== 1 || !instance)) {
+    return { state: 'unverifiable' }
+  }
+  return adapter.requestIdleRetirement(instance ?? undefined, canDispatch)
 }
 
 /** Whether an idle-retirement attempt left the daemon refusing new terminals. */
@@ -214,11 +225,16 @@ export function isDaemonTerminalAdmissionClosed(): boolean {
   )
 }
 
+/** The current daemon generation's last authenticated identity, even while disconnected. */
+export function getCurrentDaemonLastAuthenticatedIdentity() {
+  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity?.() ?? null)
+    : null
+}
+
 /** The pid the current daemon generation last authenticated as, if it ever did. */
 export function getCurrentDaemonPid(): number | null {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity()?.pid ?? null)
-    : null
+  return getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
 }
 
 /** Reopens terminal admission when an idle-retirement attempt did not retire the daemon. */

@@ -39,38 +39,40 @@ export function LabelsEditor({
             : selected.join(', ')}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
-        {metadata.loading ? (
-          <div className="px-2 py-1 text-xs text-muted-foreground">
-            {t('auto.components.github.project.slug.dialog.LabelsEditor.34dd57d6c8', 'Loading…')}
-          </div>
-        ) : (
-          metadata.data.map((name) => {
-            const isOn = selected.includes(name)
-            return (
-              <button
-                key={name}
-                type="button"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
-                onClick={() => {
-                  if (isOn) {
-                    void onChange([], [name])
-                  } else {
-                    void onChange([name], [])
-                  }
-                }}
-              >
-                <span
-                  className={cn(
-                    'inline-block size-2 rounded-full',
-                    isOn ? 'bg-primary' : 'bg-muted-foreground/40'
-                  )}
-                />
-                {name}
-              </button>
-            )
-          })
-        )}
+      <PopoverContent className="w-64" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          {metadata.loading ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground">
+              {t('auto.components.github.project.slug.dialog.LabelsEditor.34dd57d6c8', 'Loading…')}
+            </div>
+          ) : (
+            metadata.data.map((name) => {
+              const isOn = selected.includes(name)
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
+                  onClick={() => {
+                    if (isOn) {
+                      void onChange([], [name])
+                    } else {
+                      void onChange([name], [])
+                    }
+                  }}
+                >
+                  <span
+                    className={cn(
+                      'inline-block size-2 rounded-full',
+                      isOn ? 'bg-primary' : 'bg-muted-foreground/40'
+                    )}
+                  />
+                  {name}
+                </button>
+              )
+            })
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )

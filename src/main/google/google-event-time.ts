@@ -1,7 +1,7 @@
 // The times and lengths `orca calendar create|update|suggest-time` take: a day, a time with its
 // offset, or a bare local time in the event's zone; lengths like 30m, 1h or 1h30m.
 import { GoogleToolError } from './google-api-client'
-import { addDays, zonedInstant } from './google-time-zone'
+import { addDays, LOCAL_TIME, timeInstant } from './google-time-zone'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 
 /** An event's length when only its start is given. */
@@ -10,8 +10,6 @@ export const DEFAULT_EVENT_MINUTES = 30
 export type EventTime = { kind: 'day'; date: string } | { kind: 'time'; ms: number }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const LOCAL = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2})?$/
-const WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i
 
 export function parseEventTime(value: string, timeZone: string, flag: string): EventTime {
   const trimmed = value.trim()
@@ -23,16 +21,13 @@ export function parseEventTime(value: string, timeZone: string, flag: string): E
   if (DAY.test(trimmed)) {
     return { kind: 'day', date: trimmed }
   }
-  const local = LOCAL.exec(trimmed)
-  if (local?.[1] && local[2]) {
-    // Why: a clock like 25:00 would otherwise reach Intl in zonedInstant and throw a RangeError.
-    if (Number.isNaN(Date.parse(`${local[1]}T${local[2]}:00Z`))) {
-      throw new GoogleToolError(`${flag} takes a real clock time; ${local[2]} is not one.`)
-    }
-    return { kind: 'time', ms: zonedInstant(local[1], local[2], timeZone) }
+  const ms = timeInstant(trimmed, timeZone)
+  if (ms !== null) {
+    return { kind: 'time', ms }
   }
-  if (WITH_OFFSET.test(trimmed) && !Number.isNaN(Date.parse(trimmed))) {
-    return { kind: 'time', ms: Date.parse(trimmed) }
+  const clock = LOCAL_TIME.exec(trimmed)?.[2]
+  if (clock) {
+    throw new GoogleToolError(`${flag} takes a real clock time; ${clock} is not one.`)
   }
   throw new GoogleToolError(
     `${flag} takes a time (2026-11-04T10:00 in the calendar's zone, or with an offset like 2026-11-04T10:00-05:00) or, for all-day, a day (2026-11-04).`
@@ -100,8 +95,8 @@ export function startAndEnd(
 /** RFC 5545 RRULE (also RDATE or EXDATE), with or without its "RRULE:" prefix. */
 export function recurrenceRule(value: string): string {
   const rule = value.trim()
-  const prefixed = /^(RRULE|RDATE|EXDATE):/i.test(rule) ? rule : `RRULE:${rule}`
-  if (!/^(RRULE|RDATE|EXDATE):\S+$/i.test(prefixed) || /[\r\n]/.test(prefixed)) {
+  const prefixed = /^(RRULE|RDATE|EXDATE)(?:;[^:\s]+)?:/i.test(rule) ? rule : `RRULE:${rule}`
+  if (!/^(RRULE|RDATE|EXDATE)(?:;[^:\s]+)?:\S+$/i.test(prefixed) || /[\r\n]/.test(prefixed)) {
     throw new GoogleToolError('--repeat takes an RRULE, e.g. FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10.')
   }
   return prefixed

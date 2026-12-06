@@ -4,9 +4,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import {
+  activateAiVaultStructuredSession,
   openDesktopStructuredSession,
   structuredSessionOpenFeedbackText
 } from './activate-ai-vault-structured-session'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { pairedServerTerminalFeedback } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
@@ -275,12 +277,19 @@ export async function openOrchestrationCrewAgent(
       )
       return
     }
+    const session = { workspaceId: target.worktreeId, sessionId: target.sessionId }
+    const retry = () => openOrchestrationCrewAgent(row, host)
+    if (isBotGroupMemberSession(target.sessionId)) {
+      await activateAiVaultStructuredSession(
+        { structuredSession: session, agent: row.label },
+        { feedback, retry },
+        host
+      )
+      return
+    }
     const result = await openDesktopStructuredSession(
-      {
-        kind: 'history',
-        structuredSession: { workspaceId: target.worktreeId, sessionId: target.sessionId }
-      },
-      { target: host, feedback, retry: () => openOrchestrationCrewAgent(row, host) }
+      { kind: 'history', structuredSession: session },
+      { target: host, feedback, retry }
     )
     if (result.kind === 'terminal') {
       await focusTerminal(result.handle, terminalEnvironmentId(host, result), terminalFeedback)

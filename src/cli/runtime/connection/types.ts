@@ -12,6 +12,7 @@ export type OrchestrationContractProbe = {
 
 export type RuntimeCallOptions = {
   timeoutMs?: number
+  signal?: AbortSignal
   legacyTerminalPrompt?: true
   terminalPromptPreflight?: { runtimeId: string | null }
   /** The local runtime whose capabilities shaped this request; a restart must not redirect it to another. */

@@ -169,13 +169,31 @@ export function installBrowserGuestNativeToolKeys(port: {
         !event.isTrusted ||
         event.isComposing ||
         event.keyCode === 229 ||
-        event.ctrlKey ||
-        event.metaKey ||
         event.altKey ||
-        event.shiftKey ||
         event.getModifierState('AltGraph') ||
         guestFocusTakesTyping()
       ) {
+        return
+      }
+      const isMac = chord?.platform === 'darwin'
+      const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+      if (primaryMod && !event.shiftKey && !event.repeat) {
+        const cutKey = browserGuestToolKeyFromEvent(event)
+        if (cutKey === 'x') {
+          const selection = window.getSelection()
+          if (!(selection?.type === 'Range' && selection.toString().trim())) {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+            port.send(GRAB_NATIVE_KEY_REPORT, {
+              token: policy.token,
+              revision: policy.revision,
+              key: 'cut'
+            })
+          }
+        }
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
         return
       }
       const key = browserGuestToolKeyFromEvent(event)

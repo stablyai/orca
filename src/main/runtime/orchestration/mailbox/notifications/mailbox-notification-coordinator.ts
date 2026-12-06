@@ -15,6 +15,7 @@ import type {
   RoutedOrchestrationMailbox
 } from '../routing/mailbox-owner'
 import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/mailbox-pointer-delivery'
+import type { DeferredReservedTypesByMailbox } from '../terminal-pointer/mailbox-pointer-state'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
   hasUnfilteredOrchestrationWaiter,
@@ -64,15 +65,24 @@ export class OrchestrationMailboxNotificationCoordinator<
     })
   }
 
-  deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {
+  deliverForTerminal(
+    terminal: OrchestrationMailboxTerminal,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): void {
     this.notifyForwarded(this.deps.mailboxOwner.routeForeignDirectMessages(terminal))
     for (const mailboxHandle of this.deps.mailboxOwner.resolveAll(terminal)) {
-      this.deps.pointerDelivery.deliver(terminal, { mailboxHandle })
+      this.deps.pointerDelivery.deliver(terminal, {
+        mailboxHandle,
+        reservedTypes: reservedByMailbox?.get(mailboxHandle)
+      })
     }
   }
 
   /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
-  hasDeliverableMail(terminal: OrchestrationMailboxTerminal): boolean {
+  hasDeliverableMail(
+    terminal: OrchestrationMailboxTerminal,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): boolean {
     const db = this.deps.getDb()
     return (
       !!db &&
@@ -86,7 +96,7 @@ export class OrchestrationMailboxNotificationCoordinator<
               db,
               mailboxHandle,
               waiters,
-              reservedTypes: undefined,
+              reservedTypes: reservedByMailbox?.get(mailboxHandle),
               excludeRunOwnedDirect: mailboxHandle === terminal.handle
             }).messages.length > 0)
         )
@@ -139,7 +149,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     if (!id) {
       throw error
     }
-    this.retryEscalation(id, mailbox, true)
+    this.retryEscalation(id, mailbox)
     console.warn('[orchestration] notifying for a worker report failed', id, error)
   }
 
@@ -152,14 +162,13 @@ export class OrchestrationMailboxNotificationCoordinator<
     if (admitted) {
       this.deps.repointScheduler?.cancelEscalation(id)
     } else {
-      this.retryEscalation(id, mailbox, false, conditions)
+      this.retryEscalation(id, mailbox, conditions)
     }
   }
 
   private retryEscalation(
     id: string,
     originalMailbox: string,
-    notifyFailed: boolean,
     conditions?: EscalationRetryConditions
   ): void {
     const delivery = this.deps.structuredPointerDelivery
@@ -184,6 +193,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         !run ||
         (!mailbox.startsWith('dispatch:') &&
           !run.coordinator_handle &&
+          !run.coordinator_pane_key &&
           !currentRunCoordinatorOrcaSessionId(run))
       ) {
         return false
@@ -200,7 +210,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         this.deps.resolveMessageWaiters(consumers)
         return false
       }
-      if (notifyFailed && custody === 'elsewhere') {
+      if (custody === 'elsewhere') {
         this.deliverForHandle(mailbox)
         return false
       }

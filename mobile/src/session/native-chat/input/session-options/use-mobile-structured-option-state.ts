@@ -150,11 +150,13 @@ export function useMobileStructuredOptionState(args: {
         ? {
             conversationSupport: {
               sessionId: support.sessionId,
+              fence: support.fence,
               commands: support.result.conversationCommands ?? [],
               compactInstructions: support.result.compactInstructions === true,
               forkSupport: support.result.forkSupport,
               contextUsage: support.result.contextUsage,
-              accountUsage: support.result.accountUsage === true
+              accountUsage: support.result.accountUsage === true,
+              steering: support.result.steering
             },
             imageSupport: {
               sessionId: support.sessionId,

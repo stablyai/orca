@@ -8,8 +8,9 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
+import { sendRelayedProviderDetach } from './relayed-provider-detach'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
-import { finishRelayedProviderExit } from './relayed-provider-exit'
+import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import {
@@ -44,6 +45,8 @@ export type RelayedProviderChildOptions = {
  */
 /** Emitted once the agent is the daemon's: this app no longer owns its process. */
 export const RELAYED_CHILD_HANDED_OFF = 'handedOff'
+/** Emitted once this child's detach hand-off finishes settling with the daemon (succeeded, failed, or stream closed). */
+export const RELAYED_CHILD_DAEMON_DETACHED = 'daemonDetached'
 
 export class RelayedProviderChild extends EventEmitter implements ProviderChild {
   readonly pid: number
@@ -80,15 +83,17 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
   private reattached: Promise<void> = Promise.resolve()
   private handingOff = false
+  private readonly exitCleanup: RelayedProviderExitCleanup
   private transportEpoch = 0
 
   constructor(private readonly options: RelayedProviderChildOptions) {
     super()
     this.pid = options.pid
+    this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
     this.output = new RelayedProviderOutput({
       stdout: this.stdout,
       ack: (seq, keepFrom, flags, signal) =>
-        options.channel.ack(options.relayId, seq, keepFrom, flags, signal),
+        this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
       scheduleAck: (run) => options.channel.scheduleAck(run),
       canScheduleAck: () => !this.handingOff,
       ...(options.durable ? { durable: options.durable } : {}),
@@ -158,29 +163,26 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       }
     })
     const epoch = this.transportEpoch
-    const invalidated = () =>
-      this.handedOff ||
-      (epoch !== this.transportEpoch && !(this.state === 'exited' && !this.outcomeLost))
+    const assertValid = () => {
+      const exited = this.state === 'exited' && !this.outcomeLost
+      if (this.handedOff || (epoch !== this.transportEpoch && !exited)) {
+        throw new Error('Relay attachment ended')
+      }
+    }
     try {
       const { channel } = this.options
       const kept = this.output.kept.wanted(this.output.holding)
       const result = await channel.attach(this.relayId, fromSeq, this.options.policy(), kept)
-      if (invalidated()) {
-        throw new Error('Relay attachment ended')
-      }
+      assertValid()
       await this.output.awaitPreamble(result, PREAMBLE_WAIT_MS, kept)
-      if (invalidated()) {
-        throw new Error('Relay attachment ended')
-      }
+      assertValid()
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
       this.attachResult = result
       const { continuation } = this.options
       if (continuation) {
         this.output.continueWith(attachContinuation(continuation, this.relayId, fromSeq, result))
       }
-      if (this.state === 'attaching') {
-        this.state = 'attached'
-      }
+      this.state = this.state === 'attaching' ? 'attached' : this.state
       this.readiness.resolve()
       return result
     } catch (error) {
@@ -225,11 +227,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
-    if (this.state === 'exited' || this.handedOff) {
-      return
+    if (this.state !== 'exited' && !this.handedOff) {
+      await this.exitCleanup.close(grace)
     }
-    await this.options.channel.close(this.relayId, grace).catch(() => {})
   }
+
+  noteOwnerExited = (): void => this.end({ code: null, signal: null }, true)
 
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
   /** `waitMs`: a hand-off of this chat alone waits its own time for its reader, not quit's. */
@@ -266,15 +269,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.beginHandOff()
     await this.settle(true, waitMs)
     const current = epoch === this.transportEpoch
-    this.state = 'detached'
-    this.unbindRelay()
-    this.emit(RELAYED_CHILD_HANDED_OFF)
-    if (current) {
-      await this.options.channel.detach(
-        this.relayId,
-        typeof policy === 'function' ? policy() : policy
-      )
-    }
+    this.markHandedOff()
+    await sendRelayedProviderDetach(current, this.options, policy, () =>
+      this.emit(RELAYED_CHILD_DAEMON_DETACHED)
+    )
   }
 
   /** The daemon detached us when the stream dropped; the same daemon resumes from our cursor. */
@@ -286,22 +284,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       return
     }
     if (this.options.quitting?.()) {
-      this.state = 'detached'
-      this.unbindRelay()
-      this.emit(RELAYED_CHILD_HANDED_OFF)
-      return
+      return this.markHandedOff(true)
     }
     this.state = 'reattaching'
     const epoch = this.transportEpoch
     const current = () =>
       this.transportEpoch === epoch && this.state === 'reattaching' && !this.handingOff
-    const resume = () => this.output.restartAt()
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
       const attached = await this.options.channel.reattach(
         this.relayId,
-        resume,
+        () => this.output.restartAt(),
         this.options.policy,
         current
       )
@@ -319,6 +313,13 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     } finally {
       done.resolve()
     }
+  }
+
+  private markHandedOff(settled = false): void {
+    this.state = 'detached'
+    this.unbindRelay()
+    this.emit(RELAYED_CHILD_HANDED_OFF)
+    void (settled && this.emit(RELAYED_CHILD_DAEMON_DETACHED))
   }
 
   private readonly unbindRelay = (): void => {
@@ -340,17 +341,16 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.exitStatus = exit
     this.exitCode = exit.code
     this.signalCode = isProviderExitSignal(exit.signal) ? exit.signal : null
-    if (lost) {
-      this.outcomeLost = true
-    }
-    if (exit.stderrTail) {
-      this.stderr.push(exit.stderrTail)
-    }
+    this.outcomeLost ||= lost || undefined
+    void (exit.stderrTail && this.stderr.push(exit.stderrTail))
     this.stderr.push(null)
     this.stdout.push(null)
     this.stdin.destroy()
-    finishRelayedProviderExit(this.output, this.unbindRelay, (event) =>
-      notifyProviderChild(this, event, exit.code, this.signalCode)
+    this.exitCleanup.finish(
+      this.output,
+      this.unbindRelay,
+      (event) => notifyProviderChild(this, event, exit.code, this.signalCode),
+      lost
     )
   }
 }
