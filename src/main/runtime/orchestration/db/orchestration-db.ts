@@ -47,6 +47,9 @@ class OrchestrationDbCore {
   hasAnyDispatchContextsCache: boolean | undefined
   // Armed auto-release pane keys, invalidated on any worker_terminal_resources write via TEMP triggers.
   armedAutoReleasePaneKeys: Set<string> | null = null
+  // First auto-release suspend per resource id: bounds total post-settlement deferral (see
+  // WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS) so a retry loop cannot reset the grace countdown forever.
+  readonly autoReleaseSuspendedAtMs = new Map<string, number>()
   localMutationCallerFingerprint: string | undefined
   // Restart recovery reads durable re-armed rows; only the post-transaction notification queue is in memory.
   pendingMailHandBacks: MailHandBack[] = []

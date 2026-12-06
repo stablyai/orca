@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { OrchestrationDb } from '../orchestration-db'
+import { yieldAutoReleaseToWorkingAgent } from '../../terminal-authority/release/worker-terminal-auto-release-working-yield'
+import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
+import { WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS } from './worker-terminal-auto-release'
+
+const PANE = 'tab-a:11111111-1111-4111-8111-111111111111'
+const T0 = 1_000_000
+const MIN = 60_000
+
+function seedSettledWorker(db: OrchestrationDb, dispatchId: string) {
+  db.db
+    .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'succeeded')")
+    .run(dispatchId)
+  return db.createWorkerTerminalResourceStatement({
+    dispatchId,
+    worktreeId: 'wt-1',
+    terminalHandle: `term-${dispatchId}`,
+    paneKey: PANE,
+    processIncarnation: `pty-${dispatchId}:inc-1`,
+    hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+    ownership: 'owned'
+  })
+}
+
+describe('worker terminal auto-release deferral bound', () => {
+  it('claims a settled worker whose agent keeps working past the hard deferral bound', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-loop')
+      db.armWorkerTerminalAutoReleaseStatement('ctx-loop', T0)
+
+      // The agent works again (suspend), rests briefly (restart), and is working at every
+      // deadline: each rest alone would restart the grace countdown indefinitely.
+      db.suspendWorkerTerminalAutoRelease(PANE, T0 + MIN)
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 2 * MIN)
+      expect(db.claimDueWorkerTerminalAutoReleases(T0 + 4 * MIN, () => true)).toBe(0)
+      expect(db.getWorkerTerminalResource(resource.id)?.auto_release_at).toBeNull()
+
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 5 * MIN)
+      // First suspend was at T0+1min; at T0+7min the deferral has exceeded the bound.
+      expect(T0 + 7 * MIN - (T0 + MIN)).toBeGreaterThan(WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS)
+      expect(db.claimDueWorkerTerminalAutoReleases(T0 + 7 * MIN, () => true)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('stops yielding an automatic close to a working agent once deferral expires', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-yield')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the yield reads only isWorkerAgentInTurn and getOrchestrationDb.
+      const runtime = {
+        isWorkerAgentInTurn: () => true,
+        getOrchestrationDb: () => db
+      } as unknown as WorkerTerminalReleaseRuntime
+      db.armWorkerTerminalAutoReleaseStatement('ctx-yield', T0)
+      db.suspendWorkerTerminalAutoRelease(PANE, T0 + MIN)
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 2 * MIN)
+      db.db
+        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
+        .run(resource.id)
+
+      // Within the bound, a working agent still yields the close.
+      const yielded = yieldAutoReleaseToWorkingAgent(
+        runtime,
+        db.getWorkerTerminalResource(resource.id)!,
+        T0 + 4 * MIN
+      )
+      expect(yielded.release_state).toBe('not_requested')
+
+      db.restartWorkerTerminalAutoRelease(PANE, T0 + 5 * MIN)
+      db.db
+        .prepare("UPDATE worker_terminal_resources SET release_state = 'releasing' WHERE id = ?")
+        .run(resource.id)
+      const current = db.getWorkerTerminalResource(resource.id)!
+      const proceeded = yieldAutoReleaseToWorkingAgent(runtime, current, T0 + 7 * MIN)
+      expect(proceeded.release_state).toBe('releasing')
+      expect(proceeded.auto_release_at).toBe(current.auto_release_at)
+    } finally {
+      db.close()
+    }
+  })
+})

@@ -10,6 +10,12 @@ import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 
 const RELEASABLE_STATES_SQL = WORKER_RELEASABLE_STATES.map((state) => `'${state}'`).join(', ')
 
+/** Hard bound on post-settlement deferral: once an armed countdown has been suspended for this
+ *  long in total, working again no longer yields the close. Without it, a turn that rests only
+ *  briefly between retries restarts the grace countdown forever and a settled worker is never
+ *  released (#58308). */
+export const WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS = 5 * 60_000
+
 // The owner Dispatch, local or a paired host's attachment, finished in a state Orca may close.
 export const OWNER_RELEASABLE_SQL = `(
   EXISTS (
@@ -34,6 +40,15 @@ export function armWorkerTerminalAutoReleaseStatement(
   dispatchId: string,
   nowMs = Date.now()
 ): void {
+  // A fresh arm (a new settlement, possibly after redispatched work) starts deferral over.
+  const armedIds: string[] = []
+  for (const row of this.db
+    .prepare('SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
+    .iterate(dispatchId)) {
+    if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
+      armedIds.push(row.id)
+    }
+  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources
@@ -45,6 +60,9 @@ export function armWorkerTerminalAutoReleaseStatement(
     )
     .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), dispatchId)
   if (changes > 0) {
+    for (const id of armedIds) {
+      this.autoReleaseSuspendedAtMs.delete(id)
+    }
     this.workerTerminalAutoReleaseListener?.()
   }
 }
@@ -85,7 +103,24 @@ export function hasArmedWorkerTerminalAutoReleaseForPane(
 }
 
 /** The agent works again: its countdown waits until it next rests. A claimed close is final. */
-export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey: string): void {
+export function suspendWorkerTerminalAutoRelease(
+  this: OrchestrationDb,
+  paneKey: string,
+  nowMs = Date.now()
+): void {
+  // Remember when this countdown was first suspended; rests may restart the grace
+  // deadline, but they must not erase how long settlement has already been deferred.
+  const suspendedIds: string[] = []
+  for (const row of this.db
+    .prepare(
+      `SELECT id FROM worker_terminal_resources
+        WHERE pane_key = ? AND ${ARMED_SQL} AND auto_release_at IS NOT NULL`
+    )
+    .iterate(paneKey)) {
+    if (typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string') {
+      suspendedIds.push(row.id)
+    }
+  }
   const { changes } = this.db
     .prepare(
       `UPDATE worker_terminal_resources SET auto_release_at = NULL, updated_at = datetime('now')
@@ -93,8 +128,23 @@ export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey:
     )
     .run(paneKey)
   if (changes > 0) {
+    for (const id of suspendedIds) {
+      if (!this.autoReleaseSuspendedAtMs.has(id)) {
+        this.autoReleaseSuspendedAtMs.set(id, nowMs)
+      }
+    }
     this.workerTerminalAutoReleaseListener?.()
   }
+}
+
+/** Whether this resource's post-settlement deferral has used up the hard bound. */
+export function autoReleaseDeferralExpired(
+  this: OrchestrationDb,
+  resourceId: string,
+  nowMs = Date.now()
+): boolean {
+  const suspendedAt = this.autoReleaseSuspendedAtMs.get(resourceId)
+  return suspendedAt !== undefined && nowMs - suspendedAt >= WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
 }
 
 /** The agent rests again: a suspended countdown starts over. */
@@ -115,7 +165,8 @@ export function restartWorkerTerminalAutoRelease(
 }
 
 /** The automatic counterpart of a release request: it never overrides retention, keep or transfer.
- *  An agent in a turn when its deadline comes is suspended instead of claimed.
+ *  An agent in a turn when its deadline comes is suspended instead of claimed, unless its
+ *  post-settlement deferral has already used up the hard bound.
  *  The kept deadline marks the request automatic until an explicit request clears it. */
 export function claimDueWorkerTerminalAutoReleases(
   this: OrchestrationDb,
@@ -135,13 +186,13 @@ export function claimDueWorkerTerminalAutoReleases(
     .all(toSqliteUtcTimestamp(nowMs)) as WorkerTerminalResourceRow[]
   let claimed = 0
   for (const resource of due) {
-    if (inTurn(resource)) {
+    if (inTurn(resource) && !this.autoReleaseDeferralExpired(resource.id, nowMs)) {
       if (resource.pane_key) {
-        this.suspendWorkerTerminalAutoRelease(resource.pane_key)
+        this.suspendWorkerTerminalAutoRelease(resource.pane_key, nowMs)
       }
       continue
     }
-    claimed += Number(
+    const changes = Number(
       this.db
         .prepare(
           `UPDATE worker_terminal_resources
@@ -152,6 +203,10 @@ export function claimDueWorkerTerminalAutoReleases(
         )
         .run(resource.id, toSqliteUtcTimestamp(nowMs)).changes
     )
+    if (changes > 0) {
+      this.autoReleaseSuspendedAtMs.delete(resource.id)
+    }
+    claimed += changes
   }
   return claimed
 }
@@ -195,7 +250,8 @@ export function admitWorkerChatReleaseClose(
   if (
     current?.auto_release_at &&
     current.auto_release_dispatch_id === current.owner_dispatch_id &&
-    inTurn(current)
+    inTurn(current) &&
+    !this.autoReleaseDeferralExpired(resourceId)
   ) {
     this.deferWorkerTerminalAutoRelease(resourceId)
     if (retryUnknown && current.pane_key) {
@@ -254,6 +310,7 @@ export type WorkerTerminalAutoReleaseMethods = {
   hasArmedWorkerTerminalAutoReleaseForPane: typeof hasArmedWorkerTerminalAutoReleaseForPane
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
+  autoReleaseDeferralExpired: typeof autoReleaseDeferralExpired
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
   deferWorkerTerminalAutoRelease: typeof deferWorkerTerminalAutoRelease
   claimDueWorkerTerminalAutoReleases: typeof claimDueWorkerTerminalAutoReleases
@@ -268,6 +325,7 @@ export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): vo
     hasArmedWorkerTerminalAutoReleaseForPane,
     armWorkerTerminalAutoReleaseStatement,
     suspendWorkerTerminalAutoRelease,
+    autoReleaseDeferralExpired,
     restartWorkerTerminalAutoRelease,
     deferWorkerTerminalAutoRelease,
     claimDueWorkerTerminalAutoReleases,
