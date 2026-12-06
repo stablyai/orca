@@ -104,12 +104,16 @@ let
       "XDG_DATA_HOME=${identity.stateDir}/data"
       "XDG_CACHE_HOME=${identity.stateDir}/cache"
       "XDG_STATE_HOME=${identity.stateDir}/state"
-      # orcad is the default runtime, but its pinned Node is downloaded into
-      # the profile at runtime, and NixOS cannot exec a generic-glibc binary:
-      # the preflight fails and serve falls back to Electron anyway. Naming
-      # Electron states what actually runs; ORCA_SERVE_RUNTIME in `extraEnv`
-      # restores orcad on a host that enables `programs.nix-ld`.
+      # orcad's runtime is a plain FHS binary: NixOS can only exec it with
+      # nix-ld, whose loader and library path the host exports as session
+      # variables — which never reach a systemd system service.
       "ORCA_SERVE_RUNTIME=electron"
+    ]
+    # Re-export them when the host enables nix-ld, or orcad's preflight fails
+    # and serve falls back to Electron without a word saying why.
+    ++ lib.optionals (config.environment.sessionVariables ? NIX_LD) [
+      "NIX_LD=${config.environment.sessionVariables.NIX_LD}"
+      "NIX_LD_LIBRARY_PATH=${config.environment.sessionVariables.NIX_LD_LIBRARY_PATH}"
     ]
     ++ concatMap (k: [ "${k}=${server.extraEnv.${k}}" ]) (builtins.attrNames server.extraEnv)
     ++ [ "PATH=/run/current-system/sw/bin" ];
