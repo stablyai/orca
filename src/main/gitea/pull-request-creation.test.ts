@@ -1,16 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('./repository-ref', () => ({
-  getGiteaRepoRef: async () => ({
+  getGiteaRepoRef: vi.fn(async () => ({
     owner: 'team',
     repo: 'repo',
     apiBaseUrl: 'https://gitea.example/api/v1'
-  })
+  }))
 }))
 
 import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
 import { giteaAuthHeadersForBaseUrl } from './client'
 import { createGiteaPullRequest, isGiteaReviewCreationAuthenticated } from './pull-request-creation'
+import { getGiteaRepoRef } from './repository-ref'
 
 afterEach(() => {
   setGiteaApiBaseUrlResolver(null)
@@ -173,4 +174,37 @@ it('marks a draft with the WIP: title prefix, since Gitea has no draft field', a
     { base: 'main', head: 'feature', title: 'WIP: A change', body: '' },
     { base: 'main', head: 'feature', title: '[wip] A change', body: '' }
   ])
+})
+
+it('resolves a WSL repository remote through the distro the create request names', async () => {
+  stubFetch(() =>
+    Response.json(
+      {
+        number: 31,
+        title: 'A change',
+        state: 'open',
+        html_url: 'https://gitea.example/team/repo/pulls/31',
+        head: { ref: 'feature' }
+      },
+      { status: 201 }
+    )
+  )
+  const repo = {
+    host: 'gitea.example',
+    owner: 'team',
+    repo: 'repo',
+    apiBaseUrl: 'https://gitea.example/api/v1',
+    webBaseUrl: 'https://gitea.example',
+    explicitHttpRemote: false
+  }
+  // Git on Windows cannot read a WSL Linux path, so the remote resolves only through the distro.
+  vi.mocked(getGiteaRepoRef).mockImplementationOnce(async (_repoPath, _connectionId, gitOptions) =>
+    gitOptions?.wslDistro === 'Ubuntu' ? repo : null
+  )
+
+  expect(
+    await createGiteaPullRequest('/home/dev/repo', input, 'local', {
+      localGitExecOptions: { wslDistro: 'Ubuntu' }
+    })
+  ).toMatchObject({ ok: true, number: 31 })
 })
