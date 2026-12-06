@@ -12,6 +12,8 @@ describe('vague module names', () => {
     ['src/tabHelpers.ts', 'src/tabHelpers.ts'],
     ['src/parseHtmlUtils.ts', 'src/parseHtmlUtils.ts'],
     ['src/parseHTMLUtils.ts', 'src/parseHTMLUtils.ts'],
+    ['src/utilsFoo.ts', 'src/utilsFoo.ts'],
+    ['src/main/tab-utilsCore.ts', 'src/main/tab-utilsCore.ts'],
     ['mobile/src/StringUtils.swift', 'mobile/src/StringUtils.swift']
   ])('flags %s', (file, entry) => {
     expect(vagueModuleEntry(file)).toBe(entry)
@@ -35,16 +37,35 @@ describe('collectVagueModuleEntries', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  it('drops a staged file renamed in the working tree before staging', () => {
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args],
+      { cwd: root }
+    )
+
+  it('drops a committed file renamed in the working tree before staging', () => {
     root = mkdtempSync(path.join(tmpdir(), 'vague-module-name-'))
     mkdirSync(path.join(root, 'src'))
     writeFileSync(path.join(root, 'src/schema-helpers.ts'), '')
-    writeFileSync(path.join(root, 'src/newUtils.ts'), '')
-    execFileSync('git', ['init', '-q'], { cwd: root })
-    execFileSync('git', ['add', 'src/schema-helpers.ts'], { cwd: root })
+    git('init', '-q')
+    git('add', 'src/schema-helpers.ts')
+    git('commit', '-qm', 'init')
     rmSync(path.join(root, 'src/schema-helpers.ts'))
     writeFileSync(path.join(root, 'src/schema-fields.ts'), '')
+    writeFileSync(path.join(root, 'src/newUtils.ts'), '')
 
     expect(collectVagueModuleEntries(root)).toEqual(['src/newUtils.ts'])
+  })
+
+  it('keeps a staged addition removed from the working tree, since the commit still has it', () => {
+    root = mkdtempSync(path.join(tmpdir(), 'vague-module-name-'))
+    mkdirSync(path.join(root, 'src'))
+    writeFileSync(path.join(root, 'src/stagedUtils.ts'), '')
+    git('init', '-q')
+    git('add', 'src/stagedUtils.ts')
+    rmSync(path.join(root, 'src/stagedUtils.ts'))
+
+    expect(collectVagueModuleEntries(root)).toEqual(['src/stagedUtils.ts'])
   })
 })

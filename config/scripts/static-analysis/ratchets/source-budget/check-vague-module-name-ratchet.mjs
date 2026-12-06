@@ -15,7 +15,7 @@ const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|swift|kt|rs)$/
 const VAGUE_SEGMENT = /(?:^|[-_.])(?:helpers|utils?|misc)(?:[-_.]|$)/i
 // Also camelCase and PascalCase names such as `tabHelpers`, `utilsFoo`, `parseHTMLUtils` or `StringUtils.swift`.
 const VAGUE_CAMEL_SEGMENT =
-  /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)|^(?:helpers|utils?|misc)[A-Z]/
+  /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)|(?:^|[-_.])(?:helpers|utils?|misc)[A-Z]/
 
 export function vagueModuleEntry(file) {
   if (!SOURCE_FILE.test(file)) {
