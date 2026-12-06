@@ -20,6 +20,7 @@ import {
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_METHODS } from './worker-keep-open'
 import { closeWorkerBoundTerminals } from './release/worker-bound-terminal-close'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   readRetainedWorkerReleaseState,
   settleProvenExitedWorkerTerminal
@@ -71,6 +72,10 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
             processAction: 'none',
             archive: archiveSummary(resource)
           }
+        }
+        if (isStructuredWorkerHandle(resource.terminal_handle)) {
+          // As a requested release does: after restart the exit proof reads the chat records this installs.
+          await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
         }
         const exited = await settleProvenExitedWorkerTerminal({
           runtime,
