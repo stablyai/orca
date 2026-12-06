@@ -240,7 +240,15 @@ export const antigravityAutoEscalated = defineFixture({
       approval={{
         ...antigravityApproval,
         decisionReason:
-          'Antigravity automatic review: escalated (auto).\nreview_required: This command needs manual review.'
+          'Antigravity automatic review: escalated (auto).\nreview_required: This command needs manual review.',
+        automaticReview: {
+          provider: 'antigravity',
+          result: {
+            decision: 'escalated',
+            mode: 'auto',
+            trigger: { type: 'review_required', detail: 'This command needs manual review.' }
+          }
+        }
       }}
       onChoose={() => {}}
     />
@@ -255,7 +263,8 @@ export const antigravityAutoUnavailable = defineFixture({
       approval={{
         ...antigravityApproval,
         decisionReason:
-          'Antigravity did not report an automatic review result or escalation reason.'
+          'Antigravity did not report an automatic review result or escalation reason.',
+        automaticReview: { provider: 'antigravity', result: null }
       }}
       onChoose={() => {}}
     />

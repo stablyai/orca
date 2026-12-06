@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { antigravityAutoReviewReason } from './antigravity-auto-review'
+import { antigravityAutoReview } from './antigravity-auto-review'
+import {
+  ApprovalAutoReviewSchema,
+  approvalAutoReviewText
+} from '../../../shared/agent-session/requests/prompts/approval-auto-review'
+const antigravityAutoReviewReason = (params: unknown) =>
+  antigravityAutoReview(params).decisionReason
 
 it('keeps the native decision and trigger without inventing an approval when the result is absent', () => {
   expect(
@@ -40,4 +46,24 @@ it('keeps the native decision and trigger without inventing an approval when the
       }
     })
   ).toBe(unavailable)
+})
+
+it('round-trips review data and translates only Orca copy, preserving provider placeholders', () => {
+  const review = ApprovalAutoReviewSchema.parse({
+    provider: 'antigravity',
+    result: {
+      decision: '{{mode}}',
+      mode: 'auto',
+      trigger: { type: 'native_policy', detail: 'Original provider text.' }
+    }
+  })
+  expect(approvalAutoReviewText(review)).toBe(
+    'Antigravity automatic review: {{mode}} (auto).\nnative_policy: Original provider text.'
+  )
+  expect(
+    approvalAutoReviewText(
+      review,
+      (_id, _fallback, values) => `Проверка Antigravity: ${values?.decision} (${values?.mode}).`
+    )
+  ).toBe('Проверка Antigravity: {{mode}} (auto).\nnative_policy: Original provider text.')
 })

@@ -1,3 +1,7 @@
+import {
+  approvalDecisionReason,
+  type ApprovalAutoReview
+} from '../../../../src/shared/agent-session/requests/prompts/approval-auto-review'
 // The chips under a Needs you row, from the title's start to the trailing edge, plus the bound
 // consent context (reason, path, command/detail) rendered directly above approval chips.
 import { useState } from 'react'
@@ -24,6 +28,7 @@ export type InlineApprovalConsent = {
   toolName?: string
   description?: string
   decisionReason?: string
+  automaticReview?: ApprovalAutoReview
   blockedPath?: string
   detail?: string
 }
@@ -63,7 +68,7 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
       {consent.decisionReason ? (
         <Text style={styles.line}>
           <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
-          {consent.decisionReason}
+          {approvalDecisionReason(consent, t)}
         </Text>
       ) : null}
       {neededPath ? (

@@ -9178,5 +9178,7 @@
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
       "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
-  }
+  },
+  "nativeChat.approval.antigravityAutoReviewUnavailable": "Antigravity did not report an automatic review result or escalation reason.",
+  "nativeChat.approval.antigravityAutoReviewSummary": "Antigravity automatic review: {{decision}} ({{mode}})."
 }

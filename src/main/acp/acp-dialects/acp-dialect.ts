@@ -1,3 +1,4 @@
+import type { AgentJournalApprovalItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -242,7 +243,9 @@ export type AcpDialect = {
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
-  permissionDecisionReason?(params: unknown): string | undefined
+  permissionReview?(
+    params: unknown
+  ): Pick<AgentJournalApprovalItem, 'decisionReason' | 'automaticReview'> | undefined
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,

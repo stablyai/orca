@@ -1,3 +1,4 @@
+import { approvalDecisionReason } from '../../../../../shared/agent-session/requests/prompts/approval-auto-review'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { ShieldQuestion, X } from 'lucide-react'
@@ -312,7 +313,7 @@ export function NativeChatApprovalCard({
                       >
                         {t('components.native-chat.approval.reason', 'Reason')}:{' '}
                       </span>
-                      {approval.decisionReason}
+                      {approvalDecisionReason(approval, t)}
                     </p>
                   ) : null}
                   {neededPath ? (

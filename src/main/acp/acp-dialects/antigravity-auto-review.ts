@@ -1,3 +1,7 @@
+import {
+  approvalAutoReviewText,
+  type ApprovalAutoReview
+} from '../../../shared/agent-session/requests/prompts/approval-auto-review'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
@@ -20,17 +24,8 @@ const autoReviewSchema = lazyZodSchema(() =>
   })
 )
 
-export function antigravityAutoReviewReason(params: unknown): string {
-  const review = autoReviewSchema.safeParse(params).data?._meta.antigravity.autoReview
-  if (!review) {
-    return 'Antigravity did not report an automatic review result or escalation reason.'
-  }
-  return [
-    `Antigravity automatic review: ${review.decision} (${review.mode}).`,
-    review.trigger
-      ? `${review.trigger.type}${review.trigger.detail ? `: ${review.trigger.detail}` : ''}`
-      : undefined
-  ]
-    .filter(Boolean)
-    .join('\n')
+export function antigravityAutoReview(params: unknown) {
+  const result = autoReviewSchema.safeParse(params).data?._meta.antigravity.autoReview ?? null
+  const automaticReview: ApprovalAutoReview = { provider: 'antigravity', result }
+  return { automaticReview, decisionReason: approvalAutoReviewText(automaticReview) }
 }

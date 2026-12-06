@@ -405,6 +405,14 @@ describe('Antigravity terminal approval security boundaries', () => {
         toolName: 'bash',
         detail: `${padding}${boundarySecret}`,
         decisionReason: `because ${boundarySecret}`,
+        automaticReview: {
+          provider: 'antigravity',
+          result: {
+            decision: 'escalated',
+            mode: 'auto',
+            trigger: { type: 'native', detail: boundarySecret }
+          }
+        },
         options: [
           { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
           { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
@@ -421,6 +429,9 @@ describe('Antigravity terminal approval security boundaries', () => {
     expect(chatPayload.summary.detail).not.toContain('dcap_')
     expect(chatPayload.summary.detail).not.toContain('boundarySecretToken')
     expect(chatPayload.summary.reason).toBe('because [dispatch capability redacted]')
+    expect(chatPayload.summary.automaticReview?.result?.trigger?.detail).toBe(
+      '[dispatch capability redacted]'
+    )
 
     // JSON backstop masks tokens immediately following an escaped newline or tab inside string values.
     const serialized = stringifyRedactedPayload({

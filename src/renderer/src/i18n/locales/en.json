@@ -33058,5 +33058,7 @@
       "label": "{{distro}} on {{machine}}",
       "needsUpdate": "Update Orca on {{distro}} to open its projects here"
     }
-  }
+  },
+  "nativeChat.approval.antigravityAutoReviewUnavailable": "Antigravity did not report an automatic review result or escalation reason.",
+  "nativeChat.approval.antigravityAutoReviewSummary": "Antigravity automatic review: {{decision}} ({{mode}})."
 }

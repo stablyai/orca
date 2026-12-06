@@ -1,3 +1,4 @@
+import { ApprovalAutoReviewSchema } from '../../agent-session/requests/prompts/approval-auto-review'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -56,7 +57,8 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
       /** The tool being asked about, when the agent names one; readers fall back to the title. */
       tool: z.string().optional(),
       detail: z.string().nullable(),
-      reason: z.string().nullable()
+      reason: z.string().nullable(),
+      automaticReview: ApprovalAutoReviewSchema.optional()
     }),
     /** The decisions Orca can apply to this prompt now; empty once it is closed. */
     allowedActions: z.array(WorkerApprovalDecisionSchema),

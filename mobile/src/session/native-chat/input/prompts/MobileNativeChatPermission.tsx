@@ -1,3 +1,4 @@
+import { approvalDecisionReason } from '../../../../../../src/shared/agent-session/requests/prompts/approval-auto-review'
 import { memo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from 'react-native'
 import { ChevronDown, ShieldQuestion } from 'lucide-react-native'
@@ -240,7 +241,7 @@ function MobileNativeChatPermissionContext({
       {permission.decisionReason ? (
         <Text style={styles.line}>
           <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
-          {permission.decisionReason}
+          {approvalDecisionReason(permission, t)}
         </Text>
       ) : null}
       {neededPath ? (

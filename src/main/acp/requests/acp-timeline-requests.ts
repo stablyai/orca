@@ -125,12 +125,12 @@ export function translateAcpRequest(
       events: [{ type: 'provider.frame', frameKind: `request:${method}`, payload: params, join }]
     }
   }
-  const decisionReason =
+  const review =
     method === 'session/request_permission' && presentation.body.kind === 'approval'
-      ? options.dialect.permissionDecisionReason?.(params)
+      ? options.dialect.permissionReview?.(params)
       : undefined
-  if (presentation.body.kind === 'approval' && decisionReason) {
-    presentation.body = { ...presentation.body, decisionReason }
+  if (presentation.body.kind === 'approval' && review) {
+    presentation.body = { ...presentation.body, ...review }
   }
   return {
     presentation,
