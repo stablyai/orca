@@ -1,5 +1,5 @@
 import {
-  approvalAutoReviewText,
+  APPROVAL_AUTO_REVIEW_LIMITS,
   ApprovalAutoReviewSchema,
   type ApprovalAutoReview
 } from '../../../../../shared/agent-session/requests/prompts/approval-auto-review'
@@ -18,34 +18,54 @@ import {
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
-function redactAutoReview(review: ApprovalAutoReview): ApprovalAutoReview {
-  const mask = (text: string, max: number) => {
-    const value = replaceWrappedDispatchCapabilities(text).value
-    return value.length > max ? `${value.slice(0, max - 1)}…` : value
+function clampRedactedField(value: string, maxLength: number): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value
+}
+
+function redactAutoReview(review: ApprovalAutoReview): {
+  review: ApprovalAutoReview
+  wrapped: boolean
+} {
+  let wrapped = false
+  const mask = (text: string, maxLength: number) => {
+    const masked = replaceWrappedDispatchCapabilities(text)
+    if (masked.wrapped) {
+      wrapped = true
+    }
+    return clampRedactedField(masked.value, maxLength)
   }
   const result = review.result
   const redacted = {
     ...review,
     result: result
       ? {
-          decision: mask(result.decision, 128),
-          mode: mask(result.mode, 128),
+          decision: mask(result.decision, APPROVAL_AUTO_REVIEW_LIMITS.decision),
+          mode: mask(result.mode, APPROVAL_AUTO_REVIEW_LIMITS.mode),
           ...(result.trigger
             ? {
                 trigger: {
-                  type: mask(result.trigger.type, 256),
+                  type: mask(result.trigger.type, APPROVAL_AUTO_REVIEW_LIMITS.triggerType),
                   ...(result.trigger.detail === undefined
                     ? {}
-                    : { detail: mask(result.trigger.detail, 2048) })
+                    : {
+                        detail: mask(
+                          result.trigger.detail,
+                          APPROVAL_AUTO_REVIEW_LIMITS.triggerDetail
+                        )
+                      })
                 }
               }
             : {})
         }
       : null
   }
-  return (
-    ApprovalAutoReviewSchema.safeParse(redacted).data ?? { provider: review.provider, result: null }
-  )
+  return {
+    review: ApprovalAutoReviewSchema.safeParse(redacted).data ?? {
+      provider: review.provider,
+      result: null
+    },
+    wrapped
+  }
 }
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
@@ -57,23 +77,22 @@ export function redactApprovalSummaryFields(summary: WorkerApprovalPayload['summ
   const tool = summary.tool !== undefined ? replaceWrappedDispatchCapabilities(summary.tool) : null
   const detail = summary.detail === null ? null : replaceWrappedDispatchCapabilities(summary.detail)
   const reason = summary.reason === null ? null : replaceWrappedDispatchCapabilities(summary.reason)
+  const reviewMask =
+    summary.automaticReview !== undefined ? redactAutoReview(summary.automaticReview) : null
   return {
     summary: {
       title: title.value,
       ...(tool ? { tool: tool.value } : {}),
       detail: detail?.value ?? null,
       reason: reason?.value ?? null,
-      ...(summary.automaticReview
-        ? { automaticReview: redactAutoReview(summary.automaticReview) }
-        : {})
+      ...(reviewMask ? { automaticReview: reviewMask.review } : {})
     },
     wrapped:
       title.wrapped ||
       tool?.wrapped === true ||
       detail?.wrapped === true ||
       reason?.wrapped === true ||
-      (summary.automaticReview !== undefined &&
-        replaceWrappedDispatchCapabilities(approvalAutoReviewText(summary.automaticReview)).wrapped)
+      reviewMask?.wrapped === true
   }
 }
 
@@ -204,12 +223,13 @@ export function workerApprovalPayload(input: {
     item.decisionReason !== undefined
       ? replaceWrappedDispatchCapabilities(item.decisionReason)
       : null
+  const reviewMask =
+    item.automaticReview !== undefined ? redactAutoReview(item.automaticReview) : null
   const wrapped =
     detailMask?.wrapped === true ||
     titleMask.wrapped ||
     reasonMask?.wrapped === true ||
-    (item.automaticReview !== undefined &&
-      replaceWrappedDispatchCapabilities(approvalAutoReviewText(item.automaticReview)).wrapped)
+    reviewMask?.wrapped === true
   const actions = workerApprovalActions(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
@@ -221,7 +241,7 @@ export function workerApprovalPayload(input: {
       ...(item.toolName ? { tool: replaceWrappedDispatchCapabilities(item.toolName).value } : {}),
       detail,
       reason: reasonMask?.value ?? null,
-      ...(item.automaticReview ? { automaticReview: redactAutoReview(item.automaticReview) } : {})
+      ...(reviewMask ? { automaticReview: reviewMask.review } : {})
     },
     // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
     allowedActions: wrapped ? actions.filter((action) => action !== 'allow') : actions,

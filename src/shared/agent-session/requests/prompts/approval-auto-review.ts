@@ -2,17 +2,24 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 
+export const APPROVAL_AUTO_REVIEW_LIMITS = {
+  decision: 128,
+  mode: 128,
+  triggerType: 256,
+  triggerDetail: 2048
+} as const
+
 export const ApprovalAutoReviewSchema = lazyZodSchema(() =>
   z.object({
     provider: z.literal('antigravity'),
     result: z
       .object({
-        decision: z.string().min(1).max(128),
-        mode: z.string().min(1).max(128),
+        decision: z.string().min(1).max(APPROVAL_AUTO_REVIEW_LIMITS.decision),
+        mode: z.string().min(1).max(APPROVAL_AUTO_REVIEW_LIMITS.mode),
         trigger: z
           .object({
-            type: z.string().min(1).max(256),
-            detail: z.string().max(2048).optional()
+            type: z.string().min(1).max(APPROVAL_AUTO_REVIEW_LIMITS.triggerType),
+            detail: z.string().max(APPROVAL_AUTO_REVIEW_LIMITS.triggerDetail).optional()
           })
           .optional()
       })

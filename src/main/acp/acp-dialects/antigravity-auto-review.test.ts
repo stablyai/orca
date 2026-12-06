@@ -4,10 +4,10 @@ import {
   ApprovalAutoReviewSchema,
   approvalAutoReviewText
 } from '../../../shared/agent-session/requests/prompts/approval-auto-review'
-const antigravityAutoReviewReason = (params: unknown) =>
-  antigravityAutoReview(params).decisionReason
+const antigravityAutoReviewReason = (params: unknown, context?: { expectsAutoReview?: boolean }) =>
+  antigravityAutoReview(params, context)?.decisionReason
 
-it('keeps the native decision and trigger without inventing an approval when the result is absent', () => {
+it('keeps the native decision and trigger, omits unavailable in Ask mode, and surfaces unavailable when Auto review is expected or malformed', () => {
   expect(
     antigravityAutoReviewReason({
       _meta: {
@@ -27,7 +27,11 @@ it('keeps the native decision and trigger without inventing an approval when the
     'Antigravity automatic review: escalated (auto).\noutside_workspace: The file is outside the active workspace.'
   )
   const unavailable = 'Antigravity automatic review result and escalation reason are unavailable.'
-  expect(antigravityAutoReviewReason({})).toBe(unavailable)
+  // Ask/Plan prompts without automatic-review metadata stay quiet instead of claiming unavailability.
+  expect(antigravityAutoReviewReason({})).toBeUndefined()
+  expect(antigravityAutoReviewReason({}, { expectsAutoReview: false })).toBeUndefined()
+  // Auto / Accept-edits prompts without metadata (e.g. older agy) explicitly report unavailability.
+  expect(antigravityAutoReviewReason({}, { expectsAutoReview: true })).toBe(unavailable)
   expect(
     antigravityAutoReviewReason({
       _meta: { antigravity: { autoReview: { decision: true, mode: 'auto' } } }
@@ -63,7 +67,8 @@ it('round-trips review data and translates only Orca copy, preserving provider p
   expect(
     approvalAutoReviewText(
       review,
-      (_id, _fallback, values) => `Проверка Antigravity: ${values?.decision} (${values?.mode}).`
+      (_id, _fallback, values) =>
+        `Проверка Antigravity: ${String(values?.decision)} (${String(values?.mode)}).`
     )
   ).toBe('Проверка Antigravity: {{mode}} (auto).\nnative_policy: Original provider text.')
 })
