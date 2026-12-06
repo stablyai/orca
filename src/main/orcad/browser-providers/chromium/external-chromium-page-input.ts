@@ -1,3 +1,5 @@
+import { BrowserPaste } from '../../../../shared/rpc-contract/browser/browser-params'
+import { pasteIntoFocusedField } from '../../../browser/cdp/input/guest-renderer-text-insertion'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -266,6 +268,24 @@ export async function runExternalChromiumPageInput(
 ): Promise<unknown> {
   const element = String(params.element ?? '')
   switch (method) {
+    case 'browserKeyboardInsertText': {
+      if (params.paste === undefined) {
+        return null
+      }
+      const paste = BrowserPaste.parse(params.paste)
+      if (!cdpContext || cdpContext.childFrameScoped) {
+        throw new BrowserError(
+          'browser_input_target_unavailable',
+          'Cannot verify the focused field.'
+        )
+      }
+      if (paste !== 'capture') {
+        await assertClipboardTextWriteWithinLimitWithYield(paste.text)
+      }
+      return cdpContext.withPageCdp((send) =>
+        pasteIntoFocusedField(send, paste, () => cdpContext.verifyExpectedUrl?.())
+      )
+    }
     case 'browserFill': {
       const value = String(params.value ?? '')
       await assertClipboardTextWriteWithinLimitWithYield(value)

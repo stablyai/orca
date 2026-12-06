@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
+import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserPasteRequest } from '../../../../shared/rpc-contract/browser/browser-params'
 import { BrowserError } from '../../browser-error'
 import {
   readRecord,
@@ -14,7 +18,8 @@ const INSERT_WORLD_NAME = 'orca-guest-text-insertion'
 const insertionScript = (
   text: string,
   expiresAt: number,
-  requireFrameFocus: boolean
+  requireFrameFocus: boolean,
+  guard?: { capture: string } | { fieldToken: string }
 ): string => `(() => {
   const expiresAt = ${expiresAt}
   const text = ${JSON.stringify(text)}
@@ -40,6 +45,15 @@ const insertionScript = (
   if (Date.now() >= expiresAt) return 'expired'
   const target = focusedField()
   if (!target) return 'unavailable'
+  const guard = ${JSON.stringify(guard) ?? 'null'}
+  if (guard) {
+    const tokens = globalThis.orcaPasteFields ??= new WeakMap()
+    if (guard.capture) {
+      if (!tokens.has(target.field)) tokens.set(target.field, guard.capture)
+      return tokens.get(target.field)
+    }
+    if (tokens.get(target.field) !== guard.fieldToken) return 'unavailable'
+  }
   const event = new InputEvent('beforeinput', {
     bubbles: true, composed: true, cancelable: true, inputType: 'insertText', data: text
   })
@@ -58,12 +72,21 @@ export async function prepareGuestTextInsertion(
 ): Promise<(webContents: WebContents, text: string) => Promise<void>> {
   if (focusedContextId !== undefined) {
     // Virtual page focus preserves background input while hasFocus fences a stale child route.
-    const emulated = await settle(send('Emulation.setFocusEmulationEnabled', { enabled: true }))
-    if (emulated.outcome !== 'ok') {
-      throw unavailableError()
-    }
+    await emulateFrameFocus(send)
     return (webContents, text) => insertGuestText(webContents, send, focusedContextId, text, true)
   }
+  const contextId = await insertionWorld(send)
+  return (webContents, text) => insertGuestText(webContents, send, contextId, text, false)
+}
+
+async function emulateFrameFocus(send: GuestSessionCdpSender): Promise<void> {
+  const emulated = await settle(send('Emulation.setFocusEmulationEnabled', { enabled: true }))
+  if (emulated.outcome !== 'ok') {
+    throw unavailableError()
+  }
+}
+
+async function insertionWorld(send: GuestSessionCdpSender): Promise<number> {
   const tree = await settleWithin(send('Page.getFrameTree', {}), null)
   const frameId = readString(readRecord(readRecord(tree, 'frameTree'), 'frame'), 'id')
   const world = frameId
@@ -79,7 +102,51 @@ export async function prepareGuestTextInsertion(
   if (typeof contextId !== 'number') {
     throw unavailableError()
   }
-  return (webContents, text) => insertGuestText(webContents, send, contextId, text, false)
+  return contextId
+}
+
+/** Capture and compare the DOM node in an isolated world, including before each paste chunk. */
+export async function pasteIntoFocusedField(
+  send: GuestSessionCdpSender,
+  paste: BrowserPasteRequest,
+  assertTarget: () => void | Promise<void>,
+  focusedContextId?: number,
+  requireFrameFocus = false
+): Promise<{ fieldToken: string } | { inserted: true }> {
+  if (requireFrameFocus) {
+    await emulateFrameFocus(send)
+  }
+  const contextId = focusedContextId ?? (await insertionWorld(send))
+  const evaluate = async (text: string, guard: { capture: string } | { fieldToken: string }) => {
+    await assertTarget()
+    const result = await withTimeout(
+      send('Runtime.evaluate', {
+        contextId,
+        expression: insertionScript(text, Date.now() + INSERT_TIMEOUT_MS, requireFrameFocus, guard),
+        returnByValue: true
+      }),
+      INSERT_TIMEOUT_MS,
+      null
+    )
+    if (!result || readRecord(result, 'result')?.value === 'expired') {
+      throw timeoutError()
+    }
+    return readRecord(result, 'result')?.value
+  }
+  if (paste === 'capture') {
+    const fieldToken = await evaluate('', { capture: randomUUID() })
+    if (typeof fieldToken !== 'string' || fieldToken.length !== 36) {
+      throw unavailableError()
+    }
+    return { fieldToken }
+  }
+  for (const chunk of iterateBrowserTextInsertionChunks(paste.text)) {
+    const result = await evaluate(chunk, { fieldToken: paste.fieldToken })
+    if (result !== 'inserted' && result !== 'cancelled') {
+      throw unavailableError()
+    }
+  }
+  return { inserted: true }
 }
 
 function unavailableError(): BrowserError {

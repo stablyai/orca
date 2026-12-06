@@ -14,7 +14,7 @@ import {
 export type FocusedFrameRoute =
   // The renderer still validates the editable target when committing text.
   | { kind: 'widget'; hasFocusedLocalFrame: boolean; contextId?: number }
-  | { kind: 'session'; sessionId: string }
+  | { kind: 'session'; sessionId: string; contextId?: number }
   | { kind: 'unknown' }
 
 // Refuse input if deeper nesting prevents a direct route.
@@ -97,7 +97,11 @@ async function frameContext(
 
 function routeFor(at: ProbeSite, focusedElement: boolean): FocusedFrameRoute {
   if (at.sessionId) {
-    return { kind: 'session', sessionId: at.sessionId }
+    return {
+      kind: 'session',
+      sessionId: at.sessionId,
+      ...(at.contextId === undefined ? {} : { contextId: at.contextId })
+    }
   }
   // Entering a same-site frame through its focused owner proves that frame holds focus.
   return {

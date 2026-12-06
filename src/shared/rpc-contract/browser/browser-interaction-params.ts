@@ -240,10 +240,16 @@ export const Is = lazyZodSchema(() =>
   })
 )
 
+export const BrowserPaste = lazyZodSchema(() =>
+  z.union([z.literal('capture'), z.object({ fieldToken: z.uuid(), text: z.string().min(1) })])
+)
+export type BrowserPasteRequest = z.infer<typeof BrowserPaste>
+
 export const KeyboardInsert = lazyZodSchema(() =>
-  ExpectUrlBrowserTarget.extend({
-    text: requiredString('Missing required --text')
-  })
+  z.union([
+    ExpectUrlBrowserTarget.extend({ paste: BrowserPaste }),
+    ExpectUrlBrowserTarget.extend({ text: requiredString('Missing required --text') })
+  ])
 )
 
 export const LimitParam = lazyZodSchema(() =>

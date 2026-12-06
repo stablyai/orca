@@ -1,3 +1,4 @@
+import type { BrowserPasteRequest } from '../../../../shared/rpc-contract/browser/browser-params'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import { clampOptionalNumber } from '../screencast/browser-screencast-budget'
@@ -20,12 +21,16 @@ export class RuntimeBrowserPointerInput {
   ) {}
 
   async browserKeyboardInsertText(
-    params: { text: string } & BrowserCommandTargetParams
+    params: ({ text: string } | { paste: BrowserPasteRequest }) & BrowserCommandTargetParams
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .keyboardInsertText(params.text, target.worktreeId, target.browserPageId)
+      .keyboardInsertText(
+        'paste' in params ? { paste: params.paste } : params.text,
+        target.worktreeId,
+        target.browserPageId
+      )
   }
 
   async browserMouseMove(

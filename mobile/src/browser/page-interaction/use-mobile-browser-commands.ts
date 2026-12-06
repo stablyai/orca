@@ -6,6 +6,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
 import {
+  browserCapturePasteTarget,
   browserDialogAccept,
   browserDialogDismiss,
   browserInsertText,
@@ -179,13 +180,17 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   )
 
   const sendText = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, fieldToken?: string): Promise<boolean> => {
       let unconfirmed = false
       const result = await sendBrowserRequest(
         async (rpc, page, options) => {
           try {
             browserInsertText.interpret(
-              await browserInsertText.request(rpc, { ...page, text }, options)
+              await browserInsertText.request(
+                rpc,
+                fieldToken ? { ...page, paste: { fieldToken, text } } : { ...page, text },
+                options
+              )
             )
             return true
           } catch (error) {
@@ -197,12 +202,28 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       )
       if (result === null) {
         reportTypingFailure(unconfirmed)
-        return false
       }
-      return true
+      return result !== null
     },
     [reportTypingFailure, sendBrowserRequest]
   )
+
+  const preparePaste = useCallback(async () => {
+    const fieldToken = await sendBrowserRequest(
+      async (rpc, page, options) =>
+        browserCapturePasteTarget.interpret(
+          await browserCapturePasteTarget.request(rpc, { ...page, paste: 'capture' }, options)
+        ).fieldToken,
+      { suppressError: true }
+    )
+    return async (text: string) => {
+      if (typeof fieldToken !== 'string') {
+        reportTypingFailure(false)
+        return false
+      }
+      return sendText(text, fieldToken)
+    }
+  }, [reportTypingFailure, sendBrowserRequest, sendText])
 
   const sendKeypress = useCallback(
     async (key: string): Promise<boolean> => {
@@ -235,7 +256,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast, reportTypingFailure, sendBrowserRequest]
   )
 
-  const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+  const pageInput = useMobileBrowserPageInputQueue({
+    preparePaste,
+    sendText,
+    sendKeypress,
+    mountedRef
+  })
 
   const sendPointerClick = useCallback(
     (point: BrowserPoint, button: 'left' | 'right') =>

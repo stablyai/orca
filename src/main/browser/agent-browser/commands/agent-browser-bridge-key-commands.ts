@@ -1,3 +1,7 @@
+import type { BrowserPasteRequest } from '../../../../shared/rpc-contract/browser/browser-params'
+import { pasteIntoFocusedField } from '../../cdp/input/guest-renderer-text-insertion'
+import { resolveFocusedFrameRoute } from '../../cdp/input/guest-focused-frame-route'
+import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import type {
   BrowserKeypressResult,
   BrowserTypeResult
@@ -67,15 +71,48 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
   }
 
   async keyboardInsertText(
-    text: string,
+    input: string | { paste: BrowserPasteRequest },
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
+    const text =
+      typeof input === 'string' ? input : input.paste === 'capture' ? '' : input.paste.text
     await assertClipboardTextWriteWithinLimitWithYield(text)
     return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        if (typeof input !== 'string') {
+          const wc = this.requireTargetWebContents(target)
+          const lease = acquireElectronDebugger(wc)
+          try {
+            const send: GuestSessionCdpSender = (method, params, sessionId) =>
+              sendGuestCdpCommand(wc, method, params, sessionId)
+            const route = await resolveFocusedFrameRoute(wc, send)
+            if (route.kind === 'unknown') {
+              throw new BrowserError(
+                'browser_input_target_unavailable',
+                'The focused frame is unavailable.'
+              )
+            }
+            const frameSend: GuestSessionCdpSender = (method, params) =>
+              send(method, params, route.kind === 'session' ? route.sessionId : undefined)
+            return await withAgentInputInjection(
+              wc,
+              () =>
+                pasteIntoFocusedField(
+                  frameSend,
+                  input.paste,
+                  assertExpectedPageUrlForStep,
+                  route.contextId,
+                  route.kind === 'session' || route.contextId !== undefined
+                ),
+              { keyboard: false }
+            )
+          } finally {
+            lease.release()
+          }
+        }
         // Insert text directly over CDP in-process (chunked for large pastes) instead of spawning an external agent-browser CLI.
         if (text.length > 0) {
           await this.pressKeysInPage(sessionName, target, iterateBrowserTextInsertionChunks(text))

@@ -186,24 +186,29 @@ export function useMobileBrowserLiveTyping({
     }
     const target = pasteTarget.current
     // Start the clipboard read inside the tap, but deliver in order with the other keystrokes.
+    const delivery = pageInput.preparePaste()
     const pending = clipboard.readText().catch(() => null)
     send([
       ...liveTypingSteps(sentRef.current, fieldRef.current),
       {
-        readText: async () => {
+        paste: async () => {
           const text = await pending
           if (target !== pasteTarget.current) {
-            return ''
+            return true
           }
           if (text === null) {
             onClipboardError()
           }
-          return text ?? ''
+          if (!text) {
+            return true
+          }
+          const insert = await delivery
+          return target !== pasteTarget.current || insert(text)
         }
       }
     ])
     resetMirror()
-  }, [clipboard, disabled, focused, onClipboardError, resetMirror, send])
+  }, [clipboard, disabled, focused, onClipboardError, pageInput, resetMirror, send])
 
   // Must run inside the tap: iOS raises the keyboard only for a focus the gesture made.
   const focus = useCallback(() => {
