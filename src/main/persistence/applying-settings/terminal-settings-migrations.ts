@@ -1,7 +1,4 @@
-import { homedir } from 'node:os'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
 import {
   legacyTerminalScrollbackBytesToRows,
@@ -13,69 +10,13 @@ import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
-import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
 
-/** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */
-export function normalizeWorkspaceDirSetting(
-  settings: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
-  return typeof settings.workspaceDir === 'string'
-    ? {
-        ...settings,
-        workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
-          homedir()
-        )
-      }
-    : settings
-}
-
-/** Keep a repaired saved spelling in history so checkouts under its old root keep their visibility. */
-export function normalizeLoadedWorkspaceDirSetting(
-  settings: Partial<GlobalSettings>,
-  defaults: GlobalSettings
-): Partial<GlobalSettings> {
-  const normalized = normalizeWorkspaceDirSetting(settings)
-  if (normalized.workspaceDir === settings.workspaceDir) {
-    return normalized
-  }
-  const history = buildWorkspaceDirHistoryForUpdate(
-    { ...defaults, ...settings },
-    { workspaceDir: normalized.workspaceDir }
-  )
-  return history ? { ...normalized, workspaceDirHistory: history } : normalized
-}
-
-export function buildWorkspaceDirHistoryForUpdate(
-  current: GlobalSettings,
-  updates: Partial<GlobalSettings>
-): OrcaWorkspaceLayout[] | null {
-  if (!('workspaceDir' in updates) && !('nestWorkspaces' in updates)) {
-    return null
-  }
-  const nextPath = updates.workspaceDir ?? current.workspaceDir
-  const nextNestWorkspaces = updates.nestWorkspaces ?? current.nestWorkspaces
-  if (
-    normalizeRuntimePathForComparison(nextPath) ===
-      normalizeRuntimePathForComparison(current.workspaceDir) &&
-    nextNestWorkspaces === current.nestWorkspaces
-  ) {
-    return null
-  }
-
-  const previousLayout = {
-    path: current.workspaceDir,
-    nestWorkspaces: current.nestWorkspaces
-  }
-  const existing = current.workspaceDirHistory ?? []
-  const next = [...existing]
-  const previousKey = getWorkspaceLayoutHistoryKey(previousLayout)
-  if (!next.some((layout) => getWorkspaceLayoutHistoryKey(layout) === previousKey)) {
-    next.push(previousLayout)
-  }
-  return next
-}
+export {
+  buildWorkspaceDirHistoryForUpdate,
+  getWorkspaceLayoutHistoryKey,
+  normalizeLoadedWorkspaceDirSetting,
+  normalizeWorkspaceDirSetting
+} from './workspace-dir-setting'
 
 export type LegacyTerminalScrollbackSettings = {
   terminalScrollbackRows?: unknown
@@ -271,10 +212,6 @@ export function migrateTerminalTuiScrollSensitivityDefault(settings: GlobalSetti
     },
     needsSave: !alreadyDefaultedToOne || current === undefined
   }
-}
-
-export function getWorkspaceLayoutHistoryKey(layout: OrcaWorkspaceLayout): string {
-  return `${normalizeRuntimePathForComparison(layout.path)}:${layout.nestWorkspaces}`
 }
 
 export function migrateAgentYoloDefaults(
