@@ -9,9 +9,10 @@ import {
   type SetStateAction
 } from 'react'
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
-import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { handleNativeChatListKey } from './native-chat-composer-list-keys'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
@@ -144,8 +145,18 @@ export function useNativeChatComposerKeyDown({
         return
       }
       // An open picker keeps Shift+Tab for focus and Enter for its own choice.
-      if (autocomplete.mode === 'none' && applyMarkdownKey(event, inputRef?.current ?? null)) {
+      // markdownKeyEdit takes code fences, Shift+Enter, and a Tab that can nest. List shortcuts cover the rest.
+      const input = inputRef?.current ?? null
+      const markdown = autocomplete.mode === 'none' ? markdownKeyOutcome(event, input) : null
+      if (markdown === 'applied') {
         event.preventDefault()
+        return
+      }
+      if (
+        markdown !== 'blocked' &&
+        autocomplete.mode === 'none' &&
+        handleNativeChatListKey(event, input)
+      ) {
         return
       }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
@@ -225,17 +236,21 @@ export function useNativeChatComposerKeyDown({
   )
 }
 
-function applyMarkdownKey(
+/** `applied` consumed the key. `blocked` is the markdown editor's key but the edit would cut a pill. */
+function markdownKeyOutcome(
   event: KeyboardEvent<HTMLElement>,
   input: NativeChatComposerInput | null
-) {
+): 'applied' | 'blocked' | null {
   const { key, shiftKey } = event
   if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
-    return false
+    return null
   }
   if (event.altKey || event.metaKey || event.ctrlKey) {
-    return false
+    return null
   }
   const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
-  return edit !== null && input.applyTextEdit(edit)
+  if (!edit) {
+    return null
+  }
+  return input.applyTextEdit(edit) ? 'applied' : 'blocked'
 }

@@ -266,6 +266,7 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
+            applyTextChange: (change) => applyPromptTextChanges(editor, change),
             // Pastes and dictation come through here; each undoes on its own.
             insertText: (text) =>
               pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text))),
