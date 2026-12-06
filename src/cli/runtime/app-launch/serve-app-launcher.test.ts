@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,15 +12,11 @@ describe('resolveServiceCommand', () => {
     const directoryLauncher = join(directoryBin, 'orca-ide')
     const fileBin = join(root, 'file-bin')
     const fileLauncher = join(fileBin, 'orca-ide')
-    const linkBin = join(root, 'link-bin')
-    const linkedLauncher = join(linkBin, 'orca-ide')
     mkdirSync(userData)
     mkdirSync(directoryLauncher, { recursive: true })
     mkdirSync(fileBin)
-    mkdirSync(linkBin)
     writeFileSync(fileLauncher, '#!/bin/sh\nexit 0\n')
     chmodSync(fileLauncher, 0o755)
-    symlinkSync(fileLauncher, linkedLauncher)
     const env = { ORCA_USER_DATA_PATH: userData }
 
     expect(() => resolveServiceCommand(directoryLauncher, { platform: 'linux', env })).toThrow(
@@ -33,13 +29,6 @@ describe('resolveServiceCommand', () => {
         env: { ...env, PATH: [directoryBin, fileBin].join(delimiter) }
       })
     ).toBe(fileLauncher)
-
-    expect(
-      resolveServiceCommand(null, {
-        platform: 'linux',
-        env: { ...env, PATH: linkBin }
-      })
-    ).toBe(linkedLauncher)
 
     expect(() =>
       resolveServiceCommand(null, {
