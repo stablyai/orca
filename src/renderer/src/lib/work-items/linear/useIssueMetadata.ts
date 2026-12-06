@@ -132,10 +132,10 @@ function useTeamsMetadataList<T extends { id: string }>(
     }
 
     activeKeyRef.current = requestKey
+    const batchSettings = settingsRef.current
     const cachedGroups = stableTeamIds.map(
       (teamId) =>
-        getFreshMetadata(store, linearMetadataCacheKey(teamId, settingsRef.current, workspaceId))
-          ?.data
+        getFreshMetadata(store, linearMetadataCacheKey(teamId, batchSettings, workspaceId))?.data
     )
     if (cachedGroups.every((group): group is T[] => group !== undefined)) {
       setState({
@@ -165,9 +165,9 @@ function useTeamsMetadataList<T extends { id: string }>(
             const index = nextIndex
             nextIndex += 1
             const teamId = stableTeamIds[index]
-            const cacheKey = linearMetadataCacheKey(teamId, settingsRef.current, workspaceId)
+            const cacheKey = linearMetadataCacheKey(teamId, batchSettings, workspaceId)
             results[index] = await loadMetadata(store, cacheKey, () =>
-              loadTeam(settingsRef.current, teamId, workspaceId)
+              loadTeam(batchSettings, teamId, workspaceId)
             )
           }
         })

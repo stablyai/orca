@@ -38,7 +38,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const mountedRef = useMountedRef()
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [testingWorkspaceId, setTestingWorkspaceId] = useState<string | null>(null)
+  const [testingByWorkspace, setTestingByWorkspace] = useState<Record<string, boolean>>({})
   const [testResultByWorkspace, setTestResultByWorkspace] = useState<
     Record<string, VerificationResult>
   >({})
@@ -53,20 +53,23 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const workspaces = linearStatus.workspaces ?? []
   const linearHostTarget = getLinearHostTarget(settings)
   const linearRuntimeContextKeyRef = useRef(linearRuntimeContextKey)
-  const testReqRef = useRef(0)
+  const hostGenerationRef = useRef(0)
+  const testReqByWorkspaceRef = useRef<Record<string, number>>({})
   useEffect(() => {
     if (linearRuntimeContextKeyRef.current !== linearRuntimeContextKey) {
       linearRuntimeContextKeyRef.current = linearRuntimeContextKey
-      testReqRef.current += 1
-      setTestingWorkspaceId(null)
+      hostGenerationRef.current += 1
+      testReqByWorkspaceRef.current = {}
+      setTestingByWorkspace({})
       setTestResultByWorkspace({})
     }
   }, [linearRuntimeContextKey])
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
 
   const handleHostChange = (nextHostId: LinearExecutionHostId | null): void => {
-    testReqRef.current += 1
-    setTestingWorkspaceId(null)
+    hostGenerationRef.current += 1
+    testReqByWorkspaceRef.current = {}
+    setTestingByWorkspace({})
     setTestResultByWorkspace({})
     void updateSettings({ linearHostId: nextHostId })
   }
@@ -81,9 +84,10 @@ export function LinearIntegrationCard(): React.JSX.Element {
   // Decrypt Linear keys only on explicit verification to avoid surprise keychain prompts.
   const handleTest = async (workspaceId: string): Promise<void> => {
     const startedContextKey = linearRuntimeContextKey
-    testReqRef.current += 1
-    const reqId = testReqRef.current
-    setTestingWorkspaceId(workspaceId)
+    const startedHostGen = hostGenerationRef.current
+    const reqId = (testReqByWorkspaceRef.current[workspaceId] ?? 0) + 1
+    testReqByWorkspaceRef.current[workspaceId] = reqId
+    setTestingByWorkspace((prev) => ({ ...prev, [workspaceId]: true }))
     setTestResultByWorkspace((prev) => {
       const next = { ...prev }
       delete next[workspaceId]
@@ -93,7 +97,8 @@ export function LinearIntegrationCard(): React.JSX.Element {
     if (
       !mountedRef.current ||
       linearRuntimeContextKeyRef.current !== startedContextKey ||
-      testReqRef.current !== reqId
+      hostGenerationRef.current !== startedHostGen ||
+      testReqByWorkspaceRef.current[workspaceId] !== reqId
     ) {
       return
     }
@@ -103,7 +108,11 @@ export function LinearIntegrationCard(): React.JSX.Element {
         ? { state: 'ok' }
         : { state: 'error', error: taskProviderErrorMessage(result) }
     }))
-    setTestingWorkspaceId(null)
+    setTestingByWorkspace((prev) => {
+      const next = { ...prev }
+      delete next[workspaceId]
+      return next
+    })
   }
 
   return (
@@ -182,7 +191,7 @@ export function LinearIntegrationCard(): React.JSX.Element {
           <div className="space-y-2">
             {workspaces.map((workspace) => {
               const testResult = testResultByWorkspace[workspace.id]
-              const testing = testingWorkspaceId === workspace.id
+              const testing = Boolean(testingByWorkspace[workspace.id])
               return (
                 <div key={workspace.id} className={subordinateRowClass}>
                   <div className="min-w-0 flex-1">

@@ -1243,6 +1243,9 @@
     "browserUse": {
       "teamDisabled": "팀에서 브라우저 사용을 꺼 두었습니다."
     },
+    "keepAwake": {
+      "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다."
     },
@@ -1618,6 +1621,12 @@
         "title": "채널",
         "switch": "전환",
         "unvetted": "검증되지 않은 버전은 정상적으로 작동하지 않을 수 있으며, 다운그레이드도 가능합니다."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수가 설정되어 있습니다. 사용 중인 Gitea 호스트에만 Orca가 토큰을 보내도록 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요).",
+        "configureServerUrlMessage": "공개 저장소는 Git 원격 저장소를 기준으로 감지됩니다. 비공개 저장소의 경우 <tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수를 설정하고 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요)."
       }
     }
   },
@@ -2128,6 +2137,9 @@
             "creation": {
               "f3785eddc2": "새 브라우저 탭"
             }
+          },
+          "availability": {
+            "desktopOnly": "데스크톱 앱에서만 사용할 수 있습니다."
           }
         }
       },
@@ -3605,8 +3617,26 @@
           "participant": "참여자",
           "teamMember": "팀원"
         },
+        "statusMergedInto": "{{base}}에 병합됨",
+        "statusChecksFailing_other": "체크 {{count}}개 실패",
+        "statusNeedsLocalRepo": "로컬 저장소 필요",
+        "readyForReview": "리뷰 준비 완료로 표시",
+        "mergeOptions": "병합 옵션",
+        "moreActions": "추가 작업",
+        "markedReady": "PR을 리뷰 준비 완료로 표시했습니다",
+        "markReadyFailed": "리뷰 준비 완료로 표시하지 못했습니다",
+        "filesTab": "파일",
+        "hideWhitespace": "공백 숨기기",
+        "diffUnified": "인라인",
+        "diffSplit": "나란히",
+        "filesViewedShort": "{{viewed}}/{{count}}개 확인함",
+        "diffOptions": "차이점 옵션",
+        "wrapLines": "줄 바꿈",
         "eb722a5a8c": "모두 확장",
-        "dd94111c18": "모두 축소"
+        "dd94111c18": "모두 축소",
+        "openFileOnGitHub": "GitHub에서 파일 열기",
+        "review": "리뷰",
+        "reviewOnGitHub": "GitHub에서 리뷰"
       },
       "QuickOpen": {
         "1dbd3f59ff": "이동",
@@ -3659,7 +3689,7 @@
         "93c57f15e5": "프로젝트를 찾을 수 없습니다.",
         "cfb56a7868": "프로젝트 검색...",
         "00022ec0ba": "프로젝트",
-        "0c11ca0b6d": "새 Jira 이슈",
+        "0c11ca0b6d": "Jira 이슈 새로 만들기",
         "d0ca4aa1d0": "라벨",
         "1742eafc14": "프로젝트 없음",
         "69591944e7": "낮음",
@@ -3691,9 +3721,9 @@
         "a98cbe7664": "팀",
         "02f67c0d09": "새 프로젝트",
         "bdebffcbfe": "선택한 팀에 대한 Linear 프로젝트를 만듭니다.",
-        "1361275ec3": "새로운 Linear 프로젝트",
+        "1361275ec3": "Linear 프로젝트 새로 만들기",
         "7f3f7b4c18": "설명(선택사항, markdown)",
-        "d3d0998b7d": "새 GitHub 이슈",
+        "d3d0998b7d": "GitHub 이슈 새로 만들기",
         "606a85c774": "열기",
         "592a55611b": "더 많은 팀을 선택하거나 새로고침해 보세요. 팀 필터는 현재 가져온 이슈 세트에 적용됩니다.",
         "618107fab3": "선택한 팀과 일치하는 가져온 이슈가 없습니다",
@@ -3756,7 +3786,7 @@
         "0b65d3fb2c": "Linear 프로젝트 검색...",
         "eec0c5c079": "검색...",
         "8964184a8b": "Linear 새로고침",
-        "3feb524d42": "새 Linear 이슈",
+        "3feb524d42": "Linear 이슈 새로 만들기",
         "0cbf7e5cf3": "Linear 작업 모드",
         "ff53631e6f": "GitHub 작업 새로고침",
         "6ffa6be99f": "GitHub 작업 새로고침 중",
@@ -5372,6 +5402,10 @@
             "active": "활성",
             "inactive": "비활성",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "컴퓨터 절전 방지: 켜짐",
+            "tooltipAutoActive": "컴퓨터 절전 방지: 활성",
+            "tooltipAutoIdle": "컴퓨터 절전 방지: 유휴",
+            "tooltipOff": "컴퓨터 절전 방지: 꺼짐",
             "onDescription": "이 컴퓨터가 절전 모드로 전환되지 않도록 항상 유지",
             "autoDescription": "에이전트가 작업하는 동안 절전 모드로 전환되지 않도록 유지",
             "offDescription": "시스템의 기본 절전 동작 허용"
@@ -7528,6 +7562,8 @@
               "lockedReason": "이 워크트리는 Git에 의해 잠겨 있습니다. Git 보고: {{value0}}. 저장소에서 git worktree unlock <worktree-path>을 실행한 후 삭제를 다시 시도하세요.",
               "unstoppedPty": "Orca는 이 워크스페이스의 모든 터미널이 종료되었는지 확인할 수 없어 파일을 삭제하기 전에 중지되었습니다. 어쨌든 제거하려면 강제 삭제를 사용하세요.",
               "unstoppedPtyLive": "이 워크스페이스에는 여전히 실행 중인 터미널이 있으므로 Orca는 파일을 삭제하기 전에 중지되었습니다. 강제 삭제는 해당 작업을 종료하고 해당 작업에 포함된 커밋되지 않은 작업을 모두 삭제합니다.",
+              "runningAgentSession": "Orca가 이 워크스페이스의 모든 에이전트 세션이 닫혔는지 확인하지 못했습니다. 그래도 제거하려면 강제 삭제를 사용하세요.",
+              "runningAgentSessionLive": "이 워크스페이스에 Orca가 닫지 못한 실행 중인 에이전트 세션이 아직 있습니다. 강제 삭제를 사용하면 해당 세션이 보유한 모든 작업이 폐기됩니다.",
               "submodules": "이 워크스페이스에는 하위 모듈이 포함되어 있어 Git에서 강제 삭제로만 삭제할 수 있습니다. 강제 삭제는 하위 모듈에서 푸시하지 않은 커밋, 로컬 브랜치, 스태시도 모두 영구적으로 삭제합니다."
             },
             "failure": {
@@ -8581,7 +8617,8 @@
           "c5a273a809": "{{value0}}에서",
           "80bffd32bf": "쿠키 가져오기",
           "bd7d68f138": "파일에서…",
-          "removeProfile": "프로필 삭제"
+          "removeProfile": "프로필 삭제",
+          "removeFailed": "프로필 '{{value0}}' 삭제에 실패했습니다."
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "쿠키 가져오기가 적합하지 않은 경우 컴퓨터 사용은 로컬 앱을 제어할 수 있으며 해당되는 경우 기존 로그인 브라우저 세션을 사용할 수 있습니다. Orca Computer Use 스킬을 설치하세요. macOS에도 개인정보 보호 권한이 필요합니다.",
@@ -8838,6 +8875,16 @@
             "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
             "copy": "메모리를 덜 쓰고 새 채팅이 더 빨리 시작됩니다. 공유 프로세스가 중단되면 그 프로세스의 모든 채팅이 다시 연결됩니다. 변경한 뒤 이 컴퓨터에서 시작한 채팅에 적용되며, 원격 및 WSL 호스트는 채팅마다 프로세스를 하나씩 유지합니다.",
             "toggleLabel": "공유 Codex 서버 전환"
+          },
+          "activityCenter": {
+            "title": "활동 센터",
+            "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+            "copy": "사용자의 조치가 필요한 에이전트, 아직 읽지 않은 작업 결과, 봇 요청을 모아 보는 활동 수신함을 앱 레일에 추가합니다. 앱 레일이 필요합니다.",
+            "toggleLabel": "활동 센터 전환",
+            "confirmAppRailTitle": "활동 센터에 필요한 앱 레일을 켤까요?",
+            "confirmAppRailDescription": "활동 센터는 앱 레일에 표시됩니다. 활동 센터를 켜면 실험적 기능인 앱 레일도 함께 켜집니다.",
+            "confirmAppRailCancel": "취소",
+            "confirmAppRailConfirm": "둘 다 켜기"
           }
         },
         "FloatingWorkspacePane": {
@@ -10974,6 +11021,16 @@
               "description": "설정이 같은 Codex 채팅은 채팅마다 백그라운드 프로세스를 시작하지 않고 하나를 공유합니다.",
               "codex": "codex",
               "memory": "메모리"
+            },
+            "activityCenter": {
+              "title": "활동 센터",
+              "description": "확인이 필요한 에이전트와 봇을 모아 보는 앱 레일의 통합 수신함입니다.",
+              "activity": "활동",
+              "activityCenter": "활동 센터",
+              "inbox": "수신함",
+              "notifications": "알림",
+              "agents": "에이전트",
+              "bots": "봇"
             }
           }
         },
@@ -13443,6 +13500,9 @@
         "TerminalRenderingSection": {
           "fffab5890b": "SIXEL, iTerm2(IIP) 및 Kitty 그래픽 프로토콜을 사용하여 터미널에 이미지를 직접 표시합니다.",
           "08db7947d8": "인라인 이미지"
+        },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
@@ -19695,7 +19755,8 @@
           "openAccountSettings": "계정 설정 열기",
           "deleteManyDescription_other": "아티팩트 {{count}}개를 공개 링크에서 더 이상 사용할 수 없습니다.",
           "deleteNamedFailed": "“{{name}}”을(를) 삭제할 수 없습니다.",
-          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다."
+          "deleteBatchStopped_other": "“{{name}}”을(를) 삭제할 수 없습니다. 나머지 {{count}}개는 삭제되지 않았습니다.",
+          "deleted_other": "아티팩트 {{count}}개 삭제됨"
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "아티팩트로 공유",
@@ -20694,6 +20755,7 @@
         "shortenMessage": "줄이거나 나눈 다음 다시 보내세요.",
         "optionRejected": "에이전트가 이 설정을 받아들이지 않았습니다.",
         "goalsUnsupported": "이 에이전트는 목표를 지원하지 않습니다.",
+        "goalsDisabled": "이 에이전트의 설정에서 목표 기능이 꺼져 있어 목표가 변경되지 않았습니다.",
         "agentRefused": "에이전트가 이를 거부했습니다.",
         "ownerUnproven": "이 채팅의 이전 에이전트가 아직 실행 중일 수 있습니다.",
         "reopenChat": "다시 확인하려면 채팅을 다시 여세요.",
@@ -21747,7 +21809,8 @@
         "unavailable": "이 페이지는 미리 볼 수 없습니다."
       },
       "workers": {
-        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다."
+        "stopUnconfirmed": "Orca가 워커가 중지되었는지 확인하지 못했습니다.",
+        "stopHelperUnconfirmed": "Orca가 {{agent}}의 도우미 중지 여부를 확인하지 못했습니다."
       },
       "connectorAsker": {
         "anApp": "어떤 앱",
@@ -25802,6 +25865,16 @@
       "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
     },
+    "lastSignedInTooltip": "마지막 로그인: {{value0}}",
+    "search": {
+      "placeholder": "계정 검색…",
+      "ariaLabel": "계정 검색",
+      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
+      "resultsStatus": "계정 {{value1}}개 중 {{value0}}개",
+      "matchCount": "{{value1}}개 중 {{value0}}개",
+      "clear": "검색 지우기",
+      "clearButton": "지우기"
+    },
     "order": {
       "handle": "{{account}} 순서 바꾸기",
       "moveDown": "아래로 이동",
@@ -26083,6 +26156,7 @@
       "keepChildren": "하위 유지",
       "forceReason": {
         "runningAgentSession": "에이전트 세션이 아직 실행 중이어서 삭제할 수 없습니다.",
+        "runningAgentSessionUnconfirmed": "모든 에이전트 세션이 닫혔는지 확인할 수 없었습니다.",
         "unstoppedPty": "터미널 프로세스가 아직 실행 중이어서 삭제할 수 없습니다.",
         "submodules": "서브모듈이 포함되어 있습니다. 강제 삭제하면 푸시되지 않은 커밋, 로컬 브랜치 및 스태시가 영구적으로 제거됩니다.",
         "orphanDirectory": "Git 등록 없이 워크스페이스 폴더가 디스크에 남아 있습니다.",
@@ -27632,7 +27706,10 @@
         "linearTeam": "Linear 팀 {{count}}개",
         "people": "{{count}}명",
         "linearProject_one": "Linear 프로젝트",
-        "linearProject_other": "Linear 프로젝트 {{count}}개"
+        "linearProject_other": "Linear 프로젝트 {{count}}개",
+        "githubAccount_other": "GitHub 계정 {{count}}개",
+        "slackWorkspace_other": "Slack 워크스페이스 {{count}}개",
+        "linearWorkspace_other": "Linear 워크스페이스 {{count}}개"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -29625,7 +29702,15 @@
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
-        "suggested": "추천"
+        "suggested": "추천",
+        "other": "기타…",
+        "yourAnswer": "내 답변…",
+        "otherLabel": "기타 답변",
+        "otherToBox": "Shift+Enter를 누르면 댓글 입력란에서 파일을 첨부하여 답변할 수 있습니다",
+        "sendOther": "답변 보내기",
+        "answered": "답변함",
+        "answeredCount": "{{total}}개 중 {{count}}개 답변함",
+        "change": "변경"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {

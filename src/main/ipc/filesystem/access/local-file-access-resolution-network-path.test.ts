@@ -34,7 +34,8 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   ...(await importOriginal<typeof AsarTransparentFs>()),
   realpathWithoutArchiveLock: vi.fn(recordFsCall('realpath')),
-  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat'))
+  lstatWithoutArchiveLock: vi.fn(recordFsCall('lstat')),
+  openWithoutArchiveLock: vi.fn(recordFsCall('open'))
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()

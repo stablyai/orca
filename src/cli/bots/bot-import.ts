@@ -10,9 +10,9 @@ import {
   BotImportPlanInputSchema
 } from '../../shared/bots/bot-import-cards'
 import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
-import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -29,12 +29,13 @@ function requireCaller(): string {
 
 /** The --file JSON, checked here so a mistake names the field rather than failing on the host. */
 async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>): Promise<T> {
-  const text = await readFile(resolveCallerFilePath(path, cwd), 'utf8').catch(() => {
+  const bytes = await readFile(resolveCallerFilePath(path, cwd)).catch(() => {
     throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
   })
+  const text = decodeInputText(bytes, path)
   let value: unknown
   try {
-    value = parseJsonWithoutByteOrderMark(text)
+    value = JSON.parse(text)
   } catch {
     throw new RuntimeClientError('invalid_argument', `${path} is not valid JSON.`)
   }

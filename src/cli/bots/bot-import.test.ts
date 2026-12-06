@@ -24,9 +24,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-it('reads a plan card file saved with a UTF-8 BOM', async () => {
+it.each([
+  ['UTF-8', Buffer.from(`\uFEFF${JSON.stringify(PLAN)}`)],
+  ['UTF-16LE', Buffer.from(`\uFEFF${JSON.stringify(PLAN)}`, 'utf16le')]
+])('reads a plan card file saved as %s with a BOM', async (_encoding, bytes) => {
   const path = join(dir, 'plan.json')
-  await writeFile(path, `\uFEFF${JSON.stringify(PLAN)}`)
+  await writeFile(path, bytes)
   const call = vi.fn().mockResolvedValue({ result: { message: 'ok' } })
   vi.spyOn(process.stdout, 'write').mockReturnValue(true)
 

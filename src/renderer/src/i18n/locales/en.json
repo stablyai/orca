@@ -13801,7 +13801,8 @@
                   "statusConnected": "Connected",
                   "statusUnavailable": "Unavailable",
                   "statusNotInstalled": "Not installed",
-                  "statusNotAuthenticated": "Not authenticated"
+                  "statusNotAuthenticated": "Not authenticated",
+                  "scopeFollowsWorkspace": "Checked with the CLI on the host that runs the open workspace."
                 }
               }
             }
