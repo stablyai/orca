@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
+import {
+  restoreLinkActionFocus,
+  useWorktreeCardDetailsHoverControl
+} from './worktree-card-details-hover-state'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -12,11 +15,15 @@ function mount(html: string): HTMLElement {
   return document.querySelector<HTMLElement>('[data-invoker]')!
 }
 
-function focusFallback(invoker: HTMLElement): Element | null {
+function hoverControl(invoker: HTMLElement) {
   const { result } = renderHook(() => useWorktreeCardDetailsHoverControl())
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hover triggers register any element through this anchor-typed ref.
   result.current.registerInvoker(invoker as HTMLAnchorElement)
-  result.current.focusInvoker()
+  return result.current
+}
+
+function focusFallback(invoker: HTMLElement): Element | null {
+  hoverControl(invoker).focusInvoker()
   return document.activeElement
 }
 
@@ -44,31 +51,119 @@ describe('hover trigger focus fallback', () => {
     const invoker = mount('<div tabindex="0" data-panel><span data-invoker>meta</span></div>')
     expect(focusFallback(invoker)).toBe(document.querySelector('[data-panel]'))
   })
+})
 
-  // A pinned workspace also listed in its group renders two options for one worktree.
-  const listbox = (activeRow: string | null, invokingRow: string) =>
-    mount(
-      `<div role="listbox" tabindex="0" ${activeRow ? `aria-activedescendant="${activeRow}"` : ''}>` +
-        `<div role="option" id="pinned"><span ${invokingRow === 'pinned' ? 'data-invoker' : ''}>meta</span></div>` +
-        `<div role="option" id="grouped"><span ${invokingRow === 'grouped' ? 'data-invoker' : ''}>meta</span></div>` +
-        '</div>'
+describe('link chooser focus return in the sidebar workspace list', () => {
+  type Title = 'enabled' | 'disabled' | 'missing'
+  type Row = { id: string; selected?: boolean; title?: Title; invoker?: boolean }
+
+  // A classic row: its title is a sibling of the metadata hover trigger, inside the same option.
+  const option = ({ id, selected = false, title = 'enabled', invoker = false }: Row): string => {
+    const tabStop = title === 'enabled' ? ' tabindex="0"' : ''
+    const titleHtml =
+      title === 'missing' ? '' : `<span data-worktree-title-inline-rename=""${tabStop}>${id}</span>`
+    const trigger = `<div ${invoker ? 'data-invoker' : ''}><span>meta</span></div>`
+    return `<div role="option" id="${id}" aria-selected="${selected}">${titleHtml}${trigger}</div>`
+  }
+
+  /** Workspace A is active and selected; B is pinned and also listed in its group. */
+  function sidebar(rows: Row[], activeRow: string | null = 'a'): HTMLElement {
+    const active = activeRow ? ` aria-activedescendant="${activeRow}"` : ''
+    const invoker = mount(
+      `<div role="listbox" tabindex="0" aria-label="Worktrees" data-list="workspaces"${active}>` +
+        `${rows.map(option).join('')}</div>` +
+        '<div role="listbox" tabindex="0" aria-label="Other" data-list="other"></div>'
     )
-  const activeRow = () => document.activeElement?.getAttribute('aria-activedescendant')
+    listbox().scrollTop = 40
+    return invoker
+  }
+  const listbox = () => document.querySelector<HTMLElement>('[data-list="workspaces"]')!
+  const titleOf = (id: string) =>
+    document.getElementById(id)!.querySelector('[data-worktree-title-inline-rename]')
+  const listState = () => ({
+    selected: Array.from(document.querySelectorAll('[aria-selected="true"]')).map((row) => row.id),
+    activeRow: listbox().getAttribute('aria-activedescendant'),
+    scrollTop: listbox().scrollTop
+  })
+  const unchanged = { selected: ['a'], activeRow: 'a', scrollTop: 40 }
+  const rowsWithInvoker = (invoking: string, rows: Row[]): Row[] =>
+    rows.map((row) => ({ ...row, invoker: row.id === invoking }))
+  const both: Row[] = [{ id: 'pinned-b' }, { id: 'a', selected: true }, { id: 'grouped-b' }]
 
-  it('returns to the listbox when its active row is the invoking row', () => {
-    const invoker = listbox('grouped', 'grouped')
-    expect(focusFallback(invoker)).toBe(document.querySelector('[role="listbox"]'))
-    expect(activeRow()).toBe(invoker.closest('[role="option"]')!.id)
+  it('returns to the link itself while it is still shown', () => {
+    const invoker = sidebar(rowsWithInvoker('grouped-b', both))
+    const control = hoverControl(invoker)
+    const link = document.createElement('a')
+    link.href = 'https://example.com/'
+    document.body.append(link)
+    restoreLinkActionFocus(link, link.getAttribute('href'), control.focusInvoker)
+    expect(document.activeElement).toBe(link)
   })
 
-  it("returns to the row that was active from another row, even the same worktree's other copy", () => {
-    const invoker = listbox('pinned', 'grouped')
-    expect(focusFallback(invoker)).toBe(document.querySelector('[role="listbox"]'))
-    expect(activeRow()).toBe('pinned')
+  for (const invoking of ['pinned-b', 'grouped-b']) {
+    it(`returns to the title of the ${invoking} copy that opened it, with the list unchanged`, () => {
+      const invoker = sidebar(rowsWithInvoker(invoking, both))
+      const control = hoverControl(invoker)
+      // The link's hover card is gone.
+      restoreLinkActionFocus(document.createElement('a'), null, control.focusInvoker)
+      expect(document.activeElement).toBe(titleOf(invoking))
+      expect(listState()).toEqual(unchanged)
+    })
+  }
+
+  it("returns to the pinned copy's title while its group, with the other copy, is collapsed", () => {
+    const invoker = sidebar(
+      rowsWithInvoker('pinned-b', [{ id: 'pinned-b' }, { id: 'a', selected: true }])
+    )
+    expect(focusFallback(invoker)).toBe(titleOf('pinned-b'))
+    expect(listState()).toEqual(unchanged)
   })
 
-  it('leaves focus alone when the listbox has no active row', () => {
-    const invoker = listbox(null, 'grouped')
-    expect(focusFallback(invoker)).toBe(document.body)
+  for (const title of ['disabled', 'missing'] as const) {
+    it(`returns to the list, keeping its active row, when the row's title is ${title}`, () => {
+      const invoker = sidebar(
+        rowsWithInvoker('grouped-b', [
+          { id: 'a', selected: true },
+          { id: 'grouped-b', title }
+        ])
+      )
+      expect(focusFallback(invoker)).toBe(listbox())
+      expect(listState()).toEqual(unchanged)
+    })
+  }
+
+  it('returns to its own list, not another, when the invoking row was removed', () => {
+    const invoker = sidebar(rowsWithInvoker('grouped-b', both))
+    const control = hoverControl(invoker)
+    document.getElementById('grouped-b')!.remove()
+    control.focusInvoker()
+    expect(document.activeElement).toBe(listbox())
+    expect(listState()).toEqual(unchanged)
+  })
+
+  it('returns to its own list after the removed row unregistered its trigger', () => {
+    const invoker = sidebar(rowsWithInvoker('grouped-b', both))
+    const control = hoverControl(invoker)
+    document.getElementById('grouped-b')!.remove()
+    control.registerInvoker(null)
+    control.focusInvoker()
+    expect(document.activeElement).toBe(listbox())
+  })
+
+  it('focuses the list itself, to announce its label, when it has no active row', () => {
+    const invoker = sidebar(
+      rowsWithInvoker('grouped-b', [{ id: 'a' }, { id: 'grouped-b', title: 'disabled' }]),
+      null
+    )
+    expect(focusFallback(invoker)).toBe(listbox())
+    expect(listbox().hasAttribute('aria-activedescendant')).toBe(false)
+  })
+
+  it('leaves focus alone once the list itself is gone', () => {
+    const invoker = sidebar(rowsWithInvoker('grouped-b', both))
+    const control = hoverControl(invoker)
+    listbox().remove()
+    control.focusInvoker()
+    expect(document.activeElement).toBe(document.body)
   })
 })

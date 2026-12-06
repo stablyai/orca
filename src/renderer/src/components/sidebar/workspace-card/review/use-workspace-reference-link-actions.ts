@@ -11,7 +11,10 @@ import {
   plainClickDestinationsFor,
   usesHttpLinkMode
 } from '@/lib/links/preferences/http-link-mode'
-import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
+import {
+  restoreLinkActionFocus,
+  type WorktreeCardDetailsHoverControl
+} from '../details/worktree-card-details-hover-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export function useWorkspaceReferenceLinkActions(
@@ -104,17 +107,7 @@ export function useWorkspaceReferenceLinkActions(
             }
           }
         : {}),
-      restoreFocus: () => {
-        if (
-          anchor instanceof HTMLElement &&
-          anchor.isConnected &&
-          anchor.getAttribute('href') === anchorHref
-        ) {
-          anchor.focus({ preventScroll: true })
-        } else {
-          focusInvoker()
-        }
-      },
+      restoreFocus: () => restoreLinkActionFocus(anchor, anchorHref, focusInvoker),
       request: (request) => {
         handleLinkActionsOpenChange(true)
         const displayedRequest = {
