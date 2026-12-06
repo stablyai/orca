@@ -120,10 +120,13 @@ const FIRST_RUN_RULES = [
   "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
 ]
 
-/** What a new bot's Chat turn carries while first run lasts. */
+/** What a new bot's Chat turn carries while first run lasts. The whole block is fenced so the
+ *  user's own words after it stay a separate message, even when it rides along in the user role. */
 export const BOT_FIRST_RUN_RULES = [
+  '<orca-first-run>',
   "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
-  `## First run\n\n${FIRST_RUN_RULES.join('\n')}`
+  `## First run\n\n${FIRST_RUN_RULES.join('\n')}`,
+  '</orca-first-run>'
 ].join('\n\n')
 
 /** Keeps the first `cap` lines and says how many were left out. */
