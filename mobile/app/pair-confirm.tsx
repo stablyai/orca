@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { View, BackHandler, ScrollView, Text, type HostInstance } from 'react-native'
+import { BackHandler, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronLeft, CircleAlert, Laptop } from 'lucide-react-native'
@@ -15,15 +15,14 @@ import {
 } from '../src/pairing/pre-profile-pairing-coordinator'
 import type { ConnectionLogEntry } from '../src/diagnostics/connection/connection-log-types'
 import { useRefreshHostClient } from '../src/transport/connection/host-client-hooks'
-import { radii, spacing, typography } from '../src/theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagnostics-report'
 import { MobileStateView } from '../src/components/feedback/MobileStateView'
-import { NavBar } from '../src/components/nav-bar/NavBar'
-import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
-import { SheetPrimaryButton } from '../src/components/sheets/SheetPrimaryButton'
-import { SheetSecondaryButton } from '../src/components/sheets/SheetSecondaryButton'
+import { Bar } from '../src/ui/components/Bar'
+import { Button } from '../src/ui/components/Button'
+import { IconButton } from '../src/ui/components/IconButton'
+import { Text } from '../src/ui/components/Text'
+import { cn, ScrollView, View } from '../src/ui/primitives'
 import {
   loadMobileOnboardingSteps,
   mobileOnboardingDestination
@@ -62,7 +61,6 @@ function PairConfirmContent({
   routeState: PairConfirmRouteState
   serverName: string | null
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const refreshHostClient = useRefreshHostClient()
@@ -187,6 +185,7 @@ function PairConfirmContent({
   if (offer && resolvedStatus === 'awaiting-confirm') {
     body = (
       <>
+        {/* The old state view: only it lays the identity card under the message. */}
         <MobileStateView
           icon={Laptop}
           title={
@@ -199,28 +198,33 @@ function PairConfirmContent({
           message={t('app.pairConfirm.onlyYourOwn', 'Only pair with a computer you trust.')}
         >
           {peerIdentity && (peerIdentity.endpointHost || peerIdentity.fingerprint) ? (
-            <View style={styles.identityCard}>
+            <View className="overflow-hidden rounded-md border border-separator bg-card">
               {peerIdentity.endpointHost ? (
-                <View style={styles.identityRow}>
-                  <Text style={styles.identityLabel}>
+                <View className="flex-row items-center justify-between gap-3 px-3 py-2">
+                  <Text variant="footnote" tone="muted">
                     {t('app.pairConfirm.addressLabel', 'Address')}
                   </Text>
-                  <Text style={styles.identityValue} numberOfLines={1} ellipsizeMode="middle">
+                  <Text
+                    variant="mono"
+                    numberOfLines={1}
+                    ellipsizeMode="middle"
+                    className="shrink text-right"
+                  >
                     {peerIdentity.endpointHost}
                   </Text>
                 </View>
               ) : null}
               {peerIdentity.fingerprint ? (
                 <View
-                  style={[
-                    styles.identityRow,
-                    peerIdentity.endpointHost ? styles.identityRowSeparated : null
-                  ]}
+                  className={cn(
+                    'flex-row items-center justify-between gap-3 px-3 py-2',
+                    peerIdentity.endpointHost && 'border-t border-separator'
+                  )}
                 >
-                  <Text style={styles.identityLabel}>
+                  <Text variant="footnote" tone="muted">
                     {t('app.pairConfirm.keyFingerprintLabel', 'Key fingerprint')}
                   </Text>
-                  <Text style={styles.identityValue} selectable>
+                  <Text variant="mono" selectable className="shrink text-right">
                     {peerIdentity.fingerprint}
                   </Text>
                 </View>
@@ -228,29 +232,35 @@ function PairConfirmContent({
             </View>
           ) : null}
         </MobileStateView>
-        <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-          <SheetPrimaryButton
+        <View className="gap-2 px-4" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+          <Button
+            size="lg"
             label={t('app.pairConfirm.pairButton', 'Pair')}
             onPress={() => void confirm()}
           />
-          <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={cancel} />
+          <Button
+            size="lg"
+            variant="secondary"
+            label={t('common.cancel', 'Cancel')}
+            onPress={cancel}
+          />
         </View>
       </>
     )
   } else if (resolvedStatus === 'connecting') {
     body = (
-      <View style={[styles.centered, { paddingBottom: insets.bottom }]}>
+      <View className="flex-1 items-center justify-center" style={{ paddingBottom: insets.bottom }}>
         <PairingProgress
           succeeded={paired}
           connectingLabel={t('app.pairConfirm.connecting', 'Connecting…')}
-          labelStyle={styles.connectingText}
         />
       </View>
     )
   } else {
     // Scrolls so an opened log never pushes Back to home off screen.
     body = (
-      <ScrollView contentContainerStyle={styles.scrollFill}>
+      // The old state view: only it can open the connection log under the message.
+      <ScrollView contentContainerClassName="grow">
         <MobileStateView
           icon={CircleAlert}
           title={t('app.pairScan.couldNotPair', 'Couldn’t pair')}
@@ -264,10 +274,14 @@ function PairConfirmContent({
   }
 
   return (
-    <View ref={setPairConfirmRootRef} style={[styles.container, { paddingTop: insets.top }]}>
-      <NavBar
+    <View
+      ref={setPairConfirmRootRef}
+      className="flex-1 bg-background"
+      style={{ paddingTop: insets.top }}
+    >
+      <Bar
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             accessibilityLabel={t('common.back', 'Back')}
             onPress={cancel}
@@ -278,55 +292,3 @@ function PairConfirmContent({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  scrollFill: { flexGrow: 1 },
-  foot: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  connectingText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    marginTop: spacing.lg
-  },
-  identityCard: {
-    backgroundColor: colors.bgPanel,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
-    borderWidth: 1,
-    overflow: 'hidden'
-  },
-  identityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
-  },
-  identityRowSeparated: {
-    borderTopColor: colors.separator,
-    borderTopWidth: 1
-  },
-  identityLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  identityValue: {
-    color: colors.textPrimary,
-    flexShrink: 1,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    textAlign: 'right'
-  }
-}))

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
   useAnimatedRef,
@@ -8,16 +8,17 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { ArrowUpDown } from 'lucide-react-native'
-import { spacing } from '../src/theme/mobile-theme'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
+import { IconButton } from '../src/ui/components/IconButton'
+import { View } from '../src/ui/primitives'
 import { setDragReorderScrollEnabled } from '../src/components/reorder/drag-reorder-scroll-lock'
 import { TerminalShortcutSettings } from '../src/terminal/shortcuts/settings/TerminalShortcutSettings'
-import { SettingsNavBar, settingsScreenStylesSheet } from '../src/settings/settings-screen-frame'
-import { useThemedStyles } from '../src/theme/themed-styles'
+import { SettingsNavBar } from '../src/settings/settings-screen-frame'
+
+// Gesture Handler's root takes no className; it only has to fill the screen.
+const GESTURE_ROOT_STYLE = { flex: 1 }
 
 export default function TerminalKeysScreen() {
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -36,15 +37,15 @@ export default function TerminalKeysScreen() {
   )
 
   return (
-    <GestureHandlerRootView style={settingsScreenStyles.container}>
-      <SafeAreaView style={settingsScreenStyles.container} edges={['top']}>
+    <GestureHandlerRootView style={GESTURE_ROOT_STYLE}>
+      <View className="flex-1 bg-background-grouped" style={{ paddingTop: insets.top }}>
         <SettingsNavBar
           title={t('app.terminalSettings.keyRow', 'Key row')}
           onBack={() => router.back()}
           trailing={
-            <NavBarButton
+            <IconButton
               icon={ArrowUpDown}
-              active={editing}
+              selected={editing}
               accessibilityLabel={
                 editing
                   ? t('app.terminalSettings.doneReordering', 'Done reordering')
@@ -56,10 +57,12 @@ export default function TerminalKeysScreen() {
         />
         <Animated.ScrollView
           ref={scrollRef}
-          contentContainerStyle={[
-            settingsScreenStyles.scrollContent,
-            { paddingBottom: insets.bottom + spacing.xl }
-          ]}
+          // The 16 screen margin, as SettingsScreen's content.
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 8,
+            paddingBottom: insets.bottom + 24
+          }}
           showsVerticalScrollIndicator={false}
           onScroll={scrollHandler}
           scrollEventThrottle={16}
@@ -75,7 +78,7 @@ export default function TerminalKeysScreen() {
             onDragActiveChange={handleDragActiveChange}
           />
         </Animated.ScrollView>
-      </SafeAreaView>
+      </View>
     </GestureHandlerRootView>
   )
 }

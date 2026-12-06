@@ -70,6 +70,20 @@ vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
   PushLevels: ({ children }: { children: unknown }) => children
 }))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
+// The Paper frame needs NativeWind and Animated, which this node test doesn't load; keep its text.
+vi.mock('../../settings/settings-screen-frame', () => {
+  const React = require('react')
+  const pass = ({ children, footer }: { children?: unknown; footer?: unknown }) =>
+    React.createElement(React.Fragment, null, children, footer ?? null)
+  return {
+    SettingsScreen: pass,
+    SettingsSection: pass,
+    SettingsNote: ({ children }: { children?: unknown }) =>
+      React.createElement('Text', null, children),
+    SettingsEmptyRow: ({ children }: { children?: unknown }) =>
+      React.createElement('Text', null, children)
+  }
+})
 
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',

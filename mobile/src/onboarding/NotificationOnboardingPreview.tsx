@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { Animated, Easing, Text, View } from 'react-native'
+import { Animated, Easing } from 'react-native'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
 
 function sampleNotifications(t: Translate) {
@@ -34,7 +34,6 @@ type Props = {
 /** Decorative banners; the surrounding copy is the accessible explanation. */
 export function NotificationOnboardingPreview({ active }: Props) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const notifications = sampleNotifications(t)
   const reduceMotion = useReducedMotionEnabled()
   const first = useRef(new Animated.Value(0)).current
@@ -87,7 +86,7 @@ export function NotificationOnboardingPreview({ active }: Props) {
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
       testID="notification-onboarding-preview"
-      style={styles.stack}
+      className="mb-10 w-full max-w-[320px] gap-2"
     >
       <Animated.View style={bannerMotion(first)}>
         <SampleBanner notification={notifications[0]} />
@@ -105,21 +104,24 @@ function SampleBanner({
   notification: ReturnType<typeof sampleNotifications>[number]
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.card}>
-      <View style={styles.appIcon}>
+    <View className="flex-row items-center gap-3 rounded-lg border border-separator bg-card p-3">
+      <View className="size-8 items-center justify-center rounded-md bg-fill">
         <OrcaLogo size={14} />
       </View>
-      <View style={styles.cardCopy}>
-        <View style={styles.cardMeta}>
-          <Text style={styles.appName}>Orca</Text>
-          <Text style={styles.now}>{t('onboarding.notificationOnboardingPreview.now', 'now')}</Text>
+      <View className="min-w-0 flex-1">
+        <View className="mb-0.5 flex-row items-center justify-between">
+          <Text variant="caption" weight="semibold" tone="muted">
+            Orca
+          </Text>
+          <Text variant="caption" tone="muted">
+            {t('onboarding.notificationOnboardingPreview.now', 'now')}
+          </Text>
         </View>
-        <Text style={styles.cardTitle} numberOfLines={1}>
+        <Text variant="subhead" weight="semibold" numberOfLines={1}>
           {notification.title}
         </Text>
-        <Text style={styles.cardBody} numberOfLines={1}>
+        <Text variant="footnote" tone="muted" numberOfLines={1}>
           {notification.body}
         </Text>
       </View>
@@ -140,60 +142,3 @@ function bannerMotion(progress: Animated.Value) {
     ]
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  stack: {
-    width: '100%',
-    maxWidth: 320,
-    gap: spacing.sm,
-    marginBottom: spacing.xl + spacing.lg
-  },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.bgPanel,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md
-  },
-  appIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.tile,
-    backgroundColor: colors.bgRaised,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  cardCopy: {
-    flex: 1,
-    minWidth: 0
-  },
-  cardMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2
-  },
-  appName: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  now: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  cardTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  cardBody: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    marginTop: 1
-  }
-}))

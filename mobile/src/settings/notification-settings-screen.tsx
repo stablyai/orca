@@ -2,10 +2,9 @@ import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import type { NotificationSettingsOperations } from './notification-settings-operations'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 
 const DEFAULT_PERMISSION_STATE: NotificationPermissionState = {
@@ -136,25 +135,19 @@ export default function NotificationsScreen({
       onBack={onBack}
     >
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
-      <SettingsSection first footer={hint}>
+      <SettingsSection footer={hint}>
         <ListRow
           key="enabled"
           title={t(
             'settings.notificationSettingsScreen.enableNotifications',
             'Enable notifications'
           )}
-          accessory={
-            <MobileSwitch
-              value={switchEnabled}
-              testID="notification-enabled"
-              accessibilityLabel={t(
-                'settings.notificationSettingsScreen.enableNotifications',
-                'Enable notifications'
-              )}
-              disabled={notificationsBlocked || saving}
-              onValueChange={(v) => void togglePush(v)}
-            />
-          }
+          toggle={{
+            value: switchEnabled,
+            testID: 'notification-enabled',
+            disabled: notificationsBlocked || saving,
+            onValueChange: (v) => void togglePush(v)
+          }}
         />
         {notificationsBlocked ? (
           <ListRow

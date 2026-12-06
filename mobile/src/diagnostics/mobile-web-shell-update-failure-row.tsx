@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
 import type { MobileWebShellUpdateFailure } from '../mobile-web-shell/update-recovery/mobile-web-shell-update-failure'
 import { processGenerationStore } from '../mobile-web-shell/generations/process-generation-store'
 import { loadHosts } from '../host-catalog/host-store'
 import { formatUpdateFailure } from './mobile-web-shell-update-failure-copy'
-import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { ListGroup, SectionHeader } from '../components/list/ListGroup'
-import { useThemedStyles } from '../theme/themed-styles'
+import { SettingsSection } from '../settings/settings-screen-frame'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 
 type Line = { readonly hostId: string; readonly text: string }
 
@@ -27,7 +26,6 @@ export function updateFailureLines(
 
 // Release console output never reaches logcat; this row is the only update-failure evidence visible there. Mount only in shell-capable builds.
 export function MobileWebShellUpdateFailureRow() {
-  const styles = useThemedStyles(troubleshootScreenStylesSheet)
   const t = useMobileTranslation()
   const [lines, setLines] = useState<readonly Line[]>([])
 
@@ -51,23 +49,22 @@ export function MobileWebShellUpdateFailureRow() {
   }
   return (
     <View testID="mobile-web-shell-update-failures">
-      <SectionHeader
+      <SettingsSection
         title={t('diagnostics.mobileWebShellUpdateFailureRow.title', 'Workspace updates')}
-        first
-      />
-      <ListGroup style={styles.group}>
-        <View key="lines" style={styles.noteBody}>
+      >
+        <View key="lines" className="gap-1 px-4 py-3">
           {lines.map((line) => (
             <Text
               key={line.hostId}
-              style={styles.stepText}
+              variant="footnote"
+              tone="muted"
               testID="mobile-web-shell-update-failure"
             >
               {line.text}
             </Text>
           ))}
         </View>
-      </ListGroup>
+      </SettingsSection>
     </View>
   )
 }

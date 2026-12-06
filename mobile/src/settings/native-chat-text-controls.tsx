@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { MobileSlider } from '../components/controls/MobileSlider'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -9,16 +8,28 @@ import {
   NATIVE_CHAT_TEXT_SIZE_MIN,
   type NativeChatLineSpacing
 } from '../session/native-chat/preferences/native-chat-text-settings'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 
 export function nativeChatLineSpacingSegments(
   t: Translate
-): { value: NativeChatLineSpacing; label: string }[] {
+): { value: NativeChatLineSpacing; label: string; testID: string }[] {
   return [
-    { value: 'compact', label: t('settings.nativeChatText.spacingCompact', 'Compact') },
-    { value: 'default', label: t('settings.nativeChatText.spacingDefault', 'Default') },
-    { value: 'relaxed', label: t('settings.nativeChatText.spacingRelaxed', 'Relaxed') }
+    {
+      value: 'compact',
+      label: t('settings.nativeChatText.spacingCompact', 'Compact'),
+      testID: 'chat-text-spacing-compact'
+    },
+    {
+      value: 'default',
+      label: t('settings.nativeChatText.spacingDefault', 'Default'),
+      testID: 'chat-text-spacing-default'
+    },
+    {
+      value: 'relaxed',
+      label: t('settings.nativeChatText.spacingRelaxed', 'Relaxed'),
+      testID: 'chat-text-spacing-relaxed'
+    }
   ]
 }
 
@@ -38,12 +49,12 @@ export function StackedRow({
   value?: string
   children: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  // ListRow's one-line row, with the control on its own line under the title.
   return (
-    <View style={styles.stacked}>
-      <View style={styles.stackedHeader}>
-        <Text style={styles.stackedTitle}>{title}</Text>
-        {value !== undefined ? <Text style={styles.stackedValue}>{value}</Text> : null}
+    <View className="gap-2 px-4 py-[11px]">
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="min-w-0 shrink">{title}</Text>
+        {value !== undefined ? <Text tone="muted">{value}</Text> : null}
       </View>
       {children}
     </View>
@@ -60,14 +71,13 @@ export function NativeChatTextSizeSlider({
   onValueChange: (size: number) => void
   onSlidingComplete?: (size: number) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <View style={styles.sliderLine}>
-      <Text style={styles.smallA} importantForAccessibility="no">
+    <View className="flex-row items-center gap-2">
+      <Text variant="footnote" tone="muted" importantForAccessibility="no">
         A
       </Text>
-      <View style={styles.slider}>
+      <View className="flex-1">
         <MobileSlider
           value={size}
           min={NATIVE_CHAT_TEXT_SIZE_MIN}
@@ -81,30 +91,9 @@ export function NativeChatTextSizeSlider({
           testID="chat-text-size"
         />
       </View>
-      <Text style={styles.largeA} importantForAccessibility="no">
+      <Text variant="title" weight="regular" tone="muted" importantForAccessibility="no">
         A
       </Text>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  stacked: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    gap: spacing.xs
-  },
-  stackedHeader: {
-    minHeight: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md
-  },
-  stackedTitle: { fontSize: 15, color: colors.textPrimary },
-  stackedValue: { fontSize: 15, color: colors.textSecondary },
-  sliderLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  slider: { flex: 1 },
-  smallA: { fontSize: 13, color: colors.textSecondary },
-  largeA: { fontSize: 20, color: colors.textSecondary }
-}))

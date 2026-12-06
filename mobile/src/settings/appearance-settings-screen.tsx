@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import {
   setMobileAppearancePreference,
   useMobileAppearancePreference,
@@ -44,7 +44,6 @@ export default function AppearanceSettingsScreen() {
       onBack={() => router.back()}
     >
       <SettingsSection
-        first
         radioGroup
         title={t('settings.appearance.theme.heading', 'Theme')}
         footer={t(
@@ -56,6 +55,7 @@ export default function AppearanceSettingsScreen() {
           <ListRow
             key={value}
             title={label}
+            role="radio"
             selected={preference === value}
             onPress={() => {
               void setMobileAppearancePreference(value).catch(() => {})
@@ -76,6 +76,7 @@ export default function AppearanceSettingsScreen() {
           <ListRow
             key={value}
             title={label}
+            role="radio"
             selected={usageDisplay === value}
             onPress={() => setUsagePercentageDisplay(value)}
           />

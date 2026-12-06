@@ -1,27 +1,25 @@
 import { useRef, useState } from 'react'
-import { View, Text, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, Copy, Ellipsis, Send } from 'lucide-react-native'
-import { spacing } from '../theme/mobile-theme'
-import { useThemedStyles } from '../theme/themed-styles'
 import { ConnectionLog } from '../components/host-connection/ConnectionLog'
-import { ListRow } from '../components/list/ListGroup'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { ListRow as WrappingListRow } from '../components/list/ListGroup'
 import { NavBarTitleButton } from '../components/nav-bar/NavBar'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { PickerModal } from '../components/sheets/PickerModal'
-import { connectionDiagnosticsScreenStylesSheet } from './connection-diagnostics-screen-styles'
+import { IconButton } from '../ui/components/IconButton'
+import { ListRow } from '../ui/components/ListRow'
+import { Menu } from '../ui/components/Menu'
+import { Sheet } from '../ui/components/Sheet'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { SheetOptions } from '../ui/components/sheet-form'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import type { ConnectionLogEntry } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { ConnectionDiagnosis } from './connection-diagnostics-analysis'
 import type { DiagnosticsSubmissionState } from './connection-diagnostics-screen-data'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import {
-  SettingsNavBar,
-  SettingsSection,
-  settingsScreenStylesSheet
-} from '../settings/settings-screen-frame'
+import { SettingsNavBar, SettingsSection } from '../settings/settings-screen-frame'
 
 function stateLabel(t: Translate, state: ConnectionState): string {
   switch (state) {
@@ -88,8 +86,6 @@ export function ConnectionDiagnosticsView({
   entries: readonly ConnectionLogEntry[]
   onBack: () => void
 }) {
-  const styles = useThemedStyles(connectionDiagnosticsScreenStylesSheet)
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const menuAnchor = useRef<HostInstance>(null)
@@ -107,7 +103,7 @@ export function ConnectionDiagnosticsView({
       : stateLabel(t, state)
   const canSend = diagnosis?.reportability === 'orca-relay'
   return (
-    <View style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
+    <View className="flex-1 bg-background-grouped" style={{ paddingTop: insets.top }}>
       <SettingsNavBar
         title={title}
         center={
@@ -128,26 +124,21 @@ export function ConnectionDiagnosticsView({
         trailing={
           // The app's own log copies even before a computer is paired, when it matters most.
           hasHost || entries.length > 0 ? (
-            <NavBarButton
-              ref={menuAnchor}
-              icon={Ellipsis}
-              accessibilityLabel={t('diagnostics.connectionDiagnosticsView.more', 'More actions')}
-              onPress={() => setMenuOpen(true)}
-            />
+            <View ref={menuAnchor} collapsable={false}>
+              <IconButton
+                icon={Ellipsis}
+                accessibilityLabel={t('diagnostics.connectionDiagnosticsView.more', 'More actions')}
+                onPress={() => setMenuOpen(true)}
+              />
+            </View>
           ) : undefined
         }
       />
 
-      <View
-        style={[
-          settingsScreenStyles.scrollContent,
-          styles.content,
-          { paddingBottom: insets.bottom + spacing.xl }
-        ]}
-      >
+      <View className="flex-1 px-4" style={{ paddingBottom: insets.bottom + 24 }}>
         {hasHost || entries.length > 0 ? (
           <>
-            <SettingsSection first>
+            <SettingsSection>
               <ListRow
                 key="status"
                 title={
@@ -160,7 +151,8 @@ export function ConnectionDiagnosticsView({
                 subtitle={hasHost && !canPickHost ? status : undefined}
               />
               {diagnosis ? (
-                <ListRow
+                // The old row: the cause is a sentence that wraps, which Paper's ListRow can't.
+                <WrappingListRow
                   key="diagnosis"
                   title={diagnosis.likelyCause}
                   wrapTitle
@@ -169,11 +161,11 @@ export function ConnectionDiagnosticsView({
                 />
               ) : null}
             </SettingsSection>
-            <View style={styles.log}>
+            <View className="mt-6 flex-1">
               {entries.length > 0 ? (
                 <ConnectionLog entries={[...entries]} title={hostName} fillAvailableHeight />
               ) : (
-                <Text style={styles.emptyText}>
+                <Text variant="footnote" tone="muted" className="px-4">
                   {t(
                     'diagnostics.connectionDiagnosticsView.noEvents',
                     'No connection events yet. Events appear as the app dials this host.'
@@ -183,13 +175,13 @@ export function ConnectionDiagnosticsView({
             </View>
           </>
         ) : (
-          <Text style={styles.emptyText}>
+          <Text variant="footnote" tone="muted" className="px-4 pt-6">
             {t('diagnostics.connectionDiagnosticsView.noHosts', 'No paired hosts.')}
           </Text>
         )}
       </View>
 
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}
@@ -222,14 +214,27 @@ export function ConnectionDiagnosticsView({
         ]}
       />
       {canPickHost ? (
-        <PickerModal
+        <Sheet
           visible={hostPickerOpen}
-          title={title}
-          options={hosts.map((host) => ({ value: host.id, label: host.name }))}
-          selected={selectedHostId ?? ''}
-          onSelect={(id) => onSelectHost(id)}
           onClose={() => setHostPickerOpen(false)}
-        />
+          header={
+            <SheetHeader
+              kind="picker"
+              title={title}
+              onClose={() => setHostPickerOpen(false)}
+              closeLabel={t('common.close', 'Close')}
+            />
+          }
+        >
+          <SheetOptions
+            options={hosts.map((host) => ({ value: host.id, label: host.name }))}
+            value={selectedHostId ?? null}
+            onSelect={(id) => {
+              onSelectHost(id)
+              setHostPickerOpen(false)
+            }}
+          />
+        </Sheet>
       ) : null}
     </View>
   )

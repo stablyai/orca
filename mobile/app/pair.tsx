@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
+import { Linking } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { radii, spacing, typography, pressedStyle } from '../src/theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
-import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
+import { Button } from '../src/ui/components/Button'
+import { Spinner } from '../src/ui/components/Progress'
+import { Text } from '../src/ui/components/Text'
+import { View } from '../src/ui/primitives'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { extractPairingCodeFromUrl } from '../src/pairing/pairing'
 
 export default function PairRedirectScreen() {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const params = useLocalSearchParams<{ code?: string }>()
@@ -48,49 +47,17 @@ export default function PairRedirectScreen() {
   }, [params.code, router])
 
   return (
-    <View style={styles.container}>
+    <View className="flex-1 items-center justify-center bg-background p-4">
       {missingCode ? (
         <>
-          <Text style={styles.errorText}>{t('app.pair.missingCode', 'Missing pairing code')}</Text>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && pressedStyle]}
-            onPress={goHome}
-          >
-            <Text style={styles.primaryButtonText}>{t('app.pair.backToHome', 'Back to home')}</Text>
-          </Pressable>
+          <Text tone="danger" className="mb-6 text-center">
+            {t('app.pair.missingCode', 'Missing pairing code')}
+          </Text>
+          <Button label={t('app.pair.backToHome', 'Back to home')} onPress={goHome} />
         </>
       ) : (
-        <ActivityIndicator size="large" color={colors.textSecondary} />
+        <Spinner />
       )}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    padding: spacing.lg
-  },
-  errorText: {
-    color: colors.statusRed,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    marginBottom: spacing.xl,
-    textAlign: 'center'
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.sm + 2
-  },
-  primaryButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  }
-}))

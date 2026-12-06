@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
-import { spacing } from '../src/theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
-import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
+import { useUiColors } from '../src/ui/theme/use-ui-colors'
+import { ListRow } from '../src/ui/components/ListRow'
 import type { Translate } from '../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { loadHosts, peekHosts } from '../src/host-catalog/host-store'
@@ -12,7 +11,6 @@ import { useHostDisplay } from '../src/host-descriptors/use-host-display'
 import { MachineGlyph } from '../src/home/MobileHomeDesktopRow'
 import { useFocusedSettingsHostClients } from '../src/settings/settings-host-client-connections'
 import type { RpcClient } from '../src/transport/rpc/rpc-client-contract'
-import { LIST_LEADING_INSET, ListRow } from '../src/components/list/ListGroup'
 import { PickerModal, type PickerOption } from '../src/components/sheets/PickerModal'
 import {
   readTerminalAutoRestoreFitMs,
@@ -108,7 +106,7 @@ function HostFitRow({
   ms: number | null | undefined
   onPress: () => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const display = useHostDisplay(host)
   // An offline computer can't take the choice, so it says so instead of opening a picker.
@@ -116,15 +114,26 @@ function HostFitRow({
     <ListRow
       title={host.name}
       value={client ? autoRestoreSummary(ms, t) : t('app.terminalSettings.offline', 'Offline')}
-      leading={<MachineGlyph kind={display.machineKind} size={18} color={colors.textSecondary} />}
-      picker={client !== null}
+      // MachineGlyph picks its icon from the machine kind, so it takes ListRow's 24 custom slot.
+      leading={{
+        kind: 'custom',
+        width: 24,
+        node: (
+          <MachineGlyph
+            kind={display.machineKind}
+            size={20}
+            color={colors.mutedForeground}
+            strokeWidth={1.5}
+          />
+        )
+      }}
+      navigates={client !== null}
       onPress={client ? onPress : undefined}
     />
   )
 }
 
 export default function TerminalSettingsScreen() {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const [hosts, setHosts] = useState<HostProfile[]>(() => peekHosts() ?? [])
@@ -215,16 +224,14 @@ export default function TerminalSettingsScreen() {
         />
       }
     >
-      <View style={styles.preview}>
-        <TerminalFontPreview
-          textScale={fontSettings.textScale}
-          fontStyle={fontSettings.fontStyle}
-          columnsWidth={window.width}
-          height={180}
-        />
-      </View>
+      <TerminalFontPreview
+        textScale={fontSettings.textScale}
+        fontStyle={fontSettings.fontStyle}
+        columnsWidth={window.width}
+        height={180}
+      />
 
-      <SettingsSection first>
+      <SettingsSection>
         <ListRow
           key="font"
           title={t('app.terminalSettings.fontAndSize', 'Font and size')}
@@ -242,7 +249,6 @@ export default function TerminalSettingsScreen() {
 
       <SettingsSection
         title={t('app.terminalSettings.leaveAppHeading', 'When you leave the app')}
-        separatorInset={LIST_LEADING_INSET}
         footer={t(
           'app.terminalSettings.leaveAppFooter',
           'Phone size keeps CLI tools from redrawing.'
@@ -267,7 +273,3 @@ export default function TerminalSettingsScreen() {
     </SettingsScreen>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  preview: { marginBottom: spacing.lg }
-}))

@@ -1,19 +1,14 @@
 import type { ReactNode } from 'react'
-import { View, ScrollView, ActivityIndicator, type HostInstance } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { HostInstance } from 'react-native'
 import { CheckCircle2, RefreshCw, XCircle, AlertTriangle } from 'lucide-react-native'
-import { spacing } from '../theme/mobile-theme'
-import { useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { troubleshootCommonIssues } from './troubleshoot-common-issues'
-import { troubleshootScreenStylesSheet } from './troubleshoot-screen-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import {
-  SettingsNavBar,
-  SettingsSection,
-  settingsScreenStylesSheet
-} from '../settings/settings-screen-frame'
-import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
+import { SettingsScreen, SettingsSection } from '../settings/settings-screen-frame'
+import { LIST_LEADING_INSET, ListRow as StatusListRow } from '../components/list/ListGroup'
+import { Icon } from '../ui/icon'
+import { ListRow } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 export type DiagnosticStatus = 'idle' | 'running' | 'done'
 
 export type CheckResult = {
@@ -23,14 +18,14 @@ export type CheckResult = {
 }
 
 function StatusIcon({ status }: { status: CheckResult['status'] }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   switch (status) {
     case 'pass':
-      return <CheckCircle2 size={18} color={colors.statusGreen} />
+      return <Icon icon={CheckCircle2} size={20} color={colors.successText} />
     case 'fail':
-      return <XCircle size={18} color={colors.statusRed} />
+      return <Icon icon={XCircle} size={20} color={colors.dangerText} />
     case 'warn':
-      return <AlertTriangle size={18} color={colors.textMuted} />
+      return <Icon icon={AlertTriangle} size={20} color={colors.mutedForeground} />
   }
 }
 
@@ -57,11 +52,8 @@ export function TroubleshootView({
   /** Developer and shell rows the route fills in. */
   developerRow?: ReactNode
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(troubleshootScreenStylesSheet)
-  const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
   const problems = checks.filter((check) => check.status === 'fail').length
   const summary =
     diagnosticStatus !== 'done'
@@ -75,70 +67,54 @@ export function TroubleshootView({
             })
   const running = diagnosticStatus === 'running'
   return (
-    <View ref={rootRef} style={[settingsScreenStyles.container, { paddingTop: insets.top }]}>
-      <SettingsNavBar
-        title={t('diagnostics.troubleshootView.title', 'Troubleshooting')}
-        onBack={onBack}
-      />
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          settingsScreenStyles.scrollContent,
-          { paddingBottom: insets.bottom + spacing.xl }
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <SettingsSection first title={summary} separatorInset={LIST_LEADING_INSET}>
-          {checks.map((check) => (
-            <ListRow
-              key={check.label}
-              title={check.label}
-              subtitle={check.detail}
-              subtitleColor={check.status === 'fail' ? colors.statusRed : undefined}
-              leading={<StatusIcon status={check.status} />}
-            />
-          ))}
-          <ListRow
-            key="run"
-            title={
-              diagnosticStatus === 'idle'
-                ? t('diagnostics.troubleshootView.runCheck', 'Run check')
-                : t('diagnostics.troubleshootView.checkAgain', 'Check again')
-            }
-            accent
-            busy={running}
-            testID="diagnostics-run"
-            leading={<RefreshCw size={18} color={colors.accentBlue} strokeWidth={2.2} />}
-            accessory={
-              running ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
-            }
-            onPress={runDiagnostics}
+    <SettingsScreen
+      rootRef={rootRef}
+      title={t('diagnostics.troubleshootView.title', 'Troubleshooting')}
+      onBack={onBack}
+    >
+      <SettingsSection title={summary} separatorInset={LIST_LEADING_INSET}>
+        {checks.map((check) => (
+          // The old row: a failed check's detail turns red, which Paper's ListRow can't.
+          <StatusListRow
+            key={check.label}
+            title={check.label}
+            subtitle={check.detail}
+            subtitleColor={check.status === 'fail' ? colors.dangerText : undefined}
+            leading={<StatusIcon status={check.status} />}
           />
-        </SettingsSection>
+        ))}
+        <ListRow
+          key="run"
+          title={
+            diagnosticStatus === 'idle'
+              ? t('diagnostics.troubleshootView.runCheck', 'Run check')
+              : t('diagnostics.troubleshootView.checkAgain', 'Check again')
+          }
+          tone="action"
+          testID="diagnostics-run"
+          leading={{ kind: 'icon', icon: RefreshCw }}
+          trailing={running ? <Spinner /> : undefined}
+          // Ignores taps while the check runs, without dimming the row.
+          onPress={running ? undefined : runDiagnostics}
+        />
+      </SettingsSection>
 
-        <SettingsSection>
-          <ListRow
-            key="log"
-            title={t('diagnostics.troubleshootView.connectionLog', 'Connection log')}
-            navigates
-            onPress={onConnectionLog}
-          />
-        </SettingsSection>
+      <SettingsSection>
+        <ListRow
+          key="log"
+          title={t('diagnostics.troubleshootView.connectionLog', 'Connection log')}
+          navigates
+          onPress={onConnectionLog}
+        />
+      </SettingsSection>
 
-        {developerRow}
+      {developerRow}
 
-        <SettingsSection title={t('diagnostics.troubleshootView.commonIssues', 'Common issues')}>
-          {troubleshootCommonIssues(t, hostEndpoints).map((issue) => (
-            <ListRow
-              key={issue.id}
-              title={issue.title}
-              navigates
-              onPress={() => onIssue(issue.id)}
-            />
-          ))}
-        </SettingsSection>
-      </ScrollView>
-    </View>
+      <SettingsSection title={t('diagnostics.troubleshootView.commonIssues', 'Common issues')}>
+        {troubleshootCommonIssues(t, hostEndpoints).map((issue) => (
+          <ListRow key={issue.id} title={issue.title} navigates onPress={() => onIssue(issue.id)} />
+        ))}
+      </SettingsSection>
+    </SettingsScreen>
   )
 }

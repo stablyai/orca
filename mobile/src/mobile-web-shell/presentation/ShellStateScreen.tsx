@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { HostDisplaySource } from '../../host-descriptors/use-host-display'
@@ -92,9 +94,9 @@ function openFailureDetail(
   return null
 }
 
+// Paper's EmptyState frame: centred in the content area, 32 in from the edges.
 function Centered({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.centered}>{children}</View>
+  return <View className="flex-1 items-center justify-center bg-background px-8">{children}</View>
 }
 
 function Failed({
@@ -109,8 +111,7 @@ function Failed({
   onBackToHosts?: () => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   // Retry cannot change a settled isolation gate or give an unsupported WebView the missing fence.
   const retryable = state.reason !== 'isolation-unavailable' && state.reason !== 'status-unreadable'
   const provider = state.reason === 'isolation-unavailable' ? currentWebViewProvider() : null
@@ -128,25 +129,38 @@ function Failed({
       : openFailureDetail(state, t)
   const hasActions = retryable || onDiagnostics !== undefined
   return (
+    // Paper's EmptyState anatomy, with the error text and up to three ways out it can't hold.
     <Centered>
-      <CircleAlert size={24} color={colors.textMuted} strokeWidth={1.75} style={styles.icon} />
-      <Text style={styles.failedMessage} testID="mobile-web-shell-failed">
-        {webViewTooOld
-          ? t(
-              'webShell.shellStateScreen.isolationUnavailableAndroid',
-              'Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.'
-            )
-          : failureMessage(state.reason, t)}
-      </Text>
-      {secondaryDetail ? (
-        <Text style={styles.failedDetail} testID="mobile-web-shell-failed-detail">
-          {secondaryDetail}
+      <Icon icon={CircleAlert} size={32} color={colors.mutedForeground} />
+      <View className="max-w-[320px] items-center gap-1 pt-3">
+        <Text variant="title" className="text-center" testID="mobile-web-shell-failed">
+          {webViewTooOld
+            ? t(
+                'webShell.shellStateScreen.isolationUnavailableAndroid',
+                'Orca needs Android System WebView or Chrome 99 or newer. Update it from the Play Store, or pick a newer one in Developer options > WebView implementation.'
+              )
+            : failureMessage(state.reason, t)}
         </Text>
-      ) : null}
-      {state.detail ? (
-        <View style={styles.errorBox}>
+        {secondaryDetail ? (
           <Text
-            style={styles.errorText}
+            variant="subhead"
+            tone="muted"
+            className="text-center"
+            testID="mobile-web-shell-failed-detail"
+          >
+            {secondaryDetail}
+          </Text>
+        ) : null}
+      </View>
+      {state.detail ? (
+        <View
+          className="mt-3 max-w-[320px] rounded-md border-separator bg-card px-3 py-2"
+          style={{ borderWidth: StyleSheet.hairlineWidth }}
+        >
+          <Text
+            variant="mono"
+            tone="muted"
+            className="text-center"
             numberOfLines={3}
             selectable
             testID="mobile-web-shell-failed-error"
@@ -155,46 +169,33 @@ function Failed({
           </Text>
         </View>
       ) : null}
-      {hasActions ? (
-        <View style={styles.actions}>
+      {hasActions || onBackToHosts ? (
+        <View className="items-center gap-3 pt-6">
           {retryable ? (
-            <Pressable
-              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              accessibilityRole="button"
+            <Button
+              label={t('webShell.shellStateScreen.tryAgain', 'Try again')}
               testID="mobile-web-shell-retry"
               onPress={onRetry}
-            >
-              <Text style={styles.retryLabel}>
-                {t('webShell.shellStateScreen.tryAgain', 'Try again')}
-              </Text>
-            </Pressable>
+            />
           ) : null}
           {onDiagnostics ? (
-            <Pressable
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              accessibilityRole="button"
+            <Button
+              variant={retryable ? 'secondary' : 'primary'}
+              label={t('webShell.shellStateScreen.diagnostics', 'Diagnostics')}
               testID="mobile-web-shell-diagnostics"
               onPress={onDiagnostics}
-            >
-              <Text style={styles.secondaryLabel}>
-                {t('webShell.shellStateScreen.diagnostics', 'Diagnostics')}
-              </Text>
-            </Pressable>
+            />
+          ) : null}
+          {onBackToHosts ? (
+            <Button
+              variant="tertiary"
+              size="sm"
+              label={t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
+              testID="mobile-web-shell-back-to-hosts"
+              onPress={onBackToHosts}
+            />
           ) : null}
         </View>
-      ) : null}
-      {onBackToHosts ? (
-        <Pressable
-          style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
-          accessibilityRole="button"
-          hitSlop={8}
-          testID="mobile-web-shell-back-to-hosts"
-          onPress={onBackToHosts}
-        >
-          <Text style={styles.backLinkLabel}>
-            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
-          </Text>
-        </Pressable>
       ) : null}
     </Centered>
   )
@@ -218,7 +219,6 @@ export function ShellStateScreen({
   downloadProgress: DownloadProgressFeed
   host: HostDisplaySource | null
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (state.kind) {
     case 'route-unavailable':
@@ -238,7 +238,12 @@ export function ShellStateScreen({
     case 'offline':
       return (
         <Centered>
-          <Text style={styles.waitingLabel} testID="mobile-web-shell-offline">
+          <Text
+            variant="subhead"
+            tone="muted"
+            className="mt-3 text-center"
+            testID="mobile-web-shell-offline"
+          >
             {t(
               'webShell.shellStateScreen.connectToDownload',
               'Connect to this host to download the latest app'
@@ -267,101 +272,3 @@ export function ShellStateScreen({
       )
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.xl
-  },
-  icon: {
-    marginBottom: spacing.md
-  },
-  waitingLabel: {
-    fontSize: typography.bodySize,
-    color: colors.textSecondary,
-    marginTop: spacing.md,
-    textAlign: 'center'
-  },
-  failedMessage: {
-    maxWidth: 320,
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.xs
-  },
-  failedDetail: {
-    maxWidth: 320,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: spacing.xs
-  },
-  errorBox: {
-    maxWidth: 320,
-    marginTop: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgPanel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
-  },
-  errorText: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 17,
-    color: colors.textMuted,
-    textAlign: 'center'
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.lg
-  },
-  retryButton: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
-  },
-  retryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  secondaryButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
-  },
-  secondaryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textSecondary
-  },
-  backLink: {
-    marginTop: spacing.md,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm
-  },
-  backLinkLabel: {
-    fontSize: typography.metaSize,
-    fontWeight: '500',
-    color: colors.textMuted
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  }
-}))
