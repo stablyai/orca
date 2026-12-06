@@ -123,25 +123,21 @@ export class AcpStructuredChildren {
     void this.stopAfterFailure(sessionId, reason)
   }
 
-  /** Close a child ignoring steer cancellation; held steers return only once exit is proven. */
-  recycleAfterCancelTimeout(sessionId: string, reason: string): void {
+  /** Close a child ignoring steer cancellation or prompt completion; held steers return on exit. */
+  recycleAfterCancelTimeout(sessionId: string, reason: string, clearSteerCancel = true): void {
     const session = this.sessions.get(sessionId)
     if (!session || !isAcpReadySession(session)) {
       return
     }
-    if (
-      session.ended ||
-      session.closeRequested ||
-      session.failureClose !== null ||
-      session.journalClosed !== null
-    ) {
-      session.turns.steerCancel.clear()
+    const clear = clearSteerCancel ? () => session.turns.steerCancel.clear() : undefined
+    if (session.ended || session.closeRequested || session.failureClose || session.journalClosed) {
+      clear?.()
       return
     }
     session.closeRequested = true
     void this.stopAfterFailure(sessionId, reason).then((proven) => {
       if (!proven && !session.ended && session.journalClosed === null) {
-        session.turns.steerCancel.clear()
+        clear?.()
         closeAcpSessionJournal(session, reason, new Error(reason))
       }
     })

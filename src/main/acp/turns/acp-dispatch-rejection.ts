@@ -12,10 +12,10 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 /** Only for a send refused before its prompt was written. */
 export function rejectedAcpDispatch(
   session: Pick<AcpStructuredSession, 'spec'> & {
-    turns?: Pick<AcpStructuredSession['turns'], 'steerCancel'> | null
+    turns?: Pick<AcpStructuredSession['turns'], 'recycled'> | null
   }
 ): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
-  const kind = session.turns?.steerCancel.is('recycled') ? 'notDelivered' : 'providerExited'
+  const kind = session.turns?.recycled ? 'notDelivered' : 'providerExited'
   return {
     state: 'rejected',
     ...agentSessionFailureWords(agentSessionFailureFact(kind, { neverReachedAgent: true }), {
@@ -49,7 +49,7 @@ export async function admitAcpDispatch(
       error instanceof StructuredAgentSessionInputNotAdmitted &&
       error.outcome &&
       !signal?.aborted &&
-      session.turns.steerCancel.is('recycled')
+      session.turns.recycled
     ) {
       throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
     }

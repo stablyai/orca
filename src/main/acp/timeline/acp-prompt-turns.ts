@@ -111,6 +111,14 @@ export class AcpPromptTurns {
       : undefined
   }
 
+  canSettleQuietly(tools: { running: (turn: string) => boolean }): boolean {
+    return (
+      this.current !== undefined &&
+      this.current.compaction === undefined &&
+      !tools.running(this.current.turn)
+    )
+  }
+
   /** True suppresses rendering the compaction's frame. */
   absorbCompaction(
     turn: string | undefined,

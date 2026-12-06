@@ -104,6 +104,8 @@ export class AcpTimelineTranslator {
   /** The running calls of the turn the agent began itself; null when none is open. */
   agentTurnCalls = () => this.agentTurns.calls(this.activeTurn)
 
+  promptCanSettleQuietly = (): boolean => this.prompts.canSettleQuietly(this.ownership.tools)
+
   promptResult(
     clientMessageId: string,
     { stopReason, _meta }: PromptResponse,

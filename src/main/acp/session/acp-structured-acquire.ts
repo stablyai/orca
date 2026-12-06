@@ -56,6 +56,7 @@ export async function acquireAcpStructuredSession(input: {
   /** Like `forceClose`, and its running turn ends interrupted at once. */
   interrupt: (sessionId: string, reason: string) => void
   recycleAfterCancelTimeout: (sessionId: string, reason: string) => void
+  recycleAfterPromptQuietTimeout: (sessionId: string, reason: string) => void
 }): Promise<{
   acquisition: AgentSessionAcquisition
   session: childState.AcpStructuredChild
@@ -234,7 +235,8 @@ export async function acquireAcpStructuredSession(input: {
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),
         poisoned: input.poisoned,
-        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
+        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason),
+        onPromptQuietTimeout: (reason) => input.recycleAfterPromptQuietTimeout(sessionId, reason)
       })
         .catch((error: unknown) => {
           if (childState.acpStartupFailure(child, error)) {

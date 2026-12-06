@@ -63,6 +63,7 @@ export type AcpStructuredSessionAdapterDeps = {
   mintGeneration?: () => string
   mintLinkId?: () => string
   stopGraceMs?: number
+  promptReplyQuietMs?: number
   optionWriteTimeoutMs?: number
   isWindowsProcessStartTimeAvailable?: () => boolean
 }
