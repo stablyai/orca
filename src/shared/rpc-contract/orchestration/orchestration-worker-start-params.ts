@@ -25,6 +25,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       from: requiredString('Missing --from'),
       worktree: OptionalString,
       name: OptionalString,
+      /** Start even when --name already has an unfinished worker in that repo; its worktree gets a numbered name. */
+      allowDuplicate: z.boolean().optional(),
       repo: OptionalString,
       baseBranch: OptionalString,
       displayName: OptionalString,
