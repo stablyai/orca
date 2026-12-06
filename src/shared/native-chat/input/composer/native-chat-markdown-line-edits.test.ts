@@ -199,6 +199,16 @@ describe('markdown line edits', () => {
     expect(edit).toBeNull()
   })
 
+  it('adds no empty item above its own text past a blank line, or above a lone tag', () => {
+    expect(lineBreak('- a|\n\n  b')).toBeNull()
+    expect(lineBreak('- a|\n\n      c')).toBeNull()
+    expect(lineBreak('1. a|\n\n   b')).toBeNull()
+    expect(lineBreak('> a|\n<b>\n```')).toBeNull()
+    expect(lineBreak('- a|\n<b>\n```\nx')).toBeNull()
+    // Split, the text after the caret goes to the new item, which keeps what follows.
+    expect(lineBreak('- a|b\n\n  c')).toBe('- a\n- |b\n\n  c')
+  })
+
   it('moves no item that would lose the items nested under it', () => {
     expect(tab('1. a\n2.\tb|\n\t- c')).toBeNull()
   })

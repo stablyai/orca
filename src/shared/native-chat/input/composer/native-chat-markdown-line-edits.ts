@@ -35,6 +35,8 @@ export type MarkdownTextEdit = {
 }
 
 const INDENT = '  '
+// For applying changes whose selection does not matter.
+const SELECTION = { start: 0, end: 0 }
 
 /** The fenced code block holding the line at `offset`, read from the top; null on its closing fence.
  *  A fence inside HTML is HTML text and opens none. */
@@ -201,7 +203,15 @@ function listBreak(
   const below = end < text.length ? lineAt(text, end + 1).text : ''
   const held = empty && !blank(below) && columns(leadingSpace(below)) >= item.contentColumn
   const lazy = item && !empty && lazyBelow(text, caret, item.contentColumn)
-  const changes = item && !lazy && !held && listLineBreak(text, caret)
+  // Past a blank line, the item's own text would go to the new empty item, which cannot hold it.
+  const rest = text.slice(end + 1).split('\n')
+  const gap = end < text.length ? rest.findIndex((after) => !blank(after)) : -1
+  const parted =
+    item &&
+    gap > 0 &&
+    blank(text.slice(caret, end)) &&
+    columns(leadingSpace(rest[gap])) >= item.contentColumn
+  const changes = item && !lazy && !held && !parted && listLineBreak(text, caret)
   if (!changes) {
     return null
   }
@@ -271,10 +281,23 @@ export function markdownKeyEdit(
       return inBlock
     }
     const quoted = listedQuoteBreak(text, start, structure)
+    changes = quoted
+      ? quoted.changes
+      : listed()
+        ? listBreak(text, start, structure)
+        : quoteLineBreak(text, start)
+    changes?.sort((a, b) => a.from - b.from)
+    // A new item or quote line must leave the code and HTML around it as they were: one put above
+    // a lone tag, say, would end the container and let the tag take in a fence below.
+    const literal = structure.literalText
+    const next =
+      changes && literal && applyMarkdownTextEdit(text, { changes, selection: SELECTION })
+    if (next && literal(next) !== literal(text)) {
+      return null
+    }
     if (quoted) {
       return quoted
     }
-    changes = listed() ? listBreak(text, start, structure) : quoteLineBreak(text, start)
   }
   if (!changes?.length) {
     return null

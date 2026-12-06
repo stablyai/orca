@@ -71,9 +71,8 @@ describe('Shift+Enter on a markdown table', () => {
 
   it('adds no table syntax to quoted code: a tab-indented line, or a span a lazy line holds', () => {
     expect(lineBreak('>\t  | a |^')).toBe('>\t  | a |\n> ^')
-    expect(lineBreak('> `alpha\nlazy\n> | x |^\n> omega`')).toBe(
-      '> `alpha\nlazy\n> | x |\n> ^\n> omega`'
-    )
+    // A new quote line inside the span would change its text, so the key keeps its default.
+    expect(lineBreak('> `alpha\nlazy\n> | x |^\n> omega`')).toBeNull()
   })
 
   it('continues a quoted table, and bounds HTML blocks as CommonMark does', () => {
