@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
+import { reclaimUnprovenProviderRelay } from './provider-relay-reprove'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -172,6 +173,7 @@ export class ProviderRelayHost {
       onDetached: () => {
         this.expireWhenAbandoned(relay)
         this.cap.detached(relay)
+        reclaimUnprovenProviderRelay(this, relay, this.logReproved)
       },
       onIdleUnread: () => this.cap.idleUnread(relay)
     })
@@ -208,6 +210,7 @@ export class ProviderRelayHost {
   ): Promise<protocol.ProviderRelayAttachResult> {
     // An ended relay's expiry keeps running through attaches: it lives at most a day after it ends.
     const relay = this.requireRelay(relayId)
+    reclaimUnprovenProviderRelay(this, relay, this.logReproved)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.sendOnAttach = kept === true
     try {
@@ -320,8 +323,9 @@ export class ProviderRelayHost {
     return this.relays.get(relay.relayId) === relay
   }
 
-  private removeIfFinished = (relay: ProviderRelay): void =>
-    void (relay.finished && this.remove(relay))
+  removeIfFinished = (relay: ProviderRelay): void => void (relay.finished && this.remove(relay))
+
+  private logReproved = (relayId: string) => this.options.log('relay-reproved', { relayId })
 
   private remove(relay: ProviderRelay): void {
     this.retention.clear(relay)
