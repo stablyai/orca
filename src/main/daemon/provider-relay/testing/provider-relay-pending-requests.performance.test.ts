@@ -59,4 +59,30 @@ describe('provider relay pending requests while prompting', () => {
       expect(pending.size).toBe(held)
     }
   })
+
+  it('parses no Pi decoration frames or agent_end lines while no Pi dialog is held', () => {
+    const pending = new ProviderRelayPendingRequests()
+    const statusLine = JSON.stringify({
+      type: 'extension_ui_request',
+      id: 'dec-1',
+      method: 'setStatus',
+      statusKey: 'orca-subagents',
+      statusText: 'running'
+    })
+    const agentEndLine = JSON.stringify({
+      type: 'agent_end',
+      messages: [{ role: 'assistant', content: 'x'.repeat(4096) }]
+    })
+    const parse = vi.spyOn(JSON, 'parse')
+    for (let seq = 1; seq <= 200; seq += 1) {
+      pending.observeAgentLine({ seq: seq * 2 - 1, line: statusLine })
+      pending.observeAgentLine({ seq: seq * 2, line: agentEndLine })
+    }
+    const fullParses = parse.mock.calls.filter(
+      ([text]) => text === statusLine || text === agentEndLine
+    ).length
+    expect(fullParses).toBe(0)
+    expect(pending.size).toBe(0)
+    parse.mockRestore()
+  })
 })

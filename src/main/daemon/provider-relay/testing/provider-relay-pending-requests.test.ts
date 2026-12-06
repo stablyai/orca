@@ -388,6 +388,127 @@ describe('provider relay pending requests', () => {
     expect(dataSeqs).toEqual([2])
     await relay.dispose()
   })
+
+  it('holds Pi extension_ui_request dialogs until extension_ui_response and never holds decorations', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-dialogs',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-dialogs.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // Fire-and-forget decorations (including Pi's wire snake_case set_editor_text) are never held.
+    stdout.write('{"type":"extension_ui_request","id":"dec-1","method":"notify","message":"hi"}\n')
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-2","method":"setStatus","statusKey":"k","statusText":"v"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-3","method":"setWidget","widgetKey":"w","widgetLines":["a"]}\n'
+    )
+    stdout.write('{"type":"extension_ui_request","id":"dec-4","method":"setTitle","title":"t"}\n')
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-5","method":"setEditorText","text":"x"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dec-6","method":"set_editor_text","text":"y"}\n'
+    )
+    await tick()
+    expect(relay.info().pendingCount).toBe(0)
+
+    // Dialog methods (confirm, select with array options, input, editor) are held across ack + reattach.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-1","method":"confirm","title":"Confirm?"}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-2","method":"select","title":"Pick","options":["A","B"]}\n'
+    )
+    stdout.write('{"type":"extension_ui_request","id":3,"method":"input","title":"Name"}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(3)
+    relay.ack(9)
+    await relay.detach()
+
+    const socket = new PassThrough()
+    const reattached = await relay.attach('app-2', { socket }, 9)
+    expect(reattached.pending).toEqual([7, 8, 9])
+
+    relay.write('{"type":"extension_ui_response","id":"dlg-1","confirmed":true}\n')
+    relay.write('{"type":"extension_ui_response","id":"dlg-2","value":"A"}\n')
+    relay.write('{"type":"extension_ui_response","id":3,"value":"ok"}\n')
+    await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
+
+    // Answered dialogs are never replayed even when the spool was not acked past them.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"dlg-4","method":"editor","title":"Edit","prefill":"a"}\n'
+    )
+    await tick()
+    relay.write('{"type":"extension_ui_response","id":"dlg-4","value":"b"}\n')
+    await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
+    await relay.detach()
+
+    const replaySocket = new PassThrough()
+    const chunks: Buffer[] = []
+    replaySocket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    const afterAnswer = await relay.attach('app-3', { socket: replaySocket }, 9)
+    await tick()
+    expect(afterAnswer.pending).toEqual([])
+    expect(Buffer.concat(chunks).toString('utf8')).not.toContain('dlg-4')
+    await relay.dispose()
+  })
+
+  it('releases timed-out Pi dialogs on agent_end and clears held dialogs on agent exit', async () => {
+    const { managed, stdout, exit } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-pi-sweep',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-pi-sweep.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    await relay.attach('app-1', { socket: new PassThrough() }, 0)
+    // Unanswered dialogs (e.g. timed out silently inside Pi) are swept by agent_end.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"to-1","method":"confirm","title":"Timed out","timeout":250}\n'
+    )
+    stdout.write(
+      '{"type":"extension_ui_request","id":"to-2","method":"select","title":"Also timed out","options":["x"]}\n'
+    )
+    // A JSON-RPC request in another namespace is unaffected by agent_end.
+    stdout.write('{"id":"rpc-1","method":"session/request_permission","params":{}}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(3)
+
+    stdout.write('{"type":"agent_end","messages":[{"role":"assistant","content":[]}]}\n')
+    await tick()
+    expect(relay.info().pendingCount).toBe(1)
+
+    // Swept dialogs are marked answered so an unacked spool replay never re-asks them.
+    await relay.detach()
+    const replaySocket = new PassThrough()
+    const chunks: Buffer[] = []
+    replaySocket.on('data', (chunk: Buffer) => chunks.push(chunk))
+    const reattached = await relay.attach('app-2', { socket: replaySocket }, 0)
+    await tick()
+    const replayed = Buffer.concat(chunks).toString('utf8')
+    expect(reattached.pending).toEqual([3])
+    expect(replayed).not.toContain('to-1')
+    expect(replayed).not.toContain('to-2')
+
+    // If the agent dies mid-dialog before agent_end arrives, exit clears the hold.
+    stdout.write(
+      '{"type":"extension_ui_request","id":"died-1","method":"confirm","title":"Mid-death"}\n'
+    )
+    await tick()
+    expect(relay.info().pendingCount).toBe(2)
+    exit()
+    expect(relay.info().pendingCount).toBe(0)
+    expect(stdout.isPaused()).toBe(false)
+    await relay.dispose()
+  })
 })
 
 /** One JSON-RPC line as the agent or client writes it. */
