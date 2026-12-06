@@ -82,6 +82,8 @@ export type UiWindowApi = {
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
+  /** Titlebar right-click menu: reopen closed tab plus the window items of the OS system menu. */
+  showTitlebarMenu: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

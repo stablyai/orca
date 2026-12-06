@@ -232,6 +232,9 @@ export const uiClipboardAndWindowControlsApi = {
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
   },
+  showTitlebarMenu: (): void => {
+    ipcRenderer.send('window:showTitlebarMenu')
+  },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

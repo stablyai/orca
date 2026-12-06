@@ -29,6 +29,7 @@ import type {
 import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
+import { installMainWindowTitlebarMenu } from './main-window/main-window-titlebar-menu'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
@@ -248,6 +249,7 @@ export function createMainWindow(
     state,
     nativeSettings
   })
+  const disposeTitlebarMenu = installMainWindowTitlebarMenu(mainWindow)
 
   mainWindow.on('closed', () => {
     // Why: macOS keeps Orca running with no renderer to keep the count current.
@@ -256,6 +258,7 @@ export function createMainWindow(
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
+    disposeTitlebarMenu()
     activity.dispose()
     focus.dispose()
     browserManager.setDictationShortcutForwardingPredicate(null)
