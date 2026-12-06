@@ -69,7 +69,7 @@ export function MobileBotNeedsYouCount({ count }: { count: number }) {
         defaultValue_one: '{{count}} item needs you'
       })}
     >
-      <CountBadge count={count} />
+      <CountBadge count={count} tone="warning" />
     </View>
   )
 }

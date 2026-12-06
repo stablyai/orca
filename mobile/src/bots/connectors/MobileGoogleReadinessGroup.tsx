@@ -13,15 +13,13 @@ import {
   googleApiEnableUrl,
   type GoogleService
 } from '../../../../src/shared/google/google-scopes'
-import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { googleChoiceLabel } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-copy'
-import { SettingsSection } from '../../settings/settings-screen-frame'
 import { Button } from '../../ui/components/Button'
-import { Icon } from '../../ui/icon'
-import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { openGoogleConsoleLink } from './connector-link'
 import type { PhoneGoogle, PhoneGoogleStatus } from './phone-google-accounts'
 
@@ -88,7 +86,6 @@ export function GoogleReadinessGroup(props: {
   /** Google's sign-in again, for what the person didn't allow; null where the host takes it only itself. */
   onAllowAgain: (() => void) | null
 }) {
-  const colors = useUiColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { account, google } = props
@@ -156,12 +153,11 @@ export function GoogleReadinessGroup(props: {
   // One sign-in allows every service it lists, so one row asks for it.
   const { onAllowAgain } = props
   const allowAgain = onAllowAgain && rows.some((row) => row.readiness.state === 'needs-permission')
-  // Old rows: Allow again is a link, which the Paper row can't say.
   return (
-    <SettingsSection
-      title={t('bots.google.bot.uses', 'What it can use')}
+    <ListSection
+      header={t('bots.google.bot.uses', 'What it can use')}
       first={props.first}
-      separatorInset={LIST_LEADING_INSET}
+      className="-mx-4"
       footer={
         props.botName === null
           ? undefined
@@ -177,17 +173,12 @@ export function GoogleReadinessGroup(props: {
         return (
           <ListRow
             key={row.key}
-            leading={
-              <Icon
-                icon={SERVICE_ICONS[row.key] ?? Mail}
-                size={20}
-                color={colors.mutedForeground}
-              />
-            }
+            leading={{ kind: 'icon', icon: SERVICE_ICONS[row.key] ?? Mail }}
             title={row.label}
             subtitle={row.readiness.state === 'ready' ? undefined : stateLabel(row.readiness)}
+            subtitleLines={2}
             value={row.readiness.state === 'ready' ? stateLabel(row.readiness) : undefined}
-            accessory={
+            trailing={
               action ? (
                 <Button
                   label={action.label}
@@ -203,14 +194,14 @@ export function GoogleReadinessGroup(props: {
       })}
       {allowAgain ? (
         <ListRow
-          leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
-          accent
+          leading={{ kind: 'icon', icon: ArrowUpRight }}
+          tone="action"
           title={t('bots.google.fix.allowAgain', 'Allow again')}
-          accessibilityRole="link"
+          role="link"
           disabled={!props.online}
           onPress={onAllowAgain}
         />
       ) : null}
-    </SettingsSection>
+    </ListSection>
   )
 }

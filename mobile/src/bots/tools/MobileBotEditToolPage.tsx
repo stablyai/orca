@@ -30,6 +30,7 @@ import { MobileBotToolValuePage } from './MobileBotToolValuePage'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
+import { View } from '../../ui/primitives'
 
 type Loaded = { platform: NodeJS.Platform; saved: BotToolDetails }
 type Sub =
@@ -157,19 +158,19 @@ export function MobileBotEditToolPage(props: {
             title={t('bots.tools.serverType', 'Server type')}
             onBack={{ label: t('bots.tools.editTitle', 'Edit tool'), onPress: close }}
           />
-          {/* Old rows: each is a radio, which the Paper row can't say. */}
-          <SettingsSection first radioGroup>
-            <SettingsListRow
-              title={urlLabel}
-              selected={url}
-              onPress={() => patch({ mode: 'url' })}
-            />
-            <SettingsListRow
-              title={commandLabel}
-              selected={!url}
-              onPress={() => patch({ mode: 'command' })}
-            />
-          </SettingsSection>
+          <View className="-mx-4" accessibilityRole="radiogroup">
+            <ListSection first>
+              {(['url', 'command'] as const).map((mode) => (
+                <ListRow
+                  key={mode}
+                  title={mode === 'url' ? urlLabel : commandLabel}
+                  selected={url === (mode === 'url')}
+                  role="radio"
+                  onPress={() => patch({ mode })}
+                />
+              ))}
+            </ListSection>
+          </View>
         </>
       )
     }
@@ -182,6 +183,7 @@ export function MobileBotEditToolPage(props: {
           fields={() => [{ label, required: true, maxLength: 64 }]}
           problem={([typed]) => {
             const next = typed.trim()
+            const free = freeBotToolName(next, props.taken)
             return props.taken.has(next)
               ? {
                   text: t(
@@ -190,10 +192,8 @@ export function MobileBotEditToolPage(props: {
                     { name: next }
                   ),
                   fix: {
-                    label: t('bots.tools.useName', 'Use {{name}}', {
-                      name: freeBotToolName(next, props.taken)
-                    }),
-                    values: [freeBotToolName(next, props.taken)]
+                    label: t('bots.tools.useName', 'Use {{name}}', { name: free }),
+                    values: [free]
                   }
                 }
               : null

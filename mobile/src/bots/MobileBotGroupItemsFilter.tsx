@@ -1,6 +1,5 @@
 // A group's Items filter, as a page in its drawer: which bots, which room (or all their work), and
 // Needs you only, as the desktop's group filter offers them.
-import { ListGroup, ListRow as OldListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
@@ -31,20 +30,22 @@ export function MobileBotGroupItemsFilter({
         confirm={{ label: t('common.done', 'Done'), onPress: onDone }}
       />
       <ScrollView className="flex-1" contentContainerClassName="pb-4">
-        {/* Old rows: each bot is a checkbox, which the Paper row can't report. */}
-        <SectionHeader title={t('bots.groups.items.filterBot', 'Bot')} first />
-        <ListGroup>
+        <ListSection header={t('bots.groups.items.filterBot', 'Bot')} first className="-mx-4">
           {members.map((bot) => {
             const on = botIds === null || botIds.includes(bot.id)
             const open = read.openCount(bot)
             return (
-              <OldListRow
+              <ListRow
                 key={bot.id}
                 title={bot.name}
-                leading={<MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={24} />}
+                leading={{
+                  kind: 'custom',
+                  node: <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={24} />,
+                  width: 24
+                }}
                 {...(open ? { value: String(open) } : {})}
                 selected={on}
-                accessibilityRole="checkbox"
+                role="checkbox"
                 onPress={() => {
                   const current = botIds ?? members.map((member) => member.id)
                   const next = on ? current.filter((id) => id !== bot.id) : [...current, bot.id]
@@ -54,7 +55,7 @@ export function MobileBotGroupItemsFilter({
               />
             )
           })}
-        </ListGroup>
+        </ListSection>
         <ListSection className="-mx-4">
           <ListRow
             title={t('bots.items.filter.needsYou', 'Needs you only')}

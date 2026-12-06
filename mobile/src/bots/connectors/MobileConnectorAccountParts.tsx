@@ -23,8 +23,11 @@ import {
   whoCanAskName
 } from '../MobileWhoCanAskRows'
 import type { BotAccessRequests } from '../use-bot-access-requests'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
 import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
 import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 /**
@@ -229,19 +232,20 @@ export function ConnectorDefaultBotPage(props: {
         onBack={{ label: t('bots.connectors.backShort', 'Back'), onPress: props.onBack }}
       />
       {props.banner}
-      {/* Old rows: the choices are radios, which the Paper row can't say. */}
-      <SettingsSection first>
-        {choices.map((choice) => (
-          <OldListRow
-            key={choice.id ?? 'ask'}
-            title={choice.name}
-            selected={choice.id === props.current}
-            disabled={!props.online}
-            accessibilityRole="radio"
-            onPress={() => props.onPick(choice.id)}
-          />
-        ))}
-      </SettingsSection>
+      <View className="-mx-4">
+        <ListSection first>
+          {choices.map((choice) => (
+            <ListRow
+              key={choice.id ?? 'ask'}
+              title={choice.name}
+              selected={choice.id === props.current}
+              role="radio"
+              disabled={!props.online}
+              onPress={() => props.onPick(choice.id)}
+            />
+          ))}
+        </ListSection>
+      </View>
     </>
   )
 }

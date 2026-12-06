@@ -11,13 +11,12 @@ import {
 } from '../../../../src/shared/google/google-who-can-ask-warning'
 import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { useSheetPageTop } from '../../components/nav-bar/sheet-page-scroll'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import { ListRow } from '../../ui/components/ListRow'
 import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
@@ -253,22 +252,23 @@ export function MobileBotGoogleConnect(props: {
           { bot: bot.name }
         )}
       </SettingsNote>
-      {/* Old rows: the choices are radios, which the Paper row can't say. */}
-      <SettingsSection>
-        <OldListRow
+      <ListSection className="-mx-4">
+        <ListRow
           title={t('bots.google.hostChoice.self', 'Self hosted')}
           subtitle={t('bots.google.hostChoice.selfNote', 'Your own Google app.')}
+          subtitleLines={2}
           selected
-          accessibilityRole="radio"
+          role="radio"
         />
-        <OldListRow
+        <ListRow
           title={t('bots.google.hostChoice.orca', 'Orca hosted')}
           subtitle={t('bots.google.hostChoice.orcaNote', 'Sign in with Google.')}
+          subtitleLines={2}
+          role="radio"
           value={t('bots.google.hostChoice.soon', 'Soon')}
           disabled
-          accessibilityRole="radio"
         />
-      </SettingsSection>
+      </ListSection>
       <ListSection className="-mx-4">
         <ListRow
           leading={{ kind: 'icon', icon: FileUp }}

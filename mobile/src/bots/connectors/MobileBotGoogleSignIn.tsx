@@ -4,12 +4,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react-native'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { Icon } from '../../ui/icon'
 import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileGoogleMark } from '../MobileConnectorSourceIcon'
@@ -120,9 +121,9 @@ export function MobileBotGoogleSignIn(props: {
         />
       ) : linked ? null : (
         <>
-          {/* Old rows: Sign in is a link, which the Paper row can't say. */}
-          <SettingsSection
+          <ListSection
             first
+            className="-mx-4"
             footer={
               error
                 ? undefined
@@ -132,23 +133,28 @@ export function MobileBotGoogleSignIn(props: {
             }
           >
             <ListRow
-              leading={<MobileGoogleMark size={20} />}
+              leading={{ kind: 'custom', node: <MobileGoogleMark size={20} />, width: 24 }}
               title={BOT_CONNECTOR_NAMES.google}
               subtitle={ask.account}
+              subtitleLines={2}
             />
             <ListRow
-              leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
-              accent
+              leading={{
+                kind: 'custom',
+                node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
+                width: 24
+              }}
+              tone="action"
               title={
                 error
                   ? t('bots.linear.setup.retry', 'Try again')
                   : t('bots.google.signIn', 'Sign in to Google')
               }
-              accessibilityRole="link"
+              role="link"
               disabled={!props.online}
               onPress={() => start(ask)}
             />
-          </SettingsSection>
+          </ListSection>
           {error ? <SettingsNote error>{error}</SettingsNote> : null}
         </>
       )}

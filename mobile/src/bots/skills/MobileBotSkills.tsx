@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
-import { ListGroup, ListRow as SettingsListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -387,7 +386,7 @@ function LinkProjectPage(
         onBack={{ label: t('bots.skills.back', 'Back to Skills'), onPress: props.onBack }}
       />
       {props.banner}
-      <View className="pt-2 pb-3">
+      <View className="pt-2">
         <SearchField
           value={query}
           onChangeText={setQuery}
@@ -400,8 +399,7 @@ function LinkProjectPage(
           <Spinner label={t('bots.skills.reading', 'Reading its skills…')} />
         </View>
       ) : (
-        // Old rows: a pick is a checkbox, which the Paper row can't say.
-        <ListGroup>
+        <ListSection className="-mx-4" first>
           {shown.length === 0 ? (
             <SettingsEmptyRow key="none">
               {t('bots.skills.noMatch', 'No projects match your search.')}
@@ -411,19 +409,19 @@ function LinkProjectPage(
             const view = views.get(repo.id)
             const isLinked = picked.includes(repo.id)
             return (
-              <SettingsListRow
+              <ListRow
                 key={repo.id}
                 title={repo.displayName}
                 value={detail(view)}
                 selected={isLinked}
-                accessibilityRole="checkbox"
+                role="checkbox"
                 // A linked project on another host can still be unlinked.
                 disabled={!props.online || (view?.status === 'remote' && !isLinked)}
                 onPress={() => toggle(repo.id)}
               />
             )
           })}
-        </ListGroup>
+        </ListSection>
       )}
     </>
   )

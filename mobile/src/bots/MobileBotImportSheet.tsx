@@ -10,13 +10,11 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { Menu } from '../ui/components/Menu'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { Button } from '../ui/components/Button'
-import { ListGroup, ListRow as OldListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
 import { Text } from '../ui/components/Text'
 import { TextArea, TextField } from '../ui/components/TextField'
-import { Icon } from '../ui/icon'
 import { ScrollView, View } from '../ui/primitives'
-import { useUiColors } from '../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -41,9 +39,6 @@ import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFold
 import { MobileBotImportExportSteps } from './MobileBotImportExportSteps'
 
 export type BotImportFrom = NonNullable<BotCreateParams['importFrom']>
-
-// Hairlines from the names: 16 + the 40 app tile + 12.
-const PICK_INSET = 68
 
 export function MobileBotImportSheet(props: {
   visible: boolean
@@ -71,7 +66,6 @@ export function MobileBotImportSheet(props: {
   onAfterClose?: () => void
   onCreate: (name: string, importFrom: BotImportFrom) => void
 }) {
-  const colors = useUiColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const pager = useOptionPager<'folder'>()
@@ -201,46 +195,49 @@ export function MobileBotImportSheet(props: {
               })}
         </Text>
       </View>
-      {/* Old rows: each pick is a radio, which the Paper row can't report. */}
-      <ListGroup separatorInset={PICK_INSET}>
-        {picks.map((entry) => {
-          const key = pickKey(entry)
-          return (
-            <OldListRow
-              key={key}
-              // The app it comes from, so OpenClaw and Hermes bots tell apart at a glance.
-              leading={
-                <View className="size-10 items-center justify-center rounded-md bg-fill">
-                  <MobileAgentIcon agentId={entry.source.app} size={24} />
-                </View>
-              }
-              title={entry.bot.name}
-              emphasis="content"
-              subtitle={botImportPickDetail(entry, t)}
-              selected={pick !== null && key === pickKey(pick)}
-              onPress={() => {
-                setPickedKey(key)
-                setTypedName(null)
-                setCopying(false)
-              }}
-            />
-          )
-        })}
-        <OldListRow
-          key="other-app"
-          leading={
-            <View className="size-10 items-center justify-center rounded-md bg-fill">
-              <Icon icon={Plus} size={20} color={colors.mutedForeground} />
-            </View>
-          }
-          title={t('bots.import.otherApp', 'Another app…')}
-          navigates
-          onPress={() => {
-            setTypedName(null)
-            setView('export')
-          }}
-        />
-      </ListGroup>
+      {/* Its own header above, with the count: the section's pt-6 is taken back. */}
+      <View className="-mx-4 -mt-6">
+        <ListSection>
+          {picks.map((entry) => {
+            const key = pickKey(entry)
+            return (
+              <ListRow
+                key={key}
+                // The app it comes from, so OpenClaw and Hermes bots tell apart at a glance.
+                leading={{
+                  kind: 'custom',
+                  node: (
+                    <View className="size-10 items-center justify-center rounded-md bg-fill">
+                      <MobileAgentIcon agentId={entry.source.app} size={24} />
+                    </View>
+                  ),
+                  width: 40
+                }}
+                title={entry.bot.name}
+                subtitle={botImportPickDetail(entry, t)}
+                subtitleLines={2}
+                selected={pick !== null && key === pickKey(pick)}
+                role="radio"
+                onPress={() => {
+                  setPickedKey(key)
+                  setTypedName(null)
+                  setCopying(false)
+                }}
+              />
+            )
+          })}
+          <ListRow
+            key="other-app"
+            leading={{ kind: 'tile', icon: Plus }}
+            title={t('bots.import.otherApp', 'Another app…')}
+            navigates
+            onPress={() => {
+              setTypedName(null)
+              setView('export')
+            }}
+          />
+        </ListSection>
+      </View>
     </>
   )
 

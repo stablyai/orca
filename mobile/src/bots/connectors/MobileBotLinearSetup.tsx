@@ -8,12 +8,13 @@ import type { ConnectorLinearWorkspace } from '../../../../src/shared/connector-
 import { BOT_LINEAR_OFF } from '../../../../src/shared/connector-bot-linear-contract'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow, type ListRowLeading } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { Spinner } from '../../ui/components/Progress'
 import { Icon } from '../../ui/icon'
 import { View } from '../../ui/primitives'
@@ -186,15 +187,23 @@ export function MobileBotLinearSetup(props: {
     )
   }
   const error = (code: string) => connectorAccountErrorMessage('linear', code, hostName, t)
-  // Old rows throughout: Use another workspace and Sign in are links, which the Paper row can't say.
-  const linkLeading = <Icon icon={ArrowUpRight} size={20} color={colors.brandText} />
-  const logoLeading = <MobileConnectorLogo source="linear" size={20} />
+  // Lined up with the logo rows it shares a group with.
+  const linkLeading: ListRowLeading = {
+    kind: 'custom',
+    node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
+    width: 24
+  }
+  const logoLeading: ListRowLeading = {
+    kind: 'custom',
+    node: <MobileConnectorLogo source="linear" size={20} />,
+    width: 24
+  }
   const another = (
     <ListRow
       leading={linkLeading}
-      accent
+      tone="action"
       title={t('bots.linear.connect.another', 'Use another workspace')}
-      accessibilityRole="link"
+      role="link"
       disabled={!props.online}
       onPress={() => start(true)}
     />
@@ -206,6 +215,7 @@ export function MobileBotLinearSetup(props: {
       subtitle={t('bots.connect.signedInAs', 'Signed in as {{who}}', {
         who: workspace.userName || workspace.userId
       })}
+      subtitleLines={2}
     />
   )
   const body = (() => {
@@ -234,8 +244,9 @@ export function MobileBotLinearSetup(props: {
       case 'connect':
         return (
           <>
-            <SettingsSection
+            <ListSection
               first
+              className="-mx-4"
               footer={
                 step.error
                   ? undefined
@@ -247,6 +258,7 @@ export function MobileBotLinearSetup(props: {
               <ListRow
                 leading={logoLeading}
                 title={BOT_CONNECTOR_NAMES.linear}
+                subtitleLines={2}
                 subtitle={t(
                   'bots.linear.connect.pickSubtitle',
                   'Pick the workspace {{name}} works in',
@@ -255,17 +267,17 @@ export function MobileBotLinearSetup(props: {
               />
               <ListRow
                 leading={linkLeading}
-                accent
+                tone="action"
                 title={
                   step.error
                     ? t('bots.linear.setup.retry', 'Try again')
                     : t('bots.linear.connect.signIn', 'Sign in to Linear')
                 }
-                accessibilityRole="link"
+                role="link"
                 disabled={!props.online}
                 onPress={() => start(props.signIn)}
               />
-            </SettingsSection>
+            </ListSection>
             {step.error ? <SettingsNote error>{error(step.error)}</SettingsNote> : null}
           </>
         )
@@ -295,9 +307,10 @@ export function MobileBotLinearSetup(props: {
             {trip.status === 'failed' ? (
               <SettingsNote error>{error(trip.error)}</SettingsNote>
             ) : null}
-            <SettingsSection
+            <ListSection
               first
-              title={t('bots.linear.connect.pick', 'Choose a Linear workspace.')}
+              header={t('bots.linear.connect.pick', 'Choose a Linear workspace.')}
+              className="-mx-4"
             >
               {step.workspaces.map((entry) => (
                 <ListRow
@@ -309,13 +322,14 @@ export function MobileBotLinearSetup(props: {
                 />
               ))}
               {another}
-            </SettingsSection>
+            </ListSection>
           </>
         )
       case 'needs-admin':
         return (
-          <SettingsSection
+          <ListSection
             first
+            className="-mx-4"
             footer={t(
               'bots.linear.setup.install',
               'Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.',
@@ -325,7 +339,7 @@ export function MobileBotLinearSetup(props: {
             {workspaceRow(step.workspace)}
             <ListRow
               title={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
-              accent
+              tone="action"
               value={t('bots.linear.setup.installing', 'Waiting for the install…')}
               onPress={() =>
                 void clipboard
@@ -334,14 +348,14 @@ export function MobileBotLinearSetup(props: {
               }
             />
             {another}
-          </SettingsSection>
+          </ListSection>
         )
       case 'turn-on':
         return (
-          <SettingsSection first>
+          <ListSection first className="-mx-4">
             {workspaceRow(step.workspace)}
             {another}
-          </SettingsSection>
+          </ListSection>
         )
     }
   })()

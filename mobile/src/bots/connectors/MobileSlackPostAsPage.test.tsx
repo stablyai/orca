@@ -18,39 +18,6 @@ vi.mock('react-native', () => ({
   useColorScheme: () => 'light',
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
-vi.mock('react-native-css/components/ActivityIndicator', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { ActivityIndicator: reactNative.ActivityIndicator ?? 'ActivityIndicator' }
-})
-vi.mock('react-native-css/components/Image', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { Image: reactNative.Image ?? 'Image' }
-})
-vi.mock('react-native-css/components/KeyboardAvoidingView', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { KeyboardAvoidingView: reactNative.KeyboardAvoidingView ?? 'KeyboardAvoidingView' }
-})
-vi.mock('react-native-css/components/Pressable', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { Pressable: reactNative.Pressable ?? 'Pressable' }
-})
-vi.mock('react-native-css/components/ScrollView', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { ScrollView: reactNative.ScrollView ?? 'ScrollView' }
-})
-vi.mock('react-native-css/components/Text', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { Text: reactNative.Text ?? 'Text' }
-})
-vi.mock('react-native-css/components/TextInput', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { TextInput: reactNative.TextInput ?? 'TextInput' }
-})
-vi.mock('react-native-css/components/View', async () => {
-  const reactNative: Record<string, unknown> = { ...(await import('react-native')) }
-  return { View: reactNative.View ?? 'View' }
-})
-vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
 vi.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }))
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },

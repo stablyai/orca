@@ -302,29 +302,29 @@ export function MobileBotSlackSetup(props: {
         )
       case 'ready':
         return (
-          // Old row: Approve is a link, which the Paper row can't say.
-          <SettingsSection
+          <ListSection
             first
-            title={t('bots.slack.setup.readyTitle', 'Your Slack app is ready')}
+            header={t('bots.slack.setup.readyTitle', 'Your Slack app is ready')}
+            className="-mx-4"
             footer={t(
               'bots.slack.setup.readyDetail',
               'Approve it in Slack to finish. If your workspace needs an admin to approve new apps, {{name}} joins once they do.',
               { name: props.botName }
             )}
           >
-            <OldListRow
-              leading={<ArrowUpRight size={20} color={colors.brandText} strokeWidth={1.5} />}
-              accent
+            <ListRow
+              leading={{ kind: 'icon', icon: ArrowUpRight }}
+              tone="action"
               title={t('bots.slack.setup.approve', 'Approve in Slack')}
+              role="link"
               subtitle={
                 step.opened ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined
               }
-              accessory={step.opened ? <Spinner /> : undefined}
-              accessibilityRole="link"
+              trailing={step.opened ? <Spinner /> : undefined}
               disabled={!props.online}
               onPress={setup.approve}
             />
-          </SettingsSection>
+          </ListSection>
         )
       case 'pick':
         return (
