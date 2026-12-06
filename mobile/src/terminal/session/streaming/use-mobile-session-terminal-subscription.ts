@@ -1,15 +1,20 @@
-import { useCallback } from 'react'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { useCallback, useEffect } from 'react'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
+import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
+import {
+  createPreferredPhoneModeReasserter,
+  hydratePreferredTerminalDisplayModes,
+  terminalDisplayModeScopeKey
+} from '../pane-layout/terminal-preferred-display-mode'
 import {
   createMobileTerminalStreamLifetime,
   subscribeMobileTerminalSafely
 } from './mobile-terminal-stream-subscribe'
 import { mobileTerminalSnapshotByteBudget } from './terminal-snapshot-byte-budget'
 import {
-  readTerminalViewportDims,
-  runTerminalViewportFitPass
-} from './mobile-terminal-viewport-resubscribe'
+  handleTerminalResizedEvent,
+  handleTerminalScrollbackEvent
+} from './terminal-stream-snapshot-events'
 import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq, terminalDisplayModeAdopter } from './terminal-stream-layout'
@@ -22,6 +27,7 @@ export function useMobileSessionTerminalSubscription(
   scope: MobileSessionTerminalSubscriptionFoundationModel
 ) {
   const {
+    hostId,
     client,
     clientId,
     setTerminalModes,
@@ -47,6 +53,10 @@ export function useMobileSessionTerminalSubscription(
     unsubscribeTerminalRef,
     signalTerminalInventoryRecovery
   } = scope
+  const executionHost = useWorkspaceExecutionHost()
+  useEffect(() => {
+    void hydratePreferredTerminalDisplayModes()
+  }, [])
   const subscribeToTerminal = useCallback(
     (handle: string): boolean => {
       const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
@@ -139,9 +149,46 @@ export function useMobileSessionTerminalSubscription(
       const resume = createTerminalStreamResumeCursor(terminalResume, handle, canResume)
 
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
-      let snapshotStreamId: unknown
+      const snapshotStreamIdRef: { current: unknown } = { current: undefined }
 
       const adoptDisplayMode = terminalDisplayModeAdopter(setTerminalModes, handle)
+      const preferredMode = createPreferredPhoneModeReasserter({
+        scopeKey: terminalDisplayModeScopeKey(hostId, executionHost, handle),
+        handle,
+        client,
+        clientId,
+        covered,
+        getViewport: () =>
+          viewportRef.current ??
+          (terminalFrameRef.current
+            ? (getTerminalRef(handle)?.fitDimensions(terminalFrameRef.current) ?? null)
+            : null),
+        isCurrent: lifetime.isCurrent,
+        adoptDisplayMode
+      })
+      const snapshotEventCtx = {
+        handle,
+        seq,
+        snapshotStreamIdRef,
+        sentViewport,
+        viewportRef,
+        viewportMeasuredRef,
+        terminalFrameRef,
+        terminalCwdRef,
+        initializedHandlesRef,
+        subscribeSeqRef,
+        terminalUnsubsRef,
+        viewportResubscribeBudgetRef,
+        diagnostics,
+        resume,
+        lifetime,
+        preferredMode,
+        getTerminalRef,
+        unsubscribeTerminal,
+        subscribeToTerminal,
+        scheduleDelayedAction,
+        showToast
+      }
 
       // Send viewport in subscribe so host fitting precedes snapshot serialization without a focus/fit race.
       const stopStream = subscribeMobileTerminalSafely(
@@ -171,8 +218,8 @@ export function useMobileSessionTerminalSubscription(
             outputAck.start(data)
             if (resume.subscribed(data)) {
               initializedHandlesRef.current.add(handle)
-              snapshotStreamId = data.streamId
-              adoptDisplayMode(data.displayMode)
+              snapshotStreamIdRef.current = data.streamId
+              preferredMode.adoptInitial(data.displayMode)
             }
             markNativeChatInputLeaseReady(handle)
             return
@@ -195,57 +242,7 @@ export function useMobileSessionTerminalSubscription(
           }
           const eventSeq = typeof data.seq === 'number' ? data.seq : null
           if (data.type === 'scrollback') {
-            diagnostics.streamScrollback(handle, seq, eventSeq, data)
-            if (data.streamId === snapshotStreamId && initializedHandlesRef.current.has(handle)) {
-              return
-            }
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            const { hostCols, hostRows } = readTerminalViewportDims(data)
-            // Keep absent dimensions unknown; invented 80x24 can never match phone size and causes a refit loop.
-            const cols = hostCols ?? viewportRef.current?.cols ?? 80
-            const rows = hostRows ?? viewportRef.current?.rows ?? 24
-            const initialData = typeof data.serialized === 'string' ? data.serialized : ''
-            const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
-            const ref = getTerminalRef(handle)
-            // Mark initialized only after init reaches the WebView or later snapshots are discarded while it stays blank.
-            if (!ref) {
-              console.log('[fit][session] scrollback DROPPED — no terminal ref', {
-                handle: handle.slice(-8),
-                cols,
-                rows
-              })
-              return
-            }
-            const frame = terminalFrameRef.current
-            const kittyFlags = data.kittyKeyboardFlags
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
-            initializedHandlesRef.current.add(handle)
-            snapshotStreamId = data.streamId
-            resume.snapshotApplied(data.streamId)
-            adoptDisplayMode(data.displayMode)
-            // Refit after DOM settles because init can see transient scrollWidth.
-            lifetime.scheduleSettledFit(ref)
-            // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
-            runTerminalViewportFitPass({
-              handle,
-              seq,
-              hostCols,
-              hostRows,
-              displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
-              sentViewport: sentViewport ?? null,
-              budget: viewportResubscribeBudgetRef.current,
-              diagnostics,
-              viewportRef,
-              viewportMeasuredRef,
-              subscribeSeqRef,
-              terminalUnsubsRef,
-              terminalFrameRef,
-              getTerminalRef,
-              unsubscribeTerminal,
-              subscribeToTerminal,
-              scheduleDelayedAction,
-              showToast
-            })
+            handleTerminalScrollbackEvent(snapshotEventCtx, data, eventSeq)
           } else if (data.type === 'metadata') {
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
           } else if (data.type === 'data') {
@@ -259,33 +256,7 @@ export function useMobileSessionTerminalSubscription(
               settle: outputAck.owe(data)
             })
           } else if (data.type === 'resized') {
-            updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            // Width reflow needs full-buffer reinit; geometry-only events just resize.
-            const viewport = viewportMeasuredRef.current ? viewportRef.current : null
-            const [cols, rows] = viewportResubscribeBudgetRef.current.observeResize(
-              handle,
-              data,
-              viewport
-            )
-            const serialized = typeof data.serialized === 'string' ? data.serialized : null
-            diagnostics.streamResized(handle, seq, eventSeq, data, getTerminalRef(handle) != null)
-            const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
-            if (serialized != null) {
-              resume.invalidate()
-              getTerminalRef(handle)?.init({
-                cols,
-                rows,
-                initialData: serialized,
-                preserveScroll: true,
-                oscLinks,
-                kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
-              })
-            } else {
-              getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
-            }
-            adoptDisplayMode(data.displayMode)
-            lifetime.scheduleSettledFit(getTerminalRef(handle))
+            handleTerminalResizedEvent(snapshotEventCtx, data, eventSeq)
           }
         },
         lifetime.end
@@ -309,7 +280,9 @@ export function useMobileSessionTerminalSubscription(
     [
       client,
       clientId,
+      executionHost,
       getTerminalRef,
+      hostId,
       markNativeChatInputLeaseReady,
       scheduleDelayedAction,
       showToast,
