@@ -1,4 +1,6 @@
 import {
+  BookmarkMinus,
+  BookmarkPlus,
   Copy,
   FileJson,
   FolderOpen,
@@ -36,7 +38,9 @@ export function SessionActionMenuItems({
   onOpenCwd,
   onRevealArtifacts,
   deleteBlockedReason,
-  onDelete
+  onDelete,
+  bookmarked = false,
+  onToggleBookmark
 }: {
   menuKind?: 'dropdown' | 'context'
   resumeDisabled: boolean
@@ -62,6 +66,8 @@ export function SessionActionMenuItems({
   // Null when Delete is offered; otherwise the tooltip explaining why it isn't.
   deleteBlockedReason: string | null
   onDelete?: () => void
+  bookmarked?: boolean
+  onToggleBookmark?: () => void
 }) {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -74,7 +80,8 @@ export function SessionActionMenuItems({
     !resumeHidden ||
     onResumeInNewChat ||
     onResumeInNewCli ||
-    onCopyResume
+    onCopyResume ||
+    onToggleBookmark
   )
   const deleteLabel = t('auto.components.right.sidebar.AiVaultSessionRow.delete', 'Delete')
   return (
@@ -122,6 +129,18 @@ export function SessionActionMenuItems({
             'auto.components.right.sidebar.AiVaultSessionRow.copyResumeCommand',
             'Copy Resume Command'
           )}
+        </Item>
+      ) : null}
+      {onToggleBookmark ? (
+        <Item onSelect={onToggleBookmark}>
+          {bookmarked ? (
+            <BookmarkMinus className="size-3.5" />
+          ) : (
+            <BookmarkPlus className="size-3.5" />
+          )}
+          {bookmarked
+            ? t('aiVault.bookmarks.remove', 'Remove Bookmark')
+            : t('aiVault.bookmarks.add', 'Add Bookmark')}
         </Item>
       ) : null}
       {onContinueInNewSession ? (
