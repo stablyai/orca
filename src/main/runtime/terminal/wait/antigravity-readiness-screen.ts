@@ -1,14 +1,10 @@
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
 import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
 // Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
-const IDLE_CARET_RE = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i
-const MODE_HINT_CARET_RE =
-  /^>\s+(?:auto|accept-edits|plan|request-review|ask|best-of-n)\s+mode:(?:\s|$)/i
-const SPLIT_REQUEST_REVIEW_CARET_RE = /^>\s+request-review(?:\s+mode?)?$/i
-const CYCLE_HINT_SUFFIX_RE = /\(shift\+tab to cycle\)$/i
 const COMPOSER_CARET_RE = /^>(?:$|\s)/
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
@@ -85,24 +81,6 @@ export function isAntigravitySigningInTail(tail: string): boolean {
   return isAntigravitySigningInScreen(normalized.split('\n'))
 }
 
-function hasWrappedModeHintPrefix(first: string, second: string): boolean {
-  if (MODE_HINT_CARET_RE.test(first)) {
-    return true
-  }
-  return (
-    SPLIT_REQUEST_REVIEW_CARET_RE.test(first) &&
-    (MODE_HINT_CARET_RE.test(`${first} ${second}`) || MODE_HINT_CARET_RE.test(`${first}${second}`))
-  )
-}
-
-function hasWrappedModeHintSuffix(prev: string, last: string): boolean {
-  return (
-    CYCLE_HINT_SUFFIX_RE.test(last) ||
-    CYCLE_HINT_SUFFIX_RE.test(`${prev} ${last}`) ||
-    CYCLE_HINT_SUFFIX_RE.test(`${prev}${last}`)
-  )
-}
-
 /** Row index of the announcement dismiss line immediately above an idle agy composer, or -1 if none. */
 function findAnnouncementLineInRows(rows: readonly string[]): number {
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_WRAPPED_MODE_HINT_ROWS + 5))
@@ -117,21 +95,15 @@ function findAnnouncementLineInRows(rows: readonly string[]): number {
     const bottom = rules[pair]
     const innerRows = bottom - top - 1
     // Idle composer has `>` or `> <mode> mode: ... (shift+tab to cycle)` (up to 5 wrapped rows at 20 cols).
-    if (
-      innerRows < 1 ||
-      innerRows > MAX_WRAPPED_MODE_HINT_ROWS ||
-      rows.length - 1 - bottom > MAX_FOOTER_ROWS
-    ) {
+    if (innerRows < 1 || !COMPOSER_CARET_RE.test(rows[top + 1])) {
       continue
     }
-    const isIdleComposer =
-      innerRows === 1
-        ? IDLE_CARET_RE.test(rows[top + 1])
-        : hasWrappedModeHintPrefix(rows[top + 1], rows[top + 2]) &&
-          hasWrappedModeHintSuffix(rows[bottom - 2], rows[bottom - 1]) &&
-          rows.slice(top + 2, bottom).every((line) => !COMPOSER_CARET_RE.test(line))
-    if (!isIdleComposer) {
-      continue
+    if (
+      innerRows > MAX_WRAPPED_MODE_HINT_ROWS ||
+      rows.length - 1 - bottom > MAX_FOOTER_ROWS ||
+      !isAntigravityIdleComposerBody(rows.slice(top + 1, bottom))
+    ) {
+      return -1
     }
     if (
       rows

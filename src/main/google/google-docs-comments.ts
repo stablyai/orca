@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsComment } from '../../shared/google/google-files-types'
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { parseGoogleJson, type GoogleApi } from './google-api-client'
 import { allDrives, DRIVE } from './google-drive-files'
 
@@ -10,7 +11,6 @@ import { allDrives, DRIVE } from './google-drive-files'
 const COMMENTS_BUDGET_CHARS = 3_000
 // Drive lists resolved comments too; past this many pages the count is only a lower bound.
 const MAX_COMMENT_PAGES = 20
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
 
 const CommentsSchema = lazyZodSchema(() =>
   z.object({
@@ -66,17 +66,17 @@ export async function openComments(
       ...answer.comments
         .filter((comment) => !comment.resolved && !comment.deleted)
         .map((comment) => ({
-          author: clip(comment.author?.displayName ?? 'someone', 80),
-          text: clip(comment.content, 500),
+          author: ellipsizeCodeUnits(comment.author?.displayName ?? 'someone', 80),
+          text: ellipsizeCodeUnits(comment.content, 500),
           ...(comment.quotedFileContent?.value
-            ? { quote: clip(comment.quotedFileContent.value, 200) }
+            ? { quote: ellipsizeCodeUnits(comment.quotedFileContent.value, 200) }
             : {}),
           replies: comment.replies
             .filter((reply) => !reply.deleted && reply.content)
             .slice(-3)
             .map((reply) => ({
-              author: clip(reply.author?.displayName ?? 'someone', 80),
-              text: clip(reply.content, 300)
+              author: ellipsizeCodeUnits(reply.author?.displayName ?? 'someone', 80),
+              text: ellipsizeCodeUnits(reply.content, 300)
             }))
         }))
     )

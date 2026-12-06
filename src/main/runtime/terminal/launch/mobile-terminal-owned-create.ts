@@ -230,7 +230,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     const customTitle =
       existingSurface?.customTitle !== undefined
         ? existingSurface.customTitle
-        : this.getPtyManualTitle(livePty.pty, false) || undefined
+        : this.getPtyManualTitle(livePty.pty) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,

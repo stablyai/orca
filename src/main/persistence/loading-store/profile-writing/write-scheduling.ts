@@ -16,6 +16,7 @@ import {
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
@@ -29,6 +30,8 @@ export type StateWriteOptions = {
   onlyExternalConversationLinks?: true
   /** Set only when the write leaves every workspace's unread and archived flags unchanged. */
   preservesUnreadState?: boolean
+  /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
+  preservesWorktreeMetaKeys?: boolean
 }
 
 type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
@@ -218,6 +221,12 @@ function scheduleDomainSave(
     }
   }
   runtime.automationListProjectionCache = null
+  if (
+    !options?.preservesWorktreeMetaKeys &&
+    (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta'))
+  ) {
+    invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+  }
   // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
     (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&

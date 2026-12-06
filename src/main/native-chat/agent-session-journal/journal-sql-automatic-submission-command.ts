@@ -58,6 +58,9 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })
   }
+  if (selected.kind === 'needs-owed-work') {
+    return empty({ kind: 'needs-owed-work' })
+  }
   if (selected.card && selected.owed === 'stale') {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },

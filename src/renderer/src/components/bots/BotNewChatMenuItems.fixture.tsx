@@ -66,7 +66,7 @@ const model: NewTabAgentMenuModel = {
   state: 'settled',
   rows,
   detection: {
-    detectedIds: ['claude', 'codex', 'cursor', 'opencode', 'antigravity'],
+    detectedIds: ['claude', 'codex', 'cursor', 'opencode', 'gemini'],
     isLoading: false,
     detectionFailed: false,
     isRefreshing: false,

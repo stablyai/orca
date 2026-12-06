@@ -48,7 +48,6 @@ const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
 
 const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
-
 const workersKey = (row: AgentListRow) => `agents:workers:${row.key}`
 
 type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean }
@@ -183,6 +182,7 @@ const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
+    row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
   ]
     .filter(Boolean)

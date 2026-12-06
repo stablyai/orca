@@ -31,6 +31,7 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
           if (rustHost) {
             const shell = process.env.COMSPEC || 'cmd.exe'
             const proc = await rustHost.spawnPty(shell, ['/c', 'exit'], {
+              name: 'xterm-256color',
               cols: 2,
               rows: 1,
               cwd: os.homedir(),

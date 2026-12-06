@@ -130,14 +130,10 @@ export async function startCodexTurn(
       host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
       host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)
     ].filter((turnId): turnId is string => turnId !== null)
-    host.dispatchEchoes.expect(
-      input.clientMessageId,
-      host.threadId,
-      'start',
-      turnInputFor(host, body),
-      undefined,
-      [...open, ...opening]
-    )
+    host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'start', undefined, [
+      ...open,
+      ...opening
+    ])
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode

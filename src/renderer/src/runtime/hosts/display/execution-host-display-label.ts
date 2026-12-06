@@ -1,3 +1,4 @@
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -32,6 +33,17 @@ export function selectExecutionHostDisplayLabel(
       ?.name.trim()
     if (name) {
       return name
+    }
+    const relayed = relayedWslHostOf(hostId)
+    if (relayed) {
+      const machine =
+        state.runtimeEnvironments
+          ?.find((environment) => environment.id === relayed.pairedEnvironmentId)
+          ?.name.trim() || relayed.pairedName
+      return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+        distro: relayed.distro,
+        machine
+      })
     }
     const shared = sharedBotHostFor({ kind: 'environment', environmentId: parsed.environmentId })
     if (shared) {

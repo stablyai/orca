@@ -15,7 +15,7 @@ import {
   antigravityOAuthGrant,
   buildAntigravityAccountUsageList,
   isSameAntigravityLogin,
-  isSameAntigravityUsageTarget,
+  storedAntigravityReading,
   withStoredAntigravityReading
 } from './native-account-usage-schema'
 
@@ -216,28 +216,10 @@ export async function recordAntigravityUsageReading(
   if (account?.id && limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === account.id)
     if (saved) {
-      const quota = deps.accountSwitchingEnabled()
-        ? limits.usageMetadata?.antigravityQuota
-        : undefined
-      const grant = before.oauthGrant
-      const trusted =
-        quota &&
-        grant &&
-        target.runtime === 'host' &&
-        target.wslDistro === null &&
-        limits.usageMetadata?.authProvenance === 'host' &&
-        limits.error === null &&
-        !limits.extraUsage &&
-        before.accountId === saved.id &&
-        after.login.accountId === saved.id &&
-        after.login.oauthGrant === grant &&
-        antigravityOAuthGrant(deps.parseCredential(saved.credentials)) === grant
-      saved.usage = withStoredAntigravityReading(
-        saved,
-        target,
-        { ...limits, usageMetadata: { ...limits.usageMetadata, account } },
-        trusted ? { ...quota, grant, accountId: saved.id } : undefined
-      )
+      saved.usage = withStoredAntigravityReading(saved, target, {
+        ...limits,
+        usageMetadata: { ...limits.usageMetadata, account }
+      })
       await deps.store.write(vault)
     }
   }
@@ -257,17 +239,8 @@ export async function seedAntigravityCachedUsage(
   const vault = await deps.store.read()
   if (limits.status === 'ok') {
     const saved = vault.accounts.find((entry) => entry.id === accountId)
-    const recorded = saved?.usage?.find((entry) =>
-      isSameAntigravityUsageTarget(entry.target, target)
-    )
-    if (
-      saved &&
-      !(
-        deps.accountSwitchingEnabled() &&
-        recorded?.quotaEvidence &&
-        recorded.rateLimits.updatedAt >= limits.updatedAt
-      )
-    ) {
+    const existing = saved ? storedAntigravityReading(saved, target) : null
+    if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
       saved.usage = withStoredAntigravityReading(saved, target, {
         ...limits,
         usageMetadata: {
