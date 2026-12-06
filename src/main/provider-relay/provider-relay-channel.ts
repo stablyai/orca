@@ -344,8 +344,9 @@ export class ProviderRelayChannel {
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
 
 /** Some relay is bound on this client's channel: an attached agent reads through it. */
-export function providerRelayChannelBound(client: DaemonClient): boolean {
-  return channels.get(client)?.bound === true
+export function providerRelayChannelBound(client: DaemonClient, relayId?: string): boolean {
+  const channel = channels.get(client)
+  return relayId === undefined ? channel?.bound === true : channel?.isBound(relayId) === true
 }
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
