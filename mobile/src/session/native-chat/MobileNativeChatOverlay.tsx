@@ -50,6 +50,7 @@ export type MobileNativeChatOverlayProps = {
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
+  micDisabled?: boolean
   micActive: boolean
   micStarting: boolean
   micProcessing: boolean
@@ -90,6 +91,7 @@ export function MobileNativeChatOverlayContent({
   images,
   structuredComposer = null,
   onMicPress,
+  micDisabled,
   micActive,
   micStarting,
   micProcessing,
@@ -185,6 +187,7 @@ export function MobileNativeChatOverlayContent({
       ...mentionFiles,
       onError: (message: string) => controller.reportQueuedEditError?.(message),
       onMicPress,
+      micDisabled,
       micActive,
       micStarting,
       micProcessing,
@@ -201,6 +204,7 @@ export function MobileNativeChatOverlayContent({
       mentionFiles,
       controller.reportQueuedEditError,
       onMicPress,
+      micDisabled,
       micActive,
       micStarting,
       micProcessing,
@@ -355,6 +359,7 @@ export function MobileNativeChatOverlayContent({
                       onRemoveAttachment={images.removeAttachment}
                       isAttaching={images.isAttaching}
                       onMicPress={onMicPress}
+                      micDisabled={micDisabled}
                       micActive={micActive}
                       micStarting={micStarting}
                       micProcessing={micProcessing}

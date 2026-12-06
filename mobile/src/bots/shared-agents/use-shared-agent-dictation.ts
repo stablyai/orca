@@ -61,6 +61,7 @@ export function useSharedAgentDictation(args: {
   return {
     mic: {
       onMicPress: enabled ? dictation.handleDictationToggle : undefined,
+      micDisabled: !dictation.dictationCanStart,
       micActive: live.isStarting || live.isRecording,
       micStarting: live.isStarting,
       micProcessing: live.isProcessing,

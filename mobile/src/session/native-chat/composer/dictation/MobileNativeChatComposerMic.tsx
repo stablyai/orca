@@ -20,6 +20,8 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatMicProps = {
   onMicPress?: () => void
+  /** Overrides offline mic disabling when on-device dictation can start without the host. */
+  micDisabled?: boolean
   /** Starting or recording: the mic is live and its release must reach the hook. */
   micActive?: boolean
   /** Waiting on the host; speech is already held, and a tap stops once recording begins. */

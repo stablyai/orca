@@ -93,6 +93,7 @@ export function useMobileBotGroupDictation({
   }
   const mic: MobileNativeChatMicProps = {
     onMicPress: dictationEnabled ? here(screen.handleDictationToggle) : undefined,
+    micDisabled: !screen.dictationCanStart,
     micActive: dictation.isStarting || dictation.isRecording,
     micStarting: dictation.isStarting,
     micProcessing: dictation.isProcessing,
