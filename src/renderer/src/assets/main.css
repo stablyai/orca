@@ -2792,10 +2792,13 @@ html.native-shell .app-layout {
    sidebar raise the mix when their text is too dim to clear the selected wash (hostPillOutlineMixOver). */
 @scope ([data-worktree-card-surface][data-worktree-card-active='primary']) to ([data-worktree-lineage-children]) {
   [data-variant='hostContext'] {
-    border-color: color-mix(
-      in srgb,
-      var(--worktree-sidebar-foreground) var(--worktree-host-pill-outline-mix, 40%),
-      var(--worktree-sidebar)
+    border-color: var(
+      --host-badge-border,
+      color-mix(
+        in srgb,
+        var(--worktree-sidebar-foreground) var(--worktree-host-pill-outline-mix, 40%),
+        var(--worktree-sidebar)
+      )
     );
   }
 }

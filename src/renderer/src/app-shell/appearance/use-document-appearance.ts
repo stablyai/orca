@@ -17,8 +17,9 @@ import {
 } from '../../lib/editor/appearance/code-editor-theme'
 import { browserColorProbe } from './plugin-theme-tokens'
 import {
+  TINTED_HOST_PILL_BORDER_TOKEN,
   TINTED_HOST_PILL_OUTLINE_MIX_TOKEN,
-  tintedSidebarHostPillOutlineMix
+  tintedSidebarHostPillOutline
 } from './left-sidebar-appearance'
 import { useCodeEditorThemeStore } from '../../store/appearance/code-editor-theme'
 import { useAppThemePaint } from './use-app-theme-paint'
@@ -99,19 +100,27 @@ export function useDocumentAppearance(): void {
     }
     const root = document.documentElement
     const computed = getComputedStyle(root)
-    const outlineMix = tintedSidebarHostPillOutlineMix(
+    const read = (token: string): string => computed.getPropertyValue(token).trim()
+    const outline = tintedSidebarHostPillOutline(
       sidebarTint,
       {
-        foreground: computed.getPropertyValue('--foreground').trim(),
-        background: computed.getPropertyValue('--background').trim(),
+        tokens: {
+          '--foreground': read('--foreground'),
+          '--background': read('--background'),
+          '--accent': read('--accent'),
+          '--host-badge': read('--host-badge'),
+          '--host-badge-border':
+            appTheme?.tokens['--host-badge-border'] ?? read('--host-badge-border')
+        },
         base: dark ? 'dark' : 'light'
       },
       browserColorProbe
     )
-    if (outlineMix === null) {
+    root.style.setProperty(TINTED_HOST_PILL_BORDER_TOKEN, outline?.border ?? null)
+    if (outline === null) {
       root.style.removeProperty(TINTED_HOST_PILL_OUTLINE_MIX_TOKEN)
     } else {
-      root.style.setProperty(TINTED_HOST_PILL_OUTLINE_MIX_TOKEN, `${outlineMix}%`)
+      root.style.setProperty(TINTED_HOST_PILL_OUTLINE_MIX_TOKEN, `${outline.mix}%`)
     }
   }, [appTheme, ready, theme, dark, sidebarTint])
 

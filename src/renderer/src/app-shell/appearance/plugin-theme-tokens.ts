@@ -152,7 +152,52 @@ export function safePluginThemeTokens(
       }
     }
   }
+  const border = accepted.get('--host-badge-border')
+  if (
+    border &&
+    !isHostPillBorderVisible(
+      border,
+      effective('--worktree-sidebar'),
+      effective('--host-badge'),
+      effective('--worktree-sidebar-active'),
+      accepted.get('--worktree-sidebar-active') ??
+        v2SelectionWash(effective('--worktree-sidebar-foreground'), base)
+    )
+  ) {
+    accepted.delete('--host-badge-border')
+  }
   return Object.fromEntries(Object.entries(tokens).filter(([token]) => accepted.has(token)))
+}
+
+// Keep in sync with the selected data-worktree-card-v2 backgrounds in main.css.
+export function v2SelectionWash(foreground: Rgba | null, base: 'light' | 'dark'): Rgba | null {
+  if (!foreground) {
+    return null
+  }
+  const [r, g, b, alpha] = foreground
+  return [r, g, b, alpha * (base === 'dark' ? 0.09 : 0.075)]
+}
+
+/** The same outline token paints on classic and v2 cards in this sidebar. */
+export function isHostPillBorderVisible(
+  border: Rgba,
+  sidebar: Rgba | null,
+  fill: Rgba | null,
+  classicWash: Rgba | null,
+  v2Wash: Rgba | null
+): boolean {
+  if (!sidebar || sidebar[3] !== 1) {
+    return false
+  }
+  return [classicWash, v2Wash].every((wash) => {
+    if (!wash) {
+      return false
+    }
+    const card = over(wash, sidebar)
+    // A translucent border also shows the badge background painted beneath it.
+    const outline = border[3] === 1 ? border : fill && over(border, over(fill, card))
+    return !!outline && contrastRatio(outline, card) >= MIN_RING_CONTRAST
+  })
 }
 
 export const HOST_PILL_OUTLINE_MIX_TOKEN = '--worktree-host-pill-outline-mix'
