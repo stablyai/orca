@@ -90,6 +90,10 @@
     "failed": "Failed to open the file."
   },
   "sidebar": {
+    "projectSleeping": {
+      "hide": "Hide sleeping worktrees",
+      "show": "Show sleeping worktrees"
+    },
     "botsSplit": {
       "resize": "Resize bots and projects"
     },

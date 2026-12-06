@@ -1,13 +1,16 @@
 import React from 'react'
+import { useAppStore } from '@/store'
 import {
   CircleX,
   Eye,
   EyeOff,
+  Moon,
   FolderInput,
   FolderTree,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
+  Sun,
   Trash2
 } from 'lucide-react'
 import {
@@ -28,6 +31,8 @@ import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import '../../../../../../shared/worktree/visibility/ownership'
 import {
@@ -73,6 +78,10 @@ export function RepoHeaderProjectActionsMenuContent({
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
+  const hiddenProjectKeys = useAppStore((state) => state.hideSleepingProjectKeys)
+  const setHiddenProjectKeys = useAppStore((state) => state.setHideSleepingProjectKeys)
+  const projectKey = composeWorktreeHostIdentity(getRepoExecutionHostId(repo), repo.id)
+  const sleepingHidden = hiddenProjectKeys.includes(projectKey)
   return (
     <DropdownMenuContent
       align="end"
@@ -102,6 +111,21 @@ export function RepoHeaderProjectActionsMenuContent({
           {getWorktreeVisibilityMenuLabel(repo, actions.getWorktreeVisibilityDefaults(repo), t)}
         </DropdownMenuItem>
       ) : null}
+      <DropdownMenuItem
+        onSelect={() => {
+          const keys = useAppStore.getState().hideSleepingProjectKeys
+          setHiddenProjectKeys(
+            keys.includes(projectKey)
+              ? keys.filter((key) => key !== projectKey)
+              : [...keys, projectKey]
+          )
+        }}
+      >
+        {sleepingHidden ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+        {sleepingHidden
+          ? t('sidebar.projectSleeping.show', 'Show sleeping worktrees')
+          : t('sidebar.projectSleeping.hide', 'Hide sleeping worktrees')}
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => actions.onCreateGroupFromRepo(repo)}>
         {/* Not FolderPlus: that now means "Add project" in the sidebar header above. */}
         <FolderTree className="size-3.5" />

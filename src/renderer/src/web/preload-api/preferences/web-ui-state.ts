@@ -74,6 +74,7 @@ export function mergeHostWebUIState(
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
+    hideSleepingProjectKeys: local.hideSleepingProjectKeys ?? [],
     uiZoomLevel: local.uiZoomLevel,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,

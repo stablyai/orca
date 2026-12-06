@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
+import { composeWorktreeHostIdentity } from '../worktree/host-qualified-identity'
 import {
   WORKSPACE_KINDS,
   WORKSPACE_KIND_SWITCH,
@@ -10,6 +11,7 @@ import {
 /** Persisted Workspace options filters shared across surfaces. */
 export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   hideSleepingWorkspaces: boolean
+  hideSleepingProjectKeys?: readonly string[]
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   hideWorkspacesFromOtherDevices: boolean
@@ -21,6 +23,7 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
 /** Exhaustive mapping from each filter to its PersistedUIState field. */
 export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideSleepingWorkspaces: 'hideSleepingWorkspaces',
+  hideSleepingProjectKeys: 'hideSleepingProjectKeys',
   alwaysShowDefaultBranchWorkspace: 'alwaysShowDefaultBranchWorkspace',
   hideDefaultBranchWorkspace: 'hideDefaultBranchWorkspace',
   hideAutomationGeneratedWorkspaces: 'hideAutomationGeneratedWorkspaces',
@@ -46,6 +49,7 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideDetachedHeadWorkspaces: false,
   hideWorkspacesFromOtherDevices: false,
   filterRepoIds: [],
+  hideSleepingProjectKeys: [],
   visibleHostIds: null
 }
 
@@ -99,6 +103,7 @@ function buildWorkspaceRowPredicate<Row>(
       : filters.filterRepoIds
   const repoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  const hiddenProjectKeys = new Set(filters.hideSleepingProjectKeys ?? [])
   let activeKindReaders: (<R>(reader: WorkspaceRowFactReader<R>, item: R) => boolean)[] | undefined
   for (let i = 0; i < WORKSPACE_KINDS.length; i += 1) {
     const kind = WORKSPACE_KINDS[i]
@@ -133,8 +138,12 @@ function buildWorkspaceRowPredicate<Row>(
       return false
     }
     // Explicit hides still win; the exemption covers only the sleeping sweep.
+    const rowHostId = read.hostId(row)
+    const projectHidden =
+      rowHostId !== null &&
+      hiddenProjectKeys.has(composeWorktreeHostIdentity(rowHostId, read.repoId(row)))
     return (
-      !filters.hideSleepingWorkspaces ||
+      (!filters.hideSleepingWorkspaces && !projectHidden) ||
       isSleepingSweepExempt(read.isMainWorktree(row), filters.alwaysShowDefaultBranchWorkspace) ||
       !read.isSleeping(row)
     )
