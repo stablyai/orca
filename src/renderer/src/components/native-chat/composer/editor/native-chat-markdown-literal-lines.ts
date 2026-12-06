@@ -51,15 +51,28 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
+// Punctuation a backslash escapes; in a table cell, a pipe's backslash is the cell's own escape,
+// which it needs inside a code span too.
+const ESCAPABLE = /[!-/:-@[-`{}~]/
+const ESCAPABLE_OR_PIPE = /[!-/:-@[-`{|}~]/
+const escapable = (table: boolean): string => (table ? ESCAPABLE : ESCAPABLE_OR_PIPE).source
+
+/** Whether a table holds the range, whose cells read `\|` as a bare pipe even in code. */
+export const inTable = (nodes: readonly Nodes[], from: number, to: number): boolean =>
+  nodes.some(
+    ({ type, position }) =>
+      type === 'table' && position!.start.offset! <= from && position!.end.offset! >= to
+  )
+
 /** Code taken out of its span keeps showing its backslashes: one before punctuation would
- *  escape it, so it gets a backslash of its own. Not before a pipe, which in a table cell is the
- *  cell's own escape inside the span too. */
-export const keepBackslashes = (code: string): string =>
-  code.replace(/\\(?=[!-/:-@[-`{}~])/g, '\\\\')
+ *  escape it, so it gets a backslash of its own. */
+export const keepBackslashes = (code: string, table: boolean): string =>
+  code.replace(new RegExp(`\\\\(?=${escapable(table)})`, 'g'), '\\\\')
 
 /** Text put in a code span shows as it did: an escaped character drops its backslash, which the
- *  span would show. Not a pipe's, which a table cell needs inside the span too. */
-export const codeText = (text: string): string => text.replace(/\\([!-/:-@[-`{}~])/g, '$1')
+ *  span would show. */
+export const codeText = (text: string, table: boolean): string =>
+  text.replace(new RegExp(`\\\\(${escapable(table)})`, 'g'), '$1')
 
 /** How many tables, rows and cells there are, which a cut `\|` can break, and with `html` how many
  *  pieces of HTML, which code taken out of its span can turn into. */

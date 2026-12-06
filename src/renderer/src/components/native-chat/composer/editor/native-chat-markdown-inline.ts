@@ -4,6 +4,7 @@ import { edit, type MarkdownFormatEdit } from './native-chat-markdown-line-prefi
 import {
   codeText,
   fixedParts,
+  inTable,
   keepBackslashes,
   linesOf,
   literalLines,
@@ -137,7 +138,7 @@ function inlineCode(
   nodes: readonly Nodes[],
   placeholder = false
 ): MarkdownFormatEdit {
-  const selected = text.slice(start, end)
+  const [selected, table] = [text.slice(start, end), inTable(nodes, start, end)]
   // The span the parser reads around the selection comes off with its own delimiter runs.
   const around = nodes.find(
     ({ type, position }) =>
@@ -147,10 +148,10 @@ function inlineCode(
   )?.position
   if (around && start < end) {
     const from = around.start.offset!
-    const plain = keepBackslashes(selected)
+    const plain = keepBackslashes(selected, table)
     return edit(from, around.end.offset!, plain, from, from + plain.length)
   }
-  const code = codeText(selected)
+  const code = codeText(selected, table)
   if (!selected.includes('`')) {
     return code === selected
       ? toggleWrap(text, start, end, 'inlineCode', nodes, placeholder)
@@ -158,7 +159,7 @@ function inlineCode(
   }
   const span = /^(`+)( ?)((?:(?!\1)[\s\S])*?)\2\1$/.exec(selected)
   if (span && parsed(nodes, 'inlineCode', [start, start], [end, end])) {
-    const plain = keepBackslashes(span[3])
+    const plain = keepBackslashes(span[3], table)
     return edit(start, end, plain, start, start + plain.length)
   }
   const longest = Math.max(...selected.match(/`+/g)!.map((run) => run.length))

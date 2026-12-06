@@ -142,6 +142,8 @@ export function parseListItem(line: string): ListItem | null {
   const width = columns(indent)
   const markerEnd = width + (bullet ? 1 : digits.length + 1)
   const padding = columns(space, markerEnd)
+  // An empty item's text, if any comes, starts one past the marker however many spaces follow it.
+  const empty = /^[ \t]*$/.test(line.slice(head.length))
   return {
     indent,
     width,
@@ -150,7 +152,7 @@ export function parseListItem(line: string): ListItem | null {
     task: Boolean(task),
     contentStart: head.length + (task ? task[0].length : 0),
     // Wider padding than four columns starts indented code, so the content sits one past the marker.
-    contentColumn: markerEnd + (padding >= 1 && padding <= 4 ? padding : 1)
+    contentColumn: markerEnd + (!empty && padding >= 1 && padding <= 4 ? padding : 1)
   }
 }
 
@@ -181,6 +183,8 @@ export function* fencedLines(
   // The list items open at the line, innermost last.
   const items: Pick<ListItem, 'width' | 'contentColumn'>[] = []
   let block: FencedBlock | null = null
+  // The item the line above opened with nothing after its marker.
+  let bareItem: (typeof items)[number] | null = null
   // Whether the line above is paragraph text, which only some list items may interrupt.
   let paragraph = false
   // Whether the line above is paragraph text, an item's included, which a lazy line goes on with.
@@ -225,6 +229,11 @@ export function* fencedLines(
       fenceLike && opens(line) && (item || fenceLike.column - holder <= 3) ? fenceLike : null
     // A line that only goes on with the paragraph above stays in the items that hold it.
     const lazy = prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
+    // An item that opens empty holds nothing past a blank line right after it.
+    if (blank && bareItem && items.at(-1) === bareItem) {
+      items.pop()
+    }
+    bareItem = item && /^[ \t]*$/.test(line.text.slice(item.contentStart)) ? item : null
     while (
       !blank &&
       !lazy &&

@@ -196,7 +196,9 @@ describe('markdown line edits', () => {
 
   it('keeps an opening fence’s own indent when Enter goes before its marker', () => {
     expect(enter('|   ```\ncode\n```')).toBe('\n|   ```\ncode\n```')
-    expect(enter(' |  ```\ncode\n   ```')).toBe(' \n|  ```\ncode\n   ```')
+    expect(enter(' |  ```\ncode\n   ```')).toBe(' \n |  ```\ncode\n   ```')
+    expect(lineBreak(' | ```\n  x\n  ```')).toBe(' \n | ```\n  x\n  ```')
+    expect(lineBreak('- a\n | ```\n  x\n  ```')).toBe('- a\n \n | ```\n  x\n  ```')
     // In the list marker before the fence, the key does what it does by default.
     expect(enter('-| ```\ncode\n```')).toBeNull()
     expect(enter('1|. ```\n   code\n   ```')).toBeNull()

@@ -5,7 +5,8 @@ import { linesOf } from './native-chat-markdown-literal-lines'
 export type Range = [from: number, to: number]
 
 // A quote marker, or a list marker with its checkbox, at the start of what is left of a line.
-const LEAD_MARKER = /^[ \t]*(?:((?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)|>)/
+// A marker alone at the end of its line opens an empty item.
+const LEAD_MARKER = /^[ \t]*(?:((?:[-*+]|\d{1,9}[.)])(?:[ \t]+(?:\[[ xX]\][ \t]+)?|$))|>)/
 
 /** The quote and list markers, then the heading hashes, a line's inline style has to go after.
  *  Only as many list markers count as the parser starts items on the line; what follows the

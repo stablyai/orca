@@ -82,7 +82,8 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   if (opening && (listed || (start > marker && start < marker + block.fence.marker.length))) {
     return null
   }
-  const own = opening ? '' : leadingSpace(text.slice(line.start, start))
+  // The new line keeps the indent before the caret, so a fence split in its indent keeps its column.
+  const own = leadingSpace(text.slice(line.start, start))
   return [{ from: start, to: end, text: `\n${opening && !beforeMarker ? fenceIndent : own}` }]
 }
 

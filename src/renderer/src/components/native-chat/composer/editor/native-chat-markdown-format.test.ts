@@ -117,6 +117,18 @@ describe('markdown formatting round trips', () => {
     expect(run('foo\n\n- bar', 'bold')).toBe('**foo**\n\n- **bar**')
   })
 
+  it('leaves an empty list item in a selection as it is', () => {
+    const run = (text: string, command: 'heading1' | 'inlineCode' | 'bold') =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('- a\n-\n- c', 'heading1')).toBe('- # a\n-\n- # c')
+    expect(run('- a\n-\n- c', 'bold')).toBe('- **a**\n-\n- **c**')
+    expect(run('1. a\n2.\n3. c', 'inlineCode')).toBe('1. `a`\n2.\n3. `c`')
+    // Alone, the empty item gets the heading after its marker.
+    const alone = markdownFormatEdit('- a\n\n-', 6, 6, 'heading1')
+    expect(applyEdit('- a\n\n-', alone)).toBe('- a\n\n- # ')
+    expect(alone.selectionStart).toBe(9)
+  })
+
   it('leaves the blocks and cells around a table alone', () => {
     const headed = '| a | b |\n| --- | --- |\n# keep | this'
     expect(applyEdit(headed, markdownFormatEdit(headed, 2, 2, 'tableDelete'))).toBe('# keep | this')
@@ -293,6 +305,14 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('``code``', markdownFormatEdit('``code``', 2, 6, 'inlineCode'))).toBe('code')
     // Out of its span, `---` would be a rule, so the span stays.
     expect(applyEdit('`---`', markdownFormatEdit('`---`', 0, 5, 'inlineCode'))).toBe('`---`')
+  })
+
+  it('round-trips an escaped pipe through a code span outside a table', () => {
+    const code = (text: string) =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, 'inlineCode'))
+    expect(code('a\\|b')).toBe('`a|b`')
+    expect(code('`a\\|b`')).toBe('a\\\\|b')
+    expect(code('a\\\\|b')).toBe('`a\\|b`')
   })
 
   it('adds no empty pair where what is typed would not show as itself', () => {

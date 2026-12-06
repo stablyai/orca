@@ -62,8 +62,10 @@ const TABLE_OPERATIONS: Record<TableCommand, TableOperation> = {
 }
 
 // The quote and list markers a heading's hashes go after, and the indent after them, all of it: a
-// line under a nested item's text is indented to that text. Code lines never get here.
-const HEADING_LEAD = /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?))*[ \t]*/
+// line under a nested item's text is indented to that text. Code lines never get here. A marker
+// alone at the end of its line opens an empty item.
+const HEADING_LEAD =
+  /^(?:[ \t]*(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])(?:[ \t]+(?:\[[ xX]\][ \t]+)?|$)))*[ \t]*/
 const HEADING_MARKER = /^#{1,6}(?:[ \t]+|$)/
 const HEADING_CLOSER = /(?:^|[ \t]+)#+[ \t]*$/
 const TABLE_LABEL = 'Column'
@@ -94,10 +96,11 @@ function headingLines(text: string, start: number, end: number) {
   const nodes = markdownNodes(text)
   const skip = unmarkableLines(nodes)
   const headings = new Set(headingStarts(nodes))
-  // A blank line within a selection stays blank.
+  // A blank line, or an empty item, within a selection stays as it is.
+  const empty = (line: string) => headingParts(line, false).body.trim() === ''
   const usable = new Set(
     block.lines.flatMap((line, index) =>
-      skip.has(first + index) || (block.lines.length > 1 && line.trim() === '') ? [] : [index]
+      skip.has(first + index) || (block.lines.length > 1 && empty(line)) ? [] : [index]
     )
   )
   const parts = (index: number) => headingParts(block.lines[index], headings.has(first + index))
@@ -113,12 +116,14 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   }
   const remove = level === 0 || [...usable].every((index) => parts(index).level === level)
   const marker = remove ? '' : `${'#'.repeat(level)} `
+  // Hashes after a bare marker need a space between them.
+  const pad = (lead: string) => (marker && /[^ \t>]$/.test(lead) ? ' ' : '')
   const next = lines.map((line, index) => {
     if (!usable.has(index)) {
       return line
     }
     const { lead, body } = parts(index)
-    return `${lead}${marker}${body}`
+    return `${lead}${pad(lead)}${marker}${body}`
   })
   const change = transformLines(text, start, end, () => next)
   // Without its hashes, `# ---` would be a rule and hide the heading's text; `# <div>` would be
@@ -146,7 +151,7 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   const lineStart =
     change.from + next.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0)
   const offset = Math.min(Math.max(start - oldStart - bodyAt, 0), body.length)
-  const caret = lineStart + lead.length + marker.length + offset
+  const caret = lineStart + lead.length + pad(lead).length + marker.length + offset
   return { ...change, selectionStart: caret, selectionEnd: caret }
 }
 

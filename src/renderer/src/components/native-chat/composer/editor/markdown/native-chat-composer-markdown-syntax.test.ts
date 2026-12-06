@@ -48,6 +48,15 @@ describe('composer Markdown syntax', () => {
   it('ends a fence that a bare list marker holds where its item ends', () => {
     expect(styled('-\n  ```js\n`x`').marks).toEqual(['code:`x`'])
     expect(styled('1.\n   ```\n**b**').marks).toEqual(['strong:**b**'])
+    // An empty item's text starts one past its marker, however many spaces follow it.
+    expect(styled('-   \n  ```\n**c**').marks).toEqual(['strong:**c**'])
+  })
+
+  it('ends an empty list item at a blank line right after it', () => {
+    expect(styled('-\n\n  ```\n**c**\n```\n**d**').marks).toEqual(['strong:**d**'])
+    const indented = styled('+\n\n    ```\n**b**')
+    expect(indented.code).toEqual([])
+    expect(indented.marks).toEqual(['strong:**b**'])
   })
 
   it('resolves a reference in a block that ends in open HTML', () => {
