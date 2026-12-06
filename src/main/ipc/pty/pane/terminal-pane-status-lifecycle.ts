@@ -7,7 +7,10 @@ import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-top
 import { paneKeyPtyId } from './key-state'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { getRegisteredPtyPid } from '../../../memory/pty-registry'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
+  isLocalHookConnectionId,
+  wslHookRelayConnectionId
+} from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { getProviderForPty } from '../provider/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
@@ -26,6 +29,10 @@ export function bindTerminalPaneStatusLifecycle(
     agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
       (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+    wslRelayConnectionId: (paneKey) => {
+      const distro = runtime?.ptyOfStatusPane(paneKey)?.wslDistro
+      return distro ? wslHookRelayConnectionId(distro) : undefined
+    },
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
