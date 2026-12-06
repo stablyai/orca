@@ -10,6 +10,7 @@ import {
   agyAuthProbeConfigFingerprint,
   agyHomeCanAuthWithoutGoogleLogin,
   agyHomeMayUseFileGateway,
+  agyHomeUsesGateway,
   agySettingsUseNonGoogleAuth,
   agyUserConfigUsesGateway
 } from './agy-non-google-auth'
@@ -275,5 +276,51 @@ describe('agyAuthEnvironmentFingerprint and agyAuthProbeConfigFingerprint', () =
       { adminSettingsPath: missingAdmin }
     )
     expect(afterModelProvider).not.toBe(afterInvalidAuth)
+  })
+})
+
+describe('agyHomeUsesGateway', () => {
+  it('requires actual gateway routing evidence instead of direct Gemini API key settings or ADC', async () => {
+    const dir = await makeTempDir()
+    const missingAdmin = join(dir, 'missing-admin.json')
+    expect(
+      await agyHomeUsesGateway(dir, { AGY_ADC_AUTH: '1' }, { adminSettingsPath: missingAdmin })
+    ).toBe(false)
+
+    // Direct modelProvider without GOOGLE_GEMINI_BASE_URL still talks to Google, not a gateway.
+    await mkdir(join(dir, '.gemini', 'antigravity-cli'), { recursive: true })
+    await writeFile(
+      join(dir, '.gemini', 'antigravity-cli', 'settings.json'),
+      JSON.stringify({ modelProvider: 'gemini' })
+    )
+    expect(
+      await agyHomeUsesGateway(
+        dir,
+        { GEMINI_API_KEY: 'direct' },
+        { adminSettingsPath: missingAdmin }
+      )
+    ).toBe(false)
+    expect(
+      await agyHomeUsesGateway(
+        dir,
+        { GEMINI_API_KEY: 'gw', GOOGLE_GEMINI_BASE_URL: 'http://127.0.0.1:3425' },
+        { adminSettingsPath: missingAdmin }
+      )
+    ).toBe(true)
+
+    expect(
+      await agyHomeUsesGateway(
+        dir,
+        { AGY_LLM_GATEWAY_URL: 'http://127.0.0.1:3425' },
+        { adminSettingsPath: missingAdmin }
+      )
+    ).toBe(true)
+
+    await mkdir(join(dir, '.gemini', 'config'), { recursive: true })
+    await writeFile(
+      join(dir, '.gemini', 'config', 'config.json'),
+      JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425' } })
+    )
+    expect(await agyHomeUsesGateway(dir, {}, { adminSettingsPath: missingAdmin })).toBe(true)
   })
 })

@@ -1415,6 +1415,7 @@
         "conflicts": "衝突"
       },
       "conflict": "{{binding}} 與 {{titles}} 衝突。",
+      "dashboardOff": "儀表板未啟用",
       "groups": {
         "agents": "代理程式",
         "browser": "瀏覽器",
@@ -9429,9 +9430,6 @@
           "515baa0f5c": "螢幕錄製"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "在終端機響鈴或代理程式完成事件後，持續醒目顯示該窗格，直到你與該窗格互動。我們仍在調整提示方式，此功能目前為實驗性功能。",
-          "ec897e8d89": "終端機提醒",
-          "88b7613afb": "終端機響鈴和代理程式完成事件發生後，持續醒目顯示窗格。",
           "agentHibernation": {
             "copy": "在設定的閒置時間後停止背景代理程式終端機，並在你再次開啟時恢復受支援的工作階段。代理程式睡眠會保留由 Orca 啟動的代理程式的啟動選項。手動啟動的代理程式可能會使用目前的 Orca 預設值恢復。我們仍在調校安全模型，此功能為實驗性功能。",
             "description": "在設定的閒置時間後停止背景代理程式終端機，並在你再次開啟時恢復受支援的工作階段。",
@@ -11607,17 +11605,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "實驗性",
-            "7b79081695": "未讀",
-            "f10d307468": "完成",
-            "5f067ba0f9": "代理程式",
-            "7695fd30e9": "通知",
-            "8facf10138": "響鈴",
-            "edc49480a1": "窗格",
-            "268e99d957": "強調",
-            "01567f19ca": "注意力",
-            "9bb3bd5098": "終端機",
-            "11877246fc": "針對終端機響鈴和代理程式完成事件，持續醒目顯示窗格。",
-            "9e4ddf776d": "終端機提醒",
             "agentHibernation": {
               "agent": "代理程式",
               "agents": "代理程式",
@@ -22059,7 +22046,8 @@
         "loading": "正在載入圖片…",
         "loadFailed": "無法載入 {{name}}",
         "closedImageChanged": "預覽已關閉，因為有圖片變更。請開啟縮圖以擷取目前的圖片集。",
-        "closedChatChanged": "預覽已關閉，因為聊天已變更。請開啟縮圖以擷取目前的圖片集。"
+        "closedChatChanged": "預覽已關閉，因為聊天已變更。請開啟縮圖以擷取目前的圖片集。",
+        "annotateUnavailable": "這張圖片已不在螢幕上。請關閉預覽後重新開啟再加上標註。"
       },
       "goalControl": {
         "settingsRejected": "Codex 無法套用所選的模型與推理強度。此次目標變更未送出。請檢查選項後再試一次。",
@@ -22244,10 +22232,13 @@
       "settings": "聊天設定",
       "textAttachmentPreview": {
         "copiedContents": "已複製內容",
-        "textAttachment": "文字附件",
-        "byteSize": "{{size}} 位元組",
         "copyContents": "複製內容",
         "saveFile": "儲存檔案",
+        "tooLargeToCopy": "檔案過大，無法複製",
+        "moreActions": "更多操作",
+        "openInOrcaBrowser": "在 Orca 瀏覽器中開啟",
+        "openInSystemBrowser": "在系統瀏覽器中開啟",
+        "openInEditor": "在編輯器中開啟",
         "copyTooLarge": "此檔案太大，無法複製。請改為儲存檔案。",
         "exportError": "無法匯出附件。請再試一次。",
         "unreadableReply": "無法讀取附件回應。請再試一次。",
@@ -22641,7 +22632,10 @@
         "gcloudProject": "專案 {{project}}",
         "otherWaysMenu": "其他登入方式…",
         "useGcloudLogin": "使用你的 gcloud 登入",
-        "otherWaysLabel": "其他登入方式"
+        "otherWaysLabel": "其他登入方式",
+        "useGateway": "使用已設定的閘道",
+        "gatewayFound": "已為此主機上的 Antigravity 設定",
+        "askGateway": "改用已設定的 Antigravity 閘道？"
       },
       "pairedServerAsk": {
         "always": "一律允許 {{server}}",
@@ -22915,6 +22909,62 @@
         "cancelled": "已取消回覆",
         "replyingToYouLabel": "正在回覆你的訊息",
         "replyingToYouName": "正在回覆<name>你的訊息</name>"
+      },
+      "notes": {
+        "add": "新增",
+        "addNote": "新增備註",
+        "annotate": "標註",
+        "annotateUnavailable": "無法在這張圖片上繪製備註。",
+        "atTime": "{{time}} 處",
+        "clear": "清除",
+        "close": "關閉",
+        "closeEditor": "關閉編輯器",
+        "copied": "已複製為 PNG",
+        "copy": "複製圖片",
+        "discard": "捨棄",
+        "discardNew": "捨棄備註 {{number}}",
+        "done": "完成",
+        "download": "下載",
+        "editNote": "編輯備註 {{number}}：{{text}}",
+        "emptyBox": "拖曳以框選區域",
+        "emptyPin": "點按以標記位置",
+        "fit": "符合視窗",
+        "frameLimit": "每則訊息最多包含 8 個影片影格。請先關閉以加入這些備註，或在已有備註的時間點新增此備註。",
+        "hide": "隱藏備註",
+        "hint": "點按新增標記，拖曳框選區域",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "繼續編輯",
+        "markLabel": "備註 {{number}}：{{text}}",
+        "markUnadded": "備註 {{number}}，尚未新增",
+        "mediaLabel": "媒體。點按標記位置，或拖曳框選區域；按 Enter 在中心新增標記。",
+        "newNote": "新備註",
+        "notAdded": "備註 {{number}} 尚未新增。",
+        "notSaved": "你對備註 {{number}} 的變更尚未儲存。",
+        "noteNumber": "備註 {{number}}",
+        "placeholder": "新增備註",
+        "remove": "移除",
+        "removeNote": "移除備註 {{number}}",
+        "removed_other": "已移除 {{count}} 則",
+        "save": "儲存",
+        "showNotes_other": "顯示備註（{{count}}）",
+        "stepBlocked": "關閉或清除備註後才能切換圖片",
+        "title": "備註",
+        "undo": "復原",
+        "zoom": "縮放",
+        "zoomIn": "放大",
+        "zoomOut": "縮小",
+        "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
+        "imageNotReady": "圖片尚未準備好。",
+        "closeNoMessageBox": "沒有可加入備註的訊息框。",
+        "closeNoImages": "此聊天不接受圖片。",
+        "closeEditingQueued": "請先完成佇列中的編輯。",
+        "closeGoal": "設定目標時無法加入圖片。",
+        "closeCommand": "訊息框中有一則指令。",
+        "closeFailed": "無法加入標註後的圖片。",
+        "closeTooLarge": "圖片太大，無法繪製備註。",
+        "goneNotAdded": "{{name}} 的備註未加入。",
+        "closeAdds": "關閉時會加入你的訊息",
+        "closeAndAdd": "關閉並將備註加入訊息"
       }
     },
     "tab": {
@@ -25458,7 +25508,9 @@
       "openSwitcherAria": "開啟 Antigravity 詳細資訊與帳號切換器",
       "lastReadAgo": "上次讀取 {{time}}",
       "notReadYet": "尚未讀取",
-      "notReadYetHint": "此帳號處於使用中狀態時更新"
+      "notReadYetHint": "此帳號處於使用中狀態時更新",
+      "gateway": "已設定的閘道",
+      "gatewayOption": "已設定的 Antigravity 閘道"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",

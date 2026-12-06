@@ -2762,7 +2762,6 @@
         "importDotenv": "Import .env",
         "emptyState": "No variables yet",
         "addVariable": "Add variable",
-        "pasteHint": "or paste a .env block",
         "edit": "Edit"
       },
       "members": {
@@ -2834,6 +2833,10 @@
         "moreActions": "Secret actions",
         "clearValue": "Clear value",
         "removeSecret": "Remove secret",
+        "removeFailed": "Could not remove secret {{name}}. Try again.",
+        "removePartialHosts": "Removed {{name}}, but could not clear stored values on: {{hosts}}",
+        "saveFailed": "Could not save secret {{name}}. Try again.",
+        "providerDisconnected": "Disconnected",
         "declaredInYaml": "Declared in orca.yaml",
         "secretsTitle": "Secrets",
         "descriptionShort": "Resolved on each host when a terminal or agent starts.",
@@ -9459,6 +9462,7 @@
           "added": "{{value0}} added."
         },
         "AddWslHostFormPanel": {
+          "startingDistro": "Starting {{distro}}…",
           "wsl1": "WSL 1 · not supported",
           "added": "Already a host",
           "running": "Running",
@@ -10244,9 +10248,6 @@
           "515baa0f5c": "Screen recording"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.",
-          "ec897e8d89": "Terminal attention",
-          "88b7613afb": "Persistent pane highlight for terminal bell and agent-completion events.",
           "agentHibernation": {
             "copy": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again. Agent sleep preserves launch options for agents started by Orca. Manually started agents may resume with your current Orca defaults. Experimental while we tune the safety model.",
             "description": "Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again.",
@@ -12467,17 +12468,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "experimental",
-            "7b79081695": "unread",
-            "f10d307468": "completion",
-            "5f067ba0f9": "agent",
-            "7695fd30e9": "notification",
-            "8facf10138": "bell",
-            "edc49480a1": "pane",
-            "268e99d957": "highlight",
-            "01567f19ca": "attention",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Persistent pane highlight for terminal bell and agent-completion events.",
-            "9e4ddf776d": "Terminal attention",
             "agentHibernation": {
               "agent": "agent",
               "agents": "agents",
@@ -16386,8 +16376,8 @@
             "5acbcedc1a": "Create {{value0}}",
             "aaf1451654": "Create draft {{value0}}",
             "26511c22b4": "Creating...",
-            "d7ae61269b": "Committed on Branch",
-            "48a003c1b1": "Staged Changes",
+            "d7ae61269b": "Committed",
+            "48a003c1b1": "Staged",
             "d4ef4bafc5": "Changes",
             "9339382454": "Unstage all",
             "24d2598eff": "Stage all",
@@ -18141,6 +18131,8 @@
           "reconnectTitle": "Your Orca account session expired.",
           "reconnectBody": "Sign in again to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "notEntitledTitle": "Orca Relay isn’t included with this Orca account.",
+          "signInTitle": "Orca Relay needs an Orca account.",
+          "signInBody": "Sign in under Settings > Orca Account to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "rateLimitedBody": "Orca Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi."
         },
         "relayClockSkewMessage": {
@@ -18769,7 +18761,7 @@
           "21783df79f": "Collapse file tree",
           "481e63ca52": "Files",
           "resizeFileTree": "Resize file tree",
-          "39b6b9e4e4": "Committed on Branch"
+          "39b6b9e4e4": "Committed"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Clear Notes",
@@ -22447,6 +22439,8 @@
         "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+        "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
+        "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
@@ -23293,7 +23287,8 @@
         "loading": "Loading image…",
         "loadFailed": "Couldn't load {{name}}",
         "closedImageChanged": "Preview closed because an image changed. Open a thumbnail to capture the current set.",
-        "closedChatChanged": "Preview closed because the chat changed. Open a thumbnail to capture the current set."
+        "closedChatChanged": "Preview closed because the chat changed. Open a thumbnail to capture the current set.",
+        "annotateUnavailable": "This image is no longer on screen. Close the preview and open it again to annotate."
       },
       "goalControl": {
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
@@ -23579,10 +23574,13 @@
       },
       "textAttachmentPreview": {
         "copiedContents": "Copied contents",
-        "textAttachment": "Text attachment",
-        "byteSize": "{{size}} bytes",
         "copyContents": "Copy contents",
         "saveFile": "Save file",
+        "tooLargeToCopy": "Too large to copy",
+        "moreActions": "More actions",
+        "openInOrcaBrowser": "Open in Orca browser",
+        "openInSystemBrowser": "Open in system browser",
+        "openInEditor": "Open in editor",
         "copyTooLarge": "This file is too large to copy. Save it instead.",
         "exportError": "Unable to export attachment. Try again.",
         "unreadableReply": "Unreadable attachment reply. Try again.",
@@ -24051,7 +24049,10 @@
         "gcloudProject": "Project {{project}}",
         "otherWaysMenu": "Other ways to sign in…",
         "useGcloudLogin": "Use your gcloud login",
-        "otherWaysLabel": "Other ways to sign in"
+        "otherWaysLabel": "Other ways to sign in",
+        "useGateway": "Use configured gateway",
+        "gatewayFound": "Configured for Antigravity on this host",
+        "askGateway": "Use the configured Antigravity gateway instead?"
       },
       "pairedServerAsk": {
         "always": "Always allow {{server}}",
@@ -24219,6 +24220,66 @@
         "noPreview": "This file type can't be previewed here. Save it to open it in another app.",
         "loadingProgress": "{{loaded}} of {{total}}",
         "loading": "Loading attachment…"
+      },
+      "notes": {
+        "add": "Add",
+        "addNote": "Add note",
+        "annotate": "Annotate",
+        "annotateUnavailable": "Notes can’t be drawn on this image.",
+        "atTime": "at {{time}}",
+        "clear": "Clear",
+        "close": "Close",
+        "closeEditor": "Close editor",
+        "copied": "Copied as PNG",
+        "copy": "Copy image",
+        "discard": "Discard",
+        "discardNew": "Discard note {{number}}",
+        "done": "Done",
+        "download": "Download",
+        "editNote": "Edit note {{number}}: {{text}}",
+        "emptyBox": "Drag to box an area",
+        "emptyPin": "Click to pin a spot",
+        "fit": "Fit",
+        "frameLimit": "Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.",
+        "hide": "Hide notes",
+        "hint": "Click to pin, drag to box",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Keep editing",
+        "markLabel": "Note {{number}}: {{text}}",
+        "markUnadded": "Note {{number}}, not added yet",
+        "mediaLabel": "Media. Click to pin a spot or drag to box an area; Enter pins the center.",
+        "newNote": "New note",
+        "notAdded": "Note {{number}} isn’t added yet.",
+        "notSaved": "Your change to note {{number}} isn’t saved.",
+        "noteNumber": "Note {{number}}",
+        "placeholder": "Add a note",
+        "remove": "Remove",
+        "removeNote": "Remove note {{number}}",
+        "removed": "{{count}} removed",
+        "removed_one": "{{count}} removed",
+        "removed_other": "{{count}} removed",
+        "save": "Save",
+        "showNotes": "Show notes ({{count}})",
+        "showNotes_one": "Show notes ({{count}})",
+        "showNotes_other": "Show notes ({{count}})",
+        "stepBlocked": "Close or clear notes to move between images",
+        "title": "Notes",
+        "undo": "Undo",
+        "zoom": "Zoom",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "annotateTooLarge": "This image is too large to draw notes on (over 33 megapixels).",
+        "imageNotReady": "The image isn’t ready yet.",
+        "closeNoMessageBox": "No message box to add notes to.",
+        "closeNoImages": "This chat takes no images.",
+        "closeEditingQueued": "Finish the queued edit first.",
+        "closeGoal": "Goals can’t include images.",
+        "closeCommand": "Message box has a command.",
+        "closeFailed": "Couldn’t add the marked image.",
+        "closeTooLarge": "Too large to draw notes on.",
+        "goneNotAdded": "Notes on {{name}} weren’t added.",
+        "closeAdds": "Added to your message when you close",
+        "closeAndAdd": "Close and add notes to message"
       }
     },
     "tab": {
@@ -26667,6 +26728,12 @@
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
+    "attentionDeprecated": {
+      "badge": "Experimental",
+      "title": "Terminal attention deprecated",
+      "body": "Tab and notification alerts still work.",
+      "gotIt": "Got it"
+    },
     "windowsFontWeight": {
       "title": "Terminal text on Windows is now lighter",
       "okay": "Okay",
@@ -26899,7 +26966,9 @@
       "openSwitcherAria": "Open Antigravity details and account switcher",
       "lastReadAgo": "Last read {{time}}",
       "notReadYet": "Not read yet",
-      "notReadYetHint": "Updates when this account is active"
+      "notReadYetHint": "Updates when this account is active",
+      "gateway": "Configured gateway",
+      "gatewayOption": "Your configured Antigravity gateway"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",

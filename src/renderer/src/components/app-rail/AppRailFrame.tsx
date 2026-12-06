@@ -31,6 +31,10 @@ export function AppRailFrame({
       <nav
         ref={navRef}
         aria-label={label}
+        // A peeking rail can overlap a browser pane whose docked DevTools, a native view, would paint over it; this
+        // makes the dock swap to a snapshot while they overlap. Off-screen when hidden, so it covers nothing then.
+        // Not on the lip: it spans the full height while the rail is hidden and would snapshot DevTools all the time.
+        data-paints-over-native-views={autoHide ? '' : undefined}
         className={cn(
           'group/rail flex flex-col bg-worktree-sidebar',
           autoHide
@@ -40,7 +44,7 @@ export function AppRailFrame({
                 'absolute top-1.5 bottom-1.5 left-1.5 z-40 w-12 rounded-xl before:absolute before:-inset-y-1.5 before:-left-2 before:w-2 before:content-[""] border border-worktree-sidebar-border shadow-floating transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
                 peeking ? 'translate-x-0' : '-translate-x-[calc(100%+16px)]'
               )
-            : 'relative min-h-0 w-10 flex-1 shrink-0 border-r border-worktree-sidebar-border'
+            : 'relative min-h-0 w-10 flex-1 shrink-0 after:pointer-events-none after:absolute after:top-2.5 after:right-0 after:bottom-2.5 after:w-px after:bg-worktree-sidebar-border'
         )}
         style={style}
         {...navHandlers}
