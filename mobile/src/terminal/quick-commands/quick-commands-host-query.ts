@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { Query, QueryClient } from '@tanstack/react-query'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import {
@@ -145,6 +145,18 @@ export const quickCommandsQuery = defineHostQuery<
   }
 })
 
+// An unpaired host's queries are gone, so a save settling later must not bring its list back.
+function showOnEntry(
+  queryClient: QueryClient,
+  entry: Query<TerminalQuickCommand[]>,
+  commands: TerminalQuickCommand[]
+): void {
+  if (queryClient.getQueryCache().find({ queryKey: entry.queryKey, exact: true }) !== entry) {
+    return
+  }
+  queryClient.setQueryData(entry.queryKey, commands)
+}
+
 export type QuickCommandSaveOutcome = {
   ok: boolean
   message?: string
@@ -157,9 +169,11 @@ export async function saveQuickCommandMutation(
   mutation: TerminalQuickCommandMutation
 ): Promise<QuickCommandSaveOutcome | null> {
   const { hostId, client } = host
-  const queryKey = quickCommandsQueryKey(hostId)
-  const shown = queryClient.getQueryData<TerminalQuickCommand[]>(queryKey)
-  if (shown === undefined) {
+  const entry = queryClient
+    .getQueryCache()
+    .find<TerminalQuickCommand[]>({ queryKey: quickCommandsQueryKey(hostId), exact: true })
+  const shown = entry?.state.data
+  if (!entry || shown === undefined) {
     return null
   }
   const lanes = writeLanesOf(queryClient)
@@ -178,7 +192,7 @@ export async function saveQuickCommandMutation(
   const owned = lane
   const write: PendingWrite = { id: (owned.nextId += 1), mutation }
   owned.pending.push(write)
-  queryClient.setQueryData(queryKey, applyTerminalQuickCommandMutation(shown, mutation))
+  showOnEntry(queryClient, entry, applyTerminalQuickCommandMutation(shown, mutation))
 
   const send = async (): Promise<QuickCommandSaveOutcome> => {
     let outcome: Omit<QuickCommandSaveOutcome, 'superseded'>
@@ -195,7 +209,7 @@ export async function saveQuickCommandMutation(
     }
     owned.pending = owned.pending.filter((pending) => pending.id !== write.id)
     if (lanes.get(hostId) === owned) {
-      queryClient.setQueryData(queryKey, withPending(owned))
+      showOnEntry(queryClient, entry, withPending(owned))
     }
     return { ...outcome, superseded: owned.pending.some((pending) => pending.id > write.id) }
   }
