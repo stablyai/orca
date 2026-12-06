@@ -693,6 +693,38 @@
       "hoverReadFailed": "İşaretçinin üzerindeki öğe okunamadı",
       "noHover": "İşaretçinin altında öğe yok",
       "copyFailed": "Kopyalanamadı"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}}, {{permission}} istedi ve Orca bunu reddetti.",
+        "deniedFromThisPage": "Bu sayfa {{permission}} istedi ve Orca bunu reddetti.",
+        "media": "kamera veya mikrofon erişimi",
+        "pointerLock": "işaretçi kilidi",
+        "storageAccess": "bu sayfaya gömülüyken kendi çerezlerine ve depolama alanına erişim",
+        "topLevelStorageAccess": "gömülü bir site adına çerez erişimi",
+        "geolocation": "konumunuzu",
+        "notifications": "bildirim izni",
+        "clipboardRead": "panonuza erişim",
+        "idleDetection": "boşta olduğunuzu algılama izni",
+        "displayCapture": "ekranınızı yakalama izni",
+        "windowManagement": "ekran bilgisi ve çoklu ekran pencere yerleşimi",
+        "keyboardLock": "klavye girişini yakalama izni",
+        "openExternal": "Orca dışında bir bağlantı açma izni",
+        "fileSystem": "dosyalarınıza veya klasörlerinize erişim",
+        "hid": "bağlı bir insan arabirim aygıtına (HID) erişim",
+        "usb": "bir USB aygıtına erişim",
+        "serial": "bir seri aygıta erişim",
+        "midi": "MIDI aygıtlarınıza erişim",
+        "midiSysex": "sisteme özel MIDI iletilerine erişim",
+        "mediaKeySystem": "korumalı medya oynatımına erişim",
+        "speakerSelection": "ses çıkış aygıtı seçme izni"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}}, varsayılan tarayıcınızda yeni bir pencere açtı.",
+        "openedExternalFromSite": "Bir site varsayılan tarayıcınızda yeni bir pencere açtı.",
+        "blockedFromOrigin": "{{origin}}, Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı.",
+        "blockedFromSite": "Bir site Orca'nın burada desteklemediği bir açılır pencere açmaya çalıştı."
+      }
     }
   },
   "editor": {
@@ -1423,7 +1455,8 @@
         "modified": "Değiştirilenler",
         "conflicts": "Çakışmalar"
       },
-      "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor."
+      "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor.",
+      "dashboardOff": "Pano kapalı"
     },
     "ssh": {
       "status": {
@@ -1509,7 +1542,6 @@
       }
     },
     "groupHooks": {
-      "title": "Proje Ayarları > {{name}}",
       "example": "Örnek: Her repoda bir worktree oluştur (yalnızca bu bilgisayarda)",
       "useExample": "Bu örneği kullan",
       "description": "Bir çalışma alanı oluşturulduğunda bu klasörde çalışan betikler. Tüm çalışma alanları aynı klasörü kullanır. Yerel betikler bu bilgisayarda saklanır; `orca.yaml` içindeki betikler ekibinizle paylaşılır.",
@@ -2813,7 +2845,8 @@
           "opencode2_label": "OpenCode 2",
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
-          "jcode_label": "Jcode"
+          "jcode_label": "Jcode",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -7504,7 +7537,6 @@
           "addRemoteServerDetail": "Başka bilgisayardaki Orca, SSH gerekmez.",
           "addRemoteHostDetail": "SSH sunucusu veya Orca sunucusu",
           "addWslHost": "WSL dağıtımı ekle",
-          "addWslHostDetail": "WSL 2 dağıtımı içinde Orca sunucusu çalıştırın. Deneysel.",
           "addRemoteHostDetailWithWsl": "SSH sunucusu, Orca sunucusu veya WSL dağıtımı",
           "turnOnWslHosts": "Aç"
         },
@@ -7513,11 +7545,7 @@
           "a32bef9516": "Taramayı durdur",
           "2f8298f3c3": "Taramayı durdur",
           "8db50afe1a": "Klasörden repoları içe aktar",
-          "fb33359f69": "Bu repolar gruplandırılsın mı?",
-          "d75170194e": "Bu projeler birbiriyle ilişkiliyse bunu seçin; bir monorepo ya da yalnızca ilişkili repolar kümesi olabilir. Orca bunları gruplandırır ve üst klasörden çalışmanıza olanak tanır.",
-          "39d51212cc": "Grup adı",
           "aa0247680d": "Ayrı içe aktar",
-          "a0bc4d1f8e": "Evet, grup olarak içe aktar",
           "24eda6c8b2": "Taranıyor... {{value0}}",
           "6149d5203f": "Repo seçilmedi. Git özellikleri olmadan düzenleyici, terminal ve arama kullanmak için bunun yerine üst klasörü açın.",
           "e52454b7f6": "Klasör Olarak Aç",
@@ -8251,14 +8279,7 @@
           "bff3bdd00c": "Çalışma alanını yeniden adlandır",
           "8df295a78d": "Çalışma alanı yeniden adlandırılamadı."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "Varsayılan olarak hangi worktree'ler gizlenir?",
-          "8db4e19a26": "Bu ayar, Orca üzerinden oluşturulan worktree'leri asla gizlemez.",
-          "ec1e6a10fb": "Diğer worktree'ler, beklenmedik kenar çubuğu karmaşasını önlemek için gizli başlar.",
-          "1c68c9cf77": "Tüm mevcut ve gelecekteki worktree'ler için bir kaynağı etkinleştirin veya aşağıda tek tek worktree'leri gösterin."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Kaynağını etkinleştirmeden birini gösterin.",
           "showWorktree": "{{value1}} konumundaki {{value0}} öğesini göster"
         },
         "WorktreeVisibilityDialog": {
@@ -8266,22 +8287,19 @@
           "a3f19c07d2": "Kontrol ediliyor…",
           "b8d24e61f5": "Bu reponun worktree'leri listelenemedi.",
           "c5e70a93b1": "Tekrar dene",
-          "7d21c5e848": "Gizli worktree'ler ({{value0}})",
           "2f80cd4b97": "Gösteriliyor…",
           "e64b81d3a9": "Göster",
           "d40d436fc2": "Worktree görünürlüğü güncellenemedi. Tekrar deneyin.",
           "unsupportedHost": "Bu host, kaynağa özel worktree görünürlüğünü desteklemiyor. Bu ayarı değiştirmek için host'taki Orca'yı güncelleyin.",
           "search": "Gizli worktree'lerde ara",
           "noMatches": "Eşleşen worktree yok",
-          "allShown": "Bulunan tüm worktree'ler gösteriliyor",
           "noneFound": "Orca dışı worktree bulunamadı",
-          "tryDifferentSearch": "Farklı bir ad veya yol deneyin.",
-          "disableSource": "Worktree'lerini tek tek yönetmek için bir kaynağı devre dışı bırakın.",
-          "appearWhenDetected": "Orca yeni worktree'ler algıladığında burada görünecekler.",
           "openGlobalSettings": "Genel ayarlar",
-          "globalSettingsSources": "Bu kaynakların, burada geçersiz kılabileceğiniz genel bir ayarı vardır:",
           "searchHiddenPlaceholder_other": "{{count}} worktree içinde ara…",
-          "searchHiddenPlaceholder_one": "{{count}} worktree içinde ara…"
+          "searchHiddenPlaceholder_one": "{{count}} worktree içinde ara…",
+          "hiddenCount": "{{count}} gizli",
+          "showAllFrom": "{{value0}} kaynağındakilerin tümünü göster",
+          "sourceOptions": "{{value0}} seçenekleri"
         },
         "add": {
           "repo": {
@@ -8761,12 +8779,9 @@
           "worktreeRoot": "Worktree kökü",
           "add": "Ekle",
           "rootHelp": "Orca, bu klasörün altındaki worktree'leri tanıyacak.",
-          "visibility": "{{value0}} için görünürlük",
           "show": "Göster",
           "hide": "Gizle",
           "overridingGlobal": "Genel ayar geçersiz kılınıyor: {{value0}}",
-          "projectOnly": "Yalnızca bu projeye eklendi.",
-          "useGlobalFor": "{{value0}} için genel ayarı kullan",
           "useGlobal": "Genel ayarı kullan"
         },
         "RepoScanUnavailableIndicator": {
@@ -8830,8 +8845,6 @@
           "idle": "Boşta",
           "failed": "Başlatılamadı",
           "kind": "WSL dağıtımı",
-          "turnedOff": "WSL ana makineleri Ayarlar → Deneysel bölümünde kapalı",
-          "turnedOffShort": "Ayarlar → Deneysel bölümünde kapalı",
           "serverFilesMissing": "Orca'nın bu derlemesi WSL ana makinelerini çalıştıramıyor (sunucu dosyaları eksik).",
           "serverFilesMissingShort": "Bu derleme WSL ana makinelerini çalıştıramıyor",
           "removalPending": "Kaldırma tamamlanamadı",
@@ -9591,9 +9604,6 @@
           "515baa0f5c": "Ekran Kaydı"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "Terminal zili veya ajan tamamlama olaylarından sonra siz o bölmeyle etkileşime geçene kadar bölme düzeyinde bir vurguyu görünür tutar. Sinyali ayarlarken deneysel.",
-          "ec897e8d89": "Terminal dikkati",
-          "88b7613afb": "Terminal zili ve ajan tamamlama olayları için kalıcı bölme vurgusu.",
           "agentHibernation": {
             "copy": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir. Ajan uykusu, Orca tarafından başlatılan ajanlar için başlatma seçeneklerini korur. Manuel olarak başlatılan ajanlar mevcut Orca varsayılanlarınızla devam edebilir. Güvenlik modelini ayarlarken deneysel.",
             "description": "Yapılandırılmış boşta kalma süresinden sonra boşta olan arka plan ajan terminallerini durdurur ve siz onları tekrar açtığınızda desteklenen oturumları devam ettirir.",
@@ -10371,7 +10381,6 @@
           "useGlobal": "Genel ayarı kullan",
           "07deadaa00": "Görünen Ad",
           "41ccd99b57": "Proje Çalışma Zamanı",
-          "04eebebbea": "Projeyi Kaldır",
           "38df44846b": "Varsayılan Worktree Tabanı",
           "077dc18a4a": "Genel Ayarı Kullan",
           "5ff7788414": "Worktree Konumu",
@@ -10530,7 +10539,6 @@
           "unusedLinkExpires": "Kullanılmayan bağlantının süresi {{time}} itibarıyla dolar"
         },
         "Settings": {
-          "3bf149e873": "Proje Ayarları > {{value0}}",
           "075341c763": "Hâlâ şekillenmekte olan yeni özellikler. Bir deneyin.",
           "8b017f2506": "Deneysel",
           "499c1cd7f9": "Sorun giderme için düşük seviyeli uyumluluk ayarları.",
@@ -10872,7 +10880,9 @@
           "bb4ac88514": "Yazı Tipi Kalınlığı",
           "5ae74b7796": "Terminal Tipografisi",
           "a157b95a08": "Yazı Tipi Ailesi",
-          "kitty_import": "Kitty’den içe aktar"
+          "kitty_import": "Kitty’den içe aktar",
+          "a14a427ae4": "Bölme ayırıcı çizgisinin kalınlığı.",
+          "835aad4f9d": "Ayırıcı Kalınlığı"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "Yazı Tipi Kalınlığı'ndan bağımsız olarak ayarlayın. Bazı yazı tipleri birkaç değeri tek bir yüze eşler; bu yüzden kalın görünüm değişmiyorsa Yazı Tipi Kalınlığı'nı düşürün veya başka bir yazı tipi seçin.",
@@ -11007,7 +11017,12 @@
           "44a006ab99": "Koyu Tema",
           "deleted_imported_theme": "“{{value0}}” silindi",
           "undo": "Geri al",
-          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın."
+          "5e0c24b5c8": "Açık modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
+          "cbe56a0f79": "Koyu modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
+          "match_dark_mode_description": "Koyu terminal temasını ve ayırıcı rengini açık modda da paylaşın.",
+          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın.",
+          "43afde3df7": "Açık Ayırıcı Rengi",
+          "3a05b51211": "Koyu Ayırıcı Rengi"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI eflatun rengi",
@@ -11771,17 +11786,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "deneysel",
-            "7b79081695": "okunmamış",
-            "f10d307468": "tamamlanma",
-            "5f067ba0f9": "ajan",
-            "7695fd30e9": "bildirim",
-            "8facf10138": "zil",
-            "edc49480a1": "bölme",
-            "268e99d957": "vurgulama",
-            "01567f19ca": "dikkat",
-            "9bb3bd5098": "terminal",
-            "11877246fc": "Terminal zili ve ajan tamamlanma olayları için kalıcı bölme vurgusu.",
-            "9e4ddf776d": "Terminal uyarıları",
             "agentHibernation": {
               "agent": "ajan",
               "agents": "ajanlar",
@@ -12875,7 +12879,15 @@
             "651c993c32": "Yazı Tipi Ailesi",
             "64f6b4fdf6": "Odak Fareyi İzler",
             "kitty_import": "Kitty’den içe aktar",
-            "kitty_import_description": "Desteklenen ayarları kitty.conf dosyasından bir kez içe aktarır."
+            "kitty_import_description": "Desteklenen ayarları kitty.conf dosyasından bir kez içe aktarır.",
+            "781f49d942": "ayırıcı",
+            "77d9f9cd55": "Açık modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
+            "9c32726f47": "Koyu modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
+            "f637a7dee9": "kalınlık",
+            "e58d4040d0": "Bölme ayırıcı çizgisinin kalınlığı.",
+            "9ae234eae2": "Ayırıcı Kalınlığı",
+            "88f3d1cec0": "Koyu Mod Ayırıcı Rengi",
+            "18a9f63aff": "Açık Mod Ayırıcı Rengi"
           },
           "windows": {
             "search": {
@@ -14486,19 +14498,16 @@
         "wslHostsExperimental": {
           "toggleLabel": "WSL dağıtımlarını ana makine olarak kullanmayı aç/kapat",
           "title": "WSL dağıtımlarını ana makine olarak kullan",
-          "description": "Orca sunucusunu bir WSL 2 dağıtımının içinde çalıştırır; Git, dosyalar ve terminaller Linux'ta yerel olarak çalışır.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "dağıtım"
         },
         "wslHosts": {
           "title": "WSL ana makineleri",
-          "experimental": "Deneysel",
           "description": "Orca her dağıtımın içinde bir sunucu çalıştırır. Durdurulmuş bir dağıtımı başlatmak için Başlat'a tıklayın, bir terminal açın veya buradan bağlanın.",
           "add": "WSL dağıtımı ekle",
           "connect": "Bağlan",
           "forceUpdate": "Güncellemeyi zorla",
-          "turnOn": "Deneysel ayarları aç",
           "chip": "WSL",
           "notStartedAsWslHost": "Bu sunucuyu bir SSH cihazı başlattığı için projeler buraya taşınamaz. Düzeltmek için WSL cihazı olarak yeniden başlatın.",
           "restartAsWslHost": {
@@ -14914,7 +14923,6 @@
           "noOtherAccess": "Başka erişim yok",
           "replacesShortcut": "{{value0}} ({{value1}}), {{value2}} için kısayolunuzun yerini alır.",
           "updatesKeepApproval": "Güncellemeler yalnızca yeni erişim için yeniden sorar",
-          "fullAccessUpdates": "Güncellemeler kodu sormadan değiştirebilir",
           "editsFileTypes": "Orca’da {{value0}} dosyalarını açar ve düzenler. Açtığı dosyaları okuyabilir.",
           "install": "Yükle ve etkinleştir",
           "keepOff": "Kapalı tut",
@@ -17005,7 +17013,8 @@
           "16a9f0446a": "İçe aktarılacak Ghostty ayarı bulunamadı",
           "ad19e5c916": "İçe aktarılıyor…",
           "906c4373fe": "ayarlar",
-          "moreTerminalOptions": "Yazı tipi, imleç ve palet dahil daha fazla terminal seçeneği <settings>Ayarlar → Terminal</settings> bölümünde"
+          "moreTerminalOptions": "Yazı tipi, imleç ve palet dahil daha fazla terminal seçeneği <settings>Ayarlar → Terminal</settings> bölümünde",
+          "8ca01945f2": "Ayırıcılar"
         },
         "use": {
           "onboarding": {
@@ -21852,7 +21861,15 @@
         "interruptedAfter": "{{value0}} sonra kesildi",
         "failedAfter": "{{value0}} sonra başarısız oldu",
         "toggleDetails": "Tur ayrıntılarını aç/kapat",
-        "compacting": "Bağlam sıkıştırılıyor…"
+        "compacting": "Bağlam sıkıştırılıyor…",
+        "rateLimitedRetryingInAttempts": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor",
+        "rateLimitedRetryingAttempts": "İstek sınırı aşıldı · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "İstek sınırı aşıldı · yeniden deneniyor",
+        "serverBusyRetryingInAttempts": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor",
+        "serverBusyRetryingAttempts": "Sunucu meşgul · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Sunucu meşgul · yeniden deneniyor"
       },
       "backgroundTasks": {
         "monitoring": "Arka plan görevleri izleniyor",
@@ -22287,7 +22304,8 @@
         "queuedCount_one": "{{count}} kuyrukta",
         "queuedCount_other": "{{count}} kuyrukta",
         "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
-        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın."
+        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın.",
+        "sendAll": "Tümünü gönder"
       },
       "thought": "Düşündü",
       "thoughtForDuration": "{{duration}} boyunca düşündü",
@@ -22349,7 +22367,8 @@
         "loading": "Görsel yükleniyor…",
         "loadFailed": "{{name}} yüklenemedi",
         "closedImageChanged": "Bir görsel değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın.",
-        "closedChatChanged": "Sohbet değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın."
+        "closedChatChanged": "Sohbet değiştiği için önizleme kapatıldı. Güncel görselleri görmek için bir küçük resim açın.",
+        "annotateUnavailable": "Bu görsel artık ekranda değil. Not eklemek için önizlemeyi kapatıp yeniden aç."
       },
       "goalControl": {
         "settingsRejected": "Seçilen model ve akıl yürütme düzeyi Codex tarafından uygulanamadı. Bu hedef değişikliği gönderilmedi. Seçimi kontrol edin ve yeniden deneyin.",
@@ -22572,10 +22591,13 @@
       "settings": "Sohbet ayarları",
       "textAttachmentPreview": {
         "copiedContents": "İçerik kopyalandı",
-        "textAttachment": "Metin eki",
-        "byteSize": "{{size}} bayt",
         "copyContents": "İçeriği kopyala",
         "saveFile": "Dosyayı kaydet",
+        "tooLargeToCopy": "Kopyalamak için çok büyük",
+        "moreActions": "Diğer işlemler",
+        "openInOrcaBrowser": "Orca Tarayıcıda aç",
+        "openInSystemBrowser": "Sistem tarayıcısında aç",
+        "openInEditor": "Düzenleyicide aç",
         "copyTooLarge": "Bu dosya kopyalanamayacak kadar büyük. Bunun yerine kaydedin.",
         "exportError": "Ek dışa aktarılamıyor. Tekrar deneyin.",
         "unreadableReply": "Ek yanıtı okunamıyor. Tekrar deneyin.",
@@ -22968,7 +22990,10 @@
         "gcloudProject": "Proje: {{project}}",
         "otherWaysMenu": "Diğer oturum açma yolları…",
         "useGcloudLogin": "gcloud oturumunuzu kullanın",
-        "otherWaysLabel": "Diğer oturum açma yolları"
+        "otherWaysLabel": "Diğer oturum açma yolları",
+        "useGateway": "Yapılandırılmış ağ geçidini kullan",
+        "gatewayFound": "Bu ana bilgisayarda Antigravity için yapılandırıldı",
+        "askGateway": "Bunun yerine yapılandırılmış Antigravity ağ geçidi kullanılsın mı?"
       },
       "pairedServerAsk": {
         "always": "{{server}} için her zaman izin ver",
@@ -23226,6 +23251,64 @@
         "cancelled": "Yanıt iptal edildi",
         "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
         "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
+      },
+      "notes": {
+        "add": "Ekle",
+        "addNote": "Notu ekle",
+        "annotate": "Not al",
+        "annotateUnavailable": "Bu görsele not çizilemez.",
+        "atTime": "{{time}} anında",
+        "clear": "Temizle",
+        "close": "Kapat",
+        "closeEditor": "Düzenleyiciyi kapat",
+        "copied": "PNG olarak kopyalandı",
+        "copy": "Görseli kopyala",
+        "discard": "Sil",
+        "discardNew": "{{number}} numaralı notu sil",
+        "done": "Bitti",
+        "download": "İndir",
+        "editNote": "{{number}} numaralı notu düzenle: {{text}}",
+        "emptyBox": "Bir alanı çerçevelemek için sürükleyin",
+        "emptyPin": "Bir noktayı işaretlemek için tıklayın",
+        "fit": "Sığdır",
+        "frameLimit": "Mesaj başına en fazla 8 video karesi. Önce kapatarak bu notları ekleyin ya da bu notu zaten not bulunan bir ana ekleyin.",
+        "hide": "Notları gizle",
+        "hint": "İşaret için tıklayın, çerçeve için sürükleyin",
+        "imageIndex": "{{index}} / {{total}}",
+        "keepEditing": "Düzenlemeye devam et",
+        "markLabel": "Not {{number}}: {{text}}",
+        "markUnadded": "Not {{number}}, henüz eklenmedi",
+        "mediaLabel": "Medya. Bir noktayı işaretlemek için tıklayın ya da bir alanı çerçevelemek için sürükleyin; Enter ortaya işaret koyar.",
+        "newNote": "Yeni not",
+        "notAdded": "{{number}} numaralı not henüz eklenmedi.",
+        "notSaved": "{{number}} numaralı nottaki değişikliğiniz kaydedilmedi.",
+        "noteNumber": "Not {{number}}",
+        "placeholder": "Bir not ekleyin",
+        "remove": "Kaldır",
+        "removeNote": "{{number}} numaralı notu kaldır",
+        "removed_one": "{{count}} kaldırıldı",
+        "removed_other": "{{count}} kaldırıldı",
+        "save": "Kaydet",
+        "showNotes_one": "Notları göster ({{count}})",
+        "showNotes_other": "Notları göster ({{count}})",
+        "stepBlocked": "Görseller arasında geçmek için notları kapatın ya da temizleyin",
+        "title": "Notlar",
+        "undo": "Geri al",
+        "zoom": "Yakınlaştırma",
+        "zoomIn": "Yakınlaştır",
+        "zoomOut": "Uzaklaştır",
+        "annotateTooLarge": "Bu görsel not çizmek için çok büyük (33 megapikselden fazla).",
+        "imageNotReady": "Görsel henüz hazır değil.",
+        "closeNoMessageBox": "Not eklenecek mesaj kutusu yok.",
+        "closeNoImages": "Bu sohbet görsel kabul etmez.",
+        "closeEditingQueued": "Önce sıradaki düzenlemeyi bitirin.",
+        "closeGoal": "Hedef görsel kabul etmez.",
+        "closeCommand": "Mesaj kutusunda bir komut var.",
+        "closeFailed": "İşaretli görsel eklenemedi.",
+        "closeTooLarge": "Not çizmek için çok büyük.",
+        "goneNotAdded": "{{name}} için notlar eklenmedi.",
+        "closeAdds": "Kapattığınızda mesajınıza eklenir",
+        "closeAndAdd": "Kapat ve notları mesaja ekle"
       }
     },
     "tab": {
@@ -25814,7 +25897,9 @@
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
       "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir"
+      "notReadYetHint": "Bu hesap etkinken güncellenir",
+      "gateway": "Yapılandırılmış ağ geçidi",
+      "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
@@ -25953,6 +26038,12 @@
       "cancel": "İptal",
       "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
+    },
+    "order": {
+      "handle": "{{account}} hesabının sırasını değiştir",
+      "moveDown": "Aşağı taşı",
+      "moveUp": "Yukarı taşı",
+      "saveFailed": "Hesap sırası kaydedilemedi"
     }
   },
   "fileSearch": {
@@ -26174,7 +26265,6 @@
       "reviews": "İncelemeler",
       "tasks": "Sorunlar ve görevler",
       "openItem": "{{label}} aç",
-      "open": "Bağlantıyı aç",
       "unlinkItem": "{{label}} bağlantısını kaldır",
       "unlink": "Çalışma alanıyla bağlantısını kaldır",
       "details": "Çalışma alanı ayrıntıları",
@@ -31662,9 +31752,24 @@
     "caughtUp": "Her şey güncel",
     "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
     "itemNeedsYou": "Sizi bekliyor",
+    "itemNoLongerNeedsYou": "Artık sizi beklemiyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
     "toDo": "Yapılacak",
     "rowCount_one": "{{count}} öğe",
     "rowCount_other": "{{count}} öğe"
+  },
+  "queueBatch": {
+    "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
+    "command": "Kuyruktaki eğik çizgi komutlarını ayrı göndermeniz gerekir.",
+    "editing": "Kuyruktaki mesajları göndermeden önce düzenlediğiniz mesajı tamamlayın.",
+    "held": "Kuyrukta gönderimi durdurulmuş bir mesaj var. Bu mesajı ayrı göndermeniz gerekir.",
+    "incomplete": "Tüm mesajları göndermek için kuyruğun tamamı yüklenmelidir.",
+    "limits": "Kuyruktaki mesajlar tek bir mesaj için geçerli sınırları aşıyor.",
+    "prompt": "Kuyruktaki mesajları göndermeden önce bekleyen isteği yanıtlayın.",
+    "separate": "Kuyruktaki bir mesajın ayrı iletilmesi gerekiyor.",
+    "settings": "Kuyruktaki mesajların ayarları farklı.",
+    "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
+    "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
+    "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   }
 }

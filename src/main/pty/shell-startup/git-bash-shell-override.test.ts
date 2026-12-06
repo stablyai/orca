@@ -15,6 +15,9 @@ describe('resolveWindowsGitBashShellOverrideAsync', () => {
     await expect(resolveWindowsGitBashShellOverrideAsync('git-bash', options)).resolves.toBe(
       gitBashPath
     )
+    await expect(resolveWindowsGitBashShellOverrideAsync('Git-Bash', options)).resolves.toBe(
+      gitBashPath
+    )
     await expect(resolveWindowsGitBashShellOverrideAsync('bash.exe', options)).resolves.toBe(
       gitBashPath
     )
@@ -27,6 +30,9 @@ describe('resolveWindowsGitBashShellOverrideAsync', () => {
       pathExists: async () => false
     }
     await expect(resolveWindowsGitBashShellOverrideAsync('git-bash', options)).resolves.toBe(
+      'powershell.exe'
+    )
+    await expect(resolveWindowsGitBashShellOverrideAsync('Git-Bash', options)).resolves.toBe(
       'powershell.exe'
     )
     await expect(resolveWindowsGitBashShellOverrideAsync('bash.exe', options)).resolves.toBe(

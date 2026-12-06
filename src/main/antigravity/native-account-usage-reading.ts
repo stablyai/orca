@@ -54,6 +54,7 @@ export type AntigravityUsageRecordResult = {
 
 export type AntigravityUsageReadDeps = {
   store: AntigravityAccountStore
+  withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
     read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
@@ -213,20 +214,28 @@ export async function recordAntigravityUsageReading(
     }
   }
 
+  let finalVault = vault
   if (account?.id && limits.status === 'ok') {
-    const saved = vault.accounts.find((entry) => entry.id === account.id)
-    if (saved) {
-      saved.usage = withStoredAntigravityReading(saved, target, {
-        ...limits,
-        usageMetadata: { ...limits.usageMetadata, account }
-      })
-      await deps.store.write(vault)
-    }
+    const accountId = account.id
+    const stampedAccount = account
+    const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
+    finalVault = await runWrite(async () => {
+      const latest = await deps.store.read()
+      const saved = latest.accounts.find((entry) => entry.id === accountId)
+      if (saved) {
+        saved.usage = withStoredAntigravityReading(saved, target, {
+          ...limits,
+          usageMetadata: { ...limits.usageMetadata, account: stampedAccount }
+        })
+        await deps.store.write(latest)
+      }
+      return latest
+    })
   }
   return {
     switched: false,
     account,
-    accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
+    accounts: buildAntigravityAccountUsageList(finalVault, target, after.activeAccountId)
   }
 }
 
@@ -236,21 +245,25 @@ export async function seedAntigravityCachedUsage(
   accountId: string,
   limits: ProviderRateLimits
 ): Promise<AntigravityAccountUsage[]> {
-  const vault = await deps.store.read()
-  if (limits.status === 'ok') {
-    const saved = vault.accounts.find((entry) => entry.id === accountId)
-    const existing = saved ? storedAntigravityReading(saved, target) : null
-    if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
-      saved.usage = withStoredAntigravityReading(saved, target, {
-        ...limits,
-        usageMetadata: {
-          ...limits.usageMetadata,
-          account: { id: saved.id, email: saved.email }
-        }
-      })
-      await deps.store.write(vault)
+  const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
+  const vault = await runWrite(async () => {
+    const latest = await deps.store.read()
+    if (limits.status === 'ok') {
+      const saved = latest.accounts.find((entry) => entry.id === accountId)
+      const existing = saved ? storedAntigravityReading(saved, target) : null
+      if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
+        saved.usage = withStoredAntigravityReading(saved, target, {
+          ...limits,
+          usageMetadata: {
+            ...limits.usageMetadata,
+            account: { id: saved.id, email: saved.email }
+          }
+        })
+        await deps.store.write(latest)
+      }
     }
-  }
+    return latest
+  })
   const { activeAccountId } = await resolvePromptFreeLogin(deps, vault, false)
   return buildAntigravityAccountUsageList(vault, target, activeAccountId)
 }
