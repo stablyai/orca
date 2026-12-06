@@ -8,7 +8,7 @@ import { nativeChatScrollOffsetWithin } from '../virtualization/use-native-chat-
 const NOT_THE_CONVERSATION = '[data-native-chat-typing-redirect-ignore="true"]'
 
 export function NativeChatNewRowsMarker({
-  marker: { arriving, onArrived, onDismiss, readerActs },
+  marker: { arriving, onArrived, onDismiss, actedSinceArrival },
   readerAtEnd,
   onReveal,
   className
@@ -25,12 +25,12 @@ export function NativeChatNewRowsMarker({
   const ref = useRef<HTMLDivElement>(null)
   const label = t('components.native-chat.newRowsMarker', 'New')
 
-  const reveal = useEffectEvent((actsWhenArrived: number) => {
+  const reveal = useEffectEvent(() => {
     if (!arriving) {
       return
     }
     onArrived()
-    if (readerActs() !== actsWhenArrived || !readerAtEnd()) {
+    if (actedSinceArrival() || !readerAtEnd()) {
       return
     }
     const marker = ref.current
@@ -53,10 +53,9 @@ export function NativeChatNewRowsMarker({
     if (!arriving) {
       return
     }
-    const acts = readerActs()
-    const frame = requestAnimationFrame(() => reveal(acts))
+    const frame = requestAnimationFrame(() => reveal())
     return () => cancelAnimationFrame(frame)
-  }, [arriving, readerActs])
+  }, [arriving])
 
   useEffect(() => {
     const pane = ref.current?.closest('[data-native-chat-root]')

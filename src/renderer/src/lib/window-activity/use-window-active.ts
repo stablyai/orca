@@ -23,7 +23,11 @@ export function useWindowActive(enabled: boolean): boolean {
           setActive(value)
         }
       })
-      .catch(() => setActive(false))
+      .catch(() => {
+        if (!disposed) {
+          setActive(false)
+        }
+      })
     return () => {
       disposed = true
       unsubscribe()

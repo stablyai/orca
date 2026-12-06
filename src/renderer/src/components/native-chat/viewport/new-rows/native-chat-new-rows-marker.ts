@@ -139,8 +139,8 @@ export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
   /** The reader has just come back: bring the marker into view, once. */
   arriving: boolean
   onArrived: () => void
-  /** Counts the reader's presses and keys on the conversation as they happen, before any render. */
-  readerActs: () => number
+  /** The reader pressed or typed on the conversation since this arrival committed, rendered yet or not. */
+  actedSinceArrival: () => boolean
   onDismiss: () => void
 }
 
@@ -310,9 +310,16 @@ export function useNativeChatNewRowsMarker(
     )
   }, [])
   // Why: a press reported by a visual's frame renders at default priority, possibly after the arrival
-  // frame; the count is read when that frame fires.
+  // frame, so it is counted as it happens. The count at the arrival is taken in the same task as the
+  // commit that shows it, so no press can land between the two.
   const acts = useRef(0)
-  const readerActs = useCallback(() => acts.current, [])
+  const actsAtArrival = useRef(0)
+  useLayoutEffect(() => {
+    if (seen.arriving) {
+      actsAtArrival.current = acts.current
+    }
+  }, [seen.arriving])
+  const actedSinceArrival = useCallback(() => acts.current !== actsAtArrival.current, [])
   const readerActed = useCallback(() => {
     acts.current += 1
     setSeen((held) => {
@@ -332,9 +339,9 @@ export function useNativeChatNewRowsMarker(
   const marker = useMemo(
     () =>
       key && place
-        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss, readerActs }
+        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss, actedSinceArrival }
         : undefined,
-    [key, place, seen.arriving, onArrived, dismiss, readerActs]
+    [key, place, seen.arriving, onArrived, dismiss, actedSinceArrival]
   )
   return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss, readerActed }
 }

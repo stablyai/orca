@@ -12,9 +12,16 @@ const nextFrame = (): Promise<void> =>
 function arrivingMarker(
   arriving: boolean,
   onArrived: () => void,
-  readerActs: () => number = () => 0
+  actedSinceArrival: () => boolean = () => false
 ): NativeChatNewRowsMarkerState {
-  return { key: 'row', place: 'above-row', arriving, onArrived, onDismiss: () => {}, readerActs }
+  return {
+    key: 'row',
+    place: 'above-row',
+    arriving,
+    onArrived,
+    onDismiss: () => {},
+    actedSinceArrival
+  }
 }
 
 // Why: the window takes the click that brings it back, and that press can land just after focus
@@ -61,17 +68,17 @@ it('does not reveal once a press in that frame has ended the arrival', async () 
 
 // A press a visual's frame reports renders at default priority, so it may not end the arrival before the frame.
 it('does not reveal after a press counted before the frame, even before it renders', async () => {
-  let acts = 0
+  let acted = false
   const onArrived = vi.fn()
   const readerAtEnd = vi.fn(() => true)
   render(
     <NativeChatNewRowsMarker
-      marker={arrivingMarker(true, onArrived, () => acts)}
+      marker={arrivingMarker(true, onArrived, () => acted)}
       readerAtEnd={readerAtEnd}
       onReveal={() => {}}
     />
   )
-  acts += 1
+  acted = true
   await nextFrame()
   expect(onArrived).toHaveBeenCalledOnce()
   expect(readerAtEnd).not.toHaveBeenCalled()

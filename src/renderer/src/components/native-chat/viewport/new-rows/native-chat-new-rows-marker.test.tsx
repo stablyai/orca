@@ -208,6 +208,23 @@ it('keeps the place of a reader whose press brought them back, and still marks t
   expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
 })
 
+// Why: a visual's frame reports its press by message, which can land after the arrival commits and
+// render only after the reveal's frame; the count taken with the arrival still sees it.
+it('counts a press that lands after the arrival commits, before that press renders', () => {
+  const view = returnWithNewRow(false)
+  const marker = view.result.current.marker
+  expect(marker?.actedSinceArrival()).toBe(false)
+  // Outside act: the press is counted now, and its render waits for React's scheduler.
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+  try {
+    view.result.current.readerActed()
+    expect(view.result.current.marker).toMatchObject({ arriving: true })
+    expect(marker?.actedSinceArrival()).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('ends the arrival when the press lands just after the window gets focus back', () => {
   const view = returnWithNewRow(false)
   act(() => view.result.current.readerActed())
