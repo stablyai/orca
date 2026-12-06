@@ -815,7 +815,9 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     const staged = await stage(profile, await extractedRelease(profile, D, body))
     expect(staged.remoteDir).toBe(profile.slotDir(D))
   })
+})
 
+describe('untilAborted', () => {
   it('leaves no stop listener behind when a check fails as it starts', async () => {
     const stop = new AbortController()
     const failing = (): Promise<never> => {
