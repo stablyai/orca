@@ -17,34 +17,53 @@ import {
 } from '../../../connector-cloud/connector-connect-trips'
 import { keepConnectedLinearLogin } from '../../../linear/accounts/linear-login-store'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorConnectSource } from '../../../../shared/connectors/connector-cloud-contract'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { requireTeamSharing } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
 
+function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
+  if (source === 'slack') {
+    requireTeamSharing()
+  }
+}
+
 // Linear's link hands the linked user's own sign-in to this host, which keeps it.
-const keepLogin = (source: 'linear' | 'github') =>
+const keepLogin = (source: ConnectorConnectSource) =>
   source === 'linear' ? keepConnectedLinearLogin : undefined
 
 export const BOT_CONNECT_METHODS = [
   defineMethod({
     name: 'bots.connect.start',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ConnectorConnectStart,
-    handler: async ({ source, switchAccount }, context) =>
-      withHostCloudClient(context, (client) =>
-        startConnectorTrip(source, client, { switchAccount, keepLogin: keepLogin(source) })
+    handler: async ({ source, switchAccount, addAccess, returnTo }, context) => {
+      assertConnectSourceAllowed(source)
+      return withHostCloudClient(context, (client) =>
+        startConnectorTrip(source, client, {
+          switchAccount,
+          keepLogin: keepLogin(source),
+          ...(source === 'github' && addAccess ? { addAccess } : {}),
+          ...(returnTo ? { returnTo } : {})
+        })
       )
+    }
   }),
   defineMethod({
     name: 'bots.connect.wait',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ConnectorConnectWait,
     handler: async ({ tripId }, context) => waitConnectorTrip(tripId, context.signal)
   }),
   defineMethod({
     name: 'bots.connect.cancel',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ConnectorConnectCancel,
     handler: async ({ source }) => {
+      assertConnectSourceAllowed(source)
       cancelConnectorConnect(source)
       return { cancelled: true }
     }
@@ -52,8 +71,10 @@ export const BOT_CONNECT_METHODS = [
   defineMethod({
     name: 'bots.connect.redeem',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: ConnectorConnectRedeemParams,
     handler: async ({ source, result }, context) => {
+      assertConnectSourceAllowed(source)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
       }

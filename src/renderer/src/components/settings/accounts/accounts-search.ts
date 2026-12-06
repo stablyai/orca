@@ -3,13 +3,26 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
+import {
+  ACCOUNTS_COPILOT_SECTION_ID,
+  getAccountsCopilotSearchEntries
+} from './accounts-copilot-search'
+import {
+  ACCOUNTS_DEEPSEEK_SECTION_ID,
+  getAccountsDeepSeekSearchEntries
+} from './accounts-deepseek-search'
+
+export { getAccountsDeepSeekSearchEntries }
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
   minimax: 'accounts-minimax',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
-  cursor: 'accounts-cursor'
+  cursor: 'accounts-cursor',
+  copilot: ACCOUNTS_COPILOT_SECTION_ID,
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -80,37 +93,6 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.35b461d817', 'sign in')
-    ]
-  }
-])
-
-export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.accounts.search.d819755b02',
-      'Use Gemini CLI credentials'
-    ),
-    description: translate(
-      'auto.components.settings.accounts.search.bada4a3218',
-      'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.e8e1ff3887', 'gemini'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.8630464352', 'cli'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.933deaf732', 'oauth'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.7118d2f908',
-        'credentials'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.b7c2cee442',
-        'experimental'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.e949b08ffb',
-        'rate limit'
-      ),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
 ])
@@ -221,10 +203,6 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword('accounts.antigravity.keyword.google', 'google'),
       ...translateSearchKeyword('accounts.antigravity.keyword.accounts', 'accounts'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.a9f3d7b5c8', 'login'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.cursor.kw.usage',
-        'usage'
-      ),
       ...translateSearchKeyword('accounts.antigravity.chatTitle', 'Antigravity Chat'),
       ...translateSearchKeyword('accounts.antigravity.terminalTitle', 'agy in the terminal')
     ]
@@ -307,5 +285,7 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsCursorSearchEntries(),
-  ...getAccountsZcodePlanSearchEntries()
+  ...getAccountsCopilotSearchEntries(),
+  ...getAccountsZcodePlanSearchEntries(),
+  ...getAccountsDeepSeekSearchEntries()
 ])

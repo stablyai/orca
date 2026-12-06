@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+import { acpFormElicitationPresentation } from './acp-form-elicitation'
+import {
+  agentSessionProviderQuestionAnswers,
+  isValidAgentSessionQuestionAnswers
+} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+
+const options = [
+  { const: 'option_0', title: 'Blue' },
+  { const: 'option_1', title: 'Green' }
+]
+const otherOption = { const: 'other', title: 'Other answer' }
+
+// Droid 1.17.2 AskUser: every question is required, lists an "other" choice and has a text companion.
+function droidForm() {
+  const choices = [...options, otherOption]
+  const properties: Record<string, unknown> = {}
+  for (const index of [1, 2, 3, 4]) {
+    properties[`question_${index}`] =
+      index === 2
+        ? { type: 'array', title: `Topic ${index}`, items: { anyOf: choices }, minItems: 1 }
+        : { type: 'string', title: `Topic ${index}`, oneOf: choices }
+    properties[`question_${index}_other`] = {
+      type: 'string',
+      title: `Topic ${index}: Other answer`,
+      description: 'Enter your answer here if you select Other answer.'
+    }
+  }
+  return {
+    mode: 'form',
+    message: 'Droid needs your answers to continue.',
+    requestedSchema: {
+      type: 'object',
+      properties,
+      required: ['question_1', 'question_2', 'question_3', 'question_4']
+    }
+  }
+}
+
+describe('acpFormElicitationPresentation', () => {
+  it('shows each Droid question on one card and writes typed text as its "other" choice', () => {
+    const presentation = acpFormElicitationPresentation(droidForm())
+    const questions =
+      presentation.body.kind === 'question' ? (presentation.body.questions ?? []) : []
+    expect(questions.map((question) => question.header)).toEqual([
+      'Topic 1',
+      'Topic 2',
+      'Topic 3',
+      'Topic 4'
+    ])
+    for (const question of questions) {
+      expect(question.options.map((option) => option.label)).toEqual(['Blue', 'Green'])
+      expect(question.freeTextQuestionId).toBe(question.id)
+    }
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o1'] },
+          { questionId: 'q2', optionIds: ['o2'], other: 'Teal' },
+          { questionId: 'q3', optionIds: [], other: 'Navy' },
+          { questionId: 'q4', optionIds: ['o2'] }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        question_1: 'option_0',
+        question_2: ['option_1', 'other'],
+        question_2_other: 'Teal',
+        question_3: 'other',
+        question_3_other: 'Navy',
+        question_4: 'option_1'
+      }
+    })
+  })
+})
+
+function form(required: string[]) {
+  return acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Configure the deploy',
+    requestedSchema: {
+      properties: {
+        region: { type: 'string', title: 'Region', enum: ['us', 'eu'] },
+        features: { type: 'array', title: 'Features', items: { enum: ['auth', 'billing'] } }
+      },
+      required
+    }
+  })
+}
+
+describe('ACP form elicitation replies', () => {
+  it('lets only optional fields be skipped', () => {
+    const { body } = form(['features'])
+    expect(body.kind === 'question' && body.questions?.map((q) => q.skippable)).toEqual([
+      true,
+      undefined
+    ])
+  })
+
+  it('leaves a skipped optional field out of the form content', () => {
+    expect(
+      form([]).reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'] },
+          { questionId: 'q2', optionIds: [] }
+        ]
+      })
+    ).toEqual({ action: 'accept', content: { region: 'eu' } })
+  })
+
+  it('refuses a reply that skips a required field', () => {
+    expect(() =>
+      form(['features']).reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'] },
+          { questionId: 'q2', optionIds: [] }
+        ]
+      })
+    ).toThrow(/does not match/)
+  })
+})
+
+function numberForm() {
+  return acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Size the cluster',
+    requestedSchema: {
+      properties: {
+        replicas: { type: 'integer', title: 'Replicas' },
+        cpu: { type: 'number', title: 'CPU cores' }
+      },
+      required: ['replicas']
+    }
+  })
+}
+
+function answerNumbers(replicas: string, cpu: string) {
+  return numberForm().reply({
+    kind: 'answers',
+    answers: [
+      { questionId: 'q1', optionIds: [], other: replicas },
+      { questionId: 'q2', optionIds: [], other: cpu }
+    ]
+  })
+}
+
+describe('ACP form number fields', () => {
+  it('asks for a number field as typed text', () => {
+    const { body } = numberForm()
+    const questions = body.kind === 'question' ? (body.questions ?? []) : []
+    expect(questions.map((question) => question.header)).toEqual(['Replicas', 'CPU cores'])
+    for (const question of questions) {
+      expect(question.options).toEqual([])
+      expect(question.freeTextQuestionId).toBe(question.id)
+    }
+  })
+
+  it('sends typed text that reads as the field type as a number', () => {
+    expect(answerNumbers('3', ' 2.5 ')).toEqual({
+      action: 'accept',
+      content: { replicas: 3, cpu: 2.5 }
+    })
+  })
+
+  it('sends typed text that does not read as the field type as written', () => {
+    expect(answerNumbers('2.5', 'about four')).toEqual({
+      action: 'accept',
+      content: { replicas: '2.5', cpu: 'about four' }
+    })
+  })
+
+  it('refuses an empty answer to a required number field', () => {
+    expect(() => answerNumbers('', '1')).toThrow(/does not match/)
+  })
+})
+
+describe('ACP form answers with files', () => {
+  // OMP's ask: a single choice with a typed "other" companion.
+  const ompForm = {
+    mode: 'form',
+    message: 'Pick one',
+    requestedSchema: {
+      type: 'object',
+      properties: {
+        q0: { type: 'string', title: 'Color', oneOf: options, default: 'option_0' },
+        q0__other: { type: 'string', title: 'Other' }
+      }
+    }
+  }
+
+  it('sends a picked choice and each file path as typed text, and refuses files where none goes', () => {
+    const presentation = acpFormElicitationPresentation(ompForm)
+    const questions =
+      presentation.body.kind === 'question' ? (presentation.body.questions ?? []) : []
+    const answers = [
+      { questionId: 'q1', optionIds: ['o2'], attachments: ['/host/shot.png', '/host/log.txt'] }
+    ]
+    expect(isValidAgentSessionQuestionAnswers(questions, answers)).toBe(true)
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: agentSessionProviderQuestionAnswers(questions, answers)
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        q0__other: 'Green\n\nAttached image: "/host/shot.png"\nAttached file: "/host/log.txt"'
+      }
+    })
+    const choiceOnly = questions.map((question) => ({ ...question, freeTextQuestionId: undefined }))
+    expect(isValidAgentSessionQuestionAnswers(choiceOnly, answers)).toBe(false)
+    // A number field's text is checked against its type, so a file line can't join it.
+    const numberForm = acpFormElicitationPresentation({
+      mode: 'form',
+      message: 'How many?',
+      requestedSchema: { type: 'object', properties: { count: { type: 'integer' } } }
+    })
+    const numberQuestions =
+      numberForm.body.kind === 'question' ? (numberForm.body.questions ?? []) : []
+    expect(
+      isValidAgentSessionQuestionAnswers(numberQuestions, [
+        { questionId: 'q1', optionIds: [], other: '3', attachments: ['/host/log.txt'] }
+      ])
+    ).toBe(false)
+  })
+})

@@ -1,3 +1,4 @@
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
@@ -29,22 +30,48 @@ export type AcpModelDiscovery =
 export type AcpSessionModelDiscovery = {
   kind: 'session'
   listingNamesConfiguredModel: boolean
-  sessionFolderArgs?(folder: string): string[]
+  /** Providers that copy account data into a listing own its temporary storage and cleanup. */
+  createSessionFolder?(dataDirectory: string): Promise<{ path: string; remove(): Promise<void> }>
+  /** The agent's listing arguments when its session storage must live in a disposable folder. */
+  argsInSessionFolder?(
+    folder: string,
+    args: string[],
+    env: Readonly<Record<string, string>>,
+    options?: { antigravityChatAuth?: AntigravityChatAuthConfig }
+  ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
-  /** Removes a listing session's files, after its process exits, from an agent that can't delete
-   *  sessions; `cwd` is the private folder it ran in, so only that session matches. */
+  /** Removes a listing session, after its process exits, from an agent that can't delete sessions
+   *  over ACP. */
   discardSession?(session: AcpListingSession): Promise<void>
+  /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
+   *  reads them there (current clients ask when a `/` menu opens). */
+  listsCommandsInChatFolder?: true
 }
 
-export type AcpListingSession = { sessionId: string; cwd: string; accountHomePath: string }
+export type AcpListingSession = {
+  sessionId: string
+  cwd: string
+  accountHomePath: string
+  /** Runs the agent's own CLI with the listing's binary, account and environment. */
+  runAgent(args: readonly string[]): Promise<string>
+}
 
 export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||
     (discovery.kind === 'command' && discovery.otherReleasesListInSession === true)
+  )
+}
+
+/** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
+ *  its folder. */
+export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
+  return (
+    acpListingNeedsChatFolder(discovery) ||
+    (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
   )
 }
 

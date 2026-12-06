@@ -19,11 +19,9 @@ export function UsageUnitLabel({
   display: UsagePercentageDisplay
 }): React.JSX.Element {
   const t = useTranslate()
-  return (
-    <span className="text-muted-foreground">
-      {display === 'used'
-        ? t('auto.components.status.bar.usageUnitLabel.used', 'Used')
-        : t('auto.components.status.bar.usageUnitLabel.remaining', 'Remaining')}
-    </span>
-  )
+  const label =
+    display === 'used'
+      ? t('auto.components.status.bar.usageUnitLabel.used', 'Used')
+      : t('auto.components.status.bar.usageUnitLabel.remaining', 'Remaining')
+  return <span className="text-[11px] text-muted-foreground">{label}</span>
 }

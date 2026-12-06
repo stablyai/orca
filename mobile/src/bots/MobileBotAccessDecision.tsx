@@ -1,29 +1,34 @@
-// The desktop's "Give access" confirm on the phone: who asked and where, the warning in its tone, and
-// what they would reach. As a sheet, Decline answers here too; closing any other way leaves the request
-// waiting.
+// The desktop's "Give access" confirm on the phone: who would get access and where, the warning in its
+// tone, and what they would reach. As the Items page's own page, Decline answers here too; Back leaves the
+// request waiting.
 import { useEffect, useState, type ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { BOT_ACCESS_COPY, botAccessCopy } from '../../../src/shared/bots/bot-access-copy'
-import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { BotPanelOpen } from './MobileBotPanel'
 import {
-  ACCESS_REQUEST_EXPIRED_LINE,
   accessDecisionCopy,
+  accessRequestExpiredLine,
+  accessRequestGrant,
   phoneAccessHost,
   type AccessDecisionRow,
-  type PhoneAccessBot
+  type PhoneAccessBot,
+  type PhoneAccessGrant
 } from './bot-access-request-copy'
 import { readConnectionStatusProbe } from '../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotAccessRequests } from './use-bot-access-requests'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
+import { mobileBotAccessCopy } from './mobile-bot-access-copy'
+import { SettingsNote } from '../settings/settings-screen-frame'
 
 const ROW_ICONS: Partial<Record<AccessDecisionRow['kind'], LucideIcon>> = {
   computer: Laptop,
@@ -34,6 +39,7 @@ const ROW_ICONS: Partial<Record<AccessDecisionRow['kind'], LucideIcon>> = {
 }
 
 function RowIcon({ row }: { row: AccessDecisionRow }) {
+  const colors = useMobileColors()
   if (row.connector) {
     return <MobileConnectorSourceIcon source={row.connector} size={16} />
   }
@@ -44,21 +50,23 @@ function RowIcon({ row }: { row: AccessDecisionRow }) {
 }
 
 export function MobileBotAccessDecisionContent({
-  request,
+  grant,
   bot,
   onGrant,
   onDecline,
   onClose
 }: {
-  request: ConnectorAccessRequest
+  grant: PhoneAccessGrant
   bot: PhoneAccessBot
   onGrant: () => void
   /** Decline in place of Cancel, where nothing else beside the confirm declines. */
   onDecline?: () => void
   onClose: () => void
 }) {
-  useMobileColorScheme()
-  const copy = accessDecisionCopy(request, bot)
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const copy = accessDecisionCopy(grant, bot, t, intlLocaleFor(useMobileUiLocale()))
   const tone = copy.tone === 'high' ? colors.statusRed : colors.statusAmber
   return (
     <ConfirmContent
@@ -73,17 +81,19 @@ export function MobileBotAccessDecisionContent({
       details={
         <>
           <Text style={styles.warning}>{copy.warning}</Text>
-          <SectionHeader title={botAccessCopy('whatTheyCanDo', { person: copy.firstName })} first />
-          <ListGroup>
+          <SectionHeader title={copy.whatTheyCanDo} first />
+          <ListGroup separatorInset={LIST_LEADING_INSET}>
             {copy.rows.map((row) => (
               <ListRow key={row.kind} title={row.text} leading={<RowIcon row={row} />} />
             ))}
           </ListGroup>
-          <Text style={styles.footer}>{BOT_ACCESS_COPY.removeAnyTime}</Text>
+          <SettingsNote>{mobileBotAccessCopy(t, 'removeAnyTime')}</SettingsNote>
         </>
       }
-      {...(onDecline ? { cancelLabel: BOT_ACCESS_COPY.decline, onCancelPress: onDecline } : {})}
-      confirmLabel={BOT_ACCESS_COPY.confirm}
+      {...(onDecline
+        ? { cancelLabel: mobileBotAccessCopy(t, 'decline'), onCancelPress: onDecline }
+        : {})}
+      confirmLabel={mobileBotAccessCopy(t, 'confirm')}
       destructive
       onConfirm={onGrant}
       onCancel={onClose}
@@ -91,28 +101,38 @@ export function MobileBotAccessDecisionContent({
   )
 }
 
-/** The decision as a sheet of its own, over whatever opened it, with Decline beside Give access;
- *  `review` opens it on a request. Null without the bot's requests. */
-export function useBotAccessDecisionSheet(
+/** The decision as a page pushed over the Items page, with Decline beside Give access; `review` opens it
+ *  on a request. */
+export function useBotAccessDecisionPage(
   {
     accessRequests: access,
     client,
-    open
+    open,
+    pager
   }: {
     accessRequests: BotAccessRequests | null
     client: RpcClient | null
-    /** What the panel opened on: an access request, from its push, opens here once read. */
-    open: BotPanelOpen | null
+    /** What the Items page opened on: an access request, from its push, opens here once read. */
+    open: BotPanelOpen
+    pager: { page: string | null; open: (page: 'access') => void; close: () => void }
   },
   bot: Omit<PhoneAccessBot, 'accessHost'>,
   showToast: (message: string) => void
-): { review: (request: ConnectorAccessRequest) => void; sheet: ReactNode } {
-  const [reviewing, setReviewing] = useState<ConnectorAccessRequest | null>(null)
+): { review: (request: ConnectorAccessRequest) => void; page: ReactNode } {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  // Each review pushes the page, the same request again too.
+  const [review, setReview] = useState<{ request: ConnectorAccessRequest; opens: number } | null>(
+    null
+  )
+  const reviewing = review?.request ?? null
+  const start = (request: ConnectorAccessRequest) =>
+    setReview((current) => ({ request, opens: (current?.opens ?? 0) + 1 }))
   // An access open waits for a read that landed after it, so a request newer than the last read is found.
   const [asked, setAsked] = useState<{ open: BotPanelOpen; after: number } | null>(null)
   // The open whose request was gone by the time its read landed.
   const [missing, setMissing] = useState<BotPanelOpen | null>(null)
-  if (open && 'access' in open && asked?.open !== open) {
+  if ('access' in open && asked?.open !== open) {
     setAsked({ open, after: access?.reads ?? 0 })
   } else if (asked && asked.open !== open) {
     // Closed or moved on before its read landed: a later open isn't this push's.
@@ -122,46 +142,55 @@ export function useBotAccessDecisionSheet(
     setAsked({ open: asked.open, after: Number.POSITIVE_INFINITY })
     const request = access.requests.find((entry) => entry.requestId === id)
     if (request) {
-      setReviewing(request)
+      start(request)
     } else {
       setMissing(asked.open)
     }
   }
   useEffect(() => {
     if (missing) {
-      showToast(ACCESS_REQUEST_EXPIRED_LINE)
+      showToast(accessRequestExpiredLine(t))
     }
-  }, [missing, showToast])
-  // Answered elsewhere, or no longer read: nothing is left to decide.
-  if (reviewing && !access?.requests.some((request) => request.requestId === reviewing.requestId)) {
-    setReviewing(null)
-  }
-  // The last request stays drawn while the sheet slides away.
-  const [shown, setShown] = useState(reviewing)
-  if (reviewing !== null && reviewing !== shown) {
-    setShown(reviewing)
-  }
-  const close = () => setReviewing(null)
-  const sheet = access ? (
-    <BottomDrawer visible={reviewing !== null} onClose={close}>
-      {shown ? (
-        <MobileBotAccessDecisionContent
-          request={shown}
-          bot={{
-            ...bot,
-            accessHost: phoneAccessHost(client ? readConnectionStatusProbe(client) : undefined)
-          }}
-          onGrant={() => void access.decide(shown, 'granted')}
-          onDecline={() => void access.decide(shown, 'declined')}
-          onClose={close}
-        />
-      ) : null}
-    </BottomDrawer>
-  ) : null
-  return { review: setReviewing, sheet }
+  }, [missing, showToast, t])
+  const { page: pagerPage, open: openPage, close: closePage } = pager
+  useEffect(() => {
+    if (review) {
+      openPage('access')
+    }
+  }, [review, openPage])
+  // Answered elsewhere, or no longer read: nothing is left to decide. The last request stays drawn
+  // while its page slides away.
+  const gone =
+    reviewing !== null &&
+    !access?.requests.some((request) => request.requestId === reviewing.requestId)
+  useEffect(() => {
+    if (gone && pagerPage === 'access') {
+      closePage()
+    }
+  }, [gone, pagerPage, closePage])
+  const page =
+    access && reviewing ? (
+      <View style={styles.page}>
+        <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <MobileBotAccessDecisionContent
+            grant={accessRequestGrant(reviewing)}
+            bot={{
+              ...bot,
+              accessHost: phoneAccessHost(client ? readConnectionStatusProbe(client) : undefined)
+            }}
+            onGrant={() => void access.decide(reviewing, 'granted')}
+            onDecline={() => void access.decide(reviewing, 'declined')}
+            onClose={closePage}
+          />
+        </ScrollView>
+      </View>
+    ) : null
+  return { review: start, page }
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  page: { flex: 1, backgroundColor: colors.sheetSurface },
   tile: {
     width: 48,
     height: 48,
@@ -172,16 +201,10 @@ const styles = themedStyleSheet(() => ({
   },
   tileWash: { ...StyleSheet.absoluteFill, opacity: 0.16 },
   warning: {
-    fontSize: typography.bodySize,
+    ...type.emptyBody,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.sm,
     marginBottom: spacing.md
-  },
-  footer: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.xs
   }
 }))

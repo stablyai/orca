@@ -30,7 +30,7 @@ import {
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>>
+  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow'>>
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -94,10 +94,11 @@ export function useNativeChatSurface({
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
   const keybindings = useAppStore((state) => state.keybindings)
-  const appearance = useNativeChatStoreAppearanceStyle()
+  const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
-  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef)
-  const { onLinkClick, linkActionRequest, requestLinkActions, closeLinkActions } =
+  const findKey = JSON.stringify([tabId, sessionId])
+  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
+  const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
     tabId,
@@ -128,7 +129,7 @@ export function useNativeChatSurface({
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       const shortcut =
         onSplit && !event.repeat
-          ? matchNativeChatPaneShortcut(event, getShortcutPlatform(), keybindings)
+          ? matchNativeChatPaneShortcut(event.nativeEvent, getShortcutPlatform(), keybindings)
           : null
       if (shortcut && onSplit?.(shortcut)) {
         event.preventDefault()
@@ -156,8 +157,9 @@ export function useNativeChatSurface({
     rootProps,
     appearance,
     find,
+    findKey,
     onLinkClick,
-
+    openFile,
     requestLinkActions,
     linkActionRequest,
     closeLinkActions,

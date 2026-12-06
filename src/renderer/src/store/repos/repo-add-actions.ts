@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
@@ -64,7 +64,8 @@ export function createRepoAddActions(
                   target,
                   'repo.add',
                   { path, kind, ...(displayName ? { displayName } : {}) },
-                  { timeoutMs: 15_000 }
+                  // Adding a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
+                  { timeoutMs: 15_000, wake: true }
                 )
               ).repo
               clearPendingRuntimeRepoRemoval(environmentId, added.id)
@@ -113,10 +114,13 @@ export function createRepoAddActions(
           get().clearOrcaHookTrustForRepo(repo.id)
         }
         set((s) => {
-          if (s.repos.some((r) => getRepoHostIdentity(r) === repoIdentity)) {
+          const existing = s.repos.find((r) => getRepoHostIdentity(r) === repoIdentity)
+          if (existing && getRepoKind(existing) === getRepoKind(repo)) {
             return s
           }
-          const nextRepos = [...s.repos, repo]
+          const nextRepos = existing
+            ? s.repos.map((r) => (r === existing ? repo : r))
+            : [...s.repos, repo]
           const hostId = getRepoExecutionHostId(repo)
           return {
             repos: nextRepos,
@@ -144,7 +148,11 @@ export function createRepoAddActions(
           // Why: the cross-profile advisory applies to SSH-added projects too; the presence lookup already keys on connection/host.
           await warnIfProjectKnownInAnotherProfile(repo, get().activeOrcaProfileId)
           // Why after the set(): the project row carrying the runtime override only exists once the repo is in state.
-          warnIfProjectCrossesWslFilesystemBoundary(repo, get().projects, get().settings)
+          void warnIfProjectCrossesWslFilesystemBoundary(
+            repo,
+            () => window.api.projects.list(),
+            get().settings
+          )
         }
         return repo
       } catch (err) {

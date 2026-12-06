@@ -1,5 +1,10 @@
 import * as z from 'zod'
-import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
+import {
+  BotGroupSchema,
+  BotGroupMessageSchema,
+  BotGroupPostedReplySchema
+} from '../../../src/shared/bots/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -23,6 +28,9 @@ export const groupRead = bindDeferredRpcOperation(
       z.object({
         group: BotGroupSchema,
         messages: z.array(BotGroupMessageSchema),
+        replies: z.array(BotGroupPostedReplySchema).optional(),
+        nextReply: BotGroupReplyPosition.optional(),
+        replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
       })
     )
@@ -81,6 +89,16 @@ export const groupNewThread = bindDeferredRpcOperation(
       'group-thread',
       z.object({ group: BotGroupSchema, threadId: z.string().min(1) })
     )
+  })
+)
+/** A group's place among the Bots section's rows, as a drag on the desktop saves it. */
+export const groupReorder = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.reorder',
+    method: 'bots.groups.reorder',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-reordered', z.object({ ok: z.literal(true) }))
   })
 )
 export const groupDelete = bindDeferredRpcOperation(

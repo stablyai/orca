@@ -1,6 +1,14 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
 
@@ -69,7 +77,11 @@ export function compileWindowsRustExecutable({
   const rustTarget = windowsRustExecutableTarget(arch)
   const fingerprint = windowsRustExecutableFingerprint(
     [
-      join(crateRoot, 'src', 'main.rs'),
+      // Every module, sorted: a change to any of them must rebuild, not reuse a cached binary.
+      ...readdirSync(join(crateRoot, 'src'), { recursive: true })
+        .filter((name) => String(name).endsWith('.rs'))
+        .map((name) => join(crateRoot, 'src', String(name)))
+        .sort(),
       join(crateRoot, 'build.rs'),
       manifestPath,
       join(crateRoot, 'Cargo.lock'),

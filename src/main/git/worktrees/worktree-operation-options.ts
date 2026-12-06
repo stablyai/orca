@@ -55,6 +55,8 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   checkoutDeleteSignal?: AbortSignal
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
+  expectedMarker?: string
+  forbidAnyMarker?: boolean
 }
 
 // Bound stalled checkouts; this default also sets the floor for ORCA_WORKTREE_ADD_TIMEOUT_MS.
@@ -67,13 +69,14 @@ export const WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS = 30_000
 export const WORKTREE_LIST_TIMEOUT_MS = 30_000
 
 export const WORKTREE_CREATE_PREPARATION_TTL_MS = 5 * 60_000
+const WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS = 5 * 60_000
 
 export function preparationWorkBudget(options: GitWorktreeExecOptions, refresh: boolean): number {
   const checkout = resolveWorktreeAddTimeoutMs()
   const read = options.timeout ?? GIT_READ_TIMEOUT_MS
   // Include old-Git registration and direct-WSL read fallbacks, each with its own child budget.
   return (
-    WORKTREE_CREATE_PREPARATION_TTL_MS +
+    WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS +
     (refresh ? 9 * (options.timeout ?? checkout) : 6 * read + 7 * checkout)
   )
 }

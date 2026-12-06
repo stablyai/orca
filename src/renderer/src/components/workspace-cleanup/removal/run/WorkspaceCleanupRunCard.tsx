@@ -1,0 +1,35 @@
+import React, { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store'
+import { useWorkspaceCleanupRunStore } from './workspace-cleanup-run-store'
+
+const LazyWorkspaceCleanupRunCardContent = lazyWithRetry(
+  () =>
+    import('./WorkspaceCleanupRunCardContent').then((module) => ({
+      default: module.WorkspaceCleanupRunCardContent
+    })),
+  { reloadKey: 'workspace-cleanup-run-card-content' }
+)
+
+/** Bottom-right card for a delete that outlives its dialog; stays until minimized or dismissed. */
+export function WorkspaceCleanupRunCard(): React.JSX.Element | null {
+  const run = useWorkspaceCleanupRunStore((s) => s.run)
+  const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
+  const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
+  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
+  const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
+  // The dialog already shows this run, and minimizing moves it to the status bar only when the bar is visible.
+  if (run === null || dialogOpen || (minimized && statusBarVisible)) {
+    return null
+  }
+  return (
+    <Suspense fallback={null}>
+      <LazyWorkspaceCleanupRunCardContent
+        run={run}
+        onDismiss={() => dismissRun(run.id)}
+        onMinimize={statusBarVisible ? () => setMinimized(true) : undefined}
+      />
+    </Suspense>
+  )
+}

@@ -24,6 +24,13 @@ export function recordTerminalFreezeBreadcrumb(
   rendererDeliveryBreadcrumbs.record(kind, detail)
 }
 
+export function recordTerminalFreezeGateBreadcrumb(hidden: boolean, ptyId: string): void {
+  rendererDeliveryBreadcrumbs.recordGate(
+    hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark',
+    ptyId
+  )
+}
+
 // Lib WebGL code reports through a shared sink to avoid a components-layer import; mirror into crash breadcrumbs because renderer death loses the DevTools ring.
 setTerminalWebglDiagnosticRecorder((kind, detail) => {
   rendererDeliveryBreadcrumbs.record(kind, detail)
@@ -64,10 +71,4 @@ type AtlasFontProbeMismatch = { desired?: string; actual?: string }
 
 export function getTerminalFreezeBreadcrumbs(): PtyDeliveryBreadcrumb[] {
   return rendererDeliveryBreadcrumbs.snapshot()
-}
-
-export function resetTerminalFreezeBreadcrumbsForTesting(): void {
-  rendererDeliveryBreadcrumbs.reset()
-  lastAtlasCrashMirrorAt = Number.NEGATIVE_INFINITY
-  suppressedAtlasCrashMirrors = 0
 }

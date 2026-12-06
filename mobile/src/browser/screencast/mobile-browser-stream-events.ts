@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import { displayBrowserUrl } from '../pane-view/browser-url'
 import { shouldSurfaceBrowserError } from './mobile-browser-frame-state'
 
@@ -28,6 +29,7 @@ export type ScreencastEvent = {
 }
 
 type HandleScreencastEventArgs = {
+  addressFocusedRef: { current: boolean }
   busyRef: { current: boolean }
   clearStartupTimer: () => void
   event: ScreencastEvent
@@ -36,11 +38,13 @@ type HandleScreencastEventArgs = {
   setAddressValue: Dispatch<SetStateAction<string>>
   setBusy: Dispatch<SetStateAction<boolean>>
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
-  setError: Dispatch<SetStateAction<string | null>>
+  /** The host finished this stream, so no more frames come until the phone subscribes again. */
+  setStreamStopped: Dispatch<SetStateAction<string | null>>
 }
 
 export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): void {
   const {
+    addressFocusedRef,
     busyRef,
     clearStartupTimer,
     event,
@@ -49,17 +53,22 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
     setAddressValue,
     setBusy,
     setDialog,
-    setError
+    setStreamStopped
   } = args
 
   if (event.type === 'ready') {
     clearStartupTimer()
+    // A stream that answers after the startup timeout is live after all.
+    setStreamStopped(null)
     if (busyRef.current) {
       busyRef.current = false
       setBusy(false)
     }
     if (typeof event.tab?.url === 'string') {
-      setAddressValue(displayBrowserUrl(event.tab.url))
+      // A new tab focuses the field before its first ready, so this must not replace what is being typed.
+      if (!addressFocusedRef.current) {
+        setAddressValue(displayBrowserUrl(event.tab.url))
+      }
       if (event.tab.url !== lastZoomResetUrlRef.current) {
         lastZoomResetUrlRef.current = event.tab.url
         resetBrowserZoomState()
@@ -71,6 +80,8 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       busyRef.current = false
       setBusy(false)
     }
+    // An error frame before the end already said why.
+    setStreamStopped((current) => current ?? translate('browser.stream.stopped', 'Stream stopped'))
   } else if (event.type === 'dialog') {
     const dialogType = event.dialogType ?? 'alert'
     const message = event.message ?? 'Browser dialog'
@@ -95,8 +106,28 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       setBusy(false)
     }
     const message = event.message ?? event.error?.message ?? 'Browser stream failed.'
+    // The host stops the stream after an error frame, so it offers Reconnect like an end.
     if (shouldSurfaceBrowserError(message)) {
-      setError(message)
+      setStreamStopped(message)
     }
+  }
+}
+
+export function readScreencastReady(
+  payload: unknown
+): { subscriptionId: string; frameAck: unknown } | null {
+  if (
+    typeof payload !== 'object' ||
+    payload === null ||
+    !('type' in payload) ||
+    payload.type !== 'ready' ||
+    !('subscriptionId' in payload) ||
+    typeof payload.subscriptionId !== 'string'
+  ) {
+    return null
+  }
+  return {
+    subscriptionId: payload.subscriptionId,
+    frameAck: 'frameAck' in payload ? payload.frameAck : undefined
   }
 }

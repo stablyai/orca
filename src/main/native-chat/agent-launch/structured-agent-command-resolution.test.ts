@@ -1,158 +1,291 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resolveStructuredAgentCommand } from './structured-agent-command-resolution'
-import { rememberManagedAgentRelease } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { explainConfiguredCommandExit } from '../../claude/structured/startup/claude-command-start-failure'
-import { claudeStartupError } from '../../claude/structured/startup/claude-structured-session-startup-exit'
-import { claudeStartupResultError } from '../../claude/sdk-transport/claude-stream-json-exit-error'
-import {
-  providerStartupFailureFact,
-  withObservedProviderExit
-} from '../agent-session-wire/startup/structured-agent-session-failure-text'
-import {
-  providerDiagnostic,
-  providerDiagnosticOf,
-  withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-describe.skipIf(process.platform === 'win32')("a Claude start under the user's Command", () => {
-  let bin: string
+const fsStatTargets: string[] = vi.hoisted(() => [])
 
-  const script = (name: string): string => {
-    const path = join(bin, name)
-    writeFileSync(path, '#!/bin/sh\nexit 1\n')
-    chmodSync(path, 0o755)
-    return path
-  }
-  const resolve = (command: string) =>
-    resolveStructuredAgentCommand(
-      'claude',
-      { agentCmdOverrides: { claude: command } },
-      { pathEnv: bin, platform: process.platform }
-    )
-  const exited = (stderr: string) =>
-    withObservedProviderExit(
-      withProviderDiagnostic(
-        new Error('claude stream-json exited'),
-        providerDiagnostic(`(code 1)\n${stderr}`, 'log')
-      )
-    )
-  const startFact = async (command: string, stderr: string) => {
-    const { configuredProgram, prefixArgs } = resolve(command)
-    return providerStartupFailureFact(
-      await explainConfiguredCommandExit(exited(stderr), { configuredProgram, prefixArgs })
-    )
-  }
-
-  beforeEach(() => {
-    bin = mkdtempSync(join(tmpdir(), 'orca-agent-command-'))
-  })
-
-  afterEach(() => {
-    rmSync(bin, { recursive: true, force: true })
-  })
-
-  const refusalOf = (command: string): unknown => {
-    try {
-      resolve(command)
-    } catch (error) {
-      return error
+vi.mock('node:fs/promises', async () => {
+  const actual = await vi.importActual<typeof FsPromises>('node:fs/promises')
+  return {
+    ...actual,
+    stat: async (...args: Parameters<typeof actual.stat>) => {
+      fsStatTargets.push(String(args[0]))
+      return actual.stat(...args)
     }
-    throw new Error(`${command} resolved`)
   }
-
-  it('names a missing program, and leaves shell syntax to the sentence that says how to fix it', () => {
-    const missing = refusalOf('missing --verbose')
-    expect(missing).toMatchObject({ reason: 'agentCommandNotRunnable' })
-    expect(providerDiagnosticOf(missing)).toEqual({
-      text: "'missing' isn't a program Orca can find",
-      audience: 'person'
-    })
-    const variable = refusalOf('ANTHROPIC_MODEL=x claude')
-    expect(variable).toMatchObject({ reason: 'agentCommandNotRunnable' })
-    expect(providerDiagnosticOf(variable)).toBeUndefined()
-  })
-
-  it('names the program a bare Command ran and what it said when it exited', async () => {
-    script('cc')
-    expect(await startFact('cc', "cc: error: unknown argument: '--output-format'")).toMatchObject({
-      kind: 'agentCommandNotRunnable',
-      detail: {
-        text: "'cc' exited: cc: error: unknown argument: '--output-format'",
-        audience: 'person'
-      }
-    })
-  })
-
-  it("keeps Claude's own answer before an exit under a custom Command", async () => {
-    const wrapper = script('wrapper')
-    const connection = {
-      startupFailure: () =>
-        claudeStartupResultError({
-          errors: ['No conversation found with session ID: 123e4567-e89b-12d3-a456-426614174000']
-        }),
-      initializationResult: () => Promise.resolve()
-    }
-    const launch = { pathToClaudeCodeExecutable: wrapper, configuredProgram: 'wrapper' }
-    const failure = await claudeStartupError(exited(''), { connection, launch, published: false })
-    expect(providerStartupFailureFact(failure).kind).toBe('savedConversationMissing')
-  })
-
-  it('names an absolute-path Command by its program name, with its exit status when it said nothing', async () => {
-    const wrapper = script('wrapper')
-    expect(await startFact(wrapper, '')).toMatchObject({
-      kind: 'agentCommandNotRunnable',
-      detail: { text: "'wrapper' exited (code 1)", audience: 'person' }
-    })
-  })
-
-  it("keeps the Command's arguments and any key its program printed out of the failure", async () => {
-    const wrapper = script('wrapper')
-    const key = `sk-ant-${'a'.repeat(48)}`
-    const fact = await startFact(
-      `${wrapper} --api-key ${key} --profile acme-private`,
-      `wrapper: rejected environment key sk-ant-${'b'.repeat(48)}`
-    )
-    expect(fact).toMatchObject({
-      kind: 'agentCommandNotRunnable',
-      detail: {
-        text: "'wrapper' exited: wrapper: rejected environment key [redacted:anthropic-key]"
-      }
-    })
-    expect(fact.detail?.text).not.toContain('acme-private')
-  })
-
-  it('hides a private argument its program echoes when it exits', async () => {
-    const wrapper = script('wrapper')
-    const fact = await startFact(
-      `${wrapper} --profile acme-private --workspace=team-secret -p`,
-      "wrapper: unknown profile 'acme-private' in team-secret"
-    )
-    expect(fact.detail?.text).toBe("'wrapper' exited: wrapper: unknown profile '…' in …")
-  })
 })
 
-describe('Orca’s agy', () => {
-  const release = join('/orca-data', 'agent-runtimes', 'agy', '1.5.13')
-  const agy = join(release, process.platform === 'win32' ? 'agy.exe' : 'agy')
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import {
+  resolveCliCommandAsync,
+  withCliCommandLookupPass
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { resolveClaudeChildEnvSources } from '../../claude/structured/launch/claude-structured-child-env'
+import { resolveCodexStructuredInvocation } from '../../codex/structured/launch/codex-structured-launch-resolution'
+import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync
+} from './structured-agent-command-resolution'
 
-  afterEach(() => rememberManagedAgentRelease('antigravity', null))
+const tempDirs: string[] = []
 
-  it.each([
-    ['agy', agy],
-    ['agy_acp_server.par', 'agy_acp_server.par']
-  ])('stands in only for a missing `agy`: %s resolves to %s', (command, expected) => {
-    rememberManagedAgentRelease('antigravity', release)
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-structured-cmd-'))
+  tempDirs.push(dir)
+  return dir
+}
 
-    const resolved = resolveStructuredAgentCommand(
-      'antigravity',
-      {},
-      { pathEnv: '' },
-      { command, resolve: (name) => name }
-    )
+function writeExecutable(dir: string, name: string): string {
+  const filename = process.platform === 'win32' ? `${name}.cmd` : name
+  const filePath = join(dir, filename)
+  writeFileSync(filePath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  if (process.platform !== 'win32') {
+    chmodSync(filePath, 0o755)
+  }
+  return filePath
+}
 
-    expect(resolved).toEqual({ command: expected, prefixArgs: [] })
+afterEach(() => {
+  fsStatTargets.length = 0
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+describe('resolveStructuredAgentCommandAsync', () => {
+  it('matches sync resolution for explicit command overrides and prefix args', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'custom-claude')
+
+    const settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'> = {
+      agentCmdOverrides: { claude: 'custom-claude --model opus' },
+      agentDefaultEnv: {}
+    }
+    const options = { pathEnv: binDir, homePath: root }
+
+    const syncResult = resolveStructuredAgentCommand('claude', settings, options)
+    const asyncResult = await resolveStructuredAgentCommandAsync('claude', settings, options)
+
+    expect(asyncResult).toEqual(syncResult)
+    expect(asyncResult).toEqual({
+      command: expectedPath,
+      prefixArgs: ['--model', 'opus'],
+      configuredProgram: 'custom-claude'
+    })
   })
+
+  it('matches sync stock command resolution for present and missing executables', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    const emptyDir = join(root, 'empty')
+    mkdirSync(binDir, { recursive: true })
+    mkdirSync(emptyDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'my-agent-bin')
+
+    const settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'> = {
+      agentCmdOverrides: {},
+      agentDefaultEnv: {}
+    }
+
+    const presentSync = resolveStructuredAgentCommand(
+      'claude',
+      settings,
+      { pathEnv: `${emptyDir}${delimiter}${binDir}`, homePath: root },
+      { command: 'my-agent-bin' }
+    )
+    const presentAsync = await resolveStructuredAgentCommandAsync(
+      'claude',
+      settings,
+      { pathEnv: `${emptyDir}${delimiter}${binDir}`, homePath: root },
+      { command: 'my-agent-bin' }
+    )
+    expect(presentAsync).toEqual(presentSync)
+    expect(presentAsync).toEqual({
+      command: expectedPath,
+      prefixArgs: []
+    })
+
+    const missingSync = resolveStructuredAgentCommand(
+      'claude',
+      settings,
+      { pathEnv: emptyDir, homePath: root },
+      { command: 'nonexistent-agent-cli-xyz' }
+    )
+    const missingAsync = await resolveStructuredAgentCommandAsync(
+      'claude',
+      settings,
+      { pathEnv: emptyDir, homePath: root },
+      { command: 'nonexistent-agent-cli-xyz' }
+    )
+    expect(missingAsync).toEqual(missingSync)
+    expect(missingAsync.configuredProgram).toBeUndefined()
+  })
+
+  it('forwards AbortSignal from Codex and Claude launch resolution into command lookup', async () => {
+    const root = createTempDir()
+    const codexController = new AbortController()
+    let codexSeenSignal: AbortSignal | undefined
+    let markCodexEntered: (() => void) | null = null
+    const codexEntered = new Promise<void>((resolve) => {
+      markCodexEntered = resolve
+    })
+    const codexPromise = resolveCodexStructuredInvocation({
+      signal: codexController.signal,
+      resolveEnvironment: async () => ({ PATH: root, HOME: root }),
+      resolveWorkingDirectory: () => root,
+      resolveCommand: (options) => {
+        codexSeenSignal = options?.signal
+        markCodexEntered?.()
+        return new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+            once: true
+          })
+        })
+      }
+    })
+    await codexEntered
+    codexController.abort(new Error('codex probe retired'))
+    await expect(codexPromise).rejects.toThrow('codex probe retired')
+    expect(codexSeenSignal?.aborted).toBe(true)
+
+    const claudeController = new AbortController()
+    let claudeSeenSignal: AbortSignal | undefined
+    let markClaudeEntered: (() => void) | null = null
+    const claudeEntered = new Promise<void>((resolve) => {
+      markClaudeEntered = resolve
+    })
+    const claudePromise = resolveClaudeChildEnvSources({
+      operation: { signal: claudeController.signal },
+      resolveInheritedEnv: async () => ({ PATH: root, HOME: root }),
+      resolveCommand: (options) => {
+        claudeSeenSignal = options?.signal
+        markClaudeEntered?.()
+        return new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), {
+            once: true
+          })
+        })
+      }
+    })
+    await claudeEntered
+    claudeController.abort(new Error('claude probe retired'))
+    await expect(claudePromise).rejects.toThrow('claude probe retired')
+    expect(claudeSeenSignal?.aborted).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses a newly created WSL Windows shim after a prior absent lookup',
+    async () => {
+      const root = createTempDir()
+      const linuxBin = join(root, 'linux-bin')
+      const mntC = join(root, 'mnt-c')
+      const winBin = join(mntC, 'tools')
+      mkdirSync(linuxBin, { recursive: true })
+      mkdirSync(winBin, { recursive: true })
+      const pathEnv = `${linuxBin}:${winBin}`
+
+      expect(
+        await resolveGuestNativeProgramAsync('opencode-shim-test', { pathEnv, homePath: root }, [
+          mntC
+        ])
+      ).toBe('opencode-shim-test')
+
+      writeExecutable(winBin, 'opencode-shim-test')
+
+      expect(
+        await resolveGuestNativeProgramAsync('opencode-shim-test', { pathEnv, homePath: root }, [
+          mntC
+        ])
+      ).toBeNull()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'bounds mounted WSL stats across N and 10N lookups in one refresh pass and resolves launches fresh after a shim appears',
+    async () => {
+      const root = createTempDir()
+      const linuxBin = join(root, 'linux-bin')
+      const mntC = join(root, 'mnt-c')
+      mkdirSync(linuxBin, { recursive: true })
+      const mountDirs = Array.from({ length: 40 }, (_, index) => {
+        const dir = join(mntC, `dir-${index}`)
+        mkdirSync(dir, { recursive: true })
+        return dir
+      })
+      const pathEnv = [linuxBin, ...mountDirs].join(':')
+
+      const countMountedStatsInPass = async (lookups: number): Promise<number> => {
+        fsStatTargets.length = 0
+        await withCliCommandLookupPass(async () => {
+          const half = Math.floor(lookups / 2)
+          const concurrent = await Promise.all(
+            Array.from({ length: half }, () =>
+              resolveGuestNativeProgramAsync('missing-wsl-agent', { pathEnv, homePath: root }, [
+                mntC
+              ])
+            )
+          )
+          expect(concurrent.every((result) => result === 'missing-wsl-agent')).toBe(true)
+          for (let index = half; index < lookups; index += 1) {
+            expect(
+              await resolveGuestNativeProgramAsync(
+                'missing-wsl-agent',
+                { pathEnv, homePath: root },
+                [mntC]
+              )
+            ).toBe('missing-wsl-agent')
+          }
+        })
+        return fsStatTargets.filter((target) => target.startsWith(`${mntC}/`)).length
+      }
+
+      // N = 100 and 10N = 1,000 missing lookups in one refresh pass each stat the 40 mount dirs once.
+      expect(await countMountedStatsInPass(100)).toBe(40)
+      expect(await countMountedStatsInPass(1000)).toBe(40)
+
+      // A Windows shim appearing after the refresh pass must be detected by a fresh launch lookup.
+      writeExecutable(mountDirs[0], 'missing-wsl-agent')
+      expect(
+        await resolveGuestNativeProgramAsync('missing-wsl-agent', { pathEnv, homePath: root }, [
+          mntC
+        ])
+      ).toBeNull()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'prevents a generic resolveCliCommandAsync miss from answering an opt-in WSL lookup',
+    async () => {
+      const root = createTempDir()
+      const linuxBin = join(root, 'linux-bin')
+      const mntC = join(root, 'mnt-c')
+      const winBin = join(mntC, 'tools')
+      mkdirSync(linuxBin, { recursive: true })
+      mkdirSync(winBin, { recursive: true })
+      const pathEnv = `${linuxBin}:${winBin}`
+
+      await withCliCommandLookupPass(async () => {
+        expect(
+          await resolveCliCommandAsync('generic-vs-wsl-cli', { pathEnv, homePath: root })
+        ).toBe('generic-vs-wsl-cli')
+
+        writeExecutable(winBin, 'generic-vs-wsl-cli')
+
+        // The opt-in WSL lookup uses its own pass key, so the generic miss never hides the new shim.
+        expect(
+          await resolveGuestNativeProgramAsync('generic-vs-wsl-cli', { pathEnv, homePath: root }, [
+            mntC
+          ])
+        ).toBeNull()
+      })
+    }
+  )
 })

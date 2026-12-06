@@ -17,11 +17,14 @@ export function classifyWindowsTreeKillTarget(
   rootPid: number,
   rows: readonly ProcessLink[],
   ownerPid: number,
-  ownChromiumPids: ReadonlySet<number> = readOrcaChromiumProcessPids()
+  ownChromiumPids: ReadonlySet<number> | null = readOrcaChromiumProcessPids()
 ): WindowsTreeKillTarget {
   // Never let a corrupt root PID authorize killing Orca itself.
   if (!Number.isInteger(rootPid) || rootPid <= 0 || rootPid === ownerPid) {
     return 'foreign'
+  }
+  if (ownChromiumPids === null) {
+    return 'unknown'
   }
   // Chromium children also reach ownerPid, but must never qualify for PTY teardown.
   if (ownChromiumPids.has(rootPid)) {
@@ -93,7 +96,7 @@ export async function verifyWindowsTreeKillTarget(
   deps: {
     readRows?: WindowsProcessLinkReader
     ownerPid?: number
-    ownChromiumPids?: ReadonlySet<number>
+    ownChromiumPids?: ReadonlySet<number> | null
     platform?: NodeJS.Platform
     timeoutMs?: number
   } = {}
@@ -112,6 +115,6 @@ export async function verifyWindowsTreeKillTarget(
     rootPid,
     rows,
     deps.ownerPid ?? process.pid,
-    deps.ownChromiumPids ?? readOrcaChromiumProcessPids()
+    deps.ownChromiumPids !== undefined ? deps.ownChromiumPids : readOrcaChromiumProcessPids()
   )
 }

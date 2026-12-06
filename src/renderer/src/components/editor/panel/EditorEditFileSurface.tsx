@@ -194,6 +194,7 @@ export function EditorEditFileSurface({
               mimeType={fileContent.mimeType}
               preferenceKey={pdfPreferenceKey}
               scrollCacheKey={pdfViewStateKey}
+              focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
               editFileId={isEditorWritableView(activeFile) ? activeFile.id : null}
             />
           </div>
@@ -230,6 +231,7 @@ export function EditorEditFileSurface({
         activeFile={activeFile}
         dc={diffContent}
         modifiedContent={currentContent}
+        hasEditBuffer={editBuffer !== undefined}
         activeConflictEntry={activeConflictEntry}
         resolvedLanguage={monacoLanguage}
         sideBySide={sideBySide}
@@ -239,15 +241,14 @@ export function EditorEditFileSurface({
         onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
       />
     )
-    if (!externalChangeBanner) {
-      return changesView
-    }
-    return (
+    // ChangesModeView sizes itself with flex-1, which a block parent ignores.
+    return externalChangeBanner ? (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
-        {/* ChangesModeView sizes itself with flex-1, which a block parent ignores. */}
         <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
+    ) : (
+      changesView
     )
   }
 

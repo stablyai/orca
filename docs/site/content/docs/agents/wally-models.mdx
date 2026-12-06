@@ -7,7 +7,7 @@ Configure [Wally](https://runwally.com/) in the agent you launch from Orca. The 
 
 ## OpenCode's built-in provider
 
-Set `WALLY_API_KEY` in **Settings → Agents → OpenCode → Environment** for the execution host. Start a new OpenCode session in Orca and choose a `wally/` model, such as `wally/glm-5.3-flash`, using `/models`. If your OpenCode version lacks the Wally provider, use the compatible endpoint below.
+Open a terminal in the Orca workspace, run `opencode`, and use `/connect` to select Wally and enter your key at OpenCode's credential prompt. Then use `/models` to choose a `wally/` model, such as `wally/glm-5.3-flash`. Orca's local agent settings can display saved environment values in the agent row. Use the provider's credential prompt or the Wally CLI login to keep the key out of that row. If your version lacks the built-in provider, use the custom provider below.
 
 ## Launch through the Wally CLI
 
@@ -20,6 +20,19 @@ wally opencode --cloud -m glm-5.3-flash
 
 Wally also supports launching Claude Code and Codex. Use `wally claude-code --help` or `wally codex --help` for your installed CLI's options. The `--cloud` flag selects hosted inference. See [RunAnywhere's setup and model catalog](https://runanywhere.ai/blog/wally-catalog-ten-open-models).
 
-## Other OpenAI-compatible agents
+## OpenCode without a built-in Wally provider
 
-Set the agent's OpenAI-compatible base URL to `https://inference.runanywhere.ai/v1` and configure `WALLY_API_KEY` on the execution host. Use a model ID from the [Wally catalog](https://inference.runanywhere.ai/v1/models/catalog), and use that model's context and output limits. Enable image input only if the model lists it.
+Use the [OpenCode custom provider configuration](/docs/agents/opencode-local-inference#configure-opencode-and-start-it-in-orca). For OpenCode 1.x, name the provider `wally-compatible`, keep `npm` set to `@ai-sdk/openai-compatible`, and set the following fields in its `options`:
+
+```json
+{
+  "baseURL": "https://inference.runanywhere.ai/v1",
+  "apiKey": "{env:WALLY_API_KEY}"
+}
+```
+
+Export `WALLY_API_KEY` from your secret manager in the workspace terminal and start `opencode` from that terminal. Add the chat model ID as a key under the custom provider's `models` and select `wally-compatible/<model-id>` with `/models`.
+
+## Choose a model for a compatible agent
+
+Use [Wally's model metadata endpoint](https://inference.runanywhere.ai/v1/models) to choose a model whose `mode` is `chat` and get its context window, output limit, and input modalities. If the endpoint requires authentication, send your Wally key as a bearer token. Enable image input only when the model lists it. For other OpenAI-compatible agents, use `https://inference.runanywhere.ai/v1` and set the key through that agent's credential mechanism.

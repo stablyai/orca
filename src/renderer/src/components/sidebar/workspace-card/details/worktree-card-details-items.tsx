@@ -1,48 +1,80 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
 
-/** Ports and linked-item badges; the new card style leaves the review to the status lane.
+const EMPTY_ATTACHMENTS: readonly WorkspaceAttachment[] = []
+
+/** Ports and linked-item badges; the new card style keeps reviews beside the title.
  *  Why an element, not a component: hover triggers merge their props onto this exact div. */
 export function renderWorktreeCardIndicators(
   card: WorktreeCardController
 ): React.ReactElement | null {
-  const { worktree, hasDetails, showPR, showIssue, reviewInStatusLane, compactLine } = card
+  const {
+    worktree,
+    hasDetails,
+    showPR,
+    showIssue,
+    newCardStyle,
+    newCardStyleV2,
+    reviewInStatusLane,
+    compactLine
+  } = card
   // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
   const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
     return null
   }
-  const allReferenceItems = getWorkspaceAttachments(worktree)
-  const referenceItems = allReferenceItems.filter((item) =>
-    item.type !== 'issue'
-      ? showPR &&
-        !compactLine &&
-        (!reviewInStatusLane ||
-          allReferenceItems.filter((candidate) => candidate.type !== 'issue').length > 1)
-      : item.provider === 'linear'
-        ? card.showLinearIssue
-        : item.provider === 'jira'
-          ? card.showJiraIssue
-          : showIssue
-  )
+  const attachments = getReadonlyWorkspaceAttachments(worktree)
+  let detailItemCount = 0
+  let reviewCount = 0
+  if (reviewInStatusLane) {
+    for (let index = 0; index < attachments.length; index += 1) {
+      if (attachments[index].type !== 'issue') {
+        reviewCount += 1
+      }
+    }
+  }
+  const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
+  let referenceItems: WorkspaceAttachment[] | null = null
+  for (let index = 0; index < attachments.length; index += 1) {
+    const item = attachments[index]
+    if (newCardStyleV2 && item.type !== 'issue') {
+      continue
+    }
+    detailItemCount += 1
+    const showItem =
+      item.type !== 'issue'
+        ? showReviewsInBadges
+        : item.provider === 'linear'
+          ? card.showLinearIssue
+          : item.provider === 'jira'
+            ? card.showJiraIssue
+            : showIssue
+    if (showItem) {
+      if (referenceItems === null) {
+        referenceItems = []
+      }
+      referenceItems.push(item)
+    }
+  }
   return (
     <div className="flex shrink-0 items-center gap-1">
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges
-          linkedItemCount={allReferenceItems.length}
-          referenceItems={referenceItems}
+          linkedItemCount={detailItemCount}
+          referenceItems={referenceItems ?? EMPTY_ATTACHMENTS}
           referenceDetails={card.referenceDetails}
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}
           jiraIssue={card.metaJiraIssue}
-          review={reviewInStatusLane || compactLine ? null : card.metaReview}
+          review={newCardStyle || compactLine ? null : card.metaReview}
           comment={card.metaComment}
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}
@@ -55,11 +87,19 @@ export function renderWorktreeCardIndicators(
 }
 
 function canUnlink(card: WorktreeCardController): boolean {
-  return (
-    !card.affiliateListMode &&
-    (card.canUnlinkReview ||
-      getWorkspaceAttachments(card.worktree).some((item) => item.type !== 'issue'))
-  )
+  if (card.affiliateListMode) {
+    return false
+  }
+  if (card.canUnlinkReview) {
+    return true
+  }
+  const attachments = getReadonlyWorkspaceAttachments(card.worktree)
+  for (let i = 0; i < attachments.length; i += 1) {
+    if (attachments[i].type !== 'issue') {
+      return true
+    }
+  }
+  return false
 }
 
 /** The classic card's hover over its meta-row badges. */
@@ -84,6 +124,7 @@ export function WorktreeCardMetaDetailsHover({
       automationProvenance={card.metaAutomationProvenance}
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
+      autoNameFailure={card.autoNameFailure}
       detailsAfter={card.hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
@@ -113,11 +154,14 @@ export function WorktreeCardIdentityHover({
   card,
   branchName,
   workspaceTitle,
+  closed = false,
   children
 }: {
   card: WorktreeCardController
   branchName: string | undefined
   workspaceTitle: string | undefined
+  /** Drops open requests, e.g. while the title is being renamed, without unmounting the title. */
+  closed?: boolean
   children: React.ReactElement<React.RefAttributes<HTMLElement>>
 }): React.JSX.Element {
   const { worktree, repo, affiliateListMode, hoverIssue, hoverReview, workspacePorts } = card
@@ -137,13 +181,21 @@ export function WorktreeCardIdentityHover({
       automationProvenance={card.metaAutomationProvenance}
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
+      autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (
           <>
-            {card.compactLine ? <WorktreeCardLineActivity worktreeId={worktree.id} /> : null}
+            {card.compactLine ? (
+              <WorktreeCardLineActivity
+                worktreeId={worktree.id}
+                executionHostId={worktree.hostId ?? 'local'}
+                runtimeOwnerEnvironmentId={worktree.runtimeOwnerEnvironmentId}
+                workspaceMenuEnabled={!affiliateListMode}
+              />
+            ) : null}
             {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
           </>
         ) : null
@@ -152,6 +204,9 @@ export function WorktreeCardIdentityHover({
       hoverControl={{
         ...hoverControl,
         handleHoverOpenChange: (open) => {
+          if (open && closed) {
+            return
+          }
           if (
             !open ||
             !identityRef.current?.querySelector(

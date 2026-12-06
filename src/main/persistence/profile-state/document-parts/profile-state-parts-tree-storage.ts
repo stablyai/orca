@@ -8,15 +8,20 @@ import {
 } from '../documents/profile-state-document-validation'
 import {
   emitProfileStateDomainPayload,
+  hasProfileStateDocumentPartsTables,
   type ProfileStateDocumentPathPart
 } from './profile-state-document-parts'
 import {
   partsLeaf,
   partsTreeFromStoredParts,
   partsTreeParts,
-  type PartsNode
+  type PartsNode,
+  type PartsTreeLeafDelta
 } from './profile-state-parts-tree'
+import { PROFILE_STATE_PART_ORDINAL_GAP } from './profile-state-document-part-ordinals'
+import type { PartsHashCheckpoint } from './profile-state-parts-tree-hash'
 import {
+  UPSERT_PROFILE_STATE_PARTS_META_SQL,
   writeProfileStateDomainParts,
   type StoredPartRow,
   type StoredProfileStateDomainParts
@@ -26,10 +31,22 @@ import {
 export type CommittedPartsTree = {
   root: PartsNode
   rows: Map<string, StoredPartRow>
+  maxOrdinal: number
+  hashCheckpoints?: PartsHashCheckpoint[]
   contentHash: string
   /** The meta row's revision; another writer can restore the same content with different rows. */
   revision: number
   legacyRevision: number
+}
+
+export function maxStoredRowOrdinal(rows: ReadonlyMap<string, StoredPartRow>): number {
+  let max = -PROFILE_STATE_PART_ORDINAL_GAP
+  for (const { ordinal } of rows.values()) {
+    if (ordinal > max) {
+      max = ordinal
+    }
+  }
+  return max
 }
 
 function parsePath(key: string, domain: string): string[] {
@@ -66,7 +83,7 @@ export function partsTreeFromWrittenParts(
 ): PartsNode {
   return partsTreeFromStoredParts(
     written.parts.map((part) => ({
-      path: parsePath(part.key, domain),
+      path: part.path ?? parsePath(part.key, domain),
       leaf: partsLeaf(part.payload, part.hash)
     }))
   )
@@ -116,10 +133,33 @@ export function readCommittedPartsTree(
   return {
     root: partsTreeFromStoredParts(parts),
     rows,
+    maxOrdinal: maxStoredRowOrdinal(rows),
     contentHash: stored.contentHash,
     revision: stored.revision,
     legacyRevision: stored.legacyRevision
   }
+}
+
+function canApplyLeafDelta(
+  rows: ReadonlyMap<string, StoredPartRow>,
+  delta: PartsTreeLeafDelta
+): boolean {
+  for (const key of delta.updated.keys()) {
+    if (!rows.has(key)) {
+      return false
+    }
+  }
+  for (const key of delta.removed) {
+    if (!rows.has(key)) {
+      return false
+    }
+  }
+  for (const key of delta.appended.keys()) {
+    if (rows.has(key)) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Stores a patched tree, writing only the rows whose content or position changed. */
@@ -134,8 +174,65 @@ export function writeCommittedPartsTree(
     updatedAt: number
     contentHash: string
     legacyRevision: number
-  }
+  },
+  leafDelta?: PartsTreeLeafDelta,
+  hashCheckpoints?: PartsHashCheckpoint[]
 ): CommittedPartsTree {
+  if (
+    leafDelta &&
+    hasProfileStateDocumentPartsTables(db) &&
+    canApplyLeafDelta(previous.rows, leafDelta)
+  ) {
+    let { maxOrdinal } = previous
+    if (leafDelta.updated.size > 0) {
+      const updatePayload = db.prepare(
+        `UPDATE ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} SET payload = ?, content_hash = ?
+         WHERE domain = ? AND part_key = ?`
+      )
+      for (const [key, leaf] of leafDelta.updated) {
+        const prev = previous.rows.get(key)!
+        updatePayload.run(leaf.payload, leaf.hash, domain, key)
+        previous.rows.set(key, { ordinal: prev.ordinal, hash: leaf.hash })
+      }
+    }
+    if (leafDelta.appended.size > 0) {
+      const insert = db.prepare(
+        `INSERT INTO ${PROFILE_STATE_DOCUMENT_PARTS_TABLE}
+         (domain, part_key, ordinal, payload, content_hash) VALUES (?, ?, ?, ?, ?)`
+      )
+      for (const [key, leaf] of leafDelta.appended) {
+        maxOrdinal += PROFILE_STATE_PART_ORDINAL_GAP
+        insert.run(domain, key, maxOrdinal, leaf.payload, leaf.hash)
+        previous.rows.set(key, { ordinal: maxOrdinal, hash: leaf.hash })
+      }
+    }
+    if (leafDelta.removed.size > 0) {
+      const remove = db.prepare(
+        `DELETE FROM ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} WHERE domain = ? AND part_key = ?`
+      )
+      for (const key of leafDelta.removed) {
+        remove.run(domain, key)
+        previous.rows.delete(key)
+      }
+    }
+    db.prepare(UPSERT_PROFILE_STATE_PARTS_META_SQL).run(
+      domain,
+      meta.domainVersion,
+      meta.revision,
+      meta.updatedAt,
+      meta.contentHash,
+      meta.legacyRevision
+    )
+    return {
+      root,
+      rows: previous.rows,
+      maxOrdinal,
+      hashCheckpoints,
+      contentHash: meta.contentHash,
+      revision: meta.revision,
+      legacyRevision: meta.legacyRevision
+    }
+  }
   const written = writeProfileStateDomainParts(db, {
     domain,
     payloadHash: meta.contentHash,
@@ -152,6 +249,7 @@ export function writeCommittedPartsTree(
   return {
     root,
     rows: written.rows,
+    maxOrdinal: maxStoredRowOrdinal(written.rows),
     contentHash: meta.contentHash,
     revision: meta.revision,
     legacyRevision: meta.legacyRevision

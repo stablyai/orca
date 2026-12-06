@@ -50,6 +50,12 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     this.forgetRoutesOf(provider)
   }
 
+  /** Remove a cleanly retired legacy provider from all future inventory and routing lookups. */
+  dropProvider(provider: T): void {
+    this.forgetProvider(provider)
+    this.invalidateInventory()
+  }
+
   private forgetRoutesOf(provider: T): void {
     for (const [sessionId, routed] of this.routes) {
       if (routed === provider) {
@@ -155,11 +161,12 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
       throw new TerminalSessionOwnerUnverifiedError('inventory deadline')
     }
     const inventory = await pending
-    if (inventory.epoch !== this.epoch) {
-      throw new TerminalSessionOwnerUnverifiedError('stale inventory')
-    }
+    // A provider failure outranks staleness, so callers that re-read stale listings don't repeat it.
     if (inventory.failure) {
       throw inventory.failure.error
+    }
+    if (inventory.epoch !== this.epoch) {
+      throw new TerminalSessionOwnerUnverifiedError('stale inventory')
     }
     return selectListedDaemonProcesses(inventory, this.routes, this.routeIncarnations, opts)
   }
@@ -270,6 +277,15 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     epoch: number,
     replaceEstablishedRoutes = false
   ): OwnerInventory<T> {
+    // Every reader discards an outdated inventory, so indexing its rows would be wasted work.
+    if (epoch !== this.epoch) {
+      return {
+        candidatesBySessionId: new Map(),
+        complete: false,
+        epoch,
+        failure: entries.find((entry) => entry.failure)?.failure
+      }
+    }
     return indexDaemonOwnerInventory(
       entries,
       epoch,

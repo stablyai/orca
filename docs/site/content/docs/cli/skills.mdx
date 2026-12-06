@@ -1,6 +1,6 @@
 ---
 title: Orca skills registry & MCP
-description: Install Orca agent skills with npx skills add. Hybrid stubs stay thin; orca skills get serves the version-matched guide. Orca updates its own skills without npx.
+description: Install Orca agent skills with npx skills add. Thin hybrid stubs load version-matched guides via orca skills get, and Orca updates them without npx.
 keywords:
   - Orca skills
   - npx skills add
@@ -36,7 +36,7 @@ After `npx skills add`, agents see a short stub that says:
 
 1. Resolve the CLI executable for this session (`ORCA_CLI_COMMAND`, `orca-dev`, Linux `orca-ide`, else `orca`).
 2. Load the full guide: `orca skills get <topic>` (or `--full` for the long guide).
-3. Prefer `--json` and do not invent flags from memory.
+3. Run `skills get` without `--json` (it packs the guide into one escaped line); prefer `--json` for other commands, and do not invent flags from memory.
 
 ```bash
 orca skills list
@@ -44,12 +44,11 @@ orca skills get orca-cli
 orca skills get orchestration --references
 orca skills get orchestration --reference recovery-and-cleanup
 orca skills get orchestration --full
-orca skills get orca-linear --json
 ```
 
 A guide's action gates name conditional references. `--reference <name>` prints one of them alone, so an agent pays for the kernel plus that document instead of the whole package; `--references` lists the names. The name may be bare (`recovery-and-cleanup`) or spelled as the guide writes it (`references/recovery-and-cleanup.md`). `--full` still prints the kernel plus every reference.
 
-Add `--json` when an agent needs deterministic output for automation. `skills show` is an alias for `skills get`.
+Add `--json` when a script needs the guide as structured data; agents read the plain Markdown. `skills show` is an alias for `skills get`.
 
 ## Keep skills up to date
 
@@ -170,7 +169,7 @@ Use this guide to build, debug, test, or publish a plugin. Its references cover 
 
 1. Pick a template and create a plugin. For a first project, `orca plugin create ./my-panel --template components` makes a TSX panel and writes type declarations under `.orca/types/`.
 2. Read `orca skills get orca-plugin-authoring --full`. Use `orca skills get orca-plugin-authoring --reference manifest` for manifest fields and `--reference host-api` for APIs and capabilities. Select the least-privileged execution profile that supports what your plugin needs to do.
-3. Run `orca plugin dev watch ./my-panel --check` to load, type-check, and reload the plugin as you edit. Review the requested grants before approving a load. Use `orca plugin types ./my-panel` to refresh declarations when working outside the watch command.
+3. Run `orca plugin dev watch ./my-panel --check` to validate, render, and reload the plugin as you edit. Use `--check` only with code you trust because its render check executes panel code outside the plugin sandbox with your account’s access. Review the requested grants before approving a load in Orca. Run `npx tsc -p ./my-panel` for TypeScript type-checking. Use `orca plugin types ./my-panel` to refresh declarations when working outside the watch command.
 
 The repository's [plugin examples](https://github.com/stablyai/orca/tree/main/examples/plugins) show complete manifests and implementations for panels, themes, and other contributions.
 
@@ -184,4 +183,4 @@ Any repo with a `skills/<name>/SKILL.md` file can be installed via `npx skills a
 
 ## MCP servers
 
-Model Context Protocol (MCP) servers expose external tools to compatible agents. Register MCP endpoints under [Settings → Integrations → MCP](/docs/settings); those tools appear inside agent CLIs that support MCP.
+Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers**; new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).

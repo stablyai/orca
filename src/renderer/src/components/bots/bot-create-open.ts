@@ -6,8 +6,11 @@ import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-k
 import type { Bot } from '../../../../shared/bot-types'
 
 /** Opens a bot just created and shows its row; false, with a toast, when its page could not open yet. */
-export async function openCreatedBot(bot: Bot): Promise<boolean> {
-  const opened = await openBotHomeTab(bot)
+export async function openCreatedBot(
+  bot: Bot,
+  reveal = () => openBotHomeTab(bot)
+): Promise<boolean> {
+  const opened = await reveal().catch(() => false)
   if (opened) {
     // The new bot's row must be visible, from any entry point.
     const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()

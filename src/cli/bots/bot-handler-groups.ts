@@ -3,7 +3,7 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
     name: 'bot',
-    keys: ['bot list', 'bot chats', 'bot new-chat', 'bot memory forget'],
+    keys: ['bot list', 'bot chats', 'bot chats open', 'bot new-chat', 'bot memory forget'],
     load: async () => (await import('./bot.js')).BOT_HANDLERS
   },
   {
@@ -26,11 +26,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     keys: [
       'bot item add',
       'bot item set',
-      'bot item ask',
       'bot item comment',
       'bot item done',
       'bot item cancel',
       'bot item link',
+      'bot item reassign',
       'bot item list',
       'bot item show'
     ],
@@ -91,6 +91,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'google bot'
     ],
     load: async () => (await import('../google/google.js')).GOOGLE_HANDLERS
+  },
+  {
+    name: 'google-default',
+    keys: ['google default'],
+    load: async () => (await import('../google/google-default-account.js')).GOOGLE_DEFAULT_HANDLERS
   },
   {
     name: 'google-read',

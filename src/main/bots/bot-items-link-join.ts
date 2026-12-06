@@ -1,6 +1,8 @@
 // An item's links joined with live state, read-only: each linked Dispatch by its lineage's newest
 // worker with its times and report, PRs and issues from the host's GitHub caches (PRs with the cache's
 // own read time).
+import type { AutomationEventTrigger } from '../../shared/automation-event-triggers'
+import type { AutomationLabelTrigger } from '../../shared/automations/automation-wait-label'
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
@@ -9,14 +11,19 @@ import {
   type BotItemPullRequest,
   type BotItemWorkerState
 } from '../../shared/bots/bot-items'
+import type { Automation } from '../../shared/automations/automation-definition'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from './bot-work-types'
-import { readWorkers, readWorkspace, type BotWorkRuntime } from './bot-work-runtime'
+import { workspaceReader, type BotWorkRuntime } from './bot-work-runtime'
+import { LinkedWorkerStates, type LinkedWorkerState } from './bot-items-linked-worker-states'
 
 type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: number }>>
 
 export type BotItemGitHubCache = () => { pr: CacheRecord<PRInfo>; issue: CacheRecord<IssueInfo> }
+
+/** The host's automations, read on use. */
+export type BotItemAutomations = () => readonly Pick<Automation, 'id' | 'name' | 'enabled' | 'on'>[]
 
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
@@ -42,74 +49,110 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
 const prsByUrl = urlIndex<PRInfo>((url) => url)
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
-export type WorkerRead = {
-  worker: BotWorkWorker | null
-  pr: BotItemPullRequest | null
-  report: { subject: string; body: string | null } | null
-}
+export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
+
+const MAX_STALE_RETRIES = 2
 
 export class BotItemLinkJoin {
+  private readonly states: LinkedWorkerStates
+
   constructor(
     private readonly workRuntime: BotWorkRuntime,
-    private readonly githubCache: BotItemGitHubCache
-  ) {}
+    private readonly githubCache: BotItemGitHubCache,
+    private readonly automations: BotItemAutomations = () => []
+  ) {
+    this.states = new LinkedWorkerStates(workRuntime)
+  }
 
-  /** Each linked Dispatch's worker in one batch, so a follow-up still shows on the item. */
-  async readLinkedWorkers(refs: readonly string[]): Promise<Map<string, WorkerRead>> {
+  /** Each linked Dispatch's worker in one batch, so a follow-up still shows on the item.
+   *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
+  async readLinkedWorkers(
+    refs: readonly string[],
+    {
+      pullRequests = true,
+      openPrOnly = false,
+      includeReports = true
+    }: { pullRequests?: boolean; openPrOnly?: boolean; includeReports?: boolean } = {},
+    attempt = 0
+  ): Promise<Map<string, WorkerRead>> {
     const unique = [...new Set(refs)]
     const reads = new Map<string, WorkerRead>()
     if (unique.length === 0) {
       return reads
     }
-    let workers: Map<string, BotWorkWorker | null>
+    let states: Map<string, LinkedWorkerState | null>
+    let keep: () => void
+    let stale: () => boolean
     try {
-      workers = await readWorkers(this.workRuntime, unique)
+      ;({ states, keep, stale } = await this.states.readStates(unique, includeReports))
     } catch (error) {
       // Orchestration unreadable: every link reads `unknown`, never success or failure.
       console.warn('[bots] items: could not read linked workers', error)
       return reads
     }
-    // Links to one worker (a Dispatch and its follow-ups) read its workspace and report once.
+    // Links to one worker (a Dispatch and its follow-ups) read its workspace once; every workspace here
+    // reads its repo's worktrees and checks each path once, not once per worker.
+    const readWorkspace = workspaceReader(this.workRuntime, new Map(), new Map())
     const prs = new Map<string, Promise<BotItemPullRequest | null>>()
-    const reports = new Map<string, WorkerRead['report']>()
     await Promise.all(
       unique.map(async (ref) => {
-        const worker = workers.get(ref) ?? null
-        if (!worker) {
-          reads.set(ref, { worker, pr: null, report: null })
+        // Left out: it couldn't be read, so its link reads `unknown`.
+        if (!states.has(ref)) {
           return
         }
+        const state = states.get(ref) ?? null
+        if (!state?.worker) {
+          reads.set(ref, { worker: null, pr: null, report: null })
+          return
+        }
+        const { worker } = state
         let pr = prs.get(worker.dispatchId)
         if (!pr) {
-          pr = this.workerPr(worker)
+          pr = pullRequests
+            ? this.workerPr(worker, readWorkspace, openPrOnly)
+            : Promise.resolve(null)
           prs.set(worker.dispatchId, pr)
         }
-        if (worker.host === 'local' && !reports.has(worker.taskId)) {
-          reports.set(worker.taskId, this.report(worker.taskId))
-        }
-        // A server worker shows no report, even when a local retry of its Task has one.
-        const report = worker.host === 'local' ? (reports.get(worker.taskId) ?? null) : null
-        reads.set(ref, { worker, pr: await pr, report })
+        reads.set(ref, { ...state, pr: await pr })
       })
     )
+    if (stale() && attempt < MAX_STALE_RETRIES) {
+      return this.readLinkedWorkers(refs, { pullRequests, openPrOnly, includeReports }, attempt + 1)
+    }
+    setImmediate(keep)
     return reads
   }
 
-  /** The report the worker ended with, as its Task recorded it (what worker cards show). */
-  private report(taskId: string): WorkerRead['report'] {
-    try {
-      return taskReport(this.workRuntime.getOrchestrationDb().getTask(taskId)?.result ?? null)
-    } catch {
-      return null
-    }
+  /** Lightweight link views for close-guard checks: skips worker report reads and non-open-PR repo scans. */
+  async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
+    const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
+    const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
+    const automationsById = links.some((link) => link.kind === 'automation')
+      ? new Map(this.automations().map((entry) => [entry.id, entry]))
+      : undefined
+    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
+  }
+
+  /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
+   *  a deletion), and a read running now keeps nothing it read. */
+  workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
+    this.states.noteWrite(dispatchIds, deleted)
   }
 
   /** Server-hosted work shows no PR state until a remote PR read exists. */
-  private async workerPr(worker: BotWorkWorker): Promise<BotItemPullRequest | null> {
+  private async workerPr(
+    worker: BotWorkWorker,
+    readWorkspace: ReturnType<typeof workspaceReader>,
+    openPrOnly = false
+  ): Promise<BotItemPullRequest | null> {
     if (worker.host !== 'local') {
       return { shown: false, reason: 'server' }
     }
-    const workspace = await readWorkspace(this.workRuntime, worker).catch(() => null)
+    const workspace = await readWorkspace(worker, {
+      prOnly: true,
+      openPrOnly,
+      skipGoneCheck: true
+    }).catch(() => null)
     const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
     if (!pr) {
       return null
@@ -165,7 +208,11 @@ export class BotItemLinkJoin {
     return entry ? { title: entry.data.title, state: entry.data.state } : null
   }
 
-  linkView(link: BotItemLinkRecord, read: WorkerRead | undefined): BotItemLinkView {
+  linkView(
+    link: BotItemLinkRecord,
+    read: WorkerRead | undefined,
+    automationsById?: ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+  ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
@@ -175,10 +222,16 @@ export class BotItemLinkJoin {
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
           title: worker?.title ?? null,
           state: read ? workerState(worker) : 'unknown',
+          ...(worker?.agent ? { agent: worker.agent } : {}),
+          // A paired server's released worker also has no handle, though it ran.
+          ...(worker?.startFailed && worker.host === 'local'
+            ? { neverStarted: true as const }
+            : {}),
           host: worker?.hostName ?? (worker && worker.host !== 'local' ? worker.host : null),
           startedAt: worker?.startedAt ?? null,
           settledAt: worker?.settledAt ?? null,
           report: read?.report ?? null,
+          reason: read?.reason ?? null,
           pr: read?.pr ?? null
         }
       }
@@ -195,6 +248,19 @@ export class BotItemLinkJoin {
       }
       case 'file':
         return { kind: link.kind, ref: link.ref }
+      case 'automation': {
+        // A wait is deleted once it has run, so a gone one wakes nobody.
+        const automation = automationsById
+          ? automationsById.get(link.ref)
+          : this.automations().find((entry) => entry.id === link.ref)
+        return {
+          kind: 'automation',
+          ref: link.ref,
+          name: automation?.name ?? null,
+          active: automation?.enabled === true,
+          ...(automation?.on?.length ? { on: automation.on.map(labelTrigger) } : {})
+        }
+      }
     }
   }
 }
@@ -212,19 +278,10 @@ function workerState(worker: BotWorkWorker | null): BotItemWorkerState {
   return worker.state === 'unverifiable' ? 'unknown' : worker.state
 }
 
-/** A Task's result: a worker's `{ subject, body }` report, or plain text. */
-function taskReport(result: string | null): WorkerRead['report'] {
-  if (!result?.trim()) {
-    return null
+function labelTrigger(trigger: AutomationEventTrigger): AutomationLabelTrigger {
+  return {
+    source: trigger.source,
+    event: trigger.event,
+    ...('subject' in trigger && trigger.subject ? { subject: trigger.subject } : {})
   }
-  try {
-    const parsed: unknown = JSON.parse(result)
-    if (parsed && typeof parsed === 'object' && 'subject' in parsed) {
-      const body = 'body' in parsed && typeof parsed.body === 'string' ? parsed.body : null
-      return { subject: String(parsed.subject ?? ''), body }
-    }
-  } catch {
-    // Plain text is its own report.
-  }
-  return { subject: result.trim(), body: null }
 }

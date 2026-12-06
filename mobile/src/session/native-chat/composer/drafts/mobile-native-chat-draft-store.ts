@@ -266,7 +266,8 @@ setMobileNativeChatDraftSource({
         text,
         skills: text === '' ? [] : inputs.skills,
         skillOrigin: text === '' ? undefined : drafts.get(scope)?.skillOrigin,
-        images: inputs.images.flatMap(({ path }) => (sending.has(path) ? [] : [{ path }])),
+        // A photo still uploading (no path yet) is saved once it lands.
+        images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
         queued: savedMobileNativeChatOfflineSends(scope, inFlight)
@@ -309,6 +310,11 @@ setMobileNativeChatDraftSource({
 
 export function useMobileNativeChatDraft(draftKey: string | null): string {
   const read = (): string => (draftKey ? (drafts.get(draftKey)?.text ?? '') : '')
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
+  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
   return useSyncExternalStore(subscribe, read, read)
 }
 

@@ -1,34 +1,63 @@
-import { expect, it } from 'vitest'
-import { botItemPickedReplies, botItemQuestionShape } from './bot-item-ask'
+import { describe, expect, it } from 'vitest'
+import {
+  botItemPickedReplies,
+  botItemPicksText,
+  botItemQuestionLine,
+  botItemSplitMultiAnswer
+} from './bot-item-ask'
 
-const lead = {
-  prompt: 'Which changes should lead the notes?',
-  options: [
-    { label: 'Agents on the phone' },
-    { label: 'Docs' },
-    { label: 'Docs, changelog' },
-    { label: 'changelog, Vault autofill' }
-  ],
-  multi: true
-}
-const labels = (picks: { label: string }[][]): string[][] =>
-  picks.map((line) => line.map((pick) => pick.label))
-
-it('reads a pick-several answer sent as one reply as each of its picks', () => {
-  const one = botItemQuestionShape({ ask: { questions: [lead] } })
-  expect(
-    labels(botItemPickedReplies(one, { text: 'Agents on the phone, Docs, changelog' }))
-  ).toEqual([['Agents on the phone', 'Docs, changelog']])
-
-  const several = botItemQuestionShape({
-    ask: { questions: [{ prompt: 'Ship today?', options: [{ label: 'Yes' }] }, lead] }
+describe('botItemQuestionLine', () => {
+  it('skips a leading line that is only a Markdown mark', () => {
+    expect(botItemQuestionLine('##\n\n**Merge** `__init__` now?')).toBe('Merge __init__ now?')
   })
-  const text =
-    'Ship today? → Yes\nWhich changes should lead the notes? → Docs, changelog, Vault autofill'
-  expect(labels(botItemPickedReplies(several, { text }))).toEqual([
-    ['Yes'],
-    ['Docs', 'changelog, Vault autofill']
-  ])
-  // Words that aren't all its options are the owner's own.
-  expect(botItemPickedReplies(one, { text: 'Agents on the phone, and docs' })).toEqual([[]])
+})
+
+describe('multi-select label codec', () => {
+  const replies = [
+    { label: 'A', recommended: false },
+    { label: 'C', recommended: true },
+    { label: 'B', recommended: false }
+  ]
+
+  it('joins checked labels in agent order with optional Other text and round-trips cleanly', () => {
+    expect(botItemPicksText(replies, new Set(['B', 'A']))).toBe('A, B')
+    expect(botItemPicksText(replies, new Set(['B', 'A']), '  extra note  ')).toBe(
+      'A, B, extra note'
+    )
+    expect(botItemPicksText(replies, new Set())).toBe('')
+
+    const pure = botItemSplitMultiAnswer(replies, 'A, B')
+    expect([...pure.labels]).toEqual(['A', 'B'])
+    expect(pure.other).toBe('')
+
+    const mixed = botItemSplitMultiAnswer(replies, 'A, B, extra note')
+    expect([...mixed.labels]).toEqual(['A', 'B'])
+    expect(mixed.other).toBe('extra note')
+  })
+
+  it('handles exact comma labels, prefix backtracking, and duplicates', () => {
+    const odd = [
+      { label: 'A', recommended: false },
+      { label: 'B', recommended: false },
+      { label: 'A, B', recommended: false },
+      { label: 'Retry', recommended: false },
+      { label: 'Retry, then skip', recommended: false },
+      { label: 'Stop', recommended: false }
+    ]
+    const shape = {
+      body: '',
+      decisions: [{ question: 'Pick?', multi: true as const, replies: odd }]
+    }
+    // Single exact option label wins over splitting into two earlier options.
+    expect([...botItemSplitMultiAnswer(odd, 'A, B').labels]).toEqual(['A, B'])
+    expect(botItemPickedReplies(shape, { text: 'A, B' })[0]?.map(({ label }) => label)).toEqual([
+      'A, B'
+    ])
+    // Prefix backtracking + trailing Other text.
+    const mixed = botItemSplitMultiAnswer(odd, 'Retry, then skip, extra note')
+    expect([...mixed.labels]).toEqual(['Retry, then skip'])
+    expect(mixed.other).toBe('extra note')
+    // Duplicate labels are not recognized as valid option picks.
+    expect(botItemPickedReplies(shape, { text: 'Stop, Stop' })[0]).toEqual([])
+  })
 })
