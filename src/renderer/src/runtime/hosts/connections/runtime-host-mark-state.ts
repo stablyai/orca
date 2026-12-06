@@ -13,7 +13,7 @@ export type RuntimeHostMarkState =
   | 'connected'
   | 'connecting'
   | 'not-connected'
-  // Never dialed and its distro is stopped: focus never boots it, so Start (or Connect) does.
+  // Its distro is confirmed stopped: focus never boots it, so Start (or Connect) does.
   | 'distro-stopped'
   | 'disconnected'
 
@@ -45,7 +45,8 @@ export function runtimeHostMarkState(
   if (wsl.state === 'connecting' || wsl.state === 'reconnecting') {
     return 'connecting'
   }
-  if (neverAsked && wsl.state === 'distro-stopped') {
+  // Why always: main publishes this only for a confirmed stop, before or after a connect; it is no failure.
+  if (wsl.state === 'distro-stopped') {
     return 'distro-stopped'
   }
   if (neverAsked && wsl.state !== 'failed' && wsl.state !== 'unverifiable') {

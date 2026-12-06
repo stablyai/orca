@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
@@ -17,10 +18,13 @@ type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStop
 /** A stopped distro is a state, not a failure: neutral, with stored rows and a click that may start it. */
 export function RepoWslDistroStoppedIndicator({
   repo,
-  notRunning
+  notRunning,
+  hostEnvironmentId
 }: {
   repo: Repo
   notRunning: WslDistroNotRunning
+  /** Set for a project on a WSL host: the click starts that host, not a local scan. */
+  hostEnvironmentId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
@@ -39,6 +43,11 @@ export function RepoWslDistroStoppedIndicator({
         )
   // The click is a user act, so this scan may start the distro; a failed start still re-lists.
   const startAndScan = async (): Promise<void> => {
+    if (hostEnvironmentId) {
+      // The host's own start boots the distro, reconnects and reloads its projects.
+      await startWslHostAndReloadProjects(hostEnvironmentId)
+      return
+    }
     try {
       await window.api.worktrees.scanStartingWslDistro?.({ repoId: repo.id })
     } catch {
