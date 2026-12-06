@@ -15,8 +15,15 @@ import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/work
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
-import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
+import { PairedWorktreeIndex } from './paired-worktree-index'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
+import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
+import {
+  findPairedWorkspaceContext,
+  pairedWorkspaceRowSource,
+  type PairedWorkspaceContext,
+  type PairedWorkspaceRowSource
+} from './paired-workspace-context'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
@@ -60,12 +67,7 @@ export type ServerWorktreeRows = {
 }
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
-export type PairedWorkspaceContext = {
-  worktreeId: string
-  path: string
-  branch: string
-  displayName: string
-}
+export type { PairedWorkspaceContext }
 
 /** The phones' own floor between row reads, so reused rows are never older than a poll's would be. */
 export const RELAYED_ROWS_REUSE_MS = 3_000
@@ -88,9 +90,41 @@ export class MobileRelayHostCatalog {
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
     }
-  ) {}
+  ) {
+    this.pairedRowSource = pairedWorkspaceRowSource(options, this.worktreeIndex)
+  }
 
   private readonly contextMissFetchedAt = new Map<string, number>()
+  /** Rows the plugin git relay forwards to, keyed by the instance id their identity was built from. */
+  private readonly worktreeIndex = new PairedWorktreeIndex()
+  /** The row reads a paired-workspace context lookup makes, noted into `worktreeIndex`. */
+  private readonly pairedRowSource: PairedWorkspaceRowSource
+
+  /**
+   * `pairedWorktreeId` for a caller that cannot wait for an earlier row read — a plugin Git call
+   * can arrive before any workspace context was resolved. Only rows a bounded refresh of this call
+   * confirmed can answer; a miss is throttled, and only a host the server really does not list
+   * answers null.
+   */
+  async pairedWorktreeIdResolved(
+    hostId: ExecutionHostId,
+    instanceId: string
+  ): Promise<PairedWorktreeResolution | null> {
+    const parsed = parseExecutionHostId(hostId)
+    return parsed?.kind === 'runtime'
+      ? await resolvePairedWorktreeId(
+          {
+            hosts: this.options.hosts,
+            serverRows: this.options.serverRows,
+            worktreeIndex: this.worktreeIndex,
+            missFetchedAt: this.contextMissFetchedAt,
+            ...(this.options.now ? { now: this.options.now } : {})
+          },
+          parsed.environmentId,
+          instanceId
+        )
+      : null
+  }
 
   /**
    * The focused workspace on a paired server, from the rows the desktop already holds. Only a
@@ -108,7 +142,13 @@ export class MobileRelayHostCatalog {
     const { environmentId } = parsed
     const initialListing = await this.options.hosts.list()
     await this.options.serverRows.sync(initialListing)
-    const cached = this.cachedWorkspaceContext(initialListing, hostId, environmentId, worktreeId)
+    const cached = findPairedWorkspaceContext(
+      this.pairedRowSource,
+      initialListing,
+      hostId,
+      environmentId,
+      worktreeId
+    )
     if (cached !== undefined && cached !== null) {
       return cached
     }
@@ -132,45 +172,17 @@ export class MobileRelayHostCatalog {
     )
     const postListing = refreshedListing ?? (await this.options.hosts.list())
     const fetched =
-      this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
+      findPairedWorkspaceContext(
+        this.pairedRowSource,
+        postListing,
+        hostId,
+        environmentId,
+        worktreeId
+      ) ?? null
     if (fetched) {
       this.contextMissFetchedAt.delete(missKey)
     }
     return fetched
-  }
-
-  /** undefined: no rows under the current pairing; null: rows hold no such workspace. */
-  private cachedWorkspaceContext(
-    listing: MobileDesktopRelayListing,
-    hostId: ExecutionHostId,
-    environmentId: string,
-    worktreeId: string
-  ): PairedWorkspaceContext | null | undefined {
-    const current = listing.environments.find((environment) => environment.id === environmentId)
-    const rows = current
-      ? this.options.serverRows.rows(environmentId, relayHostFence(current))
-      : null
-    if (!rows) {
-      return undefined
-    }
-    const key = worktreeIdentityKey(worktreeId)
-    const pending = this.options.pendingVmCheckouts?.()
-    for (const raw of rows) {
-      if (raw.removing === true || (pending && isPendingVmCheckout(pending, raw))) {
-        continue
-      }
-      const row = normalizePairedServerRow(hostId, raw)
-      if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
-        const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
-        return {
-          worktreeId: row.worktreeId,
-          path: row.path,
-          branch: row.branch,
-          displayName: displayName?.trim() ?? ''
-        }
-      }
-    }
-    return null
   }
 
   private announcer: RelayHostListAnnouncer | null = null
@@ -334,18 +346,5 @@ export class MobileRelayHostCatalog {
           )
       )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

@@ -96,6 +96,8 @@ export type GitInspectionApi = {
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
+    /** A repository inside the worktree, as a workspace-relative path; absent reads the worktree. */
+    repoPath?: string
   }) => Promise<GitDiffResult>
   branchCompare: (args: {
     worktreePath: string
@@ -136,6 +138,8 @@ export type GitInspectionApi = {
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
+    /** A repository inside the worktree, as a workspace-relative path; absent reads the worktree. */
+    repoPath?: string
   }) => Promise<GitDiffResult>
   discoverCommitMessageModels: (args: {
     agentId: string
