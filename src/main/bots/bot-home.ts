@@ -136,6 +136,14 @@ export function isBotsProjectGroup(
   )
 }
 
+/** The name an app lists a bot's registration under; plain Orca outside the bots root. */
+export function botClientName(botFolder: string, botsRoot: string = botsRootFolder()): string {
+  const parent =
+    normalizeRuntimePathForComparison(dirname(botFolder)) ===
+    normalizeRuntimePathForComparison(botsRoot)
+  return parent ? `Orca (${basename(botFolder)})` : 'Orca'
+}
+
 /** `<bots root>/<bot.folder>`. */
 export function botHomeFolder(
   bot: Pick<Bot, 'folder'>,
