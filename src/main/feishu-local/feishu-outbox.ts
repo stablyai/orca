@@ -5,6 +5,7 @@ import { dmKey, groupKey, type Binding } from './feishu-binding'
 import type { FeishuGroupRoute } from './feishu-message'
 import type { FeishuTransport } from './feishu-transport'
 import { FeishuReplyTargetGone, FeishuUploadPermissionError } from './feishu-transport'
+import { removeFeishuAckReaction } from './feishu-reactions'
 import { replyFeishu, finalFeishuMessage } from './feishu-replies'
 import { chunkText, stripAnsi } from './feishu-reply-text'
 import type { FeishuStore } from './feishu-store-ops'
@@ -15,7 +16,7 @@ type Reply = NonNullable<JournalConnectorReplyRow['fill']>
 
 /** Only the delivery named by the native turn's stamps owns the answer. */
 export async function drainFeishuOutbox(
-  api: Pick<FeishuTransport, 'reply' | 'upload'>,
+  api: Pick<FeishuTransport, 'reply' | 'upload' | 'removeReaction'>,
   journal: Pick<ConnectorReplyJournal, 'readOwed' | 'sent'>,
   inbox: FeishuStore,
   b: Binding,
@@ -114,6 +115,7 @@ export async function drainFeishuOutbox(
         changed()
       }
     }
+    await removeFeishuAckReaction(api, inbox, b.account, mid)
     await journal.sent([{ account: b.account, deliveryId: mid }])
   }
   let after: string | null = null

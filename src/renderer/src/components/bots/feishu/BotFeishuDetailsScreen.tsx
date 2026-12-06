@@ -196,7 +196,7 @@ export function BotFeishuDetailsScreen({
       <p className="text-xs text-muted-foreground">
         {t(
           'bots.feishu.scopes',
-          'Enable long connections and the Receive message event. Publish app permissions to read DMs, reply as the bot and upload IM files.'
+          'Enable long connections and the Receive message event. Publish app permissions to read DMs, reply as the bot, add/remove message reactions and upload IM files. SDK connections mark the original message with the OnIt reaction and usually remove it after the final reply; if removal fails, Orca retries later. Local CLI keeps a text acknowledgement.'
         )}
       </p>
       {state.pairingText ? (

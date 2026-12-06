@@ -37,6 +37,7 @@ import {
   readFeishuMessage
 } from './feishu-message'
 import { feishuSdkProblem } from './feishu-sdk-status'
+import { addFeishuReaction, removeFeishuReaction } from './feishu-reaction-sdk'
 
 const quiet = () => {}
 const logger = { error: quiet, warn: quiet, info: quiet, debug: quiet, trace: quiet }
@@ -151,6 +152,12 @@ export async function openFeishuSdk(
     },
     async reply(mid, chat, message, uuid, thread) {
       await replyToOriginal(client, mid, chat, message, uuid, thread)
+    },
+    async addReaction(mid, emoji) {
+      return addFeishuReaction(client, mid, emoji, signal)
+    },
+    async removeReaction(mid, reactionId) {
+      return removeFeishuReaction(client, mid, appId, reactionId, signal)
     },
     async upload(name: string, bytes: Uint8Array) {
       const dir = await mkdtemp(join(tmpdir(), 'orca-feishu-'))

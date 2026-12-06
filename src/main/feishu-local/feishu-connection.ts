@@ -14,8 +14,10 @@ import { deliverFeishuInboxRow } from './feishu-delivery'
 import { dmKey, type Binding } from './feishu-binding'
 import type { FeishuStore } from './feishu-store-ops'
 import { feishuConnectionState, watchFeishuConversations } from './feishu-connection-state'
+import { clearConnectionReactions } from './feishu-connection-reaction-cleanup'
 import { listenFeishuTransport } from './feishu-listen-retry'
 import { receiveFeishuInbound } from './feishu-inbound-handler'
+import { clearFeishuAckReactions } from './feishu-reactions'
 
 /** One grant lifetime. Replacing or revoking a grant aborts its pending process and admission. */
 export class FeishuConnection {
@@ -129,6 +131,9 @@ export class FeishuConnection {
     this.release?.()
     clearTimeout(this.retry)
     await Promise.allSettled([this.consumer, this.work])
+  }
+  async clearReactions(): Promise<void> {
+    return clearConnectionReactions(this.transport, this.inbox, this.binding.account, this.signal)
   }
   private listen(transport: Promise<FeishuTransport>): Promise<void> {
     return listenFeishuTransport(transport, this.signal, {
@@ -288,6 +293,9 @@ export class FeishuConnection {
       () => !this.signal.aborted && Boolean(this.bot()),
       () => this.changed()
     )
+    if (await clearFeishuAckReactions(api, this.inbox, b.account, Date.now())) {
+      this.retryWork()
+    }
     if (b.group && (await this.inbox.next(b.account))) {
       this.again = true
     }
