@@ -77,6 +77,10 @@ export class ConnectorReplyRecovery {
       continuationsSettled?: Promise<unknown>
       /** Rows held for an empty turn's retry still being sent: its send settles them. */
       retrySending?: (row: Unfilled) => boolean
+      /** Current non-home connector thread linked to this chat, for continuing cut report turns. */
+      reportConversationOf?: (
+        sessionId: string
+      ) => { source: string; externalId: string } | undefined
     }
   ) {
     this.continuationsSettled = deps.continuationsSettled === undefined
@@ -265,8 +269,13 @@ export class ConnectorReplyRecovery {
     const journal = this.deps.journal()
     const chat = this.deps.chat()
     return journal && chat
-      ? await claimCut(journal, chat, sessionId, cut, (submission) =>
-          this.rejectionOf(sessionId, submission)
+      ? await claimCut(
+          journal,
+          chat,
+          sessionId,
+          cut,
+          (submission) => this.rejectionOf(sessionId, submission),
+          this.deps.reportConversationOf
         )
       : undefined
   }
