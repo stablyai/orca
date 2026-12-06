@@ -9630,6 +9630,11 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "WorktreeCardChangesStripe": {
+          "changeCount_capped": "{{count}}+ uncommitted or untracked changes",
+          "changeCount_one": "{{count}} uncommitted or untracked change",
+          "changeCount_other": "{{count}} uncommitted or untracked changes"
         }
       },
       "shared": {
@@ -12211,6 +12216,15 @@
                 "github": "github",
                 "aic": "ai credits"
               }
+            },
+            "showWorktreeUncommittedChanges": {
+              "title": "Mark workspaces with uncommitted changes",
+              "description": "Show a stripe on workspace cards whose checkout has uncommitted or untracked changes.",
+              "uncommitted": "uncommitted",
+              "changes": "changes",
+              "dirty": "dirty",
+              "git": "git",
+              "workspace": "workspace"
             }
           }
         },
