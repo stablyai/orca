@@ -146,7 +146,7 @@ export type CodexStructuredSessionAdapterDeps = {
   promptSuggestions?: () => boolean
 }
 
-export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */

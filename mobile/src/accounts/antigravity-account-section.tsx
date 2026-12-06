@@ -5,6 +5,10 @@ import {
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  getOptionalEmailAccountInlineLabel,
+  getOptionalEmailAccountPrimaryLabel
+} from '../../../src/shared/agent-accounts/managed-account-display-names'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -173,28 +177,37 @@ export function AntigravityAccountSection({
         icon={<MobileAgentIcon agentId="antigravity" size={14} />}
       />
       <ListGroup>
-        {view.rows.map((row) => (
-          <ListRow
-            key={row.id}
-            title={row.email ?? t('accounts.screen.antigravitySaved', 'Saved Google account')}
-            titleEllipsis="email"
-            subtitle={
-              row.note === 'launchesUse'
-                ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
-                : row.note === 'loginNow'
-                  ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
-                  : undefined
-            }
-            detail={renderUsageDetail(row.usage)}
-            accessory={
-              busyAccountId === antigravityBusyId(row.id) ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : undefined
-            }
-            selected={row.active}
-            onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
-          />
-        ))}
+        {view.rows.map((row) => {
+          const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
+          const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
+          const noteText =
+            row.note === 'launchesUse'
+              ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
+              : row.note === 'loginNow'
+                ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
+                : null
+          const subtitle =
+            [row.email && title !== row.email ? row.email : null, noteText]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          return (
+            <ListRow
+              key={row.id}
+              title={title}
+              titleEllipsis="email"
+              subtitle={subtitle}
+              accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
+              detail={renderUsageDetail(row.usage)}
+              accessory={
+                busyAccountId === antigravityBusyId(row.id) ? (
+                  <ActivityIndicator size="small" color={colors.textSecondary} />
+                ) : undefined
+              }
+              selected={row.active}
+              onPress={switchBlocked || row.current ? undefined : () => onSelect(row.id)}
+            />
+          )
+        })}
       </ListGroup>
       {view.changed ? (
         <Text style={styles.groupNote}>
