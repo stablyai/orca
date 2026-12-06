@@ -24,13 +24,20 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { searchLocalJiraIssues } from './local-jira-search-cancellation'
 import { assertRuntimeEnvironmentCapability } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
-import type { IntegrationHostWritePin } from '../rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  type IntegrationHostWritePin
+} from '../rpc/environment-revisions/runtime-environment-revision'
 import { clearJiraImageCache } from './runtime-jira-image-cache'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/default-creation-host'
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
-import { jiraListProjectsForTarget, jiraStatusForTarget } from './runtime-jira-project-client'
+import {
+  invalidateInFlightJiraStatus,
+  jiraListProjectsForTarget,
+  jiraStatusForTarget
+} from './runtime-jira-project-client'
 
 import {
   jiraGetIssueForTarget,
@@ -57,9 +64,17 @@ export async function jiraConnectForTarget(
   args: JiraConnectArgs,
   pin?: IntegrationHostWritePin
 ): Promise<JiraConnectResult> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, { timeoutMs: 30_000, ...pin })
-    : window.api.jira.connect(args)
+  const result =
+    target.kind === 'environment'
+      ? await callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, {
+          timeoutMs: 30_000,
+          ...pin
+        })
+      : await window.api.jira.connect(args)
+  if (result.ok) {
+    invalidateInFlightJiraStatus(target)
+  }
+  return result
 }
 
 export async function jiraConnect(
@@ -79,10 +94,17 @@ export async function jiraDisconnectForTarget(
       timeoutMs: 15_000,
       ...pin
     })
-    clearJiraImageCache(target.environmentId)
+    invalidateInFlightJiraStatus(target)
+    if (
+      pin?.expectedEnvironmentPairingRevision === undefined ||
+      getRuntimeEnvironmentRevision(target.environmentId) === pin.expectedEnvironmentPairingRevision
+    ) {
+      clearJiraImageCache(target.environmentId)
+    }
     return
   }
   await window.api.jira.disconnect(siteId ? { siteId } : undefined)
+  invalidateInFlightJiraStatus(target)
   clearJiraImageCache('local')
 }
 
@@ -98,11 +120,12 @@ export async function jiraSelectSite(
   siteId: JiraSiteSelection
 ): Promise<JiraConnectionStatus> {
   const target = rowLessSourceTarget(settings)
-  return parseJiraConnectionStatus(
+  const raw =
     target.kind === 'environment'
       ? await callRuntimeRpc<unknown>(target, 'jira.selectSite', { siteId }, { timeoutMs: 15_000 })
       : await window.api.jira.selectSite({ siteId })
-  )
+  invalidateInFlightJiraStatus(target)
+  return parseJiraConnectionStatus(raw)
 }
 
 export async function jiraTestConnectionForTarget(

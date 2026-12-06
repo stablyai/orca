@@ -27,6 +27,11 @@ function jiraStatusKey(target: RuntimeClientTarget): string {
     : 'local'
 }
 
+/** Drops any pre-mutation in-flight status read so post-write refreshes read fresh host state. */
+export function invalidateInFlightJiraStatus(target: RuntimeClientTarget): void {
+  inFlightJiraStatus.delete(jiraStatusKey(target))
+}
+
 export async function jiraStatusForTarget(
   target: RuntimeClientTarget,
   leaving?: AbortSignal,
@@ -55,7 +60,7 @@ export async function jiraStatusForTarget(
       result: Promise.resolve({ connected: false, viewer: null }),
       admission: new AbortController(),
       readers: 0,
-      sent: false
+      sent: target.kind === 'local'
     }
     started.result = (
       target.kind === 'environment'

@@ -136,6 +136,11 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   rereadAfterConnect: (result) => result.ok,
   afterTest: (_, _siteId, status) => status,
   afterDisconnect: (siteId, status) => withoutJiraSite(status, siteId),
+  // Recompute aggregate plaintext protection only when another site stays after removing a site.
+  rereadAfterDisconnect: (siteId, status) =>
+    Boolean(siteId) &&
+    status.credentialProtection === 'plaintext' &&
+    (status.sites?.length ?? 0) > 1,
   failedResult: (error) => ({ ok: false, error }),
   updateHostToChange: (t, host) =>
     t(

@@ -62,6 +62,12 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   disconnect: (arg: DisconnectArg) => Promise<void>
 }
 
+type PinnedCall<Arg, Result> = (
+  target: RuntimeClientTarget,
+  arg: Arg,
+  pin?: IntegrationHostWritePin
+) => Promise<Result>
+
 export type HostIntegrationAdapter<
   Status,
   ConnectArg,
@@ -76,25 +82,14 @@ export type HostIntegrationAdapter<
     leaving: AbortSignal,
     fresh?: boolean
   ) => Promise<Status>
-  connect: (
-    target: RuntimeClientTarget,
-    arg: ConnectArg,
-    pin?: IntegrationHostWritePin
-  ) => Promise<ConnectResult>
-  test: (
-    target: RuntimeClientTarget,
-    arg: TestArg,
-    pin?: IntegrationHostWritePin
-  ) => Promise<ConnectResult>
-  disconnect: (
-    target: RuntimeClientTarget,
-    arg: DisconnectArg,
-    pin?: IntegrationHostWritePin
-  ) => Promise<void>
+  connect: PinnedCall<ConnectArg, ConnectResult>
+  test: PinnedCall<TestArg, ConnectResult>
+  disconnect: PinnedCall<DisconnectArg, void>
   afterConnect: (result: ConnectResult, status: Status) => Status
   rereadAfterConnect?: (result: ConnectResult) => boolean
   afterTest: (result: ConnectResult, arg: TestArg, status: Status) => Status
   afterDisconnect: (arg: DisconnectArg, status: Status) => Status
+  rereadAfterDisconnect?: (arg: DisconnectArg, status: Status) => boolean
   failedResult: (error: string) => ConnectResult
   updateHostToChange: (t: Translate, host: string) => string
   hostUnreachable: (t: Translate, host: string) => string
@@ -114,11 +109,13 @@ export function useHostIntegrationConnection<
   const t = useTranslate()
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const readPairingRevision = () =>
+    environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   // Include pairing revision in hostKey so a same-id re-pair drops stale rows, closes dialogs, and re-reads.
   const pairingRevision = useSyncExternalStore(
     onRuntimeEnvironmentRevisionsPublished,
-    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
-    () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
+    readPairingRevision,
+    readPairingRevision
   )
   const hostKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : LOCAL_HOST_KEY
   const serverName = useScopeServerName(target)
@@ -175,7 +172,7 @@ export function useHostIntegrationConnection<
   const applyChange = async <T>(
     change: Promise<T>,
     after: (answer: T, status: Status) => Status,
-    shouldReread?: (answer: T) => boolean
+    options?: { shouldReread?: (answer: T) => boolean; supersedesReads?: boolean }
   ): Promise<T> => {
     const startedVisit = visit.current
     track(1)
@@ -188,17 +185,21 @@ export function useHostIntegrationConnection<
     }
     return change.then(
       async (answer) => {
-        if (settled()) {
-          if (shouldReread?.(answer)) {
-            await readStatus(true)
-          } else {
-            setRead((prev) =>
-              prev?.hostKey === hostKey && prev.read.state === 'ready'
-                ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
-                : prev
-            )
-          }
+        if (!settled()) {
+          return answer
         }
+        if (options?.shouldReread?.(answer)) {
+          await readStatus(true)
+          return answer
+        }
+        if (options?.supersedesReads) {
+          issued.current += 1
+        }
+        setRead((prev) =>
+          prev?.hostKey === hostKey && prev.read.state === 'ready'
+            ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
+            : prev
+        )
         return answer
       },
       (error) => {
@@ -296,11 +297,9 @@ export function useHostIntegrationConnection<
       if (typeof admission === 'string') {
         return adapter.failedResult(admission)
       }
-      return applyChange(
-        adapter.connect(target, arg, admission.pin),
-        adapter.afterConnect,
-        adapter.rereadAfterConnect
-      ).catch((error) => adapter.failedResult(errorMessage(error)))
+      return applyChange(adapter.connect(target, arg, admission.pin), adapter.afterConnect, {
+        shouldReread: adapter.rereadAfterConnect
+      }).catch((error) => adapter.failedResult(errorMessage(error)))
     },
     test: async (arg) => {
       const admission = admit()
@@ -316,8 +315,12 @@ export function useHostIntegrationConnection<
       if (typeof admission === 'string') {
         throw new Error(admission)
       }
-      await applyChange(adapter.disconnect(target, arg, admission.pin), (_, status) =>
-        adapter.afterDisconnect(arg, status)
+      const needsReread =
+        shown.state === 'ready' && adapter.rereadAfterDisconnect?.(arg, shown.status) === true
+      await applyChange(
+        adapter.disconnect(target, arg, admission.pin),
+        (_, status) => adapter.afterDisconnect(arg, status),
+        { shouldReread: needsReread ? () => true : undefined, supersedesReads: true }
       )
     }
   }

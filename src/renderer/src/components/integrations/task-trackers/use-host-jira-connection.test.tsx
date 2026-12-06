@@ -12,6 +12,8 @@ import { useAppStore } from '@/store'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { useHostJiraConnection } from './task-tracker-host-adapters'
+import { jiraDisconnectForTarget } from '@/runtime/jira/runtime-jira-client'
+import { jiraStatusForTarget } from '@/runtime/jira/runtime-jira-project-client'
 
 type HostCall = {
   environmentId: string
@@ -479,4 +481,126 @@ it('scopes Jira image cache eviction to the disconnected host after the RPC succ
   await flush()
   expect(card.result.current.unreachableNote).not.toBeNull()
   expect(card.result.current.status.credentialProtection).toBeUndefined()
+})
+
+it('invalidates pre-disconnect shared status reads and skips cache clear when a disconnect reply arrives after re-pair', async () => {
+  let resolvePreDisconnectStatus: (value: unknown) => void = () => {}
+  let resolveDisconnect: (value: unknown) => void = () => {}
+  let statusCalls = 0
+  hostCall.mockImplementation(({ method }: HostCall) => {
+    if (method === 'jira.status') {
+      statusCalls += 1
+      return statusCalls === 1
+        ? new Promise((resolve) => {
+            resolvePreDisconnectStatus = resolve
+          })
+        : Promise.resolve({ ok: true, result: { connected: false, viewer: null } })
+    }
+    return new Promise((resolve) => {
+      resolveDisconnect = resolve
+    })
+  })
+
+  const target = { kind: 'environment', environmentId: 'host-a' } as const
+  const oldRead = jiraStatusForTarget(target)
+  const pendingDisconnect = jiraDisconnectForTarget(target, 'site-1', {
+    expectedEnvironmentPairingRevision: 7
+  })
+  await flush()
+  // Re-pair to rev 8 before the rev-7 disconnect reply arrives.
+  replaceRuntimeEnvironmentRevisions([{ id: 'host-a', createdAt: 1, pairingRevision: 8 }], {
+    retired: ['host-a'],
+    sameHost: []
+  })
+  resolveDisconnect({ ok: true, result: { ok: true } })
+  await pendingDisconnect
+  // Late rev-7 disconnect reply must not evict rev-8's image cache.
+  expect(clearImageCache).not.toHaveBeenCalled()
+
+  // Post-disconnect status read starts fresh instead of joining the pre-disconnect read.
+  const freshRead = await jiraStatusForTarget(target)
+  expect(freshRead.connected).toBe(false)
+  expect(statusCalls).toBe(2)
+
+  resolvePreDisconnectStatus({ ok: true, result: connected })
+  await oldRead
+})
+
+it('prevents an older post-connect snapshot from resurrecting a concurrently disconnected site and refreshes plaintext protection on multi-site disconnect', async () => {
+  const site2: JiraSite = { ...site, id: 'site-2', displayName: 'Second Site' }
+  const twoSitesPlaintext: JiraConnectionStatus = {
+    ...connected,
+    sites: [site, site2],
+    credentialProtection: 'plaintext'
+  }
+  let resolvePostConnectStatus: (value: unknown) => void = () => {}
+  let statusCalls = 0
+  hostCall.mockImplementation(({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return Promise.resolve({
+        ok: true,
+        result: { settings: { hostSettingWrites: ['linear', 'jira'] } }
+      })
+    }
+    if (method === 'jira.status') {
+      statusCalls += 1
+      if (statusCalls === 1) {
+        return Promise.resolve({ ok: true, result: connected })
+      }
+      if (statusCalls === 2) {
+        return new Promise((resolve) => {
+          resolvePostConnectStatus = resolve
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        result: { ...connected, sites: [site2], credentialProtection: null }
+      })
+    }
+    return Promise.resolve({ ok: true, result: { ok: true, viewer } })
+  })
+
+  const card = await renderCard('host-a')
+  let pendingConnect: Promise<unknown> = Promise.resolve()
+  act(() => {
+    pendingConnect = card.result.current.connect(connectArgs)
+  })
+  await flush()
+  // Disconnect site-1 while connect's post-connect status snapshot [site-1, site-2] is still in flight.
+  await act(async () => {
+    await card.result.current.disconnect('site-1')
+  })
+  expect(card.result.current.status.connected).toBe(false)
+  resolvePostConnectStatus({ ok: true, result: twoSitesPlaintext })
+  await act(async () => {
+    await pendingConnect
+  })
+  // Older snapshot must not resurrect site-1.
+  expect(card.result.current.status.connected).toBe(false)
+
+  // Multi-site plaintext disconnect re-reads so the remaining sealed site drops the plaintext flag.
+  let rereadAfterMultiDisconnect = false
+  hostCall.mockImplementation(async ({ method }: HostCall) => {
+    if (method === 'settings.get') {
+      return { ok: true, result: { settings: { hostSettingWrites: ['linear', 'jira'] } } }
+    }
+    if (method === 'jira.disconnect') {
+      rereadAfterMultiDisconnect = true
+      return { ok: true, result: { ok: true } }
+    }
+    return {
+      ok: true,
+      result: rereadAfterMultiDisconnect
+        ? { ...connected, sites: [site2], credentialProtection: null }
+        : twoSitesPlaintext
+    }
+  })
+  act(() => card.result.current.recheck())
+  await flush()
+  expect(card.result.current.status.credentialProtection).toBe('plaintext')
+  await act(async () => {
+    await card.result.current.disconnect('site-1')
+  })
+  expect(card.result.current.status.sites).toEqual([site2])
+  expect(card.result.current.status.credentialProtection).toBeNull()
 })
