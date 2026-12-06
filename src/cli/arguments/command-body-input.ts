@@ -44,7 +44,8 @@ export async function readTextOrFileFlag(
   flags: Map<string, string | boolean>,
   cwd: string,
   flag: string,
-  required: boolean
+  required: boolean,
+  readFileInput = readBodyFile
 ): Promise<string | undefined> {
   const fileFlag = `${flag}-file`
   const hasText = flags.has(flag)
@@ -63,7 +64,7 @@ export async function readTextOrFileFlag(
   }
   return hasText
     ? getRequiredStringFlagAllowingEmpty(flags, flag)
-    : withoutByteOrderMark(await readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd))
+    : withoutByteOrderMark(await readFileInput(getRequiredStringFlag(flags, fileFlag), cwd))
 }
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {
