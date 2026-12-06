@@ -37,6 +37,23 @@ function LineLink({
   )
 }
 
+/** Hides CI result and review lines together: one setting covers a chat's pull request lines. */
+export function NativeChatPullRequestLinesHideButton(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <NativeChatCardHideButton
+      inline
+      updates={{ nativeChatCiResultLines: false }}
+      settingSectionId={NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID}
+      hiddenMessage={t(
+        'components.native-chat.ciResultLine.hidden',
+        "Orca won't show pull request lines anymore"
+      )}
+      ariaLabel={t('components.native-chat.ciResultLine.hide', "Don't show pull request lines")}
+    />
+  )
+}
+
 /** "CI failing on orca#3 at 8d5f74b": a status row per finished CI result, hideable like the other chat cards. */
 export function NativeChatPullRequestEventLine({
   block,
@@ -55,18 +72,7 @@ export function NativeChatPullRequestEventLine({
       icon={<GitPullRequest aria-hidden className="size-3.5" />}
       badge={failing ? 'failed' : null}
       timestamp={timestamp}
-      action={
-        <NativeChatCardHideButton
-          inline
-          updates={{ nativeChatCiResultLines: false }}
-          settingSectionId={NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID}
-          hiddenMessage={t(
-            'components.native-chat.ciResultLine.hidden',
-            "Orca won't show CI result lines anymore"
-          )}
-          ariaLabel={t('components.native-chat.ciResultLine.hide', "Don't show CI result lines")}
-        />
-      }
+      action={<NativeChatPullRequestLinesHideButton />}
     >
       {event ? (
         // Only the lead and PR name truncate, so the commit link always stays reachable.

@@ -23,11 +23,11 @@ import { MobileNativeChatNoticeRow } from '../notices/MobileNativeChatNoticeRow'
 import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-card-row'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
-import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
+import { MobileNativeChatPullRequestLine } from './MobileNativeChatPullRequestLine'
 import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { isPullRequestHostLine } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
@@ -128,7 +128,7 @@ function MobileNativeChatMessageImpl({
   const pullRequestEvent = isSystem
     ? drawnProse.find(
         (block): block is Chat.NativeChatTextBlock =>
-          Chat.isTextBlock(block) && block.presentation === PULL_REQUEST_EVENT_PRESENTATION
+          Chat.isTextBlock(block) && isPullRequestHostLine(block.presentation)
       )
     : undefined
   const showToolRun = tools.length > 0
@@ -296,7 +296,7 @@ function MobileNativeChatMessageImpl({
             <>
               {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
               {pullRequestEvent ? (
-                <MobileNativeChatPullRequestEventLine
+                <MobileNativeChatPullRequestLine
                   block={pullRequestEvent}
                   messageId={message.id}
                   timestamp={message.timestamp}

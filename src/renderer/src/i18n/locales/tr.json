@@ -22714,8 +22714,8 @@
         "failingLead": "CI başarısız:",
         "greenLead": "CI başarılı:",
         "at": "commit",
-        "hide": "CI sonuç satırlarını gösterme",
-        "hidden": "Orca artık CI sonuç satırlarını göstermeyecek"
+        "hide": "Pull request satırlarını gösterme",
+        "hidden": "Orca artık pull request satırlarını göstermeyecek"
       },
       "sideChat": {
         "description": "Bu sohbetin yanındaki bir çatalda yan soru sor",
@@ -23309,6 +23309,13 @@
         "goneNotAdded": "{{name}} için notlar eklenmedi.",
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} onayladı:",
+        "changesLead": "{{reviewer}} değişiklik istedi:",
+        "commentedLead": "{{reviewer}} yorum yaptı:",
+        "comments_one": "{{count}} yorum",
+        "comments_other": "{{count}} yorum"
       }
     },
     "tab": {
@@ -23859,10 +23866,11 @@
         "usageLimitContinueUnsupported": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "usageLimitContinueUpdateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "openedPullRequestsSearchPr": "PR",
-        "ciResultLinesTitle": "CI sonuç satırları",
-        "ciResultLinesCopy": "Ajanın açtığı veya push ettiği bir pull request'te CI tamamlandığında sohbette bir sonuç satırı gösterilir.",
+        "ciResultLinesTitle": "Pull request satırları",
+        "ciResultLinesCopy": "Ajanın açtığı veya push ettiği bir pull request'te CI tamamlandığında ya da bir inceleme geldiğinde sohbette bir satır gösterilir.",
         "ciResultLinesSearchChecks": "kontroller",
-        "ciResultLinesSearchPr": "PR"
+        "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "inceleme"
       },
       "voice": {
         "dictationLanguage": {

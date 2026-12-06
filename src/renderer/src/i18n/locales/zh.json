@@ -21852,8 +21852,8 @@
         "failingLead": "CI 失败于",
         "greenLead": "CI 通过于",
         "at": "的提交",
-        "hide": "不再显示 CI 结果行",
-        "hidden": "Orca 将不再显示 CI 结果行"
+        "hide": "不再显示拉取请求提示",
+        "hidden": "Orca 将不再显示拉取请求提示"
       },
       "sideChat": {
         "description": "在此聊天旁的分支中顺便提个问题",
@@ -22255,6 +22255,12 @@
         "goneNotAdded": "{{name}} 的备注未添加。",
         "closeAdds": "关闭时会添加到你的消息",
         "closeAndAdd": "关闭并将备注添加到消息"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} 批准了",
+        "changesLead": "{{reviewer}} 请求修改",
+        "commentedLead": "{{reviewer}} 评论了",
+        "comments_other": "{{count}} 条评论"
       }
     },
     "tab": {
@@ -22919,10 +22925,11 @@
         "composerSpellcheckSearchSpelling": "拼写检查",
         "composerSpellcheckSearchAutocorrect": "自动更正",
         "openedPullRequestsSearchPr": "PR",
-        "ciResultLinesTitle": "CI 结果提示",
-        "ciResultLinesCopy": "当智能体创建或推送过的拉取请求上的 CI 运行完成时，在聊天中显示一行提示",
+        "ciResultLinesTitle": "拉取请求提示",
+        "ciResultLinesCopy": "当智能体创建或推送过的拉取请求上的 CI 运行完成或收到评审时，在聊天中显示一行提示",
         "ciResultLinesSearchChecks": "检查",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "评审",
         "promptSuggestionsTitle": "建议的提示词",
         "promptSuggestionsCopy": "Claude 或 Codex 回复后，它对你下一条消息的猜测会显示在空的消息框中。按 Tab 即可使用。每次猜测都是一次额外请求，会计入该智能体的用量",
         "promptSuggestionsSearchNext": "下一条提示词",

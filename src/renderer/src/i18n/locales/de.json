@@ -22684,8 +22684,8 @@
         "failingLead": "CI fehlgeschlagen für",
         "greenLead": "CI erfolgreich für",
         "at": "bei",
-        "hide": "CI-Ergebniszeilen nicht anzeigen",
-        "hidden": "Orca zeigt keine CI-Ergebniszeilen mehr an"
+        "hide": "Pull-Request-Zeilen nicht anzeigen",
+        "hidden": "Orca zeigt keine Pull-Request-Zeilen mehr an"
       },
       "openedPullRequests": {
         "one": "Pull Request erstellt: {{name}}",
@@ -23300,6 +23300,13 @@
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} hat genehmigt:",
+        "changesLead": "{{reviewer}} hat Änderungen angefordert:",
+        "commentedLead": "{{reviewer}} hat kommentiert:",
+        "comments_one": "{{count}} Kommentar",
+        "comments_other": "{{count}} Kommentare"
       }
     },
     "tab": {
@@ -23850,10 +23857,11 @@
         "usageLimitContinueUnsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "usageLimitContinueUpdateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
         "openedPullRequestsSearchPr": "PR",
-        "ciResultLinesTitle": "CI-Ergebniszeilen",
-        "ciResultLinesCopy": "Eine Zeile im Chat, wenn CI für einen Pull Request abgeschlossen ist, den der Agent geöffnet oder in den er gepusht hat.",
+        "ciResultLinesTitle": "Pull-Request-Zeilen",
+        "ciResultLinesCopy": "Eine Zeile im Chat, wenn CI abgeschlossen ist oder ein Review eingeht, für einen Pull Request, den der Agent geöffnet oder in den er gepusht hat.",
         "ciResultLinesSearchChecks": "Checks",
-        "ciResultLinesSearchPr": "PR"
+        "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "Review"
       },
       "voice": {
         "dictationLanguage": {

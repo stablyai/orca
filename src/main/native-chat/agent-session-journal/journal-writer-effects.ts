@@ -5,11 +5,8 @@ import type { JournalLegacyCustody, JournalUploadCustody } from './database/jour
 import { journalForkAttachmentHeld } from './journal-fork-stage-state'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import type Database from '../../sqlite/sync-database'
-import {
-  applyPRWatchStorage,
-  type PRWatchEffect,
-  type PRWatchEffectValues
-} from '../../github/pr-watch/pr-watch-storage'
+import { applyPRWatchStorage } from '../../github/pr-watch/pr-watch-storage-sql'
+import type { PRWatchEffect, PRWatchEffectValues } from '../../github/pr-watch/pr-watch-storage'
 import type {
   RewindCheckpointEffect,
   RewindCheckpointEffectValues

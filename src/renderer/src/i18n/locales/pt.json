@@ -23754,8 +23754,8 @@
         "failingLead": "CI falhando em",
         "greenLead": "CI verde em",
         "at": "em",
-        "hide": "Não mostrar linhas de resultado de CI",
-        "hidden": "O Orca não mostrará mais linhas de resultado de CI"
+        "hide": "Não mostrar linhas de pull request",
+        "hidden": "O Orca não mostrará mais linhas de pull request"
       },
       "openedPullRequests": {
         "one": "Pull request criada: {{name}}",
@@ -24438,6 +24438,14 @@
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem"
+      },
+      "reviewLine": {
+        "approvedLead": "{{reviewer}} aprovou",
+        "changesLead": "{{reviewer}} pediu alterações em",
+        "commentedLead": "{{reviewer}} comentou em",
+        "comments_one": "{{count}} comentário",
+        "comments_many": "{{count}} comentários",
+        "comments_other": "{{count}} comentários"
       }
     },
     "tab": {
@@ -24999,10 +25007,11 @@
         "promptSuggestionsCopy": "Depois que o Claude ou o Codex responde, o palpite dele para a sua próxima mensagem aparece na caixa de mensagem vazia. Pressione Tab para usá-lo. Cada palpite é uma solicitação extra que conta para o seu uso desse agente.",
         "promptSuggestionsSearchNext": "próximo prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
-        "ciResultLinesTitle": "Linhas de resultado de CI",
-        "ciResultLinesCopy": "Uma linha no chat quando o CI termina em um pull request que o agente abriu ou no qual fez push.",
+        "ciResultLinesTitle": "Linhas de pull request",
+        "ciResultLinesCopy": "Uma linha no chat quando o CI termina ou chega uma revisão em um pull request que o agente abriu ou no qual fez push.",
         "ciResultLinesSearchChecks": "verificações",
         "ciResultLinesSearchPr": "PR",
+        "ciResultLinesSearchReview": "revisão",
         "composerSpellcheckTitle": "Verificação ortográfica e correção automática",
         "composerSpellcheckCopy": "Sublinha palavras com erros de ortografia e aplica as substituições de texto do sistema na caixa de mensagem. Desative para interromper ambas aqui sem alterá-las no sistema todo.",
         "composerSpellcheckSearchSpelling": "verificação ortográfica",

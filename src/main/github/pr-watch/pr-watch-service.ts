@@ -213,7 +213,8 @@ export class PRWatchService {
     }
   }
 
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
+  /** The checkout a watched PR is read through, while a chat's action keeps it watched. */
+  activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
     const watch = this.chatWatches.get(prKey)
     return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
   }
@@ -292,11 +293,12 @@ export class PRWatchService {
     if (this.stopped) {
       return written.final
     }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
+    written.chatIds.forEach((chatId) => this.owe(chatId))
     return written.final
   }
+
+  readonly owe = (chatId: string): void =>
+    this.deliveries.owe(chatId, this.deps.openJournal(chatId))
 
   private async sweepGoneChats(force: boolean): Promise<void> {
     const due = this.sweeps.due(force)

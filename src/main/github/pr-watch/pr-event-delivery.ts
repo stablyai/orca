@@ -2,12 +2,19 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   PULL_REQUEST_EVENT_PRESENTATION,
+  PULL_REQUEST_REVIEW_PRESENTATION,
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { PRWatchStorage } from './pr-watch-storage'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
 import type { PRPendingDelivery } from './pr-check-event-tables'
+import type { PRPendingReviewDelivery } from './pr-review-event-tables'
+import {
+  pullRequestReviewClientMessageId,
+  pullRequestReviewText,
+  type PullRequestReviewIdentity
+} from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-review'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
@@ -35,6 +42,42 @@ function eventItem(delivery: PRPendingDelivery) {
       presentation: PULL_REQUEST_EVENT_PRESENTATION,
       tone: delivery.verdict,
       text: pullRequestEventText(delivery.verdict, { ...pr, headSha: delivery.headSha })
+    }
+  }
+}
+
+function reviewItem(delivery: PRPendingReviewDelivery) {
+  const match = PR_KEY.exec(delivery.prKey)
+  if (!match) {
+    return null
+  }
+  const [, forgeHost, owner, repo, number] = match
+  const review: PullRequestReviewIdentity = {
+    forgeHost: forgeHost!,
+    owner: owner!,
+    repo: repo!,
+    number: Number(number),
+    reviewId: delivery.reviewId,
+    verdict: delivery.verdict,
+    reviewer: delivery.reviewer,
+    comments: delivery.comments
+  }
+  const identity = {
+    provider: 'orca' as const,
+    clientMessageId: pullRequestReviewClientMessageId(review)
+  }
+  return {
+    identity,
+    itemId: agentJournalItemKey(identity),
+    body: {
+      kind: 'status' as const,
+      presentation: PULL_REQUEST_REVIEW_PRESENTATION,
+      ...(delivery.verdict === 'approved'
+        ? { tone: 'success' }
+        : delivery.verdict === 'changes_requested'
+          ? { tone: 'failure' }
+          : {}),
+      text: pullRequestReviewText(review)
     }
   }
 }
@@ -92,15 +135,19 @@ async function drain(input: DeliveryInput): Promise<void> {
     if (database.isClosed || !(await canAppendBetweenTurns(journal))) {
       return
     }
-    const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
-    if (!delivery) {
+    // CI lines first, then reviews: each list keeps its own order.
+    const check = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
+    const review = check
+      ? null
+      : await database.read({ kind: 'oldest-review-delivery', chatId: sessionId })
+    if (!check && !review) {
       return
     }
-    const item = eventItem(delivery)
+    const item = check ? eventItem(check) : reviewItem(review!)
     const operation = {
-      kind: 'delivered' as const,
+      kind: check ? ('delivered' as const) : ('review-delivered' as const),
       chatId: sessionId,
-      eventId: delivery.eventId,
+      eventId: (check ?? review)!.eventId,
       itemId: item?.itemId ?? ''
     }
     if (!item || (await journal.reads.hasRecordedItem(item.itemId))) {

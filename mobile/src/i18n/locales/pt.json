@@ -1431,6 +1431,14 @@
       "stillFailing": "Continua falhando após reconectar.",
       "needsNewerOrca": "Atualize o Orca em {{host}} para gerenciar os servidores MCP aqui.",
       "pasteHintCopyLink": "Não foi possível abrir o navegador automaticamente. Toque em “Copiar link”, abra-o no navegador e cole o endereço final aqui."
+    },
+    "reviewLine": {
+      "approvedLead": "{{reviewer}} aprovou",
+      "changesLead": "{{reviewer}} pediu alterações em",
+      "commentedLead": "{{reviewer}} comentou em",
+      "comments_one": "{{count}} comentário",
+      "comments_many": "{{count}} comentários",
+      "comments_other": "{{count}} comentários"
     }
   },
   "common": {
