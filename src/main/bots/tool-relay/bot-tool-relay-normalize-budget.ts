@@ -155,7 +155,12 @@ export async function writeChunk(
 }
 
 export const OVERSIZED_SAMPLE_BYTES = 512
-export type SseScanState = { afterCr: boolean; lineEnded: boolean }
+export type SseScanState = {
+  afterCr: boolean
+  lineEnded: boolean
+  // Event ended on a chunk-final CR; a leading LF in the next chunk belongs to it.
+  pendingTrailingLf: boolean
+}
 
 export const appendSampleTail = (prev: Buffer, chunk: Buffer): Buffer =>
   Buffer.from(
@@ -198,17 +203,13 @@ export function findNextSseEventEnd(chunk: Buffer, start: number, state: SseScan
         state.lineEnded = true
       }
     } else if (byte === 0x0d) {
-      if (state.afterCr) {
+      if (state.lineEnded) {
         state.afterCr = false
         state.lineEnded = false
-        return i + 1
-      }
-      if (state.lineEnded) {
-        state.lineEnded = false
-        if (i + 1 < chunk.length && chunk[i + 1] === 0x0a) {
-          return i + 2
+        if (i + 1 < chunk.length) {
+          return chunk[i + 1] === 0x0a ? i + 2 : i + 1
         }
-        state.afterCr = true
+        state.pendingTrailingLf = true
         return i + 1
       }
       state.afterCr = true
@@ -219,4 +220,20 @@ export function findNextSseEventEnd(chunk: Buffer, start: number, state: SseScan
     }
   }
   return -1
+}
+
+/** Writes the LF that completes an event ending on the previous chunk's final CR; returns bytes consumed. */
+export async function writeSplitTrailingLf(
+  res: ServerResponse,
+  chunk: Buffer,
+  state: SseScanState,
+  signal: AbortSignal,
+  bounded: boolean
+): Promise<number> {
+  const split = state.pendingTrailingLf && chunk[0] === 0x0a
+  state.pendingTrailingLf = false
+  if (split) {
+    await writeChunk(res, chunk.subarray(0, 1), signal, bounded)
+  }
+  return split ? 1 : 0
 }

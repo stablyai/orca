@@ -5,9 +5,9 @@ import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap,
-  type AutomaticAccountSwitchProvider
+  restoreAutomaticAccountSwitchProviderMap
 } from '../../../shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,
   collectAgyGroupResets,
@@ -46,16 +46,14 @@ import {
   automaticSwitchCutIdentity,
   sameAutomaticSwitchSettings,
   type AccountSwitchSettings,
-  type AccountSwitchStatePatch,
-  type AutomaticAccountSwitchCut,
-  type AutomaticAccountSwitchRequest
+  type AccountSwitchStatePatch
 } from './automatic-account-switch'
+import type {
+  AutomaticAccountSwitchResult,
+  HostAutomaticAccountSwitchRequest
+} from './automatic-switch-adapter'
 
-export type HostAutomaticAccountSwitchRequest = Omit<AutomaticAccountSwitchRequest, 'provider'> & {
-  provider: AutomaticAccountSwitchProvider
-  hostId: string
-}
-export type AutomaticAccountSwitchResult = AutomaticAccountSwitchCut & { movedTo?: string }
+export type { AutomaticAccountSwitchResult, HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
 export async function switchAntigravityAfterLimit(
@@ -94,13 +92,18 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  const sameSettings = () => sameAutomaticSwitchSettings('antigravity', settings, deps.settings())
+  const sameSettings = (latest = deps.settings()) =>
+    sameAutomaticSwitchSettings('antigravity', settings, latest) &&
+    latest.antigravityChatAuth === settings.antigravityChatAuth &&
+    latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+    latest.nativeChatShellEnvironmentVariables === settings.nativeChatShellEnvironmentVariables
   if (!(await service.automaticSelectionReady()) || !sameSettings()) {
     return undefined
   }
   const signIn = antigravityChatSignIn.get().revision
   const environmentRevision = hostShellEnvironmentRevision()
   const cooldowns = settings.accountCooldowns?.antigravity
+  const paused = readPausedAccountIds(settings, 'antigravity')
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
 
   const stillValid = () =>
@@ -130,7 +133,8 @@ export async function switchAntigravityAfterLimit(
       parsed: ReturnType<typeof readDeps.parseCredential>
     }[] = []
     for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
-      if (sourceAccount.subject && sourceAccount.subject === account.subject) {
+      const same = Boolean(sourceAccount.subject && sourceAccount.subject === account.subject)
+      if (paused.has(account.id) || same) {
         continue
       }
       try {

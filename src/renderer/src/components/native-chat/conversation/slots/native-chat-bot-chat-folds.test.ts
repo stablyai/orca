@@ -55,6 +55,13 @@ const commentNote = (id: string): NativeChatMessage =>
     entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Looked into it.' }]
   })
 
+const moveNote = (id: string): NativeChatMessage =>
+  note(id, {
+    noteId: id,
+    by: 'owner',
+    entries: [{ ...ITEM, status: 'canceled', event: 'status', from: 'working', to: 'canceled' }]
+  })
+
 const askNote = (id: string, questionId?: string): NativeChatMessage =>
   note(id, {
     noteId: id,
@@ -112,7 +119,7 @@ function slotsOf(
   return buildNativeChatTranscriptSlots(slotInput(messages, options))
 }
 
-/** Each drawn row: a fold as `fold:<member ids>`, else its id. */
+/** Each drawn row: a fold as `fold:<member ids>`, a card as `needs-you:<uids>`, else its id. */
 function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
   return slots.flatMap((slot) => {
     if (slot.kind !== 'message' || !slot.drawsMessage) {
@@ -121,48 +128,38 @@ function shape(slots: readonly NativeChatTranscriptSlot[]): string[] {
     if (slot.updates) {
       return [`fold:${slot.updates.map((message) => message.id).join(',')}`]
     }
+    if (slot.needsYou) {
+      return [`needs-you:${slot.needsYou.map((item) => item.uid).join(',')}`]
+    }
     return [slot.message.id]
   })
 }
 
-it('folds bot item updates into the fold count and keeps owner item notes visible', () => {
-  const botStatus = note('status-done', {
-    noteId: 'status-done',
-    by: 'bot',
-    entries: [{ ...ITEM, status: 'done', event: 'status', from: 'working', to: 'done' }]
-  })
-  const ownerComment = note('owner-comment', {
-    noteId: 'owner-comment',
-    by: 'owner',
-    entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Looks good' }]
-  })
-  const slots = slotsOf([
-    row('you', 'user', 'Watch the release.'),
-    mail('m1'),
-    botStatus,
-    commentNote('n1'),
-    ownerComment,
-    mail('m2'),
-    mail('m3')
-  ])
-  expect(shape(slots)).toEqual(['you', 'fold:m1,status-done,n1', 'owner-comment', 'fold:m2,m3'])
-  const firstFold = slots[1]
-  expect(firstFold?.kind === 'message' && nativeChatBotFoldCount(firstFold.updates!)).toBe(3)
+it('leaves item bookkeeping out of a bot chat, and keeps it elsewhere', () => {
+  const messages = [row('you', 'user', 'Watch the release.'), commentNote('n1'), moveNote('n2')]
+  expect(shape(slotsOf(messages))).toEqual(['you'])
+  expect(shape(slotsOf(messages, { botChat: false }))).toContain('n1')
 })
 
-it('folds item questions with surrounding updates while owner answers stay visible and split folds', () => {
+it('keeps structured and legacy asks in the transcript after later owner writes', () => {
   const first = askNote('first-ask', 'e1')
   const legacy = askNote('ambiguous-ask')
+  const current = askNote('current-ask', 'e4')
   const answer = note('reply', {
     noteId: 'reply',
     by: 'owner',
     entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'CSV' }]
   })
-  expect(shape(slotsOf([mail('m1'), first, legacy, answer, mail('m2'), mail('m3')]))).toEqual([
-    'fold:m1,first-ask,ambiguous-ask',
-    'reply',
-    'fold:m2,m3'
-  ])
+  const cards = (messages: NativeChatMessage[]) =>
+    slotsOf(messages).flatMap((slot) => (slot.kind === 'message' ? (slot.needsYou ?? []) : []))
+  const expected = [
+    { uid: ITEM.uid, questionId: 'e1', question: 'CSV or JSON?' },
+    { uid: ITEM.uid, question: 'CSV or JSON?' },
+    { uid: ITEM.uid, questionId: 'e4', question: 'CSV or JSON?' }
+  ]
+  expect(cards([first, legacy, current])).toEqual(expected)
+  expect(cards([first, legacy, current, answer, moveNote('canceled')])).toEqual(expected)
+  expect(shape(slotsOf([current, answer]))).toEqual(['needs-you:item-7'])
 })
 
 it('exposes individual loaded update slots during Find and restores the fold key after closing', () => {
@@ -190,7 +187,7 @@ it('keeps one update plain and folds it with the second, in the same slot', () =
   expect(nativeChatSlotKey(one[1]!)).toBe(nativeChatSlotKey(two[1]!))
 })
 
-it("ends a fold at the owner's words, the bot's answer, an owner item note and a failure, while questions fold", () => {
+it("ends a fold at the owner's words, the bot's answer, a Needs you card and a failure", () => {
   // The worker that sent m9, by its mailbox address; its Dispatch failed.
   const failed: OrchestrationSessionWorker = {
     dispatchId: 'd-fail',
@@ -228,47 +225,16 @@ it("ends a fold at the owner's words, the bot's answer, an owner item note and a
     'you',
     'fold:m3,m4',
     'answer',
-    'fold:m5,m6,ask,m7,m8',
+    'fold:m5,m6',
+    'needs-you:item-7',
+    'fold:m7,m8',
     'm9',
     'm10'
   ])
 })
 
-it('does not split folds across hidden item notes or already-shown request mail, and keeps fold keys stable when folds merge', () => {
-  const hiddenNote = note('empty-hidden', { noteId: 'empty-hidden', by: 'bot', entries: [] })
-  expect(shape(slotsOf([mail('m1'), hiddenNote, mail('m2')]))).toEqual(['fold:m1,m2'])
-
-  const hiddenRequestMail = mail('pointer')
-  const from = hiddenRequestMail.from!
-  hiddenRequestMail.from = {
-    ...from,
-    orchestration: {
-      message: 'mail-notice',
-      mailbox: 'term_b',
-      dispatchId: null,
-      messages: [{ messageId: 'mail-answer', from: 'term_fake', runId: 'run' }]
-    }
-  }
-  const stream = createNativeChatStreamedTranscript()
-  const messages = [
-    mail('a1'),
-    mail('a2'),
-    hiddenRequestMail,
-    mail('b1'),
-    mail('b2'),
-    row('reply', 'assistant', 'Visible reply still splits.'),
-    mail('c1'),
-    mail('c2')
-  ]
-  const before = stream(slotInput(messages), messages, messages).slots
-  expect(shape(before)).toEqual(['fold:a1,a2,pointer,b1,b2', 'reply', 'fold:c1,c2'])
-  const merged = stream(
-    slotInput(messages, { foldedRequestMail: new Set(['mail-answer']) }),
-    messages,
-    messages
-  ).slots
-  expect(shape(merged)).toEqual(['fold:a1,a2,b1,b2', 'reply', 'fold:c1,c2'])
-  expect(nativeChatSlotKey(merged[0]!)).toBe(nativeChatSlotKey(before[0]!))
+it('folds updates across item rows the chat leaves out', () => {
+  expect(shape(slotsOf([mail('m1'), commentNote('n1'), mail('m2')]))).toEqual(['fold:m1,m2'])
 })
 
 it("finds a fold's members by id, for jumps and the reader's place", () => {
@@ -292,7 +258,7 @@ it('folds a long run into one slot whatever its length', () => {
   expect(slots[0]?.kind === 'message' && slots[0].updates?.length).toBe(500)
 })
 
-it('leaves failed requests and timed approvals in order and folds around hidden request mail', () => {
+it('leaves failed requests and timed approvals in order and treats hidden request mail as a boundary', () => {
   const hidden = mail('pointer')
   const from = hidden.from!
   hidden.from = {
@@ -319,20 +285,6 @@ it('leaves failed requests and timed approvals in order and folds around hidden 
       }
     }
   ]
-  const sentRequest = row('request-sent', 'system', 'Handed to Pip: Check it')
-  sentRequest.blocks = [
-    {
-      type: 'text',
-      text: 'Handed to Pip: Check it',
-      botRequest: {
-        toBotId: 'bot',
-        toBotName: 'Pip',
-        purpose: 'handoff',
-        subject: 'Check it',
-        messageId: 'msg-sent'
-      }
-    }
-  ]
   expect(
     shape(
       slotsOf(
@@ -342,7 +294,6 @@ it('leaves failed requests and timed approvals in order and folds around hidden 
           { ...mail('two'), timestamp: hidden.timestamp! + 0.5 },
           timed,
           failed,
-          sentRequest,
           mail('three'),
           mail('four')
         ],
@@ -352,7 +303,7 @@ it('leaves failed requests and timed approvals in order and folds around hidden 
         }
       )
     )
-  ).toEqual(['fold:one,two', 'approval-anchor', 'request-failed', 'fold:request-sent,three,four'])
+  ).toEqual(['one', 'two', 'approval-anchor', 'request-failed', 'fold:three,four'])
 })
 
 it('keeps a loaded fold key when an earlier page joins it and a worker row is merged', () => {

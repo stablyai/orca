@@ -42,10 +42,6 @@ export type ConnectorActionVerb =
   // Sent only to a cloud listing `places`.
   | 'places'
 
-// A whole workspace as a place (linear:<org>:workspace), which only a cloud listing `places` reads.
-const WORKSPACE_REF = /^[a-z]+:[^:\s]+:workspace$/
-export const isConnectorWorkspaceRef = (value: string): boolean => WORKSPACE_REF.test(value.trim())
-
 // The most files one `orca bot reply` posts with its words.
 export const CONNECTOR_REPLY_MAX_FILES = 10
 // The most buttons one `orca bot reply` offers, and the longest label each takes (Slack's own cap).

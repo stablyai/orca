@@ -304,7 +304,7 @@ function factLine(
 /** Rewrites one fact, keeping its bullet, date and source; an empty fact removes the line. */
 export function editBotMemoryFact(text: string, fact: BotMemoryFact, nextText: string): string {
   const { lines, eol } = splitLines(text)
-  const next = oneLine(nextText)
+  const next = oneLine(defusedSeparators(nextText))
   if (next === '') {
     lines.splice(fact.line, 1)
   } else {
@@ -329,7 +329,7 @@ export function forgetBotMemoryFact(text: string, fact: BotMemoryFact): string {
 /** Newest first: above the first fact, else at the end, or above a code fence the end is in. The
  *  text as it was when it already states the fact. */
 export function addBotMemoryFact(text: string, fact: string, date: string): string {
-  const next = oneLine(fact)
+  const next = oneLine(defusedSeparators(fact))
   if (next === '') {
     return text
   }
