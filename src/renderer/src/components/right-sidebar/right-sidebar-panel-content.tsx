@@ -12,6 +12,7 @@ const FolderWorkspaceSourceControl = lazy(
 const SourceControl = lazy(() => import('./source-control/panel/SourceControl'))
 const ChecksPanel = lazy(() => import('./checks-panel/ChecksPanel'))
 const PortsPanel = lazy(() => import('./ports/PortsPanel'))
+const RightSidebarAiMemoryPanel = lazy(() => import('./ai-memory/RightSidebarAiMemoryPanel'))
 const AiVaultSidebarPanel = lazy(() => import('./ai-vault/panel/AiVaultSidebarPanel'))
 const FolderWorkspaceWorktreesPanel = lazy(
   () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel')
@@ -61,6 +62,7 @@ export function RightSidebarPanelContent({
         {effectiveTab === 'ports' && (
           <PortsPanel isVisible={rightSidebarOpen && effectiveTab === 'ports'} />
         )}
+        {effectiveTab === 'ai-memory' && <RightSidebarAiMemoryPanel />}
         {effectiveTab === 'vault' && (
           <AiVaultSidebarPanel
             focusSearch={focusVaultSearch}

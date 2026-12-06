@@ -11,6 +11,8 @@ type RightSidebarActivityVisibilityState = {
   isGroupHome?: boolean
   /** The focused native chat has started orchestration workers, which the Activity panel lists. */
   hasChatWorkers?: boolean
+  /** AI Memory is configured/running on the workspace's host. */
+  hasAiMemory?: boolean
 }
 
 export function getVisibleRightSidebarActivityItems(
@@ -21,7 +23,8 @@ export function getVisibleRightSidebarActivityItems(
     hasRemoteHost,
     isBot,
     isGroupHome = false,
-    hasChatWorkers = false
+    hasChatWorkers = false,
+    hasAiMemory = false
   }: RightSidebarActivityVisibilityState
 ): ActivityBarItem[] {
   if (isGroupHome) {
@@ -44,6 +47,7 @@ export function getVisibleRightSidebarActivityItems(
             !isFolder ||
             (isFolderWorkspace && !isGroupHome && item.id === 'source-control')) &&
           (!item.folderOnly || (isFolderWorkspace && !isGroupHome)) &&
-          (!item.remoteHostOnly || hasRemoteHost))
+          (!item.remoteHostOnly || hasRemoteHost) &&
+          (!item.aiMemoryOnly || hasAiMemory))
   )
 }

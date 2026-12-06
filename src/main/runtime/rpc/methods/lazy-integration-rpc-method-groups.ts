@@ -78,6 +78,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
   ),
   prefixRpcMethodGroup(['skills.'], async () => (await import('./skills/skills')).SKILL_METHODS),
   prefixRpcMethodGroup(
+    ['aiMemory.'],
+    async () => (await import('./ai-memory/ai-memory')).AI_MEMORY_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['linkPreview.'],
     async () => (await import('./link-preview/link-preview')).LINK_PREVIEW_METHODS
   ),

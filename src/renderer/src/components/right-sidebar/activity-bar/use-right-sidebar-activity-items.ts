@@ -35,6 +35,7 @@ import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { useRightSidebarAiMemoryAvailable } from '../ai-memory/use-ai-memory-availability'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -92,6 +93,10 @@ export function useRightSidebarActivityItems({
     portsPanelReachesRemoteHost(
       portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
     )
+  )
+  const hasAiMemory = useRightSidebarAiMemoryAvailable(
+    rightSidebarOpen && !isBot && !isGroupHome,
+    activeWorktreeId
   )
   const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
   const pluginPanels = usePluginPanels()
@@ -166,7 +171,8 @@ export function useRightSidebarActivityItems({
           hasRemoteHost,
           isBot,
           isGroupHome,
-          hasChatWorkers
+          hasChatWorkers,
+          hasAiMemory
         }),
         (item) => activityItemStatus(item, checksStatus)
       ),
@@ -178,6 +184,7 @@ export function useRightSidebarActivityItems({
       isBot,
       isGroupHome,
       hasChatWorkers,
+      hasAiMemory,
       checksStatus
     ]
   )

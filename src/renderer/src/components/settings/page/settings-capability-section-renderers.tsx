@@ -9,6 +9,7 @@ import { OrchestrationPane } from '../orchestration/OrchestrationPane'
 import { VoicePane } from '../voice/VoicePane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { McpServersSettings } from '../mcp-servers/McpServersSettings'
+import { AiMemorySettingsPane } from '../ai-memory/AiMemorySettingsPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
@@ -53,6 +54,33 @@ export function renderAgentsSettingsSection(
           />
         </div>
       ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderAiMemorySettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="ai-memory"
+      title={t('settings.aiMemory.title', 'AI Memory')}
+      description={t(
+        'settings.aiMemory.description',
+        'Configure persistent AI memory providers and link projects.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('ai-memory')}
+    >
+      {!view.isSectionMounted('ai-memory') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <AiMemorySettingsPane
+          key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
+          target={model.settingsHostScope.target}
+        />
+      )}
     </SettingsSection>
   )
 }
