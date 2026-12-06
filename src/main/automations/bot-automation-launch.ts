@@ -20,6 +20,7 @@ import {
   automationRunPrompt
 } from './automation-event-prompt'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
+import { watchAgainLine } from './automation-wait-rearm'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
@@ -163,7 +164,7 @@ export function createBotAutomationDispatcher(
   return async ({ automation, run, target, gate }) => {
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
-    const text =
+    const prompt =
       automation.once?.by !== undefined && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
@@ -171,6 +172,8 @@ export function createBotAutomationDispatcher(
             Boolean(automation.on?.length)
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
+    const watchAgain = watchAgainLine(automation, run.event)
+    const text = watchAgain ? `${prompt}\n\n${watchAgain}` : prompt
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
