@@ -146,9 +146,10 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
     }
     if (explicitTargetId) {
       // Main's layout may hold a tab this window has not drawn (its frame never came, the call
-      // failed, or the id was taken), so a cancel is "not found" only once main refused the open
-      // in a way that shows no tab holds the id, or its workspace was deleted. Any other tab this
-      // window cannot see answers an error, and main keeps its mark.
+      // failed, the id was taken, or its workspace was deleted or retired before the open
+      // settled), so a cancel is "not found" only once main refused the open in a way that shows
+      // no tab holds the id. Any other tab this window cannot see answers an error, and main
+      // keeps its mark.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && data.cancelsOpen && !takeRefusedTabOpen(explicitTargetId)) {
         window.api.ui.replyTabClose({ requestId: data.requestId, error: CLOSE_UNCONFIRMED_ERROR })
         return
