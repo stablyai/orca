@@ -6,11 +6,11 @@ import { DatabaseSync } from 'node:sqlite'
 export async function writeFixture(path, content, time) {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, content)
-  if (time) await utimes(path, time, time)
+  await utimes(path, time, time)
 }
 
 function jsonLines(records) {
-  return records.map((record) => JSON.stringify(record)).join('\n') + '\n'
+  return `${records.map((record) => JSON.stringify(record)).join('\n')}\n`
 }
 
 export const additional = [
@@ -45,49 +45,33 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
     ms,
     ms
   )
-  db.prepare('INSERT INTO session_message VALUES(?,?,?,?,?,?)').run(
+  const insertMessage = db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)')
+  const insertPart = db.prepare('INSERT INTO session_part VALUES (?, ?, ?, ?, ?)')
+  const session = 'opencode2-fixture'
+  const assistant = 'assistant-fixture'
+  insertMessage.run(
     'message-fixture',
-    'opencode2-fixture',
+    session,
     'user',
     JSON.stringify({ text: 'Prompt for opencode2' }),
     ms,
     1
   )
-  db.prepare('INSERT INTO session_message VALUES(?,?,?,?,?,?)').run(
-    'assistant-fixture',
-    'opencode2-fixture',
-    'assistant',
-    JSON.stringify({ content: [] }),
-    ms + 1,
-    2
-  )
-  db.prepare('INSERT INTO session_part VALUES(?,?,?,?,?)').run(
-    'opencode2-fixture',
-    'assistant-fixture',
-    1,
-    JSON.stringify({ type: 'text', text: 'OpenCode preview answer' }),
-    ms + 1
-  )
-  db.prepare('INSERT INTO session_part VALUES(?,?,?,?,?)').run(
-    'opencode2-fixture',
-    'assistant-fixture',
-    2,
-    JSON.stringify({
+  insertMessage.run(assistant, session, 'assistant', JSON.stringify({ content: [] }), ms + 1, 2)
+  const parts = [
+    { type: 'text', text: 'OpenCode preview answer' },
+    {
       type: 'tool',
       name: 'Fixture tool',
       state: { input: 'fixture argument', content: 'fixture result' }
-    }),
-    ms + 1
-  )
+    }
+  ]
+  for (const [index, part] of parts.entries()) {
+    insertPart.run(session, assistant, index + 1, JSON.stringify(part), ms + 1)
+  }
+  const toolOnly = JSON.stringify({ content: [{ type: 'tool', name: 'Fixture tool' }] })
   for (let seq = 3; seq <= 6; seq += 1) {
-    db.prepare('INSERT INTO session_message VALUES(?,?,?,?,?,?)').run(
-      `tool-only-${seq}`,
-      'opencode2-fixture',
-      'assistant',
-      JSON.stringify({ content: [{ type: 'tool', name: 'Fixture tool' }] }),
-      ms + seq,
-      seq
-    )
+    insertMessage.run(`tool-only-${seq}`, session, 'assistant', toolOnly, ms + seq, seq)
   }
   db.close()
   const shadowedLegacy = join(
@@ -157,35 +141,28 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
     }
     if (agent === 'codex') {
       records = [
-        {
-          type: 'session_meta',
-          timestamp: time.toISOString(),
-          payload: { id: 'codex-fixture', cwd: workspace, title: 'Codex title' }
-        },
-        {
-          type: 'response_item',
-          timestamp: time.toISOString(),
-          payload: {
+        ['session_meta', { id: 'codex-fixture', cwd: workspace, title: 'Codex title' }],
+        [
+          'response_item',
+          {
             type: 'message',
             role: 'user',
             content: [{ type: 'input_text', text: 'Prompt for codex' }]
           }
-        },
-        {
-          type: 'response_item',
-          timestamp: time.toISOString(),
-          payload: { type: 'function_call', name: 'fixture-tool', arguments: 'fixture argument' }
-        },
-        {
-          type: 'event_msg',
-          timestamp: time.toISOString(),
-          payload: {
+        ],
+        [
+          'response_item',
+          { type: 'function_call', name: 'fixture-tool', arguments: 'fixture argument' }
+        ],
+        [
+          'event_msg',
+          {
             type: 'user_message',
             message:
               'You are working inside Orca, a multi-agent IDE.\nYour task ID is: task_fixture\n=== TASK ===\nFixture dispatch body'
           }
-        }
-      ]
+        ]
+      ].map(([type, payload]) => ({ type, timestamp: time.toISOString(), payload }))
     } else if (agent === 'antigravity') {
       records = [
         {

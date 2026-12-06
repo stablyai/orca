@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use crate::claude_text::normalized;
-use crate::claude_transcript::{Session, Transcript};
+use crate::claude_transcript::{iso, Session, Transcript};
 
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -11,8 +11,7 @@ fn timestamp_iso(ms: i64) -> Option<String> {
     if ms <= 0 {
         return None;
     }
-    let dt = chrono::DateTime::from_timestamp_millis(ms)?;
-    Some(dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+    chrono::DateTime::from_timestamp_millis(ms).map(iso)
 }
 
 fn normalize_title_text(s: &str) -> Option<String> {
@@ -21,11 +20,7 @@ fn normalize_title_text(s: &str) -> Option<String> {
 
 fn extract_full_first_user_prompt_text(s: &str) -> Option<String> {
     let trimmed = s.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_string())
-    }
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 const PREVIEW_TURNS: usize = 12;
