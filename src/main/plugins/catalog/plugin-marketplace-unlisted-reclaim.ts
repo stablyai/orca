@@ -3,6 +3,12 @@ import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-poli
 
 type ReclaimResult = { reclaimed: number; failed: number }
 
+/** The catalog refreshes in flight, so reclamation can wait for one before removing its snapshot. */
+export type CatalogRefreshes = {
+  settled: (sourceId: string) => Promise<void>
+  active: () => readonly string[]
+}
+
 // Why bounded: a removal that keeps failing waits for the next policy change instead.
 const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000]
 
@@ -10,30 +16,32 @@ const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000]
  * Removes the snapshot of each catalog that is neither registered nor listed by the loaded team
  * policy, such as a team catalog the policy dropped, so its artwork can be pruned. Without a
  * loaded policy nothing is reclaimed, since the policy may only be unavailable. Each catalog's
- * in-flight refresh finishes first, so it cannot write the snapshot back. One catalog's failure
- * does not stop the others.
+ * in-flight refresh finishes first, so it cannot write the snapshot back; a catalog whose first
+ * refresh is still running is a candidate too, since that refresh will write one. One catalog's
+ * failure does not stop the others.
  */
 export async function reclaimUnlistedCatalogs(
   store: PluginMarketplaceStore,
   policy: Pick<PluginMarketplaceTeamPolicy, 'hasPolicy' | 'isManaged'>,
-  refreshSettled: (sourceId: string) => Promise<void>
+  refreshes: CatalogRefreshes
 ): Promise<ReclaimResult> {
   const result = { reclaimed: 0, failed: 0 }
   if (!policy.hasPolicy()) {
     return result
   }
-  const snapshots = await store.snapshotSourceIds()
+  const onDisk = await store.snapshotSourceIds()
   await store.listSources()
+  const candidates = new Set([...onDisk, ...refreshes.active()])
   // Why synchronous: nothing serializes policy changes, so the removal rechecks the live policy
   // and registrations immediately before it runs, with no await in between.
   const isUnlisted = (sourceId: string): boolean =>
     policy.hasPolicy() && !policy.isManaged(sourceId) && !store.registeredSource(sourceId)
-  for (const sourceId of snapshots) {
+  for (const sourceId of candidates) {
     if (!isUnlisted(sourceId)) {
       continue
     }
     try {
-      await refreshSettled(sourceId)
+      await refreshes.settled(sourceId)
       if (isUnlisted(sourceId)) {
         await store.clearSnapshot(sourceId)
         result.reclaimed++
@@ -61,7 +69,7 @@ export class UnlistedCatalogReclaimer {
   constructor(
     private readonly store: PluginMarketplaceStore,
     private readonly policy: Pick<PluginMarketplaceTeamPolicy, 'hasPolicy' | 'isManaged'>,
-    private readonly refreshSettled: (sourceId: string) => Promise<void>,
+    private readonly refreshes: CatalogRefreshes,
     private readonly prune: () => Promise<void>,
     private readonly retryDelaysMs: readonly number[] = RETRY_DELAYS_MS
   ) {}
@@ -78,7 +86,7 @@ export class UnlistedCatalogReclaimer {
     const { reclaimed, failed } = await reclaimUnlistedCatalogs(
       this.store,
       this.policy,
-      this.refreshSettled
+      this.refreshes
     )
     if (reclaimed > 0) {
       this.reclaimedGeneration++

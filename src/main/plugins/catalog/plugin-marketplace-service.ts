@@ -93,7 +93,7 @@ export class PluginMarketplaceService {
     const reclaimer = new UnlistedCatalogReclaimer(
       this.store,
       this.teamPolicy,
-      (sourceId) => this.inFlightRefreshes.settled(sourceId),
+      this.inFlightRefreshes,
       () => pruneMarketplaceImageCache(this.store, this.imageCache)
     )
     this.reconcileManagedSources = () => reclaimer.reconcile()

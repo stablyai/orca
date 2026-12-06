@@ -16,6 +16,11 @@ export class InFlightRefreshes<T> {
     return refresh
   }
 
+  /** Catalogs with a refresh in flight. */
+  active(): string[] {
+    return [...this.pending.keys()]
+  }
+
   /** Resolves once the catalog's in-flight refresh, if any, has finished either way. */
   async settled(sourceId: string): Promise<void> {
     await this.pending.get(sourceId)?.catch(() => undefined)

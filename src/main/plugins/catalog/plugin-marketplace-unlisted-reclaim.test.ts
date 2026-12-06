@@ -57,32 +57,54 @@ async function fixture(names: string[]) {
   const unloadPolicy = (): void => {
     capabilities = undefined
   }
-  const refreshSettled = vi.fn(async (_sourceId: string) => undefined)
+  const refreshes = {
+    settled: vi.fn(async (_sourceId: string) => undefined),
+    active: vi.fn((): readonly string[] => [])
+  }
   const clear = vi.spyOn(store, 'clearSnapshot')
   const snapshots = async () => (await store.snapshotSourceIds()).sort()
-  return { store, policy, authorize, unloadPolicy, refreshSettled, clear, snapshots }
+  return { store, policy, authorize, unloadPolicy, refreshes, clear, snapshots }
 }
 
 it('reclaims a dropped team catalog after its in-flight refresh, but not a registered one', async () => {
   const f = await fixture(['alpha', 'beta'])
   await f.store.addSource(catalog('beta'))
 
-  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
     reclaimed: 1,
     failed: 0
   })
-  expect(f.refreshSettled).toHaveBeenCalledWith(ALPHA)
-  expect(f.refreshSettled.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(f.refreshes.settled).toHaveBeenCalledWith(ALPHA)
+  expect(f.refreshes.settled.mock.invocationCallOrder[0]).toBeLessThan(
     f.clear.mock.invocationCallOrder[0]
   )
   expect(await f.snapshots()).toEqual([BETA])
+})
+
+it('reclaims a dropped team catalog whose first refresh writes its snapshot during the wait', async () => {
+  const f = await fixture([])
+  f.refreshes.active.mockReturnValue([ALPHA])
+  f.refreshes.settled.mockImplementationOnce(async () => {
+    // The first refresh finishes after the policy dropped the catalog and writes its snapshot.
+    await f.store.writeSnapshot({
+      source: { id: ALPHA, source: ALPHA_SOURCE, addedAt: 1 },
+      marketplaceCommit: 'c'.repeat(40),
+      marketplace: { name: 'alpha', owner: 'acme', plugins: [] }
+    })
+  })
+
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
+    reclaimed: 1,
+    failed: 0
+  })
+  expect(await f.snapshots()).toEqual([])
 })
 
 it('reclaims nothing without a loaded team policy', async () => {
   const f = await fixture(['alpha'])
   f.unloadPolicy()
 
-  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
     reclaimed: 0,
     failed: 0
   })
@@ -97,7 +119,7 @@ it('keeps reclaiming other catalogs after one removal fails', async () => {
     sourceId === ALPHA ? Promise.reject(new Error('file busy')) : realClear(sourceId)
   )
 
-  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
     reclaimed: 1,
     failed: 1
   })
@@ -107,11 +129,11 @@ it('keeps reclaiming other catalogs after one removal fails', async () => {
 
 it('deletes nothing when the catalog is authorized again while its refresh finishes', async () => {
   const f = await fixture(['alpha'])
-  f.refreshSettled.mockImplementationOnce(async () => {
+  f.refreshes.settled.mockImplementationOnce(async () => {
     f.authorize(ALPHA_SOURCE) // The policy lists the catalog again during the wait.
   })
 
-  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshSettled)).toEqual({
+  expect(await reclaimUnlistedCatalogs(f.store, f.policy, f.refreshes)).toEqual({
     reclaimed: 0,
     failed: 0
   })
@@ -125,13 +147,7 @@ it('retries a transient removal failure in the same session and prunes after it'
   const f = await fixture(['alpha'])
   f.clear.mockRejectedValueOnce(new Error('file busy'))
   const prune = vi.fn(async () => undefined)
-  const reclaimer = new UnlistedCatalogReclaimer(
-    f.store,
-    f.policy,
-    f.refreshSettled,
-    prune,
-    [1_000]
-  )
+  const reclaimer = new UnlistedCatalogReclaimer(f.store, f.policy, f.refreshes, prune, [1_000])
 
   await reclaimer.reconcile()
   expect(await f.snapshots()).toEqual([ALPHA])
@@ -152,7 +168,7 @@ it('retries a failed prune after the snapshot that needed it is gone', async () 
   const reclaimer = new UnlistedCatalogReclaimer(
     f.store,
     f.policy,
-    f.refreshSettled,
+    f.refreshes,
     prune,
     [1_000, 2_000]
   )
@@ -184,7 +200,7 @@ it('retries a newer failed prune even when an older prune finishes after its rec
   const reclaimer = new UnlistedCatalogReclaimer(
     f.store,
     f.policy,
-    f.refreshSettled,
+    f.refreshes,
     prune,
     [1_000, 1_000]
   )
