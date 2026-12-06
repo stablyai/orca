@@ -3981,6 +3981,7 @@
       "continuationSuperseded": "このチャットの状況が変わりました。続行する前に、最新のメッセージを確認してください。",
       "conversationCleared": "この会話はクリアされました。",
       "goalsUnsupported": "この Agent は目標に対応していません。",
+      "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
       "historyUnavailable": "Orca は現在このチャットの履歴を開けませんでした。",
       "diskFull": "このチャットを実行しているコンピューターのディスクがいっぱいです。",
       "freeDiskSpace": "そのディスクの空き容量を増やしてから、もう一度お試しください。",

@@ -20901,6 +20901,7 @@
         "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
         "optionRejected": "El agente no aceptó este ajuste.",
         "goalsUnsupported": "Este agente no admite objetivos.",
+        "goalsDisabled": "Los objetivos están desactivados en la configuración de este agente, así que el objetivo no se cambió.",
         "agentRefused": "El agente lo rechazó.",
         "ownerUnproven": "Es posible que el agente anterior de este chat siga en ejecución.",
         "reopenChat": "Vuelva a abrir el chat para comprobarlo de nuevo.",

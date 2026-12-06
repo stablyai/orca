@@ -20499,6 +20499,7 @@
         "shortenMessage": "短くするか分割してから、もう一度送信してください。",
         "optionRejected": "Agent はこの設定を受け入れませんでした。",
         "goalsUnsupported": "この Agent は目標に対応していません。",
+        "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
         "agentRefused": "Agent がこれを拒否しました。",
         "ownerUnproven": "このチャットの以前の Agent がまだ実行中の可能性があります。",
         "reopenChat": "もう一度確認するには、チャットを開き直してください。",

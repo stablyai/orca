@@ -21487,6 +21487,7 @@
         "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
         "optionRejected": "Der Agent hat diese Einstellung nicht angenommen.",
         "goalsUnsupported": "Dieser Agent unterstützt keine Ziele.",
+        "goalsDisabled": "Ziele sind in der Konfiguration dieses Agenten deaktiviert. Das Ziel wurde nicht geändert.",
         "agentRefused": "Der Agent hat dies abgelehnt.",
         "ownerUnproven": "Der vorherige Agent in diesem Chat läuft möglicherweise noch.",
         "reopenChat": "Den Chat erneut öffnen, um dies nochmals zu prüfen.",
