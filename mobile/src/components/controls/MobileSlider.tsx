@@ -3,8 +3,7 @@ import { Platform, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { triggerSelection } from '../../platform/haptics/haptics'
-import { feedback, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View as CssView } from '../../ui/primitives'
 export type MobileSliderProps = {
   value: number
   min: number
@@ -21,13 +20,14 @@ export type MobileSliderProps = {
   testID?: string
 }
 
-const THUMB = 26
-const TRACK_HEIGHT = 4
+// Paper has no slider; it's drawn from Paper tokens: Switch's 27 knob on a raised surface, a 4 fill
+// track filled in brand like the Switch's on state.
+const THUMB = 27
 const HEIGHT = 44
 const WEB = Platform.OS === 'web'
 
 /**
- * A stepped slider drawn like iOS's: a thin track filled blue up to a white thumb.
+ * A stepped slider drawn like iOS's: a thin track filled in brand up to a round thumb.
  * JS-thread gestures: the page bundle has no worklet plugin. The thumb and fill read one shared
  * value, so a step moves them without waiting for the screen's re-render.
  */
@@ -43,7 +43,6 @@ export function MobileSlider({
   disabled = false,
   testID
 }: MobileSliderProps) {
-  const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const thumbX = useSharedValue(0)
   const live = useRef({ value, width, onValueChange, onSlidingComplete })
@@ -134,7 +133,8 @@ export function MobileSlider({
   return (
     <GestureDetector gesture={gesture} touchAction="pan-y">
       <View
-        style={[styles.root, disabled && styles.disabled]}
+        // The gesture's own view stays a plain View; Paper's disabled dim is the Switch's 50%.
+        style={disabled ? DISABLED_ROOT : ROOT}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
@@ -163,10 +163,15 @@ export function MobileSlider({
         }
         testID={testID}
       >
-        <View style={styles.track}>
-          <Animated.View style={[styles.fill, fillStyle]} />
-        </View>
-        <Animated.View style={[styles.thumb, thumbStyle]} />
+        <CssView className="mx-[13.5px] h-1 flex-row overflow-hidden rounded-full bg-fill">
+          {/* Animated views carry only the animated values; the drawn parts take classes. */}
+          <Animated.View style={fillStyle}>
+            <CssView className="h-1 bg-brand" />
+          </Animated.View>
+        </CssView>
+        <Animated.View style={[THUMB_SLOT, thumbStyle]}>
+          <CssView className="size-[27px] rounded-full bg-popover shadow-menu" />
+        </Animated.View>
       </View>
     </GestureDetector>
   )
@@ -177,33 +182,6 @@ function thumbOffset(value: number, min: number, max: number, width: number): nu
   return Math.max(0, width - THUMB) * fraction
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: { height: HEIGHT, justifyContent: 'center' },
-  disabled: { opacity: feedback.disabledOpacity },
-  track: {
-    height: TRACK_HEIGHT,
-    marginHorizontal: THUMB / 2,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    overflow: 'hidden'
-  },
-  // Monochrome like MobileSwitch's on state, so a page's controls share one ink.
-  fill: {
-    height: TRACK_HEIGHT,
-    backgroundColor: colors.textPrimary
-  },
-  thumb: {
-    position: 'absolute',
-    left: 0,
-    top: (HEIGHT - THUMB) / 2,
-    width: THUMB,
-    height: THUMB,
-    borderRadius: radii.pill,
-    backgroundColor: '#ffffff',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2
-  }
-}))
+const THUMB_SLOT = { position: 'absolute', top: (HEIGHT - THUMB) / 2, left: 0 } as const
+const ROOT = { height: HEIGHT, justifyContent: 'center' } as const
+const DISABLED_ROOT = { ...ROOT, opacity: 0.5 } as const

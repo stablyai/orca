@@ -21,6 +21,7 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }))
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
+  cubicBezier: () => 'cubic-bezier',
   Easing: { bezier: () => (t: number) => t },
   useAnimatedStyle: () => ({}),
   useSharedValue: (value: number) => ({ value }),

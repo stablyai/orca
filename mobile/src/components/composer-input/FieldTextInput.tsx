@@ -6,7 +6,7 @@ import {
   type TextStyle,
   type TextInputInstance
 } from 'react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { composerInputStylesSheet as stylesSheet } from './composer-input-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -19,14 +19,15 @@ type FieldTextInputProps = Omit<
   style?: StyleProp<TextStyle>
 }
 
-// A field drawn on the TextInput itself, for boxes that set their own size.
+// A field drawn on the TextInput itself (Paper's TextField fill and radius), for boxes that set their own size.
 export function FieldTextInput({ style, ...inputProps }: FieldTextInputProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   return (
     <TextInput
-      placeholderTextColor={colors.textMuted}
-      selectionColor={colors.accentBlue}
+      placeholderTextColor={colors.faintForeground}
+      selectionColor={colors.brand}
+      cursorColor={colors.brand}
       {...inputProps}
       style={[styles.fieldInput, style]}
     />

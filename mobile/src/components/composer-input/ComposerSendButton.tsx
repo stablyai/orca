@@ -1,5 +1,6 @@
 import { ArrowUp } from 'lucide-react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ICON_STROKE } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import {
   COMPOSER_COMPACT_CONTROL_HIT_SLOP,
@@ -26,17 +27,18 @@ export function ComposerSendButton({
   size?: 'default' | 'compact'
 }): React.JSX.Element {
   const styles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const compact = size === 'compact'
   return (
     <MobilePendingButton
       label={label}
       iconOnly
       icon={
+        // Paper IconButton filled: a 24 glyph (20 in the compact 32 control), faint while there's nothing to send.
         <ArrowUp
-          size={compact ? 15 : 19}
-          color={canSend ? colors.bgBase : colors.textMuted}
-          strokeWidth={2.4}
+          size={compact ? 20 : 24}
+          color={canSend ? colors.primaryForeground : colors.faintForeground}
+          strokeWidth={ICON_STROKE}
         />
       }
       pending={sending}
@@ -46,7 +48,7 @@ export function ComposerSendButton({
       style={[styles.sendButton, compact && styles.compactSendButton]}
       // Nothing to send is Send's own empty look, not the locked-control dim.
       disabledStyle={styles.sendButtonDisabled}
-      spinnerColor={colors.bgBase}
+      spinnerColor={colors.primaryForeground}
       hitSlop={compact ? COMPOSER_COMPACT_CONTROL_HIT_SLOP : COMPOSER_CONTROL_HIT_SLOP}
     />
   )

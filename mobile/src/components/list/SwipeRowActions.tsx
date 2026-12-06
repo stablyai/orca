@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Dimensions, Pressable, Text, View } from 'react-native'
+import { Dimensions, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -10,8 +10,10 @@ import Animated, {
   withSpring,
   withTiming
 } from 'react-native-reanimated'
-import { feedback, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { ICON_STROKE } from '../../ui/icon'
+import { MotionSurface, Pressable } from '../../ui/primitives'
+import { pressFeedbackStyle, usePressedState } from '../controls/press-feedback'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { SETTLE_SPRING } from '../motion/sheet-motion-values'
@@ -22,8 +24,8 @@ import {
   RUBBER_BAND
 } from '../motion/gesture-release-motion'
 
-// The width an action uncovers; a release heading past half of it settles open.
-const ACTION_WIDTH = 84
+// The width an action uncovers (Paper's swipe action); a release heading past half of it settles open.
+const ACTION_WIDTH = 74
 // A row is smaller than a sheet or the side panel, so it settles a little sooner; it never
 // swings past where it rests, which would bare a sliver of the side with no action.
 const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }
@@ -118,7 +120,6 @@ function SwipeRowActionsInner({
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -258,39 +259,25 @@ function SwipeRowActionsInner({
     },
     [dragEndedAt, offset, row]
   )
-  // `fromRight` counts trailing actions in from the row's right edge.
-  const renderAction = (action: SwipeRowAction, fromRight: number | null) => {
-    const Icon = action.icon
-    return (
-      <Pressable
-        key={action.label}
-        style={({ pressed }) => [
-          styles.action,
-          fromRight === null ? styles.leading : { right: fromRight * ACTION_WIDTH },
-          { backgroundColor: action.background },
-          pressed && styles.actionPressed
-        ]}
-        disabled={!enabled}
-        onPress={() => {
-          row.shut()
-          action.onPress()
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel}
-      >
-        <Icon size={17} color={action.foreground} strokeWidth={2.2} />
-        <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
-      </Pressable>
-    )
-  }
+  const renderAction = (action: SwipeRowAction, fromRight: number | null) => (
+    <SwipeActionButton
+      key={action.label}
+      action={action}
+      fromRight={fromRight}
+      enabled={enabled}
+      onPress={() => {
+        row.shut()
+        action.onPress()
+      }}
+    />
+  )
   return (
     <View>
-      <Animated.View pointerEvents="box-none" style={[styles.actions, actionsStyle]}>
+      <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, actionsStyle]}>
         {leading ? (
           <Animated.View
             style={[
-              styles.stretch,
-              { left: ACTION_WIDTH, backgroundColor: leading.background },
+              { ...STRETCH, left: ACTION_WIDTH, backgroundColor: leading.background },
               leadingStretch
             ]}
           />
@@ -298,8 +285,7 @@ function SwipeRowActionsInner({
         {trailingActions.length > 0 ? (
           <Animated.View
             style={[
-              styles.stretch,
-              { right: -maxLeft, backgroundColor: trailingActions[0].background },
+              { ...STRETCH, right: -maxLeft, backgroundColor: trailingActions[0].background },
               trailingStretch
             ]}
           />
@@ -317,19 +303,52 @@ function SwipeRowActionsInner({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  action: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: ACTION_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2
-  },
-  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  leading: { left: 0 },
-  stretch: { position: 'absolute', top: 0, bottom: 0 },
-  actionPressed: { opacity: feedback.pressedOpacity },
-  actionText: { fontSize: typography.metaSize, fontWeight: '600' }
-}))
+// `fromRight` counts trailing actions in from the row's right edge; null is the leading action.
+function SwipeActionButton({
+  action,
+  fromRight,
+  enabled,
+  onPress
+}: {
+  action: SwipeRowAction
+  fromRight: number | null
+  enabled: boolean
+  onPress: () => void
+}) {
+  const reducedMotion = useReduceMotion()
+  const press = usePressedState()
+  const Icon = action.icon
+  return (
+    <Pressable
+      className="absolute inset-y-0 w-[74px]"
+      style={{
+        ...(fromRight === null ? { left: 0 } : { right: fromRight * ACTION_WIDTH }),
+        backgroundColor: action.background
+      }}
+      disabled={!enabled}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={action.accessibilityLabel}
+    >
+      <MotionSurface
+        className="flex-1 items-center justify-center gap-0.5"
+        style={pressFeedbackStyle('button', press.pressed, { reduceMotion: reducedMotion })}
+      >
+        <Icon size={20} color={action.foreground} strokeWidth={ICON_STROKE} />
+        <Text
+          variant="subhead"
+          weight="semibold"
+          tone="inherit"
+          style={{ color: action.foreground }}
+        >
+          {action.label}
+        </Text>
+      </MotionSurface>
+    </Pressable>
+  )
+}
+
+// Past the actions, the outermost action's colour grows with the row (Animated views take no className).
+const STRETCH = { position: 'absolute', top: 0, bottom: 0 } as const

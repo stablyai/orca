@@ -1,8 +1,5 @@
-import { useCallback, useRef, type ReactNode, type Ref } from 'react'
+import { useCallback, useRef, useState, type ReactNode, type Ref } from 'react'
 import {
-  Pressable,
-  StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -10,7 +7,9 @@ import {
   type TextInputProps,
   type ViewStyle
 } from 'react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { FocusArea } from '../../ui/components/SearchField'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { composerInputStylesSheet as stylesSheet } from './composer-input-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -26,7 +25,8 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColor' | 's
   style?: StyleProp<ViewStyle>
 }
 
-// One line of text as a row of a grouped list; on its own it is a group of one.
+// One line of text in Paper's TextField control (44, fill, radius md, 2 pt brand ring on focus); a
+// caller's `style` can unframe it into a grouped list's row.
 export function TextField({
   inputRef,
   leading,
@@ -35,10 +35,13 @@ export function TextField({
   monospace = false,
   style,
   editable = true,
+  onFocus,
+  onBlur,
   ...inputProps
 }: TextFieldProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const [focused, setFocused] = useState(false)
   const ownInputRef = useRef<TextInputInstance>(null)
   const bindInputRef = useCallback(
     (node: TextInputInstance | null) => {
@@ -58,23 +61,20 @@ export function TextField({
       style={[
         styles.field,
         label ? styles.labelledField : null,
-        !editable && styles.disabled,
+        focused && editable && styles.focusedField,
         style
       ]}
     >
-      {editable ? (
-        <Pressable
-          accessible={false}
-          focusable={false}
-          tabIndex={-1}
-          onPress={() => ownInputRef.current?.focus()}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {editable ? <FocusArea onPress={() => ownInputRef.current?.focus()} /> : null}
       {leading != null ? <View pointerEvents="none">{leading}</View> : null}
       {label ? (
         <View pointerEvents="none">
-          <Text style={styles.fieldLabel} numberOfLines={1}>
+          <Text
+            variant="body"
+            tone={editable ? 'foreground' : 'faint'}
+            className="min-w-18"
+            numberOfLines={1}
+          >
             {label}
           </Text>
         </View>
@@ -82,10 +82,19 @@ export function TextField({
       <TextInput
         ref={bindInputRef}
         editable={editable}
-        placeholderTextColor={colors.textMuted}
-        selectionColor={colors.accentBlue}
-        style={[styles.fieldText, monospace && styles.mono]}
+        placeholderTextColor={colors.faintForeground}
+        selectionColor={colors.brand}
+        cursorColor={colors.brand}
+        style={[styles.fieldText, monospace && styles.mono, !editable && styles.disabledText]}
         accessibilityLabel={label}
+        onFocus={(event) => {
+          setFocused(true)
+          onFocus?.(event)
+        }}
+        onBlur={(event) => {
+          setFocused(false)
+          onBlur?.(event)
+        }}
         {...inputProps}
       />
       {trailing}

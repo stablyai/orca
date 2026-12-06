@@ -396,27 +396,21 @@ describe('MobileSegmentedControl combined equal-share and 44pt target minimum', 
     })
     const tabs = tree!.root.findAll((node) => node.props.accessibilityRole === 'tab')
     const minWidths = tabs.map((tab) => {
-      const resolved: unknown = tab.props.style({ pressed: false })
-      const styles: unknown[] = Array.isArray(resolved) ? resolved : []
-      return styles.reduce<number | undefined>((acc, entry) => {
-        if (
-          typeof entry === 'object' &&
-          entry !== null &&
-          'minWidth' in entry &&
-          typeof entry.minWidth === 'number'
-        ) {
-          return entry.minWidth
-        }
-        return acc
-      }, undefined)
+      const style: unknown = tab.props.style
+      return typeof style === 'object' &&
+        style !== null &&
+        'minWidth' in style &&
+        typeof style.minWidth === 'number'
+        ? style.minWidth
+        : undefined
     })
     return minWidths
   }
 
   it('keeps the wider equal-share minimum on a wide track and enforces the 44pt floor on a narrow track', () => {
-    // 366pt track with 3pt inset on each side -> floor(360 / 4) = 90pt (> 44pt).
+    // 366pt track with 2pt inset on each side -> floor(362 / 4) = 90pt (> 44pt).
     expect(tabMinWidthAtTrackWidth(366)).toEqual([90, 90, 90, 90])
-    // 140pt narrow track -> floor(134 / 4) = 33pt, raised to the 44pt floor.
+    // 140pt narrow track -> floor(136 / 4) = 34pt, raised to the 44pt floor.
     expect(tabMinWidthAtTrackWidth(140)).toEqual([44, 44, 44, 44])
   })
 })
