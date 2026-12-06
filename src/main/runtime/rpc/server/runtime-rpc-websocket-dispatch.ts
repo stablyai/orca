@@ -195,7 +195,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       device.scope,
       authenticatedSocket,
       reply,
-      (bytes) => sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null }),
+      (bytes) => {
+        sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
+      },
       (beforeHandler, answer) =>
         this.dispatchForDevice(request, answer, sendBinary, ws, authenticatedSocket, {
           deviceId: device.deviceId,
