@@ -83,7 +83,7 @@ type ListRowProps = {
   accent?: boolean
   /** 'settings' (default) keeps the title at 400; 'content' (an item in a list of things) sets it at 500. */
   emphasis?: 'settings' | 'content'
-  /** Something new to read: the title at 600. */
+  /** Something new to read: true sets the title semibold, false (read) medium, so the two stay apart. */
   strong?: boolean
   onPress?: () => void
   onLongPress?: () => void
@@ -129,7 +129,7 @@ export function ListRow({
   expanded,
   destructive = false,
   accent = false,
-  strong = false,
+  strong,
   onPress,
   onLongPress,
   disabled = false,
@@ -145,8 +145,10 @@ export function ListRow({
   const press = usePressedState()
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const twoLine = subtitle !== undefined
-  // Paper: one-line titles are body, two-line titles semibold; `emphasis` has no Paper weight.
-  const semibold = twoLine || strong
+  // Paper: one-line titles are body, two-line titles semibold; a row that tracks unread drops to
+  // medium once read, so unread stays visible. `emphasis` has no Paper weight.
+  const weight: TitleWeight =
+    strong === true ? 'semibold' : strong === false ? 'medium' : twoLine ? 'semibold' : 'regular'
   const titleTone = disabled ? 'faint' : destructive ? 'danger' : accent ? 'brand' : 'foreground'
   const quiet = disabled ? 'faint' : 'muted'
   // Caller nodes can't be recoloured, so they take the Paper Switch's disabled dim instead.
@@ -155,13 +157,14 @@ export function ListRow({
     <View className="min-w-0 flex-1">
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText
-          style={titleTextStyle(colors, semibold, titleTone)}
+          style={titleTextStyle(colors, weight, titleTone)}
           text={title}
           email={titleEllipsis === 'email'}
         />
       ) : (
         <Text
-          variant={semibold ? 'headline' : 'body'}
+          variant="body"
+          weight={weight}
           tone={titleTone}
           numberOfLines={wrapTitle ? titleLines : 1}
         >
@@ -315,10 +318,12 @@ export function ListRow({
   )
 }
 
+type TitleWeight = 'regular' | 'medium' | 'semibold'
+
 // MiddleEllipsisText takes a style, so the title's Paper text style is spelled out for it.
 function titleTextStyle(
   colors: UiColors,
-  semibold: boolean,
+  weight: TitleWeight,
   tone: 'faint' | 'danger' | 'brand' | 'foreground'
 ): TextStyle {
   const color = {
@@ -330,7 +335,7 @@ function titleTextStyle(
   return {
     ...textStyles.body,
     // The native weight on the page too: a style takes only hundreds (600 for Paper's 590).
-    fontWeight: fontWeights[semibold ? 'semibold' : 'regular'].native,
+    fontWeight: fontWeights[weight].native,
     color
   }
 }
