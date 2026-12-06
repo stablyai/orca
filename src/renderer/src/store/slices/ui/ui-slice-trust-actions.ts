@@ -37,10 +37,10 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         return { trustedOrcaHooks: next }
       }),
     setupScriptPromptDismissedRepoIds: [],
-    dismissSetupScriptPrompt: (repoHostIdentity) =>
+    dismissSetupScriptPrompt: (repoId) =>
       set((s) => {
-        const dismissalKey = getSetupScriptPromptDismissalKey(repoHostIdentity)
-        if (!repoHostIdentity || s.setupScriptPromptDismissedRepoIds.includes(dismissalKey)) {
+        const dismissalKey = getSetupScriptPromptDismissalKey(repoId)
+        if (!repoId || s.setupScriptPromptDismissedRepoIds.includes(dismissalKey)) {
           return s
         }
         const next = [...s.setupScriptPromptDismissedRepoIds, dismissalKey]

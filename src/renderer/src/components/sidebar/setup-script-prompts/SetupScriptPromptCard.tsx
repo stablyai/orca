@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { selectEphemeralVmWorkspaceRuntime } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
@@ -9,7 +10,7 @@ import {
   formatCandidateProvenance,
   formatCandidateSource,
   getDetectedSetupPreviewContent,
-  isSetupScriptPromptDismissed,
+  setupScriptPromptDismissal,
   isSilentSetupScriptPromptState
 } from '@/runtime/repo-hooks/setup-script-prompt'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -69,9 +70,21 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const isDismissed = activeRepoHostIdentity
-    ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
-    : false
+  const recipeSourceRepoId = useAppStore((state) =>
+    activeWorktreeId && activeRepo && activeWorktree?.repoId === activeRepo.id
+      ? selectEphemeralVmWorkspaceRuntime(state, activeWorktreeId)?.sourceRepoId
+      : undefined
+  )
+  const {
+    repoId: dismissalRepoId,
+    dismissed: isDismissed,
+    promote
+  } = setupScriptPromptDismissal(activeRepo?.id, recipeSourceRepoId, dismissedRepoIds)
+  useEffect(() => {
+    if (promote && dismissalRepoId) {
+      dismissSetupScriptPrompt(dismissalRepoId)
+    }
+  }, [promote, dismissalRepoId, dismissSetupScriptPrompt])
   const editedSetupDraft =
     setupDraftEdit?.repoHostIdentity === activeRepoHostIdentity ? setupDraftEdit.draft : null
 
@@ -163,7 +176,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   }, [activeRepo, activeRepoHostIdentity, openLocalCommandSettings, promptState])
 
   const handleDismiss = useCallback(() => {
-    if (activeRepo && activeRepoHostIdentity) {
+    if (activeRepo && activeRepoHostIdentity && dismissalRepoId) {
       if (
         promptState?.repoId === activeRepo.id &&
         promptState.repoHostIdentity === activeRepoHostIdentity &&
@@ -179,9 +192,9 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
           })
         )
       }
-      dismissSetupScriptPrompt(activeRepoHostIdentity)
+      dismissSetupScriptPrompt(dismissalRepoId)
     }
-  }, [activeRepo, activeRepoHostIdentity, dismissSetupScriptPrompt, promptState])
+  }, [activeRepo, activeRepoHostIdentity, dismissalRepoId, dismissSetupScriptPrompt, promptState])
 
   const saveSetupCandidate = useCallback(
     async (input: {
