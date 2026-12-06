@@ -10880,7 +10880,9 @@
           "bb4ac88514": "Yazı Tipi Kalınlığı",
           "5ae74b7796": "Terminal Tipografisi",
           "a157b95a08": "Yazı Tipi Ailesi",
-          "kitty_import": "Kitty’den içe aktar"
+          "kitty_import": "Kitty’den içe aktar",
+          "a14a427ae4": "Bölme ayırıcı çizgisinin kalınlığı.",
+          "835aad4f9d": "Ayırıcı Kalınlığı"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "Yazı Tipi Kalınlığı'ndan bağımsız olarak ayarlayın. Bazı yazı tipleri birkaç değeri tek bir yüze eşler; bu yüzden kalın görünüm değişmiyorsa Yazı Tipi Kalınlığı'nı düşürün veya başka bir yazı tipi seçin.",
@@ -11015,7 +11017,12 @@
           "44a006ab99": "Koyu Tema",
           "deleted_imported_theme": "“{{value0}}” silindi",
           "undo": "Geri al",
-          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın."
+          "5e0c24b5c8": "Açık modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
+          "cbe56a0f79": "Koyu modda bölmeler arasındaki ayırıcı çizgiyi kontrol eder.",
+          "match_dark_mode_description": "Koyu terminal temasını ve ayırıcı rengini açık modda da paylaşın.",
+          "match_dark_mode_theme_description": "Koyu terminal temasını açık modda da paylaşın.",
+          "43afde3df7": "Açık Ayırıcı Rengi",
+          "3a05b51211": "Koyu Ayırıcı Rengi"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI eflatun rengi",
@@ -12872,7 +12879,15 @@
             "651c993c32": "Yazı Tipi Ailesi",
             "64f6b4fdf6": "Odak Fareyi İzler",
             "kitty_import": "Kitty’den içe aktar",
-            "kitty_import_description": "Desteklenen ayarları kitty.conf dosyasından bir kez içe aktarır."
+            "kitty_import_description": "Desteklenen ayarları kitty.conf dosyasından bir kez içe aktarır.",
+            "781f49d942": "ayırıcı",
+            "77d9f9cd55": "Açık modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
+            "9c32726f47": "Koyu modda bölmeler arasındaki bölme ayırıcı çizgisini kontrol eder.",
+            "f637a7dee9": "kalınlık",
+            "e58d4040d0": "Bölme ayırıcı çizgisinin kalınlığı.",
+            "9ae234eae2": "Ayırıcı Kalınlığı",
+            "88f3d1cec0": "Koyu Mod Ayırıcı Rengi",
+            "18a9f63aff": "Açık Mod Ayırıcı Rengi"
           },
           "windows": {
             "search": {
@@ -14908,7 +14923,6 @@
           "noOtherAccess": "Başka erişim yok",
           "replacesShortcut": "{{value0}} ({{value1}}), {{value2}} için kısayolunuzun yerini alır.",
           "updatesKeepApproval": "Güncellemeler yalnızca yeni erişim için yeniden sorar",
-          "fullAccessUpdates": "Güncellemeler kodu sormadan değiştirebilir",
           "editsFileTypes": "Orca’da {{value0}} dosyalarını açar ve düzenler. Açtığı dosyaları okuyabilir.",
           "install": "Yükle ve etkinleştir",
           "keepOff": "Kapalı tut",
@@ -16999,7 +17013,8 @@
           "16a9f0446a": "İçe aktarılacak Ghostty ayarı bulunamadı",
           "ad19e5c916": "İçe aktarılıyor…",
           "906c4373fe": "ayarlar",
-          "moreTerminalOptions": "Yazı tipi, imleç ve palet dahil daha fazla terminal seçeneği <settings>Ayarlar → Terminal</settings> bölümünde"
+          "moreTerminalOptions": "Yazı tipi, imleç ve palet dahil daha fazla terminal seçeneği <settings>Ayarlar → Terminal</settings> bölümünde",
+          "8ca01945f2": "Ayırıcılar"
         },
         "use": {
           "onboarding": {
@@ -22974,7 +22989,10 @@
         "gcloudProject": "Proje: {{project}}",
         "otherWaysMenu": "Diğer oturum açma yolları…",
         "useGcloudLogin": "gcloud oturumunuzu kullanın",
-        "otherWaysLabel": "Diğer oturum açma yolları"
+        "otherWaysLabel": "Diğer oturum açma yolları",
+        "useGateway": "Yapılandırılmış ağ geçidini kullan",
+        "gatewayFound": "Bu ana bilgisayarda Antigravity için yapılandırıldı",
+        "askGateway": "Bunun yerine yapılandırılmış Antigravity ağ geçidi kullanılsın mı?"
       },
       "pairedServerAsk": {
         "always": "{{server}} için her zaman izin ver",
@@ -25878,7 +25896,9 @@
       "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
       "lastReadAgo": "Son okuma {{time}}",
       "notReadYet": "Henüz okunmadı",
-      "notReadYetHint": "Bu hesap etkinken güncellenir"
+      "notReadYetHint": "Bu hesap etkinken güncellenir",
+      "gateway": "Yapılandırılmış ağ geçidi",
+      "gatewayOption": "Yapılandırılmış Antigravity ağ geçidiniz"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",

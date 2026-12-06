@@ -4759,7 +4759,8 @@
           "16a9f0446a": "Nenhuma configuração do Ghostty encontrada para importar",
           "ad19e5c916": "Importando…",
           "906c4373fe": "configurações",
-          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>"
+          "moreTerminalOptions": "Mais opções do terminal, como fonte, cursor e paleta, em <settings>Configurações → Terminal</settings>",
+          "8ca01945f2": "Divisores"
         },
         "use": {
           "onboarding": {
@@ -5666,7 +5667,15 @@
             "e4d3288a81": "Tema Claro",
             "3fdccf0277": "Espaçamento Interno Vertical",
             "651c993c32": "Família de Fonte",
-            "64f6b4fdf6": "Foco Segue o Mouse"
+            "64f6b4fdf6": "Foco Segue o Mouse",
+            "781f49d942": "divisor",
+            "77d9f9cd55": "Controla a linha divisória entre painéis no modo claro.",
+            "9c32726f47": "Controla a linha divisória entre painéis no modo escuro.",
+            "f637a7dee9": "espessura",
+            "e58d4040d0": "Espessura da linha divisória entre painéis.",
+            "9ae234eae2": "Espessura do Divisor",
+            "88f3d1cec0": "Cor do Divisor no Modo Escuro",
+            "18a9f63aff": "Cor do Divisor no Modo Claro"
           },
           "windows": {
             "search": {
@@ -7621,7 +7630,9 @@
           "d9c0df9673": "Altura de Linha",
           "bb4ac88514": "Peso da Fonte",
           "5ae74b7796": "Tipografia do Terminal",
-          "a157b95a08": "Família de Fonte"
+          "a157b95a08": "Família de Fonte",
+          "a14a427ae4": "Espessura da linha divisória entre painéis.",
+          "835aad4f9d": "Espessura do Divisor"
         },
         "CommitMessageAiPane": {
           "ad66ff886d": "Padrões da IA de Controle de Versão",
@@ -8746,7 +8757,12 @@
           "2318e07c68": "Modo do Tema",
           "3d91303d0d": "Tema Claro",
           "44a006ab99": "Tema Escuro",
-          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro."
+          "5e0c24b5c8": "Controla a linha divisória entre painéis no modo claro.",
+          "cbe56a0f79": "Controla a linha divisória entre painéis no modo escuro.",
+          "match_dark_mode_description": "Compartilha o tema de terminal escuro e a cor do divisor no modo claro.",
+          "match_dark_mode_theme_description": "Compartilha o tema de terminal escuro no modo claro.",
+          "43afde3df7": "Cor do Divisor no Modo Claro",
+          "3a05b51211": "Cor do Divisor no Modo Escuro"
         },
         "BrowserUsePane": {
           "67d9a53f47": "Gerenciar perfis",
@@ -11175,7 +11191,6 @@
           "noOtherAccess": "Nenhum outro acesso",
           "replacesShortcut": "{{value0}} ({{value1}}) substitui seu atalho para {{value2}}.",
           "updatesKeepApproval": "Atualizações só perguntam de novo por novo acesso",
-          "fullAccessUpdates": "Atualizações podem mudar o código sem perguntar",
           "editsFileTypes": "Abre e edita arquivos {{value0}} no Orca. Pode ler os arquivos que abre.",
           "install": "Instalar e ativar",
           "keepOff": "Manter desativado",
@@ -24002,7 +24017,10 @@
         "gcloudProject": "Projeto {{project}}",
         "otherWaysMenu": "Outras formas de entrar…",
         "useGcloudLogin": "Usar seu login do gcloud",
-        "otherWaysLabel": "Outras formas de entrar"
+        "otherWaysLabel": "Outras formas de entrar",
+        "useGateway": "Usar gateway configurado",
+        "gatewayFound": "Configurado para o Antigravity neste host",
+        "askGateway": "Usar o gateway Antigravity configurado em vez disso?"
       },
       "pairedServerAsk": {
         "always": "Sempre permitir {{server}}",
@@ -26308,7 +26326,9 @@
       "openSwitcherAria": "Abrir detalhes do Antigravity e alternador de contas",
       "lastReadAgo": "Última leitura {{time}}",
       "notReadYet": "Ainda não lido",
-      "notReadYetHint": "Atualiza quando esta conta está ativa"
+      "notReadYetHint": "Atualiza quando esta conta está ativa",
+      "gateway": "Gateway configurado",
+      "gatewayOption": "Seu gateway Antigravity configurado"
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",

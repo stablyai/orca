@@ -36,6 +36,7 @@ import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-set
 import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
+import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -215,6 +216,7 @@ export function normalizeLoadedGlobalSettings(
     openInApplications: normalizeOpenInApplications(parsed.settings?.openInApplications, {
       seedDefaults: true
     }),
+    allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,
     sourceControlGroupOrder: normalizedSourceControlGroupOrder,
