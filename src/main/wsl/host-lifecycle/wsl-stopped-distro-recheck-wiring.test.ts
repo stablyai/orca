@@ -61,7 +61,9 @@ beforeEach(() => {
   vi.mocked(runProcess).mockImplementation(async (spec) => {
     const args = spec.args ?? []
     runningReads += args.includes('--running') ? 1 : 0
-    const listed = args.includes('--running') ? running : ['Ubuntu', 'Debian', 'Alpine', 'Fedora']
+    const listed = args.includes('--running')
+      ? running
+      : ['Ubuntu', 'Debian', 'Alpine', 'Fedora', 'Kali']
     const bytes = Buffer.from(listed.map((distro) => `${distro}\r\n`).join(''), 'utf16le')
     return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
   })
@@ -154,23 +156,27 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   expect(runningReads).toBe(before + 1)
 })
 
-it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
+/** A host the launch found stopped: it waits on its distro's first confirmed running list. */
+async function launchDeferredHost(distro: string) {
   let clock = 0
   const recheck = createWslStoppedDistroRecheck(() => clock)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
   const service = { start: async () => {} } as unknown as WslHostService
   startWslHostServiceThenLaunchConnect(service, recheck)
-  const { port, connector } = hostPort('Fedora')
+  const { port, connector } = hostPort(distro)
+  const environmentId = `env-${distro}`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
-  const record = { environmentId: 'env-Fedora', distro: 'Fedora' } as WslHostDeploymentRecord
+  const record = { environmentId, distro } as WslHostDeploymentRecord
   const statuses = new Map<string, WslHostStatus>()
+  const listeners = new Set<() => void>()
+  let removed = false
   await connectWslHostsAtLaunch({
     deps: port.deps,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch uses only these methods.
     connector: connector as unknown as WslHostConnector,
-    records: async () => [record],
+    records: async () => (removed ? [] : [record]),
     mayWake: () => true,
-    status: (environmentId) => statuses.get(environmentId),
+    status: (id) => statuses.get(id),
     publish: (published, status) =>
       statuses.set(published.environmentId, {
         environmentId: published.environmentId,
@@ -178,14 +184,30 @@ it('connects a launch-deferred host on focus once its distro was started outside
         state: status.state,
         detail: null
       }),
-    onStatusesChanged: () => () => {}
+    onStatusesChanged: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
   })
-  expect(statuses.get('env-Fedora')?.state).toBe('distro-stopped')
+  expect(statuses.get(environmentId)?.state).toBe('distro-stopped')
+  const focus = (): void => {
+    clock += WSL_STOPPED_DISTRO_RECHECK_MS
+    app.focus()
+  }
+  const remove = (): void => {
+    removed = true
+    statuses.delete(environmentId)
+    listeners.forEach((listener) => listener())
+  }
+  return { connector, focus, remove }
+}
+
+it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
+  const { connector, focus } = await launchDeferredHost('Fedora')
   expect(connector.connect).not.toHaveBeenCalled()
   const before = runningReads
   running = ['Fedora']
-  clock += WSL_STOPPED_DISTRO_RECHECK_MS
-  app.focus()
+  focus()
   await vi.waitFor(() =>
     expect(connector.connect).toHaveBeenCalledWith('Fedora', {
       noBoot: true,
@@ -193,4 +215,16 @@ it('connects a launch-deferred host on focus once its distro was started outside
     })
   )
   expect(runningReads).toBe(before + 1)
+})
+
+it('stops focus reads once a launch-deferred host is removed', async () => {
+  const { connector, focus, remove } = await launchDeferredHost('Kali')
+  remove()
+  const before = runningReads
+  for (let times = 0; times < 3; times += 1) {
+    focus()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  expect(runningReads).toBe(before)
+  expect(connector.connect).not.toHaveBeenCalled()
 })

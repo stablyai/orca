@@ -138,7 +138,9 @@ function launchDeferrals(port: WslHostLaunchPort): DeferLaunchConnect {
     unsubscribe ??= port.onStatusesChanged(() => {
       // Deleting the visited entry mid-iteration is safe for a Map.
       for (const id of cancels.keys()) {
-        if (port.status(id)?.state === 'ready') {
+        // Ready, or removed: nothing is left for a running distro to connect.
+        const status = port.status(id)
+        if (!status || status.state === 'ready') {
           settle(id)
         }
       }
