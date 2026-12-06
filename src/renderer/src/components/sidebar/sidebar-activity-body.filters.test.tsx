@@ -30,12 +30,13 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(() => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the filter setters only call ui.set.
-  ;(window as unknown as { api: unknown }).api = { ui: { set: uiSet } }
+  // The filter setters only call ui.set.
+  vi.stubGlobal('api', { ui: { set: uiSet } })
 })
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   threads.empty = false
   uiSet.mockClear()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -66,8 +67,8 @@ function unreadsLabelClass(unreads: HTMLElement): string | undefined {
   return unreads.querySelector('span')?.className
 }
 
-async function openStatusMenu(): Promise<void> {
-  const trigger = await screen.findByRole('button', { name: 'Filter by status' }, LOAD_TIMEOUT)
+async function openStatusMenu(name = 'Filter by status'): Promise<void> {
+  const trigger = await screen.findByRole('button', { name }, LOAD_TIMEOUT)
   await act(async () => {
     fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
   })
@@ -123,6 +124,13 @@ it('says caught up, not "no matching activity", when nothing is listed under a s
   expect(await screen.findByText('You’re all caught up', undefined, LOAD_TIMEOUT)).toBeTruthy()
   expect(screen.queryByText('No matching activity')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+  // The saved filter stays in view and changeable from the toolbar, not hidden with the rows.
+  await openStatusMenu('Filter: Done')
+  await act(async () => {
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'All statuses' }))
+  })
+  expect(useAppStore.getState().activityInboxStatusFilter).toBe('all')
+  expect(screen.getByText('You’re all caught up')).toBeTruthy()
 })
 
 it('clears status, search and Unreads together from the empty state', async () => {
