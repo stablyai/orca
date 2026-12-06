@@ -255,6 +255,36 @@ describe('scanQwenUsageFiles', () => {
     expect(second.sessions[0]?.eventCount).toBe(2)
   })
 
+  it('reclaims events when a rewritten shard invalidates the saved checkpoint', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const usageDir = join(qwenHome, 'usage')
+    mkdirSync(usageDir, { recursive: true })
+    const shard = join(usageDir, 'token-usage-2025-08.jsonl')
+    const line = (id: string, inputTokens: number, outputTokens: number): string =>
+      `${JSON.stringify({
+        schemaVersion: 1,
+        id,
+        sessionId: 'sess-rewrite',
+        timestamp: '2025-08-01T00:00:00.000Z',
+        inputTokens,
+        outputTokens
+      })}\n`
+    // Large enough that a later shorter rewrite falls below the saved parse offset.
+    writeFileSync(shard, `${line('E', 10, 0)}${line('X', 1, 0)}${' '.repeat(16_384)}\n`, 'utf8')
+
+    const worktrees = [
+      { repoId: 'r', worktreeId: 'w', path: join(root, 'missing'), displayName: 'w' }
+    ]
+    const first = await scanQwenUsageFiles(worktrees, [], undefined, [qwenHome])
+    expect(first.processedFiles[0]?.parseCheckpoint).toBeTruthy()
+
+    writeFileSync(shard, `${line('E', 10, 0)}${line('F', 20, 0)}`, 'utf8')
+    const second = await scanQwenUsageFiles(worktrees, first.processedFiles, undefined, [qwenHome])
+
+    expect(second.sessions[0]?.totalTokens).toBe(30)
+    expect(second.sessions[0]?.eventCount).toBe(2)
+  })
+
   it('discovers shards from multiple runtime roots', async () => {
     const primary = join(root, 'primary')
     const managed = join(root, 'managed-account')

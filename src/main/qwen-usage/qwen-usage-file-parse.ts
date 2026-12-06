@@ -33,6 +33,10 @@ export async function parseQwenUsageFile(
       const resume = allowResume
         ? await resolveQwenUsageParseCheckpoint(input.info.path, input.previous, reader)
         : null
+      if (!resume) {
+        // Full reread must reclaim events; keep append-only reservations only while resuming.
+        input.releaseClaimedEventKeys()
+      }
       const startOffset = resume?.parsedBytes ?? 0
       const accumulator = qwenUsageAggregation.createAccumulator()
       const ownedEventKeys = new Set(startOffset > 0 ? (input.previous?.ownedEventKeys ?? []) : [])
