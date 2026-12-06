@@ -164,19 +164,21 @@ export function createAgentCompletionHookObserver({
       options.dispatchHookLifecycle?.(payload)
       return
     }
+    const canAdvanceHookTurn =
+      !state.workingStatusObserved &&
+      state.lastCompletionSource === 'hook' &&
+      state.lastCompletedTurn === state.currentTurn &&
+      // Why: a new host turn-end stamp is a real end even right after a banner; replays restate it.
+      (Date.now() - state.lastCompletionAt >= 1_000 ||
+        payload.turnEndedAt !== undefined ||
+        (turnCompletedAt !== undefined &&
+          state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== undefined &&
+          state.lastCompletionIdentity.lastTurnCompletedAtNotified !== turnCompletedAt))
     if (
       turnCompletedAt !== undefined &&
       (turnCompletedAtAlreadyHandled(turnCompletedAt) ||
         state.lastCompletionIdentity?.lastTurnCompletedAtNotified === turnCompletedAt ||
-        (state.lastCompletedTurn === state.currentTurn &&
-          !(
-            !state.workingStatusObserved &&
-            state.lastCompletionSource === 'hook' &&
-            (Date.now() - state.lastCompletionAt >= 1_000 ||
-              payload.turnEndedAt !== undefined ||
-              (state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== undefined &&
-                state.lastCompletionIdentity.lastTurnCompletedAtNotified !== turnCompletedAt))
-          )))
+        (state.lastCompletedTurn === state.currentTurn && !canAdvanceHookTurn))
     ) {
       if (
         state.lastCompletionSource === 'hook' &&
@@ -203,16 +205,7 @@ export function createAgentCompletionHookObserver({
       }
       return
     }
-    if (
-      !state.workingStatusObserved &&
-      state.lastCompletionSource === 'hook' &&
-      state.lastCompletedTurn === state.currentTurn &&
-      // Why: a new host turn-end stamp is a real end even right after a banner; replays restate it.
-      (Date.now() - state.lastCompletionAt >= 1_000 ||
-        payload.turnEndedAt !== undefined ||
-        (turnCompletedAt !== undefined &&
-          state.lastCompletionIdentity?.lastTurnCompletedAtNotified !== turnCompletedAt))
-    ) {
+    if (canAdvanceHookTurn) {
       state.currentTurn += 1
     }
     state.lastCompletionIdentity = identity
