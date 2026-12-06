@@ -1037,7 +1037,8 @@
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
         "antigravityToggleDescription": "Show Antigravity subscription usage for the active workspace.",
         "deepseekToggleDescription": "Show DeepSeek API prepaid balance.",
-        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account."
+        "copilotToggleDescription": "Show remaining AI credits for your GitHub Copilot CLI account.",
+        "mistralVibeToggleDescription": "Show Mistral Vibe monthly budget usage from the Vibe CLI sign-in."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6798,7 +6799,8 @@
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage",
             "deepseekUsageMenu": "DeepSeek Balance",
-            "copilotUsageMenu": "Copilot Usage"
+            "copilotUsageMenu": "Copilot Usage",
+            "mistralVibeUsageMenu": "Mistral Vibe Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7029,6 +7031,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
               }
             }
           },
@@ -12218,7 +12226,11 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "mistralVibeUsage": "Mistral Vibe usage",
+            "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -27170,6 +27182,27 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically"
+    },
+    "mistralVibe": {
+      "title": "Mistral Vibe",
+      "description": "Shows your monthly Vibe Code budget using the same sign-in as the vibe CLI.",
+      "docs": "Vibe CLI docs",
+      "loading": "Loading…",
+      "signedIn": "Signed in",
+      "notSignedIn": "Not signed in to Mistral Vibe",
+      "signInHint": "In a terminal, run vibe and sign in (or set MISTRAL_API_KEY), then click Refresh usage here.",
+      "refresh": "Refresh usage",
+      "monthlyTitle": "Monthly budget",
+      "monthlyDescription": "Same Vibe Code usage % as the usage gauge in the vibe footer.",
+      "resets": "Resets {{when}}",
+      "searchTitle": "Mistral Vibe Usage",
+      "searchDescription": "Monthly Vibe Code budget from the vibe CLI sign-in or MISTRAL_API_KEY.",
+      "source": {
+        "env": "API key from MISTRAL_API_KEY",
+        "dotenv": "API key from ~/.vibe/.env",
+        "keyring": "API key saved by Vibe in the system keyring",
+        "oidc": "Vibe browser sign-in"
+      }
     }
   },
   "fileSearch": {

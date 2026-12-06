@@ -69,6 +69,10 @@ export function resolveProviderUsagePolicy(
         : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'mistral-vibe':
+      return isTuiAgentEnabled('mistral-vibe', disabled) && usageSurfaceShown
+        ? 'enabled'
+        : 'disabled'
     case 'minimax':
     case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'

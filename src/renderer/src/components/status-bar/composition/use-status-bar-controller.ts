@@ -103,7 +103,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     copilot,
     zcode,
     muse,
-    deepseek
+    deepseek,
+    mistralVibe
   } = rateLimits
   // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
   const usageSettings = {
@@ -129,6 +130,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
+  const visibleMistralVibe = getVisibleUsageProvider('mistral-vibe', mistralVibe, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
@@ -161,6 +163,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showMuse = showCliProvider('muse', visibleMuse)
   // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
   const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
+  // Vibe often lives outside PATH (uv's ~/.local/bin); a readable credential establishes usage.
+  const showMistralVibe = visibleMistralVibe !== null && statusBarItems.includes('mistral-vibe')
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
@@ -184,7 +188,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showCopilot ? visibleCopilot : null,
     showZcode ? visibleZcode : null,
     showMuse ? visibleMuse : null,
-    showDeepSeek ? visibleDeepSeek : null
+    showDeepSeek ? visibleDeepSeek : null,
+    showMistralVibe ? visibleMistralVibe : null
   ]
     .filter((p): p is ProviderRateLimits => p !== null)
     // Why: the usage row clips from the end, so placeholders give way first.
