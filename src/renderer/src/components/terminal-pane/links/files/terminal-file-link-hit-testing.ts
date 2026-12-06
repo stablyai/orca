@@ -133,15 +133,6 @@ function resolveTerminalFileClick(
   return needsProbe || immediate ? { shown, best, toProbe, visible, immediate } : null
 }
 
-export function terminalFileClickWins(
-  buffer: { getLine(y: number): IBufferLine | undefined },
-  position: { x: number; y: number },
-  terminalColumns: number,
-  deps: FileLinkHitTestDeps
-): boolean {
-  return resolveTerminalFileClick(buffer, position, terminalColumns, deps) !== null
-}
-
 export function openFilePathLinkAtBufferPosition(
   buffer: { getLine(y: number): IBufferLine | undefined },
   position: { x: number; y: number },

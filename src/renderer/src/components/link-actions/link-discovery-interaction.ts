@@ -21,13 +21,22 @@ export type LinkDiscoveryInteraction = {
   focus: (fromKeyboard: boolean) => void
 }
 
-let active: { trigger: LinkDiscoveryTrigger; interaction: LinkDiscoveryInteraction } | null = null
+let active: {
+  trigger: LinkDiscoveryTrigger
+  interaction: LinkDiscoveryInteraction
+  isCurrent?: () => boolean
+} | null = null
 let generation = 0
 const ACTIVATION_TOLERANCE = 4
 
 /** A repeat activation of the open chooser's link hands focus back to the chooser, not the link. */
 export function refocusActiveDiscovery(event: MouseEvent): boolean {
-  if (!active?.trigger.isLive() || !active.trigger.matches(event)) {
+  // A chooser whose link changed owner since it opened is replaced by a new one, not reused.
+  if (
+    !active?.trigger.isLive() ||
+    !active.trigger.matches(event) ||
+    active.isCurrent?.() === false
+  ) {
     return false
   }
   active.interaction.focus(event.detail === 0)
@@ -39,7 +48,8 @@ export function startLinkDiscoveryInteraction(
   opening: MouseEvent,
   close: () => void,
   restoreFocus: () => void,
-  onOutside?: (event: PointerEvent) => void
+  onOutside?: (event: PointerEvent) => void,
+  isCurrent?: () => boolean
 ): LinkDiscoveryInteraction {
   active?.interaction.dismiss(false)
   const version = ++generation
@@ -262,7 +272,7 @@ export function startLinkDiscoveryInteraction(
       ;(row ?? content)?.focus({ preventScroll: true })
     }
   }
-  active = { trigger, interaction }
+  active = { trigger, interaction, isCurrent }
   stopTriggerWatch = trigger.subscribe?.(dismiss, check)
   stopObserving = onNewLinkPreferenceChoice(dismiss)
   return interaction

@@ -48,6 +48,7 @@ function linkContext(
       canRequestAction: () => true
     } as unknown as TerminalLinkActionContext['pointerGesture'],
     claimPtyMouse: () => true,
+    claimDirectPtyMouse: () => true,
     request: (request) => requests.push(request),
     focusTerminal: () => {},
     plainClickBehavior: 'actions',

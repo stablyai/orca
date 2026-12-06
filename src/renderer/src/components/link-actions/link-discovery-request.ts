@@ -115,15 +115,13 @@ export function showLinkDiscovery<Extra extends object>(args: {
     if (
       !destination ||
       !request.discovery?.claimSelection() ||
-      !isLinkDiscoveryPending(useAppStore.getState().settings)
+      !isLinkDiscoveryPending(useAppStore.getState().settings) ||
+      // Before Remember starts: starting it supersedes an earlier selection that is still saving.
+      !stillOwned()
     ) {
       return
     }
     const admit = rememberOnAdmission(destination, { remember: true })
-    if (!stillOwned()) {
-      admit?.('refused')
-      return
-    }
     open(destination, (outcome) => admit?.(stillOwned() ? outcome : 'superseded'), stillOwned)
   })
   const discoveryAnchor = trigger.anchorRect(event)
@@ -142,7 +140,8 @@ export function showLinkDiscovery<Extra extends object>(args: {
       event,
       () => args.close(request),
       restoreFocus,
-      args.onOutside
+      args.onOutside,
+      stillOwned
     )
   }
   args.present(request)

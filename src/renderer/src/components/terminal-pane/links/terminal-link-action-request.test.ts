@@ -17,6 +17,7 @@ function context(overrides: Partial<TerminalLinkActionContext>): TerminalLinkAct
       canRequestAction: () => true
     } as unknown as TerminalLinkActionContext['pointerGesture'],
     claimPtyMouse: () => true,
+    claimDirectPtyMouse: () => true,
     request: (request) => requests.push(request),
     focusTerminal: () => {},
     ...overrides

@@ -6,10 +6,7 @@ import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-
 import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { buildCandidateLogicalLinesForBufferPosition } from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
-import {
-  openFilePathLinkAtBufferPosition,
-  terminalFileClickWins
-} from './terminal-file-link-hit-testing'
+import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import './terminal-file-open-routing'
 import { shouldOpenTerminalFileWithSystemDefault } from '../../host-files/terminal-file-path-mapping'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
@@ -231,27 +228,6 @@ function fileClickDeps(paneId: number, deps: LinkHandlerDeps) {
     sourceTabId: deps.sourceTabId,
     onOpenFailure: showFileLinkOpenFailureToast
   }
-}
-
-export function terminalFileFallbackWins(
-  paneId: number,
-  terminal: Terminal,
-  event: MouseEvent,
-  deps: LinkHandlerDeps
-): boolean {
-  if (!isTerminalLinkDirectActivation(event)) {
-    return false
-  }
-  const position = getTerminalBufferPositionForMouseEvent(terminal, event)
-  return Boolean(
-    position &&
-    terminalFileClickWins(
-      terminal.buffer.active,
-      position,
-      terminal.cols,
-      fileClickDeps(paneId, deps)
-    )
-  )
 }
 
 export function installFilePathLinkClickFallback(

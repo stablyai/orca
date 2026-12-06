@@ -16,6 +16,8 @@ type DeferredPtyInput = {
 
 export type TerminalLinkPtyMouseSuppression = IDisposable & {
   claimAction: () => boolean
+  /** For a direct open: claims a still-held press; false once this gesture's press went to the PTY. */
+  claimDirectAction: () => boolean
   handlePtyInput: (data: string, forward: (data: string) => void) => void
 }
 
@@ -34,6 +36,8 @@ export function installTerminalLinkPtyMouseSuppression(
   let deferredPtyInput: DeferredPtyInput[] | null = null
   let capturesPtyInput = false
   let actionClaimed = false
+  // This gesture's held press already reached the PTY, so the terminal app owns its release.
+  let releasedToPty = false
   let deferredInputFallbackTimer: number | null = null
   let deferredListenersInstalled = false
 
@@ -66,6 +70,7 @@ export function installTerminalLinkPtyMouseSuppression(
     actionClaimed = false
     removeDeferredListeners()
     if (shouldForward) {
+      releasedToPty = true
       for (const input of deferred) {
         input.forward(input.data)
       }
@@ -76,6 +81,7 @@ export function installTerminalLinkPtyMouseSuppression(
   }
   const handleMouseDown = (event: MouseEvent): void => {
     finishDeferredInput()
+    releasedToPty = false
     if (
       ((isTerminalLinkActionActivation(event) || isTerminalMiddleClickActivation(event)) &&
         shouldDeferPlainMouseEvent(event)) ||
@@ -169,13 +175,18 @@ export function installTerminalLinkPtyMouseSuppression(
 
   terminalElement?.addEventListener('mousedown', handleMouseDown, CAPTURE_LISTENER_OPTIONS)
   terminalElement?.addEventListener('mouseup', queueRestore, CAPTURE_LISTENER_OPTIONS)
+  const claimAction = (): boolean => {
+    if (deferredPtyInput === null || actionClaimed) {
+      return false
+    }
+    actionClaimed = true
+    return true
+  }
   return {
-    claimAction: () => {
-      if (deferredPtyInput === null || actionClaimed) {
-        return false
-      }
-      actionClaimed = true
-      return true
+    claimAction,
+    claimDirectAction: () => {
+      claimAction()
+      return !releasedToPty
     },
     handlePtyInput: (data, forward) => {
       if (deferredPtyInput !== null && capturesPtyInput && isXtermMouseReport(data)) {

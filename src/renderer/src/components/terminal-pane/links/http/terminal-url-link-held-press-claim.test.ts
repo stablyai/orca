@@ -66,6 +66,7 @@ function paneWithHeldDiscoveryPress(trigger: LinkDiscoveryTrigger | null) {
     pointerGesture: { canRequestAction: () => true, dispose: () => {} },
     // The pane binding's own claim, as the mount wires it.
     claimPtyMouse: suppression.claimAction,
+    claimDirectPtyMouse: suppression.claimDirectAction,
     request: () => {},
     focusTerminal: () => {},
     plainClickBehavior: 'none',
@@ -115,7 +116,9 @@ function paneWithHeldDiscoveryPress(trigger: LinkDiscoveryTrigger | null) {
     window.dispatchEvent(new Event('blur'))
     return handled
   }
-  return { forwarded, take, release }
+  /** Settles the deferral before release, as a drag or leaving the pane does. */
+  const releaseToPty = () => document.dispatchEvent(new Event('mouseleave'))
+  return { forwarded, take, release, releaseToPty }
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an opaque trigger: the direct path never reads it.
@@ -138,6 +141,15 @@ describe('a terminal direct open claims a held discovery press (C16 F3)', () => 
     expect(pane.take).toHaveBeenCalledOnce()
     expect(openRoutedHttpLink).not.toHaveBeenCalled()
     expect(showLinkDiscovery).not.toHaveBeenCalled()
+    expect(pane.forwarded).toEqual([PRESS, RELEASE])
+  })
+
+  it('a press already released to the PTY is not opened by a Shift release', () => {
+    const pane = paneWithHeldDiscoveryPress(TRIGGER)
+    pane.releaseToPty()
+    expect(pane.forwarded).toEqual([PRESS])
+    expect(pane.release({ shiftKey: true })).toBe(false)
+    expect(openRoutedHttpLink).not.toHaveBeenCalled()
     expect(pane.forwarded).toEqual([PRESS, RELEASE])
   })
 

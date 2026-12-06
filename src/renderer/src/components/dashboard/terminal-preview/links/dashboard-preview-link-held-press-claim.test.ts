@@ -108,6 +108,11 @@ async function dashboardPreview() {
     forwarded,
     write,
     pressLink: () => screen.dispatchEvent(trustedMouseEvent('mousedown', options)),
+    /** Moves past the drag threshold while staying on the URL. */
+    dragWithinLink: () =>
+      screen.dispatchEvent(
+        new MouseEvent('mousemove', { ...options, clientX: options.clientX + 10 })
+      ),
     /** The preview's own mouseup fallback activates the link; blur then settles the deferral. */
     releaseLink: (keys: MouseEventInit = {}) => {
       screen.dispatchEvent(trustedMouseEvent('mouseup', { ...options, ...keys }))
@@ -133,6 +138,17 @@ describe('a Dashboard preview direct open claims a held discovery press (C16 F3)
     // The link's row is rewritten before release, so the armed trigger is no longer live.
     await preview.write('\x1b[1;1Hsee https://example.com/ new')
     preview.releaseLink()
+    expect(state.opened).toEqual([])
+    expect(state.shown).toBe(0)
+    expect(preview.forwarded).toEqual([PRESS, RELEASE])
+  })
+
+  it('a press a drag already released to the PTY is not opened by a Shift release', async () => {
+    const preview = await dashboardPreview()
+    preview.pressLink()
+    preview.dragWithinLink()
+    expect(preview.forwarded).toEqual([PRESS])
+    preview.releaseLink({ shiftKey: true })
     expect(state.opened).toEqual([])
     expect(state.shown).toBe(0)
     expect(preview.forwarded).toEqual([PRESS, RELEASE])

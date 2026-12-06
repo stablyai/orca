@@ -58,7 +58,6 @@ type UrlLinkClickFallbackDeps = {
   /** Resolved per click: the pane's PTY (and its runtime binding) may not exist at install time. */
   getSourceOwner?: () => HttpLinkSourceOwner
   getLinkActionContext?: () => TerminalLinkActionContext | null
-  fileFallbackWins?: (event: MouseEvent) => boolean
   getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
@@ -115,8 +114,11 @@ export function handleTerminalHttpLink(
     }
   }
   if (isTerminalHttpLinkActivation(event)) {
-    // Shift added after a discovery press still opens here, so the held press must not replay.
-    deps.linkActionContext?.claimPtyMouse()
+    // Shift added after a discovery press still opens here, so the held press must not replay;
+    // a press already released to the PTY (a drag) leaves the release to the terminal app.
+    if (deps.linkActionContext?.claimDirectPtyMouse() === false) {
+      return false
+    }
     const forceDestination =
       deps.actionDestinations &&
       httpLinkDirectClickDestination(deps.actionDestinations, Boolean(event?.shiftKey))
@@ -233,8 +235,8 @@ export function installHttpLinkClickFallback(
           event,
           context.httpPlainClickBehavior ?? context.plainClickBehavior
         ),
+      // File precedence is decided at release: a winning file open claims this press first.
       (url) =>
-        !deps.fileFallbackWins?.(event) &&
         Boolean(
           terminalLinkDiscoveryContext(event, url, context, deps.worktreeId, deps.sourceTabId)
         )

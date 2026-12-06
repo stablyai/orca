@@ -406,6 +406,15 @@ describe('Remember after a rejected reply', () => {
     expect(notices.shown).toEqual([{ kind: 'unknown' }, { kind: 'unknown' }])
   })
 
+  it('lets a newer choice dismiss a failure notice that arriving fields leave alone', async () => {
+    await remember(rejected(async () => ({ openLinksInApp: false, httpLinkClickBehavior: 'ask' })))
+    expect(notices.shown).toEqual([{ kind: 'failed' }])
+    ops.noteLinkFieldsArrived({ openLinksInApp: false, httpLinkClickBehavior: 'ask' })
+    expect(notices.dismissed).toBe(0)
+    ops.beginLinkPreferenceOperation('settings', { httpLinkClickBehavior: 'ask' })
+    expect(notices.dismissed).toBe(1)
+  })
+
   it('stays silent for Settings writes and for a superseded Remember', async () => {
     const settingsOp = ops.beginLinkPreferenceOperation('settings', {
       httpLinkClickBehavior: 'ask'

@@ -43,6 +43,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   const t = useTranslate()
   const discoveryTitleId = useId()
   const discoveryHelperId = useId()
+  const destinationId = useId()
   const discovery = request?.discovery
   const attachDiscovery = useCallback(
     (content: HTMLDivElement | null) => {
@@ -303,10 +304,13 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={() => request.restoreFocus()}
-          {...(keyboardHost ? { role: 'menu', onKeyDown: onMenuKeyDown } : {})}
+          {...(keyboardHost
+            ? { role: 'menu', 'aria-labelledby': destinationId, onKeyDown: onMenuKeyDown }
+            : {})}
         >
           <div className="mb-0.5 flex items-center gap-1 overflow-hidden border-b border-border px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
             <span
+              id={destinationId}
               className="line-clamp-2 min-w-0 flex-1 break-all"
               data-terminal-link-destination
               title={request.destination}

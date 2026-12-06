@@ -119,6 +119,7 @@ export function installDashboardPreviewLinkInteraction(
           paneId: 0,
           pointerGesture: gesture,
           claimPtyMouse: suppression.claimAction,
+          claimDirectPtyMouse: suppression.claimDirectAction,
           request: deps.request,
           focusTerminal: () => terminal.focus(),
           plainClickBehavior,
@@ -170,12 +171,9 @@ export function installDashboardPreviewLinkInteraction(
       }
       return
     }
-    if (event.defaultPrevented || event.button !== 0) {
-      return
-    }
     const source = deps.getSource()
     const actions = source && actionsFor(uri, source)
-    if (!source || !actions) {
+    if (event.defaultPrevented || event.button !== 0 || !source || !actions) {
       return
     }
     const context = linkContext(source, uri)
@@ -201,9 +199,11 @@ export function installDashboardPreviewLinkInteraction(
       return
     }
     if (isTerminalLinkDirectActivation(event)) {
+      // Shift after a discovery press opens here unless that press already went to the PTY.
+      if (!suppression.claimDirectAction()) {
+        return
+      }
       event.preventDefault()
-      // Shift added after a discovery press still opens here, so the held press must not replay.
-      suppression.claimAction()
       actions.open(httpLinkDirectClickDestination(actions.destinations, event.shiftKey))
       terminal.clearSelection()
     } else if (

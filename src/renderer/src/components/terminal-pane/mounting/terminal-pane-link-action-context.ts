@@ -40,6 +40,7 @@ export function createTerminalPaneLinkActionContext(
       paneId,
       pointerGesture,
       claimPtyMouse: binding.ptyMouseSuppression.claimAction,
+      claimDirectPtyMouse: binding.ptyMouseSuppression.claimDirectAction,
       request: deps.requestTerminalLinkAction,
       focusTerminal: () => pane.terminal.focus(),
       plainClickBehavior,

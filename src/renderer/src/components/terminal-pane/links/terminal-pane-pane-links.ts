@@ -9,8 +9,7 @@ import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import {
   type LinkHandlerDeps,
   createFilePathLinkProvider,
-  installFilePathLinkClickFallback,
-  terminalFileFallbackWins
+  installFilePathLinkClickFallback
 } from './files/terminal-link-handlers'
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
@@ -109,8 +108,6 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     pane.id,
     installHttpLinkClickFallback(pane.terminal, {
       ...linkDeps,
-      fileFallbackWins: (event) =>
-        terminalFileFallbackWins(pane.id, pane.terminal, event, linkDeps),
       getSourceOwner: () => getHttpLinkSourceOwnerForPane(pane.id),
       getLinkActionContext: () => getLinkActionContext(pane.id, true),
       getActionDestinations: (url) => getHttpLinkActionDestinations(pane.id, url)

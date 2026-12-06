@@ -30,7 +30,8 @@ const notIssued = new Set<LinkPreferenceOperation>()
 /** Written but not yet settled, by acknowledgement: only a reply to that write can be its own echo. */
 const inFlight = new Map<LinkWriteAcknowledgement, LinkPreferenceOperation>()
 const choiceListeners = new Set<() => void>()
-let visible: { opId: number; requested: LinkPreferenceFields } | null = null
+/** Any shown notice, so a newer choice dismisses it; only a Saved notice tracks the fields it announced. */
+let visible: { opId: number; requested: LinkPreferenceFields | null } | null = null
 
 const LINK_KEYS = [
   'openLinksInApp',
@@ -72,7 +73,7 @@ function notify(op: LinkPreferenceOperation, kind: 'saved' | 'failed' | 'unknown
   if (op.source !== 'remember' || !isCurrent(op)) {
     return
   }
-  visible = kind === 'saved' ? { opId: op.id, requested: op.requested } : null
+  visible = { opId: op.id, requested: kind === 'saved' ? op.requested : null }
   try {
     showLinkPreferenceNotice(
       kind === 'saved' ? { kind, openLinksInApp: op.requested.openLinksInApp === true } : { kind }
@@ -138,7 +139,7 @@ export function noteIncomingLinkPatch(
 
 /** Link fields moved away from what a visible notice announced (E3). */
 export function noteLinkFieldsArrived(current: LinkPreferenceFields): void {
-  if (visible && !matches(current, visible.requested)) {
+  if (visible?.requested && !matches(current, visible.requested)) {
     dismissVisible()
   }
 }

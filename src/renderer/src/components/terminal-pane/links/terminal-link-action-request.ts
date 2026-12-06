@@ -18,6 +18,8 @@ export type TerminalLinkActionContext = {
   paneId: number
   pointerGesture: TerminalLinkPointerGesture
   claimPtyMouse: () => boolean
+  /** A direct open's claim: false when this gesture's held press already went to the PTY. */
+  claimDirectPtyMouse: () => boolean
   request: TerminalLinkActionRequester
   focusTerminal: () => void
   plainClickBehavior?: TerminalLinkClickBehavior

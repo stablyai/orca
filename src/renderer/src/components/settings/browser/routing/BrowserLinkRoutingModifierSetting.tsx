@@ -46,6 +46,8 @@ export function BrowserLinkRoutingModifierSetting({
         'modifier',
         'invert',
         'opposite',
+        // The catalog entry's description, so a search that finds it never hides this row.
+        getLinkRoutingModifierDescription({ openLinksInApp: false, isMac }, t),
         isMac ? 'cmd' : 'ctrl'
       ]}
     >

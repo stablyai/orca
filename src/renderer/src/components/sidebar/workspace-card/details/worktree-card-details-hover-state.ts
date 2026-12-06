@@ -2,14 +2,35 @@ import { useCallback, useRef, useState } from 'react'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
+const TABBABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+
+function isTabbable(element: Element): boolean {
+  return (
+    element instanceof HTMLElement && element.matches(TABBABLE_SELECTOR) && element.tabIndex >= 0
+  )
+}
+
+// Why: hover triggers are often plain rows that ignore focus(); fall back to the row's own
+// tab stop (an Activity row's activation button), then to the nearest focusable container
+// (the sidebar listbox), so keyboard users keep their place.
+function focusTargetFor(invoker: HTMLElement): HTMLElement | null {
+  const target = isTabbable(invoker)
+    ? invoker
+    : (Array.from(invoker.querySelectorAll(TABBABLE_SELECTOR)).find(isTabbable) ??
+      invoker.parentElement?.closest(TABBABLE_SELECTOR))
+  return target instanceof HTMLElement ? target : null
+}
+
 export function useWorktreeCardDetailsHoverControl() {
   const invokerRef = useRef<HTMLAnchorElement | null>(null)
   const registerInvoker = useCallback((invoker: HTMLAnchorElement | null) => {
     invokerRef.current = invoker
   }, [])
   const focusInvoker = useCallback(() => {
-    if (invokerRef.current?.isConnected) {
-      invokerRef.current.focus({ preventScroll: true })
+    const invoker = invokerRef.current
+    if (invoker?.isConnected) {
+      focusTargetFor(invoker)?.focus({ preventScroll: true })
     }
   }, [])
   const [open, setOpen] = useState(false)

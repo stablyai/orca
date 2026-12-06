@@ -62,6 +62,8 @@ export function getBrowserOpenLinksCopy(
         undefined,
         t
       ),
+      // The full option label, so searching the phrase the row shows still finds it.
+      t('components.settings.browser.openLinks.ask', 'Ask each time'),
       ...translateSearchKeyword(
         'components.settings.browser.openLinks.search.system',
         'system browser',
