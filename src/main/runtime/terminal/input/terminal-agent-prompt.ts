@@ -6,8 +6,11 @@ import {
 } from './agent-prompt-signals'
 import { assertTerminalInputAdmitted } from './terminal-input-admission'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
+import {
+  buildAgentPromptSubmissionVerify,
+  type AgentPromptSubmissionWritten
+} from './agent-prompt-submission-receipt'
 import type {
-  RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -24,9 +27,7 @@ import {
 import {
   type AgentPromptActivity,
   type AgentPromptWaitTextCache,
-  buildAcceptedAgentPromptDelivery,
-  resolveAgentPromptEffectTimeoutMs,
-  verifyAgentPromptSubmission
+  resolveAgentPromptEffectTimeoutMs
 } from './agent-prompt-submission-verification'
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
@@ -47,7 +48,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     generation: number,
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
-  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+  ): Promise<AgentPromptSubmissionWritten> {
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)
@@ -231,79 +232,65 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           ))
     const bytesWritten = activeWrite.pasteByteLength + submits
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
-    if (!options.acceptQueued || !options.requestId) {
-      await verifyAgentPromptSubmission({
-        baseline,
-        readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-        timeoutMs: effectTimeoutMs,
-        signal: observationSignal
-      })
-      return { submits, bytesWritten }
-    }
-    const binding = this.getTerminalPromptRequestBinding(handle)
-    const currentPty = this.ptysById.get(ptyId)
-    const { settlementAgent, inputAccepted } = buildAcceptedAgentPromptDelivery({
-      requestId: options.requestId,
-      foregroundAgent: currentPty?.foregroundAgent,
-      launchAgent: currentPty?.launchAgent,
-      processIncarnation: binding.processIncarnation,
-      generation,
+    // The post-write watch runs off the per-PTY queue, so a long watch never holds a later prompt (#57417).
+    const verifySubmission = buildAgentPromptSubmissionVerify({
       baseline,
-      submit: withheldFor
-        ? { pastedAt, renderWait, withheldFor }
-        : { pastedAt, renderWait, enteredAt }
+      readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+      timeoutMs: effectTimeoutMs,
+      signal: observationSignal,
+      submits,
+      bytesWritten,
+      ...(options.acceptQueued && options.requestId
+        ? {
+            request: {
+              handle,
+              generation,
+              requestId: options.requestId,
+              onInputAccepted: options.onInputAccepted,
+              observationTimeoutMs: options.observationTimeoutMs,
+              withheld: withheldFor !== null,
+              submit: withheldFor
+                ? { pastedAt, renderWait, withheldFor }
+                : { pastedAt, renderWait, enteredAt },
+              readProcessIncarnation: () =>
+                // The receipt reflects the process that took the write, not a handle re-read later (#57615).
+                incarnationId ?? this.getTerminalPromptRequestBinding(handle).processIncarnation,
+              readAgents: () => {
+                const currentPty = this.ptysById.get(ptyId)
+                return {
+                  foregroundAgent: currentPty?.foregroundAgent ?? null,
+                  launchAgent: currentPty?.launchAgent ?? null
+                }
+              },
+              registerRequest: () =>
+                this.registerAgentPromptRequest(
+                  ptyId,
+                  generation,
+                  options.requestId!,
+                  baseline.workingSequence,
+                  baseline.explicitWorkingStartedAt
+                ),
+              acceptTurnStart: (evidence) =>
+                this.acceptAgentPromptTurnStart(
+                  ptyId,
+                  generation,
+                  options.requestId!,
+                  baseline.workingSequence,
+                  baseline.explicitWorkingStartedAt,
+                  evidence
+                ),
+              forgetRequest: () =>
+                this.forgetAgentPromptRequest(ptyId, generation, options.requestId!)
+            }
+          }
+        : {})
     })
-    options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
-    // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
-    if (!settlementAgent || withheldFor) {
-      return { submits, bytesWritten, prompt: inputAccepted }
+    // Only a receipt watch runs off the queue: it alone carries request-scoped turn attribution, and
+    // a long --wait-submit must not hold later prompts (#57417). A plain send keeps its bounded watch
+    // inside its queue turn, so its evidence is never a later prompt's (#57615).
+    if (options.deferSubmissionVerify && options.acceptQueued && options.requestId) {
+      return { submits, bytesWritten, verify: verifySubmission }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
-      generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
-    try {
-      await verifyAgentPromptSubmission({
-        baseline,
-        readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-        acceptTurnStart: (evidence) =>
-          this.acceptAgentPromptTurnStart(
-            ptyId,
-            generation,
-            options.requestId!,
-            baseline.workingSequence,
-            baseline.explicitWorkingStartedAt,
-            evidence
-          ),
-        allowOutputEvidence: false,
-        signal: observationSignal,
-        timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
-      })
-      this.forgetAgentPromptRequest(ptyId, generation, options.requestId)
-      return {
-        submits,
-        bytesWritten,
-        prompt: {
-          ...inputAccepted,
-          stages: ['input_accepted', 'turn_started']
-        }
-      }
-    } catch (error) {
-      if (error instanceof Error && error.message === 'agent_prompt_stalled') {
-        return { submits, bytesWritten, prompt: inputAccepted }
-      }
-      if (error instanceof Error && error.message === 'agent_prompt_blocked') {
-        this.forgetAgentPromptRequest(ptyId, generation, options.requestId)
-        return {
-          submits,
-          bytesWritten,
-          prompt: { ...inputAccepted, observation: 'permission' }
-        }
-      }
-      throw error
-    }
+    return verifySubmission()
   }
 }
