@@ -144,6 +144,15 @@ export function WorktreeTitleInlineRename({
     openRenameEditor()
   }, [beginEditing, disabled, editing, onBeginEditingConsumed, openRenameEditor])
 
+  // Unmounting mid-edit (row churn, template swap) must release the parent's titleRenaming flag.
+  useEffect(
+    () => () => {
+      if (editingRef.current) {
+        onEditingChange?.(false)
+      }
+    },
+    [onEditingChange]
+  )
   const startRename = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       if (disabled) {
