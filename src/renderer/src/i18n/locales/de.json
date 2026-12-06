@@ -28745,7 +28745,7 @@
       "hostUnreachable": "{{host}} nicht erreichbar",
       "hostUpdate": "Orca auf {{host}} aktualisieren",
       "hostNoBots": "Orca auf {{host}} kann noch keine Bots ausführen",
-      "hostCantAcceptOffer": "Orca auf {{host}} kann das noch nicht annehmen",
+      "hostCantAcceptOffer": "Orca auf {{host}} kann diesen Bot noch nicht erstellen",
       "fromTemplate": "Vorlage",
       "purposeLabel": "Identität",
       "purposePlaceholder": "Wer er ist und was er tut",
