@@ -94,6 +94,11 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
       : { claimMessageId: String(row.claim_message_id) }),
     ...(row.quiet_rule === 'trailing' ? { quietRule: 'trailing' as const } : {}),
     ...(Number(row.empty_retried) === 1 ? { emptyRetried: true as const } : {}),
+    ...(typeof row.directed_slack_ref === 'string' ? { directedSlack: true as const } : {}),
+    ...(Number(row.acknowledgements) > 0 ? { acknowledged: true as const } : {}),
+    ...(outcome === undefined && Number(row.tools_ran) === 1
+      ? { retryToolsRan: true as const }
+      : {}),
     // An unfilled row's failure is its usage-limit cut's, kept for that cut's close.
     ...(outcome === undefined && row.failure_json !== null && row.failure_json !== undefined
       ? { cutFailure: JSON.parse(String(row.failure_json)) }

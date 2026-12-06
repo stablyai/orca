@@ -1,5 +1,6 @@
 import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
 import type {
+  JournalConnectorAcknowledgement,
   JournalConnectorReplyCut,
   JournalConnectorReplyCutRows,
   JournalConnectorReplyFill,
@@ -98,6 +99,23 @@ export class JournalSqlConnectorReplies {
       { kind: 'connector-replies-retry-hold', rows },
       rows.keys.length + rows.claims.length
     )
+  }
+
+  async acknowledge(
+    acknowledgement: JournalConnectorAcknowledgement
+  ): Promise<JournalConnectorReplyKey[]> {
+    if (this.db.readOnly) {
+      return []
+    }
+    const result = await this.db.serialize(LANE, (writer) =>
+      writer.maintain({ kind: 'connector-replies-acknowledge', acknowledgement })
+    )
+    return typeof result === 'object' &&
+      result !== null &&
+      'kind' in result &&
+      result.kind === 'connector-reply-acknowledgements'
+      ? result.keys
+      : []
   }
 
   /** The claiming message never became the continuation: its rows are their cut's again. */
