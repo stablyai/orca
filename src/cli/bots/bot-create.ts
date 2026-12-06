@@ -5,7 +5,8 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
-  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY
+  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
@@ -83,9 +84,9 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
 
 function createOffer(
   client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; on?: string }
+  params: Record<string, unknown> & { agent?: BotAgent; on?: string; launch?: unknown }
 ) {
-  if (params.agent === undefined && params.on === undefined) {
+  if (params.agent === undefined && params.on === undefined && params.launch === undefined) {
     return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
   }
   return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
@@ -114,6 +115,15 @@ function createOffer(
           throw new RuntimeClientError(
             'incompatible_runtime',
             'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
+          )
+        }
+        if (
+          params.launch !== undefined &&
+          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
+        ) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca can’t put a model on a card yet. Update Orca, or leave out --model and --effort.'
           )
         }
         return params
@@ -151,6 +161,15 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
   }
   const worktrees = await worktreesOf(client, worktreeSelectors)
+  const model = getOptionalStringFlag(flags, 'model')
+  const effort = getOptionalStringFlag(flags, 'effort')
+  if (effort !== undefined && model === undefined) {
+    throw new RuntimeClientError('invalid_argument', '--effort requires --model.')
+  }
+  // A model belongs to one agent: the card keeps it only while the owner keeps that agent.
+  if (model !== undefined && agent === undefined) {
+    throw new RuntimeClientError('invalid_argument', '--model requires --agent.')
+  }
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
@@ -166,6 +185,9 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(reports ? { reports } : {}),
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
+    ...(model !== undefined
+      ? { launch: { model, ...(effort !== undefined ? { options: { effort } } : {}) } }
+      : {}),
     ...(agent ? { agent } : {}),
     ...(on !== undefined ? { on } : {})
   })
