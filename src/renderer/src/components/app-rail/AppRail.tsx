@@ -26,6 +26,7 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
+import { ChatSplitRailButton } from './ChatSplitRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
@@ -130,7 +131,7 @@ export function AppRail({
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+    1 + (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -146,6 +147,7 @@ export function AppRail({
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
+    'chatSplitWorkbench',
     'account'
   ]
   const shownCurrentDestination =
@@ -413,6 +415,7 @@ export function AppRail({
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
+          <ChatSplitRailButton tabStop={tabStopItem === 'chatSplitWorkbench'} />
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

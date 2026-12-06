@@ -20,6 +20,7 @@ const APP_RAIL_ITEM_IDS = [
   'more',
   'workspaceBoard',
   'revealCurrent',
+  'chatSplitWorkbench',
   'account'
 ] as const
 export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number]

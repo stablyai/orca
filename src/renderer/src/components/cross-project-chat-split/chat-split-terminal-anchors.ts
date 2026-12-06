@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
 import type { ActivityTerminalPortalTarget } from '../activity/terminal-portal/activity-terminal-portal'
 import { resolveChatSplitTab } from './chat-split-reference'
 import { useChatSplitStore, chatSplitAnchorId } from './chat-split-state'
@@ -37,23 +37,17 @@ export function registerChatSplitTerminalAnchor(id: string, element: HTMLElement
 export function useChatSplitTerminalTargets(enabled: boolean): ActivityTerminalPortalTarget[] {
   const split = useChatSplitStore((state) => state.snapshot)
   const elements = useSyncExternalStore(subscribe, snapshotAnchors, snapshotAnchors)
-  const selectTerminals = useMemo(() => {
-    let previous: readonly (string | null)[] = []
-    return (state: AppState): readonly (string | null)[] => {
-      const next = split.panes.map(({ reference }) => {
+  const paneKeys = useAppStore(
+    useShallow((state) =>
+      split.panes.map(({ reference }) => {
         const tab = reference && resolveChatSplitTab(state, reference)
         if (tab?.contentType !== 'terminal') {
           return null
         }
         return tab.entityId
       })
-      if (next.length !== previous.length || next.some((key, index) => key !== previous[index])) {
-        previous = next
-      }
-      return previous
-    }
-  }, [split.panes])
-  const paneKeys = useAppStore(selectTerminals)
+    )
+  )
   const focusHandlers = useMemo(
     () => new Map(split.panes.map((pane) => [pane.id, () => focusChatSplitPane(pane.id)])),
     [split.panes]
