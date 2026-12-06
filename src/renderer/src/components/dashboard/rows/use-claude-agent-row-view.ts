@@ -9,6 +9,11 @@ import {
   readClaudeAgentViews,
   subscribeClaudeAgentViews
 } from '@/runtime/provider-accounts/observations/claude-agent-view-observations'
+import {
+  readTerminalSubagentView,
+  subscribeTerminalSubagentViews
+} from '@/lib/agent-session/navigation/terminal-subagent-view-state'
+import { isPiFamilySubagentTranscriptAgent } from '../../../../../shared/agent-session/subagents/pi-family-subagent-transcript'
 
 export function useClaudeAgentRowView(agent: DashboardAgentRow) {
   const paneKey = agent.activationPaneKey ?? agent.paneKey
@@ -33,24 +38,37 @@ export function useClaudeAgentRowView(agent: DashboardAgentRow) {
     const environment = state.runtimeEnvironments.find((item) => item.id === environmentId)
     return environment?.pairingRevision ?? environment?.createdAt
   })
-  const enabled = agentType === 'claude' && !structuredHostOwned
+  const claudeEnabled = agentType === 'claude' && !structuredHostOwned
+  const piFamilyEnabled = !structuredHostOwned && isPiFamilySubagentTranscriptAgent(agentType)
   const key = `${environmentId ?? 'local'}:${revision ?? ''}`
   const subscribe = useCallback(
-    (listener: () => void) =>
-      enabled
-        ? subscribeClaudeAgentViews(key, runtimeTargetForOwnerEnvironment(environmentId), listener)
-        : () => {},
-    [enabled, key, environmentId]
+    (listener: () => void) => {
+      if (claudeEnabled) {
+        return subscribeClaudeAgentViews(
+          key,
+          runtimeTargetForOwnerEnvironment(environmentId),
+          listener
+        )
+      }
+      if (piFamilyEnabled) {
+        return subscribeTerminalSubagentViews(listener)
+      }
+      return () => {}
+    },
+    [claudeEnabled, piFamilyEnabled, key, environmentId]
   )
-  const read = useCallback(
-    () =>
-      enabled
-        ? readClaudeAgentViews(key).find(
-            (view) => view.paneKey === paneKey && view.sessionId === providerSessionId
-          )
-        : undefined,
-    [enabled, key, paneKey, providerSessionId]
-  )
+  const read = useCallback(() => {
+    if (claudeEnabled) {
+      return readClaudeAgentViews(key).find(
+        (view) => view.paneKey === paneKey && view.sessionId === providerSessionId
+      )
+    }
+    if (piFamilyEnabled && providerSessionId) {
+      const openView = readTerminalSubagentView(paneKey)
+      return openView?.parentSessionId === providerSessionId ? openView : undefined
+    }
+    return undefined
+  }, [claudeEnabled, piFamilyEnabled, key, paneKey, providerSessionId])
   const view = useSyncExternalStore(subscribe, read, read)
   if (!view) {
     return null

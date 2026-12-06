@@ -56,6 +56,8 @@ export type AgentChildRowModel = {
   recencyAt: number
   settledAt?: number
   totalTokens?: number
+  /** Execution-host `.jsonl` transcript path for CLI subagents that write child session files. */
+  transcriptPath?: string
   canStop: boolean
   settled: boolean
   /** Work this child owns (a nested agent, a shell it launched), in host order. */
@@ -268,6 +270,7 @@ export function buildLegacyAgentChildRowModels(
       ),
       firstObservedAt: subagent.startedAt,
       recencyAt: context.parentObservedAt,
+      ...(subagent.transcriptPath !== undefined ? { transcriptPath: subagent.transcriptPath } : {}),
       canStop: false,
       settled: false,
       owned: []
