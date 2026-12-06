@@ -102,9 +102,9 @@ it('reclaims a dropped team catalog whose first refresh writes its snapshot duri
 
 it('reclaims a first refresh that publishes and retires between the two observations', async () => {
   const f = await fixture([])
-  let publishing: Promise<void> | undefined
+  let publishing: Promise<unknown> | undefined
   // The refresh publishes its snapshot and retires right after whichever observation comes first.
-  const publish = (): Promise<void> =>
+  const publish = (): Promise<unknown> =>
     (publishing ??= f.store.writeSnapshot({
       source: { id: ALPHA, source: ALPHA_SOURCE, addedAt: 1 },
       marketplaceCommit: 'c'.repeat(40),
