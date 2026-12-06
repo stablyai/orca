@@ -5,20 +5,12 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 // Cmd+K asks the opened destination's composer for focus outright; the sidebar reveal waits on that focus.
 
 /** The workspace's active tab: a home without its own chat yet shows whatever it last had open. */
 export function activeTabOf(workspaceId: string): string | null {
   return useAppStore.getState().activeTabIdByWorktree[workspaceId] ?? null
-}
-
-/** The group's room tab, as its open just showed or added it. */
-export function roomTabOf(group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>): string | null {
-  const tabs =
-    useAppStore.getState().unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]
-  return tabs?.find((tab) => tab.contentType === 'room' && tab.entityId === group.id)?.id ?? null
 }
 
 /** A tab with no chat composer ignores the request; one that mounts later takes it when it does. */
