@@ -13,6 +13,10 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { StructuredAgentLaunchSettlement } from '@/lib/agent-session/launch/continuation/structured-agent-launch-settlement'
 import { aiVaultSessionResumeInChatWorkspaceMatters } from './ai-vault-session-resume-in-chat'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { supportsStructuredAgentSessionRename } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { normalizeAgentSessionConversationName } from '../../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 const DISPLAY_NAME_MAX_LENGTH = 80
 
@@ -94,10 +98,33 @@ export async function resumeAiVaultSessionInNewWorkspace(
     )
     return null
   }
-  return resumeAiVaultSessionInNewChat(
+  const settlement = await resumeAiVaultSessionInNewChat(
     session,
     session.agent,
     createdWorkspaceId,
     createNonSecureContextUuid()
   )
+  if (settlement?.kind === 'structured' && displayName) {
+    await nameAdoptedChat(settlement.sessionId, displayName, session.executionHostId)
+  }
+  return settlement
+}
+
+/** Adopted chats open as "<Agent> Chat"; name them like their workspace so both read the same. */
+async function nameAdoptedChat(
+  sessionId: string,
+  title: string,
+  executionHostId: AiVaultSession['executionHostId']
+): Promise<void> {
+  const name = normalizeAgentSessionConversationName(title)
+  const target = structuredAgentSessionTargetForHost(executionHostId)
+  if (!name || !target || !(await supportsStructuredAgentSessionRename(target))) {
+    return
+  }
+  try {
+    await callRuntimeRpc(target, 'agentSession.rename', { sessionId, name })
+  } catch (error) {
+    // Why: the chat already opened; a missing name is cosmetic and the user can rename the tab.
+    console.warn('[ai-vault-resume-in-new-workspace] naming the adopted chat failed', error)
+  }
 }
