@@ -5,7 +5,6 @@ import {
 } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -24,10 +23,10 @@ import {
   type TeamUpdatePolicy
 } from './updater-release-policy'
 import {
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
+  getRemoteServerReleaseAssets,
   probeRemoteServerTagReadiness,
-  type PlatformManifestStatus
+  type PlatformManifestStatus,
+  type RemoteServerReleaseKind
 } from './updater-release-readiness'
 
 export type RemoteServerPolicySettingsReader = {
@@ -46,11 +45,13 @@ export type RemoteServerPolicyContext = {
 export type RemoteServerTargetInfo = {
   currentVersion: string
   hostPlatform?: NodeJS.Platform
-  installMode?: RemoteServerUpdateInstallMode
+  hostArch?: string
+  hostKind?: RemoteServerReleaseKind
 }
 
 export type RemoteServerReleaseResolution =
   | { kind: 'disabled' }
+  | { kind: 'unsupported-platform' }
   | { kind: 'target'; targetTag: string; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-ready' }
@@ -61,7 +62,7 @@ export type RemoteServerReleaseDeps = {
   fetchLatestStableTag?: typeof fetchLatestStableReleaseTag
   probeTagReadiness?: (
     tag: string,
-    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'installMode'>,
+    target: Pick<RemoteServerTargetInfo, 'hostPlatform' | 'hostArch' | 'hostKind'>,
     signal?: AbortSignal
   ) => Promise<PlatformManifestStatus>
   now?: () => number
@@ -190,6 +191,10 @@ export function rewriteUpdaterStatusResultWithClientPolicy(
 }
 
 export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
+export {
+  formatRemoteServerPlatform,
+  remoteServerReleaseTargetFromStatus
+} from './updater-release-readiness'
 
 export async function resolveRemoteServerReleaseTarget(
   target: RemoteServerTargetInfo,
@@ -208,6 +213,15 @@ export async function resolveRemoteServerReleaseTarget(
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return { kind: 'disabled' }
   }
+  const releaseAssets = getRemoteServerReleaseAssets(
+    target.hostKind ?? 'app',
+    target.hostPlatform,
+    target.hostArch
+  )
+  if (releaseAssets === null) {
+    return { kind: 'unsupported-platform' }
+  }
+  const requiredAsset = releaseAssets.length === 1 ? releaseAssets[0] : undefined
   const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
     ? effectiveTeam.updateChannel === 'rc'
       ? 'prerelease'
@@ -240,7 +254,8 @@ export async function resolveRemoteServerReleaseTarget(
       : {}),
     probeManifestStatus,
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
+    ...(target.hostArch ? { arch: target.hostArch } : {}),
+    ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: deps.signal
   })

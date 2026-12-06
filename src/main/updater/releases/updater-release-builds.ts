@@ -178,7 +178,7 @@ async function fetchReleaseBuildsPage(
   platform: NodeJS.Platform,
   page: ReleasePage,
   budget?: AbortSignal,
-  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  arch?: string,
   requiredAsset?: string
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel)
@@ -241,7 +241,7 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  arch?: string,
   options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
   const builds: ReleaseBuild[] = []

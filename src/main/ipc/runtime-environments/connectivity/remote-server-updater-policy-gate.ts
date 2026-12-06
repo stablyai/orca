@@ -22,8 +22,10 @@ import {
 } from '../../../updater/releases/updater-release-policy'
 import {
   effectiveTeamPolicyForServer,
+  formatRemoteServerPlatform,
   readDesktopRemoteServerPolicyContext,
   readTeamRemoteServerPolicyContext,
+  remoteServerReleaseTargetFromStatus,
   resolveRemoteServerReleaseTarget,
   validatePinnedInstallPolicy,
   type RemoteServerPolicyContext,
@@ -122,6 +124,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const teamManaged = managesUpdates(effectiveTeam)
   const supportsPinned =
     hostStatus.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY) === true
+  const hostTarget = remoteServerReleaseTargetFromStatus(hostStatus)
   const hostRuntimeId = hostStatus.runtimeId
 
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
@@ -158,8 +161,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       !(await isPinnedInstallAllowedByDelay({
         currentVersion,
         expectedVersion,
-        hostPlatform: hostStatus.hostPlatform,
-        installMode: hostStatus.remoteUpdateSupport?.installMode,
+        ...hostTarget,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -186,13 +188,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     )
   }
 
-  const resolveTarget = options.resolveTarget ?? resolveRemoteServerReleaseTarget
-  const resolved = await resolveTarget(
-    {
-      currentVersion,
-      hostPlatform: hostStatus.hostPlatform,
-      installMode: hostStatus.remoteUpdateSupport?.installMode
-    },
+  const resolved = await (options.resolveTarget ?? resolveRemoteServerReleaseTarget)(
+    { currentVersion, ...hostTarget },
     {
       includePrerelease: parsed.data.includePrerelease,
       includePerfPrerelease: parsed.data.includePerfPrerelease,
@@ -215,13 +212,16 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
     })
   }
-  if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
-    const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-    return snap(method, hostStatus, {
-      state: 'error',
-      ...updaterCodedMessage(code),
-      userInitiated: true
-    })
+  if (resolved.kind !== 'target') {
+    const coded =
+      resolved.kind === 'unsupported-platform'
+        ? updaterCodedMessage('releaseUnavailableForPlatform', {
+            platform: formatRemoteServerPlatform(hostStatus)
+          })
+        : updaterCodedMessage(
+            resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
+          )
+    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
   }
   return {
     kind: 'forward',

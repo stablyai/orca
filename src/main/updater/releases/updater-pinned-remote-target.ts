@@ -20,12 +20,11 @@ import {
   requiredMinimumVersion,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
-  isLinuxHeadlessServerTarget,
-  ORCA_SERVER_SHA256SUMS_ASSET,
-  type PlatformManifestStatus
+  getRemoteServerReleaseAssets,
+  type PlatformManifestStatus,
+  type RemoteServerReleaseKind
 } from './updater-release-readiness'
 
 export type HostPinnedTargetResult =
@@ -78,7 +77,8 @@ export async function isPinnedInstallAllowedByDelay(options: {
   currentVersion: string
   expectedVersion: string
   hostPlatform?: NodeJS.Platform
-  installMode?: RemoteServerUpdateInstallMode
+  hostArch?: string
+  hostKind?: RemoteServerReleaseKind
   team: TeamUpdatePolicy | undefined
   memberChannel: ReleaseChannel | null
   getUpdateDelayDays: (() => number) | null
@@ -104,9 +104,15 @@ export async function isPinnedInstallAllowedByDelay(options: {
   const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
   const now = (options.now ?? Date.now)()
   const minReleaseAgeMs = updateDelayDaysToMs(selection.delayDays)
-  const requiredAsset = isLinuxHeadlessServerTarget(options)
-    ? ORCA_SERVER_SHA256SUMS_ASSET
-    : undefined
+  const releaseAssets = getRemoteServerReleaseAssets(
+    options.hostKind ?? 'app',
+    options.hostPlatform,
+    options.hostArch
+  )
+  if (releaseAssets === null) {
+    return false
+  }
+  const requiredAsset = releaseAssets.length === 1 ? releaseAssets[0] : undefined
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
     includePrerelease: selection.includePrerelease,
@@ -115,6 +121,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
     now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
+    ...(options.hostArch ? { arch: options.hostArch } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: options.signal
@@ -136,7 +143,12 @@ export async function isPinnedInstallAllowedByDelay(options: {
   const older = await fetchOlderReleaseTags(
     (list) => list.some((entry) => entry.tag === tag),
     now,
-    { platform: options.hostPlatform, requiredAsset, signal: options.signal }
+    {
+      platform: options.hostPlatform,
+      arch: options.hostArch,
+      requiredAsset,
+      signal: options.signal
+    }
   )
   const staged = older?.find((entry) => entry.tag === tag)
   return staged !== undefined && isReleaseOldEnough(staged, now - minReleaseAgeMs)

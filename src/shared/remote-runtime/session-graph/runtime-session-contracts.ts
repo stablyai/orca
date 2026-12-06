@@ -93,6 +93,7 @@ export type RuntimeStatus = {
   remoteUpdateSupport?: RemoteServerUpdateSupport
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   hostPlatform?: NodeJS.Platform
+  hostArch?: string
   /** Optional display name reported by the answering runtime. */
   machineName?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */

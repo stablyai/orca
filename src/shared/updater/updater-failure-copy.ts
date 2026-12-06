@@ -6,6 +6,8 @@ export const UPDATER_FAILURE_COPY = {
   automaticInstallCheckpointFailed:
     'Orca could not save the current window before restarting. Try installing the update again.',
   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
+  releaseUnavailableForPlatform:
+    "No Orca release is built for this server's platform ({{platform}}). Update it manually.",
   updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",
   daemonProtocolDowngrade:
     'This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.',

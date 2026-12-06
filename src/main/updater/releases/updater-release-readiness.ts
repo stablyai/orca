@@ -4,7 +4,7 @@ import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { raceWithAbort } from './updater-release-delay'
@@ -170,25 +170,98 @@ async function getReleaseAssetReadiness(
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
 
-export function isLinuxHeadlessServerTarget(target: {
+export type RemoteServerReleaseKind = 'app' | 'server'
+
+export function remoteServerReleaseTargetFromStatus(status: {
   hostPlatform?: NodeJS.Platform
-  installMode?: RemoteServerUpdateInstallMode
-}): boolean {
-  return target.hostPlatform === 'linux' && target.installMode === 'supervised-headless-serve'
+  hostArch?: string
+  capabilities?: readonly string[]
+}): { hostPlatform?: NodeJS.Platform; hostArch?: string; hostKind: RemoteServerReleaseKind } {
+  return {
+    hostPlatform: status.hostPlatform,
+    hostArch: status.hostArch,
+    hostKind: status.capabilities?.includes(REMOTE_SERVER_UPDATE_CAPABILITY) ? 'app' : 'server'
+  }
+}
+
+export function formatRemoteServerPlatform(status: {
+  hostPlatform?: NodeJS.Platform
+  hostArch?: string
+}): string {
+  const arch = status.hostArch?.trim()
+  return arch ? `${status.hostPlatform ?? 'unknown'}-${arch}` : (status.hostPlatform ?? 'unknown')
+}
+
+/** Maps (kind, platform, arch) to release asset names, or null when Orca publishes no build for that target. */
+export function getRemoteServerReleaseAssets(
+  kind: RemoteServerReleaseKind,
+  platform: NodeJS.Platform | undefined,
+  arch?: string
+): string[] | null {
+  if (!platform) {
+    return []
+  }
+  const normalizedArch = arch?.trim() || undefined
+  if (kind === 'server') {
+    if (platform !== 'linux') {
+      return null
+    }
+    if (!normalizedArch) {
+      return [ORCA_SERVER_SHA256SUMS_ASSET]
+    }
+    return normalizedArch === 'x64' || normalizedArch === 'arm64'
+      ? [`orca-server-linux-${normalizedArch}.tar.gz`]
+      : null
+  }
+  if (platform === 'darwin') {
+    return !normalizedArch || normalizedArch === 'x64' || normalizedArch === 'arm64'
+      ? ['latest-mac.yml']
+      : null
+  }
+  if (platform === 'win32') {
+    if (!normalizedArch) {
+      return ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+    }
+    if (normalizedArch === 'x64') {
+      return ['latest.yml']
+    }
+    if (normalizedArch === 'arm64') {
+      return [`${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
+    }
+    return null
+  }
+  if (platform === 'linux') {
+    if (!normalizedArch) {
+      return [...getUpdateManifestNamesForPlatform('linux')]
+    }
+    if (normalizedArch === 'x64') {
+      return ['latest-linux.yml']
+    }
+    if (normalizedArch === 'arm64') {
+      return ['latest-linux-arm64.yml']
+    }
+    return null
+  }
+  return null
 }
 
 export async function probeRemoteServerTagReadiness(
   tag: string,
-  target: { hostPlatform?: NodeJS.Platform; installMode?: RemoteServerUpdateInstallMode },
+  target: {
+    hostPlatform?: NodeJS.Platform
+    hostArch?: string
+    hostKind?: RemoteServerReleaseKind
+  },
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const assetNames = isLinuxHeadlessServerTarget(target)
-    ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32'
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-        : []
+  const assetNames = getRemoteServerReleaseAssets(
+    target.hostKind ?? 'app',
+    target.hostPlatform,
+    target.hostArch
+  )
+  if (assetNames === null) {
+    return { readiness: 'not-ready', daemonProtocolVersion: null }
+  }
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }
