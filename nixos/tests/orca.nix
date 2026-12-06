@@ -8,15 +8,26 @@ let
     githubId = 10131418;
     name = "Gerardo Doro";
   };
+
+  # The module under test imports itself here: the test is then self-contained,
+  # runnable through `nix build -L .#orcaVmTest` without the caller merging
+  # the module into every node by hand.
+  orcaModule = import ../../modules/orca.nix;
 in
 {
   name = "orca";
   meta.maintainers = [ maintainer ];
 
+  # QEMU falls back to TCG emulation when the host has no KVM, so the test is
+  # not restricted to machines with virtualization.
+  requiredFeatures.kvm = false;
+
   nodes = {
     server =
       { ... }:
       {
+        imports = [ orcaModule ];
+
         services.orca-server.servers = {
           default = {
             enable = true;
@@ -40,6 +51,8 @@ in
     customUser =
       { ... }:
       {
+        imports = [ orcaModule ];
+
         services.orca-server.servers.custom = {
           enable = true;
           port = 6768;
@@ -70,9 +83,10 @@ in
         # --supervise refuses to start after six failures in fifteen minutes
         # until a new build or --force, so a restart after a fix must not be a
         # silent no-op. The unit removes the brake before starting.
-        pre = server.succeed("systemctl show -p ExecStartPre --value orca-server-default.service")
-        assert "/var/lib/orca-server-default/profile/serve-supervisor-brake.json" in pre, pre
-        assert pre.startswith("-") and "/rm" in pre, pre
+        server.succeed(
+            "grep -Eq '^ExecStartPre=-.*/bin/rm -f /var/lib/orca-server-default/profile/serve-supervisor-brake.json$' "
+            "/etc/systemd/system/orca-server-default.service"
+        )
 
     with subtest("the profile lives in the state directory"):
         # ORCA_USER_DATA_PATH fences the Electron profile: orca refuses to

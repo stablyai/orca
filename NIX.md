@@ -6,12 +6,15 @@ server as a NixOS service. Everything Nix lives in `flake.nix`,
 otherwise untouched.
 
 ```
-flake.nix                  → packages, nixosModules, overlays, lib.maintainers
+flake.nix                  → packages, nixosModules, overlays, checks,
+                              lib.maintainers, legacyPackages
+packages/orca/overlay.nix  → the overlay every consumer resolves the
+                              package through
 packages/orca/package.nix  → the package, built from the released .deb
 packages/orca/hashes.json  → version and per-arch hashes (the only thing an
                              update touches)
 modules/orca.nix           → the NixOS module
-nixos/tests/orca.nix       → the VM test
+nixos/tests/orca.nix       → the VM test (runs on demand)
 ```
 
 ## Usage
@@ -119,58 +122,58 @@ exposed, and pairing is the only thing standing in front of it.
 
 ## Updating
 
-Bump `version` in `packages/orca/hashes.json`, then re-fetch the hashes:
-
 ```sh
-nix-prefetch-url https://github.com/stablyai/orca/releases/download/v<new>/orca-ide_<new>_amd64.deb
-nix hash convert --hash-algo sha256 --to sri <the printed base32>
+nix run .#update-orca        # resolves the latest release, rewrites the pin
+nix flake check              # proves it builds before you commit
 ```
 
-The naming is `orca-ide_<version>_amd64.deb` and `orca-ide_<version>_arm64.deb`.
+The updater reads the latest stable release from the GitHub API, prefetches
+both debs (`nix store prefetch-file`, which also verifies the download and
+prints the SRI hash), and rewrites `packages/orca/hashes.json` atomically — an
+interrupted run leaves the old pin intact. It does nothing when the pin is
+already current. Run it from anywhere inside a checkout.
+
+The nix workflow runs the same command weekly and lands the pin itself when
+the gates pass, so drift never needs a human to notice.
 
 Do not pin below v1.4.255: the module passes `--allow-public` /
 `--refuse-public`, which the CLI only accepts from that release on — an older
-pin boots into `Unknown flag` on every start.
+pin boots into `Unknown flag` on every start. The floor is an assertion in
+`package.nix`, so a too-old pin fails at evaluation rather than at boot.
 
 ## Checks
 
 ```sh
-nix flake check          # evaluates every output
+nix flake check          # builds the package, evaluates the module in a VM config
 nix build .#orca-ide     # builds the package, including its install checks
 ```
 
 The install checks verify the CLI reports a version and that the computer-use
 Python can import AT-SPI, Gdk and GdkPixbuf.
 
-`nixos/tests/orca.nix` is the VM test. Building it runs it — it boots two VMs
-and takes minutes — so it is not wired into `flake check`. Run it explicitly:
+The `nix` workflow runs these on every pull request and every push to main;
+the VM test runs where a change lands. Weekly it also runs the updater and
+lands a new pin itself once the same gates pass.
+
+The `module` check is an assertion, not a build: it evaluates the module
+inside a VM configuration, so a broken option surface — a typo'd default, a
+mis-typed option, a unit that stops deriving — fails here in seconds instead
+of on someone's boot. It stays fast because evaluating is all it does.
+
+`nixos/tests/orca.nix` is the VM test: it boots two VMs and takes minutes, so
+it is a `legacyPackages` entry rather than a check — `nix flake check` builds
+what the outputs' closures contain, and a check that boots VMs would rebuild
+their closures every run. Run it on demand, the way nixpkgs runs its own
+nixosTests:
 
 ```sh
-nix build --impure --no-link --expr '
-  let
-    f = builtins.getFlake "/home/gerardo/MyStuff/orca-nix";
-    pkgs = import f.inputs.nixpkgs {
-      system = "x86_64-linux";
-      overlays = [ f.overlays.default ];
-    };
-  in
-  (import "${f.inputs.nixpkgs}/nixos/lib/testing-python.nix" {
-    system = "x86_64-linux";
-    inherit pkgs;
-  }).evalTest {
-    imports = [
-      ./nixos/tests/orca.nix
-      { defaults.imports = [ ./modules/orca.nix ]; }
-    ];
-    node.pkgs = pkgs;
-  }.config.test'
+nix build -L .#orcaVmTest
 ```
 
-`defaults.imports` and `node.pkgs` are what make an out-of-tree module
-testable: the module is not in nixpkgs, so the runner imports it into every
-node, and the node has to be handed this flake's package set to resolve
-`pkgs.orca-ide`. `config.test` is the driver derivation: `nix build` executes
-it, which is what boots the VMs.
+The test imports the module itself, and the flake hands the VM hosts this
+flake's overlaid package set, so the test is self-contained: one command, no
+recipe. `requiredFeatures.kvm = false` lets it run under QEMU's TCG emulation
+on hosts without KVM; on a KVM host it uses KVM.
 
 ## Known limitations
 

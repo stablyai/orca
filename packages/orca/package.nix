@@ -134,6 +134,12 @@ in
 assert
   current != null
   || throw "orca: ${stdenvNoCC.hostPlatform.system} is not packaged; the releases publish amd64 and arm64 debs.";
+# The module passes --allow-public / --refuse-public, which the CLI only
+# parses from this release on: an older pin boots into `Unknown flag` on
+# every start. The floor fails at evaluation; prose cannot.
+assert
+  lib.versionAtLeast hashes.version "1.4.255"
+  || throw "orca: ${hashes.version} is below the v1.4.255 floor — orca serve would refuse --allow-public/--refuse-public. Update packages/orca/hashes.json.";
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "orca";
@@ -240,6 +246,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   # the slot's checksum and drops serve onto the Electron fallback.
   dontStrip = true;
   dontAutoPatchelf = true;
+  # koffi ships builds for both libcs and loads the one matching the host, so
+  # the musl build is inert here — but patchelf tries to satisfy its libc
+  # anyway and fails. Both packaged arches can carry it, so both musl libc
+  # names are ignored (1.4.292 introduced the artifact).
+  autoPatchelfIgnoreMissingDeps = "libc.musl-x86_64.so.1 libc.musl-aarch64.so.1";
   postFixup = ''
     autoPatchelf \
       $(find "$out/lib/Orca" -mindepth 1 -maxdepth 1 ! -name resources) \
