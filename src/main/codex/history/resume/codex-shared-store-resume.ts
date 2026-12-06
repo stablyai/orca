@@ -99,14 +99,16 @@ export async function copyPreviousSharedCodexRollout(
       const twin = await lstatIfPresent(rolloutTwinPath(target))
       if (twin) {
         const source = await lstatIfPresent(previous.path)
-        if (existing || !source?.isFile() || !twin.isFile()) {
+        const sourceIsCompressed = previous.path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+        if (!source?.isFile() || !twin.isFile() || (existing && !sourceIsCompressed)) {
           throw new Error(
             'Orca found conflicting copies of this rollout in the Codex history stores.'
           )
         }
-        const twinWins = previous.path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
-          ? plainWins(twin, source)
-          : !plainWins(source, twin)
+        if (existing) {
+          await assertMatchingExistingCodexRollout(previous.path, target)
+        }
+        const twinWins = sourceIsCompressed ? plainWins(twin, source) : !plainWins(source, twin)
         if (!twinWins) {
           throw new Error(
             'This rollout is newer in the previous Codex history store. Resume it there to keep all turns.'

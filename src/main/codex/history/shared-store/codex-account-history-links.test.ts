@@ -318,7 +318,24 @@ describe('switching the shared store', () => {
     utimesSync(plain, 1800000004, 1800000004)
     await expect(resume()).resolves.toBeUndefined()
     expect(readdirSync(join(account, 'sessions', DAY))).toEqual([ROLLOUT])
+
+    const matchingArchive = join(account, 'sessions', DAY, `${ROLLOUT}.zst`)
+    writeFileSync(matchingArchive, archive)
+    await expect(resume()).resolves.toBeUndefined()
+    expect(readFileSync(plain, 'utf8')).toBe('first turn\nsecond turn\nthird turn\n')
+
+    utimesSync(plain, 1800000000, 1800000000)
+    await expect(resume()).rejects.toThrow(
+      'This rollout is newer in the previous Codex history store.'
+    )
+    expect(readFileSync(matchingArchive)).toEqual(archive)
     expect(readFileSync(compressed)).toEqual(archive)
+
+    utimesSync(plain, 1800000004, 1800000004)
+    writeFileSync(matchingArchive, zstdCompressSync(Buffer.from('different history\n')))
+    await expect(resume()).rejects.toThrow(
+      'A different rollout already occupies the destination path.'
+    )
   })
 
   it('discards a staged rollout when its writer lock is lost before publication', async () => {
