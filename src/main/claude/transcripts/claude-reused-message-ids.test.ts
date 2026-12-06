@@ -7,6 +7,7 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import {
   claudeTranscriptAssistantIdentities,
+  createClaudeImportAssistantIdentityResolver,
   createClaudeReusedMessageIdObserver
 } from './claude-reused-message-ids'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
@@ -420,4 +421,82 @@ it('revises same-uuid updates in place and protects incompatible saved source bl
       expect.objectContaining({ blocks: [{ type: 'text', text: 'Latest reply' }] })
     ]
   ])
+})
+
+// A same-uuid revision keeps its claimed source block even if an intervening row marks the id reused.
+it('retains a claimed source block across a same-uuid revision after reuse is marked', () => {
+  const runningKey = keyOf('block:msg_mix:0')
+  const earlierKey = keyOf('block:msg_mix:1')
+  const savedRows = new Map([
+    [
+      runningKey,
+      {
+        itemId: runningKey,
+        revision: 1,
+        sequence: 2,
+        observedAt: 2,
+        turnScope: { kind: 'turn' as const, turnItemId: 'turn-active' },
+        body: {
+          kind: 'message' as const,
+          role: 'assistant' as const,
+          state: 'running' as const,
+          blocks: [{ type: 'text' as const, text: 'Part' }]
+        }
+      }
+    ],
+    [
+      earlierKey,
+      {
+        itemId: earlierKey,
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        turnScope: { kind: 'turn' as const, turnItemId: 'turn-old' },
+        body: {
+          kind: 'message' as const,
+          role: 'assistant' as const,
+          blocks: [{ type: 'text' as const, text: 'Old' }]
+        }
+      }
+    ]
+  ])
+  const resolver = createClaudeImportAssistantIdentityResolver({
+    saved: (key) => savedRows.get(key) ?? null,
+    fromConversationStart: false,
+    afterSavedLeaf: true
+  })
+  const rowA1 = {
+    type: 'assistant',
+    uuid: 'uuid-a',
+    session_id: 'session',
+    apiBlockIndex: 0,
+    message: { id: 'msg_mix', role: 'assistant', content: [{ type: 'text', text: 'Part 1' }] }
+  }
+  const rowB = {
+    type: 'assistant',
+    uuid: 'uuid-b',
+    session_id: 'session',
+    apiBlockIndex: 1,
+    message: { id: 'msg_mix', role: 'assistant', content: [{ type: 'text', text: 'Other' }] }
+  }
+  const rowA2 = {
+    ...rowA1,
+    message: { id: 'msg_mix', role: 'assistant', content: [{ type: 'text', text: 'Part 1 done' }] }
+  }
+  resolver.observe(rowA1)
+  expect(
+    resolver
+      .resolve(readClaudeMessageEnvelope(rowA1)!, rowA1, 'turn-active')
+      .map(agentJournalItemKey)
+  ).toEqual([runningKey, keyOf('uuid-a')])
+  resolver.observe(rowB)
+  expect(
+    resolver.resolve(readClaudeMessageEnvelope(rowB)!, rowB, 'turn-active').map(agentJournalItemKey)
+  ).toEqual([keyOf('uuid-b')])
+  resolver.observe(rowA2)
+  expect(
+    resolver
+      .resolve(readClaudeMessageEnvelope(rowA2)!, rowA2, 'turn-active')
+      .map(agentJournalItemKey)
+  ).toEqual([runningKey, keyOf('uuid-a')])
 })

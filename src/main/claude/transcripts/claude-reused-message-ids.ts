@@ -158,48 +158,52 @@ export function createClaudeImportAssistantIdentityResolver(input: {
         input.afterSavedLeaf === true ||
         (input.throughMessage !== undefined && envelope.messageId !== input.throughMessage)
       const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
+      const candidateSource: AgentJournalItemIdentity | null =
+        source ??
+        (envelope.messageId && typeof row.apiBlockIndex === 'number'
+          ? {
+              provider: 'claude',
+              sessionId: envelope.sessionId,
+              uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
+            }
+          : null)
+      const candidateKey = candidateSource ? agentJournalItemKey(candidateSource) : null
+      // A same-uuid revision of an already-claimed source block always keeps its claim.
+      if (
+        candidateSource &&
+        candidateKey &&
+        claimedSourceKeys.get(candidateKey) === envelope.uuid
+      ) {
+        return [candidateSource, own]
+      }
       if (!source) {
         if (
           !pastSavedLeaf &&
           !unresolvedNewTurn &&
-          envelope.messageId &&
-          typeof row.apiBlockIndex === 'number'
+          candidateSource &&
+          candidateKey &&
+          !claimedSourceKeys.has(candidateKey) &&
+          !input.saved(agentJournalItemKey(own))
         ) {
-          const initialSource: AgentJournalItemIdentity = {
-            provider: 'claude',
-            sessionId: envelope.sessionId,
-            uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-          }
-          const sourceKey = agentJournalItemKey(initialSource)
-          const claimedBy = claimedSourceKeys.get(sourceKey)
-          if (claimedBy === envelope.uuid) {
-            return [initialSource, own]
-          }
-          if (claimedBy === undefined && !input.saved(agentJournalItemKey(own))) {
-            const savedSource = input.saved(sourceKey)
-            const sameTurn =
-              savedSource?.turnScope?.kind === 'turn' && activeTurnId !== null
-                ? savedSource.turnScope.turnItemId === activeTurnId
-                : input.fromConversationStart
-            if (
-              savedSource &&
-              sameTurn &&
-              isCompatibleClaudeSourceContent(savedSource.body, envelope)
-            ) {
-              claimedSourceKeys.set(sourceKey, envelope.uuid)
-              return [initialSource, own]
-            }
+          const savedSource = input.saved(candidateKey)
+          const sameTurn =
+            savedSource?.turnScope?.kind === 'turn' && activeTurnId !== null
+              ? savedSource.turnScope.turnItemId === activeTurnId
+              : input.fromConversationStart
+          if (
+            savedSource &&
+            sameTurn &&
+            isCompatibleClaudeSourceContent(savedSource.body, envelope)
+          ) {
+            claimedSourceKeys.set(candidateKey, envelope.uuid)
+            return [candidateSource, own]
           }
         }
         return [own]
       }
-      const sourceKey = agentJournalItemKey(source)
-      const claimedBy = claimedSourceKeys.get(sourceKey)
-      if (claimedBy === envelope.uuid) {
-        return [source, own]
-      }
+      const sourceKey = candidateKey!
       // A saved frame row is this reply's alone; its id's source block can be another reply's.
-      if (input.saved(agentJournalItemKey(own)) || claimedBy !== undefined) {
+      if (input.saved(agentJournalItemKey(own)) || claimedSourceKeys.has(sourceKey)) {
         return [own]
       }
       const savedSource = input.saved(sourceKey)
