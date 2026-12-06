@@ -12,6 +12,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
@@ -23,22 +24,34 @@ export type ClaudeFolderLogin = {
   organizationName: string | null
 }
 
-const text = z
-  .string()
-  .transform((value) => value.trim() || null)
-  .nullish()
-  .catch(null)
-const oauthAccount = z.object({
-  emailAddress: text,
-  organizationUuid: text,
-  organizationName: text
-})
+const text = lazyZodSchema(() =>
+  z
+    .string()
+    .transform((value) => value.trim() || null)
+    .nullish()
+    .catch(null)
+)
+const oauthAccount = lazyZodSchema(() =>
+  z.object({
+    emailAddress: text,
+    organizationUuid: text,
+    organizationName: text
+  })
+)
 
 export function claudeStateFile(
   configDir: string | undefined,
   userHome = homedir(),
   exists: (path: string) => boolean = existsSync
 ): string {
+  return locateClaudeStateFile(configDir, userHome, exists)
+}
+
+function locateClaudeStateFile(
+  configDir: string | undefined,
+  userHome: string,
+  exists: (path: string) => boolean
+) {
   return resolveClaudeGlobalConfigFile({
     env: { CLAUDE_CONFIG_DIR: configDir },
     homeDir: userHome,
@@ -52,10 +65,10 @@ export async function claudeStateFileAsync(
   configDir: string | undefined,
   userHome = homedir()
 ): Promise<string> {
-  const legacy = claudeStateFile(configDir, userHome, () => true)
+  const legacy = locateClaudeStateFile(configDir, userHome, () => true)
   return (await stat(legacy).catch(() => null))
     ? legacy
-    : claudeStateFile(configDir, userHome, () => false)
+    : locateClaudeStateFile(configDir, userHome, () => false)
 }
 
 // Cache large, frequently rewritten state files across account-list refreshes.
@@ -201,7 +214,7 @@ export async function removeClaudeAccountFolder(
     runtime: 'host'
   })
   if (process.platform === 'darwin') {
-    for (const spelling of claudeConfigDirSpellings(home, homedir())) {
+    for (const spelling of await claudeConfigDirSpellings(home, homedir())) {
       // Each delete removes only one Keychain item for this service.
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const deleted = await execSecurityCommand([

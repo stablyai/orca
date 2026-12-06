@@ -104,6 +104,7 @@ fn run_server_cli(config_path: &Path) -> ! {
     let node_path = PathBuf::from(config_value(&config, "node", config_path));
     let cli_path = PathBuf::from(config_value(&config, "cli", config_path));
     let user_data_path = config_value(&config, "user-data", config_path);
+    let runtime_kind = optional_config_value(&config, "runtime");
     for path in [&node_path, &cli_path] {
         if !path.is_file() {
             fail(&format!(
@@ -114,6 +115,7 @@ fn run_server_cli(config_path: &Path) -> ! {
     }
     env::set_var("ORCA_USER_DATA_PATH", user_data_path);
     for name in [
+        "BUN_OPTIONS",
         "NODE_OPTIONS",
         "NODE_REPL_EXTERNAL_MODULE",
         "ELECTRON_RUN_AS_NODE",
@@ -123,30 +125,65 @@ fn run_server_cli(config_path: &Path) -> ! {
     ] {
         env::remove_var(name);
     }
-    run_cli(&node_path, &cli_path)
+    if runtime_kind == Some("bun-compiled") {
+        env::set_var("BUN_BE_BUN", "1");
+        // Block BUN_BE_BUN interpreter mode from autoloading cwd bunfig.toml preloads or .env files.
+        // Use create_new so concurrent first-run invocations never race with ERROR_SHARING_VIOLATION.
+        let empty_config = config_path.with_file_name("bunfig.empty.toml");
+        if let Err(error) = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&empty_config)
+        {
+            if error.kind() != std::io::ErrorKind::AlreadyExists {
+                fail(&format!(
+                    "Unable to initialize empty Bun config at \"{}\": {error}",
+                    empty_config.display()
+                ));
+            }
+        }
+        let mut config_flag = std::ffi::OsString::from("--config=");
+        config_flag.push(empty_config.as_os_str());
+        run_cli_with_prefix(
+            &node_path,
+            &[config_flag, std::ffi::OsString::from("--no-env-file")],
+            &cli_path,
+        )
+    } else {
+        env::remove_var("BUN_BE_BUN");
+        run_cli(&node_path, &cli_path)
+    }
+}
+
+fn optional_config_value<'a>(config: &'a str, key: &str) -> Option<&'a str> {
+    config.lines().find_map(|line| {
+        line.split_once('=')
+            .filter(|(name, value)| *name == key && !value.is_empty())
+            .map(|(_, value)| value)
+    })
 }
 
 fn config_value<'a>(config: &'a str, key: &str, config_path: &Path) -> &'a str {
-    config
-        .lines()
-        .find_map(|line| {
-            line.split_once('=')
-                .filter(|(name, value)| *name == key && !value.is_empty())
-                .map(|(_, value)| value)
-        })
-        .unwrap_or_else(|| {
-            fail(&format!(
-                "The Orca CLI configuration at \"{}\" has no {key}",
-                config_path.display()
-            ))
-        })
+    optional_config_value(config, key).unwrap_or_else(|| {
+        fail(&format!(
+            "The Orca CLI configuration at \"{}\" has no {key}",
+            config_path.display()
+        ))
+    })
 }
 
 fn run_cli(program: &Path, cli_path: &Path) -> ! {
+    run_cli_with_prefix(program, &[], cli_path)
+}
+
+fn run_cli_with_prefix(program: &Path, prefix_args: &[std::ffi::OsString], cli_path: &Path) -> ! {
     // Each argument stays its own argv entry, so a body holding newlines reaches
     // the CLI intact.
     let mut command = Command::new(program);
-    command.arg(cli_path).args(env::args_os().skip(1));
+    command
+        .args(prefix_args)
+        .arg(cli_path)
+        .args(env::args_os().skip(1));
 
     match command.status() {
         Ok(status) => exit(status.code().unwrap_or(1)),

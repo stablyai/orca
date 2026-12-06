@@ -2,11 +2,13 @@ import { z } from 'zod'
 import { EpochMsSchema } from '@orca-cloud/push-contract'
 import { CONNECTOR_LIMITS } from './connector-limits.js'
 import {
-  CONNECTOR_SOURCES,
+  CONNECTOR_PLACE_SOURCES,
+  type ConnectorPlaceSource,
   ConnectorConversationSchema,
   ConnectorPostNoticesSchema,
   ConnectorTurnForSchema
 } from './connector-wire-scalars.js'
+import { SlackCardSchema } from './slack-card.js'
 
 // The shared verbs a bot takes in a source; a source that doesn't take one answers it as unsupported.
 // Reply is `orca bot reply`, listed so capabilities name it; it answers the run's own conversation,
@@ -31,8 +33,8 @@ export const CONNECTOR_ACTION_VERBS = [
 ] as const
 export type ConnectorActionVerb = (typeof CONNECTOR_ACTION_VERBS)[number]
 
-// Sources a bot acts in: any but a hook, which has no place to act on.
-export type ConnectorActionSource = Exclude<(typeof CONNECTOR_SOURCES)[number], 'webhook'>
+// Sources a bot acts in: any with places to act on.
+export type ConnectorActionSource = ConnectorPlaceSource
 
 /**
  * A place or message in a source, by its stable ids only: the existing ThreadPlace plus its source and
@@ -72,7 +74,7 @@ export const isWorkspaceRef = (ref: ConnectorRef): boolean =>
   ref.threadId === undefined &&
   ref.messageId === undefined
 
-const ACTION_SOURCES: readonly string[] = CONNECTOR_SOURCES.filter((source) => source !== 'webhook')
+const ACTION_SOURCES: readonly string[] = CONNECTOR_PLACE_SOURCES
 
 function isActionSource(source: string): source is ConnectorActionSource {
   return ACTION_SOURCES.includes(source)
@@ -150,7 +152,7 @@ export const ConnectorActionCapabilitySchema = z.object({
 export type ConnectorActionCapability = z.infer<typeof ConnectorActionCapabilitySchema>
 
 export const ConnectorSourceCapabilitiesSchema = z.object({
-  source: z.enum(CONNECTOR_SOURCES),
+  source: z.enum(CONNECTOR_PLACE_SOURCES),
   // The bot's place in the source, as a ref, when it has one (Slack: its workspace).
   workspace: ConnectorRefViewSchema.optional(),
   verbs: z.partialRecord(z.enum(CONNECTOR_ACTION_VERBS), ConnectorActionCapabilitySchema),
@@ -250,14 +252,18 @@ export const ConnectorActionArgsSchema = z
       .min(1)
       .max(CONNECTOR_REPLY_MAX_CHOICES)
       .optional(),
+    // reply: a structured Slack card (fields, table, charts, image, links). Sent only to a cloud
+    // listing `reply.card`.
+    card: SlackCardSchema.optional(),
     // read: the id of a file on the message read, to download it.
     download: z.string().min(1).max(64).optional(),
     // read, with download: answer a link the machine streams the bytes from, not the bytes inline.
     // Sent only to a cloud listing `files.direct`.
     stream: z.literal(true).optional(),
     // find: each match as what a rule or a result names (a channel, repo or team; a thread, issue or
-    // pull request), leaving out matches that name neither. Sent only to a cloud listing `refs`.
-    of: z.enum(['place', 'subject']).optional(),
+    // pull request; a Linear project), leaving out matches that name none. Sent only to a cloud
+    // listing `refs`, and `project` only to one listing `triggers.project`.
+    of: z.enum(['place', 'subject', 'project']).optional(),
     // find: the workspace (a workspace ref) to look a person up in.
     workspace: z.string().min(1).max(2048).optional(),
     // find: what in a place (Linear: a team's or workspace's issues) matches words and filters, by
@@ -309,7 +315,7 @@ export const ConnectorReadMessageSchema = ConnectorRefViewSchema.extend({
 
 // A workspace the bot is in, as a place, with the places in it a rule names (Linear: its teams).
 export const ConnectorWorkspaceViewSchema = ConnectorRefViewSchema.extend({
-  source: z.enum(CONNECTOR_SOURCES),
+  source: z.enum(CONNECTOR_PLACE_SOURCES),
   places: z.array(ConnectorRefViewSchema).optional()
 })
 export type ConnectorWorkspaceView = z.infer<typeof ConnectorWorkspaceViewSchema>

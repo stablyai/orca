@@ -1,3 +1,4 @@
+import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
@@ -59,14 +60,6 @@ export function externalChromiumCommandArguments(
       return ['mouse', 'move', text('x'), text('y')]
     case 'browserMouseDown':
       return ['mouse', 'down', ...optional('button')]
-    case 'browserMouseClick':
-      if (
-        params.radius != null ||
-        (Array.isArray(params.modifiers) && params.modifiers.length > 0)
-      ) {
-        return null
-      }
-      return ['mouse', 'click', text('x'), text('y'), ...optional('button')]
     case 'browserMouseUp':
       return ['mouse', 'up', ...optional('button')]
     case 'browserMouseWheel':
@@ -125,7 +118,10 @@ export function externalChromiumCommandArguments(
     case 'browserExec': {
       const args = splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
       assertAgentBrowserPassthroughStaysOnPage(args)
-      return args
+      return resolveCallerPassthroughPaths(args, {
+        cwd: typeof params.cwd === 'string' ? params.cwd : undefined,
+        wslDistro: typeof params.wslDistro === 'string' ? params.wslDistro : undefined
+      })
     }
     case 'browserSetViewport':
       if (

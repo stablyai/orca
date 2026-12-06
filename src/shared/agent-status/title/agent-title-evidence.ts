@@ -123,7 +123,9 @@ function collectVendorMarkers(segments: readonly string[]): TerminalAgent[] {
   const markers = new Set<TerminalAgent>()
   for (const segment of segments) {
     // Only a leading identity-position sigil counts; the same glyph inside task text is decoration.
-    if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
+    const geminiSigil = GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))
+    // Qoder and DSH titles share the glyphs.
+    if (geminiSigil && !isQoderTerminalTitle(segment) && !isDshTerminalTitle(segment)) {
       markers.add('gemini')
     }
     if (
@@ -206,8 +208,9 @@ function collectAnchoredNames(
 /** Only neutral headers advance; payload pipes never become candidates. */
 function observerFrameStart(title: string): number {
   let start = 0
+  // MCode's leading part is its status label, not a wrapper; its app-name suffix owns the whole frame.
   let boundary = title.indexOf(WRAPPER_SEPARATOR)
-  while (boundary >= 0) {
+  while (boundary >= 0 && agentForWholeTitle(title) !== 'minimax-code') {
     // Retain the separator's first space for whitespace-delimited native brands.
     const header = title.slice(start, boundary + 1)
     const undecorated = stripLeadingAgentTitleDecorationOrEmpty(header).trim()

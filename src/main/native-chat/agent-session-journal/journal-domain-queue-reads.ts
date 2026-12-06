@@ -11,16 +11,54 @@ import {
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import {
+  readJournalDomainQueuePauseContext,
+  readJournalDomainQueueStopState
+} from './journal-domain-queue-pauses'
 
 type Target = { sessionId: string; epoch: string }
 
-function liveCards(db: Database.Database, target: Target): QueuedMessageRow[] {
+export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
   return db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?
       AND state IN ('waiting','returned') ORDER BY position, message_id`)
     .all(target.sessionId, target.epoch)
-    .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
+    .map((row) => readJournalDomainQueueRow(target.sessionId, row))
+}
+
+/** A card a failed send returned, with whether an editor holds it and when its send was taken. */
+export type JournalReturnedCard = {
+  card: QueuedMessageRow
+  editHeld: boolean
+  /** Absent on a card whose send attempt is gone. */
+  submittedAt?: number
+}
+
+/** The returned cards in queue order, in one read on the queue's order index. */
+export function readJournalDomainReturnedCards(
+  db: Database.Database,
+  target: Target,
+  now: number
+): JournalReturnedCard[] {
+  return db
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
+      EXISTS(SELECT 1 FROM journal_edit_leases AS lease
+        WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
+          AND lease.message_id=card.message_id AND lease.card_revision=card.revision
+          AND lease.expires_at>?) AS edit_held,
+      (SELECT attempt.submitted_at FROM journal_submission_attempts AS attempt
+        WHERE attempt.session_id=card.session_id AND attempt.epoch=card.epoch
+          AND attempt.message_id=card.message_id AND attempt.current=1) AS submitted_at
+    FROM journal_queue_cards AS card INDEXED BY journal_queue_order
+    WHERE card.session_id=? AND card.epoch=? AND card.state IN ('waiting','returned')
+      AND card.state='returned'
+    ORDER BY card.position, card.message_id`)
+    .all(now, target.sessionId, target.epoch)
+    .map((row) => ({
+      card: readJournalDomainQueueRow(target.sessionId, row).card,
+      editHeld: Boolean(row.edit_held),
+      ...(typeof row.submitted_at === 'number' ? { submittedAt: row.submitted_at } : {})
+    }))
 }
 
 /** Dispatched cards whose current attempt is still owed delivery, from the finite recovery index. */
@@ -30,7 +68,7 @@ function owedDispatchedCards(
   owed: (submission: AgentJournalSubmission) => boolean
 ): QueuedMessageRow[] {
   return db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json,
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       attempt.message_id AS attempt_id, attempt.payload_json AS attempt_json
     FROM journal_submission_attempts AS attempt INDEXED BY journal_submission_recovery
     JOIN journal_queue_cards AS card ON card.session_id=attempt.session_id
@@ -46,13 +84,18 @@ function owedDispatchedCards(
     })
 }
 
+export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
-): QueuedMessageRow[] {
+): JournalQueueReadCard[] {
   return [
-    ...liveCards(db, target),
+    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
+      ...card,
+      rowRevision: revision
+    })),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }
@@ -89,11 +132,12 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
 export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: AgentJournalCursor | null,
+  rows = readJournalDomainLiveQueueRows(db, target)
 ): DerivedQueuePause[] {
-  const cards = liveCards(db, target).filter(
-    (card) => card.state === 'waiting' && card.holdReason === null
-  )
+  const cards = rows
+    .map(({ card }) => card)
+    .filter((card) => card.state === 'waiting' && card.holdReason === null)
   const context = readJournalDomainQueuePauseContext(
     db,
     target,
@@ -115,9 +159,6 @@ export function readJournalDomainUserStopInForce(
   db: Database.Database,
   target: Target
 ): JournalLatestStop | null {
-  const context = readJournalDomainQueuePauseContext(db, target, null, [])
-  return journalUserStopInForce(
-    context.marks,
-    context.latestPersonAcceptedTurnSequence ?? context.latestAcceptedTurnSequence
-  )
+  const stop = readJournalDomainQueueStopState(db, target)
+  return journalUserStopInForce(stop.marks, stop.latestPersonAcceptedTurnSequence)
 }

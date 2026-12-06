@@ -1,16 +1,19 @@
 import { useCallback, useRef, useState } from 'react'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
 } from './remote-browser-stream-errors'
+import { sendPositionedMouseButtonRpc } from './remote-browser-positioned-mouse'
 import { useRemoteBrowserPageKeyboard } from './use-remote-browser-page-keyboard'
 import type { BrowserPageEditCommand } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
 import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 import type { RemoteBrowserHostMenuPress } from './remote-browser-host-context-menus'
 import { useRemoteBrowserPageHover } from './use-remote-browser-page-hover'
 import { useRemoteBrowserSelectPopup } from './remote-browser-select-popup'
-import type { RemoteBrowserPageInputParams } from './remote-browser-page-input-params'
+import type {
+  RemoteBrowserKeyboardProxyHandlers,
+  RemoteBrowserPageInputParams
+} from './remote-browser-page-input-params'
 import {
   getRemoteBrowserMouseButton,
   mapRemoteBrowserClientPoint,
@@ -20,6 +23,11 @@ import {
   isMacControlClick,
   readRemoteBrowserMouseModifiers
 } from './remote-browser-mouse-modifiers'
+import {
+  activateRemoteBrowserTouchKeyboard,
+  focusRemoteBrowserOnPointerDown,
+  useRemoteBrowserTouchTapTracker
+} from './remote-browser-touch-keyboard-activation'
 
 export function useRemoteBrowserPageInputQueue(): {
   inputQueue: RemoteBrowserInputQueue
@@ -45,8 +53,8 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerMove: (event: React.PointerEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLImageElement>) => void
+  attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
+  keyboardProxyHandlers: RemoteBrowserKeyboardProxyHandlers
   runRemoteEditCommand: (command: BrowserPageEditCommand) => void
   selectPopupElement: React.JSX.Element | null
 } {
@@ -57,10 +65,11 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     hostContextMenus,
     inputQueue,
     imageRef,
+    keyboardProxyRef,
     remoteViewportRef,
     remoteCssViewportSizeRef,
     remoteViewportSizeRef,
-    frameMetadata,
+    frameMetadataRef,
     runtimeTarget,
     lifecycle,
     runtimeWorktree,
@@ -74,6 +83,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
   const {
     checkSelectListAfterPress,
     readSelectPopupAfterPress,
+    readSelectPopupAfterKey,
     closeSelectPopupForPageInput,
     selectPopupElement
   } = useRemoteBrowserSelectPopup(input)
@@ -81,6 +91,7 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
   const menuPressRef = useRef<RemoteBrowserHostMenuPress | null>(null)
   // macOS Control+click is a right press, through to its release.
   const controlClickRef = useRef(false)
+  const touchTapTracker = useRemoteBrowserTouchTapTracker(remoteViewportRef, imageRef)
   const getRemoteImagePoint = useCallback(
     (event: { clientX: number; clientY: number }): { x: number; y: number } | null => {
       const image = imageRef.current
@@ -93,12 +104,33 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
         ...readRemoteBrowserFrameGeometry(image, {
           cssViewportSize: remoteCssViewportSizeRef.current,
           requestedViewportSize: remoteViewportSizeRef.current,
-          frameMetadata
+          frameMetadata: frameMetadataRef.current
         })
       })
     },
-    [frameMetadata, imageRef, remoteCssViewportSizeRef, remoteViewportRef, remoteViewportSizeRef]
+    [frameMetadataRef, imageRef, remoteCssViewportSizeRef, remoteViewportRef, remoteViewportSizeRef]
   )
+
+  const reportRemoteMouseError = (
+    error: unknown,
+    operationToken: ReturnType<typeof createRemoteOperationToken>,
+    pageId: string
+  ): void => {
+    if (!operationToken || !isCurrentRemoteOperationToken(operationToken)) {
+      return
+    }
+    if (isRemoteBrowserPageMissingError(error)) {
+      closeMissingRemotePage(pageId)
+      return
+    }
+    if (isRemoteBrowserInputOpenedDialogError(error)) {
+      return
+    }
+    setPaneNotice({
+      kind: 'consequence',
+      text: error instanceof Error ? error.message : 'Remote mouse input failed.'
+    })
+  }
 
   const handleRemotePointerDown = (event: React.PointerEvent<HTMLImageElement>): void => {
     if (busy) {
@@ -131,7 +163,8 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     }
     const modifiers = readRemoteBrowserMouseModifiers(event, target)
     event.preventDefault()
-    image.focus()
+    focusRemoteBrowserOnPointerDown(event.pointerType, keyboardProxyRef.current, image)
+    touchTapTracker.onPointerDown(event, button)
     // Why: a release over the letterbox gutter or outside the pane must still send mouseUp, or
     // the host page keeps the button held.
     if (typeof image.setPointerCapture === 'function') {
@@ -148,42 +181,25 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
       }
       closeSelectPopupForPageInput()
       try {
-        const params = { worktree: runtimeWorktree, page: pageId }
-        await callRuntimeRpc(
+        await sendPositionedMouseButtonRpc({
           target,
-          'browser.mouseMove',
-          { ...params, x: point.x, y: point.y },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        if (menuPress) {
-          hostContextMenus.markPressSent(menuPress)
-        }
-        await callRuntimeRpc(
-          target,
-          'browser.mouseDown',
-          { ...params, button, modifiers },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
+          method: 'browser.mouseDown',
+          worktree: runtimeWorktree,
+          pageId,
+          point,
+          button,
+          modifiers,
+          onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
+        })
         checkSelectListAfterPress({ target, pageId, operationToken, button })
       } catch (error) {
-        if (isCurrentRemoteOperationToken(operationToken)) {
-          if (isRemoteBrowserPageMissingError(error)) {
-            closeMissingRemotePage(pageId)
-            return
-          }
-          if (isRemoteBrowserInputOpenedDialogError(error)) {
-            return
-          }
-          setPaneNotice({
-            kind: 'consequence',
-            text: error instanceof Error ? error.message : 'Remote mouse input failed.'
-          })
-        }
+        reportRemoteMouseError(error, operationToken, pageId)
       }
     })
   }
 
   const handleRemotePointerUp = (event: React.PointerEvent<HTMLImageElement>): void => {
+    const isTouchTap = touchTapTracker.onPointerUp(event)
     if (busy) {
       return
     }
@@ -206,65 +222,52 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     }
     const modifiers = readRemoteBrowserMouseModifiers(event, target)
     event.preventDefault()
+    if (isTouchTap) {
+      activateRemoteBrowserTouchKeyboard(keyboardProxyRef.current, imageRef.current)
+    }
     setPaneNotice(null)
     enqueueRemoteInput(async () => {
       if (!isCurrentRemoteOperationToken(operationToken)) {
         return
       }
       try {
-        const params = { worktree: runtimeWorktree, page: pageId }
-        await callRuntimeRpc(
+        await sendPositionedMouseButtonRpc({
           target,
-          'browser.mouseMove',
-          { ...params, x: point.x, y: point.y },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        // Windows hosts open the page menu on the release.
-        if (menuPress) {
-          hostContextMenus.markPressSent(menuPress)
-        }
-        await callRuntimeRpc(
-          target,
-          'browser.mouseUp',
-          { ...params, button, modifiers },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
+          method: 'browser.mouseUp',
+          worktree: runtimeWorktree,
+          pageId,
+          point,
+          button,
+          modifiers,
+          // Windows hosts open the page menu on the release.
+          onBeforeButton: menuPress ? () => hostContextMenus.markPressSent(menuPress) : undefined
+        })
         scheduleRemoteTabInfoRefresh(operationToken, 250)
         await readSelectPopupAfterPress({ target, pageId, operationToken, button })
       } catch (error) {
-        if (isCurrentRemoteOperationToken(operationToken)) {
-          if (isRemoteBrowserPageMissingError(error)) {
-            closeMissingRemotePage(pageId)
-            return
-          }
-          if (isRemoteBrowserInputOpenedDialogError(error)) {
-            return
-          }
-          setPaneNotice({
-            kind: 'consequence',
-            text: error instanceof Error ? error.message : 'Remote mouse input failed.'
-          })
-        }
+        reportRemoteMouseError(error, operationToken, pageId)
       }
     })
   }
 
-  const { handleRemoteScreenshotKeyDown, handleRemoteScreenshotPaste, runRemoteEditCommand } =
-    useRemoteBrowserPageKeyboard({
-      pickerAvailable,
-      runtimeTarget,
-      lifecycle,
-      runtimeWorktree,
-      enqueueRemoteInput,
-      createRemoteOperationToken,
-      isCurrentRemoteOperationToken,
-      closeMissingRemotePage,
-      scheduleRemoteTabInfoRefresh,
-      setPaneNotice,
-      closeSelectPopupForPageInput
-    })
+  const keyboard = useRemoteBrowserPageKeyboard({
+    pickerAvailable,
+    runtimeTarget,
+    lifecycle,
+    runtimeWorktree,
+    keyboardProxyRef,
+    inputQueue,
+    enqueueRemoteInput,
+    createRemoteOperationToken,
+    isCurrentRemoteOperationToken,
+    closeMissingRemotePage,
+    scheduleRemoteTabInfoRefresh,
+    setPaneNotice,
+    closeSelectPopupForPageInput,
+    readSelectPopupAfterKey
+  })
 
-  const handleRemotePointerMove = useRemoteBrowserPageHover({
+  const forwardRemotePointerMove = useRemoteBrowserPageHover({
     busy,
     inputQueue,
     runtimeTarget,
@@ -275,14 +278,26 @@ export function useRemoteBrowserPageInput(input: RemoteBrowserPageInputParams): 
     getRemoteImagePoint
   })
 
+  const handleRemotePointerMove = (event: React.PointerEvent<HTMLImageElement>): void => {
+    if (!touchTapTracker.handleMoveEvent(event)) {
+      forwardRemotePointerMove(event)
+    }
+  }
+
   return {
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
     handleRemotePointerMove,
-    handleRemoteScreenshotKeyDown,
-    handleRemoteScreenshotPaste,
-    runRemoteEditCommand,
+    attachKeyboardProxy: keyboard.attachKeyboardProxy,
+    keyboardProxyHandlers: {
+      onKeyDown: keyboard.handleRemoteScreenshotKeyDown,
+      onKeyUp: keyboard.handleRemoteScreenshotKeyUp,
+      onBlur: keyboard.handleRemoteScreenshotBlur,
+      onPaste: keyboard.handleRemoteScreenshotPaste,
+      onText: keyboard.handleRemoteKeyboardProxyText
+    },
+    runRemoteEditCommand: keyboard.runRemoteEditCommand,
     selectPopupElement
   }
 }

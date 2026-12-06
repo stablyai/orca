@@ -40,11 +40,14 @@ export type RuntimeBrowserCommandsFactoryOptions = {
     list(params: BrowserExtensionListParams): Promise<BrowserExtensionSummaryListResult>
     reload(params: BrowserExtensionReloadParams): Promise<BrowserExtensionReloadResult>
   }
-  supportsGoogleCookieClear?: () => boolean
+  /** Capabilities only the browser engine can serve; absent means none. */
+  supportsEngineCapability?: (capability: string) => boolean
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
   clientHostingWithoutEngine?: boolean
+  /** A host that can only put client pages on the Default profile still lists its own, richer profiles. */
+  limitsClientPagesToDefaultProfile?: boolean
   /** The provider owns browser pages without a renderer window. */
   headless?: boolean
   /** Live health probe; failure must remove advertised capability. */
@@ -83,10 +86,21 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
   return runtimeBrowserCommandsFactoryIsAvailable() && currentOptions.clientHosting === true
 }
 
-export function runtimeBrowserCommandsFactorySupportsGoogleCookieClear(): boolean {
+/** Desktop-hosted pages here take the Default profile only, so the host's Profile switcher cannot apply. */
+export function runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile(): boolean {
+  // Matches supportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
+  if (currentOptions.clientHostingWithoutEngine === true) {
+    return currentOptions.limitsClientPagesToDefaultProfile === true
+  }
+  return runtimeBrowserCommandsFactoryIsAvailable()
+    ? currentOptions.limitsClientPagesToDefaultProfile === true
+    : false
+}
+
+export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability: string): boolean {
   return (
     runtimeBrowserCommandsFactoryIsAvailable() &&
-    currentOptions.supportsGoogleCookieClear?.() === true
+    currentOptions.supportsEngineCapability?.(capability) === true
   )
 }
 

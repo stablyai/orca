@@ -15,12 +15,10 @@ import {
   nativeChatTurnFoldRow
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
-import {
-  estimateNativeChatRowHeight,
-  nativeChatRowContentMetrics,
-  NATIVE_CHAT_SUBAGENT_HEAD_PX
-} from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
@@ -32,8 +30,11 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
-import { nativeChatBotItemNoteClusters } from '../../bot-items/native-chat-bot-item-note-clusters'
-import { markNativeChatActivityJoins } from './native-chat-activity-row-joins'
+import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
+import {
+  markNativeChatActivityJoins,
+  markNativeChatTurnContinuations
+} from './native-chat-activity-row-joins'
 import {
   nativeChatAgentRowHasImages,
   nativeChatAgentRowWords
@@ -41,12 +42,13 @@ import {
 
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import {
-  nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
   type NativeChatSideChatForkPoint
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { markNativeChatResponseActionsHang } from './native-chat-response-actions-hang'
+import { markNativeChatBarsOverCompaction } from './native-chat-bar-over-compaction'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
+import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
 
 export type NativeChatTranscriptSlot = NativeChatMessageSlot | NativeChatSubagentHeadSlot
@@ -76,6 +78,8 @@ export type NativeChatMessageSlot = {
   status: NativeChatTurnStatus | undefined
   /** Provider-opened turns have no prompt; draw their bar at the turn position. */
   statusAbove?: boolean
+  /** The bar sits right above a compaction row, whose own rules replace the bar's. */
+  barMeetsCompaction?: boolean
   /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
   leaving?: 'row' | 'bar'
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
@@ -110,7 +114,7 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-}
+} & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 
@@ -146,7 +150,8 @@ export function buildNativeChatTranscript(
     lifecycleWorking,
     subagentHeads = NO_SUBAGENT_HEADS,
     liveReasoningId = null,
-    forkOffer
+    forkOffer,
+    usageLimitNoticeDraws
   } = input
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
@@ -154,13 +159,32 @@ export function buildNativeChatTranscript(
       .map(([turnKey]) => turnKey)
   )
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
+  const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
+  const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
+  const working = isWorking || lifecycleWorking
+  const workingRows = messages.map((message, index) =>
+    isNativeChatRowInLiveWorkingTurn(
+      turnKeys[index],
+      liveTurnKey,
+      working,
+      unresolvedRowIds?.has(message.id)
+    )
+  )
+  const undrawn = nativeChatUndrawnAnswerSlots(input, messages, {
+    automationTurns,
+    actingTurns,
+    workingRows,
+    hidden: quiet.rows
+  })
+  // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
+  const trailingRunIndex = messages.findLastIndex(
+    (row, i) =>
+      !undrawn.rows.has(i) &&
+      nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
+  )
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id))
-  )
-  // Liveness follows the turn frontier, not a call’s stale running flag.
-  const trailingRunIndex = messages.findLastIndex((message) =>
-    nativeChatRowSpeaksOrActs(message, nativeChatRowRendersProse(message), receipts)
+    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
   )
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
@@ -168,8 +192,6 @@ export function buildNativeChatTranscript(
     expandedTurnKeys
   })
   const bars = nativeChatTurnBarRows(messages, turnKeys)
-  const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
-  const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)
   // Turn rows can interleave with other prompts; emit one rollup after their last row.
   const lastRowByTurn = new Map<string, number>()
@@ -197,7 +219,7 @@ export function buildNativeChatTranscript(
     }
   }
   for (const [index, message] of messages.entries()) {
-    if (quiet.rows.has(index)) {
+    if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
     }
     pushHeadsBefore(message)
@@ -214,31 +236,27 @@ export function buildNativeChatTranscript(
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
     const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
-    const folded = foldedRows.has(index)
+    // An undrawn answer draws only its bar, as a folded row does.
+    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
-    const activeTurnIsWorking = isNativeChatRowInLiveWorkingTurn(
-      turnKey,
-      liveTurnKey,
-      isWorking || lifecycleWorking,
-      unresolvedRowIds?.has(message.id)
-    )
     const drawsRow =
       receipt !== undefined ||
       (!folded &&
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
+        drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',
         message,
         turnKey,
-        activeTurnIsWorking,
+        activeTurnIsWorking: workingRows[index]!,
         trailingRun: index === trailingRunIndex,
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
-        ...(leaving.rows.has(index)
+        ...(!input.unfoldBotUpdates && leaving.rows.has(index)
           ? { leaving: 'row' as const }
           : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
         folded,
@@ -248,26 +266,17 @@ export function buildNativeChatTranscript(
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
         openedPullRequests,
-        estimatedHeight: estimateNativeChatRowHeight(
-          nativeChatRowContentMetrics(message, typography),
-          {
-            hasReceipt: receipt !== undefined,
-            hasStatus: status !== undefined,
-            hasTurnDiff: turnDiff !== undefined,
-            turnDiffFileCount: turnDiff?.files.length,
-            hasOpenedPullRequests: (openedPullRequests?.length ?? 0) > 0,
-            folded
-          },
+        estimatedHeight: nativeChatMessageSlotHeight(
+          message,
+          { receipt, status: status ?? undefined, turnDiff, openedPullRequests, folded },
           typography
         )
       })
     }
   }
   pushHeadsBefore(undefined)
-  const drawn = nativeChatBotItemNoteClusters(
-    nativeChatTranscriptWorkRuns(slots, typography),
-    typography
-  )
+  // Item notes cluster; a bot's chat folds its background updates instead.
+  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(slots, typography), input)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -313,32 +322,16 @@ export function buildNativeChatTranscript(
       (slot.endsResponse === true ||
         (slot.endsResponse === undefined && nativeChatAgentRowWords(slot.message, t).length > 0))
   )
-  if (latestResponse?.kind === 'message') {
+  if (latestResponse?.kind === 'message' && !undrawn.inLaterTurn(latestResponse)) {
     latestResponse.latestResponse = true
   }
-  for (let index = 0; index < drawn.length - 1; index += 1) {
-    const slot = drawn[index]!
-    const next = drawn[index + 1]!
-    if (
-      slot.kind === 'message' &&
-      next.kind === 'message' &&
-      slot.turnKey !== undefined &&
-      next.turnKey === slot.turnKey &&
-      // The agent's own next step, not a notice or task row that trails its answer.
-      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
-      next.drawsMessage &&
-      next.leaving !== 'row'
-    ) {
-      slot.continuesTurn = true
-    }
-  }
+  markNativeChatTurnContinuations(drawn)
   markNativeChatResponseActionsHang(drawn, typography)
   markNativeChatActivityJoins(drawn, typography)
+  markNativeChatBarsOverCompaction(drawn, typography)
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
-    forkPoint: forkOffer
-      ? nativeChatSideChatForkPoint(newestOffered, isWorking || lifecycleWorking)
-      : null
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }
 }

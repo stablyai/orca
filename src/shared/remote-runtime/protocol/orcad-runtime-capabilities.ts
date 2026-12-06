@@ -1,5 +1,6 @@
 // Older hosts lack terminalCensus; absent capability means unverifiable, never zero terminals.
 export const ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY = 'orcad.terminal-census.v1' as const
+export const ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY = 'orcad.managed-stop-fence.v1' as const
 
 // Absent capability refuses migration operations instead of calling missing methods on older hosts.
 export const ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'orcad.migration-catalog.v1' as const
@@ -23,6 +24,10 @@ export const HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY = 'accounts.host-launch-
 export const HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY =
   'settings.native-chat-auto-name.v1' as const
 
+// settings.update accepts antigravityChatNaming, so a WSL host's Antigravity naming follows the desktop switch.
+export const HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY =
+  'settings.antigravity-chat-naming.v1' as const
+
 // Older orcads reject --reclaim-stale-lock; without this capability offer manual instructions.
 export const ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY = 'orcad.stale-lock-reclaim.v1' as const
 
@@ -35,13 +40,23 @@ export const ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY =
   'orcad.idle-passive-clients.v1' as const
 export const IDLE_PASSIVE_CLIENT_CAPABILITY = 'client.idle-passive.v1' as const
 
+// A desktop control socket that may stay open while its host idles: the socket alone doesn't hold
+// idle exit, but its ordinary requests still count as use (probes, declarations, streams don't).
+// Not the passive capability: older orcads would ignore every request on it.
+export const ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY =
+  'orcad.idle-passive-control.v1' as const
+export const IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY = 'client.idle-passive-control.v1' as const
+
 export const ORCAD_RUNTIME_CAPABILITIES = [
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
+  ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
+  HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY,
-  ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY
+  ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY,
+  ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY
 ] as const

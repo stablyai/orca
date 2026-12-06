@@ -43,29 +43,23 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
       dispatch_id TEXT PRIMARY KEY, source TEXT, home TEXT NOT NULL, state TEXT NOT NULL,
       changed_at INTEGER, report_id TEXT, settlement TEXT, result_lost_at INTEGER, model TEXT, reason TEXT
     );
-    CREATE INDEX IF NOT EXISTS worker_dock_result_time ON worker_dock_facts(source, changed_at DESC, dispatch_id) WHERE report_id IS NOT NULL;
+    DROP TRIGGER IF EXISTS worker_dock_failure_result_INSERT;
+    DROP TRIGGER IF EXISTS worker_dock_failure_result_UPDATE;
+    DROP TRIGGER IF EXISTS worker_dock_confirmed_stop;
+    DROP TRIGGER IF EXISTS worker_dock_dispatch_delete;
+    DROP TRIGGER IF EXISTS worker_dock_dispatch_cleanup;
+    -- A stopped worker's own state now says the stop was asked for; the table's triggers drop with it.
+    DROP TABLE IF EXISTS worker_dock_owner_stops;
     CREATE INDEX IF NOT EXISTS worker_dock_source_state ON worker_dock_facts(source, state);
+    CREATE INDEX IF NOT EXISTS worker_dock_source_state_time ON worker_dock_facts(source, state, changed_at);
     CREATE INDEX IF NOT EXISTS worker_dock_eligible ON worker_dock_facts(source)
       WHERE state <> 'succeeded' OR report_id IS NULL;
+    -- worker_dock_report_deleted finds a deleted message's fact by it; without it every delete scans all facts.
+    CREATE INDEX IF NOT EXISTS worker_dock_report ON worker_dock_facts(report_id) WHERE report_id IS NOT NULL;
     CREATE TABLE IF NOT EXISTS worker_dock_acknowledgments (
       source TEXT NOT NULL, dispatch_id TEXT NOT NULL, settlement TEXT NOT NULL,
       PRIMARY KEY(source, dispatch_id, settlement)
     );
-    CREATE TABLE IF NOT EXISTS worker_dock_owner_stops (
-      request_id TEXT PRIMARY KEY, source TEXT NOT NULL, dispatch_id TEXT NOT NULL,
-      receipt TEXT, confirmed INTEGER NOT NULL DEFAULT 0, settlement TEXT
-    );
-    CREATE INDEX IF NOT EXISTS worker_dock_owner_stop_attempt ON worker_dock_owner_stops(dispatch_id, confirmed);
-    CREATE TABLE IF NOT EXISTS worker_dock_failure_results (
-      dispatch_id TEXT PRIMARY KEY, source TEXT NOT NULL, id TEXT NOT NULL,
-      changed_at INTEGER, settlement TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS worker_dock_failure_result_time ON worker_dock_failure_results(source, changed_at DESC, dispatch_id);
-    CREATE TABLE IF NOT EXISTS worker_dock_stop_results (
-      dispatch_id TEXT PRIMARY KEY, source TEXT NOT NULL, id TEXT NOT NULL,
-      changed_at INTEGER, settlement TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS worker_dock_stop_result_time ON worker_dock_stop_results(source, changed_at DESC, dispatch_id);
     CREATE TABLE IF NOT EXISTS worker_dock_revision (id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL);
     INSERT OR IGNORE INTO worker_dock_revision VALUES(1, 0);
     CREATE TABLE IF NOT EXISTS worker_dock_provider_failures (
@@ -74,6 +68,17 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     );
     CREATE INDEX IF NOT EXISTS worker_dock_provider_failure_source ON worker_dock_provider_failures(source);
     CREATE TABLE IF NOT EXISTS worker_dock_backfill (id INTEGER PRIMARY KEY CHECK(id = 1));
+    -- A chat's handoff mail to another chat (both /clear roots): the newest such mail, so its island can
+    -- show the work running there. Mail-derived; cleared with mail.
+    CREATE TABLE IF NOT EXISTS worker_dock_delegations (
+      source TEXT NOT NULL, target TEXT NOT NULL, last_at INTEGER NOT NULL, message_id TEXT NOT NULL,
+      PRIMARY KEY(source, target)
+    );
+    -- The one-time backfill of earlier bot handoffs, read in pages below next_rowid until done.
+    CREATE TABLE IF NOT EXISTS worker_dock_delegation_backfill_scan (
+      id INTEGER PRIMARY KEY CHECK(id = 1), next_rowid INTEGER NOT NULL, cutoff TEXT NOT NULL,
+      done INTEGER NOT NULL DEFAULT 0
+    );
   `)
   if (!this.hasColumn('worker_dock_facts', 'result_lost_at')) {
     this.db.exec('ALTER TABLE worker_dock_facts ADD COLUMN result_lost_at INTEGER')
@@ -106,30 +111,11 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     WHEN NEW.type = 'worker_done' BEGIN
     ${projection("(SELECT dispatch_id FROM attempt_observation_facts WHERE id = 'worker_report:' || NEW.id)")}
   END;`)
-  for (const event of ['INSERT', 'UPDATE']) {
-    this.db
-      .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_failure_result_${event} AFTER ${event} ON worker_dock_facts BEGIN
-      DELETE FROM worker_dock_failure_results WHERE dispatch_id = NEW.dispatch_id;
-      INSERT INTO worker_dock_failure_results(dispatch_id, source, id, changed_at, settlement)
-        SELECT NEW.dispatch_id, NEW.source, 'settlement:' || NEW.settlement, NEW.changed_at, NEW.settlement
-        WHERE NEW.source IS NOT NULL AND NEW.report_id IS NULL AND NEW.settlement IS NOT NULL
-          AND NEW.state IN ('failed', 'stopped', 'abandoned')
-          AND NOT EXISTS(SELECT 1 FROM worker_dock_owner_stops s WHERE s.dispatch_id = NEW.dispatch_id AND s.confirmed = 1 AND s.settlement = NEW.settlement);
-    END;`)
-  }
-  this.db
-    .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_confirmed_stop AFTER UPDATE ON worker_dock_owner_stops
-    WHEN NEW.confirmed = 1 AND NEW.settlement IS NOT NULL BEGIN
-    DELETE FROM worker_dock_failure_results WHERE dispatch_id = NEW.dispatch_id;
-    INSERT OR IGNORE INTO worker_dock_stop_results(dispatch_id, source, id, changed_at, settlement)
-      SELECT NEW.dispatch_id, NEW.source, 'owner_stop:' || NEW.request_id, changed_at, NEW.settlement
-      FROM worker_dock_facts WHERE dispatch_id = NEW.dispatch_id;
-  END;`)
   for (const table of [
     'worker_dock_facts',
     'worker_dock_acknowledgments',
     'worker_dock_provider_failures',
-    'worker_dock_owner_stops'
+    'worker_dock_delegations'
   ]) {
     for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
       this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_revision_${table}_${event}
@@ -137,13 +123,17 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
     }
   }
   this.db
-    .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_dispatch_delete AFTER DELETE ON dispatch_contexts BEGIN
-    DELETE FROM worker_dock_failure_results WHERE dispatch_id = OLD.id;
-    DELETE FROM worker_dock_stop_results WHERE dispatch_id = OLD.id;
+    .exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_dispatch_removed AFTER DELETE ON dispatch_contexts BEGIN
     DELETE FROM worker_dock_facts WHERE dispatch_id = OLD.id;
     DELETE FROM worker_dock_acknowledgments WHERE dispatch_id = OLD.id;
-    DELETE FROM worker_dock_owner_stops WHERE dispatch_id = OLD.id;
   END;`)
+  // A ready worker resumed in another pane: islands counting it from another chat compare again.
+  this.db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_ready_rebound
+    AFTER UPDATE OF assignee_pane_key, assignee_handle, process_incarnation ON dispatch_contexts
+    WHEN (OLD.assignee_pane_key IS NOT NEW.assignee_pane_key OR OLD.assignee_handle IS NOT NEW.assignee_handle
+      OR OLD.process_incarnation IS NOT NEW.process_incarnation)
+      AND EXISTS (SELECT 1 FROM worker_dock_facts WHERE dispatch_id = NEW.id AND state = 'ready')
+    BEGIN UPDATE worker_dock_revision SET revision = revision + 1 WHERE id = 1; END;`)
   // The marker commits with the backfill, so an open that stopped mid-install backfills again.
   if (!this.db.prepare('SELECT 1 FROM worker_dock_backfill').get()) {
     runLifecycleWriteTransaction(this.db, 'worker_dock_install', () => {

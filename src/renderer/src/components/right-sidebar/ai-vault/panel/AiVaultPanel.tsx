@@ -9,7 +9,10 @@ import {
   deriveAiVaultScopeSessionPaths,
   deriveAiVaultWorkspaceScopePaths
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
-import { countAiVaultViewAdjustments } from '../scope/ai-vault-view-defaults'
+import {
+  countAiVaultViewAdjustments,
+  DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+} from '../scope/ai-vault-view-defaults'
 import {
   buildAiVaultProjectContext,
   buildAiVaultSessionProjectById
@@ -136,7 +139,7 @@ export default function AiVaultPanel({
       activeWorktreePath,
       local: workspace !== undefined
     })
-  const [query, setQuery] = useAiVaultPanelQuery(initialQuery, {
+  const [query, setQuery, querySubmitted] = useAiVaultPanelQuery(initialQuery, {
     preferredScope,
     activeWorktreeId,
     activeProjectKey
@@ -171,7 +174,10 @@ export default function AiVaultPanel({
       }),
     [activeProjectKey, activeWorktree?.id, scope]
   )
-  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, searchSort)
+  const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
+    sort: searchSort,
+    submitted: querySubmitted
+  })
   const { searching, searchHits } = search
   const { listMode, stale, sessions, resolverSessions } = useAiVaultPanelSearchSessions(
     search,
@@ -216,10 +222,14 @@ export default function AiVaultPanel({
     targetState: resumeTargetState,
     agentCmdOverrides
   })
+  // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
+  const alwaysHideEmptySessions = resumeHere !== undefined
   const viewAdjustmentCount = countAiVaultViewAdjustments({
     agents,
     group,
-    hideEmptySessions,
+    hideEmptySessions: alwaysHideEmptySessions
+      ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
+      : hideEmptySessions,
     sessionLimit
   })
 
@@ -233,6 +243,8 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    alwaysHideEmptySessions,
+    searchHits,
     // A group room's member rows list once, in the group's home.
     roomRows: useAiVaultGroupRoomRows()
   })
@@ -290,7 +302,7 @@ export default function AiVaultPanel({
         onAgentEnabledChange={setAgentEnabled}
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}
-        onHideEmptySessionsChange={setHideEmptySessions}
+        onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
@@ -367,7 +379,7 @@ export default function AiVaultPanel({
         )}
         {!searching && (
           <AiVaultShowMoreSessionsRow
-            loaded={sessions.length}
+            loaded={sessions.length + (scanResult?.hiddenRowCount ?? 0)}
             loadedSessionLimit={loadedSessionLimit}
             loading={loading}
             sessionLimit={sessionLimit}

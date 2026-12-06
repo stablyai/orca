@@ -1,65 +1,46 @@
-import { useState } from 'react'
-import { Bot as BotIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { Server } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots } from '@/lib/bot-catalog'
-import { isSameBot, ownBotHost } from '@/lib/bot-hosts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useBotHostLabels } from '@/components/bots/use-bot-host-label'
-import { BotAvatar } from '@/components/bots/BotAvatar'
-import { pairedAskSenderName } from '@/components/bots/BotPairedAskNeedRow'
-import { usePairedServerCardsForChat } from '@/components/bots/use-paired-server-asks'
+import { usePairedServerAsks } from '@/components/bots/use-paired-server-asks'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
-import { NativeChatPromptPill } from '../composer/editor/NativeChatPromptPill'
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+  usePairedServerAskDecisions,
+  type PairedServerAskDecision
+} from './use-paired-server-ask-decisions'
+import { NativeChatPromptPill } from '../composer/editor/NativeChatPromptPill'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 
-type Decision = 'once' | 'always' | 'deny'
-const DECISIONS: readonly string[] = ['once', 'always', 'deny']
+type Decision = PairedServerAskDecision
+const DECISIONS: readonly string[] = ['allow', 'not_now', 'once', 'always', 'deny']
 const isDecision = (value: string): value is Decision => DECISIONS.includes(value)
 
-/** Asks this computer holds from agents in this paired server's chat, pinned above its composer as
- *  permission cards: title and buttons only, since the message shows on the asker's activity line. */
+/** A paired server's agents waiting to message agents here, pinned above the agent's Home chat composer:
+ *  one prompt per server, with nothing the server wrote. */
 export function NativeChatPairedServerAskStack({
-  target,
-  party
+  bot,
+  sessionId
 }: {
-  target: RuntimeClientTarget
-  /** The chat's own address, as the server names the root chat an ask came from. */
-  party: string | null
+  bot: Bot | null
+  sessionId: string
 }): React.JSX.Element | null {
-  const cards = usePairedServerCardsForChat(
-    target.kind === 'environment' ? target.environmentId : null,
-    party
-  )
-  const [submitting, setSubmitting] = useState<ReadonlyMap<string, Decision>>(new Map())
-  const decide = (card: PairedServerAskCard, decision: Decision): void => {
-    setSubmitting((current) => new Map(current).set(card.messageId, decision))
-    // On this computer's own Orca, which holds the card; the list drops it once answered anywhere.
-    callRuntimeRpc(ownBotHost().target, 'pairedServerAsks.decide', {
-      messageId: card.messageId,
-      decision
-    })
-      .catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error))
-      )
-      .finally(() =>
-        setSubmitting((current) => {
-          const next = new Map(current)
-          next.delete(card.messageId)
-          return next
-        })
-      )
-  }
-  if (cards.length === 0) {
+  const home = bot !== null && bot.chatSessionId === sessionId
+  const cards = usePairedServerAsks(home ? bot : null)
+  if (!home || cards.length === 0) {
     return null
   }
+  return <PairedServerAskCards bot={bot} cards={cards} />
+}
+
+function PairedServerAskCards({
+  bot,
+  cards
+}: {
+  bot: Bot
+  cards: readonly PairedServerAskCard[]
+}): React.JSX.Element {
+  const { submitting, decide } = usePairedServerAskDecisions(bot)
   return (
     <div
       className="scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto"
@@ -69,6 +50,7 @@ export function NativeChatPairedServerAskStack({
         <div key={card.messageId} data-native-chat-paired-server-ask={card.messageId}>
           <PairedServerAskCardView
             card={card}
+            botName={bot.name}
             submitting={submitting.get(card.messageId)}
             onDecide={(decision) => decide(card, decision)}
           />
@@ -80,71 +62,70 @@ export function NativeChatPairedServerAskStack({
 
 export function PairedServerAskCardView({
   card,
+  botName,
   submitting,
   onDecide
 }: {
   card: PairedServerAskCard
+  botName: string
   submitting: Decision | undefined
   onDecide: (decision: Decision) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const serverHost = toRuntimeExecutionHostId(card.environmentId)
-  const bots = useBots()
-  const asker = bots.find(
-    (bot) =>
-      card.from.sender?.bot !== undefined &&
-      isSameBot(bot, { hostId: serverHost, id: card.from.sender.bot.id })
-  )
-  const local = bots.find((bot) =>
-    isSameBot(bot, { hostId: LOCAL_EXECUTION_HOST_ID, id: card.botId })
-  )
-  // This computer's own name for the server: what it reports about itself could name another.
-  const label = useBotHostLabels([serverHost]).get(serverHost)
+  const legacy = card.kind !== 'server_access'
+  // Each title takes the fallback in its own grammatical case, as the Needs you row's does.
   const server =
     card.serverName ||
-    label ||
-    t('components.native-chat.pairedServerAsk.thisServer', 'this server')
-  const from = pairedAskSenderName(card)
-  const to = local?.name ?? card.botId
-  const pill = (label: string, avatar: React.ReactNode) => (
-    <NativeChatPromptPill icon={BotIcon} avatar={avatar} label={label} selected={false} />
-  )
-  const title = t(
-    'components.native-chat.pairedServerAsk.title',
-    '{{from}} wants to message {{to}} on this computer',
-    { from, to }
-  )
+    (legacy
+      ? t('components.native-chat.pairedServerAsk.thisServer', 'this server')
+      : t('bots.needs.pairedAskThisServer', 'this server'))
+  // An older host asks per message, so its card keeps its own choices.
+  const options = legacy
+    ? [
+        { label: t('components.native-chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
+        {
+          label: t('components.native-chat.pairedServerAsk.always', 'Always allow {{server}}', {
+            server
+          }),
+          send: 'always'
+        },
+        { label: t('components.native-chat.pairedServerAsk.deny', 'Deny'), send: 'deny' }
+      ]
+    : [
+        { label: t('components.native-chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
+        { label: t('components.native-chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
+      ]
+  const title = legacy
+    ? t(
+        'components.native-chat.pairedServerAsk.title',
+        '{{from}} wants to message {{to}} on this computer',
+        {
+          from: card.from.sender?.bot?.name ?? card.from.sender?.name ?? card.from.label,
+          to: botName
+        }
+      )
+    : t(
+        'components.native-chat.pairedServerAsk.serverTitle',
+        'Let agents on {{server}} message bots here?',
+        { server }
+      )
   return (
     <NativeChatApprovalCard
-      approval={{
-        title,
-        options: [
-          {
-            label: t('components.native-chat.pairedServerAsk.once', 'Allow once'),
-            send: 'once'
-          },
-          {
-            label: t('components.native-chat.pairedServerAsk.always', 'Always allow {{server}}', {
-              server
-            }),
-            send: 'always'
-          },
-          { label: t('components.native-chat.pairedServerAsk.deny', 'Deny'), send: 'deny' }
-        ]
-      }}
+      approval={{ title, options }}
       titleContent={
-        <Trans
-          i18n={i18n}
-          defaults={t(
-            'components.native-chat.pairedServerAsk.titlePills',
-            '<from>{{from}}</from> wants to message <to>{{to}}</to> on this computer'
-          )}
-          values={{ from, to }}
-          components={{
-            from: pill(from, asker ? <BotAvatar bot={asker} className="size-full" /> : undefined),
-            to: pill(to, local ? <BotAvatar bot={local} className="size-full" /> : undefined)
-          }}
-        />
+        legacy ? undefined : (
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'components.native-chat.pairedServerAsk.serverTitlePills',
+              'Let agents on <server>{{server}}</server> message bots here?'
+            )}
+            values={{ server }}
+            components={{
+              server: <NativeChatPromptPill icon={Server} label={server} selected={false} />
+            }}
+          />
+        )
       }
       onChoose={(option) => {
         if (isDecision(option)) {
@@ -154,6 +135,7 @@ export function PairedServerAskCardView({
       isSubmitting={submitting !== undefined}
       submittingOption={submitting}
       placement="stacked"
+      wrapOptions
     />
   )
 }

@@ -16,6 +16,12 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
+import { formatLocalTime } from '../output/local-time'
+import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+
+/** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
+const columnField = (value: string): string =>
+  terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
 
 export type AutomationListPayload = {
   automations: Automation[]
@@ -94,8 +100,12 @@ function formatWhen(automation: Automation): string {
 // A wait: one run, then Orca deletes it.
 function formatOnce(automation: Automation): string {
   const by = automation.once?.by
-  return by === undefined
-    ? `runs once, only on an event (ends unrun 30 days after it was made)`
+  if (by === undefined) {
+    return `runs once, only on an event (ends unrun 30 days after it was made)`
+  }
+  // A reminder: no event, so only its time starts it.
+  return (automation.on ?? []).length === 0
+    ? `runs once at ${formatLocalTime(by, true)}`
     : `runs once, on an event or at ${new Date(by).toISOString()}, whichever comes first`
 }
 
@@ -141,7 +151,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = result.wontFire?.[automation.id]
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${automation.name}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
@@ -307,7 +317,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${run.title}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

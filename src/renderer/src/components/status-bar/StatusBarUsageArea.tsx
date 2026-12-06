@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -14,14 +14,15 @@ import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { ClaudeSwitcherMenu } from './accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from './accounts/CodexSwitcherMenu'
+import { AntigravitySwitcherMenu } from './accounts/AntigravitySwitcherMenu'
 import { ProviderDetailsMenu } from './usage/ProviderDetailsMenu'
-import { AntigravityUsageMenu } from './usage/AntigravityUsageMenu'
 import {
   ClippedRowProviderSegment,
   ProviderSegment,
-  UsageOverflowChip,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { UsageOverflowChip } from './usage/usage-overflow-chip'
+import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
   chooseUsageRowLayout,
@@ -44,7 +45,6 @@ export function StatusBarUsageArea({
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
-    antigravityAccounts,
     anyFetching,
     anyVisible,
     canSignInFromUsageRow,
@@ -85,6 +85,14 @@ export function StatusBarUsageArea({
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
+  const alertDescriptionId = useId()
+  const alertDescription = rosterProviders
+    .map((p) => getUsageChipDescription(p, t))
+    .filter(Boolean)
+    .join('. ')
+  // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
+  const compactBar = statusBarUsageMode === 'compact'
 
   // Why: usage gives way first, but keeps enough width to stay clickable; its popover holds
   // every provider. Its form is chosen from widths measured off-layout (see useUsageRowWidths).
@@ -93,7 +101,7 @@ export function StatusBarUsageArea({
       ref={usageAreaRef}
       data-usage-area=""
       className={cn(
-        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px]',
+        'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
         hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
       )}
     >
@@ -113,10 +121,19 @@ export function StatusBarUsageArea({
                 <button
                   type="button"
                   data-usage-trigger=""
-                  className="inline-flex items-center gap-3 rounded px-1 py-0.5 hover:bg-accent/70"
+                  className={cn(
+                    'inline-flex items-center rounded px-1 py-0.5',
+                    compactBar ? 'gap-3.5' : 'gap-3'
+                  )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
                   title={remoteOwner?.label}
                 >
+                  {alertDescription ? (
+                    <span id={alertDescriptionId} className="sr-only">
+                      {alertDescription}
+                    </span>
+                  ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
@@ -125,6 +142,8 @@ export function StatusBarUsageArea({
                       compact={usageCompact}
                       display={usagePercentageDisplay}
                       mode={usageMode}
+                      barMode={statusBarUsageMode}
+                      hostLabel={remoteOwner?.label}
                     />
                   ))}
                   {hiddenProviders.length > 0 ? (
@@ -132,6 +151,7 @@ export function StatusBarUsageArea({
                       hidden={hiddenProviders}
                       providerCount={rosterProviders.length}
                       display={usagePercentageDisplay}
+                      hostLabel={remoteOwner?.label}
                     />
                   ) : null}
                 </button>
@@ -149,8 +169,12 @@ export function StatusBarUsageArea({
                 onCloseAutoFocus={usageMenuFocusHandoff.onCloseAutoFocus}
               >
                 <UsageRosterPanel
-                  actionsAvailable={remoteOwner === null || remoteOwner.environmentId !== null}
-                  unavailableReason={remoteOwner?.unavailableReason}
+                  // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
+                  actionsAvailable={
+                    remoteOwner === null ||
+                    remoteOwner.environmentId !== null ||
+                    remoteOwner.wslDistro !== undefined
+                  }
                   providers={rosterProviders}
                   display={usagePercentageDisplay}
                   statusBarUsageMode={statusBarUsageMode}
@@ -178,20 +202,20 @@ export function StatusBarUsageArea({
                         />
                       )
                     }
-                    if (p.provider === 'antigravity') {
-                      return (
-                        <AntigravityUsageMenu
-                          antigravity={p}
-                          accounts={antigravityAccounts}
-                          triggerContent={rowNode}
-                          onManageAccounts={() => handleOpenProviderAccounts('antigravity')}
-                        />
-                      )
-                    }
                     if (p.provider === 'codex') {
                       return (
                         <CodexSwitcherMenu
                           codex={p}
+                          ownerUsage={ownerUsage}
+                          asSubmenu
+                          triggerContent={rowNode}
+                        />
+                      )
+                    }
+                    if (p.provider === 'antigravity') {
+                      return (
+                        <AntigravitySwitcherMenu
+                          antigravity={p}
                           ownerUsage={ownerUsage}
                           asSubmenu
                           triggerContent={rowNode}
@@ -263,7 +287,9 @@ export function StatusBarUsageArea({
                   compact={level.compact}
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}
+                  barMode={statusBarUsageMode}
                   countdownActive={false}
+                  measuring
                 />
               </span>
             ))

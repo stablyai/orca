@@ -29,10 +29,7 @@ import {
 } from './skill-discovery-stopped-wsl-roots'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
-import {
-  applyClaudePluginManifestNames,
-  discoverClaudePluginSkillInstalls
-} from './claude-plugin-skill-sources'
+import { discoverPluginSkillSources } from './plugin-skill-sources'
 import { findSkillFiles } from './skill-root-file-walk'
 import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
@@ -44,7 +41,7 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { skillDirectoryMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
 import { withoutBundledSkillCompatibilityCopies } from './bundled-skill-discovery-name'
-import { readSkillSummary } from './skill-discovery-summary'
+import { readSharedSkillSummary, type SkillSummaryReads } from './skill-summary-shared-reads'
 import {
   bundledSkillNames,
   requestedBundledSkillName
@@ -106,7 +103,8 @@ type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
 async function scanRoot(
   root: SkillScanRoot,
   signal: AbortSignal,
-  rejectUnreadableRoot: boolean
+  rejectUnreadableRoot: boolean,
+  summaryReads: SkillSummaryReads
 ): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
   const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
@@ -118,7 +116,11 @@ async function scanRoot(
       // Canonicalize on the scanning host so symlinked roots cannot duplicate picker rows.
       const canonicalSkillFilePath = await realpath(skillFilePath).catch(() => skillFilePath)
       const directoryPath = dirname(skillFilePath)
-      const summary = await readSkillSummary(skillFilePath)
+      const summary = await readSharedSkillSummary(
+        summaryReads,
+        canonicalSkillFilePath,
+        skillFilePath
+      )
       if (!summary) {
         return null
       }
@@ -152,7 +154,8 @@ function rootScanKey(root: SkillScanRoot): string {
 
 async function scanRootShared(
   root: SkillScanRoot,
-  refresh: boolean
+  refresh: boolean,
+  summaryReads: SkillSummaryReads
 ): Promise<SkillScanOutcome<RootScan>> {
   const key = rootScanKey(root)
   try {
@@ -163,7 +166,7 @@ async function scanRootShared(
         // Why: only a root still serving retained skills reads strictly, so a permanently unreadable root cannot leave install checks unverifiable.
         const strict = readLastKnownRootScan(key).length > 0
         const exists = await skillRootExists(root.path, strict)
-        return { exists, skills: exists ? await scanRoot(root, signal, strict) : [] }
+        return { exists, skills: exists ? await scanRoot(root, signal, strict, summaryReads) : [] }
       }
     )
     recordLastKnownRootScan(key, outcome.value)
@@ -220,6 +223,7 @@ export async function discoverSkills(args: {
   cwd?: string
   includeCwd?: boolean
   providerRootOverrides?: SkillProviderRootOverrides
+  linkedSkillsFolder?: string
   refresh?: boolean
   names?: string[]
   sourceKinds?: SkillSourceKind[]
@@ -253,9 +257,7 @@ export async function discoverSkills(args: {
     ...buildSkillDiscoverySources({ ...args, homeDir }),
     ...(pluginCwd && !pluginCwdStopped
       ? await waitForPromiseWithSignal(
-          discoverClaudePluginSkillInstalls({ homeDir, cwd: pluginCwd, signal: args.signal }).then(
-            (installs) => applyClaudePluginManifestNames(installs, args.signal)
-          ),
+          discoverPluginSkillSources({ homeDir, cwd: pluginCwd, signal: args.signal }),
           args.signal
         )
       : [])
@@ -270,8 +272,9 @@ export async function discoverSkills(args: {
     await waitForPromiseWithSignal(withoutLinkedDefaultHomes(readable), args.signal)
   ).filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   args.signal?.throwIfAborted()
+  const summaryReads: SkillSummaryReads = new Map()
   const scans = await waitForPromiseWithSignal(
-    Promise.all(roots.map((root) => scanRootShared(root, refresh))),
+    Promise.all(roots.map((root) => scanRootShared(root, refresh, summaryReads))),
     args.signal
   )
   const sources: SkillDiscoverySource[] = [

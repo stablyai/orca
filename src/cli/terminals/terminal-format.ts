@@ -96,7 +96,7 @@ function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number
   }
   const marker = node.active ? '* ' : '  '
   return [
-    `${indent}${marker}${node.handle}  ${node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
+    `${indent}${marker}${node.handle}  ${node.paneTitle ?? node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
   ]
 }
 
@@ -186,7 +186,7 @@ export function formatTerminalSend(result: { send: RuntimeTerminalSend }): strin
   }
   const prompt = result.send.prompt
   if (!prompt) {
-    return `Sent ${result.send.bytesWritten} bytes to ${result.send.handle}.`
+    return `Sent ${result.send.bytesWritten} ${result.send.bytesWritten === 1 ? 'byte' : 'bytes'} to ${result.send.handle}.`
   }
   return [
     `Prompt ${prompt.requestId} on ${result.send.handle}: ${prompt.stages.join(' -> ')}.`,
@@ -252,9 +252,9 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
 
 export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
   if (result.focus.navigated === false) {
-    return `Focus request for terminal ${result.focus.handle} was superseded or host navigation was skipped (tab ${result.focus.tabId}).`
+    return `Focus request for terminal ${result.focus.handle} was not confirmed.`
   }
-  return `Focused terminal ${result.focus.handle} (tab ${result.focus.tabId}).`
+  return `Requested focus for terminal ${result.focus.handle}.`
 }
 
 /** "PTY killed." is a claim of observed death, so only a confirmed kill earns it. */

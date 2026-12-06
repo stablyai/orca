@@ -9,7 +9,11 @@ import {
   projectionDirtyKeys,
   trackProjectionKey
 } from './orchestration-projection-invalidations'
-import { projectionNeedsRebuild, acknowledgeProjectionDebt } from './orchestration-projection-debt'
+import {
+  projectionNeedsRebuild,
+  acknowledgeProjectionDebt,
+  readProjectionDebt
+} from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
 import { withPresentationCompletionSource } from '../db/dispatch-context/presentation-completion-source'
 type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
@@ -28,6 +32,8 @@ export class OrchestrationProjectionFacts {
   private revision: number | undefined
   private cold = true
   private previousNow = -Infinity
+  /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
+  changes = 0
 
   constructor(
     private readonly db: OrchestrationDb,
@@ -121,6 +127,7 @@ export class OrchestrationProjectionFacts {
         }
         const previousSize = this.candidates.size
         const dirty = this.transient || cold ? [] : projectionDirtyKeys(this.db)
+        this.changes += cold || dirty.length > 0 ? 1 : 0
         const affected = new Set<string>()
         for (const key of dirty) {
           for (const factKey of this.dependencies.get(key) ?? []) {
@@ -149,6 +156,12 @@ export class OrchestrationProjectionFacts {
       this.cold = true
       throw error
     }
+  }
+
+  /** Unread invalidations, or another connection's commit, that the next refresh would consume. */
+  hasUnreadChanges(): boolean {
+    const debt = readProjectionDebt(this.db)
+    return this.cold || debt.queued || debt.version !== this.version
   }
 
   rows(): ReturnType<PresentationDispatchIndex['rows']> {
@@ -291,4 +304,20 @@ export function orchestrationProjectionFacts(
   }
   source.refresh(now)
   return source
+}
+
+/** One cheap read: whether the projection's persisted facts moved since the caller saw `generation`. */
+export function orchestrationProjectionStaleness(db: OrchestrationDb): {
+  generation: number
+  pending: boolean
+} {
+  const source = sources.get(db)
+  const generation = source?.changes ?? -1
+  if (db.db.isTransaction) {
+    return { generation, pending: true }
+  }
+  const pending = source
+    ? source.hasUnreadChanges()
+    : db.db.prepare('SELECT 1 FROM dispatch_contexts LIMIT 1').get() !== undefined
+  return { generation, pending }
 }

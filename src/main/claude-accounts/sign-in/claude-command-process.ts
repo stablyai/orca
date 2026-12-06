@@ -1,4 +1,5 @@
 import { spawnProcess } from '@orca/process-host'
+import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildWindowsHostInteractiveLoginSpawn,
@@ -16,13 +17,13 @@ import {
   windowsOnlyCliMessage
 } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
-import { buildWindowsCommandInvocation } from './windows-command-invocation'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
 } from '../../../shared/network/network-proxy'
+import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 
 const MAX_COMMAND_OUTPUT_CHARS = 4_000
 const CLAUDE_AUTH_DENIED_PATTERN =
@@ -185,11 +186,14 @@ export function runClaudeCommandProcess(
           return
         }
         const trimmedOutput = output.trim()
+        // A bare name means no install was found; the console that said so has already closed.
         rejectPromise(
           new Error(
             trimmedOutput
               ? `Claude command failed: ${trimmedOutput}`
-              : `Claude command exited with code ${code ?? 'unknown'}.`
+              : interactiveLogin && hostClaudeCommand() === 'claude'
+                ? CLAUDE_CLI_NOT_FOUND_MESSAGE
+                : `Claude command exited with code ${code ?? 'unknown'}.`
           )
         )
       })
@@ -292,11 +296,13 @@ function resolveClaudeInvocation(
         }
       : process.platform === 'win32'
         ? {
-            ...buildWindowsCommandInvocation(hostClaudeCommand(), args),
+            command: process.env.ComSpec ?? 'cmd.exe',
+            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
             env: withCliRuntimeOnPath(hostClaudeCommand(), {
               ...inheritedEnv,
               ...claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings)
-            })
+            }),
+            windowsVerbatimArguments: true
           }
         : {
             command: hostClaudeCommand(),

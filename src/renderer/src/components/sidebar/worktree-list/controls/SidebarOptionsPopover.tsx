@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { OptionsFilterCountBadge } from './options-filter-count-badge'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
 export type SidebarOptionsHint = {
@@ -17,11 +17,10 @@ export type SidebarOptionsHint = {
   content: React.ReactNode
 }
 
-/** A sidebar section's options button (sliders, filter-count badge) and the popover it opens. */
+/** A sidebar section's options button (sliders) and the popover it opens. */
 export function SidebarOptionsPopover({
   ariaLabel,
   tooltip,
-  activeFilterCount,
   preserveWorkspaceBoardOpen = false,
   onMenuOpenChange,
   hint,
@@ -29,13 +28,13 @@ export function SidebarOptionsPopover({
 }: {
   ariaLabel: string
   tooltip: string
-  activeFilterCount: number
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
   hint?: SidebarOptionsHint
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const hasOpened = useLatchedOpen(open)
   const hintOpen = hint?.open === true
   const dismissHint = hint?.onDismiss
   const handleOpenChange = useCallback(
@@ -64,15 +63,13 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
                   type="button"
-                  className="relative text-muted-foreground"
                   aria-label={ariaLabel}
                   data-workspace-board-preserve-open={preserveOpen}
                 >
                   <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
-                  <OptionsFilterCountBadge count={activeFilterCount} />
                 </Button>
               </PopoverAnchor>
             </DropdownMenuTrigger>
@@ -81,15 +78,17 @@ export function SidebarOptionsPopover({
             {tooltip}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent
-          side="right"
-          align="start"
-          sideOffset={8}
-          className="w-72 pb-2"
-          data-workspace-board-preserve-open={preserveOpen}
-        >
-          {children}
-        </DropdownMenuContent>
+        {hasOpened ? (
+          <DropdownMenuContent
+            side="right"
+            align="start"
+            sideOffset={8}
+            className="w-72 pb-2"
+            data-workspace-board-preserve-open={preserveOpen}
+          >
+            {children}
+          </DropdownMenuContent>
+        ) : null}
       </DropdownMenu>
       {hintOpen ? hint?.content : null}
     </Popover>

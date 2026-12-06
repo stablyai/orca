@@ -7,11 +7,13 @@ import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-
 import { parseCursorModels } from '../../../source-control/ai/generation/commit-message-model-parsers'
 
 export const GEMINI_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
+  // As `gemini --list-models` lists them (0.72.0); no choice keeps Gemini's own Auto routing.
   models: [
-    { id: 'gemini-3-pro-preview', label: 'Gemini 3 Pro Preview', options: [] },
+    { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview', options: [] },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', options: [] },
     { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', options: [] },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', options: [] },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', options: [] }
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', options: [] }
   ],
   modelApply: {
     ...agentChoiceCliApply(

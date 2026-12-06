@@ -1,5 +1,5 @@
 import {
-  NOTIFICATION_COOLDOWN_MS,
+  isNotificationCooldownActive,
   reserveNotificationCooldown
 } from '../../../shared/notifications/notification-burst-cooldown'
 import type { NotificationPushCoverageRequest } from '../../../shared/rpc-contract/notifications/notifications-params'
@@ -9,8 +9,15 @@ export function pushBurstSubject(event: { attentionKey?: string; worktreeId?: st
   return event.attentionKey ?? event.worktreeId ?? 'global'
 }
 
-function slotKey(deviceId: string, subject: string): string {
-  return JSON.stringify([deviceId, subject])
+function slotKey(holder: string, subject: string): string {
+  return JSON.stringify([holder, subject])
+}
+
+const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
+
+/** A phone's re-paired rows share its token digest, so they share one slot; a legacy row holds its own. */
+export function pushBurstHolder(deviceId: string, tokenDigest: string | undefined): string {
+  return tokenDigest === undefined ? `device:${deviceId}` : digestHolder(tokenDigest)
 }
 
 /** How a mirroring host reads a mirrored session's execution host's burst slots. */
@@ -22,18 +29,7 @@ export type ExecutionHostPushCoverage = {
   ) => Promise<ReadonlySet<string>>
 }
 
-type SlotDevice = { deviceId: string; pushRegistration?: { tokenDigest?: string } }
-
-function askedDevices(
-  devices: readonly SlotDevice[],
-  request: NotificationPushCoverageRequest
-): { deviceId: string; digest: string }[] {
-  const asked = new Set(request.tokenDigests)
-  return devices.flatMap(({ deviceId, pushRegistration }) => {
-    const digest = pushRegistration?.tokenDigest
-    return digest && asked.has(digest) ? [{ deviceId, digest }] : []
-  })
-}
+type SlotDevice = { pushRegistration?: { tokenDigest?: string } }
 
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
@@ -41,9 +37,9 @@ export class PushBurstSlots {
   // Per held slot: the token digest of the phone registration the gateway took its push for.
   private readonly deliveries = new Map<string, Promise<string | undefined>>()
 
-  /** The slot this push holds, or null while an earlier push holds it. */
-  reserve(deviceId: string, subject: string, at: number): string | null {
-    const slot = slotKey(deviceId, subject)
+  /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
+  reserve(holder: string, subject: string, at: number): string | null {
+    const slot = slotKey(holder, subject)
     if (!reserveNotificationCooldown(this.reservedAt, slot, at)) {
       return null
     }
@@ -67,10 +63,14 @@ export class PushBurstSlots {
     request: NotificationPushCoverageRequest,
     now: number
   ): Promise<string[]> {
-    const answers = askedDevices(devices, request).map(async ({ deviceId, digest }) => {
-      const slot = slotKey(deviceId, request.subject)
+    const registered = new Set(
+      devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
+    )
+    const asked = [...new Set(request.tokenDigests)].filter((digest) => registered.has(digest))
+    const answers = asked.map(async (digest) => {
+      const slot = slotKey(digestHolder(digest), request.subject)
       const at = this.reservedAt.get(slot)
-      const held = at !== undefined && now - at < NOTIFICATION_COOLDOWN_MS
+      const held = isNotificationCooldownActive(at, now)
       return held && (await this.deliveries.get(slot)) === digest ? [digest] : []
     })
     return (await Promise.all(answers)).flat()

@@ -51,6 +51,8 @@ export async function assertWorktreeCleanForRemoval(
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
   const { stdout } = await gitExecFileAsync(
     [
+      '-c',
+      'core.quotePath=false',
       'status',
       '--porcelain',
       ...(useNullTerminatedStatus ? ['-z'] : []),

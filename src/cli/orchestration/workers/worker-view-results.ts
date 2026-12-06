@@ -7,7 +7,12 @@ export type WorkerProjection = {
   host: { id: string }
   workspace?: { id: string } | null
   /** `backgroundWait`: its turn ended while its own background tasks still run (absent from older hosts). */
-  stage: { activity: string; backgroundWait?: { since: number; commands: string[] } }
+  /** `modelWait`: working, but its model has sent nothing since `since` (absent from older hosts). */
+  stage: {
+    activity: string
+    backgroundWait?: { since: number; commands: string[] }
+    modelWait?: { since: number; toolReturnedAt?: number }
+  }
   liveness: { verdict: string; detail?: string }
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }
@@ -24,6 +29,8 @@ export type WorkerShowResult = {
     runId?: string
     status: string
     followUpOf?: string | null
+    progressNote?: string | null
+    progressUpdatedAt?: string | null
   } | null
   worker: {
     dispatchId?: string
@@ -38,6 +45,8 @@ export type WorkerShowResult = {
     releaseState?: string | null
     terminalHandle?: string | null
   } | null
+  /** The follow-up this worker's terminal went to. */
+  handedOnTo?: string | null
   observation?: { agentWait?: { source: string; reason?: string } | null; reason?: string }
   /** Present only for a worker a paired server runs, which this Orca's record answers. */
   server?: RemoteWorkerServer & { reachable?: boolean }

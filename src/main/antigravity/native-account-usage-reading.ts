@@ -1,60 +1,256 @@
 import type {
+  AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  isSameRuntimeTarget,
-  type AntigravityUsageLogin
-} from '../rate-limits/providers/antigravity/antigravity-account-usage'
-import type { StoredAntigravityAccount, StoredAntigravityUsage } from './native-account-store'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault,
+  StoredAntigravityAccount
+} from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
+import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
+import {
+  antigravityCredentialLoginKey,
+  antigravityOAuthGrant,
+  buildAntigravityAccountUsageList,
+  isSameAntigravityLogin,
+  storedAntigravityReading,
+  withStoredAntigravityReading
+} from './native-account-usage-schema'
 
-// agy's token refresh drops the id_token but keeps the grant's refresh token.
-export function isSameAntigravityLogin(
-  left: AntigravityNativeCredential,
-  right: AntigravityNativeCredential
-): boolean {
-  if (left.authMethod !== right.authMethod) {
-    return false
-  }
-  if (left.identity && right.identity) {
-    return left.identity.subject === right.identity.subject
-  }
-  if (left.refreshToken && right.refreshToken) {
-    return left.refreshToken === right.refreshToken
-  }
-  return left.contents === right.contents
+export {
+  antigravityTargetMatchesFetchTarget,
+  sanitizeStoredAntigravityUsage,
+  type StoredAntigravityUsage
+} from './native-account-usage-schema'
+
+export type AntigravityUsageLoginToken = (
+  | {
+      kind: 'keychain'
+      fingerprint: string
+      accountId: string | null
+      email: string | null
+    }
+  | {
+      kind: 'credential'
+      credential: AntigravityNativeCredential
+      key: string
+      accountId: string | null
+      email: string | null
+    }
+) & { oauthGrant?: string }
+
+export type AntigravityUsageSnapshot = {
+  accounts: AntigravityAccountUsage[]
+  login: AntigravityUsageLoginToken | null
 }
 
-export function antigravityUsageLogin(
-  account: StoredAntigravityAccount | undefined,
-  current: AntigravityNativeCredential
-): AntigravityUsageLogin {
-  // A saved account keeps its subject across refreshes that drop the id_token.
-  const subject = current.identity?.subject ?? account?.subject
-  return {
-    key: `${current.authMethod}\n${subject ?? current.refreshToken ?? current.contents}`,
-    accountId: account?.id ?? null,
-    email: current.identity?.email ?? account?.email ?? null
+export type AntigravityUsageRecordResult = {
+  switched: boolean
+  account: { id: string | null; email: string | null } | null
+  accounts: AntigravityAccountUsage[]
+}
+
+export type AntigravityUsageReadDeps = {
+  store: AntigravityAccountStore
+  backend: {
+    read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
+    readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
+  logins: AntigravityLoginReader
+  accountSwitchingEnabled: () => boolean
+  parseCredential: (contents: string) => AntigravityNativeCredential
+  matches: (account: StoredAntigravityAccount, current: AntigravityNativeCredential) => boolean
 }
 
-export function storedAntigravityReading(
-  account: StoredAntigravityAccount,
-  target: RateLimitRuntimeTarget
-): ProviderRateLimits | null {
-  return (
-    account.usage?.find((entry) => isSameRuntimeTarget(entry.target, target))?.rateLimits ?? null
-  )
+export async function resolvePromptFreeLogin(
+  deps: AntigravityUsageReadDeps,
+  vault: AntigravityAccountVault,
+  persistVerified: boolean,
+  signal?: AbortSignal
+): Promise<{ login: AntigravityUsageLoginToken | null; activeAccountId: string | null }> {
+  if (signal?.aborted) {
+    return { login: null, activeAccountId: null }
+  }
+  const credentialLogin = (
+    credential: AntigravityNativeCredential | null
+  ): { login: AntigravityUsageLoginToken | null; activeAccountId: string | null } => {
+    if (!credential) {
+      return { login: null, activeAccountId: null }
+    }
+    const matched = vault.accounts.find((account) => deps.matches(account, credential))
+    return {
+      login: {
+        kind: 'credential',
+        credential,
+        oauthGrant: deps.accountSwitchingEnabled() ? antigravityOAuthGrant(credential) : undefined,
+        key: antigravityCredentialLoginKey(matched, credential),
+        accountId: matched?.id ?? null,
+        email: credential.identity?.email ?? matched?.email ?? null
+      },
+      activeAccountId: matched?.id ?? null
+    }
+  }
+  // Never call backend.read() when readWithoutPrompt exists (macOS Keychain would prompt).
+  if (deps.backend.readWithoutPrompt) {
+    const quiet = await deps.backend.readWithoutPrompt().catch(() => undefined)
+    if (!quiet) {
+      return { login: null, activeAccountId: null }
+    }
+    if ('credential' in quiet) {
+      return credentialLogin(quiet.credential)
+    }
+    const known = await deps.logins.known(vault, quiet.fingerprint, persistVerified)
+    const activeAccountId =
+      known?.accountId && vault.accounts.some((account) => account.id === known.accountId)
+        ? known.accountId
+        : null
+    const matched = activeAccountId
+      ? vault.accounts.find((account) => account.id === activeAccountId)
+      : undefined
+    return {
+      login: {
+        kind: 'keychain',
+        fingerprint: quiet.fingerprint,
+        oauthGrant: deps.accountSwitchingEnabled() && quiet.settled ? known?.oauthGrant : undefined,
+        accountId: activeAccountId,
+        email: known?.email ?? matched?.email ?? null
+      },
+      activeAccountId
+    }
+  }
+  const credential = await deps.backend.read(signal).catch(() => null)
+  return credentialLogin(credential)
 }
 
-export function withStoredAntigravityReading(
-  account: StoredAntigravityAccount,
+export async function readAntigravityUsageSnapshot(
+  deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
-  rateLimits: ProviderRateLimits
-): StoredAntigravityUsage[] {
-  return [
-    ...(account.usage ?? []).filter((entry) => !isSameRuntimeTarget(entry.target, target)),
-    { target, rateLimits }
-  ]
+  persistVerified = false,
+  signal?: AbortSignal
+): Promise<AntigravityUsageSnapshot> {
+  if (signal?.aborted) {
+    return { accounts: [], login: null }
+  }
+  const vault = await deps.store.read()
+  if (signal?.aborted) {
+    return { accounts: [], login: null }
+  }
+  const { login, activeAccountId } = await resolvePromptFreeLogin(
+    deps,
+    vault,
+    persistVerified,
+    signal
+  )
+  return {
+    accounts: buildAntigravityAccountUsageList(vault, target, activeAccountId),
+    login
+  }
+}
+
+export async function recordAntigravityUsageReading(
+  deps: AntigravityUsageReadDeps,
+  target: RateLimitRuntimeTarget,
+  before: AntigravityUsageLoginToken,
+  limits: ProviderRateLimits,
+  signal?: AbortSignal
+): Promise<AntigravityUsageRecordResult> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('Aborted')
+  }
+  const vault = await deps.store.read()
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('Aborted')
+  }
+  const after = await resolvePromptFreeLogin(deps, vault, true, signal)
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('Aborted')
+  }
+  if (!after.login) {
+    return {
+      switched: true,
+      account: null,
+      accounts: buildAntigravityAccountUsageList(vault, target, null)
+    }
+  }
+  let account: { id: string | null; email: string | null } | null = null
+  if (before.kind === 'credential') {
+    if (
+      after.login.kind !== 'credential' ||
+      !isSameAntigravityLogin(before.credential, after.login.credential)
+    ) {
+      return {
+        switched: true,
+        account: null,
+        accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
+      }
+    }
+    const accountId =
+      after.activeAccountId ??
+      (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
+        ? before.accountId
+        : null)
+    account = { id: accountId, email: after.login.email ?? before.email }
+  } else if (after.login.kind === 'keychain') {
+    if (after.login.fingerprint === before.fingerprint) {
+      const accountId =
+        after.activeAccountId ??
+        (before.accountId && vault.accounts.some((entry) => entry.id === before.accountId)
+          ? before.accountId
+          : null)
+      account = { id: accountId, email: after.login.email ?? before.email }
+    } else if (
+      after.activeAccountId &&
+      before.accountId &&
+      after.activeAccountId !== before.accountId
+    ) {
+      return {
+        switched: true,
+        account: null,
+        accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
+      }
+    }
+  }
+
+  if (account?.id && limits.status === 'ok') {
+    const saved = vault.accounts.find((entry) => entry.id === account.id)
+    if (saved) {
+      saved.usage = withStoredAntigravityReading(saved, target, {
+        ...limits,
+        usageMetadata: { ...limits.usageMetadata, account }
+      })
+      await deps.store.write(vault)
+    }
+  }
+  return {
+    switched: false,
+    account,
+    accounts: buildAntigravityAccountUsageList(vault, target, after.activeAccountId)
+  }
+}
+
+export async function seedAntigravityCachedUsage(
+  deps: AntigravityUsageReadDeps,
+  target: RateLimitRuntimeTarget,
+  accountId: string,
+  limits: ProviderRateLimits
+): Promise<AntigravityAccountUsage[]> {
+  const vault = await deps.store.read()
+  if (limits.status === 'ok') {
+    const saved = vault.accounts.find((entry) => entry.id === accountId)
+    const existing = saved ? storedAntigravityReading(saved, target) : null
+    if (saved && (!existing || existing.updatedAt < limits.updatedAt)) {
+      saved.usage = withStoredAntigravityReading(saved, target, {
+        ...limits,
+        usageMetadata: {
+          ...limits.usageMetadata,
+          account: { id: saved.id, email: saved.email }
+        }
+      })
+      await deps.store.write(vault)
+    }
+  }
+  const { activeAccountId } = await resolvePromptFreeLogin(deps, vault, false)
+  return buildAntigravityAccountUsageList(vault, target, activeAccountId)
 }

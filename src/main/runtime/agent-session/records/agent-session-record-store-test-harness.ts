@@ -1,4 +1,5 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import type { TeammateHomeBots } from './agent-session-record-home-names'
 import { afterAll } from 'vitest'
 /** Centralize store fixtures in the worker-owned journal DB; closeTestAgentSessionRecordStores owns their cleanup. */
 
@@ -14,6 +15,7 @@ import { AgentSessionRecordStore } from './agent-session-record-store'
 import { readDeletedChats } from './agent-session-record-forgets'
 import { openAgentSessionRecordStoreOnce } from './agent-session-record-store-slot'
 import { ensureStructuredAgentSessionHost } from '../installation/structured-agent-session-runtime'
+import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 
 const TEST_HOST_ID = 'local'
 
@@ -22,13 +24,14 @@ const databases = new Map<string, Promise<JournalSqlDatabase>>()
 afterAll(closeTestAgentSessionRecordStores)
 
 export async function ensureTestStructuredAgentSessionHost(
-  deps: Parameters<typeof ensureStructuredAgentSessionHost>[0]
+  deps: StructuredAgentSessionRuntimeDeps
 ): ReturnType<typeof ensureStructuredAgentSessionHost> {
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: deps.stateDirectory,
     hostId: deps.hostId,
     logger: deps.logger,
-    legacySessionTabIds: deps.legacySessionTabIds ?? []
+    legacySessionTabIds: deps.legacySessionTabIds ?? [],
+    teammateHomeBots: deps.teammateHomeBots
   })
   return ensureStructuredAgentSessionHost(deps)
 }
@@ -76,13 +79,17 @@ export async function closeTestAgentSessionRecordStores(): Promise<void> {
   await Promise.all(opened.map(async (database) => (await database).close()))
 }
 
+export type TestAgentSessionRecordStoreOptions = {
+  hostId?: string
+  legacySessionTabIds?: readonly string[]
+  mode?: 'observe'
+  /** The bots the store titles teammates' Homes by; none by default. */
+  teammateHomeBots?: TeammateHomeBots
+}
+
 export async function openTestAgentSessionRecordStore(
   stateDirectory: string,
-  options: {
-    hostId?: string
-    legacySessionTabIds?: readonly string[]
-    mode?: 'observe'
-  } = {}
+  options: TestAgentSessionRecordStoreOptions = {}
 ): Promise<AgentSessionRecordStore> {
   const journalDatabase = await openTestAgentSessionDatabase(stateDirectory)
   return AgentSessionRecordStore.open({
@@ -92,7 +99,8 @@ export async function openTestAgentSessionRecordStore(
       : journalDatabase.installRecords()),
     hostId: options.hostId ?? TEST_HOST_ID,
     legacySessionTabIds: options.legacySessionTabIds ?? [],
-    deletedChats: await readDeletedChats(journalDatabase)
+    deletedChats: await readDeletedChats(journalDatabase),
+    teammateHomeBots: options.teammateHomeBots ?? (() => [])
   })
 }
 

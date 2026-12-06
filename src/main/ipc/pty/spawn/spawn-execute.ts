@@ -1,4 +1,5 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
@@ -200,6 +201,14 @@ export async function executePtySpawn(
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
+    // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
+    if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
+      noteTerminalRuntimeReleaseUser(
+        ctx.spawnOptions.env,
+        [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
+        ctx.result.pid
+      )
+    }
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {
       if (ctx.pendingRegistrationPtyId) {
@@ -231,6 +240,10 @@ export async function executePtySpawn(
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+        ctx.result.id,
+        ctx.result.providerSequence
+      )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
         ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
@@ -239,10 +252,11 @@ export async function executePtySpawn(
           sequenceBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
-        runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
+        continuedSnapshotSeq ??
+        (runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
         typeof ctx.result.snapshotKittyKeyboardFlags === 'number'
           ? (translatedSnapshotSeq ?? undefined)
-          : undefined
+          : undefined)
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =

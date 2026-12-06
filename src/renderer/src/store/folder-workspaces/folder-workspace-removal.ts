@@ -1,5 +1,6 @@
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { FolderWorkspaceDeleteOptions, RepoSlice } from '../repos/repo-state'
@@ -26,6 +27,7 @@ import {
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
 export function createFolderWorkspaceDeleteAction(
   set: Parameters<StateCreator<AppState>>[0],
@@ -68,6 +70,7 @@ export function createFolderWorkspaceDeleteAction(
       }
       set((s) => ({
         ...removeWorkspaceUnreadState(s, [{ id: workspaceKey, hostId: ownerHostId }]),
+        ...retireWorkspaceActivityStamps(s, [{ id: workspaceKey, hostId: ownerHostId }]),
         folderWorkspaces: selectFolderWorkspaces(s).filter(
           (workspace) =>
             workspace.id !== folderWorkspaceId ||
@@ -87,6 +90,7 @@ export function createFolderWorkspaceDeleteAction(
         // Why here too: a server-hosted folder's local pages use this desktop's profile, which the server can't reach.
         void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: workspaceKey })
         get().purgeWorktreeTerminalState([workspaceKey])
+        forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
       }
       return true

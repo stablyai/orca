@@ -36,7 +36,8 @@ export function buildRestoredRemoteBrowserPageHandles(
         environmentId: page.browserRuntimeEnvironmentId,
         remotePageId: page.remoteBrowserPageId,
         restoredFromSession: true,
-        restoredClientHosted: true
+        restoredClientHosted: true,
+        ...(page.remoteBrowserPagePlacedHere ? { placedHere: true as const } : {})
       }
     }
   }
@@ -63,7 +64,8 @@ export function retainCookieImportExecutionHost(
     executionHostId,
     executionHostLabel,
     executionMachine,
-    executionRemoteEnvironment: parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    // An SSH host's import (from Settings) lands in that host's jar, like its page's import.
+    executionRemoteEnvironment: (parseExecutionHostId(executionHostId)?.kind ?? 'local') !== 'local'
   }
 }
 
@@ -107,6 +109,28 @@ export function isLocalBrowserPageOwner(
       getBrowserSessionProfileHostId(state, worktreeId, browserRuntimeEnvironmentId)
     )?.kind !== 'runtime'
   )
+}
+
+/** True when this desktop hosts the page's live guest (local, SSH, or client-hosted This-device). */
+export function isDesktopActiveTrackedBrowserPage(
+  state: AppState,
+  worktreeId: string,
+  browserPageId: string,
+  browserRuntimeEnvironmentId: string | null | undefined,
+  options?: { surfaced?: boolean; scopeWorktreeId?: string }
+): boolean {
+  if (isLocalBrowserPageOwner(state, worktreeId, browserRuntimeEnvironmentId)) {
+    return true
+  }
+  // Client-hosted pages have no local per-worktree bridge; only a surfaced active-worktree page is globally active.
+  if (
+    options?.surfaced === false ||
+    (options?.scopeWorktreeId ?? worktreeId) !== state.activeWorktreeId
+  ) {
+    return false
+  }
+  const handle = state.remoteBrowserPageHandlesByPageId[browserPageId]
+  return Boolean(handle && isClientHostedBrowserPageHandle(handle))
 }
 
 export function profileListByHostUpdate(

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { Suspense, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import type {
   ActivityBarPosition,
@@ -8,32 +8,35 @@ import type { CheckStatus as CoarseCheckStatus } from '../../../../../shared/git
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { ActivityBarPositionMenu } from './activity-bar-position-menu'
 import { RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME } from '../layout/right-sidebar-titlebar-drag-regions'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { activityItemAriaLabel, activityItemTooltip } from './activity-bar-item-names'
+
+const LazyTopActivityOverflowMenuContent = lazyWithRetry(
+  () =>
+    import('./top-activity-overflow-menu-content').then((module) => ({
+      default: module.TopActivityOverflowMenuContent
+    })),
+  { reloadKey: 'top-activity-overflow-menu-content' }
+)
 
 export type ActivityBarItem = {
   id: ActiveRightSidebarTab
   pluginKey?: string
   icon: React.ComponentType<{ size?: number; className?: string }>
   title: string
+  accessibleTitle?: string
   shortcut: string
   /** When true, hidden for non-git (folder-mode) repos. */
   gitOnly?: boolean
   /** When true, shown only for folder workspaces. */
   folderOnly?: boolean
-  /** When true, shown only for workspaces on an SSH host. */
-  sshOnly?: boolean
+  /** When true, shown only for workspaces on an SSH host or a paired server. */
+  remoteHostOnly?: boolean
   /** When true, shown on a bot's page, and for a chat whose workers it lists. */
   botOnly?: boolean
   /** When true, shown only on a bot's page. */
@@ -50,7 +53,7 @@ export type ActivityBarItem = {
   labeledTab?: boolean
 }
 
-const STATUS_DOT_COLOR: Record<CheckStatus, string> = {
+export const ACTIVITY_BAR_STATUS_DOT_COLOR: Record<CheckStatus, string> = {
   success: 'bg-emerald-500',
   failure: 'bg-rose-500',
   pending: 'bg-amber-500',
@@ -58,23 +61,7 @@ const STATUS_DOT_COLOR: Record<CheckStatus, string> = {
   cancelled: 'bg-muted-foreground'
 }
 
-function activityItemAriaLabel(
-  item: ActivityBarItem,
-  status?: CheckStatus | null,
-  t: Translate = translate
-): string {
-  const titled = item.shortcut ? `${item.title} (${item.shortcut})` : item.title
-  const base = item.count
-    ? `${titled}, ${item.countLabel ?? t('bots.upNext.newCount', '{{count}} new', { count: item.count })}`
-    : titled
-  return status === 'failure'
-    ? `${base} — ${t('auto.components.right.sidebar.activityBar.error', 'Error')}`
-    : status === 'cancelled'
-      ? `${base} — ${t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}`
-      : base
-}
-
-function openKeyboardContextMenu(event: React.KeyboardEvent<HTMLElement>): void {
+export function openKeyboardContextMenu(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
     return
   }
@@ -114,9 +101,15 @@ export function TopActivityOverflowMenu({
   const t = useTranslate()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const focusBeforeOpenRef = useRef<Element | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const hasOpenedMenu = useLatchedOpen(menuOpen)
   const holdsActiveTab = items.some((item) => item.id === activeTab)
+  // A steady green "all checks passed" is not a flag; failing or running checks are.
   const hiddenChecksStatus =
-    checksStatus && checksStatus !== 'neutral' && items.some((item) => item.id === 'checks')
+    checksStatus &&
+    checksStatus !== 'neutral' &&
+    checksStatus !== 'success' &&
+    items.some((item) => item.id === 'checks')
       ? checksStatus
       : null
   const hiddenItemStatus = items.some((item) => item.statusIndicator === 'failure')
@@ -129,10 +122,12 @@ export function TopActivityOverflowMenu({
 
   return (
     <DropdownMenu
+      open={menuOpen}
       onOpenChange={(open) => {
         if (open) {
           focusBeforeOpenRef.current = document.activeElement
         }
+        setMenuOpen(open)
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -159,76 +154,30 @@ export function TopActivityOverflowMenu({
           {hiddenItemStatus && (
             <div
               className={cn(
-                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-sidebar',
-                STATUS_DOT_COLOR[hiddenItemStatus] ?? 'bg-muted-foreground'
+                'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-[var(--activity-bar-surface,var(--app-canvas))]',
+                ACTIVITY_BAR_STATUS_DOT_COLOR[hiddenItemStatus]
               )}
             />
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        data-activity-bar-menu=""
-        align="end"
-        side="bottom"
-        sideOffset={6}
-        onCloseAutoFocus={(event) => {
-          const before = focusBeforeOpenRef.current
-          focusBeforeOpenRef.current = null
-          // Keep focus that moved on (e.g. into Agents search); else return it to where the menu opened from.
-          event.preventDefault()
-          const active = document.activeElement
-          if (
-            (!active || active === document.body) &&
-            before instanceof HTMLElement &&
-            before.isConnected
-          ) {
-            before.focus({ preventScroll: true })
-          }
-        }}
-      >
-        {items.map((item) => {
-          const Icon = item.icon
-          const active = item.id === activeTab
-          return (
-            <ContextMenu key={item.id}>
-              <ContextMenuTrigger asChild>
-                <DropdownMenuItem
-                  // Focus on More when it opened means the keyboard opened it.
-                  onSelect={() =>
-                    onSelect(item.id, focusBeforeOpenRef.current === triggerRef.current)
-                  }
-                  onKeyDown={openKeyboardContextMenu}
-                  data-activity-item-id={item.id}
-                  data-workspace-board-dismiss=""
-                  data-activity-plugin-key={item.pluginKey}
-                  className={cn(active && 'bg-accent text-accent-foreground')}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={activityItemAriaLabel(item, item.statusIndicator, t)}
-                >
-                  <Icon size={14} />
-                  <span>{item.title}</span>
-                  {item.statusIndicator === 'failure' ? (
-                    <span
-                      className={cn('ml-auto size-2 rounded-full', STATUS_DOT_COLOR.failure)}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  {item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}
-                </DropdownMenuItem>
-              </ContextMenuTrigger>
-              <ActivityBarPositionMenu
-                currentPosition={activityBarPosition}
-                onChangePosition={onChangeActivityBarPosition}
-                pluginKey={item.pluginKey}
-                itemId={item.id}
-                items={arrangementItems}
-                isBotPage={isBotPage}
-                stripItemIds={stripItemIds}
-              />
-            </ContextMenu>
-          )
-        })}
-      </DropdownMenuContent>
+      {hasOpenedMenu ? (
+        <Suspense fallback={null}>
+          <LazyTopActivityOverflowMenuContent
+            items={items}
+            activeTab={activeTab}
+            onSelect={onSelect}
+            checksStatus={checksStatus}
+            arrangementItems={arrangementItems}
+            activityBarPosition={activityBarPosition}
+            onChangeActivityBarPosition={onChangeActivityBarPosition}
+            isBotPage={isBotPage}
+            stripItemIds={stripItemIds}
+            triggerRef={triggerRef}
+            focusBeforeOpenRef={focusBeforeOpenRef}
+          />
+        </Suspense>
+      ) : null}
     </DropdownMenu>
   )
 }
@@ -288,16 +237,19 @@ export function ActivityBarButton({
         RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME,
         isPill
           ? cn(
-              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+              'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
-                ? 'bg-foreground/10 text-foreground'
-                : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+                ? 'bg-pill-active-bg text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+                : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
             )
           : cn(
-              'shrink-0',
+              // The hit area keeps the strip's full size; the selected pill inside it matches a selected tab.
+              'group shrink-0 focus-visible:outline-none',
               isTop ? 'h-[36px] w-9' : 'w-10 h-10',
-              active ? 'text-foreground' : 'text-muted-foreground/60 hover:text-muted-foreground'
+              active
+                ? 'text-tab-active-foreground'
+                : 'text-tab-inactive-foreground hover:text-tab-active-foreground'
             )
       )}
       // Enter and Space fire click with detail 0.
@@ -315,20 +267,33 @@ export function ActivityBarButton({
           <span className="min-w-0 truncate">{item.title}</span>
           {item.count ? <ActivityCount count={item.count} /> : null}
         </>
+      ) : isPill ? (
+        <Icon size={14} />
       ) : (
-        <Icon size={isPill ? 14 : isTop ? 16 : 18} />
+        <span
+          className={cn(
+            'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
+            active
+              ? 'bg-pill-active-bg forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+              : 'bg-pill-bg group-hover:bg-pill-hover-bg'
+          )}
+        >
+          <Icon size={isTop ? 16 : 18} />
+        </span>
       )}
 
       {effectiveStatus && effectiveStatus !== 'neutral' && (
         <div
           className={cn(
-            'absolute rounded-full size-[7px] ring-1 ring-sidebar',
+            'absolute rounded-full size-[7px] ring-1',
+            // Ring the surface under the dot: the selected pill, else the strip.
+            active ? 'ring-pill-active-bg' : 'ring-[var(--activity-bar-surface,var(--app-canvas))]',
             isPill
               ? 'top-0.5 right-0.5'
               : isTop
                 ? 'top-[8px] right-[5px]'
                 : 'top-[7px] right-[7px]',
-            STATUS_DOT_COLOR[effectiveStatus] ?? 'bg-muted-foreground'
+            ACTIVITY_BAR_STATUS_DOT_COLOR[effectiveStatus]
           )}
         />
       )}
@@ -345,13 +310,6 @@ export function ActivityBarButton({
           {item.count}
         </span>
       ) : null}
-
-      {active && isTop && !isPill && (
-        <div className="absolute bottom-0 left-[25%] right-[25%] h-[2px] bg-activity-bar-indicator rounded-t" />
-      )}
-      {active && !isTop && (
-        <div className="absolute right-0 top-[25%] bottom-[25%] w-[2px] bg-activity-bar-indicator rounded-l" />
-      )}
     </button>
   )
 
@@ -363,7 +321,7 @@ export function ActivityBarButton({
     <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side={isTop ? 'bottom' : 'left'} sideOffset={6}>
-        {item.shortcut ? `${item.title} (${item.shortcut})` : item.title}
+        {activityItemTooltip(item)}
       </TooltipContent>
     </Tooltip>
   )

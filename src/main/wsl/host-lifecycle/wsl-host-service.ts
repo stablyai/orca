@@ -4,7 +4,8 @@
  * parked: polls and visible work keep it down until the user acts or the distro runs again.
  */
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
-import { focusReachability } from './wsl-host-focus-reachability'
+import { wakeWslHost } from './wsl-host-focus-reachability'
+import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
@@ -22,12 +23,12 @@ import {
 } from './wsl-host-connection-record'
 import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
-import { registerWslHost } from './wsl-host-registration'
+import { addOrKeepWslHost } from './wsl-host-registration'
 import { connectWslHostForUser } from './wsl-host-user-connect'
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { withWslHostIds } from './wsl-host-records'
 import { wslHolderKeepPolicy } from './wsl-orphan-holder-release'
-import { readdPendingWslHost, removeWslHostServer } from './wsl-host-removal'
+import { removeWslHostServer } from './wsl-host-removal'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 
 export class WslHostService {
@@ -109,17 +110,8 @@ export class WslHostService {
       return pending
     }
     const operation = Promise.resolve()
-      .then(async () => {
-        const unfinishedRemoval = await this.recordForDistro(args.distro)
-        if (unfinishedRemoval?.pendingStop) {
-          const { environmentId } = unfinishedRemoval
-          return readdPendingWslHost(args, {
-            listDistros: () => this.wsl.listDistros(),
-            keep: () => this.connect(environmentId, { withdrawPendingRemoval: true }),
-            environmentId
-          })
-        }
-        return registerWslHost(
+      .then(() =>
+        addOrKeepWslHost(
           {
             deps: this.deps,
             wsl: () => this.wsl,
@@ -128,11 +120,12 @@ export class WslHostService {
             recordForEnvironment: async (environmentId) =>
               await this.recordForEnvironment(environmentId),
             setReady: (record, connection) =>
-              this.setStatus(record, { state: 'ready', census: null }, connection)
+              this.setStatus(record, { state: 'ready', census: null }, connection),
+            keep: (environmentId) => this.connect(environmentId, { withdrawPendingRemoval: true })
           },
           args
         )
-      })
+      )
       .finally(() => {
         if (this.adding.get(key) === operation) {
           this.adding.delete(key)
@@ -142,7 +135,8 @@ export class WslHostService {
     return operation
   }
 
-  async remove(environmentId: string): Promise<WslHostServerStop> {
+  /** `forget` drops the host without contacting its distro (CLI `environment forget`). */
+  async remove(environmentId: string, forget = false): Promise<WslHostServerStop> {
     const record = await this.recordForEnvironment(environmentId)
     if (!record) {
       throw new Error('This server is not a WSL host.')
@@ -153,7 +147,8 @@ export class WslHostService {
     const removal = await removeWslHostServer(
       this.deps.userDataPath(),
       this.connector,
-      record
+      record,
+      forget
     ).finally(() => this.removing.delete(environmentId))
     if (!removal.removed) {
       this.setStatus((await this.recordForEnvironment(environmentId)) ?? record, {
@@ -204,7 +199,9 @@ export class WslHostService {
   /** A runtime call (a poll, a fetch) never boots a distro (E9); see ensureWslHostForRuntimeCall. */
   async ensureForRuntimeCall(
     environmentId: string,
-    isVisible: () => boolean = () => this.visible.has(environmentId)
+    isVisible: () => boolean = () => this.visible.has(environmentId),
+    wake = false,
+    background = false
   ): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     await ensureWslHostForRuntimeCall(environmentId, {
@@ -221,7 +218,9 @@ export class WslHostService {
         this.setStatus(record, { state: 'distro-stopped', terminals: 'exited', recovering: false }),
       publishReady: (record, connection) =>
         this.setStatus(record, { state: 'ready', census: null }, connection),
-      retry: () => this.ensureForRuntimeCall(environmentId)
+      retry: () => this.ensureForRuntimeCall(environmentId),
+      wake,
+      background
     })
   }
 
@@ -237,7 +236,8 @@ export class WslHostService {
     }
     this.parked.delete(record.environmentId)
     // The focused workspace's work is visible even before the window re-reports it.
-    this.ensureForRuntimeCall(record.environmentId, () => true).catch(() => {
+    // Switching to it is the user's intent, so it wakes a host Orca stopped idle (#46567).
+    this.ensureForRuntimeCall(record.environmentId, () => true, true).catch(() => {
       // Refused (stopped, settling, unconfirmed): the published status tells the panes.
     })
   }
@@ -245,8 +245,8 @@ export class WslHostService {
   /** E9: an enabled automation came due with the host off; boots the distro once, lifting a park. */
   async wakeForAutomation(environmentId: string): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
-    if (record && this.mayWake(record)) {
-      await this.wake(record)
+    if (record && this.connector && this.mayWake(record)) {
+      await wakeWslHost(this.connector, record, this.parked)
     }
   }
 
@@ -258,15 +258,6 @@ export class WslHostService {
       this.canRun() &&
       !this.removing.has(record.environmentId)
     )
-  }
-
-  /** A focus entry or a due automation: lifts a park and may boot the distro. */
-  private async wake(record: WslHostDeploymentRecord): Promise<void> {
-    this.parked.delete(record.environmentId)
-    // No bridge in this process yet means nothing answers; skip the WSL round trip (#33110).
-    if (this.connector && (await focusReachability(this.connector, record)) !== 'available') {
-      await this.connector.connect(record.distro)
-    }
   }
 
   /** Whether the host's server answers through this process now; never starts a stopped distro. */
@@ -325,6 +316,21 @@ export class WslHostService {
         isAdding: (distro) => this.adding.has(wslDistroHolderKey(distro))
       })
     )
+  }
+
+  /** #49559: once, after start() and first paint. Connects opted-in running hosts; boots none. */
+  async connectRunningHostsAtLaunch(): Promise<void> {
+    if (this.connector) {
+      await connectWslHostsAtLaunch({
+        deps: this.deps,
+        connector: this.connector,
+        records: () => this.records(),
+        mayWake: (record) => this.mayWake(record),
+        status: (environmentId) => this.board.get(environmentId),
+        publish: (record, status, connection) => this.setStatus(record, status, connection),
+        onStatusesChanged: (listener) => this.board.onChanged(listener)
+      })
+    }
   }
 
   /** What the UI shows before offering any WSL host action. */

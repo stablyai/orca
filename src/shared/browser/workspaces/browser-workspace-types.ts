@@ -1,3 +1,4 @@
+import type { BrowserTabClientHost } from '../client-hosting/browser-tab-client-host'
 import type { BrowserCookieImportFailure } from '../cookies/browser-cookie-import-failure-copy'
 import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-cookie-clear'
 import type { ManagedBrowserProfileOwner } from '../profiles/browser-profile-scope'
@@ -99,6 +100,8 @@ export type BrowserPage = {
   remoteBrowserPageId?: string | null
   /** The remote page was hosted by this desktop, not the runtime; it must not restore as streamed. */
   remoteBrowserPageClientHosted?: boolean
+  /** This desktop itself placed it here, so a relaunch keeps hosting it whatever Settings › Browser says. */
+  remoteBrowserPagePlacedHere?: boolean
   /** Active CDP viewport emulation preset. null = default (fill pane, no CDP override) */
   viewportPresetId?: BrowserViewportPresetId | null
   /** Set on a page that shows a workspace document; absent on every page that shows a URL. */
@@ -120,6 +123,8 @@ export type BrowserWorkspace = {
   sessionPartition?: string | null
   activePageId?: string | null
   pageIds?: string[]
+  /** Layout owner: the tab's page runs on this paired desktop, not on the server. */
+  clientHost?: BrowserTabClientHost
   // Mirror active-page title/URL/loading into the outer workspace entry for existing tab-strip consumers.
   url: string
   title: string

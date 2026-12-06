@@ -19,7 +19,8 @@ const SCRIPT_PATH =
 export const VENDOR_IDENTITIES = [
   { CN: 'Microsoft Corporation', O: 'Microsoft Corporation' },
   { CN: 'Microsoft Windows', O: 'Microsoft Corporation' },
-  { CN: 'Microsoft Windows Software Compatibility Publisher', O: 'Microsoft Corporation' }
+  { CN: 'Microsoft Windows Software Compatibility Publisher', O: 'Microsoft Corporation' },
+  { CN: 'Microsoft Windows Kits Publisher', O: 'Microsoft Corporation' }
 ]
 
 export const POWERSHELL_TIMEOUT_MS = 10 * 60 * 1000

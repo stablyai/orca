@@ -1,22 +1,21 @@
 // One tool's page: the details the desktop shows when its row opens, what its check found, its
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Text } from 'react-native'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
-import { ListRow } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
-import { MobileBotTextButton } from '../MobileBotTextButton'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
 import {
@@ -27,6 +26,7 @@ import {
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
 import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
   client: RpcClient | null
@@ -47,10 +47,12 @@ export function MobileBotToolPage(props: {
   showToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const { client, bot, tool, problem } = props
   const name = botToolAppName(tool.name)
   const [signingIn, setSigningIn] = useState(props.signInFirst)
   const [removing, setRemoving] = useState(false)
+  const [readingProblem, setReadingProblem] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const signIn = useBotToolPhoneSignIn({
@@ -72,6 +74,8 @@ export function MobileBotToolPage(props: {
   useBackClaim(() => {
     if (removing) {
       setRemoving(false)
+    } else if (readingProblem && problem && problem.kind !== 'sign-in') {
+      setReadingProblem(false)
     } else if (signingIn) {
       closeSignIn()
     } else {
@@ -86,160 +90,211 @@ export function MobileBotToolPage(props: {
     signIn.failure,
     signIn.attempt?.finishing === true
   )
-  if (signingIn) {
+  // Its sign-in and its problem's detail slide in over the tool's page.
+  const levelNode = (): ReactNode => {
+    if (signingIn) {
+      return (
+        <MobileBotToolSignInPage
+          app={name}
+          hostName={props.hostName}
+          signIn={signIn}
+          disabled={!props.online}
+          banner={props.banner}
+          onClose={closeSignIn}
+        />
+      )
+    }
+    if (removing) {
+      return (
+        <ConfirmContent
+          title={t('bots.tools.removeTitle', 'Remove {{app}}?', { app: name })}
+          message={t(
+            'bots.tools.removeNote',
+            '{{bot}} can no longer use {{app}}. You can add it again any time.',
+            { bot: bot.name, app: name }
+          )}
+          confirmLabel={t('bots.tools.remove', 'Remove')}
+          destructive
+          onCancel={() => setRemoving(false)}
+          onConfirm={() => {
+            setRemoving(false)
+            if (!client) {
+              return
+            }
+            setBusy(true)
+            setError(null)
+            void botToolRemove
+              .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
+              .then((response) => {
+                botToolRemove.interpret(response)
+                props.onChanged(false)
+                props.onBack()
+              })
+              .catch((caught: unknown) => {
+                setBusy(false)
+                setError(caught instanceof Error ? caught.message : String(caught))
+              })
+          }}
+        />
+      )
+    }
+    const trouble = !tool.keyMissing && problem && problem.kind !== 'sign-in' ? problem : undefined
+    const troubleLabel =
+      trouble?.kind === 'failed'
+        ? t('bots.tools.wontStart', 'Won’t start')
+        : t('bots.tools.unconfirmed', 'Not confirmed')
+    if (trouble && readingProblem) {
+      return (
+        <>
+          <SheetHeader
+            title={troubleLabel}
+            subtitle={name}
+            onBack={{ label: name, onPress: () => setReadingProblem(false) }}
+          />
+          <ListGroup style={styles.detail}>
+            <Text selectable style={styles.detailText}>
+              {trouble.detail}
+            </Text>
+          </ListGroup>
+        </>
+      )
+    }
+    const signInAction =
+      botToolSignInActionLabel(face, t) ??
+      (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
+    const agent = botAgentLabel(bot.agent)
+    const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
+    const signInDetail = tool.signIn
+      ? null
+      : tool.remote
+        ? problem?.kind === 'sign-in'
+          ? t('bots.tools.signInMissing', '{{agent}} isn’t signed in', { agent })
+          : t('bots.tools.signInHeld', 'Held by {{agent}}', { agent })
+        : null
+    const locked = busy || !props.online
     return (
-      <MobileBotToolSignInPage
-        app={name}
-        hostName={props.hostName}
-        signIn={signIn}
-        disabled={!props.online}
-        banner={props.banner}
-        onClose={closeSignIn}
-      />
-    )
-  }
-  if (removing) {
-    return (
-      <ConfirmContent
-        title={t('bots.tools.removeTitle', 'Remove {{app}}?', { app: name })}
-        message={t(
-          'bots.tools.removeNote',
-          '{{bot}} can no longer use {{app}}. You can add it again any time.',
-          { bot: bot.name, app: name }
-        )}
-        confirmLabel={t('bots.tools.remove', 'Remove')}
-        destructive
-        onCancel={() => setRemoving(false)}
-        onConfirm={() => {
-          setRemoving(false)
-          if (!client) {
-            return
+      <>
+        <SheetHeader
+          title={name}
+          subtitle={
+            tool.keyMissing
+              ? t('bots.tools.keyMissing', 'Saved key is missing')
+              : face === 'update-needed'
+                ? undefined
+                : (botToolSignInLine(face, t, props.hostName) ?? undefined)
           }
-          setBusy(true)
-          setError(null)
-          void botToolRemove
-            .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
-            .then((response) => {
-              botToolRemove.interpret(response)
-              props.onChanged(false)
-              props.onBack()
-            })
-            .catch((caught: unknown) => {
-              setBusy(false)
-              setError(caught instanceof Error ? caught.message : String(caught))
-            })
-        }}
-      />
-    )
-  }
-  const action = botToolSignInActionLabel(face, t)
-  const trouble = problem && problem.kind !== 'sign-in' ? problem : undefined
-  const agent = botAgentLabel(bot.agent)
-  const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
-  const signInDetail = tool.signIn
-    ? t('bots.tools.signInOrca', 'Works with Claude and Codex')
-    : tool.remote
-      ? problem?.kind === 'sign-in'
-        ? t('bots.tools.signInMissing', '{{agent}} isn’t signed in', { agent })
-        : t('bots.tools.signInHeld', 'Held by {{agent}}', { agent })
-      : null
-  const locked = busy || !props.online
-  return (
-    <>
-      <SheetHeader
-        title={name}
-        subtitle={botToolSignInLine(face, t, props.hostName) ?? undefined}
-        onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
-      />
-      {props.banner}
-      {trouble ? (
-        <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
+          onBack={{ label: t('bots.tools.back', 'Back to Tools'), onPress: props.onBack }}
+        />
+        {props.banner}
+        {face === 'update-needed' ? (
+          <SettingsSection first>
+            <HostUpdateNotice
+              variant="row"
+              hostName={props.hostName}
+              feature={t(
+                'bots.tools.signInNeedsNewerOrca',
+                'Signing in to apps needs a newer version.'
+              )}
+            />
+          </SettingsSection>
+        ) : null}
+        {trouble ? (
+          <SettingsSection title={t('bots.tools.problem', 'Problem')} first>
+            <ListRow
+              key="problem"
+              title={troubleLabel}
+              subtitle={trouble.detail?.trim().split('\n')[0]}
+              subtitleLines={1}
+              navigates={trouble.detail !== undefined}
+              onPress={trouble.detail === undefined ? undefined : () => setReadingProblem(true)}
+            />
+            <ListRow
+              key="check"
+              title={t('bots.tools.checkAgain', 'Check again')}
+              disabled={locked || props.checking}
+              onPress={props.onCheckAgain}
+            />
+          </SettingsSection>
+        ) : null}
+        <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
+          {app ? (
+            <ListRow
+              key="uses"
+              title={t('bots.tools.uses', 'Uses')}
+              subtitle={botMcpAppLine(app, t)}
+            />
+          ) : null}
           <ListRow
+            key="address"
             title={
-              trouble.kind === 'failed'
-                ? t('bots.tools.wontStart', 'Won’t start')
-                : t('bots.tools.unconfirmed', 'Not confirmed')
+              /^https?:\/\//i.test(tool.detail)
+                ? t('bots.tools.address', 'Address')
+                : t('bots.tools.runs', 'Runs')
             }
-            subtitle={trouble.detail}
+            subtitle={tool.detail}
             subtitleMono
-            subtitleLines={8}
-            accessory={
-              <MobileBotTextButton
-                label={t('bots.tools.checkAgain', 'Check again')}
-                disabled={locked || props.checking}
-                onPress={props.onCheckAgain}
-              />
-            }
+            subtitleLines={4}
+          />
+          <ListRow
+            key="people"
+            title={t('bots.tools.people', 'People')}
+            subtitle={t('bots.tools.peopleNote', 'Anyone who can ask {{bot}} can use it', {
+              bot: bot.name
+            })}
+          />
+          {signInDetail ? (
+            <ListRow
+              key="sign-in"
+              title={t('bots.tools.signInLabel', 'Sign-in')}
+              subtitle={signInDetail}
+            />
+          ) : null}
+        </SettingsSection>
+        <SettingsSection footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}>
+          {signInAction ? (
+            <ListRow
+              key="sign-in"
+              title={signInAction}
+              disabled={locked}
+              onPress={() => setSigningIn(true)}
+            />
+          ) : null}
+          <ListRow
+            key="edit"
+            title={t('bots.tools.edit', 'Edit')}
+            navigates
+            disabled={locked}
+            onPress={props.onEdit}
+          />
+          <ListRow
+            key="remove"
+            title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}
+            destructive
+            disabled={locked}
+            onPress={() => setRemoving(true)}
           />
         </SettingsSection>
-      ) : null}
-      <SettingsSection title={t('bots.tools.details', 'Details')} first={!trouble}>
-        {app ? (
-          <ListRow
-            key="uses"
-            title={t('bots.tools.uses', 'Uses')}
-            subtitle={botMcpAppLine(app, t)}
-          />
-        ) : null}
-        <ListRow
-          key="address"
-          title={
-            /^https?:\/\//i.test(tool.detail)
-              ? t('bots.tools.address', 'Address')
-              : t('bots.tools.runs', 'Runs')
-          }
-          subtitle={tool.detail}
-          subtitleMono
-          subtitleLines={4}
-        />
-        <ListRow
-          key="people"
-          title={t('bots.tools.people', 'People')}
-          subtitle={t('bots.tools.peopleNote', 'Anyone who can ask {{bot}} can use it', {
-            bot: bot.name
-          })}
-        />
-        {signInDetail ? (
-          <ListRow
-            key="sign-in"
-            title={t('bots.tools.signInLabel', 'Sign-in')}
-            subtitle={signInDetail}
-          />
-        ) : null}
-      </SettingsSection>
-      <SettingsSection footer={error ? <SettingsNote error>{error}</SettingsNote> : undefined}>
-        {face === 'signed-in' ? (
-          <ListRow
-            key="again"
-            title={t('bots.tools.face.signInAgain', 'Sign in again')}
-            disabled={locked}
-            onPress={() => setSigningIn(true)}
-          />
-        ) : null}
-        <ListRow
-          key="edit"
-          title={t('bots.tools.edit', 'Edit')}
-          navigates
-          disabled={locked}
-          onPress={props.onEdit}
-        />
-        <ListRow
-          key="remove"
-          title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}
-          destructive
-          disabled={locked}
-          onPress={() => setRemoving(true)}
-        />
-      </SettingsSection>
-      {action ? (
-        <View style={styles.primary}>
-          <SheetPrimaryButton label={action} disabled={locked} onPress={() => setSigningIn(true)} />
-        </View>
-      ) : null}
-    </>
+      </>
+    )
+  }
+  return (
+    <PushLevels
+      level={signingIn ? 'sign-in' : readingProblem ? 'problem' : 'tool'}
+      depth={signingIn || readingProblem ? 1 : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  primary: { paddingTop: spacing.xl }
+const stylesSheet = themedStyleSheet((colors) => ({
+  detail: { marginTop: spacing.sm },
+  detailText: {
+    fontFamily: typography.monoFamily,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textSecondary,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md
+  }
 }))

@@ -1,5 +1,7 @@
+import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
 import { OPENCODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-opencode'
 import { CODEBUDDY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-codebuddy'
+import { COPILOT_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-copilot'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import { ANTIGRAVITY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-antigravity'
 import {
@@ -94,9 +96,13 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
-  return agent === 'opencode'
-    ? OPENCODE_LAUNCH_OPTION_CATALOG
-    : agent === 'pi'
-      ? PI_LAUNCH_OPTION_CATALOG
-      : getAgentSessionOptionCatalog(agent)
+  return agent === 'copilot'
+    ? COPILOT_LAUNCH_OPTION_CATALOG
+    : agent === 'opencode'
+      ? OPENCODE_LAUNCH_OPTION_CATALOG
+      : agent === 'pi'
+        ? PI_LAUNCH_OPTION_CATALOG
+        : agent === 'dsh'
+          ? DSH_LAUNCH_OPTION_CATALOG
+          : getAgentSessionOptionCatalog(agent)
 }

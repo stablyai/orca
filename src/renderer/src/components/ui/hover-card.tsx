@@ -54,6 +54,7 @@ function HoverCardTrigger({
   onPointerDown,
   onPointerLeave,
   onContextMenu,
+  onFocus,
   onBlur,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
@@ -73,6 +74,13 @@ function HoverCardTrigger({
       onPointerLeave={(event) => {
         onPointerLeave?.(event)
         reset()
+      }}
+      onFocus={(event) => {
+        onFocus?.(event)
+        // Only keyboard focus previews: a click, or focus put back after a pointer-driven Back, must not.
+        if (!(event.target instanceof Element && event.target.matches(':focus-visible'))) {
+          event.preventDefault()
+        }
       }}
       onBlur={(event) => {
         onBlur?.(event)
@@ -121,7 +129,7 @@ function HoverCardContent({
         sideOffset={sideOffset}
         // Match dropdown surface/border/shadow tokens so hover cards remain distinct from the dark canvas.
         className={cn(
-          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-black/14 bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl outline-hidden dark:border-white/14 dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
+          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-floating-border bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl outline-hidden dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
           hoverCardContentVariants({ variant, motion }),
           className
         )}

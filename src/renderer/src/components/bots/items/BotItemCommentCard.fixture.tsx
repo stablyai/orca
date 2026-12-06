@@ -3,6 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemAskEnd } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -14,7 +15,7 @@ const asker = { kind: 'bot' as const, botId: fixtureCos.id, chatId: 'chat-home' 
 const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
-  recover: () => {},
+  restore: () => true,
   type: () => {}
 }
 
@@ -80,17 +81,19 @@ function Feed({ children }: { children: React.ReactNode }): React.JSX.Element {
 function Card({
   event,
   waiting,
-  answers
+  answers,
+  ended
 }: {
   event: BotItemEvent
   waiting: boolean
   answers?: (BotItemEvent | null)[]
+  ended?: BotItemAskEnd
 }): React.JSX.Element {
   return (
     <BotItemCommentCard
       bot={bot}
       item={item}
-      entry={{ event, waiting, answers }}
+      entry={{ event, waiting, answers, ended }}
       quickReplies={waiting ? actions : undefined}
     />
   )
@@ -144,6 +147,46 @@ export const longOption = defineFixture({
   )
 })
 
+const LONG_ROWS: BotItemAsk = {
+  context: [
+    "Your words: 'one more terra seat, Neon high instead of Opus, no sol'.",
+    'That conflicts with your earlier rule that review seats must be sol-level or stronger. Nothing changed yet.'
+  ].join(' '),
+  questions: [
+    {
+      prompt:
+        'Does that replace the sol-minimum rule, and for which councils, including the councils that are already running?',
+      options: [
+        { label: 'Replace the sol-minimum rule for all councils, including running ones' },
+        { label: 'Only for a council you name (tell me which PR or item)' }
+      ],
+      recommended: 1
+    }
+  ]
+}
+
+// Long context, question and options at the narrowest pane: the context whole, nothing wider.
+export const longRowsNarrow = defineFixture({
+  width: 300,
+  render: () => (
+    <Feed>
+      <Card event={ask('q5', LONG_ROWS)} waiting />
+    </Feed>
+  )
+})
+
+// Other… with words typed: its Enter badge shows.
+export const otherTyped = defineFixture({
+  width: 340,
+  interact: async (frame) => {
+    const field = frame.querySelector<HTMLInputElement>('input')
+    field?.focus()
+    document.execCommand('insertText', false, 'Merge after the docs PR lands')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  },
+  render: () => <Pending />
+})
+
 // Asked in prose, no quick replies: tagged, nothing to rule off.
 function ProseQuestion(): React.JSX.Element {
   return (
@@ -178,6 +221,25 @@ function Answered(): React.JSX.Element {
 
 export const answered = defineFixture({ width: 340, render: () => <Answered /> })
 
+// Answered in the owner's own words: the answer reads as a comment does, Markdown and mentions drawn.
+const inWords: BotItemEvent = {
+  ...answer,
+  data: {
+    text: 'Wait: ask [Bot: Docs helper](bot:docs-helper) to check **the tone** in `guide.md` first',
+    answers: 'q1'
+  }
+}
+
+function AnsweredInWords(): React.JSX.Element {
+  return (
+    <Feed>
+      <Card event={ask('q1', MERGE)} waiting={false} answers={[inWords]} />
+    </Feed>
+  )
+}
+
+export const answeredInWords = defineFixture({ width: 340, render: () => <AnsweredInWords /> })
+
 const LONG_CONTEXT: BotItemAsk = {
   ...MERGE,
   context: [
@@ -194,7 +256,7 @@ const LONG_CONTEXT: BotItemAsk = {
   ].join('\n')
 }
 
-// Answered while the item is open: it stays whole until the item is opened again.
+// Answered while the item is open: it folds to its answer line, which opens it again.
 function AnsweredWhileOpen(): React.JSX.Element {
   const [waiting, setWaiting] = useState(true)
   useEffect(() => setWaiting(false), [])
@@ -209,22 +271,87 @@ function AnsweredWhileOpen(): React.JSX.Element {
   )
 }
 
+// A long plain comment clamps behind Show more; a long ask context stays whole.
+const longComment: BotItemEvent = {
+  ...plain,
+  id: 'p2',
+  data: {
+    text: `${LONG_CONTEXT.context!}\n\n${LONG_CONTEXT.context!}`
+  }
+}
+export const longContext = defineFixture({
+  width: 340,
+  render: () => (
+    <Feed>
+      <Card event={longComment} waiting={false} />
+      <Card event={ask('q1', LONG_CONTEXT)} waiting />
+    </Feed>
+  )
+})
+// Answered, then opened from its answer line: the long context shows whole, with no Show more.
+export const answeredLongContext = defineFixture({
+  width: 340,
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  },
+  render: () => (
+    <Feed>
+      <Card event={ask('q1', LONG_CONTEXT)} waiting={false} answers={[answer]} />
+    </Feed>
+  )
+})
+
 export const answeredWhileOpen = defineFixture({ width: 340, render: () => <AnsweredWhileOpen /> })
 export const answeredWide = defineFixture({ width: 560, render: () => <Answered /> })
 
-// Two asking messages in one feed: each carries its own tag.
-function TwoPending(): React.JSX.Element {
+// A later ask replaced an earlier one: only the later one waits; the earlier reads muted, marked replaced.
+function Replaced(): React.JSX.Element {
   return (
     <Feed>
-      <Card event={ask('q2', LONG, 9)} waiting />
+      <Card event={ask('q2', LONG, 9)} waiting={false} ended="replaced" />
       <Card event={plain} waiting={false} />
       <Card event={ask('q1', MERGE)} waiting />
     </Feed>
   )
 }
 
-export const twoPending = defineFixture({ width: 560, render: () => <TwoPending /> })
-export const twoPendingNarrow = defineFixture({ width: 340, render: () => <TwoPending /> })
+export const replaced = defineFixture({ width: 560, render: () => <Replaced /> })
+export const replacedNarrow = defineFixture({ width: 340, render: () => <Replaced /> })
+
+const SET: BotItemAsk = {
+  questions: [
+    { prompt: 'Merge it now?', options: [{ label: 'Merge it' }, { label: 'Wait' }] },
+    { prompt: 'Post the release note today?', options: [{ label: 'Yes' }, { label: 'Tomorrow' }] },
+    { prompt: 'Keep the old guide linked?', options: [{ label: 'Keep it' }, { label: 'Drop it' }] }
+  ]
+}
+const sentAnyway: BotItemEvent = {
+  id: 'a2',
+  kind: 'commented',
+  actor: { kind: 'owner' },
+  data: {
+    text: 'Merge it now? → Merge it',
+    answers: 'q3',
+    skipped: ['Post the release note today?', 'Keep the old guide linked?']
+  },
+  at: AT + 60_000
+}
+
+// "send anyway" with one of three answered: the rest read muted, marked skipped.
+export const skipped = defineFixture({
+  width: 560,
+  render: () => (
+    <Feed>
+      <Card
+        event={ask('q3', SET)}
+        waiting={false}
+        answers={[sentAnyway, null, null]}
+        ended="skipped"
+      />
+    </Feed>
+  )
+})
 
 // The recommended reply among its siblings: the same pill, filled, a star before the label.
 const ROTATED: BotItemAsk = {

@@ -16,32 +16,3 @@ export function coalescedReading<T>(read: () => Promise<T>): () => Promise<T> {
     return next
   }
 }
-
-export function childrenByParent(
-  parents: Iterable<readonly [number, number | null]>
-): Map<number, number[]> {
-  const children = new Map<number, number[]>()
-  for (const [pid, parent] of parents) {
-    if (parent !== null) {
-      const siblings = children.get(parent)
-      if (siblings) {
-        siblings.push(pid)
-      } else {
-        children.set(parent, [pid])
-      }
-    }
-  }
-  return children
-}
-
-/** Every process below one, by parent links. */
-export function descendants(children: ReadonlyMap<number, number[]>, root: number): number[] {
-  const found: number[] = []
-  const queue = [...(children.get(root) ?? [])]
-  for (let index = 0; index < queue.length; index += 1) {
-    const pid = queue[index]!
-    found.push(pid)
-    queue.push(...(children.get(pid) ?? []))
-  }
-  return found
-}

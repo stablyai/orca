@@ -11,9 +11,7 @@ import {
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
-import { cn } from '@/lib/class-names'
-import { BotAvatar } from '../BotAvatar'
-import { ALL_CLEAR_PICTURE, BotItemsAllClear } from './BotItemsAllClear'
+import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
@@ -44,7 +42,9 @@ export function BotItemsSection({
   asks,
   offline,
   focusFallback,
-  scroller
+  scroller,
+  personMark = null,
+  teammate = null
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -64,6 +64,10 @@ export function BotItemsSection({
   focusFallback: React.RefObject<HTMLElement | null>
   /** The panel's scroller, for windowing long groups. */
   scroller?: React.RefObject<HTMLDivElement | null>
+  /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
+  personMark?: ((item: BotItem) => string | null) | null
+  /** The teammate whose items the list shows, by name. */
+  teammate?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -80,6 +84,13 @@ export function BotItemsSection({
       ) : (
         // Needs you shows only for counted asks; runs a sign-in stopped, alone, leave it out.
         <BotItemsLoading afterAsks={asks.needs.length > 0} />
+      )
+    }
+    if (items.length === 0 && teammate) {
+      return (
+        <p className="px-6 py-10 text-center text-xs text-muted-foreground">
+          {t('bots.items.empty.person', 'No items from {{name}}.', { name: teammate })}
+        </p>
       )
     }
     if (items.length === 0 && !filtered) {
@@ -126,18 +137,7 @@ export function BotItemsSection({
     <>
       {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
       <BotItemsList
-        allClear={
-          allClear ? (
-            <BotItemsAllClear
-              picture={
-                <BotAvatar
-                  bot={bot}
-                  className={cn('size-10 rounded-[9px] text-base', ALL_CLEAR_PICTURE)}
-                />
-              }
-            />
-          ) : null
-        }
+        allClear={allClear ? <BotItemsAllClear /> : null}
         bot={bot}
         groups={groups}
         seenEventId={seenEventId ?? ''}
@@ -151,6 +151,7 @@ export function BotItemsSection({
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}
+        personMark={personMark}
       />
       {itemsNote()}
     </>

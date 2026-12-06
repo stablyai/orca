@@ -1,84 +1,51 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // One run of "Add <bot> to Slack": its steps from the cloud's state, Slack's install page, and the
 // token form; the dialog draws them.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
+import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
-import { refreshBotSlack, slackReturnUrl, slackTeamState } from '@/lib/bot-slack-state'
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
+import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
+import type { Bot } from '../../../../../shared/bot-types'
+import {
+  BOT_SLACK_DESKTOP_ERRORS,
+  type BotSlackResult,
+  type ConnectorBotSlackAppResponse
+} from '../../../../../shared/connector-bot-slack-contract'
+import { CONNECT_ACCOUNT_CHANGED } from '../../../../../shared/connectors/connector-cloud-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { slackSetupShownStep, useSlackApprovalOutcome } from './slack-setup-shown-step'
-import { hostBots, knownSlackTeam, otherSlackTeams } from './slack-setup-teams'
+import { useDesktopSlackTeamNames } from './slack-setup-teams'
 import {
   slackInstallLink as installLink,
   useSlackLinkExpired,
   type SlackInstallLink
 } from './slack-install-link'
+import {
+  initialSlackSetupStep,
+  refusedSlackSetupStep,
+  type BotSlackSetupStep
+} from './slack-setup-step'
 import { openedKey, openedSlackPages, type OpenedSlackPage } from './slack-opened-pages'
 
-export type BotSlackSetupStep =
-  | { kind: 'checking' }
-  /** Another workspace for a bot already in Slack: one this computer's bots are in, or a new one. */
-  | { kind: 'pick'; teamIds: string[] }
-  /**
-   * `teamId`: the workspace whose token lapsed. `mine`: that token is this desktop's own Orca
-   * account's, from a hand-off; the new one is saved there and the hand-off runs again.
-   */
-  | { kind: 'token'; reconnect: boolean; error: string | null; teamId?: string; mine?: boolean }
-  /** `handOff`: this desktop's own Orca account creates the app. */
-  | { kind: 'setting-up'; handOff?: boolean }
-  /** A paired computer's bot: its app is made; Slack's page opens only on Approve in Slack. */
-  | { kind: 'ready'; teamId: string; link: SlackInstallLink }
-  /** `returnUrl`: where Slack's page sends the browser back, read at once on landing. */
-  | {
-      kind: 'waiting'
-      teamId: string
-      returnUrl: string | null
-      link: SlackInstallLink | null
-      copied: boolean
-    }
-  | { kind: 'expired'; teamId: string }
-  /** Slack says a Slack user other than the token's approved the link. */
-  | { kind: 'other-user'; teamId: string }
-  | { kind: 'uncertain'; teamId: string }
-  /** `teamId`: the workspace it is in, whose people the owner then picks. */
-  /** `setupState`: the install link this flow installed with, so its identity pick applies at once. */
-  | { kind: 'installed'; teamId: string; setupState?: string }
-  /** `code` is the desktop error code, so a signed-out failure can offer Sign in; `local`: this
-   *  computer's own account failed. `teamId`, `handOff`: the workspace and step a recovery resumes. */
-  | { kind: 'failed'; code: string; local?: true; teamId?: string; handOff?: boolean }
-
-/** One open of the dialog; compared by identity. `started`: its setup ran, which it does once. */
-type SetupMount = { readonly openedAt: number; started: boolean }
+/** One open of the dialog, compared by identity. */
+type SetupMount = {
+  readonly openedAt: number
+  readonly admission: AbortController
+  started: boolean
+}
 
 /** `teamId`: finish or update the bot's app in that workspace; none: its first, or another one. */
 export function useBotSlackSetup(
   bot: Bot,
   teamId: string | undefined,
   /** Slack's page opened in Orca's browser, behind the dialog. */
-  onStepAside?: () => void
-): {
-  step: BotSlackSetupStep
-  /** Setup again, on the owner's Try again. */
-  retry: (teamId?: string, handOff?: boolean) => Promise<void>
-  setUp: (teamId: string, mount?: SetupMount | null) => Promise<void>
-  /** This desktop's own Orca account creates the app with its token for `teamId`. */
-  handOff: (teamId: string) => Promise<void>
-  submitToken: (token: string) => Promise<void>
-  /** The token form; `teamId`: the workspace whose saved token Slack refused. */
-  pasteToken: (teamId?: string, mine?: boolean) => void
-  /** A paired computer's bot: opens Slack's page on that computer. */
-  approve: () => void
-  /** A paired computer's bot: a fresh link for `teamId`, opened on that computer at once. */
-  openNewLink: (teamId: string) => Promise<void>
-  /** A paired computer's bot: the link, for approving in another browser. */
-  /** `byHand`: already copied from the field, so only the dialog waits. */
-  copyLink: (byHand?: boolean) => Promise<void>
-} {
+  onStepAside?: () => void,
+  returningToTokenForm = false
+) {
   // Subscribed so the host's bot list is read when setup starts.
   useBots()
   const hostName = useBotHostLabel(bot.hostId)
@@ -87,13 +54,17 @@ export function useBotSlackSetup(
   const latestStep = useRef(step)
   useEffect(() => void (latestStep.current = step))
 
-  // A dismissed dialog never goes on to open Slack when a slow answer lands, nor does a mount that
-  // was replaced (StrictMode mounts twice, each starting setup).
+  // A dismissed or replaced dialog never opens Slack when a slow answer lands.
   const mounted = useRef<SetupMount | null>(null)
-  useEffect(() => {
-    const mount: SetupMount = { openedAt: Date.now(), started: false }
+  useLayoutEffect(() => {
+    const mount: SetupMount = {
+      openedAt: Date.now(),
+      admission: new AbortController(),
+      started: false
+    }
     mounted.current = mount
     return () => {
+      mount.admission.abort()
       mounted.current = null
     }
   }, [])
@@ -164,21 +135,32 @@ export function useBotSlackSetup(
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    async (teamId: string, mount = mounted.current, openNow = false) => {
+    async (teamId: string, mount: SetupMount | null, openNow = false, sharedAccountId?: string) => {
+      if (mount === null || mounted.current !== mount) {
+        return
+      }
       setStep({ kind: 'setting-up' })
-      const result = await botSlackCalls(bot.hostId).setUpApp({
-        botId: bot.id,
-        teamId
-      })
+      const host = botSlackCalls(bot.hostId)
+      const result = sharedAccountId
+        ? await host.setUpAppForAccount({
+            botId: bot.id,
+            teamId,
+            expectedAccountId: sharedAccountId
+          })
+        : await host.setUpApp({ botId: bot.id, teamId })
+      if (mounted.current !== mount) {
+        return
+      }
       if (result.ok) {
         await install(teamId, installLink(result.value), mount, openNow)
         return
       }
-      setStep(
-        result.error === 'grant_expired'
-          ? { kind: 'token', reconnect: true, error: null, teamId }
-          : { kind: 'failed', code: result.error, teamId }
-      )
+      if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
+        void refreshBotHostOrcaAccount(bot.hostId, { fresh: true, signal: mount.admission.signal })
+        setStep({ kind: 'token', reconnect: false, error: null })
+        return
+      }
+      setStep(refusedSlackSetupStep(bot, teamId, sharedAccountId, result))
     },
     [bot, install]
   )
@@ -186,6 +168,9 @@ export function useBotSlackSetup(
   const handOff = useCallback(
     // `mount` is the one the action began in.
     async (teamId: string, mount: SetupMount | null) => {
+      if (mount === null || mounted.current !== mount) {
+        return
+      }
       setStep({ kind: 'setting-up', handOff: true })
       const host = botSlackCalls(bot.hostId)
       const code = await host.handOff({ botId: bot.id, teamId })
@@ -194,7 +179,10 @@ export function useBotSlackSetup(
       const app = code.ok
         ? await window.api.slackHandOff
             .redeem({ code: code.value.code })
-            .catch(() => ({ ok: false as const, error: BOT_SLACK_DESKTOP_ERRORS.failed }))
+            .catch((): BotSlackResult<ConnectorBotSlackAppResponse> => ({
+              ok: false,
+              error: BOT_SLACK_DESKTOP_ERRORS.failed
+            }))
         : code
       if (!app.ok) {
         // Installed meanwhile (by anyone): the dialog shows it, with who can ask.
@@ -216,7 +204,8 @@ export function useBotSlackSetup(
                 code: app.error,
                 teamId,
                 handOff: true,
-                local: code.ok || undefined
+                local: code.ok || undefined,
+                detail: app.detail
               }
         )
         return
@@ -234,48 +223,24 @@ export function useBotSlackSetup(
       const mount = mounted.current
       setStep({ kind: 'checking' })
       const view = await refreshBotSlack(bot)
+      if (mount === null || mounted.current !== mount) {
+        return
+      }
       if (view.status !== 'ready') {
         setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
         return
       }
-      // Opened from Add a connector on a bot already in Slack: another workspace.
-      if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
-        const teamIds = otherSlackTeams(hostBots(bot), bot)
-        return setStep(
-          teamIds.length > 0
-            ? { kind: 'pick', teamIds }
-            : { kind: 'token', reconnect: false, error: null }
+      const signal = mount.admission.signal
+      const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
+      if (mounted.current === mount) {
+        setStep(
+          returningToTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
+            ? { kind: 'token', reconnect: false, error: null }
+            : next
         )
       }
-      const slack = slackTeamState(view.slack, resume ?? teamId)
-      switch (slack.state) {
-        // An app whose manifest is out of date gets the new one, then Slack's page for the new scopes.
-        // One that only predates optional permissions is opened here for nothing else: the same path.
-        case 'installed':
-          return slack.updateNeeded || slack.updateAvailable
-            ? await setUp(slack.teamId, mount)
-            : setStep({ kind: 'installed', teamId: slack.teamId })
-        // The dialog opens on the owner's own click, so an app made earlier (or kept by a removal)
-        // goes straight on to Slack's install page with a fresh attempt.
-        case 'created': {
-          const opened = resume ? undefined : openedSlackPages.get(openedKey(bot, slack.teamId))
-          return opened
-            ? setStep({ kind: 'waiting', teamId: slack.teamId, ...opened, copied: false })
-            : await (viaHandOff ? handOff : setUp)(slack.teamId, mount)
-        }
-        case 'uncertain':
-          return setStep({ kind: 'uncertain', teamId: slack.teamId })
-        case 'grant_expired':
-          return setStep({ kind: 'token', reconnect: true, error: null, teamId: slack.teamId })
-        case 'not_created': {
-          const knownTeam = resume ?? teamId ?? knownSlackTeam(hostBots(bot), bot.id)
-          return knownTeam
-            ? await (viaHandOff && resume ? handOff : setUp)(knownTeam, mount)
-            : setStep({ kind: 'token', reconnect: false, error: null })
-        }
-      }
     },
-    [bot, teamId, setUp, handOff]
+    [bot, teamId, returningToTokenForm]
   )
 
   const submitToken = useCallback(
@@ -296,7 +261,8 @@ export function useBotSlackSetup(
           reconnect,
           error: botSlackErrorMessage(grant.error, mine ? null : hostName),
           ...(step.teamId ? { teamId: step.teamId } : {}),
-          ...(mine ? { mine } : {})
+          ...(mine ? { mine } : {}),
+          ...(step.unsure ? { unsure: step.unsure } : {})
         })
         return
       }
@@ -329,20 +295,19 @@ export function useBotSlackSetup(
 
   const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
   const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
-  const { installed, otherUser } = useSlackApprovalOutcome(
+  const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
     bot,
-    linkStep ? linkStep.teamId : null,
-    !expired,
+    step.kind === 'prepare' ? step.teamId : (linkStep?.teamId ?? null),
+    linkStep !== null && !expired,
     step.kind === 'waiting' ? step.returnUrl : null
   )
   // One object per outcome: callers keep the shown step across renders (the outage hook's state).
   const shown = useMemo(
-    () => slackSetupShownStep(step, { installed, otherUser, expired }),
-    [step, installed, otherUser, expired]
+    () => slackSetupShownStep(step, { installed, otherUser, uncertain, expired }),
+    [step, installed, otherUser, uncertain, expired]
   )
 
-  // Once per open: a bot re-read while setup runs (each refresh does) is a new object and a new
-  // `start`, and running it again would open Slack again while the update still waits.
+  // A bot refresh can replace the object; only the dialog mount starts another read.
   useEffect(() => {
     const mount = mounted.current
     if (mount && !mount.started) {
@@ -356,10 +321,16 @@ export function useBotSlackSetup(
       setStep({ kind: 'token', reconnect: Boolean(lapsed), error: null, teamId: lapsed, mine }),
     []
   )
+  const desktopTeamNames = useDesktopSlackTeamNames(
+    step.kind === 'pick' && step.sharedAccountId ? step.teamIds : null
+  )
   return {
     step: shown,
+    desktopTeamNames,
+    view,
     retry: start,
-    setUp,
+    setUp: (setupTeam: string, sharedAccountId?: string) =>
+      setUp(setupTeam, mounted.current, false, sharedAccountId),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,

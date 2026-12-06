@@ -14,6 +14,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { managedCatalogLabel } from '../presentation/plugin-author'
 
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
@@ -143,7 +144,13 @@ export function PluginMarketplaceSourceDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 rounded-lg border border-border p-4">
+        <form
+          className="space-y-3 rounded-lg border border-border p-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void add()
+          }}
+        >
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-url">
               {t('auto.components.settings.PluginMarketplaceSourceDialog.urlLabel', 'Git URL')}
@@ -183,16 +190,11 @@ export function PluginMarketplaceSourceDialog({
               value={gitRef}
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  void add()
-                }
-              }}
             />
             <Button
+              type="submit"
               className="w-28"
               disabled={Boolean(busyAction) || !url.trim() || !gitRef.trim()}
-              onClick={() => void add()}
             >
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
@@ -200,7 +202,7 @@ export function PluginMarketplaceSourceDialog({
                 : t('auto.components.settings.PluginMarketplaceSourceDialog.add', 'Add source')}
             </Button>
           </div>
-        </div>
+        </form>
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
@@ -222,7 +224,11 @@ export function PluginMarketplaceSourceDialog({
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">
                         {source.marketplace?.name ?? source.source.url}
-                        {source.official ? (
+                        {source.managed ? (
+                          <Badge variant="outline" className="ml-2 align-middle">
+                            {managedCatalogLabel(source.managedByTeams ?? [], t)}
+                          </Badge>
+                        ) : source.official ? (
                           <Badge variant="outline" className="ml-2 align-middle">
                             {t(
                               'auto.components.settings.PluginMarketplaceSourceDialog.official',
@@ -277,7 +283,7 @@ export function PluginMarketplaceSourceDialog({
                     >
                       <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
                     </Button>
-                    {!source.official ? (
+                    {!source.official && !source.managed ? (
                       <Button
                         variant="ghost"
                         size="icon-xs"

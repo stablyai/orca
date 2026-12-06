@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { readCoordinatorMailCount } from '../../db/messages/dispatch-read-mail'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { confirmUnknownWorkerStart, observeWorkerWorking } from './worker-working-observation'
@@ -24,6 +25,7 @@ import {
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
+import { startOutcomeReportIdFor } from './start-outcome-report'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -37,7 +39,7 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
 export type WorkerGone = Pick<
   WorkerTurnStop,
   'from' | 'lastOutput' | 'cause' | 'leftover' | 'neverStarted' | 'restartsOnMail'
-> & { reason: 'exited' | 'lost' | 'never-ready' }
+> & { reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
  *  so the same rest seen twice is one fact and a new rest is another, even in the same presence. */
@@ -55,6 +57,8 @@ export type WorkerObservation =
       legacyStopKey: string
       /** The whole id, for a report those builds did not key by a stop. */
       legacyReportId?: string
+      /** A rest the coordinator already knows of: recorded with nothing to report. */
+      unreported?: true
     }
   | {
       presence: 'gone'
@@ -62,11 +66,13 @@ export type WorkerObservation =
       fence: string
       gone: WorkerGone
       legacyStopKey: string
-      /** Settles the Dispatch in the same transaction as the report, which then names the outcome. */
+      keepUsageLimitDeadline?: boolean
+      /** Settles the Dispatch in the same transaction as recording its pending report. */
       settle?: () => WorkerTurnStop['settled']
     }
 
-type StoredRest = (WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)) & {
+type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
+type StoredRest = RestReport & {
   legacyStopKey: string
   legacyReportId?: string
 }
@@ -88,32 +94,34 @@ export function observeWorker(
   if (observation.presence === 'gone') {
     // A worker whose Dispatch settled is gone for good, whichever edge sees it go next; one left open
     // (a chat that mail restarts) ends only the provider its fence names.
-    const fence =
-      current?.presence === 'gone' && !isDispatchOpen(db, target)
-        ? current.fence
-        : observation.fence
-    // The coordinator is woken once the settlement and its report have committed.
-    const woken: [string, string][] = []
-    const sent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
-      const settled = observation.settle?.()
-      return reconcileWorkerReport(
-        db,
-        target,
-        nextWorkerPresence(current, {
-          presence: 'gone',
-          fence,
-          report: storedReport(
-            { ...observation.gone, ...(settled ? { settled } : {}) },
-            observation
-          )
-        }),
-        { ...deps, notify: (handle, type) => woken.push([handle, type]) }
-      )
+    const alreadyGone = current?.presence === 'gone' && !isDispatchOpen(db, target)
+    const woken: Parameters<WorkerTurnStopReportDeps['notify']>[] = []
+    const pendingOrSent = runLifecycleWriteTransaction(db.db, 'observe_worker_gone', () => {
+      const row = nextWorkerPresence(current, {
+        presence: 'gone',
+        fence: alreadyGone ? current.fence : observation.fence,
+        report: storedReport({ ...observation.gone, settled: observation.settle?.() }, observation)
+      })
+      if (observation.settle) {
+        // A mailbox write can roll back its entire transaction. Commit the end and its pending report first.
+        if (row.changed) {
+          writeWorkerPresence(db, dispatchId, row)
+        }
+        return { ...row, changed: false }
+      }
+      const stored = reconcileWorkerReport(db, target, row, {
+        ...deps,
+        notify: (...mail) => woken.push(mail)
+      })
+      if (observation.keepUsageLimitDeadline && !stored) {
+        throw new Error('The chat exit report could not replace its usage-limit deadline')
+      }
+      return stored
     })
-    for (const [handle, type] of woken) {
-      deps.notify(handle, type)
-    }
-    return sent
+    woken.forEach((mail) => deps.notify(...mail))
+    return typeof pendingOrSent === 'boolean'
+      ? pendingOrSent
+      : reconcileWorkerReport(db, target, pendingOrSent, deps)
   }
   const { rest } = observation
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
@@ -127,7 +135,7 @@ export function observeWorker(
     nextWorkerPresence(current, {
       presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
       fence: observation.fence,
-      report: storedReport(rest, observation)
+      report: observation.unreported ? null : storedReport(rest, observation)
     }),
     deps
   )
@@ -209,15 +217,12 @@ function currentWorkerTarget(
 
 /** A remote attachment settles at its Run home; this side sees only active ones. */
 function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): boolean {
-  if (target.kind === 'remote') {
-    return true
-  }
-  const status = db.getDispatchContextById(target.dispatch.id)?.status
-  return status === 'pending' || status === 'dispatched'
+  const status = target.kind === 'local' && db.getDispatchContextById(target.dispatch.id)?.status
+  return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
 function storedReport(
-  report: Omit<StoredRest, 'legacyStopKey' | 'legacyReportId'>,
+  report: RestReport,
   legacy: { legacyStopKey: string; legacyReportId?: string }
 ): string {
   // Trailing blank lines must not take the place of the words before them.
@@ -239,23 +244,15 @@ function reconcileWorkerReport(
   deps: WorkerTurnStopReportDeps
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const keep = () => {
-    if (row.changed) {
-      writeWorkerPresence(db, dispatchId, row)
-    }
-    return false
-  }
+  const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
   const decided = (mailCount: number | undefined): WorkerPresenceRow => ({
     ...row,
     report: null,
     reportedGeneration: row.generation,
     reportedMailCount: mailCount ?? row.reportedMailCount
   })
-  if (
-    !row.report ||
-    row.presence === 'working' ||
-    (row.reportedGeneration ?? 0) >= row.generation
-  ) {
+  const reportedGeneration = row.reportedGeneration ?? 0
+  if (!row.report || row.presence === 'working' || reportedGeneration >= row.generation) {
     return keep()
   }
   const rest = parseRest(row.report)
@@ -263,20 +260,28 @@ function reconcileWorkerReport(
     writeWorkerPresence(db, dispatchId, decided(undefined))
     return false
   }
-  // Left undecided: the same rest seen again is decided again. Going away, or a failed request the
-  // chat showed, is never deliberate; a rest of a worker its coordinator is stopping is no news.
-  if (
-    !isWorkerGone(rest.reason) &&
-    (db.isWorkerStopRequested(dispatchId) || isDeliberateRest(db, target, rest, deps))
-  ) {
+  if (!isWorkerGone(rest.reason) && db.isWorkerStopRequested(dispatchId)) {
     return keep()
   }
-  // An idle finish answers the coordinator's mail the worker took, so it is news once per mail taken: a later
-  // idle turn (a worker on its own schedule, or one the user is talking to) repeats what the coordinator was told.
   const finishedMail =
     rest.reason === 'finished'
       ? (rest.mailTaken ?? readCoordinatorMailCount(db, dispatchId))
       : undefined
+  if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
+    const transientlyHeld =
+      deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
+      db.awaitsAnswerToLatestQuestion(dispatchId) ||
+      (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))
+    if (
+      rest.reason === 'finished' &&
+      !transientlyHeld &&
+      hasOutboundCoordinatorReport(db, target, rest)
+    ) {
+      writeWorkerPresence(db, dispatchId, decided(finishedMail))
+      return false
+    }
+    return keep()
+  }
   if (
     (finishedMail !== undefined &&
       row.reportedMailCount !== null &&
@@ -294,7 +299,8 @@ function reconcileWorkerReport(
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
         : isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
-          : presenceReportId(dispatchId, row.generation)
+          : (startOutcomeReportIdFor(db, target, rest) ??
+            presenceReportId(dispatchId, row.generation))
   const sent = sendWorkerReport(db, target, rest, id, deps, () =>
     writeWorkerPresence(db, dispatchId, decided(finishedMail))
   )

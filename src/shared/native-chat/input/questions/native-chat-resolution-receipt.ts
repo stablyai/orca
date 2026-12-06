@@ -9,6 +9,7 @@ import {
   legacyAgentSessionQuestionAnswers
 } from '../../../agent-session/requests/prompts/agent-session-question-answer'
 import type { NativeChatAskRowSubject } from './native-chat-ask-row'
+import { nativeChatQuestionOptionLabel } from './native-chat-question-option-label'
 
 /** Desktop's fallbacks for its translations; the phone's words. */
 export const NATIVE_CHAT_RECEIPT_COPY = {
@@ -46,6 +47,7 @@ export type NativeChatReceiptAnswer = {
   key: string
   question: string | null
   answer: string | null
+  attachments?: string[]
 }
 
 export function nativeChatReceiptAnswers(
@@ -66,11 +68,14 @@ export function nativeChatReceiptAnswers(
       if (answer && !isAgentSessionQuestionAnswered(question, answer)) {
         return []
       }
-      const labels = answer?.optionIds.map(
-        (id) => question.options.find((option) => option.id === id)?.label
-      )
+      const labels = answer?.optionIds.map((id) => {
+        const label = question.options.find((option) => option.id === id)?.label
+        // The card showed "(Recommended)" as a tag; the receipt says only what was picked.
+        return label === undefined ? undefined : nativeChatQuestionOptionLabel(label).shown
+      })
       const valid = labels?.every((label) => label !== undefined)
       const parts = [...(labels ?? []), ...(answer?.other?.trim() ? [answer.other] : [])]
+      const attachments = answer?.attachments ?? []
       return {
         key: question.id,
         question: body.questions ? question.question : null,
@@ -78,14 +83,17 @@ export function nativeChatReceiptAnswers(
           ? null
           : parts.length > 0
             ? parts.join(' · ')
-            : answer?.other !== undefined
+            : answer?.other !== undefined || attachments.length > 0
               ? ''
-              : null
+              : null,
+        ...(attachments.length > 0 ? { attachments } : {})
       }
     })
   }
   const option = body.options.find((option) => option.id === selected)
-  return [{ key: 'answer', question: null, answer: option?.label ?? null }]
+  const { feedback } = body.resolution
+  const answer = option && feedback ? `${option.label} · ${feedback}` : (option?.label ?? null)
+  return [{ key: 'answer', question: null, answer }]
 }
 
 /** Null for an approval, which shows its title instead. */

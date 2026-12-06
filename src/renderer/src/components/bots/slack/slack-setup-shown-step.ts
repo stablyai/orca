@@ -1,14 +1,20 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { readBotSlack, slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
+import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { slackInstallState } from './slack-install-link'
-import type { BotSlackSetupStep } from './use-bot-slack-setup'
+import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
-  outcome: { installed: boolean; otherUser: boolean; expired: boolean }
+  outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean }
 ): BotSlackSetupStep {
+  if (step.kind === 'prepare') {
+    if (outcome.installed) {
+      return { kind: 'installed', teamId: step.teamId }
+    }
+    return outcome.uncertain ? { kind: 'uncertain', teamId: step.teamId } : step
+  }
   if (step.kind !== 'waiting' && step.kind !== 'ready') {
     return step
   }
@@ -26,12 +32,13 @@ export function slackSetupShownStep(
 export function slackApprovalOutcome(
   view: BotSlackView,
   teamId: string
-): { installed: boolean; otherUser: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean } {
   const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   return {
     // Still behind, on required or optional permissions: the approval this flow waits for isn't in.
     installed: team?.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
-    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user'
+    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user',
+    uncertain: team?.state === 'uncertain'
   }
 }
 
@@ -45,10 +52,19 @@ export function useSlackApprovalOutcome(
   teamId: string | null,
   follow: boolean,
   returnUrl: string | null
-): { installed: boolean; otherUser: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean; view: BotSlackView } {
+  const view = useBotSlack(
+    bot,
+    teamId !== null && follow
+      ? (current) => {
+          const outcome = slackApprovalOutcome(current, teamId)
+          return !outcome.installed && !outcome.otherUser
+        }
+      : false,
+    returnUrl
+  )
   const outcome = teamId
-    ? slackApprovalOutcome(readBotSlack(bot), teamId)
-    : { installed: false, otherUser: false }
-  useBotSlack(bot, teamId !== null && follow && !outcome.installed && !outcome.otherUser, returnUrl)
-  return outcome
+    ? slackApprovalOutcome(view, teamId)
+    : { installed: false, otherUser: false, uncertain: false }
+  return { ...outcome, view }
 }

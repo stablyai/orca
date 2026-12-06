@@ -2,19 +2,40 @@
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
-import type { BotNeed } from './bot-now'
+import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   botItemActivityAt,
   isBotItemSnoozed,
   isBotItemStale,
-  botItemNeedsYouStaleAt,
   parseBotItemEventId,
   type BotItem
 } from './bot-items'
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
+
+/** The desktop's Show more step: first the rest of the loaded rows, then a loaded page's worth. */
+export function botItemGroupPageStep(shown: number, loaded: number): number {
+  return shown < loaded ? loaded - shown : Math.max(BOT_ITEM_GROUP_ROWS, loaded)
+}
+
+/** A group's "Show N more": the rows it shows next, and whether the host must send more first,
+ *  counting the row the never-hide-one rule adds past the step. */
+export function botItemGroupNextStep({
+  shown,
+  step,
+  loaded,
+  total
+}: {
+  shown: number
+  step: number
+  loaded: number
+  total: number
+}): { shown: number; read: boolean } {
+  const next = shown + step
+  return { shown: next, read: shownRowCount(total, next) > loaded }
+}
 
 export const BOT_ITEM_GROUP_IDS = [
   'needs_you',
@@ -37,8 +58,7 @@ export const BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT: ReadonlySet<BotItemGroupId> = ne
 
 export type BotItemGroups = Record<BotItemGroupId, BotItem[]>
 
-/** The tab's filter: these chats' items and these bots' (null: all), and only what needs the owner. A
- *  bot's page sets only Needs you; a group's page picks its rooms' member sessions and some members. */
+/** The tab's filter: chats and bots (null: all), and only what needs the owner. */
 export type BotItemFilter = {
   chatIds: readonly string[] | null
   botIds: readonly string[] | null
@@ -103,52 +123,6 @@ export function botItemsByDispatch(items: readonly BotItem[]): Map<string, BotIt
     }
   }
   return byDispatch
-}
-
-/** The chat an ask belongs to, as the filter names chats: its own, or for a worker its item's chat,
- *  else Home Chat's when Home Chat started it. Null for a sign-in or access request. */
-export function botNeedChat(
-  need: BotNeed<unknown, unknown>,
-  homeChatId: string | null,
-  itemOf: (dispatchId: string) => Pick<BotItem, 'chat'> | null
-): string | null {
-  switch (need.kind) {
-    case 'chat':
-      return homeChatId
-    case 'side-chat':
-      return need.sessionId
-    case 'session': {
-      const { row } = need
-      if (row.kind !== 'worker') {
-        return row.sessionId
-      }
-      const item = row.dispatchId ? itemOf(row.dispatchId) : null
-      return item?.chat.id ?? (row.origin.kind === 'chat' ? homeChatId : null)
-    }
-    case 'connector':
-    case 'access':
-      return null
-    // Answered for the bot as a whole, so it lists under its Home Chat.
-    case 'paired-ask':
-      return homeChatId
-  }
-}
-
-/** One bot's asks a filter shows beside its items: a chat's own ask and its workers' asks. A sign-in or
- *  an access request is no chat's (`chatOf` null), so only a list of every chat has it. */
-export function filterBotNeeds<N>(
-  needs: readonly N[],
-  filter: BotItemFilter,
-  chatOf: (need: N) => string | null
-): readonly N[] {
-  const { chatIds } = filter
-  if (chatIds === null) {
-    return needs
-  }
-  return needs.filter((need) => {
-    const chat = chatOf(need)
-    return chat !== null && chatIds.includes(chat)
-  })
 }
 
 export function groupBotItems(
@@ -219,43 +193,11 @@ export function botItemsClosedInTimeOrder(
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt || b.number - a.number)
 }
 
-/** The tab's badge: items in Needs you that aren't stale or snoozed. */
+/** The tab's badge: items in Needs you that aren't snoozed. */
 export function botItemsNeedingOwner(
   items: readonly BotItem[],
   staleDays: number | null,
   now: number
 ): number {
   return items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you').length
-}
-
-/** The same count for every bot at once, from each Needs you item's bot, last activity and snooze: what
- *  the bot list carries so a phone shows it before reading any items; and when the count next changes,
- *  as a counted item goes stale or a snoozed one comes back (`staleInMs`, named for the first). */
-export function botItemsNeedingOwnerByBot(
-  rows: readonly { botId: string; lastActivityAt: number; snoozedUntil: number | null }[],
-  bots: readonly { id: string; itemsStale?: BotItemsStale }[],
-  now: number
-): { counts: Record<string, number>; staleInMs?: number } {
-  const staleDays = new Map(bots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
-  const counts: Record<string, number> = {}
-  let staleInMs: number | undefined
-  const next = (left: number) => {
-    staleInMs = Math.min(staleInMs ?? left, left)
-  }
-  for (const row of rows) {
-    const days = staleDays.get(row.botId)
-    if (days === undefined) {
-      continue
-    }
-    const item = { status: 'needs_you' as const, links: [], ...row }
-    if (isBotItemSnoozed(item, now)) {
-      next((row.snoozedUntil ?? now) - now)
-    } else if (!isBotItemStale(item, days, now)) {
-      counts[row.botId] = (counts[row.botId] ?? 0) + 1
-      if (days !== null) {
-        next(botItemNeedsYouStaleAt(botItemActivityAt(item, now), days) - now)
-      }
-    }
-  }
-  return { counts, ...(staleInMs !== undefined ? { staleInMs } : {}) }
 }
