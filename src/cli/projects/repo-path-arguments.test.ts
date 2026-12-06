@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 
@@ -44,12 +45,11 @@ describe('resolveRepoPathArgument from a legacy WSL shell', () => {
     )
   })
 
-  it('leaves a relative path under a network share where it resolves', () => {
+  it('leaves a relative path under a network share to the native resolver', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     process.env.ORCA_CLI_WSL_DISTRO = 'Ubuntu'
 
-    expect(resolveRepoPathArgument('out/shot.png', '\\\\server\\share\\proj', false)).toBe(
-      '\\\\server\\share\\proj\\out\\shot.png'
-    )
+    const cwd = '\\\\server\\share\\proj'
+    expect(resolveRepoPathArgument('out/shot.png', cwd, false)).toBe(resolve(cwd, 'out/shot.png'))
   })
 })
