@@ -11,6 +11,7 @@ import {
   rebaseBundledMarketplaceSources,
   rewriteRelativePathConfigValues
 } from './codex-config-path-reference-rewrite'
+import { omitUnsupportedDesktopCodexSettings } from './codex-config-mirror-unsupported-settings'
 import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identity'
 import type { CodexConfigMirrorHomes } from './codex-config-mirror-merge'
 
@@ -49,9 +50,10 @@ export function prepareSystemConfigForRuntimeMirror(
     systemHome.path
   )
   // WSL guest homes (passed without a runtime home) do not receive host resource links.
-  return resourceLinkHome
+  const mirrored = resourceLinkHome
     ? rebaseBundledMarketplaceSources(prepared, systemHome, resourceLinkHome)
     : prepared
+  return omitUnsupportedDesktopCodexSettings(mirrored)
 }
 
 // Install re-keys user-hook trust; plugin/project trust carries unchanged.

@@ -4,6 +4,7 @@ export type TomlLineScanState = {
   basic: boolean
   literal: boolean
   arrayDepth: number
+  inlineTableDepth: number
 }
 
 export type ParsedTomlString = {
@@ -15,17 +16,17 @@ export type ParsedTomlString = {
 type TomlMultilineMode = 'basic' | 'literal' | null
 
 export function createTomlLineScanState(): TomlLineScanState {
-  return { basic: false, literal: false, arrayDepth: 0 }
+  return { basic: false, literal: false, arrayDepth: 0, inlineTableDepth: 0 }
 }
 
 // Multiline values can contain text resembling headers and assignments.
 export function isTomlStructuralLine(state: TomlLineScanState): boolean {
-  return !state.basic && !state.literal && state.arrayDepth === 0
+  return !state.basic && !state.literal && state.arrayDepth === 0 && state.inlineTableDepth === 0
 }
 
 export function updateTomlLineScanState(state: TomlLineScanState, line: string): TomlLineScanState {
   let mode: TomlMultilineMode = state.basic ? 'basic' : state.literal ? 'literal' : null
-  let arrayDepth = state.arrayDepth
+  let { arrayDepth, inlineTableDepth } = state
   let index = 0
   while (index < line.length) {
     if (mode === 'basic') {
@@ -75,20 +76,19 @@ export function updateTomlLineScanState(state: TomlLineScanState, line: string):
       index = skipTomlLiteralString(line, index + 1)
       continue
     }
-    // Header brackets balance on one line; remaining depth belongs to a multiline array.
+    // Arrays already protect their contents, including any inline tables nested inside them.
     if (char === '[') {
       arrayDepth += 1
-      index += 1
-      continue
-    }
-    if (char === ']') {
+    } else if (char === ']') {
       arrayDepth = Math.max(0, arrayDepth - 1)
-      index += 1
-      continue
+    } else if (arrayDepth === 0 && char === '{') {
+      inlineTableDepth += 1
+    } else if (arrayDepth === 0 && char === '}') {
+      inlineTableDepth = Math.max(0, inlineTableDepth - 1)
     }
     index += 1
   }
-  return { basic: mode === 'basic', literal: mode === 'literal', arrayDepth }
+  return { basic: mode === 'basic', literal: mode === 'literal', arrayDepth, inlineTableDepth }
 }
 
 export function getTomlTableHeader(line: string): string | null {
@@ -103,7 +103,7 @@ export function getTomlTableHeader(line: string): string | null {
     }
   }
   const header = line.slice(0, index).trimEnd()
-  return /^\s*\[\[?.+\]\]?$/.test(header) ? header : null
+  return /^\s*\[\[?[^\r\n]+\]\]?$/.test(header) ? header : null
 }
 
 export function parseTomlSingleLineStringValue(
@@ -202,7 +202,7 @@ export function parseTomlStringValue(source: string, offset: number): ParsedToml
 }
 
 // Up to two content quotes may sit against the closer, so a run of 3-5 quotes ends the string.
-function getTomlMultilineCloserLength(
+export function getTomlMultilineCloserLength(
   line: string,
   index: number,
   quote: '"' | "'"
@@ -214,7 +214,7 @@ function getTomlMultilineCloserLength(
   return run < 3 ? null : Math.min(run, 5)
 }
 
-function skipTomlBasicString(line: string, startIndex: number): number {
+export function skipTomlBasicString(line: string, startIndex: number): number {
   let index = startIndex
   while (index < line.length) {
     const char = line[index]
@@ -230,7 +230,7 @@ function skipTomlBasicString(line: string, startIndex: number): number {
   return index
 }
 
-function skipTomlLiteralString(line: string, startIndex: number): number {
+export function skipTomlLiteralString(line: string, startIndex: number): number {
   const endIndex = line.indexOf("'", startIndex)
   return endIndex === -1 ? line.length : endIndex + 1
 }
@@ -282,13 +282,15 @@ function parseTomlBasicStringEscape(
       return { value: '\f', nextIndex: slashIndex + 2 }
     case 'r':
       return { value: '\r', nextIndex: slashIndex + 2 }
+    case 'e':
+      return { value: '\u001b', nextIndex: slashIndex + 2 }
     case '"':
     case '\\':
       return { value: escaped, nextIndex: slashIndex + 2 }
+    case 'x':
     case 'u':
-      return parseTomlUnicodeEscape(line, slashIndex + 2, 4)
     case 'U':
-      return parseTomlUnicodeEscape(line, slashIndex + 2, 8)
+      return parseTomlUnicodeEscape(line, slashIndex + 2, { x: 2, u: 4, U: 8 }[escaped])
     default:
       return null
   }
