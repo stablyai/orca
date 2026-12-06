@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 vi.mock('react-native-svg', () => ({
   default: 'Svg',
   Svg: 'Svg',
+  Circle: 'Circle',
   Defs: 'Defs',
   G: 'G',
   LinearGradient: 'LinearGradient',
