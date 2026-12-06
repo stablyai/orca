@@ -11,6 +11,7 @@ import {
   EDGE_DISPLACED_CHECK_WINDOW_MS,
   EDGE_DISPLACED_CHECKS_PER_SECOND,
   EDGE_DISPLACER_LIVE_MS,
+  EDGE_STICKY_VERIFIED_TTL_MS,
   EdgeAssignments,
   EdgeMoveBusyError,
   type EdgeRelayConfig
@@ -39,10 +40,17 @@ class FakeHostRelay implements EdgeAdmin {
   devices: EdgeDeviceRow[] = []
   pushes: EdgeAssignBody[] = []
   down = false
+  // Pushes taken before the edge becomes unreachable (undefined: never).
+  downAfter: number | undefined
+  // An export's freeze (edge_move) that no push lifted: hellos are refused. Any applied or
+  // unchanged push clears it, as applyAssignment's DELETE FROM edge_move does.
+  frozen = false
 
   async assign(body: EdgeAssignBody) {
     this.pushes.push(body)
-    if (this.down) { throw new EdgeAdminUnavailableError('network') }
+    if (this.down || (this.downAfter !== undefined && this.pushes.length > this.downAfter)) {
+      throw new EdgeAdminUnavailableError('network')
+    }
     const current = this.assignment
     if (current && body.assignmentEpoch < current.assignmentEpoch) {
       return { outcome: 'stale' as const, assignmentEpoch: current.assignmentEpoch }
@@ -52,8 +60,10 @@ class FakeHostRelay implements EdgeAdmin {
         return { outcome: 'conflict' as const, assignmentEpoch: current.assignmentEpoch }
       }
       if (body.devices) { this.devices = body.devices }
+      this.frozen = false
       return { outcome: 'unchanged' as const, assignmentEpoch: current.assignmentEpoch }
     }
+    this.frozen = false
     this.assignment = { userId: body.userId, cellId: body.cellId, assignmentEpoch: body.assignmentEpoch }
     if (body.cellId === EDGE_CELL_ID && body.devices) { this.devices = body.devices }
     return { outcome: 'applied' as const, assignmentEpoch: body.assignmentEpoch }
@@ -61,7 +71,7 @@ class FakeHostRelay implements EdgeAdmin {
 
   // What the edge refuses with 4409: a hello whose account or epoch is not the object's.
   accepts(identity: { userId: string }, assignmentEpoch: number): boolean {
-    return this.assignment?.userId === identity.userId && this.assignment.assignmentEpoch === assignmentEpoch
+    return !this.frozen && this.assignment?.userId === identity.userId && this.assignment.assignmentEpoch === assignmentEpoch
   }
 
   async exportHost(): Promise<never> {
@@ -90,6 +100,12 @@ function recording(database: RelayDatabase, statements: string[]): RelayDatabase
   })
   return wrap(database)
 }
+
+// The sticky check's push: the row's own placement again, without devices.
+function probe(identity: { userId: string }, assignmentEpoch: number) {
+  return [identity.userId, assignmentEpoch, undefined]
+}
+const shape = (pushes: EdgeAssignBody[]) => pushes.map((push) => [push.userId, push.assignmentEpoch, push.devices])
 
 function device(identity: { userId: string; relayHostId: string }, id: string): EdgeDeviceRow {
   return {
@@ -188,13 +204,13 @@ describe('edge account switch on one machine (plain edge)', () => {
     expect(stuck.assignmentEpoch).toBe(first.assignmentEpoch)
     expect(relay.accepts(FIRST, stuck.assignmentEpoch)).toBe(false)
     expect(relay.pushes).toEqual([])
-    // The desktop re-asks within seconds after the edge's 4409.
+    // The desktop re-asks within seconds after the edge's 4409: the edge answers its own epoch.
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(reclaimed.assignmentEpoch).toBe(second.assignmentEpoch + 1)
     expect(reclaimed.cellUrl).toBe(EDGE_URL)
-    expect(relay.pushes).toHaveLength(1)
-    expect(relay.pushes[0]).toMatchObject({
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch), [FIRST.userId, reclaimed.assignmentEpoch, []]])
+    expect(relay.pushes[1]).toMatchObject({
       userId: FIRST.userId,
       relayHostId: HOST,
       cellId: EDGE_CELL_ID,
@@ -209,11 +225,14 @@ describe('edge account switch on one machine (plain edge)', () => {
     // The other account's Postgres rows are untouched.
     expect(await devicesOf(SECOND)).toEqual(['phone-second'])
     expect(await rowEpoch(SECOND)).toBe(second.assignmentEpoch)
-    // Settled: the next re-ask is sticky again, nothing pushed.
+    // Settled: the next re-ask is verified by the edge (unchanged), and not pushed again soon.
     advance(5_000)
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(reclaimed.assignmentEpoch)
-    expect(relay.pushes).toHaveLength(1)
+    expect(shape(relay.pushes.slice(2))).toEqual([probe(FIRST, reclaimed.assignmentEpoch)])
+    advance(5_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(relay.pushes).toHaveLength(3)
   })
 
   it('switching to the second account again reclaims for it, the same way (no loop without asks)', async () => {
@@ -227,7 +246,8 @@ describe('edge account switch on one machine (plain edge)', () => {
     const back = await edge.moveToEdge(SECOND, 0, 'us-central1')
     expect(back.assignmentEpoch).toBe(reclaimed.assignmentEpoch + 1)
     expect(relay.accepts(SECOND, back.assignmentEpoch)).toBe(true)
-    expect(relay.pushes).toHaveLength(2)
+    // Each switch back: one check push, one reclaim push.
+    expect(relay.pushes).toHaveLength(4)
   })
 
   it('stays above the map floor', async () => {
@@ -246,23 +266,23 @@ describe('edge account switch on one machine (plain edge)', () => {
     advance(5_000)
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(reclaimed.assignmentEpoch).toBe(51)
-    expect(relay.pushes.map((push) => [push.assignmentEpoch, push.devices])).toEqual([
-      [3, []],
-      [51, []]
-    ])
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, 1), [FIRST.userId, 51, []]])
     expect(relay.accepts(FIRST, 51)).toBe(true)
     expect(await rowEpoch(FIRST)).toBe(51)
   })
 
-  it('a push the edge does not take is busy and commits nothing (row, devices kept)', async () => {
+  it('an unreachable edge answers the row as today; a reclaim push it does not take is busy and commits nothing', async () => {
     const { edge, relay, advance, first, rowEpoch, devicesOf } = await switchedAway()
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
     relay.down = true
+    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
+    relay.down = false
+    relay.downAfter = relay.pushes.length + 1
     await expect(edge.moveToEdge(FIRST, 0, 'us-central1')).rejects.toBeInstanceOf(EdgeMoveBusyError)
+    relay.downAfter = undefined
     expect(await rowEpoch(FIRST)).toBe(first.assignmentEpoch)
     expect(await devicesOf(FIRST)).toEqual(['phone-first'])
-    relay.down = false
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
@@ -278,7 +298,7 @@ describe('edge account switch on one machine (plain edge)', () => {
   })
 })
 
-describe('edge sticky ask with one account (unchanged)', () => {
+describe('edge sticky ask checked against the edge', () => {
   it('outside the window: no extra read, no push, the stored epoch', async () => {
     const { edge, relay, statements, advance } = await setup()
     const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
@@ -291,16 +311,52 @@ describe('edge sticky ask with one account (unchanged)', () => {
     expect(statements.some((sql) => sql.includes('FROM relay_edge_host_regions r'))).toBe(false)
   })
 
-  it('inside the window: one bounded read finds no other account; no push, the stored epoch', async () => {
-    const { edge, relay, statements, advance } = await setup()
+  it('inside the window: one device-less push the edge answers unchanged; nothing read, not pushed again soon', async () => {
+    const { edge, relay, statements, advance, devicesOf } = await setup()
     const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    const devicesBefore = relay.devices
     relay.pushes.length = 0
     advance(5_000)
     statements.length = 0
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
-    expect(relay.pushes).toEqual([])
-    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(1)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch)])
+    expect(relay.devices).toBe(devicesBefore)
+    expect(statements.some((sql) => sql.includes('FROM relay_edge_host_regions r'))).toBe(false)
+    expect(await devicesOf(FIRST)).toEqual([])
+    advance(5_000)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(relay.pushes).toHaveLength(1)
+    advance(EDGE_STICKY_VERIFIED_TTL_MS)
+    await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(relay.pushes).toHaveLength(2)
+  })
+
+  it('lifts the freeze an unfinished leave left on the object, keeping its devices', async () => {
+    const { edge, relay, advance, addDevice } = await setup()
+    await addDevice(device(FIRST, 'phone-first'))
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    // The export froze the object; the leave never committed, so the row still names the edge.
+    relay.frozen = true
+    expect(relay.accepts(FIRST, first.assignmentEpoch)).toBe(false)
+    advance(5_000)
+    const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
+    expect(relay.accepts(FIRST, first.assignmentEpoch)).toBe(true)
+    expect(relay.devices.map((row) => row.relay_device_id)).toEqual(['phone-first'])
+  })
+
+  it('reclaims above an epoch only the edge holds (a push whose move rolled back), wiping', async () => {
+    const { edge, relay, advance, rowEpoch } = await setup()
+    const first = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    relay.assignment = { userId: FIRST.userId, cellId: EDGE_CELL_ID, assignmentEpoch: 40 }
+    relay.pushes.length = 0
+    advance(5_000)
+    const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+    expect(reclaimed.assignmentEpoch).toBe(41)
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch), [FIRST.userId, 41, []]])
+    expect(relay.accepts(FIRST, 41)).toBe(true)
+    expect(await rowEpoch(FIRST)).toBe(41)
   })
 
   it('another account whose edge row is older than this one is not a switch', async () => {
@@ -311,16 +367,25 @@ describe('edge sticky ask with one account (unchanged)', () => {
     relay.pushes.length = 0
     advance(5_000)
     expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(reclaimed.assignmentEpoch)
-    expect(relay.pushes).toEqual([])
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, reclaimed.assignmentEpoch)])
+    expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
 
-  it('another account whose row has left the edge is not a switch', async () => {
-    const { edge, relay, raw, advance, first } = await switchedAway()
-    await raw.query(`UPDATE relay_assignments SET cell_id = 'production-gce-c3' WHERE user_id = ?`, [SECOND.userId])
-    await edge.moveToEdge(FIRST, 0, 'us-central1')
-    advance(5_000)
-    expect((await edge.moveToEdge(FIRST, 0, 'us-central1')).assignmentEpoch).toBe(first.assignmentEpoch)
-    expect(relay.pushes).toEqual([])
+  it('another account whose row has left the edge, or has no region record, still holding the object: reclaimed', async () => {
+    for (const leftBy of ['cell', 'region'] as const) {
+      const { edge, relay, raw, advance, second } = await switchedAway()
+      if (leftBy === 'cell') {
+        await raw.query(`UPDATE relay_assignments SET cell_id = 'production-gce-c3' WHERE user_id = ?`, [SECOND.userId])
+      } else {
+        await raw.query(`DELETE FROM relay_edge_host_regions WHERE user_id = ?`, [SECOND.userId])
+      }
+      await edge.moveToEdge(FIRST, 0, 'us-central1')
+      advance(5_000)
+      const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1')
+      expect(reclaimed.assignmentEpoch).toBe(second.assignmentEpoch + 1)
+      expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
+      expect(relay.devices).toEqual([])
+    }
   })
 })
 
@@ -337,8 +402,7 @@ describe('edge account switch on one machine (front doors)', () => {
     const reclaimed = await edge.moveToEdge(FIRST, 0, 'us-central1', route)
     expect(reclaimed.assignmentEpoch).toBe(second.assignmentEpoch + 1)
     expect(reclaimed.cellUrl).toBe(EDGE_URL)
-    expect(relay.pushes).toHaveLength(1)
-    expect(relay.pushes[0]).toMatchObject({ userId: FIRST.userId, assignmentEpoch: reclaimed.assignmentEpoch, devices: [] })
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch), [FIRST.userId, reclaimed.assignmentEpoch, []]])
     expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
     const [record] = await raw.query(`SELECT cell_url, pending_epoch FROM relay_edge_host_regions WHERE user_id = ?`, [
       FIRST.userId
@@ -387,14 +451,14 @@ describe('edge account switch on one machine (front doors)', () => {
     expect(relay.accepts(FIRST, reclaimed.assignmentEpoch)).toBe(true)
   })
 
-  it('one account: the sticky front-door ask is unchanged', async () => {
+  it('one account: the sticky front-door ask keeps its origin; the edge only verifies it', async () => {
     const { edge, relay, advance } = await setup(doors)
     const first = await edge.moveToEdge(FIRST, 0, 'us-central1', { switchable: true, frontDoor: DOOR })
     relay.pushes.length = 0
     advance(5_000)
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1', { switchable: false })
     expect(again).toMatchObject({ assignmentEpoch: first.assignmentEpoch, cellUrl: DOOR })
-    expect(relay.pushes).toEqual([])
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch)])
   })
 })
 
@@ -408,7 +472,8 @@ describe('edge account switch guards', () => {
     advance(5_000)
     const again = await edge.moveToEdge(FIRST, 0, 'us-central1')
     expect(again.assignmentEpoch).toBe(first.assignmentEpoch)
-    expect(relay.pushes).toEqual([])
+    // Checked, and the edge says another placement holds it, but that account is live.
+    expect(shape(relay.pushes)).toEqual([probe(FIRST, first.assignmentEpoch)])
     expect(relay.assignment?.userId).toBe(SECOND.userId)
     advance(EDGE_DISPLACER_LIVE_MS)
     await edge.moveToEdge(FIRST, 0, 'us-central1')
@@ -437,19 +502,19 @@ describe('edge account switch guards', () => {
   })
 
   it('at most EDGE_DISPLACED_CHECKS_PER_SECOND checks per second per director', async () => {
-    const { edge, statements, advance } = await setup()
+    const { edge, relay, advance } = await switchedAway()
+    // The other account is live, so every check answers stale and nothing is reclaimed or cached.
+    await edge.moveToEdge(SECOND, 0, 'us-central1')
     await edge.moveToEdge(FIRST, 0, 'us-central1')
     advance(5_000)
-    statements.length = 0
+    relay.pushes.length = 0
     for (let i = 0; i < EDGE_DISPLACED_CHECKS_PER_SECOND + 5; i += 1) {
       await edge.moveToEdge(FIRST, 0, 'us-central1')
     }
-    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(
-      EDGE_DISPLACED_CHECKS_PER_SECOND
-    )
+    expect(relay.pushes).toHaveLength(EDGE_DISPLACED_CHECKS_PER_SECOND)
     advance(1_000)
-    statements.length = 0
+    relay.pushes.length = 0
     await edge.moveToEdge(FIRST, 0, 'us-central1')
-    expect(statements.filter((sql) => sql.includes('FROM relay_edge_host_regions r'))).toHaveLength(1)
+    expect(relay.pushes).toHaveLength(1)
   })
 })
