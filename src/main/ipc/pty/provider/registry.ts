@@ -51,6 +51,7 @@ export function publishColorQueryReplyColors(colors: TerminalOscColorQueryReplyC
 export type RegisteredPtyProvider = {
   provider: IPtyProvider
   hostId: ExecutionHostId
+  localBackend?: 'rex'
 }
 
 export function registeredPtyProviders(): RegisteredPtyProvider[] {
@@ -58,7 +59,7 @@ export function registeredPtyProviders(): RegisteredPtyProvider[] {
     { provider: localProvider, hostId: LOCAL_EXECUTION_HOST_ID }
   ]
   if (rexProvider) {
-    providers.push({ provider: rexProvider, hostId: LOCAL_EXECUTION_HOST_ID })
+    providers.push({ provider: rexProvider, hostId: LOCAL_EXECUTION_HOST_ID, localBackend: 'rex' })
   }
   return providers
 }

@@ -1,6 +1,12 @@
+import { workspaceHasSleepingAgentSessions } from './worktree-activation-sleeping-records'
+export { workspaceHasSleepingAgentSessions } from './worktree-activation-sleeping-records'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
-import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import {
+  normalizePtySessionListing,
+  type PtyListedSession,
+  type PtySessionListing
+} from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   parsePtySessionId,
   PTY_SESSION_ID_SEPARATOR,
@@ -38,7 +44,7 @@ type ActivationStore = LiveSurfaceAdoptionStore &
 type ActivationGateDeps = {
   getState: () => ActivationStore
   awaitReady?: () => Promise<boolean>
-  listSessions: () => Promise<PtyListedSession[]>
+  listSessions: () => Promise<PtySessionListing | PtyListedSession[]>
   /** Host-recorded PTY→surface ownership; null when the host could not answer. */
   listSurfaceOwners: (worktreeId: string) => Promise<LiveTerminalSurfaceOwnerIndex | null>
   hasStructuredSession?: (worktreeId: string) => Promise<boolean | StructuredActivationInventory>
@@ -80,16 +86,6 @@ export function waitForWorkspaceSessionReady(): Promise<boolean> {
       settle(true)
     }
   })
-}
-
-export function workspaceHasSleepingAgentSessions(
-  state: Pick<ReturnType<typeof useAppStore.getState>, 'sleepingAgentSessionsByPaneKey'>,
-  worktreeId: string
-): boolean {
-  return sleepingAgentRecordIndex
-    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)
-    .some((record) => record.worktreeId === worktreeId)
 }
 
 function hasStructuredSession(store: ActivationStore, worktreeId: string): boolean {
@@ -206,14 +202,15 @@ export async function runWorktreeAgentActivationGate(
     return 'blocked'
   }
 
-  let sessions: PtyListedSession[]
+  let listing: PtySessionListing | PtyListedSession[]
   try {
-    sessions = await deps.listSessions()
+    listing = await deps.listSessions()
   } catch {
     // Inventory uncertainty cannot authorize a second writer.
     return 'blocked'
   }
 
+  const { sessions, rexInventoryUnavailable } = normalizePtySessionListing(listing)
   // Union relay worktreeId and minted-prefix evidence: host ORCA_WORKTREE_ID can be foreign, and preferring it would omit live sessions then fork writers.
   const liveWorkspaceSessions = sessions.filter(
     (session) =>
@@ -248,6 +245,10 @@ export async function runWorktreeAgentActivationGate(
 
   if (structured && !workspaceHasSleepingAgentSessions(deps.getState(), worktreeId)) {
     return 'structured'
+  }
+  // Partial census permits positive adoption above, not a new writer.
+  if (rexInventoryUnavailable) {
+    return liveSurfaceAdopted ? 'adopted' : 'blocked'
   }
   const store = deps.getState()
   const claims = liveSleepingAgentClaims(
@@ -306,7 +307,7 @@ export function gateWorktreeAgentActivation(
     awaitReady: waitForWorkspaceSessionReady,
     listSessions: () =>
       typeof window === 'undefined'
-        ? Promise.resolve([])
+        ? Promise.resolve({ sessions: [] })
         : listActivationPtySessions(useAppStore.getState(), worktreeId),
     listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
     hasStructuredSession: readWorktreeStructuredActivationInventory,

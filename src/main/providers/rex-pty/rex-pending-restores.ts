@@ -15,7 +15,7 @@ export class RexPendingRestores {
       value: Pending
       timer: ReturnType<typeof setTimeout>
       settled: Promise<boolean>
-      release: (activated: boolean) => void
+      release: (canRecapture: boolean) => void
     }
   >()
   private readonly attaching = new Map<string, { semaphore: PrioritySemaphore; users: number }>()
@@ -78,12 +78,17 @@ export class RexPendingRestores {
     this.entries.set(id, { value, timer, settled, release })
   }
 
-  delete(id: string, activated = false): void {
+  /** An explicitly abandoned snapshot can be replaced by a queued reader. */
+  releaseForRecapture(id: string): void {
+    this.delete(id, true)
+  }
+
+  delete(id: string, canRecapture = false): void {
     const previous = this.entries.get(id)
     if (previous) {
       clearTimeout(previous.timer)
       this.entries.delete(id)
-      previous.release(activated)
+      previous.release(canRecapture)
     }
   }
 }

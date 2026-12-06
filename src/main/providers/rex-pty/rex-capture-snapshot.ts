@@ -94,6 +94,10 @@ export function rexSnapshotSpawnResult(
     snapshot: snapshot.ansi,
     snapshotCols: snapshot.cols,
     snapshotRows: snapshot.rows,
-    providerSequence: { value: 0, generation: 'reset' }
+    providerSequence: {
+      value: 0,
+      generation: 'reset',
+      sameProcessIncarnationId: record.incarnationId
+    }
   }
 }

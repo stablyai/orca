@@ -3,7 +3,7 @@ import { rescalePixelMouseReport } from '../../emulation/terminal-capability-rep
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime-composition-route'
 import { useAppStore } from '@/store/index'
-import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { isGeneratedTerminalQueryReply } from './terminal-query-provenance'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { isPaneReplaying } from '../../snapshots/replay-guard'
 import {
@@ -37,7 +37,8 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     const currentPtyId = session.transport.getPtyId()
     // Protocol replies keep the TUI responsive while an account notice blocks typing.
-    if (isTerminalQueryReply(data)) {
+    // A modified key may encode the same bytes as a terminal answer.
+    if (isGeneratedTerminalQueryReply(data, wasUserInput)) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }

@@ -20,7 +20,10 @@ import {
   assertSpawnReplyWasLive,
   seedTerminalRestoreRecordsFromSpawnResult
 } from './agent-session-owners'
-import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
+import {
+  activateSeededPtyRestore,
+  seedHeadlessTerminalFromSpawnResult
+} from './terminal-spawn-restore'
 import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
@@ -55,6 +58,7 @@ export async function completePaneAdoption(
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
   let incarnationId = owner.incarnationId
+  let unseededRestore: { id: string; incarnationId: string } | undefined
   try {
     const attempt = await attemptStablePaneAttach(args)
     if ('lostTo' in attempt) {
@@ -64,6 +68,9 @@ export async function completePaneAdoption(
       return null
     }
     const result = attempt.attached.result
+    if (result.isReattach && result.snapshot !== undefined && result.incarnationId) {
+      unseededRestore = { id: result.id, incarnationId: result.incarnationId }
+    }
     if (args.spawnOptions.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -107,7 +114,8 @@ export async function completePaneAdoption(
     }
     seedHeadlessTerminalFromSpawnResult(runtime, result, paneKey)
     if (result.isReattach && result.snapshot !== undefined) {
-      args.provider.activateRestored?.(result.id)
+      activateSeededPtyRestore(runtime, args.provider, result)
+      unseededRestore = undefined
     }
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     try {
@@ -223,6 +231,9 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
+    if (unseededRestore) {
+      args.provider.discardRestored?.(unseededRestore.id, unseededRestore.incarnationId)
+    }
     runtime?.cancelPendingPtyRegistration?.(owner.ptyId, incarnationId, claim)
   }
 }

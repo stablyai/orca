@@ -1,15 +1,17 @@
 import {
   ptySessionIdentity,
   type PtyListedSession,
+  type PtySessionListing,
   type PtySessionLifecycle
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   isOutdatedSessionListing,
   isResourceViewInactive
 } from '../../../../../../shared/diagnostics/resource-view-admission'
+import { mergePartialPtyListing } from './resource-session-partial-listing'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
-  type DaemonSessionInventory,
+  type ResourceSessionInventoryState,
   type ListedIncarnations,
   EMPTY_DAEMON_SESSION_INVENTORY,
   inventoryFromSessions,
@@ -23,14 +25,7 @@ const EXIT_PUBLICATION_MS = 50
 
 /** One request survives view epochs, but only its dispatching epoch may publish it. */
 export class ResourceSessionInventoryCache {
-  private state: {
-    sessionInventory: DaemonSessionInventory
-    sessionsError: boolean
-    /** True while an outdated listing is being read again; the list shown can't back an action. */
-    rereading: boolean
-    observedAt: number | null
-    loading: boolean
-  } = {
+  private state: ResourceSessionInventoryState = {
     sessionInventory: EMPTY_DAEMON_SESSION_INVENTORY,
     sessionsError: false,
     rereading: false,
@@ -46,6 +41,7 @@ export class ResourceSessionInventoryCache {
   private tombstones = new Set<string>()
   private epoch = 0
   private active = false
+  private rexInventoryUnavailable = false
   private pendingRefresh = false
   private inFlight: Promise<void> | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -55,7 +51,7 @@ export class ResourceSessionInventoryCache {
   private outdatedRetries = 0
 
   constructor(
-    private list: () => Promise<PtyListedSession[]>,
+    private list: () => Promise<PtySessionListing | PtyListedSession[]>,
     private localOnly: boolean
   ) {}
 
@@ -131,7 +127,7 @@ export class ResourceSessionInventoryCache {
   }
 
   clearError = (): void => {
-    if (this.state.sessionsError) {
+    if (this.state.sessionsError && !this.rexInventoryUnavailable) {
       this.publish({ sessionsError: false })
     }
   }
@@ -164,11 +160,13 @@ export class ResourceSessionInventoryCache {
         }
         return this.list()
       })
-      .then((sessions) => {
-        if (!sessions || !this.active || epoch !== this.epoch) {
+      .then((listing) => {
+        if (!listing || !this.active || epoch !== this.epoch) {
           return
         }
         const previous = this.known
+        const { sessions, rexInventoryUnavailable } = mergePartialPtyListing(listing, previous)
+        this.rexInventoryUnavailable = rexInventoryUnavailable === true
         const trackRemovals =
           previous.size > 0 &&
           this.removalListeners.values().some((hasTrackedIdentities) => hasTrackedIdentities())
@@ -183,7 +181,7 @@ export class ResourceSessionInventoryCache {
         this.pendingRefresh ||= pendingRefresh
         this.outdatedRetries = 0
         const patch = {
-          sessionsError: false,
+          sessionsError: rexInventoryUnavailable === true,
           rereading: false,
           observedAt: Date.now()
         }

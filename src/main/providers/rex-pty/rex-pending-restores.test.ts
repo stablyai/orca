@@ -84,4 +84,17 @@ describe('Rex pending restore ownership', () => {
     await expect(second).resolves.toBe(2)
     expect(captures).toEqual(['first', 'second'])
   })
+  it('lets a queued reader acquire a new snapshot after an explicit abandonment', async () => {
+    const restores = new RexPendingRestores()
+    restores.set('a', pending, () => {
+      throw new Error('should not expire')
+    })
+    const capture = vi.fn(async () => 7)
+    const waiting = restores.serializeAttach('a', undefined, capture)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(capture).not.toHaveBeenCalled()
+    restores.releaseForRecapture('a')
+    await expect(waiting).resolves.toBe(7)
+    expect(restores.has('a')).toBe(false)
+  })
 })

@@ -17,13 +17,18 @@ export async function sendTerminalSubscribeRecoverySnapshot(
   const { params, runtime, ptyId } = args
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
+  const resizeGeneration = state.resizeGeneration
   const recovery = await serializeBudgetedMobileSnapshot(
     runtime,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, recoveryFrame)
   )
   // Without output seq, retain bounded replay rather than an unverifiable renderer snapshot.
-  if (state.closed || typeof recovery?.seq !== 'number') {
+  if (
+    state.closed ||
+    state.resizeGeneration !== resizeGeneration ||
+    typeof recovery?.seq !== 'number'
+  ) {
     return undefined
   }
   // Clients ignore repeat scrollback but apply resized inline; omit output seq to avoid polluting layout seq filtering.

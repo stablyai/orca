@@ -5,6 +5,18 @@ export type AgentOwnershipEvidence = 'present' | 'absent' | 'unknown'
 /** Omission lists established routes; explicit null selects local, with raw candidates opt-in. */
 export type PtySessionListScope = { connectionId: string | null; includeUnrouted?: boolean }
 
+/** A failed Rex census does not prove any Rex terminal absent. */
+export type PtySessionListing = {
+  sessions: PtyListedSession[]
+  rexInventoryUnavailable?: true
+}
+
+export function normalizePtySessionListing(
+  listing: PtySessionListing | PtyListedSession[]
+): PtySessionListing {
+  return Array.isArray(listing) ? { sessions: listing } : listing
+}
+
 export function ptySessionIdentity(session: {
   id: string
   incarnationId?: string

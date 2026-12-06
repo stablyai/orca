@@ -127,6 +127,8 @@ export type IPtyProvider = {
   readonly ownsTerminalQueryReplies?: true
   /** Release live tail only after the host has seeded the returned snapshot. */
   activateRestored?: (id: string) => void
+  /** Abandon an unseeded attachment, never the live process. */
+  discardRestored?: (id: string, incarnationId: string) => void
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
   requestHostRpc?: (

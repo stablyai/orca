@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
@@ -200,6 +200,97 @@ describe('Kitty flags across app restart then same-process reattach', () => {
       expect(reattached?.result.snapshotSeq).toBe(45)
       expect(reattached?.result.snapshotKittyKeyboardFlags).toBe(3)
     } finally {
+      clearProviderPtyState(ptyId, { exitProven: true })
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  })
+})
+
+describe('Rex restore ownership and stream replacement', () => {
+  const ptyId = WORKTREE_ID.concat('@@rex-fixture')
+  const incarnationId = 'same-process'
+
+  it('discards only the pending restore if the client cancels during capture', async () => {
+    const controller = new AbortController()
+    const discardRestored = vi.fn()
+    const activateRestored = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the failed adoption only calls these three methods.
+    const provider = {
+      spawn: async () => {
+        controller.abort()
+        return { id: ptyId, isReattach: true, incarnationId, snapshot: 'recovered' }
+      },
+      discardRestored,
+      activateRestored
+    } as unknown as IPtyProvider
+    await expect(
+      completePaneAdoption({
+        runtime: undefined,
+        store: undefined,
+        provider,
+        connectionId: null,
+        spawnOptions: { ...GRID, signal: controller.signal },
+        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
+        worktreeId: WORKTREE_ID
+      })
+    ).rejects.toThrow('client_disconnected')
+    expect(discardRestored).toHaveBeenCalledExactlyOnceWith(ptyId, incarnationId)
+    expect(activateRestored).not.toHaveBeenCalled()
+  })
+
+  it('keeps runtime input generation for an exact process and publishes screen before live tail', async () => {
+    class ObservedRuntime extends OrcaRuntimeService {
+      generation(id: string) {
+        return this.getPtyLifecycleGeneration(id)
+      }
+    }
+    const runtime = new ObservedRuntime()
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId: LEAF_ID, incarnationId })
+    const generation = runtime.generation(ptyId)
+    const events: string[] = []
+    const unsubscribeReplacement = runtime.subscribeToPtyReplacementScreen(ptyId, ({ data }) =>
+      events.push(data)
+    )
+    const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data) => events.push(data))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adoption only invokes attach spawn and restore activation on this provider.
+    const provider = {
+      spawn: async () => ({
+        id: ptyId,
+        isReattach: true,
+        incarnationId,
+        snapshot: 'replacement-screen',
+        snapshotCols: GRID.cols,
+        snapshotRows: GRID.rows,
+        providerSequence: { value: 0, generation: 'reset', sameProcessIncarnationId: incarnationId }
+      }),
+      activateRestored: () => runtime.onPtyData(ptyId, 'uncovered-tail', 1)
+    } as unknown as IPtyProvider
+    try {
+      await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider,
+        connectionId: null,
+        spawnOptions: GRID,
+        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId, runtimeIncarnationId: incarnationId },
+        worktreeId: WORKTREE_ID
+      })
+      expect(runtime.generation(ptyId)).toBe(generation)
+      expect(events).toEqual(['replacement-screen', 'uncovered-tail'])
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, {
+        value: 0,
+        generation: 'reset',
+        sameProcessIncarnationId: 'another-process'
+      })
+      expect(runtime.generation(ptyId)).toBeGreaterThan(generation)
+    } finally {
+      unsubscribeReplacement()
+      unsubscribeData()
       clearProviderPtyState(ptyId, { exitProven: true })
       await runtime.onPtyExit(ptyId, 0)
     }

@@ -151,6 +151,14 @@ export class RexFreshPtyProvider extends RexAttachmentState {
     void this.consume(session, pending.tail, pending.nonce, pending.continuation)
   }
 
+  discardRestored(id: string, incarnationId: string): void {
+    const session = this.sessions.get(id)
+    if (session?.record.incarnationId === incarnationId && this.pendingRestore.has(id)) {
+      this.pendingRestore.releaseForRecapture(id)
+      this.markLost(session, true)
+    }
+  }
+
   private async consume(
     session: RexFreshSession,
     tail: Buffer,

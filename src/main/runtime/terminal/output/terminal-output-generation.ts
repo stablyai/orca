@@ -1,9 +1,13 @@
+import type { PtyProviderAttachSequence } from '../../../providers/pty/spawn-result'
 import { OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector } from './terminal-derived-agent-facts'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { findLastCompleteOscTitleRange } from './terminal-osc-title-range'
 import { extractLastOscTitle } from '../../../../shared/agent-status/title/osc-title-extraction'
-import type { RuntimeTerminalDataMeta } from './runtime-terminal-stream-consumers'
+import type {
+  RuntimeTerminalDataMeta,
+  RuntimeTerminalReplacementScreen
+} from './runtime-terminal-stream-consumers'
 import { TerminalPublishedOutputRings } from './terminal-published-output-ring'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { readLaunchCommandOutput } from '../wait/launched-agent-exit-watch'
@@ -171,7 +175,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
 
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    providerSequence: PtyProviderAttachSequence,
     runtimeSequenceAtSpawnStart?: number
   ): number {
     const spawnStart = runtimeSequenceAtSpawnStart ?? 0
@@ -208,7 +212,14 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     const providerOffset = continued ? continued.providerOffset : sequenceAtSpawnStart
     const providerBaseline = continued ? continued.providerBaseline : providerOffset + baseline
 
-    if (providerSequence.generation === 'reset') {
+    const preservesProcess =
+      providerSequence.sameProcessIncarnationId !== undefined &&
+      providerSequence.sameProcessIncarnationId === this.ptysById.get(ptyId)?.incarnationId
+    if (providerSequence.generation === 'reset' && preservesProcess) {
+      // This verified stream reset may span missed paint, but old input handles still
+      // refer to the same live process. Only the byte coverage needs to start over.
+      this.resetPublishedTerminalOutputCoverage(ptyId)
+    } else if (providerSequence.generation === 'reset') {
       this.advancePtyLifecycleGeneration(ptyId)
       // Why: daemon respawn/cold restore starts a new absolute domain. Old
       // emulator state cannot remain authoritative over the replacement.
@@ -274,6 +285,23 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       })
     }
     return synchronizedSequence
+  }
+
+  publishPtyReplacementScreen(
+    ptyId: string,
+    screen: Omit<RuntimeTerminalReplacementScreen, 'seq'>
+  ): void {
+    this.terminalStreamConsumers.publishReplacementScreen(ptyId, {
+      ...screen,
+      seq: this.getPtyOutputSequence(ptyId)
+    })
+  }
+
+  subscribeToPtyReplacementScreen(
+    ptyId: string,
+    listener: (screen: RuntimeTerminalReplacementScreen) => void
+  ): () => void {
+    return this.terminalStreamConsumers.subscribeToReplacementScreen(ptyId, listener)
   }
 
   subscribeToTerminalData(
