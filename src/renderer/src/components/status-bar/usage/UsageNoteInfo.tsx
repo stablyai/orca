@@ -1,11 +1,12 @@
 import React from 'react'
 import { Info } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TOOLTIP_DELAY_MS, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
 
 /**
  * Decorative info icon; the owning menu item carries the note through aria-describedby.
- * `children` (the row's status label) share the trigger, so hovering either opens the one note.
+ * Hovering `children` (the row's status label) opens the same note; the icon stays the anchor,
+ * so the caret points at it.
  */
 export function UsageNoteInfo({
   note,
@@ -16,6 +17,8 @@ export function UsageNoteInfo({
 }): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
+  const [labelHoverOpen, setLabelHoverOpen] = React.useState(false)
+  const labelHoverTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [pinned, setPinned] = React.useState(false)
   const {
     highlighted: keyboardOpen,
@@ -94,12 +97,32 @@ export function UsageNoteInfo({
     }
   }, [pinned, menuEl])
 
+  const endLabelHover = (): void => {
+    if (labelHoverTimer.current) {
+      clearTimeout(labelHoverTimer.current)
+      labelHoverTimer.current = null
+    }
+    setLabelHoverOpen(false)
+  }
+  React.useEffect(() => endLabelHover, [])
+  const open = pinned || hoverOpen || labelHoverOpen || keyboardOpen
+
   return (
-    <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
-      {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
-      <TooltipTrigger asChild aria-describedby={undefined}>
-        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          {children}
+    // Why the wrapper: moving between the label and the icon keeps the note open.
+    <span
+      className="flex min-w-0 flex-1 items-center gap-2.5"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'touch' || labelHoverTimer.current) {
+          return
+        }
+        labelHoverTimer.current = setTimeout(() => setLabelHoverOpen(true), TOOLTIP_DELAY_MS)
+      }}
+      onPointerLeave={endLabelHover}
+    >
+      {children}
+      <Tooltip open={open} onOpenChange={setHoverOpen}>
+        {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
+        <TooltipTrigger asChild aria-describedby={undefined}>
           <span
             ref={iconRef}
             aria-hidden
@@ -116,29 +139,30 @@ export function UsageNoteInfo({
           >
             <Info size={13} />
           </span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent
-        side="top"
-        align="end"
-        collisionBoundary={menuEl ?? undefined}
-        collisionPadding={0}
-        wrap="normal"
-        onEscapeKeyDown={(event) => {
-          // Why: Esc closes the note first and leaves the menu open.
-          if (pinned || hoverOpen || keyboardOpen) {
-            event.preventDefault()
-            setPinned(false)
-            setHoverOpen(false)
-            clearKeyboardOpen()
-          }
-        }}
-        className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
-      >
-        <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
-          {note}
-        </span>
-      </TooltipContent>
-    </Tooltip>
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          align="end"
+          collisionBoundary={menuEl ?? undefined}
+          collisionPadding={0}
+          wrap="normal"
+          onEscapeKeyDown={(event) => {
+            // Why: Esc closes the note first and leaves the menu open.
+            if (open) {
+              event.preventDefault()
+              setPinned(false)
+              setHoverOpen(false)
+              endLabelHover()
+              clearKeyboardOpen()
+            }
+          }}
+          className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
+        >
+          <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
+            {note}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }

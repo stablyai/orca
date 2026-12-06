@@ -152,3 +152,31 @@ export const cursorStatusChange280 = defineFixture({
   store: { usagePercentageDisplay: 'used', statusBarUsageMode: 'compact' },
   render: () => <StatusChangeHarness />
 })
+
+export const empty280 = defineFixture({
+  width: 304,
+  render: () => <Harness providers={[]} popoverWidth={280} />
+})
+export const empty320 = defineFixture({
+  width: 344,
+  render: () => <Harness providers={[]} popoverWidth={320} />
+})
+
+// Why repeated ids: one row per provider caps the real roster at 13; 22 rows need repeats, and
+// React warns about the duplicate keys in this fixture only. Ten note rows fill the scrolled end.
+function crowdFixture(popoverWidth: 280 | 320) {
+  const providers = [
+    ...rosterFor(LONG_HOST, true).slice(1),
+    ...Array.from({ length: 10 }, (_, index) =>
+      notSetUp('claude', `host-${index + 1}-${LONG_HOST}`)
+    )
+  ]
+  return defineFixture({
+    width: popoverWidth + 24,
+    store: { usagePercentageDisplay: 'used', statusBarUsageMode: 'compact' },
+    render: () => <Harness providers={providers} popoverWidth={popoverWidth} />
+  })
+}
+
+export const crowd280 = crowdFixture(280)
+export const crowd320 = crowdFixture(320)

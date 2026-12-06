@@ -6,8 +6,11 @@ import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
+/** Hover delay before a tooltip opens; reuse it for hover reveals that are not a tooltip trigger. */
+export const TOOLTIP_DELAY_MS = 600
+
 function TooltipProvider({
-  delayDuration = 600,
+  delayDuration = TOOLTIP_DELAY_MS,
   skipDelayDuration = 0,
   disableHoverableContent = true,
   ...props
