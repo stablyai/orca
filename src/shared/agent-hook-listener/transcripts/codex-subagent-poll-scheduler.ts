@@ -5,6 +5,10 @@ const monotonicNow = (): number => performance.now()
 type ScheduledEntry<T> = { value: T; dueAt: number; seq: number }
 type HeapNode = { key: string; dueAt: number; seq: number }
 
+function heapNodeBefore(a: HeapNode, b: HeapNode): boolean {
+  return a.dueAt !== b.dueAt ? a.dueAt < b.dueAt : a.seq < b.seq
+}
+
 export class CodexSubagentPollScheduler<T> {
   private readonly entries = new Map<string, ScheduledEntry<T>>()
   private heap: HeapNode[] = []
@@ -123,9 +127,11 @@ export class CodexSubagentPollScheduler<T> {
       }
     }
     this.flushing = true
+    let nextIndex = 0
     try {
       // Re-read each entry before firing so a callback can cancel or reschedule unfired siblings like independent timers.
-      for (const { key, seq } of dueItems) {
+      for (; nextIndex < dueItems.length; nextIndex++) {
+        const { key, seq } = dueItems[nextIndex]
         const entry = this.entries.get(key)
         if (!entry || entry.seq !== seq || entry.dueAt > now) {
           continue
@@ -134,6 +140,13 @@ export class CodexSubagentPollScheduler<T> {
         this.onDue(key, entry.value)
       }
     } finally {
+      for (let i = nextIndex; i < dueItems.length; i++) {
+        const { key, seq } = dueItems[i]
+        const entry = this.entries.get(key)
+        if (entry && entry.seq === seq) {
+          this.heapPush({ key, dueAt: entry.dueAt, seq })
+        }
+      }
       this.flushing = false
       this.compactHeapIfNeeded()
       this.arm()
@@ -168,7 +181,7 @@ export class CodexSubagentPollScheduler<T> {
     heap.push(node)
     while (index > 0) {
       const parent = (index - 1) >> 1
-      if (heap[parent].dueAt <= node.dueAt) {
+      if (!heapNodeBefore(node, heap[parent])) {
         break
       }
       heap[index] = heap[parent]
@@ -190,8 +203,8 @@ export class CodexSubagentPollScheduler<T> {
           break
         }
         const right = left + 1
-        const smallest = right < length && heap[right].dueAt < heap[left].dueAt ? right : left
-        if (last.dueAt <= heap[smallest].dueAt) {
+        const smallest = right < length && heapNodeBefore(heap[right], heap[left]) ? right : left
+        if (!heapNodeBefore(heap[smallest], last)) {
           break
         }
         heap[index] = heap[smallest]
