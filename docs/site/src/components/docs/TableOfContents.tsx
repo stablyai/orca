@@ -25,7 +25,9 @@ type RailGeometry = {
 
 const RAIL_X_TOP = 1
 const RAIL_X_NESTED = 13
-const VIEWPORT_TOP_OFFSET = 96
+// Slightly below headings' md:scroll-mt-24 (96px) landing line so clicking an anchor
+// never leaks the previous section into the active range.
+const VIEWPORT_TOP_OFFSET = 112
 const VIEWPORT_BOTTOM_INSET = 64
 
 function IconTooltip({
@@ -408,7 +410,7 @@ export function TableOfContents({
   return (
     <aside
       aria-label="On this page"
-      className="sticky top-24 hidden max-h-[calc(100vh-7rem)] w-56 shrink-0 self-start xl:flex xl:flex-col"
+      className="docs-toc-aside sticky top-24 hidden max-h-[calc(100vh-7rem)] w-56 shrink-0 self-start xl:flex xl:flex-col"
     >
       <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">
@@ -420,7 +422,7 @@ export function TableOfContents({
       {filtered.length > 0 && (
         <div
           ref={scrollContainerRef}
-          className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto pb-8 pe-2"
+          className="docs-toc-scroll min-h-0 flex-1 overflow-y-auto pb-8 pe-2"
         >
           <div ref={listRef} className="relative flex flex-col">
             {rail && (
