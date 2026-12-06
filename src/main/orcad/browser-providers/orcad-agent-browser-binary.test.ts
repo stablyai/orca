@@ -59,6 +59,8 @@ describe('orcadAgentBrowserCandidates', () => {
       platformName: 'linux',
       architecture: 'x64'
     })
-    expect(candidates.some((path) => path.startsWith('/home/dev/orca/node_modules'))).toBe(true)
+    expect(candidates.some((path) => path.startsWith(join('/home/dev/orca', 'node_modules')))).toBe(
+      true
+    )
   })
 })
