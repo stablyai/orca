@@ -1,44 +1,56 @@
+import { useState } from 'react'
 import { cssTransition } from '../motion/css-transition'
-import { EASE_OUT } from '../motion/sheet-motion-values'
-import { feedback } from '../../theme/mobile-theme'
+import { duration, ease, PRESS_OPACITY, PRESS_SCALE } from '../../ui/motion'
+import { pressFillStyle, pressScaleStyle } from '../../ui/press'
+import { paletteForScheme } from '../../theme/mobile-theme'
+import { uiColorsForScheme } from '../../ui/theme/use-ui-colors'
 
-// The three press looks. Each is a style for a `MotionView` (its CSS transitions run natively,
-// and as real CSS transitions on pages), shown on press-in in the same frame.
+// The three press looks, as Paper's Motion board draws them (`ui/press.ts`). Each is a style for a
+// `MotionView` (native CSS transitions, real CSS on pages), shown on press-in in the same frame.
 // Tab-bar icons take `button`, never a scale.
-//   row:     a list row or cell; colors.translucentFill under it, fading out 150 ms on release.
-//   button:  icon and text buttons, chips, switches, segments; opacity 0.7 while held.
-//   surface: cards, pills, the FAB; scales to 0.97 (100 ms in, 160 ms out). Reduce Motion drops it.
+//   row:     a list row or cell; fill-pressed lands on touch-down and fades out in 150 ms.
+//   button:  icon and text buttons, chips, switches, segments; opacity 0.85 while held.
+//   surface: cards, pills, the FAB; scale 0.97 and opacity 0.85 (100 ms in, 150 out). Reduce Motion drops the scale.
 export type PressRole = 'row' | 'button' | 'surface'
 
 export const PRESS_FEEDBACK = {
-  row: { releaseMs: 150 },
-  button: { opacity: feedback.pressedOpacity },
-  surface: { scale: 0.97, inMs: 100, outMs: 160 }
+  row: { releaseMs: duration.fast },
+  button: { opacity: PRESS_OPACITY },
+  surface: { scale: PRESS_SCALE, inMs: duration.press, outMs: duration.fast }
 } as const
 
 export function pressFeedbackStyle(
   role: PressRole,
   pressed: boolean,
-  options: { fill: string; reduceMotion: boolean }
+  // `fill` is the caller's scheme wash (colors.translucentFill); rows map it to Paper's fill-pressed.
+  options: { fill?: string; reduceMotion: boolean }
 ) {
   if (role === 'button') {
-    return { opacity: pressed ? PRESS_FEEDBACK.button.opacity : 1 }
-  }
-  if (role === 'row') {
     return {
-      backgroundColor: pressed ? options.fill : transparentOf(options.fill),
-      ...cssTransition(['backgroundColor'], pressed ? 0 : PRESS_FEEDBACK.row.releaseMs, EASE_OUT)
+      opacity: pressed ? PRESS_FEEDBACK.button.opacity : 1,
+      ...cssTransition(['opacity'], pressed ? duration.press : duration.fast, ease.out)
     }
   }
-  const { scale, inMs, outMs } = PRESS_FEEDBACK.surface
-  return {
-    transform: [{ scale: pressed && !options.reduceMotion ? scale : 1 }],
-    ...cssTransition(['transform'], pressed ? inMs : outMs, EASE_OUT)
+  if (role === 'row') {
+    return pressFillStyle(pressed, rowFill(options.fill))
   }
+  return pressScaleStyle(pressed, options.reduceMotion)
 }
 
-// Fading to plain `transparent` (black at zero) greys the fill on its way out.
-function transparentOf(fill: string): string {
-  const rgba = /^rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(fill)
-  return rgba === null ? 'transparent' : `rgba(${rgba[1]},${rgba[2]},${rgba[3]}, 0)`
+const DARK_WASH = paletteForScheme('dark').translucentFill
+
+// Callers pass their scheme's old wash; rows take Paper's fill-pressed for that same scheme.
+function rowFill(fill: string | undefined): string {
+  return uiColorsForScheme(fill === DARK_WASH ? 'dark' : 'light').fillPressed
+}
+
+// Pressed as state, so a press look can sit on a MotionView inside a Pressable whose children stay
+// plain nodes (render-function children are invisible to host-string test mocks).
+export function usePressedState(): {
+  pressed: boolean
+  onPressIn: () => void
+  onPressOut: () => void
+} {
+  const [pressed, setPressed] = useState(false)
+  return { pressed, onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) }
 }

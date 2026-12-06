@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { useMotionState } from './page-motion'
 import { MotionView } from './css-transition'
 import { EASE_OUT } from './sheet-motion-values'
 import { MOTION_ROLES } from './motion-roles'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Image, View } from '../../ui/primitives'
 
 // The content half of contentSwap: what arrives cross-fades over what held its place.
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
@@ -24,24 +24,22 @@ export function ImageFadeIn({
   accessibilityLabel?: string
   onError?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const [loadedUri, setLoadedUri] = useState<string | null>(null)
   const loaded = uri !== undefined && loadedUri === uri
   const placeholder = useMotionState({ opacity: loaded ? 0 : 1 }, FADE)
   const image = useMotionState({ opacity: loaded ? 1 : 0 }, FADE)
   return (
-    <View style={{ width: '100%', aspectRatio: aspectRatio ?? RESERVED_ASPECT_RATIO }}>
-      <MotionView
-        ref={placeholder.ref}
-        style={[StyleSheet.absoluteFill, styles.placeholder, placeholder.style]}
-      />
+    <View className="w-full" style={{ aspectRatio: aspectRatio ?? RESERVED_ASPECT_RATIO }}>
+      <MotionView ref={placeholder.ref} style={[StyleSheet.absoluteFill, placeholder.style]}>
+        <View className="flex-1 bg-fill" />
+      </MotionView>
       {uri ? (
         <MotionView ref={image.ref} style={[StyleSheet.absoluteFill, image.style]}>
           <Image
             source={{ uri }}
             accessibilityLabel={accessibilityLabel}
             resizeMode="contain"
-            style={styles.image}
+            className="h-full w-full"
             onLoad={() => setLoadedUri(uri)}
             onError={onError}
           />
@@ -50,8 +48,3 @@ export function ImageFadeIn({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  placeholder: { backgroundColor: colors.bgRaised },
-  image: { width: '100%', height: '100%' }
-}))

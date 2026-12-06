@@ -2,15 +2,17 @@ import { isGooglePlayInstall, useWallAppUpdate } from '../../app-update/use-wall
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { leaveHostRoute } from '../../host-route-exit'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { Platform, Pressable, Text, View } from 'react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Platform } from 'react-native'
+import { CircleArrowUp, RefreshCw } from 'lucide-react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { CompatVerdict } from '../../transport/connection/protocol-compat'
 import type { MobileWebBundleCompatVerdict } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import type { PageRouteRefusalVerdict } from '../../mobile-web-shell/routing/page-route-policy'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
+import { MobileStateView } from '../feedback/MobileStateView'
 
 const RELEASES_URL = 'https://github.com/stablyai/orca/releases'
 const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'
@@ -160,7 +162,6 @@ export function ProtocolBlockScreen({ verdict }: Props) {
 // `reachable`: only the page's build is behind (Edit computer still opens), so Update shows with Back
 // beside it; a refused connection puts Edit computer behind this wall too, so Back stands in for it.
 function DesktopUpdateWall({ reachable }: { reachable: boolean }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const back = {
@@ -168,7 +169,7 @@ function DesktopUpdateWall({ reachable }: { reachable: boolean }) {
     onPress: () => leaveHostRoute(router)
   }
   return (
-    <View style={styles.notice}>
+    <View className="flex-1 bg-background">
       <HostUpdateNotice
         variant="screen"
         computer
@@ -189,7 +190,6 @@ function PhoneSideWall({
   verdict: BlockedVerdict
   remedy: Exclude<BlockRemedy, 'update-desktop'>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const mobileAction = useMobileUpdateLink()
@@ -209,99 +209,33 @@ function PhoneSideWall({
           'Already updated? Go back to Hosts and refresh the connection. If this message stays, remove this host and pair it again.'
         )
 
+  const back = {
+    label: t('components.protocolBlockScreen.backToHosts', 'Back to hosts'),
+    // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).
+    onPress: () => leaveHostRoute(router)
+  }
+
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.body}>{body}</Text>
-        {primaryAction ? (
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-            onPress={() => {
-              // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
-              openExternalLink(primaryAction.url)
-            }}
-          >
-            <Text style={styles.primaryButtonText}>{primaryAction.label}</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          onPress={() => {
-            // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).
-            leaveHostRoute(router)
-          }}
-        >
-          <Text style={styles.secondaryButtonText}>
-            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
-          </Text>
-        </Pressable>
-        <Text style={styles.recoveryNote}>{recoveryNote}</Text>
-      </View>
+    <View className="flex-1 bg-background">
+      <MobileStateView
+        icon={remedy === 'refresh-bundle' ? RefreshCw : CircleArrowUp}
+        title={title}
+        message={body}
+        action={
+          primaryAction
+            ? {
+                label: primaryAction.label,
+                // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
+                onPress: () => openExternalLink(primaryAction.url)
+              }
+            : back
+        }
+        secondaryAction={primaryAction ? back : null}
+      >
+        <Text variant="footnote" tone="muted" className="text-center">
+          {recoveryNote}
+        </Text>
+      </MobileStateView>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  notice: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgBase,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg
-  },
-  card: {
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.surface,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  title: {
-    fontSize: typography.titleSize,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: spacing.sm
-  },
-  body: {
-    fontSize: typography.bodySize,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    marginBottom: spacing.lg
-  },
-  primaryButton: {
-    backgroundColor: colors.textPrimary,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    marginBottom: spacing.sm
-  },
-  primaryButtonText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.bgBase
-  },
-  secondaryButton: {
-    backgroundColor: colors.bgRaised,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center'
-  },
-  secondaryButtonText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  recoveryNote: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    lineHeight: 17,
-    marginTop: spacing.md
-  },
-  pressed: {
-    opacity: 0.7
-  }
-}))

@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import { Text, type StyleProp, type TextStyle } from 'react-native'
+import { View } from '../../ui/primitives'
+
+// Set after the caller's text style, which must not let the line shrink.
+const NO_SHRINK = { flexShrink: 0 } as const
 
 // One line that keeps the end of `children` in view, cut from the left (the page ignores ellipsizeMode="head"); `after` follows it and is cut on the right.
 export function TailClippedText({
@@ -12,29 +16,12 @@ export function TailClippedText({
   after?: ReactNode
 }) {
   return (
-    <View style={styles.frame}>
-      <View style={styles.tail}>
-        <Text style={[style, styles.line]}>{children}</Text>
+    <View className="flex-row overflow-hidden">
+      {/* As wide as its line up to the frame; flex-end pushes a longer line's start off the left edge. */}
+      <View className="max-w-full shrink-0 flex-row justify-end overflow-hidden">
+        <Text style={[style, NO_SHRINK]}>{children}</Text>
       </View>
-      {after ? <Text style={[style, styles.line]}>{after}</Text> : null}
+      {after ? <Text style={[style, NO_SHRINK]}>{after}</Text> : null}
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  frame: {
-    flexDirection: 'row',
-    overflow: 'hidden'
-  },
-  // As wide as its line up to the frame; flex-end pushes a longer line's start off the left edge.
-  tail: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-    maxWidth: '100%',
-    flexShrink: 0
-  },
-  line: {
-    flexShrink: 0
-  }
-})

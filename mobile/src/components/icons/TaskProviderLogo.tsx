@@ -1,4 +1,5 @@
 import Svg, { Path } from 'react-native-svg'
+import { ICON_STROKE } from '../../ui/icon'
 
 export type TaskProviderLogoKind = 'github' | 'gitlab' | 'linear' | 'jira'
 
@@ -17,7 +18,7 @@ export function TaskProviderLogo({ provider, size = 16, color }: Props) {
         viewBox="0 0 24 24"
         fill="none"
         stroke={color}
-        strokeWidth={2}
+        strokeWidth={ICON_STROKE}
         strokeLinecap="round"
         strokeLinejoin="round"
       >
@@ -36,7 +37,7 @@ export function TaskProviderLogo({ provider, size = 16, color }: Props) {
         viewBox="0 0 24 24"
         fill="none"
         stroke={color}
-        strokeWidth={2}
+        strokeWidth={ICON_STROKE}
         strokeLinecap="round"
         strokeLinejoin="round"
       >

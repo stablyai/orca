@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import type { StyleProp, TextStyle } from 'react-native'
+import { cn, Text, View } from '../../ui/primitives'
 
 // Paths and names differ at the end, so the end stays: "C:\Users\aleksandra.wisn…\source\repos".
 const MAX_TAIL = 24
@@ -16,20 +17,24 @@ export function middleClipSplit(text: string): number {
 /** One line cut in the middle (the page ignores ellipsizeMode="middle"): the start shrinks, the end stays. */
 export function MiddleClippedText({
   style,
+  className,
   children
 }: {
-  style: StyleProp<TextStyle>
+  style?: StyleProp<TextStyle>
+  /** The text style as classes, for callers on the design system. */
+  className?: string
   children: string
 }) {
   // Code points, so an emoji or other astral character is never cut in half.
   const chars = Array.from(children)
   const split = middleClipSplit(children)
   return (
-    <View style={styles.frame} accessible accessibilityLabel={children}>
-      <Text style={[style, styles.head]} numberOfLines={1}>
+    <View className="min-w-0 shrink flex-row" accessible accessibilityLabel={children}>
+      <Text style={style} className={cn(className, 'shrink')} numberOfLines={1}>
         {chars.slice(0, split).join('')}
       </Text>
-      <Text style={[style, styles.tail]} numberOfLines={1}>
+      {/* At most MAX_TAIL characters by the split, so it never needs to shrink. */}
+      <Text style={style} className={cn(className, 'shrink-0')} numberOfLines={1}>
         {chars.slice(split).join('')}
       </Text>
     </View>
@@ -45,10 +50,3 @@ export function middleClipName(name: string, max = 28): string {
   const tail = Math.floor((max - 1) / 3)
   return `${chars.slice(0, max - 1 - tail).join('')}…${chars.slice(chars.length - tail).join('')}`
 }
-
-const styles = StyleSheet.create({
-  frame: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
-  head: { flexShrink: 1 },
-  // At most MAX_TAIL characters by the split, so it never needs to shrink.
-  tail: { flexShrink: 0 }
-})

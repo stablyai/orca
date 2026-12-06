@@ -1,18 +1,10 @@
-import { useEffect } from 'react'
-import { Pressable } from 'react-native'
-import Animated, {
-  interpolate,
-  interpolateColor,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming
-} from 'react-native-reanimated'
-import { feedback, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Platform } from 'react-native'
 import { triggerSelection } from '../../platform/haptics/haptics'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
+import { Switch } from '../../ui/components/Switch'
+import { duration, ease } from '../../ui/motion'
+import { cn, MotionSurface, Pressable } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { cssTransition } from '../motion/css-transition'
 
 export type MobileSwitchProps = {
   value: boolean
@@ -22,16 +14,12 @@ export type MobileSwitchProps = {
   testID?: string
 }
 
-const TRACK_WIDTH = 51
-const TRACK_HEIGHT = 31
-const THUMB = 27
-const INSET = 2
-const TRAVEL = TRACK_WIDTH - THUMB - INSET * 2
-const TOGGLE_MS = 260
+// Track 51 − 2 × 2 inset − 27 knob.
+const KNOB_TRAVEL = 20
 // Reaches a 44 pt target without making the row taller than its siblings.
-const HIT_SLOP = { top: (44 - TRACK_HEIGHT) / 2, bottom: (44 - TRACK_HEIGHT) / 2 } as const
+const HIT_SLOP = { top: 7, bottom: 7 } as const
 
-/** The shared switch pairs the theme's foreground track with its canvas thumb. */
+/** The shared switch as Paper draws it: iOS's own UISwitch there, the same 51 × 31 switch elsewhere. */
 export function MobileSwitch({
   value,
   onValueChange,
@@ -39,38 +27,18 @@ export function MobileSwitch({
   disabled = false,
   testID
 }: MobileSwitchProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const scheme = useMobileColorScheme()
-  const reducedMotion = useReducedMotionEnabled()
-  const progress = useSharedValue(value ? 1 : 0)
-  const offColor = colors.translucentFill
-  const onColor = colors.textPrimary
-  const thumbOff = scheme === 'dark' ? colors.textPrimary : colors.bgBase
-  const thumbOn = colors.bgBase
-
-  useEffect(() => {
-    progress.value = withTiming(value ? 1 : 0, {
-      duration: reducedMotion === true ? 0 : TOGGLE_MS,
-      easing: BOTTOM_DRAWER_EASING
-    })
-  }, [progress, reducedMotion, value])
-
-  // The page bundle has no worklet plugin, so web mappers read only the dependency lists.
-  const trackStyle = useAnimatedStyle(
-    () => ({
-      backgroundColor: interpolateColor(progress.value, [0, 1], [offColor, onColor])
-    }),
-    [progress, offColor, onColor]
-  )
-  const thumbStyle = useAnimatedStyle(
-    () => ({
-      transform: [{ translateX: interpolate(progress.value, [0, 1], [0, TRAVEL]) }],
-      backgroundColor: interpolateColor(progress.value, [0, 1], [thumbOff, thumbOn])
-    }),
-    [progress, thumbOff, thumbOn]
-  )
-
+  const colors = useUiColors()
+  if (Platform.OS === 'ios') {
+    return (
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        accessibilityLabel={accessibilityLabel}
+        disabled={disabled}
+        testID={testID}
+      />
+    )
+  }
   return (
     <Pressable
       onPress={() => {
@@ -84,38 +52,16 @@ export function MobileSwitch({
       aria-checked={value}
       testID={testID}
       hitSlop={HIT_SLOP}
-      style={({ pressed }) => [
-        styles.touch,
-        disabled && styles.disabled,
-        pressed && styles.pressed
-      ]}
+      className={cn('h-[31px] w-[51px] shrink-0 rounded-full p-0.5', disabled && 'opacity-50')}
+      style={{ backgroundColor: value ? colors.brand : colors.fillPressed }}
     >
-      <Animated.View style={[styles.track, trackStyle]}>
-        <Animated.View style={[styles.thumb, thumbStyle]} />
-      </Animated.View>
+      <MotionSurface
+        className="size-[27px] rounded-full bg-background shadow-[0_3px_8px_#00000026,0_1px_1px_#0000000F]"
+        style={{
+          transform: [{ translateX: value ? KNOB_TRAVEL : 0 }],
+          ...cssTransition(['transform'], duration.base, ease.out)
+        }}
+      />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  touch: { justifyContent: 'center', flexShrink: 0 },
-  disabled: { opacity: feedback.disabledOpacity },
-  pressed: { opacity: feedback.pressedOpacity },
-  track: {
-    width: TRACK_WIDTH,
-    height: TRACK_HEIGHT,
-    borderRadius: radii.pill,
-    padding: INSET
-  },
-  thumb: {
-    width: THUMB,
-    height: THUMB,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgBase,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2
-  }
-}))

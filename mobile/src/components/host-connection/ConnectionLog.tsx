@@ -1,9 +1,8 @@
 import { useRef } from 'react'
-import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
+import { StyleSheet, type ScrollViewInstance } from 'react-native'
 import type { ConnectionLogEntry } from '../../diagnostics/connection/connection-log-types'
-import { radii, spacing, typography, type MobilePalette } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { cn, ScrollView, View } from '../../ui/primitives'
 
 type Props = {
   entries: ConnectionLogEntry[]
@@ -12,12 +11,18 @@ type Props = {
   fillAvailableHeight?: boolean
 }
 
-const levelColor = (colors: MobilePalette): Record<ConnectionLogEntry['level'], string> => ({
-  info: colors.textSecondary,
-  success: colors.statusGreen,
-  warn: colors.statusAmber,
-  error: colors.statusRed
-})
+function levelTextClass(level: ConnectionLogEntry['level']): string {
+  switch (level) {
+    case 'info':
+      return 'text-muted-foreground'
+    case 'success':
+      return 'text-success-text'
+    case 'warn':
+      return 'text-warning-text'
+    case 'error':
+      return 'text-danger-text'
+  }
+}
 
 const LEVEL_GLYPH: Record<ConnectionLogEntry['level'], string> = {
   info: '•',
@@ -39,8 +44,6 @@ function formatTime(ts: number, baseTs: number): string {
 }
 
 export function ConnectionLog({ entries, title, fillAvailableHeight = false }: Props) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const scrollRef = useRef<ScrollViewInstance | null>(null)
 
   if (entries.length === 0) {
@@ -48,20 +51,24 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
   }
   const baseTs = entries[0]!.ts
   const keyOccurrences = new Map<string, number>()
-  const levelColors = levelColor(colors)
 
   return (
     <View
-      style={[
-        styles.container,
-        fillAvailableHeight ? styles.fillContainer : styles.boundedContainer
-      ]}
+      className={cn(
+        'w-full rounded-lg border-separator bg-card px-3 py-2',
+        fillAvailableHeight ? 'flex-1' : 'max-h-60'
+      )}
+      style={{ borderWidth: StyleSheet.hairlineWidth }}
     >
-      {title && <Text style={styles.title}>{title}</Text>}
+      {title && (
+        <Text variant="footnote" tone="muted" className="mb-1">
+          {title}
+        </Text>
+      )}
       <ScrollView
         ref={scrollRef}
-        style={fillAvailableHeight ? styles.fillScroll : styles.boundedScroll}
-        contentContainerStyle={styles.scrollContent}
+        className={fillAvailableHeight ? 'flex-1' : 'max-h-50'}
+        contentContainerClassName="gap-2"
         showsVerticalScrollIndicator={false}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
       >
@@ -69,19 +76,22 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
           const occurrence = keyOccurrences.get(entry.id) ?? 0
           keyOccurrences.set(entry.id, occurrence + 1)
           const renderKey = occurrence === 0 ? entry.id : `${entry.id}:${occurrence}`
+          const levelClass = levelTextClass(entry.level)
           return (
-            <View key={renderKey} style={styles.row}>
-              <Text style={styles.timestamp}>{formatTime(entry.ts, baseTs)}</Text>
-              <Text style={[styles.glyph, { color: levelColors[entry.level] }]}>
+            <View key={renderKey} className="flex-row items-start gap-2">
+              <Text variant="mono" tone="muted" className="w-14">
+                {formatTime(entry.ts, baseTs)}
+              </Text>
+              <Text variant="mono" tone="inherit" className={cn('w-3 text-center', levelClass)}>
                 {LEVEL_GLYPH[entry.level]}
               </Text>
-              <View style={styles.rowText}>
-                <Text style={[styles.message, { color: levelColors[entry.level] }]}>
+              <View className="flex-1">
+                <Text variant="mono" tone="inherit" className={levelClass}>
                   {entry.message}
                   {entry.repeatCount ? ` ×${entry.repeatCount}` : ''}
                 </Text>
                 {entry.detail && (
-                  <Text style={styles.detail} numberOfLines={2}>
+                  <Text variant="mono" tone="muted" numberOfLines={2}>
                     {entry.detail}
                   </Text>
                 )}
@@ -93,72 +103,3 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  container: {
-    width: '100%',
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md
-  },
-  boundedContainer: {
-    maxHeight: 240
-  },
-  fillContainer: {
-    flex: 1
-  },
-  title: {
-    fontSize: typography.metaSize,
-    fontFamily: typography.monoFamily,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: spacing.xs
-  },
-  boundedScroll: {
-    maxHeight: 200
-  },
-  fillScroll: {
-    flex: 1
-  },
-  scrollContent: {
-    gap: 6
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm
-  },
-  timestamp: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    width: 52,
-    paddingTop: 1
-  },
-  glyph: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    width: 12,
-    textAlign: 'center',
-    paddingTop: 1
-  },
-  rowText: {
-    flex: 1
-  },
-  message: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 16
-  },
-  detail: {
-    fontFamily: typography.monoFamily,
-    fontSize: 11,
-    color: colors.textMuted,
-    lineHeight: 14,
-    marginTop: 1
-  }
-}))

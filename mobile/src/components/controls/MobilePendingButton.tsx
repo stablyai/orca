@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import {
-  ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -10,8 +10,11 @@ import {
   type TextStyle,
   type ViewStyle
 } from 'react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
-import { feedback } from '../../theme/mobile-theme'
+import { Spinner } from '../../ui/components/Progress'
+import { PRESS_OPACITY, SPINNER_TURN_MS } from '../../ui/motion'
+import { useWorkingRingRotation } from '../motion/use-working-motion'
 
 /**
  * A button whose press sends something to the host and waits. The pending rule, shared by every
@@ -86,28 +89,33 @@ export function MobilePendingButton({
       }
       hitSlop={hitSlop}
       testID={testID}
+      // Runtime press and lock looks on the caller's own button style: Paper's 0.85 press, the
+      // Switch's 50% dim (a caller-styled fill can't swap to Paper's disabled fill).
       style={({ pressed }) => [
         style,
-        pressed && styles.pressed,
-        disabled && !pending && (disabledStyle ?? styles.disabled)
+        pressed && { opacity: PRESS_OPACITY },
+        disabled && !pending && (disabledStyle ?? { opacity: 0.5 })
       ]}
     >
       {children ? (
         <>
           <View style={contentStyle}>{children}</View>
-          {pending ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+          {/* A list row shows progress as Paper's Spinner after its content. */}
+          {pending ? <Spinner /> : null}
         </>
       ) : (
         <>
           {/* The content keeps the button's size while it spins. */}
-          {icon ? <View style={pending && styles.hidden}>{icon}</View> : null}
+          {icon ? <View style={pending ? HIDDEN : undefined}>{icon}</View> : null}
           {iconOnly ? null : (
-            <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
+            <Text style={[labelStyle, pending && HIDDEN]} numberOfLines={numberOfLines}>
               {label}
             </Text>
           )}
           {pending ? (
-            <ActivityIndicator size="small" color={spinnerColor} style={styles.spinner} />
+            <View pointerEvents="none" style={CENTERED}>
+              <ButtonSpinner color={spinnerColor} />
+            </View>
           ) : null}
         </>
       )}
@@ -115,9 +123,39 @@ export function MobilePendingButton({
   )
 }
 
-const styles = StyleSheet.create({
-  pressed: { opacity: feedback.pressedOpacity },
-  disabled: { opacity: feedback.disabledOpacity },
-  hidden: { opacity: 0 },
-  spinner: StyleSheet.absoluteFill
-})
+const HIDDEN = { opacity: 0 } as const
+const CENTERED = {
+  ...StyleSheet.absoluteFill,
+  alignItems: 'center',
+  justifyContent: 'center'
+} as const
+
+// Paper Button's loading spinner: a 25% ring with a quarter arc, a turn every 500 ms; it keeps
+// turning under Reduce Motion because it carries status.
+function ButtonSpinner({ color }: { color: string }) {
+  const ring = useWorkingRingRotation(true, SPINNER_TURN_MS)
+  return (
+    <Animated.View ref={ring.ref} style={[SPINNER_BOX, ring.style]}>
+      <Svg width={20} height={20} viewBox="0 0 20 20">
+        <Circle
+          cx={10}
+          cy={10}
+          r={7.5}
+          fill="none"
+          stroke={color}
+          strokeOpacity={0.25}
+          strokeWidth={2}
+        />
+        <Path
+          d="M10 2.5A7.5 7.5 0 0 1 17.5 10"
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </Animated.View>
+  )
+}
+
+const SPINNER_BOX = { width: 20, height: 20 } as const

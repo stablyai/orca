@@ -1,21 +1,17 @@
 import { createContext, useContext, type ComponentType, type Ref } from 'react'
-import {
-  Pressable,
-  Text,
-  View,
-  type HostInstance,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { HostInstance, StyleProp, ViewStyle } from 'react-native'
+import { Text } from '../../ui/components/Text'
+import { formatBadgeCount } from '../../ui/components/Badge'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-export const NAV_BAR_BUTTON_SIZE = 36
-/** The pad around the circle that makes a 44 pt target; pages ignore hitSlop. Negative margins keep the 36 pt layout. */
-const TARGET_PAD = spacing.xs
+// Paper IconButton's 44 box.
+export const NAV_BAR_BUTTON_SIZE = 44
 
-/** Set by a bar on light grey (a sheet's header, a grouped page): bgRaised is that grey, so its buttons take a fill that reads on it. */
+/** Set by a bar on light grey (a sheet's header, a grouped page), so a badge's ring matches that grey. */
 export const NavBarButtonOnSheetContext = createContext(false)
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
@@ -37,11 +33,11 @@ type NavBarButtonProps = {
   badge?: { count: number; color: string }
 }
 
-// A round top-bar button; the bar floats over content like the composer, so its buttons are round too.
-// `ref` is the circle, so menus anchor to what the eye sees, not the larger target.
+// A plain Paper IconButton for bars: no fill at rest, fill-pressed on touch, brand-subtle while active.
+// `ref` is the visible box, so menus anchor to what the eye sees.
 export function NavBarButton({
   ref,
-  icon: Icon,
+  icon,
   accessibilityLabel,
   onPress,
   size = NAV_BAR_BUTTON_SIZE,
@@ -51,12 +47,18 @@ export function NavBarButton({
   iconColor,
   badge
 }: NavBarButtonProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const onSheet = useContext(NavBarButtonOnSheetContext)
+  const color = disabled
+    ? colors.faintForeground
+    : active
+      ? colors.brandText
+      : (iconColor ?? colors.foreground)
+  const fill = active
+    ? (pressed: boolean) => pressFillStyle(pressed, colors.brandSubtlePressed, colors.brandSubtle)
+    : (pressed: boolean) => pressFillStyle(pressed, colors.fillPressed)
   return (
     <Pressable
-      style={styles.target}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -64,24 +66,30 @@ export function NavBarButton({
       accessibilityState={{ disabled, selected: active, busy }}
     >
       {({ pressed }) => (
-        <View
+        <MotionSurface
           ref={ref}
-          style={[
-            styles.button,
-            size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
-            onSheet && styles.onSheet,
-            active && styles.active,
-            pressed && styles.pressed,
-            disabled && styles.disabled
-          ]}
+          className={cn(
+            'items-center justify-center rounded-full',
+            size === NAV_BAR_BUTTON_SIZE && 'size-11'
+          )}
+          style={
+            size === NAV_BAR_BUTTON_SIZE
+              ? fill(pressed)
+              : { ...fill(pressed), width: size, height: size }
+          }
         >
-          <Icon
-            size={18}
-            color={active ? colors.bgBase : (iconColor ?? colors.textPrimary)}
-            strokeWidth={2.1}
-          />
-          {badge ? <NavBarBadge count={badge.count} color={badge.color} /> : null}
-        </View>
+          <Icon icon={icon} size={24} color={color} />
+          {badge && badge.count > 0 ? (
+            // Paper's count on an icon: the 20 badge's corner at 22, 4; the ring adds 2 each side.
+            <View pointerEvents="none" className="absolute top-0.5 left-5">
+              <NavBarBadge
+                count={badge.count}
+                color={badge.color}
+                ringColor={onSheet ? colors.backgroundGrouped : colors.background}
+              />
+            </View>
+          ) : null}
+        </MotionSurface>
       )}
     </Pressable>
   )
@@ -99,63 +107,34 @@ export function NavBarBadge({
   ringColor?: string
   style?: StyleProp<ViewStyle>
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const legacy = useMobileColors()
   if (count <= 0) {
     return null
   }
+  // "Needs you" is Paper's warning: amber with its dark text.
+  const warning = color === legacy.agentQuestion || color === colors.warning
   return (
     <View
+      className={cn(
+        'h-6 min-w-6 flex-row items-center justify-center rounded-full border-2 px-2',
+        warning && 'bg-warning'
+      )}
       style={[
-        styles.badge,
-        { backgroundColor: color, borderColor: ringColor ?? colors.bgBase },
+        warning ? undefined : { backgroundColor: color },
+        { borderColor: ringColor ?? colors.background },
         style
       ]}
     >
       <Text
-        style={[
-          styles.badgeText,
-          { color: color === colors.agentQuestion ? colors.onAgentQuestion : colors.onAccent }
-        ]}
+        variant="caption"
+        weight="medium"
+        tone="inherit"
+        numberOfLines={1}
+        className={warning ? 'text-warning-foreground' : 'text-brand-foreground'}
       >
-        {count > 99 ? '99+' : count}
+        {formatBadgeCount(count)}
       </Text>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  target: { padding: TARGET_PAD, margin: -TARGET_PAD },
-  button: {
-    width: NAV_BAR_BUTTON_SIZE,
-    height: NAV_BAR_BUTTON_SIZE,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  onSheet: { backgroundColor: colors.cardPillFill },
-  active: {
-    backgroundColor: colors.surfaceBright
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  },
-  disabled: {
-    opacity: feedback.disabledOpacity
-  },
-  // 18 with its 2 pt ring leaves the 13 pt line of type.badge room.
-  badge: {
-    position: 'absolute',
-    top: -spacing.xs,
-    right: -spacing.xs,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2
-  },
-  badgeText: type.badge
-}))

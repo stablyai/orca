@@ -1,5 +1,5 @@
 import Svg, { G, Path, Defs } from 'react-native-svg'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type Props = {
   size?: number
@@ -7,8 +7,8 @@ type Props = {
 }
 
 export function OrcaLogo({ size = 24, color: colorProp }: Props) {
-  const colors = useMobileColors()
-  const color = colorProp ?? colors.textPrimary
+  const colors = useUiColors()
+  const color = colorProp ?? colors.foreground
   const aspectRatio = 318.6 / 202.67
   const width = size * aspectRatio
   return (

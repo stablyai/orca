@@ -11,6 +11,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  Animated: { View: 'AnimatedView' },
   Keyboard: { dismiss: () => {} },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
@@ -20,6 +21,10 @@ vi.mock('react-native', () => ({
   View: 'View',
   Linking: { openURL: () => Promise.resolve() },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+}))
+// The pending button's spinner turns on a native-driver loop.
+vi.mock('../../../../components/motion/use-working-motion', () => ({
+  useWorkingRingRotation: () => ({ ref: () => {}, style: {} })
 }))
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',

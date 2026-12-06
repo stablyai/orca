@@ -1,27 +1,33 @@
 import type { ReactNode } from 'react'
 import {
   Pressable,
-  Text,
-  View,
   type AccessibilityActionEvent,
-  type AccessibilityActionInfo
+  type AccessibilityActionInfo,
+  type TextStyle
 } from 'react-native'
-import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react-native'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
-import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { CheckGlyph, ChevronRightGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { pressFillStyle } from '../../ui/press'
+import { cn, MotionSurface, Text as CssText, View } from '../../ui/primitives'
+import { fontWeights, textStyles, type UiColors } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
+import { usePressedState } from '../controls/press-feedback'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
-export const LIST_ROW_PADDING = spacing.lg
-export const LIST_LEADING_SLOT = 24
+export const LIST_ROW_PADDING = 16
+// Paper ListSection: a 20 icon leads settings rows, 12 before the text.
+export const LIST_LEADING_SLOT = 20
 /** Where hairlines start in a group whose rows carry a leading icon, so they line up with the text. */
-export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + spacing.md
-/** A face or app mark leading a row: agents, people, import sources. */
-export const LIST_FACE_SLOT = 32
+export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + 12
+/** A face or app mark leading a row: agents, people, import sources (Paper's 40 row avatar). */
+export const LIST_FACE_SLOT = 40
 /** Where hairlines and text start in a group whose rows lead with a face. */
-export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
+export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + 12
+// react-native-css has no class for font-variant-numeric.
+export const TABULAR_NUMS = { fontVariant: ['tabular-nums'] } satisfies TextStyle
 
 type ListRowProps = {
   title: string
@@ -94,7 +100,7 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
+/** One row of a grouped list (Paper ListRow): 46 pt on one line, 66 with a subtitle, with a trailing value, chevron or check. */
 export function ListRow({
   title,
   wrapTitle = false,
@@ -123,7 +129,6 @@ export function ListRow({
   expanded,
   destructive = false,
   accent = false,
-  emphasis = 'settings',
   strong = false,
   onPress,
   onLongPress,
@@ -136,29 +141,34 @@ export function ListRow({
   onAccessibilityAction,
   testID
 }: ListRowProps) {
-  const colors = useMobileColors()
-  const listRowStyles = useThemedStyles(listRowStylesSheet)
+  const colors = useUiColors()
+  const press = usePressedState()
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
-  const rowStyle = [
-    listRowStyles.row,
-    subtitle !== undefined && listRowStyles.rowTwoLine,
-    disabled && listRowStyles.disabled
-  ]
-  const titleStyle = [
-    listRowStyles.title,
-    emphasis === 'content' && listRowStyles.titleContent,
-    strong && listRowStyles.titleStrong,
-    destructive && listRowStyles.titleDestructive,
-    accent && listRowStyles.titleAccent
-  ]
+  const twoLine = subtitle !== undefined
+  // Paper: one-line titles are body, two-line titles semibold; `emphasis` has no Paper weight.
+  const semibold = twoLine || strong
+  const titleTone = disabled ? 'faint' : destructive ? 'danger' : accent ? 'brand' : 'foreground'
+  const quiet = disabled ? 'faint' : 'muted'
+  // Caller nodes can't be recoloured, so they take the Paper Switch's disabled dim instead.
+  const dim = disabled ? 'opacity-50' : undefined
   const main = (
-    <View style={listRowStyles.main}>
+    <View className="min-w-0 flex-1">
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
-        <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
+        <MiddleEllipsisText
+          style={titleTextStyle(colors, semibold, titleTone)}
+          text={title}
+          email={titleEllipsis === 'email'}
+        />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
+        <Text
+          variant={semibold ? 'headline' : 'body'}
+          tone={titleTone}
+          numberOfLines={wrapTitle ? titleLines : 1}
+        >
           {titlePrefix !== undefined ? (
-            <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
+            <CssText className="text-muted-foreground" style={TABULAR_NUMS}>
+              {`${titlePrefix} `}
+            </CssText>
           ) : null}
           {title}
         </Text>
@@ -166,41 +176,52 @@ export function ListRow({
       {subtitle !== undefined ? (
         <WithIcon icon={subtitleIcon}>
           <Text
-            style={[
-              listRowStyles.subtitle,
-              subtitleMono && listRowStyles.subtitleMono,
-              subtitleColor !== undefined && { color: subtitleColor }
-            ]}
+            variant={subtitleMono ? 'mono' : 'subhead'}
+            tone={subtitleColor !== undefined ? 'inherit' : quiet}
+            style={subtitleColor !== undefined ? { color: subtitleColor } : undefined}
+            className="shrink"
             numberOfLines={subtitleLines}
           >
             {subtitleLead ? (
               <>
-                <Text style={{ color: subtitleLead.color }}>{subtitleLead.text}</Text>
+                <CssText style={{ color: subtitleLead.color }}>{subtitleLead.text}</CssText>
                 {' · '}
               </>
             ) : null}
             {subtitle}
             {subtitleNote ? (
-              <Text style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</Text>
+              <CssText style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</CssText>
             ) : null}
           </Text>
         </WithIcon>
       ) : null}
-      {detail}
+      {detail !== undefined && detail !== null ? (
+        <View className={cn('mt-0.5', dim)}>{detail}</View>
+      ) : null}
     </View>
   )
   const content = (
     <>
       {leading !== undefined ? (
         <View
-          style={[listRowStyles.leading, leadingAlign === 'firstLine' && listRowStyles.leadingTop]}
+          className={cn(
+            'min-w-5 items-center justify-center',
+            leadingAlign === 'firstLine' && 'h-[22px] self-start',
+            dim
+          )}
         >
           {leading}
         </View>
       ) : null}
       {marker !== undefined ? (
-        <View style={listRowStyles.marked}>
-          <Text style={[listRowStyles.title, listRowStyles.marker]} numberOfLines={1}>
+        <View className="min-w-0 flex-1 flex-row items-start">
+          <Text
+            variant="body"
+            tone={quiet}
+            numberOfLines={1}
+            className="min-w-12 pr-2"
+            style={TABULAR_NUMS}
+          >
             {marker}
           </Text>
           {main}
@@ -211,24 +232,35 @@ export function ListRow({
       {value !== undefined ? (
         <WithIcon icon={valueIcon} shrink>
           <Text
-            style={[listRowStyles.value, valueColor !== undefined && { color: valueColor }]}
+            variant="body"
+            tone={valueColor !== undefined && !disabled ? 'inherit' : quiet}
+            style={valueColor !== undefined && !disabled ? { color: valueColor } : undefined}
+            className="max-w-[60%] shrink"
             numberOfLines={1}
           >
             {value}
           </Text>
         </WithIcon>
       ) : null}
-      {accessory}
-      {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
-      {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
-      {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
-      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {accessory !== undefined && accessory !== null ? (
+        dim ? (
+          <View className={dim}>{accessory}</View>
+        ) : (
+          accessory
+        )
+      ) : null}
+      {selected ? <Icon icon={CheckGlyph} size={20} color={colors.brandText} /> : null}
+      {selected === false ? <View className="w-5" /> : null}
+      {navigates || picker ? (
+        <Icon icon={ChevronRightGlyph} size={20} color={colors.faintForeground} />
+      ) : null}
     </>
   )
+  const rowClass = 'min-h-11 flex-row items-center gap-3 px-4 py-3'
   if (onPress === undefined) {
     return (
       <View
-        style={rowStyle}
+        className={rowClass}
         accessible={accessible}
         accessibilityLabel={accessible ? accessibilityLabel : undefined}
         accessibilityState={accessible && disabled ? { disabled: true } : undefined}
@@ -273,11 +305,34 @@ export function ListRow({
           : { ...inertState, checked: selected, selected }
       }
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
     >
-      {content}
+      <MotionSurface className={rowClass} style={pressFillStyle(press.pressed, colors.fillPressed)}>
+        {content}
+      </MotionSurface>
     </Pressable>
   )
+}
+
+// MiddleEllipsisText takes a style, so the title's Paper text style is spelled out for it.
+function titleTextStyle(
+  colors: UiColors,
+  semibold: boolean,
+  tone: 'faint' | 'danger' | 'brand' | 'foreground'
+): TextStyle {
+  const color = {
+    faint: colors.faintForeground,
+    danger: colors.dangerText,
+    brand: colors.brandText,
+    foreground: colors.foreground
+  }[tone]
+  return {
+    ...textStyles.body,
+    // The native weight on the page too: a style takes only hundreds (600 for Paper's 590).
+    fontWeight: fontWeights[semibold ? 'semibold' : 'regular'].native,
+    color
+  }
 }
 
 function WithIcon({
@@ -289,51 +344,13 @@ function WithIcon({
   shrink?: boolean
   children: ReactNode
 }) {
-  const listRowStyles = useThemedStyles(listRowStylesSheet)
   if (icon === undefined || icon === null) {
     return <>{children}</>
   }
   return (
-    <View style={[listRowStyles.withIcon, shrink && listRowStyles.shrink]}>
+    <View className={cn('min-w-0 flex-row items-center gap-1', shrink && 'shrink')}>
       {icon}
       {children}
     </View>
   )
 }
-
-const listRowStylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.sm
-  },
-  rowTwoLine: { minHeight: 60 },
-  // A translucent wash: bgRaised matches sheetGroup in dark, so it would not show.
-  pressed: { backgroundColor: colors.translucentFill },
-  disabled: { opacity: feedback.disabledOpacity },
-  leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
-  leadingTop: { alignSelf: 'flex-start', height: type.rowTitle.lineHeight },
-  main: { flex: 1, minWidth: 0, gap: 2 },
-  marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
-  marker: {
-    minWidth: 48,
-    paddingRight: spacing.sm,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
-  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
-  titleContent: { fontWeight: '500' },
-  titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  titleStrong: { fontWeight: '600' },
-  titleDestructive: { color: colors.statusRed },
-  titleAccent: { color: colors.accentBlue },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
-  subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
-  checkSpace: { width: 17 },
-  withIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
-  shrink: { flexShrink: 1 }
-}))

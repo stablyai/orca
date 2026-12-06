@@ -1,10 +1,9 @@
-import type { ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { GripVertical } from 'lucide-react-native'
 import Animated, {
   Easing,
-  interpolateColor,
   runOnJS,
   useAnimatedStyle,
   useAnimatedReaction,
@@ -14,9 +13,10 @@ import Animated, {
   type DerivedValue,
   type SharedValue
 } from 'react-native-reanimated'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ICON_STROKE } from '../../ui/icon'
+import { View as ClassView } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { InsideBottomDrawerContext } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerEdgeBump, triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -57,7 +57,7 @@ export function DragReorderRow({
   disabled,
   presentation,
   liftFromRow = false,
-  separatorInset = spacing.md,
+  separatorInset = 16,
   onMeasure,
   shared,
   scrollOffsetY,
@@ -86,8 +86,9 @@ export function DragReorderRow({
   onAccessibilityMove: (key: string, delta: number) => void
   renderContent: (handle: ReactNode) => ReactNode
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  // Opaque so a dragged row covers its neighbours: the sheet's popover inside a drawer, else the card.
+  const restingFill = use(InsideBottomDrawerContext) ? colors.popover : colors.card
   const t = useMobileTranslation()
   const {
     layout,
@@ -100,10 +101,6 @@ export function DragReorderRow({
     dragTranslationY,
     dragPointerAbsY
   } = shared
-  // Read on the JS thread: capturing the live `colors` in a worklet would freeze it.
-  const activeBackground = colors.bgRaised
-  // Settings rows rest on their ListGroup's surface.
-  const restingBackground = colors.sheetGroup
   // Reduce Motion: no lift scale, and neighbours step into place instead of sliding.
   const reduceMotion = useReduceMotion()
 
@@ -179,12 +176,6 @@ export function DragReorderRow({
       top: 0,
       // Stay above neighbours while the lift eases off.
       zIndex: active || lift.value > 0 ? 2 : 0,
-      elevation: 4 * raised,
-      shadowOpacity: 0.3 * raised,
-      backgroundColor:
-        presentation === 'settings'
-          ? interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground])
-          : undefined,
       transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * raised }]
     }
   }, [
@@ -197,10 +188,10 @@ export function DragReorderRow({
     measurementKey,
     presentation,
     rowTop,
-    lift,
-    activeBackground,
-    restingBackground
+    lift
   ])
+  // A settings row lifts onto a popover surface; fading it in keeps the shadow off the animation.
+  const liftStyle = useAnimatedStyle(() => ({ opacity: lift.value }), [lift])
   // The last slot's row draws no hairline: the group's edge ends it. The layout's ordered keys
   // name it in one read, so a drag costs each row O(1).
   const separatorStyle = useAnimatedStyle(() => {
@@ -242,7 +233,7 @@ export function DragReorderRow({
         right: presentation === 'plain' ? 24 : 8
       }}
     >
-      <GripVertical size={18} color={colors.textMuted} />
+      <GripVertical size={20} color={colors.mutedForeground} strokeWidth={ICON_STROKE} />
     </Animated.View>
   )
   // Lifting from the whole row puts the one gesture there; the grip then only shows and moves by actions.
@@ -265,7 +256,9 @@ export function DragReorderRow({
       onLayout={(event) => onMeasure(rowKey, event.nativeEvent.layout.height)}
       style={[
         styles.row,
-        presentation === 'plain' && { flexDirection: 'column', alignItems: 'stretch' },
+        presentation === 'plain'
+          ? { flexDirection: 'column', alignItems: 'stretch' }
+          : { backgroundColor: restingFill },
         { height: rowHeight },
         rowStyle
       ]}
@@ -274,25 +267,32 @@ export function DragReorderRow({
         plainContent
       ) : (
         <>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, liftStyle]}>
+            <ClassView className="flex-1 bg-popover shadow-menu" />
+          </Animated.View>
           <View style={styles.rowContent}>{renderContent(handle)}</View>
           {handle}
-          <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
+          <Animated.View
+            style={[
+              styles.rowSeparator,
+              { left: separatorInset, borderBottomColor: colors.separator },
+              separatorStyle
+            ]}
+          />
         </>
       )}
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+// Animated views take no className, so their layout stays here.
+const styles = StyleSheet.create({
   row: {
     position: 'absolute',
     left: 0,
     right: 0,
     flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8
+    alignItems: 'center'
   },
   rowContent: {
     flex: 1
@@ -300,17 +300,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   handle: {
     alignSelf: 'stretch',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md
+    paddingHorizontal: 12
   },
   queueHandle: {
-    paddingHorizontal: spacing.xs
+    paddingHorizontal: 4
   },
   // A border, not a filled box: the page drops a sub-pixel box inside a moving row's layer.
   rowSeparator: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.separator
+    borderBottomWidth: StyleSheet.hairlineWidth
   }
-}))
+})

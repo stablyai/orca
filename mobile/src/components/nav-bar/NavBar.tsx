@@ -1,23 +1,22 @@
 import { useContext, type ReactNode } from 'react'
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import {
+  useReduceMotion,
+  useReducedMotionEnabled
+} from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { fontWeights, textStyles } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
-import { NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import { NavBarButtonOnSheetContext } from './NavBarButton'
 
-export const NAV_BAR_HEIGHT = 52
+// Paper Bar's row.
+export const NAV_BAR_HEIGHT = 44
 
 type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
@@ -36,7 +35,7 @@ type NavBarProps = {
   /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
   accessory?: ReactNode
   style?: StyleProp<ViewStyle>
-  /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
+  /** On a grouped page (grey under white groups): the bar takes the page's grey. */
   grouped?: boolean
   /** From useCollapsingTitle: the title waits until the list's PageTitle has scrolled under the bar. */
   titleOpacity?: Animated.AnimatedInterpolation<number>
@@ -45,7 +44,9 @@ type NavBarProps = {
   refreshing?: boolean
 }
 
-// The one top bar: leading button, a centred compact title, and up to two trailing buttons.
+// Paper Bar: a 44 row with a leading side, a centred 17/22 semibold title, and up to two trailing
+// buttons. Sides are equal and at least 88 (two 44 buttons); they grow for wider content, such as a
+// text button, so the title stays centred.
 export function NavBar({
   leading,
   title,
@@ -61,30 +62,31 @@ export function NavBar({
   dividerOpacity,
   refreshing = false
 }: NavBarProps) {
-  const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
       <View
-        style={[
-          styles.chrome,
-          grouped && styles.chromeGrouped,
-          dividerOpacity && styles.chromeWithoutDivider,
-          style
-        ]}
+        className={cn(
+          grouped ? 'bg-background-grouped' : 'bg-background',
+          dividerOpacity ? 'border-transparent' : 'border-separator'
+        )}
+        style={[{ borderBottomWidth: StyleSheet.hairlineWidth }, style]}
       >
-        <View style={styles.bar}>
-          <View style={styles.side}>{leading}</View>
-          <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
+        <View className="h-11 flex-row items-center px-1">
+          <View className="min-w-22 flex-1 basis-0 flex-row items-center">{leading}</View>
+          <Animated.View
+            style={[styles.center, titleOpacity ? { opacity: titleOpacity } : undefined]}
+          >
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
-                  <View style={styles.titleRow}>
+                  <View className="max-w-full flex-row items-center gap-1">
                     {titleLeading}
                     <Text
-                      style={[styles.title, styles.titleButtonText]}
+                      variant="headline"
                       numberOfLines={1}
                       accessibilityRole="header"
+                      className="shrink"
                     >
                       {title}
                     </Text>
@@ -92,32 +94,37 @@ export function NavBar({
                 ) : title !== undefined && fileTitle ? (
                   <NavBarFileTitle title={title} />
                 ) : title !== undefined ? (
-                  <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+                  <Text
+                    variant="headline"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    accessibilityRole="header"
+                    className="text-center"
+                  >
                     {title}
                   </Text>
                 ) : null}
                 {subtitle !== undefined ? (
                   typeof subtitle === 'string' ? (
-                    <Text style={styles.subtitle} numberOfLines={1}>
-                      {subtitle}
-                    </Text>
+                    <NavBarSubtitleText>{subtitle}</NavBarSubtitleText>
                   ) : (
-                    <View style={styles.subtitleRow}>{subtitle}</View>
+                    <View className="min-w-0 flex-row items-center gap-1">{subtitle}</View>
                   )
                 ) : null}
               </>
             )}
           </Animated.View>
-          <View style={[styles.side, styles.trailing]}>{trailing}</View>
+          <View className="min-w-22 flex-1 basis-0 flex-row items-center justify-end">
+            {trailing}
+          </View>
         </View>
         {accessory !== undefined && accessory !== null ? (
-          <View style={styles.accessory}>{accessory}</View>
+          <View className="pb-2">{accessory}</View>
         ) : null}
         {dividerOpacity ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.divider, { opacity: dividerOpacity }]}
-          />
+          <Animated.View pointerEvents="none" style={[styles.divider, { opacity: dividerOpacity }]}>
+            <View className="h-full bg-separator" />
+          </Animated.View>
         ) : null}
         {refreshing ? <NavBarRefreshLine /> : null}
       </View>
@@ -125,9 +132,9 @@ export function NavBar({
   )
 }
 
+// Paper's progress look (brand fill on a fill track), sweeping because the wait has no known end.
 // Sits on its parent's bottom edge so the title, subtitle and accessory never move.
 export function NavBarRefreshLine() {
-  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled()
   const sweep = useWorkingSweep(reducedMotion === false)
   // Draw nothing until the preference is known, so a reveal never swaps shapes.
@@ -139,24 +146,33 @@ export function NavBarRefreshLine() {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.refreshTrack}
+      className="absolute right-0 left-0 h-1 overflow-hidden bg-fill"
+      style={{ bottom: -StyleSheet.hairlineWidth }}
     >
       <Animated.View
         ref={sweep.ref}
         onLayout={sweep.onLayout}
-        style={[styles.refreshSegment, reducedMotion ? styles.refreshSegmentStill : sweep.style]}
-      />
+        style={reducedMotion ? styles.refreshSegmentStill : [styles.refreshSegment, sweep.style]}
+      >
+        <View className="h-full rounded-full bg-brand" />
+      </Animated.View>
     </View>
   )
 }
 
 function NavBarFileTitle({ title }: { title: string }) {
-  const styles = useThemedStyles(stylesSheet)
+  const titleStyle = useHeadlineStyle()
   return (
-    <View style={styles.fileTitle} accessible accessibilityRole="header" accessibilityLabel={title}>
-      <MiddleCutFileName name={title} style={styles.title} />
+    <View className="max-w-full" accessible accessibilityRole="header" accessibilityLabel={title}>
+      <MiddleCutFileName name={title} style={titleStyle} />
     </View>
   )
+}
+
+// MiddleCutFileName takes a style, not a className: the headline text style as an object.
+function useHeadlineStyle() {
+  const colors = useUiColors()
+  return { ...textStyles.body, fontWeight: fontWeights.semibold.native, color: colors.foreground }
 }
 
 /** A title that opens a picker, e.g. the diff screen's file name that opens Jump to file. */
@@ -177,167 +193,80 @@ export function NavBarTitleButton({
   onPress: () => void
   accessibilityLabel: string
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
+  const titleStyle = useHeadlineStyle()
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.titleButton, pressed && pressedStyle]}
+      className="min-h-11 max-w-full justify-center"
     >
-      <View style={styles.titleButtonRow}>
-        {fileTitle ? (
-          <View style={styles.titleButtonText}>
-            <MiddleCutFileName name={title} style={styles.title} />
+      {({ pressed }) => (
+        <MotionSurface
+          className="max-w-full items-center"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <View className="max-w-full flex-row items-center gap-1">
+            {fileTitle ? (
+              <View className="shrink">
+                <MiddleCutFileName name={title} style={titleStyle} />
+              </View>
+            ) : (
+              <Text variant="headline" numberOfLines={1} className="shrink">
+                {title}
+              </Text>
+            )}
+            <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
           </View>
-        ) : (
-          <Text style={[styles.title, styles.titleButtonText]} numberOfLines={1}>
-            {title}
-          </Text>
-        )}
-        <ChevronDown size={14} color={colors.textSecondary} strokeWidth={2.2} />
-      </View>
-      {subtitle !== undefined && subtitleLead ? (
-        <View style={styles.subtitleSplit}>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {subtitleLead}
-          </Text>
-          <Text style={[styles.subtitle, styles.subtitleKept]} numberOfLines={1}>
-            {` · ${subtitle}`}
-          </Text>
-        </View>
-      ) : subtitle !== undefined ? (
-        <Text style={styles.subtitle} numberOfLines={1}>
-          {subtitle}
-        </Text>
-      ) : null}
+          {subtitle !== undefined && subtitleLead ? (
+            <View className="max-w-full flex-row">
+              <NavBarSubtitleText>{subtitleLead}</NavBarSubtitleText>
+              <Text variant="caption" tone="muted" numberOfLines={1} className="shrink-0">
+                {` · ${subtitle}`}
+              </Text>
+            </View>
+          ) : subtitle !== undefined ? (
+            <NavBarSubtitleText>{subtitle}</NavBarSubtitleText>
+          ) : null}
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
 
 /** Subtitle text for a custom subtitle row, e.g. beside a connection dot. */
 export function NavBarSubtitleText({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
+  // A blank subtitle (a host name still loading) keeps its line, so the title never jumps when it arrives.
   return (
-    <Text style={styles.subtitle} numberOfLines={1}>
+    <Text variant="caption" tone="muted" numberOfLines={1} className="min-h-4 shrink">
       {children}
     </Text>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  chrome: {
-    backgroundColor: colors.bgBase,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  bar: {
-    height: NAV_BAR_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md
-  },
-  accessory: {
-    paddingBottom: spacing.sm
-  },
-  chromeGrouped: {
-    backgroundColor: colors.groupedPage
-  },
-  chromeWithoutDivider: {
-    borderBottomColor: 'transparent'
+// Animated views take no className: these are the layout the animations drive.
+const styles = StyleSheet.create({
+  center: {
+    flexShrink: 1,
+    maxWidth: '62%',
+    alignItems: 'center'
   },
   divider: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: -StyleSheet.hairlineWidth,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
-  },
-  refreshTrack: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -StyleSheet.hairlineWidth,
-    height: 2,
-    overflow: 'hidden'
+    height: StyleSheet.hairlineWidth
   },
   refreshSegment: {
     width: '28%',
-    height: '100%',
-    borderRadius: 1,
-    backgroundColor: colors.textSecondary
+    height: '100%'
   },
   refreshSegmentStill: {
     width: '100%',
-    opacity: 0.45
-  },
-  // Equal sides keep the title centred whatever the buttons on either side; the floor fits two
-  // buttons, so a long title truncates instead of covering them.
-  side: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  trailing: {
-    justifyContent: 'flex-end'
-  },
-  center: {
-    flexShrink: 1,
-    maxWidth: '62%',
-    alignItems: 'center'
-  },
-  title: {
-    ...type.navTitle,
-    color: colors.textPrimary
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    maxWidth: '100%'
-  },
-  subtitleSplit: {
-    flexDirection: 'row',
-    maxWidth: '100%'
-  },
-  subtitleKept: {
-    flexShrink: 0
-  },
-  subtitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0
-  },
-  // A blank subtitle (a host name still loading) keeps its line, so the title never jumps when it arrives.
-  subtitle: {
-    ...type.navSubtitle,
-    minHeight: type.navSubtitle.lineHeight,
-    color: colors.textSecondary,
-    flexShrink: 1
-  },
-  titleButton: {
-    alignItems: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
-    maxWidth: '100%'
-  },
-  titleButtonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    maxWidth: '100%'
-  },
-  titleButtonText: {
-    flexShrink: 1
-  },
-  fileTitle: {
-    maxWidth: '100%'
+    height: '100%',
+    opacity: 0.5
   }
-}))
+})

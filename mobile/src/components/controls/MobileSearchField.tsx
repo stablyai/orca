@@ -1,21 +1,15 @@
 import { useEffect, useRef } from 'react'
-import {
-  Pressable,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-  type TextInputInstance
-} from 'react-native'
-import { Search, X } from 'lucide-react-native'
+import type { StyleProp, TextInputProps, ViewStyle, TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { TextField } from '../composer-input/TextField'
-import { composerInputStylesSheet } from '../composer-input/composer-input-styles'
 import { runAfterInteractions } from '../../platform/after-interactions'
+import { FocusArea } from '../../ui/components/SearchField'
+import { ClearGlyph, SearchGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { cn, Pressable, TextInput, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
+// The 20 clear icon grows to a 44 touch box.
+const CLEAR_HIT_SLOP = 12
 // Delay focus until opening chrome settles; native autoFocus alone often shows caret without iOS/Android keyboard.
 const SEARCH_AUTO_FOCUS_DELAY_MS = 120
 
@@ -56,10 +50,8 @@ export function MobileSearchField({
   accessibilityLabel,
   style
 }: MobileSearchFieldProps) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const inputRef = useRef<TextInputInstance>(null)
   const clearVisible = showClear ?? value.length > 0
 
@@ -96,67 +88,58 @@ export function MobileSearchField({
     })
   }
 
+  // Paper SearchField: a 44 fill capsule, 20 search icon, clear ✕ inside while it shows.
   return (
-    <TextField
-      inputRef={inputRef}
-      leading={<Search size={16} color={colors.textMuted} />}
-      trailing={
-        clearVisible ? (
-          <Pressable
-            onPress={handleClear}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={
-              clearAccessibilityLabel ?? t('components.searchField.clearSearch', 'Clear search')
-            }
-            style={({ pressed }) => [styles.clearButton, pressed && styles.clearButtonPressed]}
-          >
-            {/* Use chip and large hit target: bare 14px X looked decorative and was hard to tap. */}
-            <View style={styles.clearChip}>
-              <X size={12} color={colors.surfaceBright} strokeWidth={2.6} />
-            </View>
-          </Pressable>
-        ) : undefined
-      }
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      autoCapitalize="none"
-      autoCorrect={false}
-      // Still request native auto-focus; the delayed ref focus is the reliable path.
-      autoFocus={autoFocus}
-      showSoftInputOnFocus
-      editable={editable}
-      returnKeyType={returnKeyType}
-      onSubmitEditing={onSubmitEditing}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      style={[composerInputStyles.filledField, style]}
-      clearButtonMode="never"
-      accessibilityLabel={accessibilityLabel ?? placeholder}
-    />
+    <View
+      className={cn(
+        'h-11 flex-row items-center gap-2 rounded-full bg-fill pl-4',
+        clearVisible ? 'pr-3' : 'pr-4'
+      )}
+      style={style}
+    >
+      {editable ? <FocusArea onPress={() => inputRef.current?.focus()} /> : null}
+      <View pointerEvents="none">
+        <Icon icon={SearchGlyph} size={20} color={colors.faintForeground} />
+      </View>
+      <TextInput
+        ref={inputRef}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.faintForeground}
+        selectionColor={colors.brand}
+        cursorColor={colors.brand}
+        autoCapitalize="none"
+        autoCorrect={false}
+        // Still request native auto-focus; the delayed ref focus is the reliable path.
+        autoFocus={autoFocus}
+        showSoftInputOnFocus
+        editable={editable}
+        returnKeyType={returnKeyType}
+        onSubmitEditing={onSubmitEditing}
+        onBlur={onBlur}
+        onFocus={onFocus}
+        clearButtonMode="never"
+        numberOfLines={1}
+        accessibilityLabel={accessibilityLabel ?? placeholder}
+        className={cn(
+          // Positioned, or the page paints the input under the focus area.
+          'relative min-w-0 flex-1 basis-0 self-stretch p-0 text-body text-ellipsis outline-0',
+          editable ? 'text-foreground' : 'text-faint-foreground'
+        )}
+      />
+      {clearVisible ? (
+        <Pressable
+          onPress={handleClear}
+          hitSlop={CLEAR_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={
+            clearAccessibilityLabel ?? t('components.searchField.clearSearch', 'Clear search')
+          }
+        >
+          <Icon icon={ClearGlyph} size={20} color={colors.faintForeground} />
+        </Pressable>
+      ) : null}
+    </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  clearButton: {
-    // Pull the 36pt target into the field's end padding so the chip sits near the edge.
-    marginRight: -spacing.sm,
-    minWidth: 36,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  clearButtonPressed: {
-    opacity: 0.7
-  },
-  clearChip: {
-    width: 24,
-    height: 24,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // A solid textMuted chip reads as a control; borderSubtle looked decorative.
-    backgroundColor: colors.textMuted
-  }
-}))

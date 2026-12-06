@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Platform } from 'react-native'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 
-// The download bar's track (180×4) for work that reports no fraction, such as a clone.
+// Paper Progress › Bar's 4 pt track and brand fill, as a sweeping segment for work that reports no
+// fraction, such as a clone.
 const TRACK_WIDTH = 180
 const SEGMENT_WIDTH = 54
 const SWEEP_MS = 1100
 const useNativeDriver = Platform.OS !== 'web'
 
 export function IndeterminateProgressBar({ accessibilityLabel }: { accessibilityLabel: string }) {
-  const styles = useThemedStyles(stylesSheet)
   // Unknown counts as reduced, as the browser's load line does.
   const reducedMotion = useReducedMotionEnabled() !== false
   const [offset] = useState(() => new Animated.Value(0))
@@ -23,7 +23,8 @@ export function IndeterminateProgressBar({ accessibilityLabel }: { accessibility
       Animated.timing(offset, {
         toValue: 1,
         duration: SWEEP_MS,
-        easing: Easing.inOut(Easing.quad),
+        // Paper's ease.linear: spinners and progress only.
+        easing: Easing.linear,
         isInteraction: false,
         useNativeDriver
       })
@@ -38,27 +39,13 @@ export function IndeterminateProgressBar({ accessibilityLabel }: { accessibility
   })
   return (
     <View
-      style={styles.track}
+      className="h-1 w-45 overflow-hidden rounded-full bg-fill"
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
     >
-      <Animated.View style={[styles.segment, { transform: [{ translateX }] }]} />
+      <Animated.View style={{ transform: [{ translateX }] }}>
+        <View className="h-1 w-[54px] rounded-full bg-brand" />
+      </Animated.View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  track: {
-    width: TRACK_WIDTH,
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised
-  },
-  segment: {
-    ...StyleSheet.absoluteFill,
-    width: SEGMENT_WIDTH,
-    borderRadius: 2,
-    backgroundColor: colors.textSecondary
-  }
-}))

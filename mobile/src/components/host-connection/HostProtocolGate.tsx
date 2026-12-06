@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
@@ -7,10 +7,10 @@ import { firstParam } from '../../navigation/route-param-reader'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
+import { Spinner } from '../../ui/components/Progress'
+import { View } from '../../ui/primitives'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
@@ -32,8 +32,6 @@ export function HostProtocolGate({
   transparentWhilePending = false,
   blocked: blockedView
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, state } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState: state })
@@ -75,10 +73,9 @@ export function HostProtocolGate({
   if (holdBack) {
     // Hold new host routes until verdict so mount effects cannot send RPCs prematurely.
     return (
-      <View style={styles.pending}>
-        <ActivityIndicator
-          color={colors.textSecondary}
-          accessibilityLabel={t(
+      <View className="flex-1 items-center justify-center bg-background">
+        <CheckingSpinner
+          label={t(
             'components.hostProtocolGate.checkingCompatibility',
             'Checking host compatibility'
           )}
@@ -95,9 +92,10 @@ export function HostProtocolGate({
   // Why: the host sidebar needs the same status fields; sharing the result avoids a second status.get per route.
   return (
     <HostStatusGatesContext.Provider value={gates}>
-      <View style={styles.host}>
+      {/* Stays mounted across the overlay toggling so the routes below keep their identity. */}
+      <View className="flex-1">
         <View
-          style={styles.host}
+          className="flex-1"
           // Hide pending stack from TalkBack too; touch overlay alone does not block Android screen-reader navigation.
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
@@ -109,14 +107,14 @@ export function HostProtocolGate({
           // Cover mounted routes during pending status instead of destroying nested navigation.
           // Underlying mount effects still run, but await connected state and re-probe capabilities before newer-than-baseline calls.
           <View
-            style={styles.pendingOverlay}
+            className="items-center justify-center bg-background"
+            style={COVER}
             // Overlay blocks in-tree touches only; native modal drawers live above it and remain interactive.
             pointerEvents="auto"
             accessibilityViewIsModal
           >
-            <ActivityIndicator
-              color={colors.textSecondary}
-              accessibilityLabel={t(
+            <CheckingSpinner
+              label={t(
                 'components.hostProtocolGate.checkingCompatibility',
                 'Checking host compatibility'
               )}
@@ -128,23 +126,13 @@ export function HostProtocolGate({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  pending: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase
-  },
-  // Stays mounted across the overlay toggling so the routes below keep their identity.
-  host: {
-    flex: 1
-  },
-  pendingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    zIndex: 1000,
-    elevation: 1000
-  }
-}))
+// Paper's spinner; the label is for screen readers only, nothing is drawn beside it.
+function CheckingSpinner({ label }: { label: string }) {
+  return (
+    <View accessible accessibilityLabel={label}>
+      <Spinner />
+    </View>
+  )
+}
+
+const COVER = { ...StyleSheet.absoluteFill, zIndex: 1000, elevation: 1000 }

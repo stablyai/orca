@@ -1,19 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { describeLoadError } from './load-error-description'
 import { useMotionState } from '../motion/page-motion'
-import { MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 
 const { contentSwap } = MOTION_ROLES
-// (44 - 32) / 2: the button's real touch target reaches 44 pt.
-const ACTION_TARGET_PADDING = 6
+// The pt-6 above, mirrored below the content and lifted over a floating bottom bar.
+const EDGE_PADDING = 24
+const DETAILS_HIT_SLOP = 8
 
 export type MobileStateAction = { label: string; onPress: () => void }
 
@@ -36,9 +40,17 @@ type MobileStateViewProps = {
   children?: ReactNode
 }
 
-/** Every screen's loading, empty, no-match, error and offline state: icon, title, one sentence, one action. */
-export function MobileStateView({
-  icon: Icon,
+/**
+ * Every screen's loading, empty, no-match, error and offline state, drawn as Paper's EmptyState:
+ * icon, title, one sentence, one primary button and a text link under it.
+ */
+export function MobileStateView(props: MobileStateViewProps) {
+  return <StateView {...props} />
+}
+
+// `actionAsLink`: a search that matched nothing offers its way out as a link, never a primary button.
+function StateView({
+  icon,
   iconElement,
   title,
   message,
@@ -47,10 +59,10 @@ export function MobileStateView({
   secondaryAction,
   loading = false,
   bottomInset = 0,
-  children
-}: MobileStateViewProps) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  children,
+  actionAsLink = false
+}: MobileStateViewProps & { actionAsLink?: boolean }) {
+  const colors = useUiColors()
   // A wait shorter than the delay draws nothing, so a fast load doesn't flash a spinner.
   const [waited, setWaited] = useState(false)
   useEffect(() => {
@@ -66,31 +78,48 @@ export function MobileStateView({
     // Only the delayed entrance fades; a view that turns into a wait hides at once.
     { duration: loading && waited ? contentSwap.spinnerFadeMs : 0, curve: EASE_OUT }
   )
+  const mark = loading ? null : icon ? (
+    <Icon icon={icon} size={32} color={colors.mutedForeground} />
+  ) : (
+    iconElement
+  )
   return (
-    <MotionView
+    <MotionSurface
       ref={appear.ref}
-      style={[styles.state, { paddingBottom: spacing.xl + bottomInset }, appear.style]}
+      className="flex-1 items-center justify-center px-8 pt-6"
+      style={[{ paddingBottom: EDGE_PADDING + bottomInset }, appear.style]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      ) : Icon ? (
-        <Icon size={28} color={colors.textMuted} strokeWidth={1.75} />
-      ) : (
-        iconElement
-      )}
-      <Text style={loading ? styles.message : styles.title}>{title}</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
-      {details ? <MobileStateDetails details={details} /> : null}
-      {action && secondaryAction ? (
-        <View style={styles.actions}>
-          <MobileStateButton label={secondaryAction.label} onPress={secondaryAction.onPress} />
-          <MobileStateButton label={action.label} onPress={action.onPress} />
+      {loading ? <Spinner label={title} /> : mark}
+      {loading ? null : (
+        <View className={mark ? 'items-center gap-1 pt-3' : 'items-center gap-1'}>
+          <Text variant="title" className="text-center">
+            {title}
+          </Text>
+          {message ? (
+            <Text variant="subhead" tone="muted" className="text-center">
+              {message}
+            </Text>
+          ) : null}
         </View>
-      ) : action ? (
-        <MobileStateButton label={action.label} onPress={action.onPress} />
+      )}
+      {loading && message ? (
+        <Text variant="subhead" tone="muted" className="text-center">
+          {message}
+        </Text>
       ) : null}
-      {children ? <View style={styles.children}>{children}</View> : null}
-    </MotionView>
+      {details ? <MobileStateDetails details={details} /> : null}
+      {action ? (
+        <View className="items-center gap-3 pt-6">
+          {actionAsLink ? (
+            <MobileStateLink {...action} />
+          ) : (
+            <Button label={action.label} onPress={action.onPress} />
+          )}
+          {secondaryAction ? <MobileStateLink {...secondaryAction} /> : null}
+        </View>
+      ) : null}
+      {children ? <View className="mt-3 self-stretch">{children}</View> : null}
+    </MotionSurface>
   )
 }
 
@@ -102,72 +131,69 @@ export function MobileStateButton({
   inRow = false,
   accessibilityLabel
 }: MobileStateAction & { disabled?: boolean; inRow?: boolean; accessibilityLabel?: string }) {
-  const styles = useThemedStyles(stylesSheet)
-  const a11y = {
-    onPress,
-    disabled,
-    accessibilityRole: 'button',
-    accessibilityLabel,
-    accessibilityState: { disabled }
-  } as const
-  if (inRow) {
-    return (
-      <Pressable
-        {...a11y}
-        style={({ pressed }) => [
-          styles.action,
-          styles.actionInRow,
-          pressed && styles.actionPressed,
-          disabled && styles.actionDisabled
-        ]}
-        hitSlop={8}
-      >
-        <Text style={styles.actionText}>{label}</Text>
-      </Pressable>
-    )
-  }
-  // The page ignores hitSlop, so the 44 pt target is real padding around the 32 pt button.
+  return inRow ? (
+    <Button
+      label={label}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={accessibilityLabel}
+      variant="secondary"
+      size="sm"
+    />
+  ) : (
+    <Button
+      label={label}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={accessibilityLabel}
+      className="mt-2"
+    />
+  )
+}
+
+// Paper EmptyState's text link. The page ignores hitSlop, so the 44 pt target is real padding
+// pulled back out of the layout.
+function MobileStateLink({ label, onPress }: MobileStateAction) {
+  const reduceMotion = useReduceMotion()
   return (
-    <Pressable {...a11y} style={styles.actionTarget}>
+    <Pressable accessibilityRole="button" onPress={onPress} className="-my-3 py-3">
       {({ pressed }) => (
-        <View
-          style={[
-            styles.action,
-            styles.actionInTarget,
-            pressed && styles.actionPressed,
-            disabled && styles.actionDisabled
-          ]}
-        >
-          <Text style={styles.actionText}>{label}</Text>
-        </View>
+        <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+          <Text variant="subhead" tone="brand" className="text-center">
+            {label}
+          </Text>
+        </MotionSurface>
       )}
     </Pressable>
   )
 }
 
 function MobileStateDetails({ details }: { details: string }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
   const [open, setOpen] = useState(false)
   return (
-    <>
+    <View className="items-center gap-2 pt-3">
       <Pressable
-        style={({ pressed }) => pressed && pressedStyle}
         onPress={() => setOpen(!open)}
-        hitSlop={8}
+        hitSlop={DETAILS_HIT_SLOP}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <Text style={styles.detailsToggle}>
-          {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
-        </Text>
+        {({ pressed }) => (
+          <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+            <Text variant="footnote" tone="muted" weight="semibold">
+              {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
+            </Text>
+          </MotionSurface>
+        )}
       </Pressable>
       {open ? (
-        <Text style={styles.details} selectable>
+        <Text variant="mono" tone="muted" className="text-center" selectable>
           {details}
         </Text>
       ) : null}
-    </>
+    </View>
   )
 }
 
@@ -246,7 +272,8 @@ export function MobileNoMatchState({
 }) {
   const t = useMobileTranslation()
   return (
-    <MobileStateView
+    <StateView
+      actionAsLink
       icon={SearchX}
       title={t('common.noMatch.title', 'No matches')}
       message={message}
@@ -262,68 +289,3 @@ export function MobileNoMatchState({
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  children: {
-    alignSelf: 'stretch',
-    marginTop: spacing.md
-  },
-  state: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: 6
-  },
-  title: {
-    ...type.emptyTitle,
-    marginTop: spacing.xs,
-    color: colors.textPrimary,
-    textAlign: 'center'
-  },
-  message: {
-    ...type.emptyBody,
-    maxWidth: 280,
-    color: colors.textSecondary,
-    textAlign: 'center'
-  },
-  detailsToggle: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    fontWeight: '600',
-    paddingVertical: 2
-  },
-  details: {
-    maxWidth: 300,
-    color: colors.textMuted,
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: typography.monoFamily,
-    textAlign: 'center'
-  },
-  action: {
-    marginTop: spacing.sm,
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: radii.control,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
-  },
-  actionTarget: {
-    marginTop: spacing.sm - ACTION_TARGET_PADDING,
-    paddingVertical: ACTION_TARGET_PADDING
-  },
-  actionInTarget: { marginTop: 0 },
-  // bgRaised is a dark group's own fill, so the edge alone draws it there, as a line button.
-  actionInRow: { marginTop: 0, borderColor: colors.floatingCardBorder },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
-  actionPressed: { opacity: feedback.pressedOpacity },
-  actionDisabled: { opacity: 0.5 },
-  actionText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
-  }
-}))

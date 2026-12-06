@@ -1,9 +1,12 @@
 import type { ComponentType } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text, type TextTone } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import type { UiColorName } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 
@@ -21,21 +24,33 @@ type FilterChipProps = {
   variant?: 'filter' | 'answer' | 'quiet'
 }
 
-// A 32 pt pill inside a 44 pt touch box, for filters, scopes and menu triggers in a toolbar row.
-// Chips share a row's spare width when they fit; once the row scrolls they keep their own size.
+type Look = 'rest' | 'quiet' | 'active' | 'disabled'
+
+// Quiet is text alone: no capsule in any state.
+const LOOK: Record<Look, { fill?: string; tone: TextTone; color: UiColorName }> = {
+  rest: { fill: 'bg-fill', tone: 'foreground', color: 'foreground' },
+  quiet: { tone: 'muted', color: 'mutedForeground' },
+  active: { fill: 'bg-brand-subtle', tone: 'brand', color: 'brandText' },
+  disabled: { fill: 'bg-fill', tone: 'faint', color: 'faintForeground' }
+}
+
+// Paper Button sm secondary (32 capsule, 15/20 semibold, 44 touch box); active is the brand-subtle
+// selected chip. Chips share a row's spare width when they fit; once the row scrolls they keep their size.
 export function FilterChip({
   label,
   onPress,
   active = false,
-  icon: Icon,
+  icon,
   menu = false,
   disabled = false,
   accessibilityLabel,
   variant = 'filter'
 }: FilterChipProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const color = active || variant === 'answer' ? colors.textPrimary : colors.textSecondary
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
+  const quiet = variant === 'quiet'
+  const look: Look = disabled ? 'disabled' : active ? 'active' : quiet ? 'quiet' : 'rest'
+  const color = colors[LOOK[look].color]
   return (
     <Pressable
       onPress={onPress}
@@ -43,77 +58,27 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
-      style={[styles.touch, variant !== 'filter' && styles.fit, disabled && styles.disabled]}
+      className={cn('min-h-11 justify-center', variant === 'filter' ? 'grow' : 'grow-0')}
     >
       {({ pressed }) => (
-        <View
-          style={[
-            styles.chip,
-            Icon && styles.withIcon,
-            menu && styles.withMenu,
-            active && styles.active,
-            variant === 'answer' && styles.answer,
-            variant === 'quiet' && styles.quiet,
-            pressed && styles.pressed
-          ]}
+        <MotionSurface
+          className={cn(
+            'h-8 flex-row items-center justify-center gap-2 rounded-full',
+            quiet ? 'px-0' : cn('px-3', LOOK[look].fill)
+          )}
+          style={pressScaleStyle(pressed, reduceMotion)}
         >
-          {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-          <Text style={[styles.label, { color }]} numberOfLines={1}>
+          {icon ? <Icon icon={icon} size={20} color={color} /> : null}
+          <Text variant="subhead" weight="semibold" tone={LOOK[look].tone} numberOfLines={1}>
             {label}
           </Text>
-          {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
-        </View>
+          {menu ? (
+            <View className="-ml-1">
+              <Icon icon={ChevronDown} size={16} color={color} />
+            </View>
+          ) : null}
+        </MotionSurface>
       )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  touch: {
-    flexGrow: 1,
-    minHeight: 44,
-    justifyContent: 'center'
-  },
-  fit: {
-    flexGrow: 0
-  },
-  disabled: {
-    opacity: feedback.disabledOpacity
-  },
-  chip: {
-    height: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: colors.bgRaised
-  },
-  withIcon: {
-    paddingLeft: spacing.sm
-  },
-  withMenu: {
-    paddingRight: spacing.sm
-  },
-  active: {
-    borderColor: colors.textSecondary
-  },
-  // bgRaised would match a grouped row in dark.
-  answer: {
-    backgroundColor: colors.translucentFill
-  },
-  quiet: {
-    backgroundColor: 'transparent',
-    paddingHorizontal: 0
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '500'
-  }
-}))

@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
-import { spacing, pressedStyle, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { Text } from '../../ui/components/Text'
+import { ClearGlyph, CloseGlyph, InfoGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
-const TARGET = 44
-const DISMISS_GLYPH = 16
-
-// Monochrome notice reports vanished target; failure uses one red rule for action refusal without taking screen.
+// Paper's Banner. Its 20 pt action line and ✕ take real 44 pt boxes, since the page ignores hitSlop.
+// A notice reports a vanished target in info, a failure refuses an action in danger.
 // Announce inserted banners: failure uses alert/assertive, notice uses polite live region (RN has no status role).
 export function HostRouteNoticeBanner({
   message,
@@ -19,68 +19,71 @@ export function HostRouteNoticeBanner({
   leading
 }: {
   message: string
-  /** A mark before the message, e.g. a status dot. */
+  /** A mark before the message, e.g. a status dot; replaces the tone icon. */
   leading?: ReactNode
   tone?: 'notice' | 'failure'
   action?: { label: string; onPress: () => void }
   onDismiss?: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  const failure = tone === 'failure'
   return (
-    <View
-      style={[styles.banner, tone === 'failure' && styles.failure]}
-      accessibilityRole={tone === 'failure' ? 'alert' : undefined}
-      accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
-    >
-      {leading}
-      <Text style={styles.text}>{message}</Text>
-      {action ? (
-        <Pressable
-          style={({ pressed }) => [styles.target, pressed && pressedStyle]}
-          onPress={action.onPress}
-          accessibilityRole="button"
-        >
-          <Text style={styles.action}>{action.label}</Text>
-        </Pressable>
-      ) : null}
-      {onDismiss ? (
-        <Pressable
-          onPress={onDismiss}
-          accessibilityRole="button"
-          accessibilityLabel={t('components.hostRouteNoticeBanner.dismissNotice', 'Dismiss notice')}
-          style={({ pressed }) => [styles.target, styles.dismiss, pressed && pressedStyle]}
-        >
-          <X size={DISMISS_GLYPH} color={colors.textMuted} />
-        </Pressable>
-      ) : null}
+    <View className="px-4 py-2">
+      <View
+        className={cn(
+          'flex-row gap-3 rounded-lg px-4 py-3',
+          failure ? 'bg-danger-subtle' : 'bg-info-subtle'
+        )}
+        accessibilityRole={failure ? 'alert' : undefined}
+        accessibilityLiveRegion={failure ? 'assertive' : 'polite'}
+      >
+        {leading ?? (
+          <Icon
+            icon={failure ? ClearGlyph : InfoGlyph}
+            size={20}
+            color={failure ? colors.dangerText : colors.infoText}
+          />
+        )}
+        <View className="min-w-0 flex-1 basis-0 gap-1">
+          <Text variant="subhead">{message}</Text>
+          {action ? (
+            <View className="pt-1">
+              <Pressable
+                onPress={action.onPress}
+                accessibilityRole="button"
+                className="-m-3 self-start p-3"
+              >
+                {({ pressed }) => (
+                  <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+                    <Text variant="subhead" weight="semibold">
+                      {action.label}
+                    </Text>
+                  </MotionSurface>
+                )}
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+        {onDismiss ? (
+          <Pressable
+            onPress={onDismiss}
+            accessibilityRole="button"
+            accessibilityLabel={t(
+              'components.hostRouteNoticeBanner.dismissNotice',
+              'Dismiss notice'
+            )}
+            className="-m-3 self-start p-3"
+          >
+            {({ pressed }) => (
+              <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+                <Icon icon={CloseGlyph} size={20} color={colors.mutedForeground} />
+              </MotionSurface>
+            )}
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.bgPanel,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
-  },
-  failure: { borderBottomColor: colors.statusRed },
-  text: { ...type.footnote, flex: 1, color: colors.textSecondary },
-  action: { ...type.buttonCompact, color: colors.textPrimary },
-  // 44 pt targets that overhang the band's padding, so the band stays one line tall.
-  target: {
-    minWidth: TARGET,
-    minHeight: TARGET,
-    marginVertical: -spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  // The ✕ keeps its glyph on the band's right edge.
-  dismiss: { marginRight: -(TARGET - DISMISS_GLYPH) / 2 }
-}))

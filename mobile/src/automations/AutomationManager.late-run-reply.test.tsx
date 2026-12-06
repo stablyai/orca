@@ -23,6 +23,19 @@ vi.mock('react-native', () => {
       addEventListener: () => ({ remove: () => {} })
     },
     ActivityIndicator: 'ActivityIndicator',
+    // The loading state's spinner turns on an Animated loop.
+    Animated: {
+      View: 'AnimatedView',
+      Value: class {
+        interpolate() {
+          return '0deg'
+        }
+      },
+      loop: () => ({ start: () => {}, stop: () => {} }),
+      timing: () => ({})
+    },
+    Easing: { linear: (t: number) => t },
+    Switch: 'Switch',
     AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     Keyboard: { addListener: () => ({ remove: () => {} }) },
     Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
@@ -47,6 +60,7 @@ vi.mock('react-native-gesture-handler', () => ({
 
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
+  cubicBezier: () => 'cubic-bezier',
   Easing: { bezier: () => (t: number) => t },
   runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedStyle: () => ({}),
