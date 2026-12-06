@@ -74,6 +74,8 @@ export function AccountsPane({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const claudeRateLimits = useAppStore((s) => s.rateLimits.claude)
+  const claudeRateLimitTarget = useAppStore((s) => s.rateLimits.claudeTarget)
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
@@ -137,6 +139,7 @@ export function AccountsPane({
     setCodexAccountsLoaded,
     ownerClaudeAccounts,
     setClaudeAccounts,
+    claudeAccountsLoaded,
     ownerUsage,
     reloadRoster
   } = useAccountsPaneRoster(scopeEnvironmentId)
@@ -296,6 +299,7 @@ export function AccountsPane({
       accountRuntime,
       accountVisibilityOptions
     ),
+    claudeSignInPoll: [claudeAccountsLoaded, claudeRateLimits, claudeRateLimitTarget],
     setRemoveClaudeTarget,
     setRenameTarget,
     renameAccount,

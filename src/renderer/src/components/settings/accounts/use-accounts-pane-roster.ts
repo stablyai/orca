@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -12,6 +12,7 @@ import type {
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { updateProviderAccountsFromSnapshot } from './accounts-pane-provider-snapshot'
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
@@ -20,6 +21,23 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [codexAccountsLoaded, setCodexAccountsLoaded] = useState(false)
   const [ownerClaudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
+  const [claudeAccountsLoaded, setClaudeAccountsLoaded] = useState(false)
+  // Keep a roster hidden until its snapshot belongs to the selected Settings owner.
+  const [claudeRosterOwnerId, setClaudeRosterOwnerId] = useState<string | null>(scopeEnvironmentId)
+  const setClaudeAccountsForCurrentOwner = useCallback<typeof setClaudeAccounts>(
+    (next) => {
+      const rosterMatchesOwner = claudeRosterOwnerId === scopeEnvironmentId
+      setClaudeAccounts((current) => {
+        const currentForOwner = rosterMatchesOwner ? current : emptyClaudeAccountsState()
+        return typeof next === 'function' ? next(currentForOwner) : next
+      })
+      if (!rosterMatchesOwner) {
+        setClaudeAccountsLoaded(false)
+      }
+      setClaudeRosterOwnerId(scopeEnvironmentId)
+    },
+    [claudeRosterOwnerId, scopeEnvironmentId]
+  )
   // A remote host's usage comes only from its own stream; this desktop's polls describe other logins.
   const [ownerUsage, setOwnerUsage] = useState<{
     environmentId: string
@@ -34,12 +52,14 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
         // Failed-provider rosters are substituted empty data; retain prior state and keep the loaded gate shut.
-        if (!snapshot.failedProviders?.includes('codex')) {
-          setCodexAccounts(snapshot.codex)
-          setCodexAccountsLoaded(true)
-        }
+        updateProviderAccountsFromSnapshot(snapshot, [
+          setClaudeAccounts,
+          setClaudeAccountsLoaded,
+          setCodexAccounts,
+          setCodexAccountsLoaded
+        ])
         if (!snapshot.failedProviders?.includes('claude')) {
-          setClaudeAccounts(snapshot.claude)
+          setClaudeRosterOwnerId(scopeEnvironmentId)
         }
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
@@ -61,13 +81,18 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     }
   }, [scopeEnvironmentId, rosterRevision])
 
+  const claudeRosterMatchesOwner = claudeRosterOwnerId === scopeEnvironmentId
+
   return {
     ownerCodexAccounts,
     setCodexAccounts,
     codexAccountsLoaded,
     setCodexAccountsLoaded,
-    ownerClaudeAccounts,
-    setClaudeAccounts,
+    ownerClaudeAccounts: claudeRosterMatchesOwner
+      ? ownerClaudeAccounts
+      : emptyClaudeAccountsState(),
+    setClaudeAccounts: setClaudeAccountsForCurrentOwner,
+    claudeAccountsLoaded: claudeRosterMatchesOwner && claudeAccountsLoaded,
     ownerUsage,
     reloadRoster
   }
