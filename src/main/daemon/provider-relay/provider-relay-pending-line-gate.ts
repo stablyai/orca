@@ -60,22 +60,18 @@ export const MAX_EXTENSION_UI_CHARS = 4 * 1024 * 1024
 export const isExtensionUiKey = (key: string): boolean => key.startsWith('e:')
 
 export function pruneExtensionUiDialogs(
-  keys: () => Iterable<string>,
+  dialogKeys: Iterable<string>,
   overBudget: () => boolean,
   evict: (key: string) => void
 ): void {
-  while (overBudget()) {
-    let oldest: string | undefined
-    for (const key of keys()) {
-      if (key.startsWith('e:')) {
-        oldest = key
-        break
-      }
+  if (!overBudget()) {
+    return
+  }
+  for (const key of dialogKeys) {
+    evict(key)
+    if (!overBudget()) {
+      return
     }
-    if (oldest === undefined) {
-      break
-    }
-    evict(oldest)
   }
 }
 

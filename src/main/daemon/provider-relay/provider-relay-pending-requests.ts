@@ -31,7 +31,7 @@ type AnsweredRequest = { key: string; record: ProviderRelayRecord }
 export class ProviderRelayPendingRequests {
   private readonly pending = new Map<string, ProviderRelayRecord>()
   private pendingChars = 0
-  private extensionUiCount = 0
+  private readonly extensionUiKeys = new Set<string>()
   private extensionUiChars = 0
   private initializeKey: string | null = null
   private clientLinePartial = ''
@@ -83,7 +83,7 @@ export class ProviderRelayPendingRequests {
     this.writing.clear()
     this.starts.clear()
     this.pendingChars = 0
-    this.extensionUiCount = 0
+    this.extensionUiKeys.clear()
     this.extensionUiChars = 0
   }
 
@@ -101,7 +101,7 @@ export class ProviderRelayPendingRequests {
     this.pending.set(key, record)
     this.pendingChars += record.line.length
     if (lineGate.isExtensionUiKey(key)) {
-      this.extensionUiCount += 1
+      this.extensionUiKeys.add(key)
       this.extensionUiChars += record.line.length
     }
     if (method !== undefined) {
@@ -123,7 +123,7 @@ export class ProviderRelayPendingRequests {
       this.pending.delete(key)
       this.pendingChars -= held.line.length
       if (lineGate.isExtensionUiKey(key)) {
-        this.extensionUiCount -= 1
+        this.extensionUiKeys.delete(key)
         this.extensionUiChars -= held.line.length
       }
       this.answered.add(held.seq)
@@ -138,9 +138,9 @@ export class ProviderRelayPendingRequests {
       return
     }
     lineGate.pruneExtensionUiDialogs(
-      () => this.pending.keys(),
+      this.extensionUiKeys,
       () =>
-        this.extensionUiCount >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
+        this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
         this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
       (oldest) => {
         this.writing.delete(oldest)
@@ -151,11 +151,9 @@ export class ProviderRelayPendingRequests {
   }
 
   private releaseExtensionUiDialogs(): void {
-    for (const key of this.pending.keys()) {
-      if (lineGate.isExtensionUiKey(key)) {
-        this.writing.delete(key)
-        this.release(key)
-      }
+    for (const key of this.extensionUiKeys) {
+      this.writing.delete(key)
+      this.release(key)
     }
   }
 
@@ -237,7 +235,7 @@ export class ProviderRelayPendingRequests {
     return lineGate.mayClassifyAgentLine(line, {
       awaitingAnswer: this.awaitingAnswer,
       awaitingInitialize: this.awaitingInitialize,
-      hasExtensionUiDialogs: this.extensionUiCount > 0
+      hasExtensionUiDialogs: this.extensionUiKeys.size > 0
     })
   }
 
