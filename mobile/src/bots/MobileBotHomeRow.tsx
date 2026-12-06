@@ -293,7 +293,14 @@ export function MobileBotRowView({
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const pinnedLabel = pinned ? t('bots.row.pinned', 'Pinned') : ''
-  const titleMark = pinned ? <Pin size={12} color={colors.textMuted} /> : givenTitleMark
+  const titleMark = pinned ? (
+    <>
+      {givenTitleMark}
+      <Pin size={12} color={colors.textMuted} />
+    </>
+  ) : (
+    givenTitleMark
+  )
   return (
     <Pressable
       onPress={onPress}

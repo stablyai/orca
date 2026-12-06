@@ -85,7 +85,8 @@ function ownerEntries(
           kind: entry.kind,
           entryKey: entry.id,
           home: entry.home,
-          paused: entry.kind === 'bot' && entry.bot.paused,
+          // A pinned bot shows under Hide paused.
+          paused: entry.kind === 'bot' && entry.bot.paused && entry.bot.pinnedAt === undefined,
           hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
         }))
   lastEntries = { inputs, entries }
