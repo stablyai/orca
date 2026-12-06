@@ -642,9 +642,11 @@ describe('redactLocalPaths', () => {
     [String.raw`\/Users/ada/report.txt`, String.raw`\~/report.txt`],
     [String.raw`\/tmp/private/report.txt`, String.raw`\report.txt`],
     ['/(draft)/tmp/report.txt', '/(draft)report.txt'],
+    ['//(draft)/tmp/report.txt', '//(draft)report.txt'],
     ['/tmp/build/(draft)/Users/ada/report.txt', 'build(draft)~/report.txt'],
     ['/tmp/~weird/(draft)/Users/ada/report.txt', '~weird(draft)~/report.txt'],
     ['~/build/(draft)/tmp/report.txt', '~/build/(draft)/tmp/report.txt'],
+    ['~/a//(draft)/tmp/report.txt', '~/a//(draft)/tmp/report.txt'],
     [
       'prefix /tmp/build/ then ~/ok/(draft)/tmp/report.txt',
       'prefix build then ~/ok/(draft)/tmp/report.txt'
