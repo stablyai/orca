@@ -71,10 +71,10 @@ export async function readExplicitRemovalCandidates(args: {
     repos.map(async (repo) => {
       const count = counts.get(repo.id)!
       if (isFolderRepo(repo)) {
-        if (pathKey !== undefined && normalizeRuntimePathForComparison(repo.path) !== pathKey) {
-          return []
-        }
-        return projectRepoWorktreeRows(deps, repo, null, {}, count)
+        const rows = projectRepoWorktreeRows(deps, repo, null, {}, count)
+        return pathKey === undefined
+          ? rows
+          : rows.filter((row) => normalizeRuntimePathForComparison(row.path) === pathKey)
       }
       const scan = await scanRepoWorktreeRows(deps, repo, runtimes, count)
       const worktrees = exact

@@ -30,6 +30,7 @@ type TurnBudget = {
 type AdoptionProgress = {
   // Repos with nothing adoptable left during full listings; later full listings skip them.
   checkedRepoIds: Set<string>
+  checkedSeparatorsRepoIds: Set<string>
   // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Only shrinks as targets settle.
   pendingNonAsciiMetaByRepo: Map<string, Map<string, string[]>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
@@ -48,6 +49,7 @@ function adoptionProgress(store: AdoptStore): AdoptionProgress {
   if (!progress) {
     progress = {
       checkedRepoIds: new Set(),
+      checkedSeparatorsRepoIds: new Set(),
       pendingNonAsciiMetaByRepo: new Map(),
       refusedIds: new Set(),
       turn: null
@@ -147,10 +149,22 @@ export function adoptUnicodeVariantWorktreeMeta(
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   options: { oneTarget?: true } = {}
 ): boolean {
-  // Single-target calls pass a 1-row subset; avoid marking the whole repo checked for Windows separators.
-  const separators = options.oneTarget
-    ? false
-    : adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
+  const progress = adoptionProgress(store)
+  let separators = false
+  if (options.oneTarget) {
+    if (
+      !progress.checkedSeparatorsRepoIds.has(repo.id) &&
+      gitWorktrees.some((row) => /^[A-Za-z]:[\\/]/.test(row.path))
+    ) {
+      separators = adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees, false)
+      if (!Object.keys(readAllWorktreeMetaForRepo(store, repo)).some((id) => id.includes('\\'))) {
+        progress.checkedSeparatorsRepoIds.add(repo.id)
+      }
+    }
+  } else {
+    separators = adoptWindowsSeparatorWorktreeMeta(store, repo, gitWorktrees)
+    progress.checkedSeparatorsRepoIds.add(repo.id)
+  }
   return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
 }
 

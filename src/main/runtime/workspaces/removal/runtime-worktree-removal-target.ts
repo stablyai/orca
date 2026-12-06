@@ -19,6 +19,7 @@ import {
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { failedWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RepoWorktreeRowDeps } from '../catalog/repo-worktree-row-resolution'
 import {
@@ -119,7 +120,7 @@ async function resolveSelectedWorktree(
     if (!(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }
-    const meta = exact ? store?.getWorktreeMeta(exact.id) : undefined
+    const meta = exact && store ? removalTargetMeta(store, exact.id, requiredHostId) : undefined
     if (!exact || !meta || (requiredHostId !== undefined && meta.hostId !== requiredHostId)) {
       throw error
     }
@@ -148,7 +149,8 @@ export async function captureCheckoutGuardForRemovalTarget(
     getRepoExecutionHostId(repo) !== hostId ||
     isFolderRepo(repo) ||
     target.registered?.git.isMainWorktree ||
-    areWorktreePathsEqual(repo.path, target.path)
+    areWorktreePathsEqual(repo.path, target.path) ||
+    Boolean(failedWorktreeRemovals.get(target.id)?.trashPath)
   ) {
     return undefined
   }
