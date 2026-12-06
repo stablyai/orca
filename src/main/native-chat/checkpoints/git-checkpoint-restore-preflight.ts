@@ -281,27 +281,28 @@ export async function preflightSubmoduleCheckpoints(
   target: CheckpointGitTarget,
   commitOid: string,
   checkpointRef: string
-): Promise<{ cwd: string; required: boolean }[]> {
+): Promise<{ cwd: string; required: boolean; commitOid: string }[]> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const [submodules, expectedGitlinks] = await Promise.all([
     listPopulatedSubmodules(target),
     listCheckpointGitlinkPaths(target, commitOid)
   ])
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
-  const submodulesToRestore: { cwd: string; required: boolean }[] = []
+  const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
   for (const subCwd of allSubmodules) {
     if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
       throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
     }
     const required = expectedGitlinks.has(subCwd)
-    const hasRef = await resolveCheckpointCommit({ ...target, cwd: subCwd }, checkpointRef)
-      .then((oid) => oid !== null)
-      .catch(() => false)
-    if (required && !hasRef) {
+    const subCommitOid = await resolveCheckpointCommit(
+      { ...target, cwd: subCwd },
+      checkpointRef
+    ).catch(() => null)
+    if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
-    if (hasRef) {
-      submodulesToRestore.push({ cwd: subCwd, required })
+    if (subCommitOid) {
+      submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
     }
   }
   return submodulesToRestore

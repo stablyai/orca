@@ -26,7 +26,6 @@ export type DaemonLaunchPolicy = {
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
-  recycleStaleDaemonOnEveryPlatform?: boolean
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'

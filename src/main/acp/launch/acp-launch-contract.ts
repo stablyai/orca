@@ -67,6 +67,15 @@ export type AcpSharedServerRetireScope =
   | { accountKey: string }
   | { exceptAccountKey: string }
 
+export type AcpSharedServerArgsResolver = (input: {
+  command: string
+  prefixArgs: readonly string[]
+  args: readonly string[]
+  env: Readonly<Record<string, string>>
+  cwd?: string
+  signal?: AbortSignal
+}) => Promise<readonly string[]> | readonly string[]
+
 /** Opaque saved-account keys, where several share one login. A launch records the account its
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
 export type AcpLaunchAccount = {
@@ -216,6 +225,9 @@ export type AcpLaunchSpec = {
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
+  /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
+   *  Orca sends the path it finds and leaves out a server whose command it can't find. */
+  absoluteMcpCommands?: true
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
@@ -225,7 +237,14 @@ export type AcpLaunchSpec = {
   sessionHistory: StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
-  sharedServer?: true | { readonly stripArgs?: readonly string[] }
+  sharedServer?:
+    | true
+    | {
+        readonly stripArgs?: readonly string[]
+        readonly resolveArgs?: AcpSharedServerArgsResolver
+        /** Spawn the shared server in a dedicated empty subfolder of its private temp dir instead of `$HOME`. */
+        readonly isolatedCwd?: true
+      }
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */

@@ -278,7 +278,7 @@ export function ActivityBarButton({
               : 'bg-pill-bg group-hover:bg-pill-hover-bg'
           )}
         >
-          <Icon size={isTop ? 16 : 18} />
+          <Icon size={isTop ? 14 : 18} />
         </span>
       )}
 

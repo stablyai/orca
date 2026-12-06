@@ -7,6 +7,7 @@ import {
   groupPeerScope,
   narrowGroupMailBatch
 } from '../../../../../../bots/bot-group-peer-requests'
+import { readNewestBotActingTurn } from '../../../../../../bots/bot-acting-turn-read'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -289,8 +290,19 @@ async function roomTurnThenContinue({ person = false } = {}) {
   await current.settleAccepted(continueId, 'continue-turn')
   const owner = putRoom(groups, roomId)
   // The continue's own row: the acting turn a peer send in it, or a turn reading back to it, names.
-  const scope = () => groupPeerScope(groups, COORD, 'other', agentJournalSubmissionKey(continueId))
-  return { current, groups, owner, roomId, continueId, scope }
+  // The lead's acting turn as a peer send captures it, before its scope is read.
+  const sendingTurn = async () =>
+    readNewestBotActingTurn(await current.host.journalReads(COORD), ACTING_LOOKUPS)
+  const scope = async (sending?: Parameters<typeof groupPeerScope>[3]) =>
+    groupPeerScope(groups, COORD, 'other', sending ?? (await sendingTurn()))
+  return { current, groups, owner, roomId, continueId, scope, sendingTurn }
+}
+
+const ACTING_LOOKUPS = {
+  isBotRequest: () => false,
+  botRequestActsFor: () => null,
+  conversationActsFor: [],
+  conversationWorkspaceId: null
 }
 
 const stopLead = (groups: ReturnType<typeof runtimeBotGroups>, sequence: number) => {
@@ -373,3 +385,69 @@ it("still refuses a mail turn's peer send reading back to a send the room never 
     'The original group request is stopped or cannot be verified.'
   )
 })
+
+/** The lead's room turn for a second owner request, after the turn a peer send was captured in. */
+async function nextRoomRequest(
+  current: QueuedMessageTestRig,
+  groups: ReturnType<typeof runtimeBotGroups>
+) {
+  const nextId = await current.workingSend({ internal: true, personsMessage: true })
+  await current.settleAccepted(nextId, 'next-room-turn')
+  await writeLeadTurn(current, 'next-room-turn', 'running', nextId)
+  const next = groups.store.append({
+    id: 'owner-request-next',
+    groupId: 'room',
+    author: { kind: 'owner' },
+    text: 'Now write the release notes',
+    createdAt: 2,
+    turns: [leadTurn(nextId)]
+  })
+  expect(await groups.captureLiveOperation(COORD)).toBe(nextId)
+  return next
+}
+
+it.each([
+  ['continue', 0],
+  ['mail', 0],
+  ['continue', 40],
+  ['mail', 40]
+] as const)(
+  "keeps a peer send from Orca's %s turn on its own room request after the seat moves on (%i turns later)",
+  async (kind, laterTurns) => {
+    const mail = kind === 'mail' ? await mailTurnAfter(false) : null
+    const opened = mail ?? (await roomTurnThenContinue())
+    const { current, groups, owner, continueId, scope, sendingTurn } = opened
+    if (kind === 'continue') {
+      await writeLeadTurn(current, 'continue-turn', 'running', continueId)
+    }
+    const operationId = mail?.mailId ?? opened.roomId
+    const sending = await sendingTurn()
+    expect(sending.rootItemId).toBe(agentJournalSubmissionKey(continueId))
+    await writeLeadTurn(
+      current,
+      kind === 'mail' ? 'mail-turn' : 'continue-turn',
+      'completed',
+      kind === 'mail' ? operationId : continueId
+    )
+    for (let turn = 0; turn < laterTurns; turn++) {
+      await writeLeadTurn(current, `later-wake-${turn}`, 'completed')
+    }
+    const next = await nextRoomRequest(current, groups)
+    await expect(scope(sending)).resolves.toMatchObject({
+      rootRequestId: owner.id,
+      rootSequence: owner.sequence,
+      operationId,
+      originalHumanInstruction: 'Ask Engineer to implement pretty output'
+    })
+    // Stopping the captured request refuses its send though the later request is still live.
+    stopLead(groups, owner.sequence)
+    expect(next.sequence).toBeGreaterThan(owner.sequence)
+    await expect(scope(sending)).rejects.toThrow(
+      'The original group request is stopped or cannot be verified.'
+    )
+    // A continue whose sending turn is unknown cannot be tied to a request.
+    await expect(scope({ rootItemId: sending.rootItemId })).rejects.toThrow(
+      'The original group request is stopped or cannot be verified.'
+    )
+  }
+)
