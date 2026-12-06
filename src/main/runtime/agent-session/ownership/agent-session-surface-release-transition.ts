@@ -30,15 +30,24 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   exitObservedAt?: number
   exitReason?: string
   resumeByMail?: true
+  /** Orca stopped this owner for inactivity; recorded beside the release, bound to its fences. */
+  rested?: true
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
   if (!isSurfaceReleasableAgentSessionRecord(record)) {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
-  return withLease(record, {
+  const releasedFence = nextAgentSessionFence(record.lease)
+  const rested = args.rested
+    ? {
+        ...record,
+        restedAt: { at: args.now, ownerFence: record.lease.runtimeFence, releasedFence }
+      }
+    : record
+  return withLease(rested, {
     ...record.lease,
-    runtimeFence: nextAgentSessionFence(record.lease),
+    runtimeFence: releasedFence,
     ownerProcess: null,
     reservedSpawnToken: null,
     claimStatus: 'released',
@@ -67,6 +76,7 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     exitObservedAt?: number
     exitReason?: string
     resumeByMail?: true
+    rested?: true
   }
 ): Promise<AgentSessionRecord> {
   return store.updateRecord(args.sessionId, { kind: 'release-surface', args })

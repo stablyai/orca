@@ -79,7 +79,7 @@ function workerStatusGroup(status: WorktreeStatus): SessionWorkerStatusGroup {
 export function sessionWorkerLook(
   worker: Pick<
     OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait' | 'agentAsleep'
   >
 ): SessionWorkerLook {
   const open = sessionWorkerIsRunning(worker)

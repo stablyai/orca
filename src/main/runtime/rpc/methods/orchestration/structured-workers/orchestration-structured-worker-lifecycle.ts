@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 /** Use live/unverifiable/exited evidence like SSH: loss of host-generation contact never proves death, including a structured host not yet installed. */
 
+import { structuredWorkerIdentityAsleep } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-rest'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
@@ -127,7 +128,7 @@ export async function readStructuredWorkerOutput(args: {
       `Worker Dispatch ${args.dispatchId} has no terminal output; read it with --source auto or --source transcript.`
     )
   }
-  return readStructuredWorkerJournal({
+  const read = await readStructuredWorkerJournal({
     identity: journal.source,
     dispatchId: args.dispatchId,
     workerState: args.workerState,
@@ -136,6 +137,10 @@ export async function readStructuredWorkerOutput(args: {
     ...(args.cursor === undefined ? {} : { cursor: args.cursor }),
     ...(args.limit === undefined ? {} : { limit: args.limit })
   })
+  // The process verdicts stay as observed; a held worker Orca put to sleep says so beside them.
+  return identity && args.liveness === 'exited' && structuredWorkerIdentityAsleep(identity, args.db)
+    ? { ...read, status: { ...read.status, agentAsleep: true } }
+    : read
 }
 
 /** Journal page in the shape `worker-read --source transcript` already serves. */

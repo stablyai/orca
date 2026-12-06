@@ -20,6 +20,7 @@ import {
   structuredWorkerIdentityFromRow
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { structuredWorkerOwned } from '../../terminal-authority/structured-sessions/structured-worker-custody'
+import { structuredWorkerAsleep } from '../../terminal-authority/structured-sessions/structured-worker-rest'
 import { chatAssigneeSessionId, observeChatAssignee } from './chat-assignee'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -150,6 +151,16 @@ export function createSessionWorkerLivenessReader(
     const observed = observeStructuredWorker({ sessionId }, { resolveSession })
     const running = resolveSession(sessionId)
     if (observed.status === 'exited') {
+      // Before resume guidance: a worker Orca put to sleep is not interrupted. The custody row is
+      // read only for a valid rest, one point read per such worker per publication.
+      if (
+        running.kind === 'here' &&
+        handle &&
+        structuredWorkerAsleep(observed.status, running, handle, db)
+      ) {
+        const activity = activityFor(running.sessionId)
+        return activity ? { status: 'asleep', activity } : { status: 'asleep' }
+      }
       if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&

@@ -2,11 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
+import { withCurrentLifecycle } from './dock/worker-dock-current-lifecycle'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
-import type {
-  WorkerDockElsewhereEntry,
-  WorkerDockSnapshot
-} from '../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
@@ -271,31 +269,6 @@ const LOCAL: RuntimeClientTarget = { kind: 'local' }
 /** The host's owner check passes a paired client only when its handshake says it is a person's. */
 function pairedHostCountsThisClientAsPerson(): boolean {
   return pairedHostClientCapabilities().includes(ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY)
-}
-
-/** The identity is the current lifecycle; a cached detail can lag it (a metadata-only update
- *  moves the identity alone). The row shows, and Stop is checked against, the identity's state. */
-function withCurrentLifecycle(
-  detail: WorkerDockRowView,
-  current: WorkerDockSnapshot['identities'][number] | undefined
-): WorkerDockRowView {
-  if (
-    !current ||
-    current.dispatchId !== detail.dispatchId ||
-    (current.state === detail.state &&
-      current.settlement === detail.settlement &&
-      current.changedAt === detail.changedAt &&
-      current.ownerActionsAvailable === detail.ownerActionsAvailable)
-  ) {
-    return detail
-  }
-  return {
-    ...detail,
-    state: current.state,
-    changedAt: current.changedAt,
-    settlement: current.settlement,
-    ownerActionsAvailable: current.ownerActionsAvailable
-  }
 }
 
 /** An open approval labels a worker as waiting on you only while it is unsettled and not already

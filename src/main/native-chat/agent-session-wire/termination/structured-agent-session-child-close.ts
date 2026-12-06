@@ -166,7 +166,8 @@ export async function releaseLeaseOfEndedStructuredAgentSessionChild(
       ? { unexpectedExitJournal: session.journal }
       : {}),
     ...(ended.deathEvidenceKind ? { deathEvidenceKind: ended.deathEvidenceKind } : {}),
-    ...(ended.reason ? { exitReason: ended.reason } : {})
+    ...(ended.reason ? { exitReason: ended.reason } : {}),
+    ...(ended.rested ? { rested: true as const } : {})
   }).catch((error: unknown) =>
     context.deps.logger.warn("releasing an exited agent's lease failed", {
       scope: 'ended-child-lease-release',

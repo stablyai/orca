@@ -33,6 +33,8 @@ export async function inspectWorkerTerminal(
   agentWait?: RuntimeTerminalInteractiveWait | null
   /** Structured workers: mail reachability includes at-rest sessions that mail restarts; absent means ownership unreadable. status remains the process verdict. */
   addressable?: boolean
+  /** Structured workers: held, and Orca stopped its agent for inactivity; status stays `exited`. */
+  agentAsleep?: true
   /** The durable or incarnation-reminted live handle; null means none resolved. */
   terminalHandle: string | null
 }> {
@@ -148,7 +150,8 @@ export function exposeObservation(observation: Awaited<ReturnType<typeof inspect
     exactWorker: observation.exact,
     ...(observation.reason ? { reason: observation.reason } : {}),
     ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {}),
-    ...(observation.addressable !== undefined ? { addressable: observation.addressable } : {})
+    ...(observation.addressable !== undefined ? { addressable: observation.addressable } : {}),
+    ...(observation.agentAsleep ? { agentAsleep: true as const } : {})
   }
 }
 

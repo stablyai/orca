@@ -3,7 +3,12 @@
  * worker-read requires coordinator authority and offers the same mutable window, not a paging alternative.
  * Keep terminal.show non-resolving: fabricated PTY ids would expose writable terminal operations. */
 
+import { structuredWorkerIdentityAsleep } from './structured-worker-rest'
 import type { RuntimeTerminalRead } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+
+/** `status` stays the process state; `agentAsleep` says the held worker's agent was stopped for
+ *  inactivity, so a caller polling for the end still sees the process. */
+export type StructuredWorkerTerminalRead = RuntimeTerminalRead & { agentAsleep?: true }
 import { formatWorkerTranscriptMessage } from '../../../../../shared/native-chat/transcript/worker-transcript-text'
 import '../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
@@ -23,7 +28,7 @@ export async function readStructuredWorkerTerminal(args: {
   db: OrchestrationDb | null
   cursor?: number
   limit?: number
-}): Promise<RuntimeTerminalRead | null> {
+}): Promise<StructuredWorkerTerminalRead | null> {
   const identity = resolveStructuredWorkerIdentity(args.handle, args.db)
   if (!identity) {
     return null
@@ -55,9 +60,10 @@ export async function readStructuredWorkerTerminal(args: {
   const lines = bounded.messages.flatMap((message) =>
     formatWorkerTranscriptMessage(message).split('\n')
   )
+  const processStatus = observeStructuredSession(hold.running.sessionId).status
   const read = readTerminalTail({
     handle: args.handle,
-    status: structuredWorkerTerminalState(observeStructuredSession(hold.running.sessionId).status),
+    status: structuredWorkerTerminalState(processStatus),
     previewLines: lines,
     // Growing turn text is not completed output; without cursors these fields remain unreachable.
     completedLines: [],
@@ -69,5 +75,14 @@ export async function readStructuredWorkerTerminal(args: {
   })
   // No stable line space exists; nextCursor null must not advertise one.
   const { oldestCursor: _oldest, latestCursor: _latest, ...withoutCursorSpace } = read
-  return { ...withoutCursorSpace, nextCursor: null }
+  // Sleeping is said beside the process state, which a caller polling for the end still reads. The
+  // rest is judged on the worker held now: the hold above predates the journal read, and a wake
+  // during it would leave that record's rest looking current.
+  return {
+    ...withoutCursorSpace,
+    nextCursor: null,
+    ...(processStatus === 'exited' && structuredWorkerIdentityAsleep(hold.identity, args.db)
+      ? { agentAsleep: true as const }
+      : {})
+  }
 }

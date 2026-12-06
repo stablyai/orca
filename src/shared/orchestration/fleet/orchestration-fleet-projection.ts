@@ -58,7 +58,13 @@ export type FleetDurableWorker = {
 }
 
 export type FleetLiveness =
-  | { verdict: 'live'; observedAt: number; source: 'agent_status' | 'execution_host' }
+  | {
+      verdict: 'live'
+      observedAt: number
+      source: 'agent_status' | 'execution_host'
+      /** The worker is alive but Orca stopped its agent for inactivity; a message or task wakes it. */
+      agentAsleep?: true
+    }
   | {
       verdict: 'unverifiable'
       reason:
@@ -93,6 +99,8 @@ export type FleetModelWait = { since: number; toolReturnedAt?: number }
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
+  /** Held, and its agent was stopped for inactivity: alive as a worker, with no process now. */
+  | { status: 'asleep'; activity?: FleetAgentStatusEvidence }
   | { status: 'exited'; canResume?: true }
   | { status: 'unverifiable'; detail: string }
 

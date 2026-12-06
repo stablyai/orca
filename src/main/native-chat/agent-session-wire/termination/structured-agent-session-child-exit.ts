@@ -18,6 +18,7 @@ import {
   type StructuredAgentSessionLeaseStore
 } from '../host/structured-agent-session-lease-release'
 import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'
+import { forgetUndrainedRest } from './structured-agent-session-undrained-rest'
 import {
   settleStructuredAgentSessionLeftovers,
   type StructuredAgentSessionExitSettlement,
@@ -130,6 +131,14 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   // Host phase classifies startup failure even if adapters omit the flag. A starting child's
   // exit cancels nothing: the start's owner gives its outcome from the adapter's answer.
   const exitedDuringStartup = child.phase === 'starting'
+  // Only a clean, expected stop Orca made for inactivity rests; any failure reads as main's exit.
+  const rested =
+    expected &&
+    !close?.failure &&
+    !exit.failure &&
+    close?.cause === 'evict' &&
+    close.restMark === 'inactivity' &&
+    !exitedDuringStartup
   if (!exitedDuringStartup && !expected) {
     context.abortBound?.(sessionId)
   }
@@ -165,7 +174,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     rootGone: true,
     observedAt,
     ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
-    ...(expected && close ? { endedAt: close.requestedAt } : {})
+    ...(expected && close ? { endedAt: close.requestedAt } : {}),
+    ...(rested ? { rested: true as const } : {})
   })
   logProviderChildExit(context.logger, sessionId, child, {
     expected,
@@ -202,16 +212,20 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     return
   }
   let settlement: StructuredAgentSessionExitSettlement | null = null
+  let drained = false
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
     try {
       const barrier = await context.flushLifecycle(sessionId)
+      drained = barrier.ok
       if (!barrier.ok) {
         logExitFailure(context, sessionId, 'exit-lifecycle-barrier', barrier.error)
       }
     } catch (error) {
       logExitFailure(context, sessionId, 'exit-lifecycle-barrier', error)
     }
+    // A tail that failed to drain is no clean stop: no rest, here or on a release retry.
+    forgetUndrainedRest(session, drained)
     if (unrunHold && context.holdUnrunSends) {
       await context
         .holdUnrunSends(sessionId, child.fence, unrunHold)
@@ -306,7 +320,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       child.fence,
       { ...exit, expected },
       observedAt,
-      exitedDuringStartup ? undefined : session.journal
+      exitedDuringStartup ? undefined : session.journal,
+      rested && drained ? true : undefined
     )
     endChild()
     // Unexpected death rebaselines fences; requested close preserves outstanding Stop replies.

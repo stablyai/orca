@@ -11,6 +11,7 @@ import {
   encodePersistedAgentSessionProviderHandleChain
 } from '../provider-handles/agent-session-provider-handle'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
+import { isAgentSessionRestedAt } from '../leases/agent-session-rested-at'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionRecord } from '../agent-session-record'
 
@@ -53,12 +54,14 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   }
   const {
     sleptAt,
+    restedAt,
     lastTurn,
     instructionsKey,
     asyncQuestionsSkippedThrough: skipped,
     ...rest
   } = record
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
+  const validRest = isAgentSessionRestedAt(restedAt)
   const validKey =
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&
@@ -68,6 +71,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     record: {
       ...rest,
       ...(validSleep ? { sleptAt } : {}),
+      ...(validRest ? { restedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
@@ -77,6 +81,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     normalized:
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
+      (restedAt !== undefined && !validRest) ||
       (instructionsKey !== undefined && !validKey)
   }
 }
