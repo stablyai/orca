@@ -121,7 +121,7 @@ export async function connectWslHostsAtLaunch(port: WslHostLaunchPort): Promise<
 
 type DeferLaunchConnect = (record: WslHostDeploymentRecord) => void
 
-/** Waits for a confirmed-running read; cancelled once the host reaches Ready any other way. */
+/** Waits for a confirmed-running read; cancelled once the host reaches Ready any other way, or is removed. */
 function launchDeferrals(port: WslHostLaunchPort): DeferLaunchConnect {
   const cancels = new Map<string, () => void>()
   let unsubscribe: (() => void) | null = null
@@ -138,11 +138,22 @@ function launchDeferrals(port: WslHostLaunchPort): DeferLaunchConnect {
     unsubscribe ??= port.onStatusesChanged(() => {
       // Deleting the visited entry mid-iteration is safe for a Map.
       for (const id of cancels.keys()) {
-        // Ready, or removed: nothing is left for a running distro to connect.
-        const status = port.status(id)
-        if (!status || status.state === 'ready') {
+        if (port.status(id)?.state === 'ready') {
           settle(id)
         }
+      }
+      // Removed: its record is gone. No status alone isn't removal; an unreadable launch publishes none.
+      if ([...cancels.keys()].some((id) => !port.status(id))) {
+        void port
+          .records()
+          .then((records) => {
+            for (const id of cancels.keys()) {
+              if (!records.some((record) => record.environmentId === id)) {
+                settle(id)
+              }
+            }
+          })
+          .catch(() => {})
       }
     })
     const deferUntilRunning = port.deps.deferUntilRunning ?? deferUntilWslDistroRunning

@@ -13,6 +13,7 @@ import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-
 import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
+  awaitsWslDistroStart,
   createWslStoppedDistroRecheck,
   WSL_STOPPED_DISTRO_RECHECK_MS
 } from './wsl-stopped-distro-recheck'
@@ -37,8 +38,8 @@ vi.mock(
   '../../../shared/remote-runtime/host-store/runtime-environment-store',
   async (original) => ({
     ...(await original<object>()),
-    resolveEnvironment: vi.fn(async () => ({
-      orcadDeployment: { kind: 'wsl', distro: 'Fedora' }
+    resolveEnvironment: vi.fn(async (_userDataPath: string, environmentId: string) => ({
+      orcadDeployment: { kind: 'wsl', distro: environmentId.replace(/^env-/, '') }
     }))
   })
 )
@@ -63,7 +64,7 @@ beforeEach(() => {
     runningReads += args.includes('--running') ? 1 : 0
     const listed = args.includes('--running')
       ? running
-      : ['Ubuntu', 'Debian', 'Alpine', 'Fedora', 'Kali']
+      : ['Ubuntu', 'Debian', 'Alpine', 'Fedora', 'Kali', 'Arch']
     const bytes = Buffer.from(listed.map((distro) => `${distro}\r\n`).join(''), 'utf16le')
     return { code: 0, signal: null, stdout: '', stdoutBytes: bytes, stderr: '', timedOut: false }
   })
@@ -157,13 +158,19 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
 })
 
 /** A host the launch found stopped: it waits on its distro's first confirmed running list. */
-async function launchDeferredHost(distro: string) {
+async function launchDeferredHost(
+  distro: string,
+  launchRead: 'confirmed' | 'unavailable' = 'confirmed'
+) {
   let clock = 0
   const recheck = createWslStoppedDistroRecheck(() => clock)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
   const service = { start: async () => {} } as unknown as WslHostService
   startWslHostServiceThenLaunchConnect(service, recheck)
   const { port, connector } = hostPort(distro)
+  if (launchRead === 'unavailable') {
+    port.deps.readRunningDistros = async () => ({ status: 'unavailable' })
+  }
   const environmentId = `env-${distro}`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these fields.
   const record = { environmentId, distro } as WslHostDeploymentRecord
@@ -189,17 +196,21 @@ async function launchDeferredHost(distro: string) {
       return () => listeners.delete(listener)
     }
   })
-  expect(statuses.get(environmentId)?.state).toBe('distro-stopped')
+  // An unreadable launch read proves no stop, so it publishes nothing.
+  expect(statuses.get(environmentId)?.state).toBe(
+    launchRead === 'confirmed' ? 'distro-stopped' : undefined
+  )
   const focus = (): void => {
     clock += WSL_STOPPED_DISTRO_RECHECK_MS
     app.focus()
   }
+  const notify = (): void => listeners.forEach((listener) => listener())
   const remove = (): void => {
     removed = true
     statuses.delete(environmentId)
-    listeners.forEach((listener) => listener())
+    notify()
   }
-  return { connector, focus, remove }
+  return { connector, focus, remove, notify }
 }
 
 it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
@@ -220,6 +231,7 @@ it('connects a launch-deferred host on focus once its distro was started outside
 it('stops focus reads once a launch-deferred host is removed', async () => {
   const { connector, focus, remove } = await launchDeferredHost('Kali')
   remove()
+  await vi.waitFor(() => expect(awaitsWslDistroStart()).toBe(false))
   const before = runningReads
   for (let times = 0; times < 3; times += 1) {
     focus()
@@ -227,4 +239,16 @@ it('stops focus reads once a launch-deferred host is removed', async () => {
   }
   expect(runningReads).toBe(before)
   expect(connector.connect).not.toHaveBeenCalled()
+})
+
+it('keeps an unpublished launch deferral through another host status change', async () => {
+  const { connector, focus, notify } = await launchDeferredHost('Arch', 'unavailable')
+  // Another host's status moves; this one still has none, and its record remains.
+  notify()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  running = ['Arch']
+  focus()
+  await vi.waitFor(() =>
+    expect(connector.connect).toHaveBeenCalledWith('Arch', { noBoot: true, requireInstalled: true })
+  )
 })
