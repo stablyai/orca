@@ -9,6 +9,7 @@ export type WakaTimeApi = {
   getStatus: () => Promise<WakaTimeStatusSnapshot | null>
   recordActivity: (event: WakaTimeActivityEvent) => void
   syncOpenProjects: (projects: WakaTimeOpenProject[]) => void
+  setRemoteOwnedHosts: (environmentIds: string[]) => void
   flush: () => Promise<WakaTimeStatusSnapshot | null>
   togglePause: () => Promise<WakaTimeStatusSnapshot | null>
   setApiKey: (apiKey: string) => Promise<WakaTimeStatusSnapshot | null>

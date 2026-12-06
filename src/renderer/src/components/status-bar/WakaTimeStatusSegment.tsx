@@ -107,7 +107,7 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
   }
 
   const connectedRemoteHosts = runtimeEnvironments.filter((env) =>
-    isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(runtimeStatuses[env.id]))
+    isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(runtimeStatuses.get(env.id)))
   )
 
   const displayedTarget: RuntimeClientTarget =

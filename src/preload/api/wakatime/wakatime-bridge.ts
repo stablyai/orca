@@ -10,6 +10,9 @@ export const wakatimeApi: WakaTimeApi = {
   syncOpenProjects: (projects) => {
     ipcRenderer.send('wakatime:sync-open-projects', projects)
   },
+  setRemoteOwnedHosts: (environmentIds) => {
+    ipcRenderer.send('wakatime:set-remote-owned-hosts', environmentIds)
+  },
   flush: () => ipcRenderer.invoke('wakatime:flush'),
   togglePause: () => ipcRenderer.invoke('wakatime:toggle-pause'),
   setApiKey: (apiKey) => ipcRenderer.invoke('wakatime:set-api-key', apiKey),

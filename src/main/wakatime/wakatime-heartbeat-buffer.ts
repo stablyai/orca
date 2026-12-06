@@ -4,6 +4,8 @@ import type {
   WakaTimePipelineEvent,
   WakaTimePipelineStage
 } from '../../shared/wakatime/wakatime-types'
+import { runWakaTimeAiSync } from './wakatime-cli-runner'
+import type { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
 
 const MAX_PIPELINE_EVENTS = 50
 const MAX_CLI_CALLS = 10
@@ -43,6 +45,10 @@ export class WakaTimeHeartbeatBuffer {
 
   public drain(): WakaTimeActivityEvent[] {
     return this.queue.splice(0)
+  }
+
+  public peekAll(): WakaTimeActivityEvent[] {
+    return [...this.queue]
   }
 
   public requeueFront(events: readonly WakaTimeActivityEvent[]): void {
@@ -118,5 +124,52 @@ export class WakaTimeFlushTimer {
     clearTimeout(this.timer ?? undefined)
     this.timer = null
     this.deadlineAt = null
+  }
+}
+
+/** Debounces --sync-ai-heartbeats invocations and cancels them immediately when disabled/paused. */
+export class WakaTimeAiSyncDebouncer {
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  public schedule(options: {
+    delayMs: number
+    canRun: () => boolean
+    ensureCliReady: () => Promise<string | null>
+    env: WakaTimeRuntimeEnvironment
+    buffer: WakaTimeHeartbeatBuffer
+    onDone: () => void
+    project?: string
+    projectFolder?: string
+  }): void {
+    if (!options.canRun()) {
+      return
+    }
+    this.clear()
+    this.timer = setTimeout(() => {
+      this.timer = null
+      void (async () => {
+        if (!options.canRun()) {
+          return
+        }
+        const cliPath = await options.ensureCliReady()
+        if (!cliPath || !options.canRun()) {
+          return
+        }
+        options.buffer.recordCliCall(
+          await runWakaTimeAiSync({
+            cliPath,
+            baseArgs: options.env.baseCliArgs(),
+            project: options.project,
+            projectFolder: options.projectFolder
+          })
+        )
+        options.onDone()
+      })()
+    }, options.delayMs)
+  }
+
+  public clear(): void {
+    clearTimeout(this.timer ?? undefined)
+    this.timer = null
   }
 }

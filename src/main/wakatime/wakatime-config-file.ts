@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { DEFAULT_WAKATIME_API_URL } from '../../shared/wakatime/wakatime-types'
@@ -24,6 +25,33 @@ export function getWakaTimeResourcesDir(): string {
 
 export function getWakaTimeConfigPath(): string {
   return join(getWakaTimeHomeDir(), '.wakatime.cfg')
+}
+
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath, fsConstants.F_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Matches wakatime-cli config resolution: WAKATIME_HOME, ~/.wakatime.cfg, then XDG_CONFIG_HOME/wakatime/.wakatime.cfg. */
+export async function resolveWakaTimeConfigPath(): Promise<string> {
+  const envHome = process.env.WAKATIME_HOME?.trim()
+  if (envHome) {
+    return join(envHome, '.wakatime.cfg')
+  }
+  const legacyPath = join(homedir(), '.wakatime.cfg')
+  if (await fileExists(legacyPath)) {
+    return legacyPath
+  }
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config')
+  const xdgPath = join(xdgConfigHome, 'wakatime', '.wakatime.cfg')
+  if (await fileExists(xdgPath)) {
+    return xdgPath
+  }
+  return legacyPath
 }
 
 export function getWakaTimeInternalConfigPath(): string {
@@ -91,7 +119,13 @@ export function parseIniConfig(content: string): Record<string, Record<string, s
       continue
     }
     const key = line.slice(0, eqIndex).trim().toLowerCase()
-    const value = line.slice(eqIndex + 1).trim()
+    const rawValue = line.slice(eqIndex + 1).trim()
+    const value =
+      rawValue.length >= 2 &&
+      ((rawValue.startsWith('"') && rawValue.endsWith('"')) ||
+        (rawValue.startsWith("'") && rawValue.endsWith("'")))
+        ? rawValue.slice(1, -1)
+        : rawValue
     if (key) {
       sections[currentSection][key] = value
     }

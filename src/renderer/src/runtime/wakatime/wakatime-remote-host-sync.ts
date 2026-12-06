@@ -51,7 +51,7 @@ export function startWakaTimeRemoteHostSync(): () => void {
   }
 
   const isHostStillConnected = (environmentId: string): boolean => {
-    const entry = readRuntimeStatuses()[environmentId]
+    const entry = readRuntimeStatuses().get(environmentId)
     return isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
   }
 
@@ -187,7 +187,7 @@ export function startWakaTimeRemoteHostSync(): () => void {
     }
     const statuses = readRuntimeStatuses()
     const connectedIds = new Set<string>()
-    for (const [environmentId, entry] of Object.entries(statuses)) {
+    for (const [environmentId, entry] of statuses.entries()) {
       if (isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))) {
         connectedIds.add(environmentId)
       }

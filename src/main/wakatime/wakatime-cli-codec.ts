@@ -3,9 +3,7 @@ import type {
   WakaTimeActivityEvent,
   WakaTimeApiKeySource,
   WakaTimeCurrentActivity,
-  WakaTimeSettings,
-  WakaTimeTodayBreakdownItem,
-  WakaTimeTodaySummary
+  WakaTimeSettings
 } from '../../shared/wakatime/wakatime-types'
 import { getWakaTimeConfigPath, getWakaTimeLogPath } from './wakatime-config-file'
 
@@ -99,6 +97,25 @@ export function isWakaTimeSourceEnabled(
   }
 }
 
+export function enforceWakaTimeBrowserPrivacy(
+  event: WakaTimeActivityEvent,
+  settings: WakaTimeSettings
+): WakaTimeActivityEvent {
+  if (
+    event.source !== 'browser' ||
+    settings.browserTrackMode !== 'domain' ||
+    event.entityType !== 'url'
+  ) {
+    return event
+  }
+  try {
+    const parsed = new URL(event.entity)
+    return { ...event, entity: parsed.hostname, entityType: 'domain' }
+  } catch {
+    return event
+  }
+}
+
 export function resolveWakaTimeSkipStage(
   event: WakaTimeActivityEvent,
   entity: string,
@@ -125,6 +142,7 @@ export function buildWakaTimeBaseCliArgs(options: {
   apiKey: string | null
   apiKeySource: WakaTimeApiKeySource
   apiUrl: string
+  configPath?: string
 }): string[] {
   const args: string[] = ['--plugin', options.pluginUserAgent]
   if (
@@ -138,7 +156,12 @@ export function buildWakaTimeBaseCliArgs(options: {
   if (options.apiUrl) {
     args.push('--api-url', options.apiUrl)
   }
-  args.push('--config', getWakaTimeConfigPath(), '--log-file', getWakaTimeLogPath())
+  args.push(
+    '--config',
+    options.configPath ?? getWakaTimeConfigPath(),
+    '--log-file',
+    getWakaTimeLogPath()
+  )
   return args
 }
 
@@ -162,7 +185,7 @@ export function buildWakaTimeHeartbeatArgs(
   if (event.isWrite) {
     args.push('--write')
   }
-  if (event.isUnsavedEntity) {
+  if (event.isUnsavedEntity || (event.isRemote && event.entityType === 'file')) {
     args.push('--is-unsaved-entity')
   }
   if (typeof event.lineNumber === 'number' && event.lineNumber > 0) {
@@ -206,7 +229,7 @@ export function serializeExtraHeartbeats(events: readonly WakaTimeActivityEvent[
     if (event.isWrite) {
       payload.is_write = true
     }
-    if (event.isUnsavedEntity) {
+    if (event.isUnsavedEntity || (event.isRemote && event.entityType === 'file')) {
       payload.is_unsaved_entity = true
     }
     if (typeof event.lineNumber === 'number' && event.lineNumber > 0) {
@@ -237,71 +260,4 @@ export function serializeExtraHeartbeats(events: readonly WakaTimeActivityEvent[
     return payload
   })
   return `${JSON.stringify(payloads)}\n`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object'
-}
-
-function parseBreakdownItems(value: unknown): WakaTimeTodayBreakdownItem[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
-  const items: WakaTimeTodayBreakdownItem[] = []
-  for (const entry of value) {
-    if (
-      isRecord(entry) &&
-      typeof entry.name === 'string' &&
-      typeof entry.text === 'string' &&
-      typeof entry.total_seconds === 'number'
-    ) {
-      items.push({ name: entry.name, text: entry.text, totalSeconds: entry.total_seconds })
-      if (items.length >= 8) {
-        break
-      }
-    }
-  }
-  return items
-}
-
-export function parseWakaTimeTodayJson(
-  raw: string,
-  source: 'oauth' | 'cli' = 'cli'
-): WakaTimeTodaySummary | null {
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) {
-      return null
-    }
-    // OAuth /summaries?range=today returns { data: [{ grand_total, projects, categories }] };
-    // CLI --today --output raw-json returns { data: { grand_total, projects, categories } };
-    // CLI --today --output json returns { text: "2 hrs 14 mins", has_team_features: true }.
-    const dataNode = Array.isArray(parsed.data)
-      ? isRecord(parsed.data[0])
-        ? parsed.data[0]
-        : null
-      : isRecord(parsed.data)
-        ? parsed.data
-        : parsed
-
-    const grandTotal = dataNode && isRecord(dataNode.grand_total) ? dataNode.grand_total : null
-    const rawText =
-      typeof grandTotal?.text === 'string' && grandTotal.text.trim().length > 0
-        ? grandTotal.text.trim()
-        : typeof parsed.text === 'string' && parsed.text.trim().length > 0
-          ? parsed.text.trim()
-          : '0 mins'
-    const totalSeconds =
-      typeof grandTotal?.total_seconds === 'number' ? grandTotal.total_seconds : 0
-    return {
-      text: rawText,
-      totalSeconds,
-      projects: dataNode ? parseBreakdownItems(dataNode.projects) : [],
-      categories: dataNode ? parseBreakdownItems(dataNode.categories) : [],
-      fetchedAt: Date.now(),
-      source
-    }
-  } catch {
-    return null
-  }
 }

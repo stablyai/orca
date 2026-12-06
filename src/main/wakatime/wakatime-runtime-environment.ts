@@ -7,6 +7,7 @@ import {
 import { resolveWakaTimeCredentials } from './wakatime-api-key-store'
 import { buildWakaTimeBaseCliArgs } from './wakatime-cli-codec'
 import { ensureWakaTimeCli } from './wakatime-cli-manager'
+import { getWakaTimeConfigPath } from './wakatime-config-file'
 
 export class WakaTimeRuntimeEnvironment {
   public readonly pluginUserAgent: string
@@ -18,6 +19,7 @@ export class WakaTimeRuntimeEnvironment {
   public oauthToken: string | null = null
   public oauthTokenSource: WakaTimeOAuthTokenSource = 'none'
   public apiUrl: string = DEFAULT_WAKATIME_API_URL
+  public configPath: string = getWakaTimeConfigPath()
   public lastCliError: string | null = null
   private cliEnsurePromise: Promise<string | null> | null = null
   private readonly onChanged: () => void
@@ -34,6 +36,7 @@ export class WakaTimeRuntimeEnvironment {
     this.oauthToken = resolved.oauthToken
     this.oauthTokenSource = resolved.oauthTokenSource
     this.apiUrl = resolved.apiUrl
+    this.configPath = resolved.configPath
     this.onChanged()
   }
 
@@ -80,7 +83,8 @@ export class WakaTimeRuntimeEnvironment {
       pluginUserAgent: this.pluginUserAgent,
       apiKey: this.apiKey,
       apiKeySource: this.apiKeySource,
-      apiUrl: this.apiUrl
+      apiUrl: this.apiUrl,
+      configPath: this.configPath
     })
   }
 }

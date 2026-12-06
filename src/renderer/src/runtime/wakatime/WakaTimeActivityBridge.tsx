@@ -21,7 +21,11 @@ import {
   resolveWakaTimeActivityRoute
 } from './wakatime-host-routing'
 import { startWakaTimeRemoteHostSync } from './wakatime-remote-host-sync'
-import { doesRemoteHostOwnWakaTime, subscribeWakaTimeHostOwnership } from './wakatime-status-store'
+import {
+  doesRemoteHostOwnWakaTime,
+  getRemoteOwnedWakaTimeHostIds,
+  subscribeWakaTimeHostOwnership
+} from './wakatime-status-store'
 
 const RAPID_SWITCH_WINDOW_MS = 10_000
 const RAPID_SWITCH_THRESHOLD = 3
@@ -116,9 +120,15 @@ export function WakaTimeActivityBridge(): null {
       }
     }
 
+    const syncRemoteOwnedHosts = (): void => {
+      window.api.wakatime?.setRemoteOwnedHosts(getRemoteOwnedWakaTimeHostIds())
+    }
+
     const unsubscribeOwnership = subscribeWakaTimeHostOwnership(() => {
+      syncRemoteOwnedHosts()
       syncOpenProjectsIfChanged(true)
     })
+    syncRemoteOwnedHosts()
 
     const unsubscribeEditorSignal = subscribeWakaTimeEditorSignal((signal) => {
       if (!windowFocused || document.visibilityState === 'hidden') {

@@ -6,11 +6,8 @@ import type {
   WakaTimePipelineStage,
   WakaTimeTodaySummary
 } from '../../shared/wakatime/wakatime-types'
-import {
-  buildWakaTimeHeartbeatArgs,
-  parseWakaTimeTodayJson,
-  serializeExtraHeartbeats
-} from './wakatime-cli-codec'
+import { buildWakaTimeHeartbeatArgs, serializeExtraHeartbeats } from './wakatime-cli-codec'
+import { parseWakaTimeTodayJson } from './wakatime-today-tracker'
 
 export const MAX_WAKATIME_LAUNCH_RETRY_BACKOFF_MS = 5 * 60_000
 

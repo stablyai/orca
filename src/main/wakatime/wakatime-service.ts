@@ -32,6 +32,7 @@ class WakaTimeService {
   private broadcastTimer: ReturnType<typeof setTimeout> | null = null
   private currentSettings: WakaTimeSettings = getDefaultWakaTimeSettings()
   private readonly statusListeners = new Set<WakaTimeStatusListener>()
+  private remoteOwnedHosts = new Set<string>()
 
   public initialize(store: WakaTimeServiceStore): void {
     if (this.engine) {
@@ -51,6 +52,7 @@ class WakaTimeService {
     this.agentTracker = new WakaTimeAgentWorkTracker({
       store,
       getKeepaliveIntervalMs: () => this.currentSettings.heartbeatIntervalSeconds * 1000,
+      isRemoteHostOwned: (environmentId) => this.remoteOwnedHosts.has(environmentId),
       onEmitActivity: (event) => this.engine?.recordActivity(event),
       onAiTurnCompleted: (project, projectFolder) =>
         this.engine?.scheduleAiHeartbeatSync(project, projectFolder),
@@ -75,6 +77,10 @@ class WakaTimeService {
   public syncOpenProjects(projects: readonly WakaTimeOpenProject[]): void {
     this.relayScheduler?.setOpenProjects(projects)
     this.scheduleBroadcast()
+  }
+
+  public setRemoteOwnedHosts(environmentIds: readonly string[]): void {
+    this.remoteOwnedHosts = new Set(environmentIds)
   }
 
   public recordActivity(event: WakaTimeActivityEvent): void {

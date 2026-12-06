@@ -98,6 +98,16 @@ export function doesRemoteHostOwnWakaTime(environmentId: string): boolean {
   return isHostOwner(hostEntries.get(environmentId))
 }
 
+export function getRemoteOwnedWakaTimeHostIds(): string[] {
+  const owned: string[] = []
+  for (const [hostKey, entry] of hostEntries.entries()) {
+    if (hostKey !== 'local' && isHostOwner(entry)) {
+      owned.push(hostKey)
+    }
+  }
+  return owned
+}
+
 export function subscribeWakaTimeHostOwnership(listener: Listener): () => void {
   ownershipListeners.add(listener)
   return () => {

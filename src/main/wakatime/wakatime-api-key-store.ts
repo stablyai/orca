@@ -5,9 +5,9 @@ import type {
   WakaTimeOAuthTokenSource
 } from '../../shared/wakatime/wakatime-types'
 import {
-  getWakaTimeConfigPath,
   normalizeWakaTimeApiUrl,
-  readIniSettingWithImports
+  readIniSettingWithImports,
+  resolveWakaTimeConfigPath
 } from './wakatime-config-file'
 
 export type ResolvedWakaTimeCredentials = {
@@ -16,6 +16,7 @@ export type ResolvedWakaTimeCredentials = {
   oauthToken: string | null
   oauthTokenSource: WakaTimeOAuthTokenSource
   apiUrl: string
+  configPath: string
 }
 
 const wakatimeApiKeyStore = createEncryptedApiKeyFileStore({
@@ -123,7 +124,7 @@ async function resolveOAuthToken(): Promise<{
 export async function resolveWakaTimeCredentials(
   settingsApiUrl: string | undefined
 ): Promise<ResolvedWakaTimeCredentials> {
-  const cfgPath = getWakaTimeConfigPath()
+  const cfgPath = await resolveWakaTimeConfigPath()
 
   const cfgApiUrl = await readIniSettingWithImports(cfgPath, 'settings', 'api_url')
   const apiUrl = normalizeWakaTimeApiUrl(
@@ -134,7 +135,13 @@ export async function resolveWakaTimeCredentials(
   try {
     const storedKey = await wakatimeApiKeyStore.read()
     if (storedKey && storedKey.trim().length > 0) {
-      return { apiKey: storedKey.trim(), apiKeySource: 'orca', ...oauth, apiUrl }
+      return {
+        apiKey: storedKey.trim(),
+        apiKeySource: 'orca',
+        ...oauth,
+        apiUrl,
+        configPath: cfgPath
+      }
     }
   } catch {
     // Ignore unreadable encrypted store and fall through to env / ~/.wakatime.cfg.
@@ -142,21 +149,21 @@ export async function resolveWakaTimeCredentials(
 
   const envKey = process.env.WAKATIME_API_KEY?.trim()
   if (envKey) {
-    return { apiKey: envKey, apiKeySource: 'env', ...oauth, apiUrl }
+    return { apiKey: envKey, apiKeySource: 'env', ...oauth, apiUrl, configPath: cfgPath }
   }
 
   const cfgKey = await readIniSettingWithImports(cfgPath, 'settings', 'api_key')
   if (cfgKey) {
-    return { apiKey: cfgKey, apiKeySource: 'wakatime-cfg', ...oauth, apiUrl }
+    return { apiKey: cfgKey, apiKeySource: 'wakatime-cfg', ...oauth, apiUrl, configPath: cfgPath }
   }
 
   const vaultCmd = await readIniSettingWithImports(cfgPath, 'settings', 'api_key_vault_cmd')
   if (vaultCmd) {
     const vaultKey = await resolveVaultApiKey(vaultCmd)
     if (vaultKey) {
-      return { apiKey: vaultKey, apiKeySource: 'vault', ...oauth, apiUrl }
+      return { apiKey: vaultKey, apiKeySource: 'vault', ...oauth, apiUrl, configPath: cfgPath }
     }
   }
 
-  return { apiKey: null, apiKeySource: 'none', ...oauth, apiUrl }
+  return { apiKey: null, apiKeySource: 'none', ...oauth, apiUrl, configPath: cfgPath }
 }

@@ -5,6 +5,11 @@ import {
   type AgentSessionSink
 } from '../stats/agent-session-transition-recorder'
 import type { WakaTimeActivityEvent } from '../../shared/wakatime/wakatime-types'
+import {
+  isRemoteExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 export type WakaTimeAgentWorkStore = Pick<Store, 'getRepos' | 'getFolderWorkspaces'>
@@ -17,6 +22,17 @@ type ActiveAgentSession = {
   project?: string
   projectFolder?: string
   isRemote: boolean
+  environmentId?: string
+}
+
+function resolveEnvironmentIdFromHost(
+  hostId: ExecutionHostId | null | undefined
+): string | undefined {
+  if (!hostId) {
+    return undefined
+  }
+  const parsed = parseExecutionHostId(hostId)
+  return parsed?.kind === 'runtime' ? parsed.environmentId : undefined
 }
 
 function resolveAgentWorktreeContext(
@@ -34,8 +50,10 @@ function resolveAgentWorktreeContext(
     return {
       project: folderWorkspace.name,
       projectFolder: folderWorkspace.folderPath,
-      isRemote:
-        folderWorkspace.executionHostId !== undefined && folderWorkspace.executionHostId !== 'local'
+      isRemote: Boolean(
+        folderWorkspace.executionHostId && isRemoteExecutionHostId(folderWorkspace.executionHostId)
+      ),
+      environmentId: resolveEnvironmentIdFromHost(folderWorkspace.executionHostId)
     }
   }
 
@@ -47,7 +65,8 @@ function resolveAgentWorktreeContext(
     return {
       project: repo?.displayName,
       projectFolder: worktreePath || repo?.path,
-      isRemote: repo?.executionHostId !== undefined && repo.executionHostId !== 'local'
+      isRemote: Boolean(repo?.executionHostId && isRemoteExecutionHostId(repo.executionHostId)),
+      environmentId: resolveEnvironmentIdFromHost(repo?.executionHostId)
     }
   }
 
@@ -64,6 +83,7 @@ export class WakaTimeAgentWorkTracker {
     private readonly options: {
       store: WakaTimeAgentWorkStore
       getKeepaliveIntervalMs: () => number
+      isRemoteHostOwned: (environmentId: string) => boolean
       onEmitActivity: (event: WakaTimeActivityEvent) => void
       onAiTurnCompleted: (project?: string, projectFolder?: string) => void
       onActiveCountChanged: () => void
@@ -77,8 +97,8 @@ export class WakaTimeAgentWorkTracker {
     const sink: AgentSessionSink = {
       onAgentStart: (paneKey, _at, _repoId, worktreeId) => {
         const ctx = resolveAgentWorktreeContext(this.options.store, worktreeId)
-        // Skip remote-owned sessions here: the remote host runs its own tracker, avoiding double counting.
-        if (ctx.isRemote) {
+        // Skip only when the remote host owns WakaTime; otherwise retain local fallback.
+        if (ctx.environmentId && this.options.isRemoteHostOwned(ctx.environmentId)) {
           return
         }
         const session: ActiveAgentSession = { paneKey, ...ctx }

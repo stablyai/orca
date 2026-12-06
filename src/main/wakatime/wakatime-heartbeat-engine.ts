@@ -7,25 +7,29 @@ import type {
   WakaTimeStatusSnapshot,
   WakaTimeTodaySummary
 } from '../../shared/wakatime/wakatime-types'
-import { createWakaTimeCurrentActivity, resolveWakaTimeSkipStage } from './wakatime-cli-codec'
 import {
-  computeWakaTimeLaunchRetryDelayMs,
-  runWakaTimeAiSync,
-  runWakaTimeHeartbeatBatch,
-  runWakaTimeTodayWithFallback
-} from './wakatime-cli-runner'
+  createWakaTimeCurrentActivity,
+  enforceWakaTimeBrowserPrivacy,
+  resolveWakaTimeSkipStage
+} from './wakatime-cli-codec'
+import { runWakaTimeHeartbeatBatch } from './wakatime-cli-runner'
 import {
   buildWakaTimeHealthCheckResult,
   buildWakaTimeStatusSnapshot
 } from './wakatime-health-check'
-import { WakaTimeFlushTimer, WakaTimeHeartbeatBuffer } from './wakatime-heartbeat-buffer'
 import {
-  loadAndClearPendingWakaTimeHeartbeats,
-  savePendingWakaTimeHeartbeats
+  WakaTimeAiSyncDebouncer,
+  WakaTimeFlushTimer,
+  WakaTimeHeartbeatBuffer
+} from './wakatime-heartbeat-buffer'
+import {
+  readPendingWakaTimeHeartbeats,
+  reconcileWakaTimeBatchOutcome,
+  writePendingWakaTimeHeartbeats
 } from './wakatime-pending-queue'
 import { WakaTimeRuntimeEnvironment } from './wakatime-runtime-environment'
+import { WakaTimeTodayTracker } from './wakatime-today-tracker'
 
-const TODAY_FETCH_THROTTLE_MS = 60_000
 const AI_SYNC_DEBOUNCE_MS = 15_000
 const WRITE_FLUSH_DELAY_MS = 2_000
 
@@ -33,17 +37,16 @@ export class WakaTimeHeartbeatEngine {
   private readonly onStatusChanged: () => void
   private readonly buffer = new WakaTimeHeartbeatBuffer()
   private readonly env: WakaTimeRuntimeEnvironment
+  private readonly flushTimer = new WakaTimeFlushTimer()
+  private readonly aiSyncDebouncer = new WakaTimeAiSyncDebouncer()
+  private readonly todayTracker = new WakaTimeTodayTracker()
   private settings: WakaTimeSettings
   private paused = false
   private connectionState: WakaTimeConnectionState = 'idle'
   private lastError: string | null = null
-  private today: WakaTimeTodaySummary | null = null
-  private lastTodayFetchAt = 0
   private currentActivity: WakaTimeCurrentActivity | null = null
-  private activeSendPromise: Promise<void> | null = null
-  private readonly flushTimer = new WakaTimeFlushTimer()
+  private activeFlushPromise: Promise<void> | null = null
   private consecutiveLaunchFailures = 0
-  private aiSyncTimer: ReturnType<typeof setTimeout> | null = null
   private sentCountSession = 0
   private lastSentAt: number | null = null
 
@@ -59,11 +62,11 @@ export class WakaTimeHeartbeatEngine {
 
   public async initialize(): Promise<void> {
     await this.refreshCredentials()
-    const restored = await loadAndClearPendingWakaTimeHeartbeats()
+    const restored = await readPendingWakaTimeHeartbeats()
     if (restored.length > 0) {
       this.buffer.requeueFront(restored)
       if (this.settings.enabled && !this.paused && this.env.apiKey) {
-        this.scheduleFlush(this.settings.flushIntervalSeconds * 1000)
+        this.flushTimer.schedule(this.settings.flushIntervalSeconds * 1000, () => void this.flush())
       }
     }
     if (this.settings.enabled && (this.env.apiKey || this.env.oauthToken)) {
@@ -76,6 +79,12 @@ export class WakaTimeHeartbeatEngine {
     const needsRefresh =
       this.settings.apiUrl !== next.apiUrl || (!this.settings.enabled && next.enabled)
     this.settings = next
+    if (!next.enabled) {
+      this.flushTimer.clear()
+    }
+    if (!next.enabled || !next.syncAiHeartbeats) {
+      this.aiSyncDebouncer.clear()
+    }
     if (needsRefresh) {
       void this.refreshCredentials().then(() => {
         if (next.enabled && this.env.apiKey) {
@@ -90,6 +99,9 @@ export class WakaTimeHeartbeatEngine {
 
   public async refreshCredentials(): Promise<void> {
     await this.env.refreshCredentials(this.settings.apiUrl)
+    if (this.todayTracker.syncContext(this.env)) {
+      this.onStatusChanged()
+    }
     if (this.env.apiKey && this.connectionState === 'invalid-key') {
       this.connectionState = 'idle'
       this.lastError = null
@@ -99,6 +111,9 @@ export class WakaTimeHeartbeatEngine {
 
   public togglePause(): boolean {
     this.paused = !this.paused
+    if (this.paused) {
+      this.aiSyncDebouncer.clear()
+    }
     this.onStatusChanged()
     return this.paused
   }
@@ -111,7 +126,8 @@ export class WakaTimeHeartbeatEngine {
     return cliPath
   }
 
-  public recordActivity(event: WakaTimeActivityEvent): void {
+  public recordActivity(rawEvent: WakaTimeActivityEvent): void {
+    const event = enforceWakaTimeBrowserPrivacy(rawEvent, this.settings)
     const entity = event.entity.trim()
     if (!entity) {
       return
@@ -135,64 +151,64 @@ export class WakaTimeHeartbeatEngine {
       return
     }
     this.buffer.recordEvent('enqueued', event.source, entity, debug, event.category)
-    this.scheduleFlush(
-      event.isWrite ? WRITE_FLUSH_DELAY_MS : this.settings.flushIntervalSeconds * 1000
+    this.flushTimer.schedule(
+      event.isWrite ? WRITE_FLUSH_DELAY_MS : this.settings.flushIntervalSeconds * 1000,
+      () => void this.flush()
     )
     this.onStatusChanged()
   }
 
   public scheduleAiHeartbeatSync(project?: string, projectFolder?: string): void {
-    if (
-      !this.settings.enabled ||
-      this.paused ||
-      !this.settings.syncAiHeartbeats ||
-      !this.env.apiKey
-    ) {
-      return
-    }
-    clearTimeout(this.aiSyncTimer ?? undefined)
-    this.aiSyncTimer = setTimeout(() => {
-      this.aiSyncTimer = null
-      void this.syncAi(project, projectFolder)
-    }, AI_SYNC_DEBOUNCE_MS)
-  }
-
-  private async syncAi(project?: string, projectFolder?: string): Promise<void> {
-    const cliPath = this.env.apiKey ? await this.ensureCliReady() : null
-    if (!cliPath) {
-      return
-    }
-    this.buffer.recordCliCall(
-      await runWakaTimeAiSync({ cliPath, baseArgs: this.env.baseCliArgs(), project, projectFolder })
-    )
-    this.onStatusChanged()
+    this.aiSyncDebouncer.schedule({
+      delayMs: AI_SYNC_DEBOUNCE_MS,
+      canRun: () =>
+        Boolean(
+          this.settings.enabled && !this.paused && this.settings.syncAiHeartbeats && this.env.apiKey
+        ),
+      ensureCliReady: () => this.ensureCliReady(),
+      env: this.env,
+      buffer: this.buffer,
+      onDone: this.onStatusChanged,
+      project,
+      projectFolder
+    })
   }
 
   public async flush(): Promise<void> {
     this.flushTimer.clear()
-    if (this.activeSendPromise || this.buffer.queuedCount === 0) {
+    if (this.activeFlushPromise) {
+      await this.activeFlushPromise
       return
     }
-    if (!this.env.apiKey) {
-      await this.refreshCredentials()
-    }
-    const cliPath = this.env.apiKey ? await this.ensureCliReady() : null
-    if (!cliPath) {
+    if (!this.settings.enabled || this.buffer.queuedCount === 0) {
       return
     }
-    const batch = this.buffer.drain()
-    const sendPromise = this.sendBatch(cliPath, batch)
-    this.activeSendPromise = sendPromise
+    const run = this.executeFlush()
+    this.activeFlushPromise = run
     try {
-      await sendPromise
+      await run
     } finally {
-      if (this.activeSendPromise === sendPromise) {
-        this.activeSendPromise = null
+      if (this.activeFlushPromise === run) {
+        this.activeFlushPromise = null
       }
     }
   }
 
-  private async sendBatch(cliPath: string, batch: WakaTimeActivityEvent[]): Promise<void> {
+  private async executeFlush(): Promise<void> {
+    if (!this.env.apiKey) {
+      await this.refreshCredentials()
+    }
+    if (!this.settings.enabled || !this.env.apiKey || this.buffer.queuedCount === 0) {
+      return
+    }
+    const cliPath = await this.ensureCliReady()
+    if (!cliPath || !this.settings.enabled || this.buffer.queuedCount === 0) {
+      return
+    }
+    const batch = this.buffer.drain()
+    if (batch.length === 0) {
+      return
+    }
     const primary = batch[0]
     const debug = this.settings.debugLogging
     this.connectionState = 'sending'
@@ -208,64 +224,45 @@ export class WakaTimeHeartbeatEngine {
       })
       this.connectionState = outcome.connectionState
       this.lastError = outcome.lastError
-      this.buffer.recordCliCall(outcome.cliCall)
-      this.buffer.recordEvent(
-        outcome.pipelineStage,
-        primary.source,
-        primary.entity,
-        debug,
-        primary.category,
-        outcome.lastError ?? undefined
-      )
+      const reconciled = reconcileWakaTimeBatchOutcome({
+        batch,
+        outcome,
+        buffer: this.buffer,
+        debugLogging: this.settings.debugLogging,
+        flushIntervalSeconds: this.settings.flushIntervalSeconds,
+        consecutiveLaunchFailures: this.consecutiveLaunchFailures
+      })
+      this.consecutiveLaunchFailures = reconciled.consecutiveLaunchFailures
+      retryDelayMs = reconciled.retryDelayMs
       if (outcome.sentCount > 0) {
-        this.consecutiveLaunchFailures = 0
         this.sentCountSession += outcome.sentCount
         this.lastSentAt = Date.now()
         void this.refreshToday(false)
-      } else if (outcome.pipelineStage === 'send_offline') {
-        this.consecutiveLaunchFailures = 0
-      } else if (outcome.cliCall.exitCode === null) {
-        this.buffer.requeueFront(batch)
-        this.consecutiveLaunchFailures += 1
-        retryDelayMs = computeWakaTimeLaunchRetryDelayMs(
-          this.settings.flushIntervalSeconds,
-          this.consecutiveLaunchFailures
-        )
       }
     } finally {
-      if (this.buffer.queuedCount > 0) {
-        this.scheduleFlush(retryDelayMs ?? this.settings.flushIntervalSeconds * 1000)
+      if (this.settings.enabled && this.buffer.queuedCount > 0) {
+        this.flushTimer.schedule(
+          retryDelayMs ?? this.settings.flushIntervalSeconds * 1000,
+          () => void this.flush()
+        )
       }
       this.onStatusChanged()
     }
   }
 
   public async refreshToday(force: boolean): Promise<WakaTimeTodaySummary | null> {
-    const now = Date.now()
-    const hasAuth = Boolean(this.env.oauthToken || this.env.apiKey)
-    if (!hasAuth || (!force && now - this.lastTodayFetchAt < TODAY_FETCH_THROTTLE_MS)) {
-      return hasAuth ? this.today : null
-    }
-    this.lastTodayFetchAt = now
-    const result = await runWakaTimeTodayWithFallback({
-      apiUrl: this.env.apiUrl,
-      oauthToken: this.env.oauthToken,
-      pluginUserAgent: this.env.pluginUserAgent,
+    return this.todayTracker.refresh({
+      force,
+      env: this.env,
+      buffer: this.buffer,
       ensureCliReady: () => this.ensureCliReady(),
-      baseArgs: () => this.env.baseCliArgs()
-    })
-    if (!result) {
-      return this.today
-    }
-    this.buffer.recordCliCall(result.cliCall)
-    if (result.summary) {
-      this.today = result.summary
-      if (this.connectionState === 'idle') {
-        this.connectionState = 'connected'
+      onUpdated: () => {
+        if (this.connectionState === 'idle') {
+          this.connectionState = 'connected'
+        }
+        this.onStatusChanged()
       }
-      this.onStatusChanged()
-    }
-    return this.today
+    })
   }
 
   public async runHealthCheck(): Promise<WakaTimeHealthCheckResult> {
@@ -290,7 +287,7 @@ export class WakaTimeHeartbeatEngine {
       env: this.env,
       connectionState: this.connectionState,
       lastError: this.lastError,
-      today: this.today,
+      today: this.todayTracker.today,
       currentActivity: this.currentActivity,
       buffer: this.buffer,
       sentCountSession: this.sentCountSession,
@@ -299,17 +296,14 @@ export class WakaTimeHeartbeatEngine {
   }
 
   public async dispose(): Promise<void> {
-    clearTimeout(this.aiSyncTimer ?? undefined)
-    this.aiSyncTimer = null
+    this.aiSyncDebouncer.clear()
     this.flushTimer.clear()
-    await this.activeSendPromise?.catch(() => {})
-    await this.flush()
+    // Checkpoint unsent queue before waiting on CLI so a tight quit deadline cannot drop it.
     if (this.buffer.queuedCount > 0) {
-      await savePendingWakaTimeHeartbeats(this.buffer.drain()).catch(() => {})
+      await writePendingWakaTimeHeartbeats(this.buffer.peekAll())
     }
-  }
-
-  private scheduleFlush(delayMs: number): void {
-    this.flushTimer.schedule(delayMs, () => void this.flush())
+    await this.activeFlushPromise?.catch(() => {})
+    await this.flush()
+    await writePendingWakaTimeHeartbeats(this.buffer.peekAll())
   }
 }

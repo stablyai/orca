@@ -66,6 +66,15 @@ export function registerWakaTimeHandlers(store: Store): void {
     wakatimeService.syncOpenProjects(payload.filter(isWakaTimeOpenProject))
   })
 
+  ipcMain.on('wakatime:set-remote-owned-hosts', (_event, payload: unknown) => {
+    if (!Array.isArray(payload)) {
+      return
+    }
+    wakatimeService.setRemoteOwnedHosts(
+      payload.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    )
+  })
+
   ipcMain.handle('wakatime:flush', async () => {
     return wakatimeService.flush()
   })
