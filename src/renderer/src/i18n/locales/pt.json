@@ -32250,5 +32250,10 @@
     "rowCount_one": "{{count}} item",
     "rowCount_other": "{{count}} itens",
     "rowCount_many": "{{count}} itens"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
+    }
   }
 }

@@ -31682,5 +31682,10 @@
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",
     "rowCount_other": "항목 {{count}}개"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "새 체크아웃이 이 폴더를 사용 중이므로 폴더를 그대로 두었습니다"
+    }
   }
 }

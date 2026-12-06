@@ -31819,5 +31819,10 @@
     "rowCount_one": "{{count}} élément",
     "rowCount_other": "{{count}} éléments",
     "rowCount_many": "{{count}} éléments"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
+    }
   }
 }

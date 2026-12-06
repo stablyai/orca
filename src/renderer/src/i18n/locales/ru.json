@@ -32339,5 +32339,10 @@
     "rowCount_other": "{{count}} элемента",
     "rowCount_few": "{{count}} элемента",
     "rowCount_many": "{{count}} элемента"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Папку сохранили, так как её теперь использует новая рабочая копия"
+    }
   }
 }

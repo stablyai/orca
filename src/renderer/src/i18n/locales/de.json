@@ -31318,5 +31318,10 @@
     "toDo": "Offen",
     "rowCount_one": "{{count}} Eintrag",
     "rowCount_other": "{{count}} Einträge"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
+    }
   }
 }

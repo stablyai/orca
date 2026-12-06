@@ -31828,5 +31828,10 @@
     "rowCount_one": "{{count}} elemento",
     "rowCount_other": "{{count}} elementos",
     "rowCount_many": "{{count}} elementos"
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Se conservó esta carpeta porque ahora la usa un nuevo checkout"
+    }
   }
 }
