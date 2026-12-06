@@ -329,7 +329,6 @@ describe('a Home Chat for each person', () => {
     await unnamed(bots)
     const host = hostOf(bot)
     const recentSection = () => {
-      const now = Date.now()
       const rows = listBotChats(
         conversationRecordReader(rig!.store),
         host.db(),
@@ -337,6 +336,7 @@ describe('a Home Chat for each person', () => {
         HOST_TEST_SESSION,
         host.backgroundRuns
       )
+      const now = rows.reduce((max, row) => Math.max(max, row.lastActivityAt), 0)
       const candidates = rows.map((row) => ({
         id: row.id,
         title: row.title,
