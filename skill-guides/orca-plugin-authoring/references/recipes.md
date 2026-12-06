@@ -38,7 +38,16 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
 
 ## Handling inputs in an HTML panel
 
-In the iframe backend, the sandbox blocks native form submission, including submit-time validation and the form’s `submit` handler. In the default isolated webview, native validation and a `submit` handler can run. Call `preventDefault()` in that handler because the guest’s `form-action 'none'` policy blocks form navigation. For a control that works on both backends, use a `type="button"` and handle its click and Enter on the relevant inputs. Read and validate the fields in the shared action function before sending them through the Orca bridge.
+Browser clients use a sandboxed iframe even when isolated frames are enabled. The sandbox blocks
+native form submission, including submit-time validation and the form's `submit` handler. The
+desktop app uses an isolated webview by default, where native validation and a `submit` handler
+can run. If you handle `submit` there, call `preventDefault()` in that handler. The guest's
+`form-action 'none'` policy blocks form navigation.
+
+For an action that works on both backends, use a `type="button"` and handle its click and
+`keydown` on the relevant inputs. When you handle Enter, call `event.preventDefault()` before
+invoking the shared action to stop implicit submission and native validation. Read and validate
+the fields in the shared action before sending them through the Orca bridge.
 
 ## Live agent status in a panel
 
