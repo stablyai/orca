@@ -29,7 +29,7 @@ import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { acpSessionStartMeta } from '../../launch/acp-session-meta'
+import { acpAcceptedInstructions, acpSessionStartMeta } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
@@ -83,15 +83,11 @@ export async function initializeAcpStructuredSession(
   const initialized = await connection.initialize()
   assertStarting()
   observeAcpForkSupport(spec.agent, initialized)
-  const sessionMetaRefused = Boolean(
-    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
+  const { sessionMetaRefused, systemPrompt } = acpAcceptedInstructions(
+    launch,
+    initialized,
+    agentName
   )
-  if (sessionMetaRefused && !launch.sessionMetaOptional) {
-    const version = initialized.agentInfo?.version
-    throw new Error(
-      `${agentName}${version ? ` ${version}` : ''} cannot take this chat's standing instructions, so it did not start`
-    )
-  }
   const sessionMeta = sessionMetaRefused ? undefined : launch.sessionMeta
   options.adoptInitialize(initialized)
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
@@ -106,6 +102,7 @@ export async function initializeAcpStructuredSession(
           antigravityChatAuth: launch.antigravityChatAuth
         })
   const setup = {
+    ...(systemPrompt ? { systemPrompt } : {}),
     authMethodId,
     ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
     authMethodUnavailableMessage: spec.authMethodUnavailableMessage,

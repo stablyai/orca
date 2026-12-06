@@ -132,6 +132,10 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['dsh', 'web'],
     installCommand: 'npm install -g @deepseek-ai/dsh'
   },
+  {
+    agent: 'trae',
+    loginCommand: ['trae-agent', 'login']
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',

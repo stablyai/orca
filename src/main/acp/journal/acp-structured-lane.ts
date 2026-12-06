@@ -83,6 +83,7 @@ export class AcpStructuredLane {
     this.translator = new AcpTimelineTranslator({
       sessionId: deps.providerSessionId,
       dialect: deps.dialect,
+      messageIdNamespace: deps.requestGeneration ?? deps.generation,
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
       numbersMessages: deps.requestGeneration !== undefined

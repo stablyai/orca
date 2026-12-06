@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
+import { TRAE_LAUNCH_SPEC } from '../../trae/trae-acp-launch-spec'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 // A relayed chat's messages without ids are numbered within their prompt's turn, so a relaunch that
@@ -39,6 +40,36 @@ function textRows(translator: AcpTimelineTranslator, replay: unknown[]): unknown
       .flatMap((event) => (event.type === 'text.delta' ? [event.item] : []))
   )
 }
+
+it('keeps chunks together without reusing Trae journal rows after a process restart', () => {
+  const chunk = {
+    sessionId: 'trae-session',
+    update: {
+      sessionUpdate: 'agent_message_chunk',
+      messageId: 'msg_0',
+      content: { type: 'text', text: 'hello' }
+    }
+  }
+  const processRows = (generation: string) => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: 'trae-session',
+      dialect: TRAE_LAUNCH_SPEC.dialect,
+      messageIdNamespace: generation
+    })
+    translator.openPrompt('send-1', 1)
+    return textRows(translator, [chunk, chunk])
+  }
+  const before = processRows('process-1')
+  const after = processRows('process-2')
+  expect(before).toEqual([
+    { id: 'message:["[\\"process-1\\",\\"msg_0\\"]","assistant"]' },
+    { id: 'message:["[\\"process-1\\",\\"msg_0\\"]","assistant"]' }
+  ])
+  expect(after).toEqual([
+    { id: 'message:["[\\"process-2\\",\\"msg_0\\"]","assistant"]' },
+    { id: 'message:["[\\"process-2\\",\\"msg_0\\"]","assistant"]' }
+  ])
+})
 
 describe('relayed ACP messages without ids', () => {
   it.each<[string, AcpDialect, Tag[]]>([

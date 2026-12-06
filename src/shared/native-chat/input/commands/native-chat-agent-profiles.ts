@@ -145,7 +145,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'dsh',
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
-  }
+  },
+  trae: null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
