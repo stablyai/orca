@@ -233,6 +233,10 @@ function repoEvidenceReuse(args: {
       if (!budget.admit(worktree.id, urgent)) {
         if (!localUnchanged || !entry) {
           backlog.count += 1
+          if (entry) {
+            // Old keys keep it reading as changed, so it stays urgent next pass instead of rejoining the queue.
+            next.set(worktree.id, entry)
+          }
           return 'deferred'
         }
         if (!localReused) {

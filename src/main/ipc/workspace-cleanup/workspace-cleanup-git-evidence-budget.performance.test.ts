@@ -199,3 +199,51 @@ it('reads at most one budget of a 750-worktree fleet per pass, resumes where it 
   expect([...refReads.values()].every((count) => count === 2)).toBe(true)
   expect((await runPass()).read).toBe(0)
 })
+
+it('keeps a changed checkout ahead of the queue after one pass had no read left for it', async () => {
+  const { repo, worktrees, root } = createFleet()
+  const refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
+    unpushed: null
+  }
+  const localReads = new Map<string, number>()
+  const memo = new WorkspaceCleanupGitEvidenceReuse()
+  let now = NOW
+  const runPass = async (budget: number): Promise<void> => {
+    now += PASS_MS
+    const local: WorkspaceCleanupLocalGitEvidence = {
+      clean: true,
+      upstreamAhead: 0,
+      upstreamBehind: 0,
+      checkedAt: now,
+      dirtyFileCount: 0,
+      atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
+    }
+    const pass = memo.beginPass({ reuse: true, now, readBudget: budget })
+    const reuse = pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+    await Promise.all(
+      worktrees.map((worktree) =>
+        reuse.read(worktree, null, {
+          readLocal: async () => {
+            localReads.set(worktree.id, (localReads.get(worktree.id) ?? 0) + 1)
+            return local
+          },
+          readRefs: async () => refs
+        })
+      )
+    )
+    pass.commit(worktrees.map((worktree) => worktree.id))
+  }
+  await runPass(Number.POSITIVE_INFINITY)
+
+  // A fetch makes every row stale while 30 checkouts change: more than the 20 reads held back for them.
+  git(repo.path, ['update-ref', 'refs/remotes/origin/main', commit(repo.path, 'upstream.txt')])
+  const changed = worktrees.slice(-30)
+  for (let index = FLEET - 30; index < FLEET; index += 1) {
+    const indexPath = join(root, 'gitdirs', `wt-${index}`, 'index')
+    utimesSync(indexPath, new Date(NOW), new Date(NOW))
+  }
+  await runPass(WORKSPACE_CLEANUP_PASS_READ_BUDGET)
+  await runPass(WORKSPACE_CLEANUP_PASS_READ_BUDGET)
+  expect(changed.map((worktree) => localReads.get(worktree.id))).toEqual(changed.map(() => 2))
+})
