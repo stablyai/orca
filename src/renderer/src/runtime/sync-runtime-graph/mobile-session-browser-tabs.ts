@@ -26,11 +26,15 @@ export function buildMobileBrowserTab(
     : undefined
   const browserPageId = activePage
     ? pageRuntime === inputs.browserRuntimeEnvironmentId
-      ? ((remoteHandle?.environmentId === undefined || remoteHandle.environmentId === pageRuntime
-          ? remoteHandle?.remotePageId
-          : undefined) ??
-        activePage.remoteBrowserPageId ??
-        (pageRuntime === null ? activePage.id : null))
+      ? pageRuntime === null
+        ? activePage.id
+        : remoteHandle &&
+            remoteHandle.environmentId === pageRuntime &&
+            !remoteHandle.staged &&
+            !remoteHandle.stagedClientHosted &&
+            !remoteHandle.restoredFromSession
+          ? remoteHandle.remotePageId
+          : null
       : null
     : null
   return redactBrowserMetadata({

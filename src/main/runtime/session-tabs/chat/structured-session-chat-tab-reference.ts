@@ -1,6 +1,27 @@
 import type { TabReference } from '../../../../shared/tab-reference/tab-reference'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type {
+  RuntimeMobileSessionAgentTab,
+  RuntimeMobileSessionSnapshotTab
+} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+
+export type VisibleStructuredSessionRow = {
+  sessionId: string
+  workspaceId: string
+  agent: StructuredAgentId
+}
+
+export type ChatTabReferenceSource = 'layout' | 'admission'
+
+export type ResolvedChatTabReference = {
+  reference: TabReference
+  source: ChatTabReferenceSource
+}
+
+export function chatTabReferenceFields(resolved: ResolvedChatTabReference | undefined) {
+  return resolved ? { tabReference: resolved.reference, tabReferenceSource: resolved.source } : {}
+}
 
 export function structuredChatTabReference(
   unifiedTabId: string | undefined,
@@ -41,16 +62,42 @@ export function chatTabReferenceForPublication(
   sessionId: string,
   attestedTabId: string | undefined,
   resolvedTabId: string | undefined
-): TabReference | undefined {
-  if (attestedTabId) {
-    return structuredChatTabReference(attestedTabId, sessionId)
-  }
+): ResolvedChatTabReference | undefined {
   const slots = layout?.tabs.filter(
     (tab) => tab.kind === 'agent-session' && tab.entityId === sessionId
   )
-  return slots?.length === 1 && slots[0]?.id === resolvedTabId
-    ? structuredChatTabReference(resolvedTabId, sessionId)
-    : undefined
+  if (slots?.length === 1 && (slots[0]?.id === resolvedTabId || Boolean(attestedTabId))) {
+    const reference = structuredChatTabReference(slots[0]!.id, sessionId)
+    return reference ? { reference, source: 'layout' } : undefined
+  }
+  const reference = structuredChatTabReference(attestedTabId, sessionId)
+  return reference ? { reference, source: 'admission' } : undefined
+}
+
+function sameReference(a: TabReference | undefined, b: TabReference): boolean {
+  return (
+    a?.unifiedTabId === b.unifiedTabId && a.kind === b.kind && a.orcaSessionId === b.orcaSessionId
+  )
+}
+
+/** A current layout proof wins; ambiguity clears only references that lacked admission proof. */
+export function applyChatTabReference(
+  tab: RuntimeMobileSessionAgentTab,
+  resolved: ResolvedChatTabReference | undefined
+): RuntimeMobileSessionAgentTab {
+  if (!resolved) {
+    if (!tab.tabReference || tab.tabReferenceSource === 'admission') {
+      return tab
+    }
+    const { tabReference: _reference, tabReferenceSource: _source, ...withoutReference } = tab
+    return withoutReference
+  }
+  const same = sameReference(tab.tabReference, resolved.reference)
+  const source = same && tab.tabReferenceSource === 'admission' ? 'admission' : resolved.source
+  if (same && tab.tabReferenceSource === source) {
+    return tab
+  }
+  return { ...tab, tabReference: resolved.reference, tabReferenceSource: source }
 }
 
 export function recoverChatTabReferences(
@@ -59,30 +106,27 @@ export function recoverChatTabReferences(
   sessionsByTabId: ReadonlyMap<string, { sessionId: string }>
 ): {
   tabs: RuntimeMobileSessionSnapshotTab[]
-  references: Map<string, TabReference>
+  references: Map<string, ResolvedChatTabReference>
   changed: boolean
 } {
   const bySession = chatTabReferencesBySessionId(layout, sessionsByTabId.values())
-  const references = new Map<string, TabReference>()
+  const references = new Map<string, ResolvedChatTabReference>()
   for (const [tabId, session] of sessionsByTabId) {
     const reference = bySession.get(session.sessionId)
     if (reference) {
-      references.set(tabId, reference)
+      references.set(tabId, { reference, source: 'layout' })
     }
   }
   let changed = false
   const recovered = tabs.map((tab) => {
-    const reference = references.get(tab.id)
-    if (
-      reference &&
-      tab.type === 'agent-session' &&
-      (tab.tabReference?.unifiedTabId !== reference.unifiedTabId ||
-        tab.tabReference.orcaSessionId !== reference.orcaSessionId)
-    ) {
-      changed = true
-      return { ...tab, tabReference: reference }
+    if (tab.type !== 'agent-session') {
+      return tab
     }
-    return tab
+    const next = applyChatTabReference(tab, references.get(tab.id))
+    if (next !== tab) {
+      changed = true
+    }
+    return next
   })
   return { tabs: recovered, references, changed }
 }

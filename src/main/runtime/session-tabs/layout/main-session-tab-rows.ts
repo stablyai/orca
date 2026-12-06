@@ -63,7 +63,9 @@ function withRuntimePage(row: BrowserRow, live: BrowserRow): BrowserRow {
       ? {
           tabReference: {
             ...row.tabReference,
-            browserPageId: live.tabReference?.browserPageId ?? null
+            browserPageId: live.tabReference
+              ? (live.tabReference.browserPageId ?? null)
+              : (row.tabReference.browserPageId ?? null)
           }
         }
       : {}),

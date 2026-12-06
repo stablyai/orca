@@ -106,7 +106,8 @@ describe('window mobile tab references', () => {
       id: 'mirror',
       title: 'Remote',
       url: 'https://example.com',
-      browserRuntimeEnvironmentId: 'runtime:server'
+      browserRuntimeEnvironmentId: 'runtime:server',
+      remoteBrowserPageId: 'persisted-remote'
     })
     const base = inputs({
       browserWorkspaces: [workspace],
@@ -120,7 +121,9 @@ describe('window mobile tab references', () => {
     })
     const confirmed = inputs({
       ...base,
-      remoteBrowserPageHandlesByPageId: new Map([['mirror', { remotePageId: 'remote-page' }]])
+      remoteBrowserPageHandlesByPageId: new Map([
+        ['mirror', { environmentId: 'runtime:server', remotePageId: 'remote-page' }]
+      ])
     })
     expect(
       buildMobileBrowserTab(confirmed, workspace, fixture<Tab>({ id: U }))?.tabReference
@@ -129,6 +132,20 @@ describe('window mobile tab references', () => {
       kind: 'browser',
       browserPageId: 'remote-page'
     })
+    for (const provisional of [{ staged: true }, { restoredFromSession: true }] as const) {
+      const unconfirmed = inputs({
+        ...base,
+        remoteBrowserPageHandlesByPageId: new Map([
+          [
+            'mirror',
+            { environmentId: 'runtime:server', remotePageId: 'remote-page', ...provisional }
+          ]
+        ])
+      })
+      expect(
+        buildMobileBrowserTab(unconfirmed, workspace, fixture<Tab>({ id: U }))?.tabReference
+      ).toEqual({ unifiedTabId: U, kind: 'browser', browserPageId: null })
+    }
     expect(buildMobileBrowserTab(base, workspace)?.tabReference).toBeUndefined()
   })
 

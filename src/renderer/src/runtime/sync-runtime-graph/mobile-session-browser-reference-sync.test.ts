@@ -124,5 +124,17 @@ describe('remote browser reference synchronization', () => {
       kind: 'browser',
       browserPageId: 'R2'
     })
+
+    store.getState().setRemoteBrowserPageHandle(PAGE, {
+      environmentId: ENV,
+      remotePageId: 'R2',
+      staged: true
+    })
+    const provisional = buildMobileSessionTabSnapshots(store.getState())
+    expect(provisional[0]?.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: TAB,
+      kind: 'browser',
+      browserPageId: null
+    })
   })
 })

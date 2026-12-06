@@ -1,13 +1,22 @@
 export type BrowserPageReferenceHandle = {
   remotePageId: string
   environmentId?: string
+  staged?: true
+  stagedClientHosted?: true
+  restoredFromSession?: true
 }
 
 export function browserPageReferenceHandlesEqual(
   a: BrowserPageReferenceHandle | undefined,
   b: BrowserPageReferenceHandle | undefined
 ): boolean {
-  return a?.remotePageId === b?.remotePageId && a?.environmentId === b?.environmentId
+  return (
+    a?.remotePageId === b?.remotePageId &&
+    a?.environmentId === b?.environmentId &&
+    a?.staged === b?.staged &&
+    a?.stagedClientHosted === b?.stagedClientHosted &&
+    a?.restoredFromSession === b?.restoredFromSession
+  )
 }
 
 export function browserPageReferenceHandleRecordsEqual(

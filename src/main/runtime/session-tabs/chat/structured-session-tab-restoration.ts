@@ -5,9 +5,9 @@ import {
 } from './structured-session-tab-publication'
 import {
   collectVisibleLocalStructuredSessions,
-  projectVisibleStructuredSessionTabsBatch,
-  type VisibleStructuredSessionRow
+  projectVisibleStructuredSessionTabsBatch
 } from './structured-session-recovery-tab-projection'
+import type { VisibleStructuredSessionRow } from './structured-session-chat-tab-reference'
 import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from './structured-session-create-support'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -37,8 +37,6 @@ import type { TerminalProcessInspection as PtyProcessInspection } from '../../..
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { windowOwns } from '../person/person-workspace-target'
-
-export type { AgentLaunchScope } from './structured-session-agent-launch-scope'
 
 export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce extends OrcaRuntimeWithGetStructuredAgentSessionCreateSupport {
   protected abstract notifyMobileSessionTabSnapshots(): void
@@ -90,7 +88,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     }
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
-    const { changedWorktrees } = this.projectVisibleSessionRows(
+    const { changedWorktrees, repairedWorktrees } = this.projectVisibleSessionRows(
       restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
     )
     this.personChatTabs.restore()
@@ -103,6 +101,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       this.notifyMobileSessionTabSnapshots()
     } else {
       this.emitChangedMobileSessionTabWorktrees(changedWorktrees)
+      this.emitChangedMobileSessionTabWorktrees(repairedWorktrees, 'reconciliation', true)
     }
   }
 

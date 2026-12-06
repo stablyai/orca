@@ -13,6 +13,8 @@ import type { TabReference } from '../../tab-reference/tab-reference'
 export type MobileTabReferenceFields = {
   /** The host's real desktop tab identity; older hosts omit it and mobile hides Copy tab ID. */
   tabReference?: TabReference
+  /** Host provenance used to clear stale layout guesses without discarding admission proof. */
+  tabReferenceSource?: 'layout' | 'admission'
 }
 
 export type RuntimeMobileSessionTerminalTab = MobileTabReferenceFields & {

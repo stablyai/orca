@@ -236,6 +236,28 @@ describe('browser tab references', () => {
     })
   })
 
+  it('keeps a confirmed layout page id when the runtime row has no reference', () => {
+    const layout = browser({
+      tabReference: { unifiedTabId: 'tab-1', kind: 'browser', browserPageId: 'confirmed-page' }
+    })
+    const live = browser({ id: 'runtime-row', browserPageId: 'mirror-page' })
+    const rows = withMainRowFacts(
+      { ...projected, tabs: [layout] },
+      {
+        windowView: null,
+        held: { ...projected, publicationEpoch: 'headless:1', snapshotVersion: 1, tabs: [live] },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['browser-1']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(rows.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'tab-1',
+      kind: 'browser',
+      browserPageId: 'confirmed-page'
+    })
+  })
+
   it('omits an unconfirmed remote page mapping without inventing a layout reference', () => {
     const layout = browser({ tabReference: { unifiedTabId: 'tab-1', kind: 'browser' } })
     const live = browser({ id: 'runtime-row', browserPageId: 'mirror-page' })

@@ -40,6 +40,7 @@ function frame(snapshotVersion: number, rows: RuntimeMobileSessionSnapshotTab[])
   }
 }
 
+// Perf contract for PR #58302: tab references must not inflate large incremental session-tab frames.
 describe('tab reference incremental frame budget', () => {
   it('adds bounded snapshot bytes and keeps a reference-only update small', () => {
     const baselineEncoder = createSessionTabsTabDeltaEncoder(CAPABILITY)

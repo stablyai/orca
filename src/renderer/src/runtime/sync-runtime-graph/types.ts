@@ -129,7 +129,13 @@ export type MobileSessionWorktreeInputs = {
   browserRuntimeEnvironmentId: string | null
   remoteBrowserPageHandlesByPageId: ReadonlyMap<
     string,
-    { remotePageId: string; environmentId?: string }
+    {
+      remotePageId: string
+      environmentId?: string
+      staged?: true
+      stagedClientHosted?: true
+      restoredFromSession?: true
+    }
   >
   unifiedTabs: AppState['unifiedTabsByWorktree'][string]
   groups: AppState['groupsByWorktree'][string]

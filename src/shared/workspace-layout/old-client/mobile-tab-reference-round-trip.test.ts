@@ -70,8 +70,8 @@ function modelWithTabs(): { model: WorkspaceLayoutModel; ids: string[] } {
             ...workspace.tabs.find((tab) => tab.id === ids[2])!,
             id: '55555555-5555-4555-8555-555555555555'
           },
-          { ...chat, id: 'chat-U-1' },
-          { ...chat, id: 'chat-U-2' }
+          { ...chat, id: 'agent-chat-tab-v1-one' },
+          { ...chat, id: 'agent-chat-tab-v1-two' }
         ],
         groups: [
           {
@@ -81,8 +81,8 @@ function modelWithTabs(): { model: WorkspaceLayoutModel; ids: string[] } {
               'editor-U-1',
               'editor-U-2',
               '55555555-5555-4555-8555-555555555555',
-              'chat-U-1',
-              'chat-U-2'
+              'agent-chat-tab-v1-one',
+              'agent-chat-tab-v1-two'
             ]
           }
         ]
@@ -162,7 +162,7 @@ describe('production mobile tab reference round-trip', () => {
     /* oxlint-enable typescript/consistent-type-assertions */
     const chat = decoded.tabs.find((tab) => tab.type === 'agent-session')!
     const chatText = formatTabReference(chat.tabReference!)
-    expect(chatText).toBe('orcaTabId: chat-U-1\ntabKind: chat\norcaSessionId: sess-1')
+    expect(chatText).toBe('orcaTabId: agent-chat-tab-v1-one\ntabKind: chat\norcaSessionId: sess-1')
     expect(chatSessionForTabId(chatText)).toBe('sess-1')
     expect(
       normalizeBrowserPageReference(

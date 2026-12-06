@@ -18,7 +18,10 @@ import { mobileChatTabId, newReopenedChatTabId } from './agent-session-tab-ident
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
-import { chatTabReferenceForPublication } from './structured-session-chat-tab-reference'
+import {
+  applyChatTabReference,
+  chatTabReferenceForPublication
+} from './structured-session-chat-tab-reference'
 import type { StructuredSessionTabPublicationInput } from './structured-session-tab-publication-input'
 
 export type { StructuredSessionTabPublicationInput } from './structured-session-tab-publication-input'
@@ -168,7 +171,7 @@ export function projectStructuredSessionTab(
     (input.tabId && isReopenedChatTabId(input.tabId)
       ? input.tabId
       : mobileChatTabId(input.sessionId))
-  const tabReference = chatTabReferenceForPublication(
+  const resolvedReference = chatTabReferenceForPublication(
     input.rowId ? undefined : runtime.mainLayoutWorkspace?.(snapshotWorktreeId),
     input.sessionId,
     input.rowId ? undefined : input.referenceTabId,
@@ -177,15 +180,9 @@ export function projectStructuredSessionTab(
   const priorTab = existing?.tabs.find((tab) => tab.id === id)
   if (priorTab && existing) {
     // A restored alias can gain its real slot after the host layout is available.
-    const referenceUnchanged =
-      priorTab.type === 'agent-session' &&
-      tabReference &&
-      priorTab.tabReference?.unifiedTabId === tabReference.unifiedTabId &&
-      priorTab.tabReference.kind === tabReference.kind &&
-      priorTab.tabReference.orcaSessionId === tabReference.orcaSessionId
     const upgraded =
-      priorTab.type === 'agent-session' && tabReference && !referenceUnchanged
-        ? { ...priorTab, tabReference }
+      priorTab.type === 'agent-session'
+        ? applyChatTabReference(priorTab, resolvedReference)
         : priorTab
     if (upgraded === priorTab && !input.activate) {
       if (input.eligible?.() === false) {
@@ -235,7 +232,12 @@ export function projectStructuredSessionTab(
     title: defaultAgentChatLabel(input.agent),
     sessionId: input.sessionId,
     agent: input.agent,
-    ...(tabReference ? { tabReference } : {}),
+    ...(resolvedReference
+      ? {
+          tabReference: resolvedReference.reference,
+          tabReferenceSource: resolvedReference.source
+        }
+      : {}),
     isActive: input.activate
   }
   const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({

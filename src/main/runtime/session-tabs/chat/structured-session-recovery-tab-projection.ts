@@ -1,7 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { namesSameLocalWorktreePath, worktreeIdentityKey } from '../../../../shared/worktree/id'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -16,13 +15,11 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
-import { recoverChatTabReferences } from './structured-session-chat-tab-reference'
-
-export type VisibleStructuredSessionRow = {
-  sessionId: string
-  workspaceId: string
-  agent: StructuredAgentId
-}
+import {
+  chatTabReferenceFields,
+  recoverChatTabReferences,
+  type VisibleStructuredSessionRow
+} from './structured-session-chat-tab-reference'
 
 type ProjectedSession = Pick<VisibleStructuredSessionRow, 'sessionId' | 'agent'> & { tabId: string }
 
@@ -259,7 +256,7 @@ export function projectVisibleStructuredSessionTabsBatch(
         title: defaultAgentChatLabel(session.agent),
         sessionId: session.sessionId,
         agent: session.agent,
-        ...(references.has(session.tabId) ? { tabReference: references.get(session.tabId)! } : {}),
+        ...chatTabReferenceFields(references.get(session.tabId)),
         isActive: false
       }
       tabs.push(tab)
