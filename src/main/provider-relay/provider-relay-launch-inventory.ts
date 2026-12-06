@@ -13,7 +13,7 @@ export {
   providerRelayInstanceReportsOutputEnded,
   providerRelayListedIdleStopped
 } from './provider-relay-instance-listing'
-export { providerRelayRunIdleStoppedThisRun } from './provider-relay-listing-cleanup'
+export { providerRelayChatsIdleStoppedThisRun } from './provider-relay-listing-cleanup'
 export {
   invalidateProviderRelayLookup,
   lookupProviderRelayInstance
