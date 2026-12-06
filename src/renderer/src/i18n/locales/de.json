@@ -15307,10 +15307,12 @@
             "79b1537dd3": "Einen Arbeitsbereich auswählen, um Dateien zu durchsuchen"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Einfügen",
             "3b5e2dcb8d": "Ordner erstellen",
             "21fe46ed36": "Datei erstellen"
           },
           "FileExplorerRow": {
+            "paste": "Einfügen",
             "addc01145f": "Löschen",
             "fc747429bf": "Umbenennen",
             "0df0e5abac": "Im Ordner suchen",
@@ -27009,6 +27011,7 @@
       "fileExplorerCopyPath": "Dateipfad kopieren",
       "fileExplorerCopyRelativePath": "Relativen Dateipfad kopieren",
       "fileExplorerDelete": "Datei löschen",
+      "fileExplorerPaste": "In den Datei-Explorer einfügen",
       "fileExplorerToggleDotfiles": "Dateien mit Punktpräfix ein- oder ausblenden",
       "terminalCopySelection": "Terminal-Auswahl kopieren",
       "terminalSelectAll": "Gesamten Terminal-Text auswählen",

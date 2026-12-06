@@ -15316,10 +15316,12 @@
             "79b1537dd3": "Dosyalara göz atmak için bir çalışma alanı seçin"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Yapıştır",
             "3b5e2dcb8d": "Yeni Klasör",
             "21fe46ed36": "Yeni Dosya"
           },
           "FileExplorerRow": {
+            "paste": "Yapıştır",
             "addc01145f": "Sil",
             "fc747429bf": "Yeniden Adlandır",
             "0df0e5abac": "Klasörde Bul",
@@ -26850,6 +26852,7 @@
       "fileExplorerCopyPath": "Dosya yolunu kopyala",
       "fileExplorerCopyRelativePath": "Göreli dosya yolunu kopyala",
       "fileExplorerDelete": "Dosyayı sil",
+      "fileExplorerPaste": "Dosya gezginine yapıştır",
       "fileExplorerToggleDotfiles": "Gizli dosyaları göster/gizle",
       "terminalCopySelection": "Terminaldeki seçimi kopyala",
       "terminalSelectAll": "Terminaldeki tüm metni seç",

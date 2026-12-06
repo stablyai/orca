@@ -15139,10 +15139,12 @@
             "79b1537dd3": "Sélectionnez un espace de travail pour parcourir les fichiers"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "Coller",
             "3b5e2dcb8d": "Nouveau dossier",
             "21fe46ed36": "Nouveau fichier"
           },
           "FileExplorerRow": {
+            "paste": "Coller",
             "addc01145f": "Supprimer",
             "fc747429bf": "Renommer",
             "0df0e5abac": "Rechercher dans le dossier",
@@ -27228,6 +27230,7 @@
       "fileExplorerCopyPath": "Copier le chemin du fichier",
       "fileExplorerCopyRelativePath": "Copier le chemin relatif du fichier",
       "fileExplorerDelete": "Supprimer le fichier",
+      "fileExplorerPaste": "Coller dans l'explorateur de fichiers",
       "fileExplorerToggleDotfiles": "Afficher/masquer les dotfiles",
       "terminalCopySelection": "Copier la sélection du terminal",
       "terminalSelectAll": "Sélectionner tout le texte du terminal",

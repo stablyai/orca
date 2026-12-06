@@ -15142,10 +15142,12 @@
             "79b1537dd3": "選擇一個工作區來瀏覽檔案"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "貼上",
             "3b5e2dcb8d": "新增資料夾",
             "21fe46ed36": "新檔案"
           },
           "FileExplorerRow": {
+            "paste": "貼上",
             "addc01145f": "刪除",
             "fc747429bf": "重新命名",
             "0df0e5abac": "在資料夾中查詢",
@@ -26466,6 +26468,7 @@
       "fileExplorerCopyPath": "複製檔案路徑",
       "fileExplorerCopyRelativePath": "複製檔案的相對路徑",
       "fileExplorerDelete": "刪除檔案",
+      "fileExplorerPaste": "貼上到檔案總管",
       "fileExplorerToggleDotfiles": "顯示或隱藏點檔案",
       "terminalCopySelection": "複製終端機中選取的內容",
       "terminalSelectAll": "全選終端機文字",

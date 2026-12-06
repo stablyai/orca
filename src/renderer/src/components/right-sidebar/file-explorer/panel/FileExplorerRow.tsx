@@ -49,6 +49,8 @@ export type FileExplorerRowProps = {
   onViewFile: () => void
   onContextMenuSelect: () => void
   onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  /** Paste target for the row menu: the directory itself, or the file's parent. Undefined hides the entry. */
+  onPasteIntoDir?: (dir: string) => void
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -94,6 +96,7 @@ export function FileExplorerRow({
   onViewFile,
   onContextMenuSelect,
   onCopyPaths,
+  onPasteIntoDir,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -274,6 +277,7 @@ export function FileExplorerRow({
         selectionSize={selectionSize}
         onViewFile={onViewFile}
         onCopyPaths={onCopyPaths}
+        onPasteIntoDir={onPasteIntoDir}
         onStartNew={onStartNew}
         onStartRename={onStartRename}
         onDuplicate={onDuplicate}

@@ -14397,10 +14397,12 @@
             "79b1537dd3": "ファイルを参照するワークスペースを選択"
           },
           "FileExplorerBackgroundMenu": {
+            "paste": "貼り付け",
             "3b5e2dcb8d": "新規フォルダー",
             "21fe46ed36": "新規ファイル"
           },
           "FileExplorerRow": {
+            "paste": "貼り付け",
             "addc01145f": "削除",
             "fc747429bf": "名前を変更する",
             "0df0e5abac": "フォルダー内で検索",
@@ -26411,6 +26413,7 @@
       "fileExplorerCopyPath": "ファイルパスをコピー",
       "fileExplorerCopyRelativePath": "ファイルの相対パスをコピー",
       "fileExplorerDelete": "ファイルを削除",
+      "fileExplorerPaste": "ファイルエクスプローラーに貼り付け",
       "fileExplorerToggleDotfiles": "ドットファイルの表示を切り替え",
       "terminalCopySelection": "ターミナルの選択範囲をコピー",
       "terminalSelectAll": "ターミナルのテキストをすべて選択",

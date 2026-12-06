@@ -3,22 +3,18 @@ import { getRelativePathInsideRoot } from '@/lib/path'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   createOsFileDropSequence,
   useOsFileDropOwner
 } from '@/lib/files/drop/use-os-file-drop-owner'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
-import {
-  describeSharedDropFailureReason,
-  describeSharedDropSkipReason
-} from '@/lib/files/drop/drop-skip-reason-copy'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
 } from '../navigation/file-explorer-operation-owner'
+import { runFileExplorerExternalImport } from './file-explorer-import-executor'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
@@ -106,77 +102,30 @@ export function useFileExplorerImport({
       }
       await runWithFinally(
         async () => {
-          const reportImportError = (err: unknown): void => {
+          if ('error' in destination) {
             toast.error(
               extractIpcErrorMessage(
-                err,
+                destination.error,
                 t(
                   'auto.components.right.sidebar.useFileExplorerImport.importFailed',
                   'Failed to import files.'
                 )
               )
             )
-          }
-          if ('error' in destination) {
-            reportImportError(destination.error)
             return
           }
-          try {
-            const { destinationDir, guard } = destination
-            guard.assertCurrent()
-            const { results } = await importExternalPathsToRuntime(
-              {
-                target: guard.route.target,
-                worktreeId: destination.worktreeId,
-                worktreePath: destination.worktreePath,
-                connectionId: guard.route.connectionId,
-                expectedExecutionHostId: guard.route.expectedExecutionHostId,
-                expectedSshTargetId: guard.route.expectedSshTargetId,
-                expectedSshConnectionGeneration: guard.route.expectedSshConnectionGeneration
-              },
-              prepared.paths,
-              destinationDir,
-              { assertCurrent: guard.assertCurrent }
-            )
-
-            await refreshDir(destinationDir)
-
-            // Select the first import without full reveal; watcher refreshes could otherwise move the viewport away from the drop.
-            const imported = results.filter((r) => r.status === 'imported')
-            const skipped = results.filter((r) => r.status === 'skipped')
-            const failed = results.filter((r) => r.status === 'failed')
-
-            const shown = shownRef.current
-            if (
-              imported.length > 0 &&
-              shown.worktreeId === destination.worktreeId &&
-              getRelativePathInsideRoot(imported[0].destPath, shown.displayRootPath) !== null
-            ) {
-              setSelectedPath(imported[0].destPath)
-            }
-
-            if (failed.length > 0) {
-              toast.error(
-                t(
-                  'auto.components.right.sidebar.useFileExplorerImport.importFailedCount',
-                  'Failed to import {{count}} files.',
-                  { count: failed.length, defaultValue_one: 'Failed to import {{count}} file.' }
-                ),
-                { description: describeSharedDropFailureReason(failed) }
-              )
-            } else if (skipped.length > 0 && imported.length === 0) {
-              toast.error(
-                t(
-                  'auto.components.right.sidebar.useFileExplorerImport.importSkippedCount',
-                  'Skipped {{count}} files.',
-                  { count: skipped.length, defaultValue_one: 'Skipped {{count}} file.' }
-                ),
-                { description: describeSharedDropSkipReason(skipped) }
-              )
-            }
-          } catch (err) {
-            reportImportError(err)
-          }
+          // Drops share the paste executor but stay undo-free; the ignored results keep that contract explicit.
+          await runFileExplorerExternalImport({
+            worktreeId: destination.worktreeId,
+            worktreePath: destination.worktreePath,
+            destinationDir: destination.destinationDir,
+            guard: destination.guard,
+            sourcePaths: prepared.paths,
+            refreshDir,
+            setSelectedPath,
+            getShown: () => shownRef.current,
+            t
+          })
         },
         () => clearNativeDragState()
       )
