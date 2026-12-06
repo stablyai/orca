@@ -104,7 +104,8 @@ export function createOrcadAccountServices(args: {
         prepareCodexAiVaultSessionResume(resumeArgs, {
           runtimeHome: codexRuntimeHome,
           systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
-          preparePinnedLaunchHome: (home) => resumeLaunch.prepareCodexPinnedLaunchHome(home)
+          preparePinnedLaunchHome: (home, source) =>
+            resumeLaunch.prepareCodexPinnedLaunchHome(home, undefined, source)
         })
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),

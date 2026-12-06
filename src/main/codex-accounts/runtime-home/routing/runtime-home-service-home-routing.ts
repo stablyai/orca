@@ -47,20 +47,20 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     return homes.filter((home, index) => homes.indexOf(home) === index)
   }
 
-  /**
-   * For launches pinned to a home other than the selected account's, such as a resume. Only
-   * shares: provenance chose this home for a transcript that unsharing would move out of reach.
-   */
-  async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
-    if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
-      return
-    }
+  previousHistoryStoreForPinnedHome(home: string): string | null {
     const key = normalizeRuntimePathForComparison(home)
-    const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(
-      (candidate) => normalizeRuntimePathForComparison(candidate) === key
-    )
-    if (accountHome) {
-      await this.prepareAccountHistory(accountHome, { forLaunch: true })
+    return isCodexHistorySharedAcrossAccounts(this.store.getSettings()) &&
+      this.getManagedHostAccountHomesForSessionDiscovery().some(
+        (candidate) => normalizeRuntimePathForComparison(candidate) === key
+      )
+      ? this.accountHistoryPasses.previousStoreHome()
+      : null
+  }
+
+  /** Leave private history in place when a verified rollout pins this launch to its home. */
+  async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
+    if (this.previousHistoryStoreForPinnedHome(home)) {
+      await this.prepareAccountHistory(home, { forLaunch: true })
     }
   }
 

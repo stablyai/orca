@@ -59,6 +59,10 @@ export class CodexAccountHistoryPasses {
     this.store = new CodexHostHistoryStore(homes.isolated)
   }
 
+  previousStoreHome(): string {
+    return this.store.previousHome()
+  }
+
   private censusWaiting = false
   // The newest shared listing a census ran, as given; the copies cleanup reads it, never relisting.
   private listedSharedHomes: string[] = []

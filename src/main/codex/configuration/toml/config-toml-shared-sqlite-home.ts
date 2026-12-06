@@ -20,12 +20,11 @@ export function stripCodexSharedSqliteHome(config: string): string {
   for (const line of config.split('\n')) {
     const structural = isTomlStructuralLine(scan)
     scan = updateTomlLineScanState(scan, line)
-    if (structural && line.trimEnd().endsWith(CODEX_SHARED_SQLITE_HOME_MARKER)) {
-      continue
+    if (structural && line.startsWith(SAVED_SQLITE_HOME)) {
+      kept.push(line.slice(SAVED_SQLITE_HOME.length))
+    } else if (!structural || !line.trimEnd().endsWith(CODEX_SHARED_SQLITE_HOME_MARKER)) {
+      kept.push(line)
     }
-    kept.push(
-      structural && line.startsWith(SAVED_SQLITE_HOME) ? line.slice(SAVED_SQLITE_HOME.length) : line
-    )
   }
   return kept.join('\n')
 }

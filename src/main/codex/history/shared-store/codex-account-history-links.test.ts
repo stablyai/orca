@@ -19,6 +19,10 @@ import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  copyPreviousSharedCodexRollout,
+  resolvePreviousSharedCodexRollout
+} from '../resume/codex-shared-store-resume'
+import {
   detachCodexAccountHistoryStore,
   shareCodexAccountHistory,
   unshareCodexAccountHistory
@@ -294,8 +298,18 @@ describe('switching the shared store', () => {
       await release()
     }
 
+    const source = {
+      homePath: f.account,
+      transcriptPath: join(f.account, 'sessions', DAY, ROLLOUT)
+    }
+    const previous = await resolvePreviousSharedCodexRollout(source, f.store)
+    if (!previous) {
+      throw new Error('Expected the verified account alias to resolve to the original store')
+    }
     expect(await detach()).toBe(true)
-    writeFileSync(join(f.account, 'config.toml'), `sqlite_home = ${JSON.stringify(f.store)}\n`)
+    const originalConfig =
+      "sqlite_home = '''\npath # orca: Codex history shared across accounts\n'''\n"
+    writeFileSync(join(f.account, 'config.toml'), originalConfig)
     expect(
       await shareCodexAccountHistory({
         accountHome: f.account,
@@ -308,6 +322,18 @@ describe('switching the shared store', () => {
       })
     ).toBe('shared')
     expect(await second.share()).toBe('shared')
+    await expect(
+      resolvePreviousSharedCodexRollout(source, f.store, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b')
+    ).resolves.toEqual(previous)
+    await expect(
+      resolvePreviousSharedCodexRollout(source, f.store, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c')
+    ).resolves.toBeNull()
+    await copyPreviousSharedCodexRollout(previous, f.store, f.account)
+    expect(readFileSync(source.transcriptPath, 'utf8')).toBe('old history\n')
+    writeFileSync(source.transcriptPath, 'resumed history\n')
+    expect(readFileSync(join(second.account, 'sessions', DAY, ROLLOUT), 'utf8')).toBe(
+      'resumed history\n'
+    )
     mkdirSync(join(f.account, 'sessions', DAY), { recursive: true })
     writeFileSync(join(f.account, 'sessions', DAY, OTHER), 'new history\n')
     expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
@@ -323,9 +349,7 @@ describe('switching the shared store', () => {
         onWarning: (error) => f.warnings.push(error)
       })
     ).toBe(true)
-    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe(
-      `sqlite_home = ${JSON.stringify(f.store)}\n`
-    )
+    expect(readFileSync(join(f.account, 'config.toml'), 'utf8')).toBe(originalConfig)
     expect(readFileSync(join(second.account, 'sessions', DAY, OTHER), 'utf8')).toBe('new history\n')
     expect(f.warnings).toEqual([])
   }, 20_000)

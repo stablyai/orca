@@ -300,6 +300,9 @@ export async function detachCodexAccountHistoryStore(args: {
       }
     }
     // Keep the old writer-lock link until every history link and the SQLite setting are detached.
+    if (!hold.stillHeld()) {
+      return false
+    }
     await removeDirectoryLink(accountLocks)
     return true
   } finally {

@@ -18,6 +18,9 @@ export class CodexHostHistoryStore {
   home = (): string =>
     this.isolated ? resolveOrcaCodexHistoryStoreHome() : getSystemCodexHomePath()
 
+  previousHome = (): string =>
+    this.isolated ? getSystemCodexHomePath() : resolveOrcaCodexHistoryStoreHome()
+
   private stateDir = (): string =>
     this.isolated ? dirname(this.home()) : join(getOrcaUserDataPath(), 'codex-account-history')
 
@@ -26,9 +29,7 @@ export class CodexHostHistoryStore {
 
   async prepareAccount(accountHome: string, shared: boolean): Promise<HostHistoryPassOutcome> {
     const storeHome = this.home()
-    const previousStoreHome = this.isolated
-      ? getSystemCodexHomePath()
-      : resolveOrcaCodexHistoryStoreHome()
+    const previousStoreHome = this.previousHome()
     const onWarning = (error: unknown): void => {
       console.warn('[codex-account-history] Account history was not fully shared:', error)
     }
