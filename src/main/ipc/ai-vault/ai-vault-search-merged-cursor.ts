@@ -21,6 +21,8 @@ export type MergedSearchCursor = {
   limit: number
   sort: 'relevance' | 'newest'
   key?: string
+  /** Host that took the last relevance turn; the next page's round-robin starts after it. */
+  after?: string
   hosts: Record<string, MergedSearchCursorEntry>
 }
 
@@ -28,6 +30,7 @@ const mergedCursorPayloadSchema = lazyZodSchema(() =>
   z.object({
     v: z.literal(2).optional(),
     k: z.string().max(128).optional(),
+    a: z.string().min(1).optional(),
     l: z.number().int().positive(),
     s: z.enum(['relevance', 'newest']),
     h: z.record(
@@ -44,7 +47,14 @@ const mergedCursorPayloadSchema = lazyZodSchema(() =>
 )
 
 export function encodeMergedSearchCursor(cursor: MergedSearchCursor): string {
-  const payload = { v: 2, k: cursor.key, l: cursor.limit, s: cursor.sort, h: cursor.hosts }
+  const payload = {
+    v: 2,
+    k: cursor.key,
+    a: cursor.after,
+    l: cursor.limit,
+    s: cursor.sort,
+    h: cursor.hosts
+  }
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
 }
 
@@ -69,5 +79,11 @@ export function decodeMergedSearchCursor(raw: string): MergedSearchCursor | null
   ) {
     return null
   }
-  return { key: result.data.k, limit: result.data.l, sort: result.data.s, hosts: result.data.h }
+  return {
+    key: result.data.k,
+    after: result.data.a,
+    limit: result.data.l,
+    sort: result.data.s,
+    hosts: result.data.h
+  }
 }
