@@ -12,20 +12,14 @@ import {
 
 let home: string
 const file = () => join(home, 'orca-sessions', 'local-abc.json')
-const publish = (
-  token: string,
-  live: () => boolean,
-  bot?: { agentVersion?: string },
-  launchArgs?: readonly string[]
-) =>
+const publish = (token: string, live: () => boolean, bot?: { agentVersion?: string }) =>
   publishHermesSessionToolEnv({
     env: { HERMES_HOME: home },
     providerSessionId: 'local-abc',
     values: { ORCA_AGENT_SESSION_TOOL_TOKEN: token },
     live,
     mustReach: bot !== undefined,
-    ...(bot?.agentVersion ? { agentVersion: bot.agentVersion } : {}),
-    ...(launchArgs ? { launchArgs } : {})
+    ...(bot?.agentVersion ? { agentVersion: bot.agentVersion } : {})
   })
 const sessionsDir = () => join(home, 'orca-sessions')
 // This test process stands in for the gateway: alive, and named by the profile's pid file.
@@ -130,25 +124,19 @@ describe('publishHermesSessionToolEnv', () => {
     await expect(publish('chat', () => true)).resolves.toBeTypeOf('function')
   })
 
-  // The launch pins the root for `-p default`, and Hermes runs the root there; its tools belong to
-  // that home, not to the sticky profile a bare root would follow.
-  it("publishes into the root a chat's `-p default` runs, beside its sticky profile", async () => {
+  // The launch pins the store the chat runs, so its tools land there rather than in the sticky
+  // profile a bare root would follow.
+  it('publishes into the pinned home, beside a profile it does not run', async () => {
     const sticky = join(home, 'profiles', 'work')
     await mkdir(join(sticky, 'plugins', 'orca-status'), { recursive: true })
     await writeFile(join(sticky, 'plugins', 'orca-status', '__init__.py'), getPluginInitSource())
     await writeFile(join(sticky, 'config.yaml'), 'plugins:\n  enabled: [orca-status]\n')
     await writeFile(join(home, 'active_profile'), 'work\n')
 
-    await publish('root-chat', () => true, undefined, ['acp', '-p', 'default'])
+    await publish('root-chat', () => true)
     expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual({
       ORCA_AGENT_SESSION_TOOL_TOKEN: 'root-chat'
     })
-
-    // A chat carrying no flag still follows the sticky profile, as Hermes does.
-    await publish('sticky-chat', () => true)
-    expect(
-      JSON.parse(await readFile(join(sticky, 'orca-sessions', 'local-abc.json'), 'utf-8'))
-    ).toEqual({ ORCA_AGENT_SESSION_TOOL_TOKEN: 'sticky-chat' })
   })
 
   it("accepts a host child's mark that serves this profile's gateway (#56294)", async () => {

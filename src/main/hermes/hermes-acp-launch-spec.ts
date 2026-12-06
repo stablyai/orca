@@ -15,11 +15,7 @@ import {
 } from './hermes-default-home'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
 import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
-import {
-  hermesArgumentsProfile,
-  hermesRunsDefaultProfile,
-  liveHermesProfileHome
-} from './hermes-arguments-profile'
+import { hermesArgumentsProfile, liveHermesProfileHome } from './hermes-arguments-profile'
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
@@ -45,7 +41,7 @@ async function resolveHermesChatProfileHome(
   const profile = hermesArgumentsProfile(args)
   const root = hermesProfileRoot(home)
   if (profile === 'default') {
-    // `userLaunchArgs` carries the flag, so Hermes runs the root itself rather than the sticky one.
+    // `accountHomeArgs` names the root for Hermes, which would otherwise follow the sticky profile.
     return root
   }
   // Hermes skips its own liveness check for a home inside profiles/, and would rebuild a deleted one.
@@ -53,17 +49,12 @@ async function resolveHermesChatProfileHome(
   return named ?? resolveHermesActiveProfileHome(home)
 }
 
-/** The one profile flag argv needs: a root `HERMES_HOME` follows the sticky profile, so only Hermes'
- *  own `-p default` runs the root. It rides a chat pinned to the root alone, since the flag re-homes
- *  Hermes past a named profile's pin; a name Hermes refuses is left out, so the chat still starts
- *  where bare `hermes` does. */
-function hermesDefaultProfileArgs(tokens: readonly string[], home: string | undefined): string[] {
-  const pinned = home?.trim()
-  return hermesRunsDefaultProfile(tokens) &&
-    pinned !== undefined &&
-    hermesProfileRoot(pinned) === pinned
-    ? ['-p', 'default']
-    : []
+/** The one profile flag argv needs: a root `HERMES_HOME` follows the sticky profile, so the chat
+ *  pinned there carries `-p default`. Read from the pin rather than the Arguments, so a later Arguments
+ *  edit cannot move the chat, and a named pin gets no flag, which would re-home Hermes past it. */
+function hermesRootProfileArgs(env: Readonly<Record<string, string>>): string[] {
+  const pinned = env.HERMES_HOME?.trim()
+  return pinned && hermesProfileRoot(pinned) === pinned ? ['-p', 'default'] : []
 }
 
 // Pin the profile Hermes runs now, so a later `hermes profile use` or Arguments edit cannot move a
@@ -90,7 +81,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'hermes',
   // No bypass flag: Hermes freezes launch flags into the session, so full access answers requests.
   args: () => ['acp'],
-  userLaunchArgs: (tokens, env) => hermesDefaultProfileArgs(tokens, env.HERMES_HOME),
+  accountHomeArgs: hermesRootProfileArgs,
   env: {},
   // Bare `--version` checks for updates over the network first.
   versionArgs: ['acp'],

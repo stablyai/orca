@@ -73,16 +73,14 @@ export class SharedToolProcessSession {
     private readonly sealed: Readonly<Record<string, string>>,
     private readonly tools: Readonly<Record<string, string | null>>,
     private readonly publishSessionEnv: PublishSharedToolProcessSessionEnv,
-    private readonly agentVersion: string | undefined,
-    private readonly launchArgs: readonly string[] | undefined
+    private readonly agentVersion: string | undefined
   ) {}
 
   /** A token for a launch whose tools run in a shared process; null for any other launch. */
   static forLaunch(
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
-    agentVersion?: string,
-    launchArgs?: readonly string[]
+    agentVersion?: string
   ): SharedToolProcessSession | null {
     if (!spec.sharedToolProcess) {
       return null
@@ -97,8 +95,7 @@ export class SharedToolProcessSession {
       sealed,
       tools,
       spec.sharedToolProcess.publishSessionEnv,
-      agentVersion,
-      launchArgs
+      agentVersion
     )
   }
 
@@ -110,8 +107,7 @@ export class SharedToolProcessSession {
     spec: { sharedToolProcess?: { publishSessionEnv: PublishSharedToolProcessSessionEnv } },
     sealed: Readonly<Record<string, string>>,
     chatKey: string,
-    agentVersion?: string,
-    launchArgs?: readonly string[]
+    agentVersion?: string
   ): SharedToolProcessSession | null {
     const kept = keptCallers.get(chatKey)
     if (!spec.sharedToolProcess || !kept) {
@@ -126,8 +122,7 @@ export class SharedToolProcessSession {
       sealed,
       tools,
       spec.sharedToolProcess.publishSessionEnv,
-      agentVersion,
-      launchArgs
+      agentVersion
     )
     session.keptFor = chatKey
     return session
@@ -187,8 +182,7 @@ export class SharedToolProcessSession {
       values: this.tools,
       live: () => !this.ended,
       mustReach,
-      ...(this.agentVersion ? { agentVersion: this.agentVersion } : {}),
-      ...(this.launchArgs ? { launchArgs: this.launchArgs } : {})
+      ...(this.agentVersion ? { agentVersion: this.agentVersion } : {})
     })
     this.withdraw = published.catch((error: unknown) => {
       console.warn('[agent-session] Could not give a shared tool process its session', error)

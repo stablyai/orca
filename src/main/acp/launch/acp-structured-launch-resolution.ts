@@ -292,8 +292,10 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    // `accountHomeArgs` routes the agent to the home this launch pinned, whatever overrides it takes.
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+      ...(spec.accountHomeArgs?.(env) ?? []),
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])

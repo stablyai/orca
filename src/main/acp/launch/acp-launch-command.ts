@@ -124,6 +124,18 @@ export function acpLaunchSpecForAccount(
   return backend?.pins(home) ? (backend.specFor?.(home) ?? backend.spec) : spec
 }
 
+/** The argv a model listing runs: the agent's own args, then the ones its account home needs. */
+export function acpListingArgs(
+  spec: Pick<AcpLaunchSpec, 'args' | 'accountHomeArgs'>,
+  env: Readonly<Record<string, string>>,
+  model?: string
+): string[] {
+  return [
+    ...spec.args({ fullAccess: false, pluginDirs: [], model }),
+    ...(spec.accountHomeArgs?.(env) ?? [])
+  ]
+}
+
 // Model catalogs reuse the answer as long as the host check itself does (RECHECK_MS).
 const CATALOG_SELECTION_MS = 5 * 60_000
 const catalogSelections = new Map<

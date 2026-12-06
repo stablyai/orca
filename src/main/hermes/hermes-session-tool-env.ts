@@ -4,8 +4,6 @@ import { randomBytes } from 'node:crypto'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PublishSharedToolProcessSessionEnv } from '../runtime/agent-session/environment/shared-tool-process-session-env'
-import { resolveHermesActiveProfileHome } from './hermes-default-home'
-import { hermesRunsDefaultProfile } from './hermes-arguments-profile'
 import {
   ensureHermesGatewayPluginCurrent,
   HERMES_SESSION_ENV_MINIMUM
@@ -28,17 +26,13 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   values,
   live,
   mustReach,
-  agentVersion,
-  launchArgs
+  agentVersion
 }) => {
   if (!new RegExp(`^${HERMES_SESSION_ID_PATTERN}$`).test(providerSessionId)) {
     throw new Error('Hermes named its session with characters Orca does not write to a file name')
   }
-  // The launch pins HERMES_HOME; a chat on the root follows its active profile, unless its own
-  // `-p default` runs the root, which is where its tools belong.
-  const pinned = env.HERMES_HOME?.trim()
-  const runsRoot = pinned !== undefined && hermesRunsDefaultProfile(launchArgs ?? [])
-  const home = pinned ? (runsRoot ? pinned : await resolveHermesActiveProfileHome(pinned)) : null
+  // The launch pins HERMES_HOME to the store the chat runs, its own `-p` flag keeping it there.
+  const home = env.HERMES_HOME?.trim() || null
   const pluginDir = home ? join(home, 'plugins', HERMES_PLUGIN_NAME) : null
   // Without Orca's plugin loaded in this profile nothing reads the file; its tools keep no identity.
   const installed = home !== null && pluginDir !== null && (await pluginEnabled(home, pluginDir))

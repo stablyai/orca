@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
+import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
+import type { StructuredAgentLaunchBasis } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import { NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 const unused = (): never => {
@@ -81,19 +85,61 @@ describe('Hermes chat account home', () => {
     }
   })
 
-  // Hermes runs its root only when its own flags say so: a bare root HERMES_HOME follows the
-  // sticky profile again, so the launch must carry `-p default`.
-  it('runs the root the Arguments select as default, with the flag Hermes needs', async () => {
-    const forward = (args: string, home: string) =>
-      HERMES_LAUNCH_SPEC.userLaunchArgs?.(args.split(' '), { HERMES_HOME: home }) ?? []
-    expect(await resolvePath('-p default')).toBe(root)
-    expect(forward('chat -p default', root)).toEqual(['-p', 'default'])
-    // No other flag rides along: a named profile is already pinned by its home, which the flag
-    // would re-home Hermes past.
-    for (const args of ['chat', '-p work', '--profile=work', '-- -p default', '-p nowhere']) {
-      expect(forward(args, root)).toEqual([])
+  // The launch's argv, through the resolver a chat start uses.
+  const launchArgs = async (
+    home: string,
+    overrides: Partial<StructuredAgentLaunchBasis> = {}
+  ): Promise<string[]> => {
+    const part = acpStructuredLaunchPart(HERMES_LAUNCH_SPEC, {
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => '/usr/local/bin/hermes',
+      resolveLaunchArgs: () => [],
+      probeVersion: async () => ({ status: 'supported', version: '0.23.1' }),
+      dataDirectory: root
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acpStructuredLaunchPart reads only accountHome and providerHandleChain on record.
+    const record = {
+      accountHome: { variable: 'HERMES_HOME', path: home },
+      providerHandleChain: []
+    } as never
+    const basis: StructuredAgentLaunchBasis = {
+      record,
+      launchDirectory: async () => root,
+      baseEnvironment: async () => ({ HOME: root, USERPROFILE: root, PATH: '' }),
+      launchEnv: () => ({}),
+      environment: async () => ({ HOME: root, USERPROFILE: root, PATH: '' }),
+      visuals: async () => null,
+      instructions: async () => null,
+      toolServers: async () => SessionMcpTools.none,
+      linkedSkills: async () => NO_LINKED_SKILLS,
+      ownSkills: async () => [],
+      linkedSkillsRefused: () => {},
+      commandSettings: () => ({}),
+      readOnly: null,
+      toolFree: false,
+      permissionMode: 'ask',
+      ...overrides
     }
-    expect(forward('-p default', join(root, 'profiles', 'work'))).toEqual([])
+    const { launch } = await part(basis, {
+      sessionId: 's1',
+      workspaceId: 'w1',
+      hostId: 'local',
+      agent: 'hermes' as const,
+      providerHandle: null
+    })
+    return launch.args
+  }
+
+  // Hermes runs its root only when its own flags say so: a root HERMES_HOME follows the sticky
+  // profile again, so a chat pinned there carries `-p default`, whatever the Arguments say now.
+  it('names the root its pin is, in every launch', async () => {
+    expect(await resolvePath('-p default')).toBe(root)
+    expect(await launchArgs(root)).toEqual(['acp', '-p', 'default'])
+    // A read-only or tool-free launch takes no user overrides, yet still runs the home it pinned.
+    expect(await launchArgs(root, { readOnly: 'look-around' })).toEqual(['acp', '-p', 'default'])
+    expect(await launchArgs(root, { toolFree: true })).toEqual(['acp', '-p', 'default'])
+    // A named pin already names its store, and a flag there would re-home Hermes past it.
+    expect(await launchArgs(join(root, 'profiles', 'work'))).toEqual(['acp'])
   })
 
   it('warns once per problem across repeated chat starts', async () => {
