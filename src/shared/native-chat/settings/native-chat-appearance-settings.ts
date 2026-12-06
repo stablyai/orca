@@ -15,6 +15,10 @@ export type NativeChatAppearanceSettings = {
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+  /** Chat background in dark mode as typed; only a hex color paints, absent = the theme's. */
+  backgroundDark?: string
+  /** Chat background in light mode as typed; only a hex color paints, absent = the theme's. */
+  backgroundLight?: string
 }
 
 export type AgentDefaultSurface = 'chat' | 'terminal'
@@ -96,8 +100,18 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'lineHeight',
   'width',
   'contrast',
-  'matchTerminalInterface'
+  'matchTerminalInterface',
+  'backgroundDark',
+  'backgroundLight'
 ])
+
+// Kept as typed so a half-entered value survives in the field; it paints once it is a full hex.
+const MAX_BACKGROUND_INPUT_LENGTH = 32
+const HEX_BACKGROUND = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+
+function normalizeBackgroundInput(value: unknown): string {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_BACKGROUND_INPUT_LENGTH) : ''
+}
 
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -139,6 +153,12 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const backgroundDark = normalizeBackgroundInput(
+    'backgroundDark' in value ? value.backgroundDark : undefined
+  )
+  const backgroundLight = normalizeBackgroundInput(
+    'backgroundLight' in value ? value.backgroundLight : undefined
+  )
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
@@ -149,7 +169,9 @@ export function normalizeNativeChatAppearanceSettings(
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
-    ...(matchTerminalInterface ? { matchTerminalInterface } : {})
+    ...(matchTerminalInterface ? { matchTerminalInterface } : {}),
+    ...(backgroundDark ? { backgroundDark } : {}),
+    ...(backgroundLight ? { backgroundLight } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
@@ -165,8 +187,26 @@ export function resolveNativeChatAppearanceSettings(
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
-    matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+    matchTerminalInterface: normalized?.matchTerminalInterface ?? false,
+    backgroundDark: normalized?.backgroundDark ?? '',
+    backgroundLight: normalized?.backgroundLight ?? ''
   }
+}
+
+/** The chat background chosen for a mode, or undefined while it is unset or not a full hex color. */
+export function nativeChatCustomBackground(
+  appearance: NativeChatAppearanceSettings | undefined,
+  mode: 'light' | 'dark'
+): string | undefined {
+  const value = normalizeBackgroundInput(
+    mode === 'dark' ? appearance?.backgroundDark : appearance?.backgroundLight
+  )
+  if (!HEX_BACKGROUND.test(value)) {
+    return undefined
+  }
+  const hex = value.toLowerCase()
+  // Why six digits: color inputs and color-mix consumers expect the long form.
+  return hex.length === 4 ? `#${hex.slice(1).replace(/./g, (digit) => digit + digit)}` : hex
 }
 
 /** Effective prose, code and line-height sizes, honoring Match terminal interface. */

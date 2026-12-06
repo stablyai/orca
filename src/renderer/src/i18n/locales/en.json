@@ -1085,7 +1085,16 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Matching your terminal interface. Turn off Match terminal interface to change this."
+        "terminalControlledTooltip": "Matching your terminal interface. Turn off Match terminal interface to change this.",
+        "backgroundTooLightForDark": "This is a light color, so chat text may be hard to read in dark mode.",
+        "backgroundTooDarkForLight": "This is a dark color, so chat text may be hard to read in light mode.",
+        "backgroundDarkDescription": "Dark mode. Leave it empty to use your theme. Light mode keeps its own color.",
+        "backgroundLightDescription": "Light mode. Leave it empty to use your theme. Dark mode keeps its own color.",
+        "backgroundUseTheme": "Use theme",
+        "background": "Background",
+        "backgroundDescription": "Chat background for the mode you're in. Leave it empty to use your theme's.",
+        "backgroundKeywordColor": "color",
+        "backgroundKeywordBackground": "background"
       },
       "editorTheme": {
         "light": "Light editor theme",

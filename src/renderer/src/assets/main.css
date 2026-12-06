@@ -1041,7 +1041,8 @@ body[data-modal-overlay-open]
 :root,
 .dark,
 .native-chat-appearance {
-  --chat-source-background: var(--background);
+  /* Appearance > Chat UI > Background paints --chat-background-override on the root; else the theme's. */
+  --chat-source-background: var(--chat-background-override, var(--background));
   --chat-source-foreground: var(--foreground);
   --chat-source-muted-foreground: var(--muted-foreground);
   --chat-canvas: color-mix(
