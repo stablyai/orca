@@ -1,28 +1,39 @@
 import React from 'react'
 import { Info } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { TOOLTIP_DELAY_MS, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
 
-/** Decorative info icon; the owning menu item carries the note through aria-describedby. */
-export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
+/**
+ * Decorative info icon; the owning menu item carries the note through aria-describedby.
+ * Hovering `children` (the row's status label) opens the same note; the icon stays the anchor,
+ * so the caret points at it.
+ */
+export function UsageNoteInfo({
+  note,
+  children
+}: {
+  note: string
+  children?: React.ReactNode
+}): React.JSX.Element {
   const iconRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
-  const [keyboardOpen, setKeyboardOpen] = React.useState(false)
+  // 'suppressed': a press, scroll or Escape ended the label hover; it re-arms when the pointer leaves.
+  const [labelHover, setLabelHover] = React.useState<'idle' | 'pending' | 'open' | 'suppressed'>(
+    'idle'
+  )
+  const pointerInsideRef = React.useRef(false)
   const [pinned, setPinned] = React.useState(false)
-  const [menuEl, setMenuEl] = React.useState<HTMLElement | null>(null)
+  const {
+    highlighted: keyboardOpen,
+    clear: clearKeyboardOpen,
+    item,
+    menu: menuEl
+  } = useMenuRowKeyboardHighlight(iconRef)
 
-  // Why: a menu item holds focus while highlighted, so the row's own focus drives the keyboard case.
   React.useEffect(() => {
-    const item = iconRef.current?.closest<HTMLElement>('[role="menuitem"]')
     if (!item) {
       return
     }
-    setMenuEl(item.closest<HTMLElement>('[role="menu"]'))
-    const onFocus = (): void => setKeyboardOpen(isKeyboardOrVirtualFocus())
-    if (document.activeElement === item) {
-      onFocus()
-    }
-    const onBlur = (): void => setKeyboardOpen(false)
     // Why: a click whose press and release straddle the icon boundary lands on the row and must not select it.
     let downOnIcon = false
     let upOnIcon = false
@@ -52,8 +63,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         event.stopPropagation()
       }
     }
-    item.addEventListener('focus', onFocus)
-    item.addEventListener('blur', onBlur)
     item.addEventListener('pointerdown', onPointerDown, true)
     item.addEventListener('pointerup', onPointerUp, true)
     item.addEventListener('pointercancel', resetPress, true)
@@ -62,8 +71,6 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     item.addEventListener('keydown', resetPress, true)
     item.addEventListener('click', onClick, true)
     return () => {
-      item.removeEventListener('focus', onFocus)
-      item.removeEventListener('blur', onBlur)
       item.removeEventListener('pointerdown', onPointerDown, true)
       item.removeEventListener('pointerup', onPointerUp, true)
       item.removeEventListener('pointercancel', resetPress, true)
@@ -71,7 +78,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
       item.removeEventListener('keydown', resetPress, true)
       item.removeEventListener('click', onClick, true)
     }
-  }, [])
+  }, [item])
 
   // Why: a pinned note ends on any press elsewhere, so only one stays pinned across rows.
   React.useEffect(() => {
@@ -93,47 +100,103 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     }
   }, [pinned, menuEl])
 
+  React.useEffect(() => {
+    if (labelHover !== 'pending') {
+      return
+    }
+    const timer = setTimeout(() => setLabelHover('open'), TOOLTIP_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [labelHover])
+
+  // Why: a wheel-scrolled roster moves the row away from a hovered note.
+  React.useEffect(() => {
+    if (!menuEl || (labelHover !== 'pending' && labelHover !== 'open')) {
+      return
+    }
+    const suppress = (): void => setLabelHover('suppressed')
+    menuEl.addEventListener('scroll', suppress, true)
+    return () => menuEl.removeEventListener('scroll', suppress, true)
+  }, [menuEl, labelHover])
+
+  const open = pinned || hoverOpen || labelHover === 'open' || keyboardOpen
+  const closeAll = (): void => {
+    setPinned(false)
+    setHoverOpen(false)
+    setLabelHover(pointerInsideRef.current ? 'suppressed' : 'idle')
+    clearKeyboardOpen()
+  }
+
   return (
-    <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
-      <TooltipTrigger asChild>
-        <span
-          ref={iconRef}
-          aria-hidden
-          data-usage-note-info
-          // Why: a release here with no press on the row makes the menu item synthesize a click.
-          onPointerUp={(event) => event.stopPropagation()}
-          // Why: the row is a menu item; pinning must not select it or close the menu.
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            setPinned((value) => !value)
-          }}
-          className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-        >
-          <Info size={13} />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent
-        side="top"
-        align="end"
-        collisionBoundary={menuEl ?? undefined}
-        collisionPadding={0}
-        wrap="normal"
-        onEscapeKeyDown={(event) => {
-          // Why: Esc closes the note first and leaves the menu open.
-          if (pinned || hoverOpen || keyboardOpen) {
-            event.preventDefault()
-            setPinned(false)
-            setHoverOpen(false)
-            setKeyboardOpen(false)
+    // Why the wrapper: moving between the label and the icon keeps the note open.
+    <span
+      className="flex min-w-0 flex-1 items-center gap-2.5"
+      onPointerEnter={(event) => {
+        pointerInsideRef.current = true
+        // Why: a drag passing over the row is not a hover.
+        if (event.pointerType !== 'touch' && event.buttons === 0) {
+          setLabelHover((state) => (state === 'idle' ? 'pending' : state))
+        }
+      }}
+      onPointerLeave={() => {
+        pointerInsideRef.current = false
+        setLabelHover('idle')
+      }}
+      onPointerDownCapture={() => setLabelHover('suppressed')}
+    >
+      {children}
+      <Tooltip
+        open={open}
+        onOpenChange={(next) => {
+          setHoverOpen(next)
+          // Why: Radix closing for any reason but the pointer moving to the label ends the label hover too.
+          if (!next && !pointerInsideRef.current) {
+            setLabelHover('idle')
           }
         }}
-        className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
       >
-        <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
-          {note}
-        </span>
-      </TooltipContent>
-    </Tooltip>
+        {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
+        <TooltipTrigger asChild aria-describedby={undefined}>
+          <span
+            ref={iconRef}
+            aria-hidden
+            data-usage-note-info
+            // Why: a release here with no press on the row makes the menu item synthesize a click.
+            onPointerUp={(event) => event.stopPropagation()}
+            // Why: the row is a menu item; pinning must not select it or close the menu.
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              if (pinned) {
+                closeAll()
+              } else {
+                setPinned(true)
+              }
+            }}
+            className="-m-[6px] flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+          >
+            <Info size={13} />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent
+          side="top"
+          align="end"
+          collisionBoundary={menuEl ?? undefined}
+          collisionPadding={0}
+          wrap="normal"
+          onEscapeKeyDown={(event) => {
+            // Why: Esc closes the note first and leaves the menu open.
+            if (open) {
+              event.preventDefault()
+              closeAll()
+            }
+          }}
+          className="max-w-[min(240px,var(--radix-tooltip-content-available-width))]"
+        >
+          <span aria-hidden className="text-2xs [overflow-wrap:anywhere]">
+            {note}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }

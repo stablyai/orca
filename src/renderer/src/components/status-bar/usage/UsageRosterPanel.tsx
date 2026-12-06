@@ -1,8 +1,12 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { SettingsSegmentedControl } from '@/components/settings/form-controls/SettingsFormControls'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -25,6 +29,7 @@ import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
+import { UsageStatusLabel } from './UsageStatusLabel'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -79,17 +84,17 @@ export function UsageRow({
         </span>
         {!hasUsage ? (
           <>
-            {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
-            <span className="min-w-0 text-[11px] break-words text-muted-foreground">
-              {state.statusLabel}
-            </span>
+            {/* Why one line: a long host would grow the row. The full text is one hover or key away:
+                the note (label or icon) when the row has one, else a tooltip on a cut-off label. */}
+            {state.statusLabel ? (
+              <UsageStatusLabel label={state.statusLabel} note={state.note} />
+            ) : state.note ? (
+              <UsageNoteInfo note={state.note} />
+            ) : null}
             {state.note ? (
-              <>
-                <UsageNoteInfo note={state.note} />
-                <span id={noteId} hidden>
-                  {state.note}
-                </span>
-              </>
+              <span id={noteId} hidden>
+                {state.note}
+              </span>
             ) : null}
             {showSignInAction ? (
               <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
@@ -131,6 +136,133 @@ export function UsageRow({
         <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
       ) : null}
     </div>
+  )
+}
+
+/** Detailed/Compact as menu radio items, so the menu's arrow keys reach them and Enter or Space picks one. */
+function UsageModeSegments({
+  value,
+  onChange
+}: {
+  value: StatusBarUsageMode
+  onChange: (mode: StatusBarUsageMode) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const options: { value: StatusBarUsageMode; label: string; tooltip: string }[] = [
+    {
+      value: 'verbose',
+      label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
+      tooltip: t(
+        'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
+        'Full usage with bars, labels, and percentages'
+      )
+    },
+    {
+      value: 'compact',
+      label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
+      tooltip: t(
+        'auto.components.status.bar.UsageRosterPanel.compactTooltip',
+        'Condensed usage: one summary per provider'
+      )
+    }
+  ]
+  return (
+    <div className="flex w-full items-center rounded-md border border-border bg-background/50 p-0.5">
+      <DropdownMenuRadioGroup
+        value={value}
+        onValueChange={(next) => {
+          const mode = options.find((option) => option.value === next)?.value
+          if (mode) {
+            onChange(mode)
+          }
+        }}
+        aria-label={t(
+          'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
+          'Usage footer detail'
+        )}
+        className="flex w-full items-center"
+      >
+        {options.map((option) => (
+          <UsageModeSegment key={option.value} {...option} />
+        ))}
+      </DropdownMenuRadioGroup>
+    </div>
+  )
+}
+
+/** Hover-only tooltip: the labels speak for themselves, and a focus tooltip covers the next row. */
+function UsageModeSegment({
+  value,
+  label,
+  tooltip
+}: {
+  value: StatusBarUsageMode
+  label: string
+  tooltip: string
+}): React.JSX.Element {
+  // Set by a pointer move on the segment; cleared by leaving it or by focus a move did not cause.
+  const pointerOpenRef = React.useRef(false)
+  const movingRef = React.useRef(false)
+  const [open, setOpen] = React.useState(false)
+  return (
+    // Why controlled: Radix also opens on focus, even with a pointer parked on the segment; only an
+    // open that a pointer move on this segment started may show it. A hover focuses the menu item
+    // inside that same move, so only focus outside a move (keyboard) revokes it.
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && pointerOpenRef.current)}>
+      <TooltipTrigger
+        asChild
+        onFocus={() => {
+          if (!movingRef.current) {
+            pointerOpenRef.current = false
+          }
+        }}
+        onPointerMove={() => {
+          pointerOpenRef.current = true
+          movingRef.current = true
+          queueMicrotask(() => {
+            movingRef.current = false
+          })
+        }}
+        onPointerLeave={() => {
+          pointerOpenRef.current = false
+        }}
+      >
+        <DropdownMenuRadioItem
+          variant="segment"
+          value={value}
+          // Why: keep the menu open so the new density shows right away.
+          onSelect={(event) => event.preventDefault()}
+        >
+          {label}
+        </DropdownMenuRadioItem>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+function UsageFooterItem({
+  disabled,
+  onSelect,
+  children
+}: {
+  disabled: boolean
+  onSelect: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    // Why not a native button: it clicks on Space keyup, so typeahead ("manage a") would activate it.
+    <DropdownMenuItem
+      variant="flush"
+      disabled={disabled}
+      onSelect={onSelect}
+      className="justify-between"
+    >
+      {children}
+      <ChevronRight size={14} className="text-muted-foreground" />
+    </DropdownMenuItem>
   )
 }
 
@@ -200,7 +332,7 @@ export function UsageRosterPanel({
             }}
             disabled={!actionsAvailable}
             aria-label={t('auto.components.status.bar.StatusBar.3325d996cb', 'Refresh rate limits')}
-            className="size-5 justify-center p-0"
+            variant="icon"
           >
             <RefreshCw size={12} className={isRefreshing ? 'animate-spin' : ''} />
           </DropdownMenuItem>
@@ -209,34 +341,7 @@ export function UsageRosterPanel({
       </div>
       {/* Keep the density picker in the popover so both usage modes are discoverable. */}
       <div className="px-3.5 pb-2.5">
-        <SettingsSegmentedControl<StatusBarUsageMode>
-          value={statusBarUsageMode}
-          onChange={onStatusBarUsageModeChange}
-          ariaLabel={t(
-            'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-            'Usage footer detail'
-          )}
-          size="sm"
-          equalWidth
-          options={[
-            {
-              value: 'verbose',
-              label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-                'Full usage with bars, labels, and percentages'
-              )
-            },
-            {
-              value: 'compact',
-              label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-              tooltip: t(
-                'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-                'Condensed usage: one summary per provider'
-              )
-            }
-          ]}
-        />
+        <UsageModeSegments value={statusBarUsageMode} onChange={onStatusBarUsageModeChange} />
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
@@ -284,22 +389,12 @@ export function UsageRosterPanel({
         )
       })}
       <div className="border-t border-border/70" />
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onUsageDetails}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
+      <UsageFooterItem disabled={!actionsAvailable} onSelect={onUsageDetails}>
         {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details & history')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onManageAccounts}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
+      </UsageFooterItem>
+      <UsageFooterItem disabled={!actionsAvailable} onSelect={onManageAccounts}>
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
+      </UsageFooterItem>
     </div>
   )
 }
