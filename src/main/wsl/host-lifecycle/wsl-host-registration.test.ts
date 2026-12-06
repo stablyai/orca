@@ -1,15 +1,40 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import type { WslHostDistro } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { registerWslHost } from './wsl-host-registration'
+import type * as Conflict from './wsl-host-ssh-orcad-conflict'
+
+const sharing = vi.hoisted((): { refuse: boolean } => ({ refuse: false }))
+// Only the paired-server lookup is faked: a refusal here means the distro's orcad is another server's.
+vi.mock('./wsl-host-ssh-orcad-conflict', async (importOriginal) => {
+  const actual = await importOriginal<typeof Conflict>()
+  return {
+    ...actual,
+    wslHostSshManagedRefusal: async (
+      distro: string,
+      userDataPath: string,
+      readPublicKey: (distro: string) => Promise<string | null>
+    ) => {
+      if (!sharing.refuse) {
+        return actual.wslHostSshManagedRefusal(distro, userDataPath, readPublicKey)
+      }
+      await readPublicKey(distro)
+      return { ok: false, kind: 'ssh-managed', message: `${distro} is managed over SSH` }
+    }
+  }
+})
+
+const { registerWslHost } = await import('./wsl-host-registration')
 
 const dirs: string[] = []
-afterEach(() => removeTempDirs(dirs))
+afterEach(() => {
+  sharing.refuse = false
+  return removeTempDirs(dirs)
+})
 
 type Harness = {
   calls: string[]
@@ -112,5 +137,13 @@ describe('adding a WSL host whose distro is stopped', () => {
     })
     expect(h.calls).not.toContain('readOrcadPublicKey')
     expect(h.calls).toContain('releaseHolder')
+  })
+
+  it('releases the holder it took when a paired server already owns the distro', async () => {
+    sharing.refuse = true
+    const h = harness('stopped')
+    const result = await h.add({ startIfStopped: true })
+    expect(result).toMatchObject({ ok: false, kind: 'ssh-managed' })
+    expect(h.calls).toEqual(['startForAdd', 'readOrcadPublicKey', 'disconnect', 'releaseHolder'])
   })
 })
