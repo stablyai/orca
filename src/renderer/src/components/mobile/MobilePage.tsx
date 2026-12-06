@@ -68,7 +68,7 @@ export default function MobilePage(): React.JSX.Element {
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const closeMobilePage = useAppStore((s) => s.closeMobilePage)
-  const showMobileButton = useAppStore((s) => s.settings?.showMobileButton !== false)
+  const showMobileButton = useAppStore((s) => s.settings?.showMobileButton === true)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const {
     devices,

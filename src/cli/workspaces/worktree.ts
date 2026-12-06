@@ -4,8 +4,7 @@ import { cliCaller } from '../automations/automation-caller-chat'
 import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult,
-  RuntimeWorktreeCreateResult
+  RuntimeWorktreeSetResult
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
@@ -39,6 +38,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
+import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -53,10 +53,11 @@ import {
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
+import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 import {
-  getOptionalSetupDecision,
-  withSetupDecisionRecovery
-} from './worktree-setup-decision-recovery'
+  createWorktreeIdempotently,
+  readWorktreeCreateRetryRequestFlag
+} from './worktree-create-idempotency'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -116,6 +117,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const explicitParentWorktree = explicitParent.parentWorktree
     const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
+    const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
     const agentLaunch = startupAgent
       ? readCliAgentLaunch(flags, startupAgent, { createsWorktree: true })
@@ -193,9 +195,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
       return
     }
-    const result = await withSetupDecisionRecovery(
-      callNamingParentEnvironment<RuntimeWorktreeCreateResult>(client, 'worktree.create', create)
-    )
+    const result = await createWorktreeIdempotently({
+      client,
+      create,
+      name,
+      flags,
+      rawArgs,
+      retryRequestId
+    })
     const created = {
       ...result,
       result: await withFolderSetupSupportWarning(client, result.result, create)
@@ -272,6 +279,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
+    await refuseRemovalFromOwnTerminal(client, resolved.result.worktree)
     const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,

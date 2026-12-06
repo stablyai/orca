@@ -1,6 +1,7 @@
 import { journalLegacyFailureKey } from './database/journal-legacy-source'
 import { journalDatabasePath } from './database/journal-host-database'
 import { captureJournalLegacySourceReceipt } from './database/journal-legacy-source-capture'
+import type { JournalLegacyCustody, JournalUploadCustody } from './database/journal-legacy-custody'
 import { journalForkAttachmentHeld } from './journal-fork-stage-state'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import type Database from '../../sqlite/sync-database'
@@ -9,6 +10,11 @@ import {
   type PRWatchEffect,
   type PRWatchEffectValues
 } from '../../github/pr-watch/pr-watch-storage'
+import type {
+  RewindCheckpointEffect,
+  RewindCheckpointEffectValues
+} from '../checkpoints/rewind-checkpoint-schema'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from '../../runtime/agent-session/records/agent-session-store-mutation'
 import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
@@ -41,6 +47,7 @@ export type JournalWriterCoordinate = {
 
 export type JournalWriterEffect =
   | { kind: 'pr-watch'; operation: PRWatchEffect }
+  | { kind: 'rewind-checkpoints'; operation: RewindCheckpointEffect }
   | {
       kind: 'store'
       mutation: {
@@ -61,8 +68,10 @@ export type JournalWriterEffect =
   | {
       kind: 'sweep'
       operation:
-        | { kind: 'unclaimed'; uploadId: string }
-        | { kind: 'mark'; uploadId: string; now: number }
+        | { kind: 'legacy-custody-gate' }
+        | { kind: 'legacy-custody-end'; unknown: boolean }
+        | { kind: 'candidate'; uploadId: string; now: number; mark: boolean }
+        | { kind: 'resume'; uploadId: string }
         | { kind: 'finish'; uploadId: string }
         | { kind: 'prune'; pairs: readonly { uploadId: string; sessionId: string }[] }
     }
@@ -77,10 +86,12 @@ export type JournalReceiptRowBinding = {
 
 export type JournalWriterEffectResult =
   | { prWatch: PRWatchEffectValues[PRWatchEffect['kind']] }
+  | { rewindCheckpoints: RewindCheckpointEffectValues[RewindCheckpointEffect['kind']] }
   | { referenced: Set<string>; inserted: string[] }
   | { receipt: CommandReceipt; row: JournalRow['kind'] | null }
   | boolean
   | number
+  | JournalUploadCustody
   | null
   | JournalWriterStoreResult
 
@@ -96,11 +107,14 @@ export function applyJournalWriterEffect(
   db: Database.Database,
   stateDirectory: string,
   effect: JournalWriterEffect,
-  rows: readonly (JournalRow | JournalWriterCoordinate)[] = []
+  rows: readonly (JournalRow | JournalWriterCoordinate)[] = [],
+  custody?: JournalLegacyCustody
 ): JournalWriterEffectResult {
   switch (effect.kind) {
     case 'pr-watch':
       return { prWatch: applyPRWatchStorage(db, effect.operation) }
+    case 'rewind-checkpoints':
+      return { rewindCheckpoints: applyRewindCheckpointStorage(db, effect.operation) }
     case 'store':
       return applyJournalWriterStoreEffect(db, effect, rows)
     case 'receipt': {
@@ -123,19 +137,52 @@ export function applyJournalWriterEffect(
     }
     case 'sweep': {
       const operation = effect.operation
-      if (operation.kind === 'unclaimed') {
-        return (
-          db
-            .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ?')
-            .get(operation.uploadId) === undefined
-        )
+      if (operation.kind === 'legacy-custody-gate') {
+        return custody?.startPass() ?? false
       }
-      if (operation.kind === 'mark') {
-        return markUnclaimedUploadForSweep(db, operation.uploadId, operation.now)
+      if (operation.kind === 'legacy-custody-end') {
+        custody?.endPass(operation.unknown)
+        return null
       }
       if (operation.kind === 'finish') {
         finishUploadSweep(db, operation.uploadId)
         return null
+      }
+      if (!custody) {
+        return 'unknown'
+      }
+      if (operation.kind === 'candidate' || operation.kind === 'resume') {
+        const { uploadId } = operation
+        try {
+          if (
+            db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ? LIMIT 1')
+              .get(uploadId) !== undefined
+          ) {
+            return 'protected'
+          }
+        } catch {
+          custody.endPass(true)
+          return 'unknown'
+        }
+        const legacy = custody.lookup(uploadId)
+        if (legacy !== 'unclaimed') {
+          return legacy
+        }
+        if (operation.kind === 'candidate' && operation.mark) {
+          try {
+            return markUnclaimedUploadForSweep(db, uploadId, operation.now)
+              ? 'unclaimed'
+              : 'protected'
+          } catch {
+            custody.endPass(true)
+            return 'unknown'
+          }
+        }
+        return 'unclaimed'
+      }
+      if (!custody.known()) {
+        return 'unknown'
       }
       const held = db.prepare('SELECT 1 FROM agent_session_records WHERE session_id=?')
       const failed = db.prepare('SELECT 1 FROM agent_session_store_meta WHERE key=?')
@@ -152,7 +199,8 @@ export function applyJournalWriterEffect(
             Boolean(held.get(sessionId)) ||
             (Boolean(failed.get(journalLegacyFailureKey(sessionId))) && hasOriginal())
         },
-        pairs: operation.pairs
+        pairs: operation.pairs,
+        sourceCustody: (uploadId, sessionId) => custody.lookup(uploadId.toLowerCase(), sessionId)
       })
     }
   }

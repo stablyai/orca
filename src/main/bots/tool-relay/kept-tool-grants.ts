@@ -4,7 +4,11 @@
 import type { Bot } from '../../../shared/bot-types'
 import { botHomeFolder } from '../bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
-import { MCP_HOST_LIST_RELAY_OWNER, type RelayFolders } from './bot-tool-relay-grants'
+import {
+  MCP_HOST_LIST_RELAY_OWNER,
+  verifiedRelayFolders,
+  type RelayFolders
+} from './bot-tool-relay-grants'
 
 export type KeptToolGrantsConfig = {
   /** The current bots; null while they can't be read (a kept grant's own folders are used then). */
@@ -14,7 +18,7 @@ export type KeptToolGrantsConfig = {
 let config: KeptToolGrantsConfig | null = null
 let serving: Promise<void> | null = null
 
-/** Desktop startup on macOS and Linux, where agents can outlive the app; elsewhere nothing is kept. */
+/** Desktop startup, where agents can outlive the app; elsewhere nothing is kept. */
 export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
   config = installed
 }
@@ -26,21 +30,24 @@ export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
 export function keptGrantOwnerFolders(): (owner: string) => RelayFolders | null | undefined {
   const bots = config?.bots()
   if (!bots) {
-    return () => undefined
+    return (owner) =>
+      owner === MCP_HOST_LIST_RELAY_OWNER
+        ? verifiedRelayFolders({ host: mcpHostListFolder() })
+        : undefined
   }
   const byId = new Map(bots.map((bot) => [bot.id, bot]))
   return (owner) => {
     if (owner === MCP_HOST_LIST_RELAY_OWNER) {
-      return { host: mcpHostListFolder() }
+      return verifiedRelayFolders({ host: mcpHostListFolder() })
     }
     const bot = byId.get(owner)
     if (!bot) {
       return null
     }
-    return {
+    return verifiedRelayFolders({
       bot: botHomeFolder(bot),
       ...(bot.hostMcpServers ? { host: mcpHostListFolder() } : {})
-    }
+    })
   }
 }
 

@@ -17,6 +17,7 @@ import { normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
 import {
   assertRemoteCliPageAccess,
+  forgetRemoteCliHeldMousePress,
   trackRemoteCliInput,
   type HeldInputRelease
 } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -209,13 +210,25 @@ export async function releaseHeldPageInput(
     if (release.method !== 'Input.dispatchMouseEvent') {
       return await send(release.method, release.params)
     }
-    const button = normalizeCdpPointerButton(String(release.params.button))
+    const button = normalizeCdpPointerButton(String(release.releaseButton ?? release.params.button))
     // Held input belongs to an SSH host's orca CLI, an agent.
     const state = cdpPointerStateFor(webContents, 'agent')
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Preserve other callers' held buttons when releasing this one.
     const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
+    // Neutral cancel sends button:'none', so retire the original press ID explicitly to prevent duplicate teardown.
+    forgetRemoteCliHeldMousePress(webContents.id, button)
+    if (remaining.buttons === 0) {
+      // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: -1,
+        y: -1,
+        button: 'none',
+        buttons: 0
+      }).catch(() => {})
+    }
     releaseCdpPointerButton(state, button)
     return result
   } finally {

@@ -6,12 +6,64 @@ function installPageCounters() {
   if (globalThis.__fleetGateRenderer) {
     return
   }
-  const state = { pubs: 0, wakeups: 0, noop: 0, longN: 0, longMs: 0, longMax: 0 }
+  const state = {
+    pubs: 0,
+    wakeups: 0,
+    noop: 0,
+    longN: 0,
+    longMs: 0,
+    longMax: 0,
+    framesOver50: 0,
+    frameCount: 0
+  }
+  let frameRafId = null
+  let trackingFrames = false
+  let loafObserver = null
+  const supportsLoaf =
+    typeof PerformanceObserver !== 'undefined' &&
+    Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+    PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')
+  const stopFrames = () => {
+    trackingFrames = false
+    if (frameRafId !== null) {
+      cancelAnimationFrame(frameRafId)
+      frameRafId = null
+    }
+    if (loafObserver) {
+      loafObserver.disconnect()
+      loafObserver = null
+    }
+  }
+  const startFrames = () => {
+    stopFrames()
+    trackingFrames = true
+    if (supportsLoaf) {
+      loafObserver = new PerformanceObserver((list) => {
+        if (!trackingFrames) {
+          return
+        }
+        for (const entry of list.getEntries()) {
+          if (entry.duration > 50) {
+            state.framesOver50 += 1
+          }
+        }
+      })
+      loafObserver.observe({ type: 'long-animation-frame', buffered: false })
+    }
+    const tick = () => {
+      state.frameCount += 1
+      frameRafId = requestAnimationFrame(tick)
+    }
+    frameRafId = requestAnimationFrame(tick)
+  }
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       state.longN += 1
       state.longMs += entry.duration
       state.longMax = Math.max(state.longMax, entry.duration)
+      if (!supportsLoaf && trackingFrames && entry.duration > 50) {
+        state.framesOver50 += 1
+      }
     }
   })
   observer.observe({ type: 'longtask', buffered: false })
@@ -34,12 +86,17 @@ function installPageCounters() {
       }
       return false
     },
-    reset() {
+    reset(options = {}) {
+      stopFrames()
       for (const key of Object.keys(state)) {
         state[key] = 0
       }
+      if (options?.trackFrames) {
+        startFrames()
+      }
     },
     snapshot() {
+      stopFrames()
       return { ...state, longMs: Math.round(state.longMs), longMax: Math.round(state.longMax) }
     }
   }
@@ -120,16 +177,63 @@ export async function installRendererProbe(page) {
   if (!storeMeasured && debuggerEnabled) {
     await cdp.send('Debugger.disable').catch(() => {})
   }
+  let perfEnabled = false
+  let trackTaskDuration = false
+  let baselineTaskDurationSec = null
+  const setPerformanceEnabled = async (enabled) => {
+    if (enabled === perfEnabled) {
+      return perfEnabled
+    }
+    if (enabled) {
+      perfEnabled = await cdp.send('Performance.enable').then(
+        () => true,
+        () => false
+      )
+      return perfEnabled
+    }
+    await cdp.send('Performance.disable').catch(() => {})
+    perfEnabled = false
+    return false
+  }
+  const readTaskDuration = async () => {
+    if (!perfEnabled) {
+      return null
+    }
+    const response = await cdp.send('Performance.getMetrics').catch(() => null)
+    const entry = response?.metrics?.find((metric) => metric.name === 'TaskDuration')
+    return typeof entry?.value === 'number' ? entry.value : null
+  }
   return {
     breakpoints,
     storeMeasured,
-    async reset() {
-      await page.evaluate(() => globalThis.__fleetGateRenderer.reset())
+    async reset(options = {}) {
+      await page.evaluate((opts) => globalThis.__fleetGateRenderer.reset(opts), options)
+      if (options?.trackFrames) {
+        await setPerformanceEnabled(true)
+        trackTaskDuration = true
+        baselineTaskDurationSec = await readTaskDuration()
+      } else {
+        trackTaskDuration = false
+        baselineTaskDurationSec = null
+        await setPerformanceEnabled(false)
+      }
     },
     async snapshot() {
+      const afterTaskDurationSec = trackTaskDuration ? await readTaskDuration() : null
       const counters = await page.evaluate(() => globalThis.__fleetGateRenderer.snapshot())
       const { usedSize } = await cdp.send('Runtime.getHeapUsage')
-      return { ...counters, heapUsedMb: Math.round(usedSize / 1048576) }
+      const taskDurationSec =
+        trackTaskDuration &&
+        typeof afterTaskDurationSec === 'number' &&
+        typeof baselineTaskDurationSec === 'number'
+          ? Math.max(0, afterTaskDurationSec - baselineTaskDurationSec)
+          : null
+      if (trackTaskDuration) {
+        trackTaskDuration = false
+        baselineTaskDurationSec = null
+        await setPerformanceEnabled(false)
+      }
+      return { ...counters, taskDurationSec, heapUsedMb: Math.round(usedSize / 1048576) }
     }
   }
 }

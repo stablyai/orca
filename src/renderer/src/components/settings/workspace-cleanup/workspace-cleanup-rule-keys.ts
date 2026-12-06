@@ -11,6 +11,7 @@ export const WORKSPACE_CLEANUP_RULE_REASON: Record<
   WorkspaceCleanupRuleKey,
   WorkspaceCleanupRuleReason
 > = {
+  botWorkspaces: 'bot-workspace',
   merged: 'merged',
   unchanged: 'unchanged',
   inactive: 'inactive',

@@ -1,10 +1,21 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import type {
+  EscalationRetryConditions,
+  MailPointerRepointScheduler
+} from './mail-pointer-repoint-scheduler'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal,
   RoutedOrchestrationMailbox
 } from '../routing/mailbox-owner'
 import type { OrchestrationMailboxPointerDelivery } from '../terminal-pointer/mailbox-pointer-delivery'
+import type { DeferredReservedTypesByMailbox } from '../terminal-pointer/mailbox-pointer-state'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import {
   hasUnfilteredOrchestrationWaiter,
@@ -23,9 +34,10 @@ type NotificationCoordinatorDependencies<TWaiter extends OrchestrationMessageWai
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   hasTerminalHandle: (handle: string) => boolean
   deliverForHandle: (handle: string, reservedTypes?: ReadonlySet<string>) => void
-  notifyMessageArrived: (handle: string, messageType: string) => void
+  notifyMessageArrived: (handle: string, type: string, escalationId?: string) => void
   /** Waiters resolved together share one wake, so they share the batch the first one takes. */
   resolveMessageWaiters: (waiters: readonly TWaiter[]) => void
+  repointScheduler?: MailPointerRepointScheduler
 }
 
 export class OrchestrationMailboxNotificationCoordinator<
@@ -34,21 +46,43 @@ export class OrchestrationMailboxNotificationCoordinator<
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    offerMailToAnyAgent(handle)
     if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
       return
     }
     this.deps.pointerDelivery.deliverForHandle(handle, reservedTypes)
   }
 
-  deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {
+  /** Mail restored across a restart, offered only to a chat whose agent already runs. */
+  deliverRestoredForHandle(handle: string): Promise<void> {
+    offerRestoredMailOnlyToRunningAgent(handle)
+    const delivery = this.deps.structuredPointerDelivery
+    if (!delivery) {
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve) => {
+      delivery.deliverForHandle(handle, undefined, resolve)
+    })
+  }
+
+  deliverForTerminal(
+    terminal: OrchestrationMailboxTerminal,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): void {
     this.notifyForwarded(this.deps.mailboxOwner.routeForeignDirectMessages(terminal))
     for (const mailboxHandle of this.deps.mailboxOwner.resolveAll(terminal)) {
-      this.deps.pointerDelivery.deliver(terminal, { mailboxHandle })
+      this.deps.pointerDelivery.deliver(terminal, {
+        mailboxHandle,
+        reservedTypes: reservedByMailbox?.get(mailboxHandle)
+      })
     }
   }
 
   /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
-  hasDeliverableMail(terminal: OrchestrationMailboxTerminal): boolean {
+  hasDeliverableMail(
+    terminal: OrchestrationMailboxTerminal,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): boolean {
     const db = this.deps.getDb()
     return (
       !!db &&
@@ -62,7 +96,7 @@ export class OrchestrationMailboxNotificationCoordinator<
               db,
               mailboxHandle,
               waiters,
-              reservedTypes: undefined,
+              reservedTypes: reservedByMailbox?.get(mailboxHandle),
               excludeRunOwnedDirect: mailboxHandle === terminal.handle
             }).messages.length > 0)
         )
@@ -70,7 +104,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
   }
 
-  notifyMessageArrived(handle: string, messageType?: string): void {
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {
@@ -91,10 +125,106 @@ export class OrchestrationMailboxNotificationCoordinator<
         waiters ? [...waiters].flatMap((waiter) => waiter.typeFilter ?? []) : []
       )
       // Let a check awakened in this drain mark its rows read before the push re-reads them.
-      queueMicrotask(() => this.deps.deliverForHandle(mailboxHandle, reservedTypes))
+      queueMicrotask(() => {
+        try {
+          this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+        } catch (error) {
+          this.retryFailedNotification(mailboxHandle, escalationId, error)
+        }
+      })
       return
     }
     this.deps.resolveMessageWaiters(consumers)
+  }
+
+  notifyWorkerReport(handle: string, type: string, committedEscalationId?: string): void {
+    try {
+      this.deps.notifyMessageArrived(handle, type, committedEscalationId)
+    } catch (error) {
+      this.retryFailedNotification(handle, committedEscalationId, error)
+    }
+  }
+
+  private retryFailedNotification(mailbox: string, id: string | undefined, error: unknown): void {
+    if (!id) {
+      throw error
+    }
+    this.retryEscalation(id, mailbox)
+    console.warn('[orchestration] notifying for a worker report failed', id, error)
+  }
+
+  escalation(
+    id: string,
+    mailbox: string,
+    admitted: boolean,
+    conditions?: EscalationRetryConditions
+  ): void {
+    if (admitted) {
+      this.deps.repointScheduler?.cancelEscalation(id)
+    } else {
+      this.retryEscalation(id, mailbox, conditions)
+    }
+  }
+
+  private retryEscalation(
+    id: string,
+    originalMailbox: string,
+    conditions?: EscalationRetryConditions
+  ): void {
+    const delivery = this.deps.structuredPointerDelivery
+    const dbAtFailure = this.deps.getDb()
+    const retry = async (refused?: EscalationRetryConditions) => {
+      const db = this.deps.getDb()
+      const message = db?.getMessageById(id)
+      if (
+        !db ||
+        db !== dbAtFailure ||
+        !message ||
+        message.read ||
+        message.delivered_at ||
+        message.type !== 'escalation' ||
+        message.delivery_contract !== 'current_delivery'
+      ) {
+        return false
+      }
+      const run = db.getRunRaw(message.run_id)
+      const mailbox = message.to_handle
+      if (
+        !run ||
+        (!mailbox.startsWith('dispatch:') &&
+          !run.coordinator_handle &&
+          !run.coordinator_pane_key &&
+          !currentRunCoordinatorOrcaSessionId(run))
+      ) {
+        return false
+      }
+      if (refused?.release) {
+        refused.release()
+        refused.release = undefined
+      }
+      const custody = structuredMailboxCustody(mailbox, db)
+      const consumers = [...(this.deps.getMessageWaiters(mailbox) ?? [])].filter(
+        (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(message.type)
+      )
+      if (consumers.length > 0) {
+        this.deps.resolveMessageWaiters(consumers)
+        return false
+      }
+      if (custody === 'elsewhere') {
+        this.deliverForHandle(mailbox)
+        return false
+      }
+      if (typeof custody === 'object') {
+        offerMailToAnyAgent(mailbox)
+        return (await delivery?.retryEscalation(db, message, custody)) ?? false
+      }
+      return custody === 'unverifiable'
+    }
+    this.deps.repointScheduler?.retryEscalation(
+      id,
+      (refused) => delivery?.afterPass(originalMailbox, () => retry(refused)) ?? retry(refused),
+      conditions
+    )
   }
 
   wakeRoutedMessageWaiters(mailboxHandle: string, types: readonly string[]): void {

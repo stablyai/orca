@@ -51,7 +51,7 @@ function recordedPairedSender(
   }
   const parsed = RecordedPairedSender.safeParse(record)
   const paired = parsed.success ? savedPairedSender(parsed.data) : null
-  return paired ? pairedSenderName(paired) : null
+  return paired ? pairedSenderName(paired, msg.from_handle) : null
 }
 
 function pairedSenderOf(
@@ -68,10 +68,10 @@ function pairedSenderOf(
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
   const sender = saved?.party.address === msg.from_handle ? saved : undefined
-  return pairedSenderName({
-    computer: sender?.host ?? computer,
-    botName: sender?.bot ? sender.name : null
-  })
+  return pairedSenderName(
+    { computer: sender?.host ?? computer, botName: sender?.bot ? sender.name : null },
+    msg.from_handle
+  )
 }
 
 const BANNER_WIDTH = 60
@@ -190,7 +190,7 @@ export function formatMessageBannerWithContent(
         ? ''
         : ` --from ${msg.to_handle}`
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
+      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )
   }
   if (authority === 'current' && options.reportItem) {

@@ -20,8 +20,7 @@ const SignedFileSchema = lazyZodSchema(() =>
 
 const RecordSchema = lazyZodSchema(() =>
   z.object({
-    // 2: the build ID leaves out the optional browser driver; a 1 record's digest included it.
-    version: z.literal(2),
+    version: z.literal(1),
     contentDigest: z.string().regex(/^[a-f0-9]{12}$/u),
     sources: z.array(
       SignedFileSchema.extend({

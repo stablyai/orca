@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
@@ -26,6 +27,11 @@ import {
 } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
+import {
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
+} from '../../../../shared/shell/launch/windows-terminal-shell'
+import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
 
@@ -90,7 +96,7 @@ export async function resolvePtySpawnStartupTarget(
         ? source.workspace
         : resolvePlainTerminalWorkspace(
             source.store,
-            args.worktreeId,
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
             source.connectionId,
             source.workspace
           )
@@ -105,24 +111,39 @@ export async function resolvePtySpawnStartupTarget(
         ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
       }
     : args
-  const terminalRuntimeOptions =
-    args.plannedPty ??
-    resolveLocalPtyOptions(
-      args.getSettings?.(),
-      args.preAdopted
-        ? undefined
-        : source.kind === 'sent'
-          ? source.projectRuntime
-          : resolvePlainTerminalProjectRuntime(
-              source.store,
-              args.worktreeId,
-              workspace,
-              source.tabId,
-              source.connectionId
-            ),
-      args.shellOverride,
-      process.env.COMSPEC || 'powershell.exe'
-    )
+  const rawShellCandidate =
+    args.plannedPty?.shellOverride ??
+    args.shellOverride ??
+    args.getSettings?.()?.terminalWindowsShell
+  const gitBashAvailable =
+    process.platform === 'win32' && isWindowsGitBashShell(rawShellCandidate)
+      ? await isGitBashAvailableAsync()
+      : undefined
+  const plannedShellOverride = args.plannedPty
+    ? (resolveAvailableWindowsTerminalShell(args.plannedPty.shellOverride, gitBashAvailable) ??
+      undefined)
+    : undefined
+  const terminalRuntimeOptions = args.plannedPty
+    ? plannedShellOverride === args.plannedPty.shellOverride
+      ? args.plannedPty
+      : { ...args.plannedPty, shellOverride: plannedShellOverride }
+    : resolveLocalPtyOptions(
+        args.getSettings?.(),
+        args.preAdopted
+          ? undefined
+          : source.kind === 'sent'
+            ? source.projectRuntime
+            : resolvePlainTerminalProjectRuntime(
+                source.store,
+                args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+                workspace,
+                source.tabId,
+                source.connectionId
+              ),
+        args.shellOverride,
+        process.env.COMSPEC || 'powershell.exe',
+        { gitBashAvailable }
+      )
   const heldWslDistro =
     args.wslStartHold && !args.preAdopted
       ? resolveWslSessionContext({

@@ -1,4 +1,6 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { cleanupCompanionMembersForWorktree } from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -13,8 +15,10 @@ import { provesLocalOrphanedWorktree } from '../../../workspaces/removal/local-o
 import {
   captureAcceptedCheckoutGuard,
   proveOrphanedCheckoutGuard,
+  readCheckoutMarkerState,
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -58,7 +62,10 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(target.path, args.localOptions)
-  if (canCleanOrphanedDirectory || (native && removedMeta)) {
+  const markerAbsent =
+    !canCleanOrphanedDirectory &&
+    (await readCheckoutMarkerState(target.path, args.localOptions)).kind === 'absent'
+  if (canCleanOrphanedDirectory || (native && removedMeta && !markerAbsent)) {
     assertWorktreeDoesNotContainRegisteredWorktree(target.path, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
@@ -76,7 +83,26 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
     const gate = await args.acquireWatcherRemoval(target.path)
+    let finalized = false
     try {
+      if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
+        await cleanupCompanionMembersForWorktree({
+          taskFolderRoot: removedMeta.taskFolderRoot,
+          members: removedMeta.taskFolderMembers,
+          anchorCheckoutPath: target.path,
+          force: args.force,
+          deleteBranch: removedMeta.preserveBranchOnDelete !== true,
+          isRetry: true,
+          onRemainingMembers: (remaining) => {
+            args.store.setWorktreeMeta(
+              hostWorktreeTarget({ id: target.id, hostId: route.hostId }),
+              {
+                taskFolderMembers: remaining
+              }
+            )
+          }
+        })
+      }
       try {
         await cleanupPushTarget(args)
       } finally {
@@ -86,10 +112,43 @@ export async function removeRuntimeUnregisteredWorktree(args: {
             archivedCheckout: undefined
           })
         }
+        clearFailedWorktreeRemovalRecord(target.id)
+        await args.finishRemoval()
+        finalized = true
+      }
+    } finally {
+      await gate.finish(finalized)
+    }
+    return {}
+  }
+  if (
+    removedMeta &&
+    !isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome) &&
+    (await readCheckoutMarkerState(target.path, args.localOptions)).kind === 'absent'
+  ) {
+    assertWorktreeDoesNotContainRegisteredWorktree(target.path, registeredWorktrees)
+    const gate = await args.acquireWatcherRemoval(target.path)
+    let completed = false
+    try {
+      await args.stopPtys(target.id, args.allowUnverifiedPtyStop)
+      await tryRemoveEmptyHostDirectory(target.path, args.localOptions)
+      if ((await readCheckoutMarkerState(target.path, args.localOptions)).kind !== 'absent') {
+        throw new Error(`Worktree path appeared during deletion: ${target.path}. Retry deletion.`)
+      }
+      completed = true
+      try {
+        await cleanupPushTarget(args)
+      } finally {
+        if (removedMeta.archivedCheckout) {
+          args.store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId: route.hostId }), {
+            archivedCheckout: undefined
+          })
+        }
+        clearFailedWorktreeRemovalRecord(target.id)
         await args.finishRemoval()
       }
     } finally {
-      await gate.finish(true)
+      await gate.finish(completed)
     }
     return {}
   }
@@ -116,6 +175,7 @@ async function deleteUnregisteredDirectory(
     try {
       await cleanupPushTarget(args)
     } finally {
+      clearFailedWorktreeRemovalRecord(args.target.id)
       await args.finishRemoval()
     }
   } finally {

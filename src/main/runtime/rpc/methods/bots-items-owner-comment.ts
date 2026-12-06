@@ -13,18 +13,21 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../core'
-import { botItemOwnerActor } from './bots-caller-gates'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
+  share: SHARE_BY_BOT,
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
-    const actor = botItemOwnerActor(context)
+    const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
+    assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.

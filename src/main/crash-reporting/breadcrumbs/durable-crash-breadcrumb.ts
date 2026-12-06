@@ -3,7 +3,7 @@ import {
   sanitizeCrashReportString
 } from '../../../shared/crash-reporting/crash-report-redaction'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
-import { flushActiveSink, startSpan } from '../../observability/tracer'
+import { drainActiveSinkAsync, flushActiveSink, startSpan } from '../../observability/tracer'
 import { recordCoalescedCrashBreadcrumb, recordCrashBreadcrumb } from './crash-breadcrumb-store'
 import { getMainProcessLifecycleIdentity } from '../process-exits/main-process-lifecycle-identity'
 
@@ -18,7 +18,8 @@ function buildLifecycleData(data?: CrashReportBreadcrumbData): CrashReportBreadc
 function traceDurableBreadcrumb(
   name: string,
   data: CrashReportBreadcrumbData,
-  failureCause?: string
+  failureCause?: string,
+  flushMode: 'sync' | 'async' = 'sync'
 ): void {
   const span = startSpan('crash.breadcrumb', {
     attributes: {
@@ -33,7 +34,11 @@ function traceDurableBreadcrumb(
     span.end()
   }
   // Flush before a crash can lose the evidence explaining a missing report.
-  flushActiveSink()
+  if (flushMode === 'async') {
+    drainActiveSinkAsync()
+  } else {
+    flushActiveSink()
+  }
 }
 
 export function recordDurableCrashBreadcrumb(
@@ -54,13 +59,15 @@ export function recordCoalescedDurableCrashBreadcrumb({
   data,
   coalesceKey,
   minIntervalMs,
-  origin
+  origin,
+  flushMode = 'sync'
 }: {
   name: string
   data?: CrashReportBreadcrumbData
   coalesceKey: string
   minIntervalMs: number
   origin?: string
+  flushMode?: 'sync' | 'async'
 }): void {
   const sanitizedName = sanitizeCrashReportString(name)
   const lifecycleData = buildLifecycleData(data)
@@ -78,6 +85,8 @@ export function recordCoalescedDurableCrashBreadcrumb({
     sanitizedName,
     coalesced.suppressedSinceLast > 0
       ? { ...lifecycleData, suppressedSinceLast: coalesced.suppressedSinceLast }
-      : lifecycleData
+      : lifecycleData,
+    undefined,
+    flushMode
   )
 }

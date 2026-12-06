@@ -1,10 +1,5 @@
 import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 // Automations observe PTYs, so launch terminal agents regardless of the chat default.
 
 import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launch-execution'
@@ -17,8 +12,9 @@ import { findReusableAutomationRun } from '../../../shared/automations/history/a
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
-import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
+import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
+import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 
 const TERMINAL_ONLY_MESSAGE = 'An automation starts a terminal agent only.'
@@ -41,9 +37,10 @@ export async function launchAutomationTerminalAgent(
     run: Pick<AutomationRun, 'id' | 'title' | 'scheduledFor' | 'trigger'>
     target: AutomationRepoRunTarget
     runs: readonly AutomationRun[]
+    gate: AutomationLaunchGate
   }
 ): Promise<AutomationTerminalAgentLaunch> {
-  const { automation, run, target } = request
+  const { automation, run, target, gate } = request
   const agent = automation.agentId
   const selectedTarget =
     automation.workspaceMode === 'existing'
@@ -65,6 +62,7 @@ export async function launchAutomationTerminalAgent(
   }
   const execution: AgentLaunchSurfaceExecution = {
     runtime,
+    signal: gate.signal,
     intent: {
       agent,
       // The workspace factory supplies create arguments from the automation.
@@ -77,6 +75,7 @@ export async function launchAutomationTerminalAgent(
     terminalOnly: true,
     workspaces: {
       createWorktree: async ({ startupAgent, startupPrompt }) => {
+        gate.check()
         if (startupAgent === undefined) {
           throw new Error(TERMINAL_ONLY_MESSAGE)
         }
@@ -86,13 +85,23 @@ export async function launchAutomationTerminalAgent(
           repo: target.repo
         })
         let startupTerminalCreation: RuntimeTerminalCreate | undefined
+        let promptRodeLaunchCommand = false
         const created = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
           ...create,
+          signal: gate.signal,
           startupAgent,
-          ...(startupPrompt ? { startupPrompt } : {})
+          ...(startupPrompt
+            ? {
+                startupPrompt,
+                startupPromptCarry: 'force-line' as const,
+                onStartupPromptCarry: (carried: boolean) => {
+                  promptRodeLaunchCommand = carried
+                }
+              }
+            : {})
         })
         const startup = created.startupTerminal
         if (!startup?.handle) {
@@ -115,8 +124,8 @@ export async function launchAutomationTerminalAgent(
           startupTerminalHandle: startup.handle,
           startupTerminalCreation,
           ...(startup.paneKey ? { startupTerminalPaneKey: startup.paneKey } : {}),
-          // Creation stages long prompts while keeping them on the launch command.
-          ...(startupPrompt ? { promptRodeLaunchCommand: true } : {})
+          // force-line keeps long prompts on the launch command; one it cannot carry is pasted after start.
+          ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {})
         }
       }
     },
@@ -125,10 +134,12 @@ export async function launchAutomationTerminalAgent(
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId, startupPrompt }) => {
+        gate.check()
         const resolved = selectedWorkspace
         if (!resolved) {
           throw new Error('The target workspace is no longer available.')
         }
+        let promptRodeLaunchCommand = false
         const launched = await runtime.launchAgentTerminal(
           `id:${worktreeId}`,
           {
@@ -139,7 +150,11 @@ export async function launchAutomationTerminalAgent(
             ...automationTerminalLaunchInputs(automation),
             // Run now is the user's act and may start a stopped WSL distro; a scheduled run never does.
             ...(run.trigger === 'scheduled' ? {} : { wslUserAct: true as const }),
-            surfaceOwner: false
+            surfaceOwner: false,
+            signal: gate.signal,
+            onStartupPromptCarry: (carried) => {
+              promptRodeLaunchCommand = carried
+            }
           },
           {
             worktree: resolved,
@@ -151,11 +166,18 @@ export async function launchAutomationTerminalAgent(
           handle: launched.handle,
           terminalCreation: launched,
           ...(launched.paneKey ? { paneKey: launched.paneKey } : {}),
-          ...(startupPrompt ? { promptRodeLaunchCommand: true } : {})
+          // An uncarried prompt is pasted by deliverTerminalPrompt, whose result the run records.
+          ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {})
         }
       },
-      deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) =>
-        runtime.deliverStartupFollowup(handle, { agent, prompt: prompt.text }, { terminalCreation })
+      deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) => {
+        gate.check()
+        return runtime.deliverStartupFollowup(
+          handle,
+          { agent, prompt: prompt.text },
+          { terminalCreation, signal: gate.signal }
+        )
+      }
     }
   }
   const opened = await openAgentLaunch(execution)
@@ -206,11 +228,13 @@ async function sendToReusableSession(
     runs: readonly AutomationRun[]
     text: string
     target: AutomationRepoRunTarget
+    gate: AutomationLaunchGate
   },
   workspaceDisplayName: string | null,
   physicalHostId: string
 ): Promise<AutomationTerminalAgentLaunch | null> {
   const { automation, text } = request
+  request.gate.check()
   const worktreeId = requireWorkspaceId(automation)
   const session = findReusableAutomationRun({
     automationId: automation.id,
@@ -243,6 +267,7 @@ async function sendToReusableSession(
   if (
     !session ||
     !(await deliverTerminalAgentLaunchPrompt({
+      signal: request.gate.signal,
       runtime,
       handle: session.handle,
       agent: automation.agentId,
@@ -264,31 +289,6 @@ async function sendToReusableSession(
   }
 }
 
-/** A missing workspace or one owned by a paired server is a typed skip, never a fresh local launch. */
-async function resolveLocalExistingWorkspace(
-  runtime: OrcaRuntimeService,
-  automation: Automation,
-  target: AutomationRepoRunTarget
-) {
-  const unavailable = new AutomationDispatchRefusedError(automationRunFailure('targetUnavailable'))
-  const selected = await runtime
-    .resolveManagedTerminalWorkspaceTarget(
-      `id:${requireWorkspaceId(automation)}`,
-      parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder'
-        ? undefined
-        : getRepoExecutionHostId(target.repo),
-      false
-    )
-    .catch((error: unknown) => {
-      throw error instanceof Error && error.message === 'selector_not_found' ? unavailable : error
-    })
-  const hostId = selected.scope.folderWorkspace?.executionHostId ?? selected.managedWorktree?.hostId
-  if (!selected.managedWorktree || parseExecutionHostId(hostId)?.kind === 'runtime') {
-    throw unavailable
-  }
-  return selected
-}
-
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
   'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
@@ -297,10 +297,3 @@ export type RunOwnHandleRuntime = Pick<
 /** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
 export { runOwnHandle }
-
-function requireWorkspaceId(automation: Automation): string {
-  if (!automation.workspaceId) {
-    throw new Error('The target workspace is no longer available.')
-  }
-  return automation.workspaceId
-}

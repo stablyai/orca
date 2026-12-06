@@ -84,7 +84,7 @@ export type UseTerminalPaneLifecycleDeps = {
     tabId: string,
     paneId: number,
     title: string,
-    options?: { alsoTabTitle?: boolean }
+    options?: { alsoTabTitle?: boolean; rawTitle?: string; syncRuntimeGraph?: boolean }
   ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void

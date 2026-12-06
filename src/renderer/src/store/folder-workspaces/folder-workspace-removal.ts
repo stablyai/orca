@@ -1,5 +1,6 @@
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { FolderWorkspaceDeleteOptions, RepoSlice } from '../repos/repo-state'
@@ -69,6 +70,7 @@ export function createFolderWorkspaceDeleteAction(
       }
       set((s) => ({
         ...removeWorkspaceUnreadState(s, [{ id: workspaceKey, hostId: ownerHostId }]),
+        ...retireWorkspaceActivityStamps(s, [{ id: workspaceKey, hostId: ownerHostId }]),
         folderWorkspaces: selectFolderWorkspaces(s).filter(
           (workspace) =>
             workspace.id !== folderWorkspaceId ||

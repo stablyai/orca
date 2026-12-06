@@ -1,9 +1,15 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
+import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
+import {
+  classifyRemoteChatImageUrl,
+  classifyRemoteImageRefBlock
+} from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
@@ -26,6 +32,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
  *  text the message keeps for copy. */
@@ -66,11 +73,38 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
     (href: string, alt: string): React.ReactNode => {
+      const remote = classifyRemoteChatImageUrl(href)
+      if (remote) {
+        const block =
+          remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
+        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
+        if (remote.kind === 'https' && !block) {
+          return null
+        }
+        return (
+          <MobileMarkdownRemoteImageGate
+            key={remote.url}
+            remote={remote}
+            alt={alt}
+            renderLoaded={() =>
+              block ? (
+                <ImageAttachment
+                  block={block}
+                  fontScale={fontScale}
+                  onLongPress={onLongPress}
+                  allowRemote
+                />
+              ) : null
+            }
+          />
+        )
+      }
       const image = mobileNativeChatMarkdownImageBlock(href, alt)
       return image ? (
         <ImageAttachment block={image} fontScale={fontScale} onLongPress={onLongPress} />
@@ -83,7 +117,11 @@ export function Prose({
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.hostNotice, scaledType(TEXT_SIZE, fontScale)]}
+          style={[
+            styles.hostNotice,
+            scaledType(TEXT_SIZE, fontScale),
+            block.tone === 'warning' && { color: colors.statusAmber }
+          ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
         </Text>
@@ -110,7 +148,7 @@ export function Prose({
               ? withoutPendingNativeChatVisualDirectiveTail(text)
               : text
           }
-          growing={revealing}
+          growing={growing || revealing}
           streaming={growing || revealing}
           renderVisual={renderVisual}
           tone="reply"
@@ -130,6 +168,39 @@ export function Prose({
 
 // Host paths cannot load on the phone; the chat's host reads them, and a refused read stays a placeholder.
 function ImageAttachment({
+  block,
+  fontScale,
+  onLongPress,
+  allowRemote = false
+}: {
+  block: NativeChatImageRefBlock
+  fontScale: number
+  onLongPress?: () => void
+  allowRemote?: boolean
+}): React.JSX.Element {
+  const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
+  if (remote) {
+    const resolvedBlock = { ...block, url: remote.url }
+    return (
+      <MobileMarkdownRemoteImageGate
+        key={remote.url}
+        remote={remote}
+        alt={block.alt}
+        renderLoaded={() => (
+          <ImageAttachment
+            block={resolvedBlock}
+            fontScale={fontScale}
+            onLongPress={onLongPress}
+            allowRemote
+          />
+        )}
+      />
+    )
+  }
+  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
+}
+
+function ImageAttachmentContent({
   block,
   fontScale,
   onLongPress
@@ -169,16 +240,17 @@ function ImageAttachment({
     return <View style={styles.imageThumb} accessibilityLabel={label} />
   }
   if (!uri) {
+    // Never the host's path (another person's folders on a shared agent): the desktop's label.
     return (
       <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
-        🖼 {block.alt ?? block.path ?? block.url ?? t('chat.nativeChatProse.image', 'image')}
+        🖼 {mobileNativeChatImageLabel(block, t)}
       </Text>
     )
   }
   return (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
-      onPress={() => openImage({ uri, label })}
+      onPress={() => openImage?.({ uri, label })}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}

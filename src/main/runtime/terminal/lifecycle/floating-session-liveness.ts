@@ -9,7 +9,8 @@ import type {
 
 import { botGroupOfRoomMailAddress } from '../../../../shared/bots/bot-group-room-mail'
 import { questionAnswerWaitPrefix } from '../../orchestration/mailbox/questions/question-answer-delivery'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 const DISCONNECTED_PTY_RECORD_MAX = 128
 
 export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory {
@@ -80,16 +81,19 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     if (pty.connected) {
       return
     }
+    // Materialize the last preview before releasing the retained tail rings.
+    const keptPreview = readTerminalTailPreview(pty)
     // Keep disconnected records addressable for status/exit, but release their transcripts.
     pty.releasedLinesTotal = Math.max(pty.releasedLinesTotal ?? 0, pty.tailLinesTotal)
-    pty.tailBuffer = []
-    pty.tailTranscriptBuffer = []
+    pty.tailBuffer = EMPTY_TAIL_LINE_RING
+    pty.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
     pty.tailTranscriptChars = 0
     pty.tailPartialLine = ''
     pty.tailPendingAnsi = ''
     pty.tailRedrawCursor = null
     pty.tailTruncated = false
     pty.tailLinesTotal = 0
+    pty.tailPreview = keptPreview
     pty.waitBlockedAt = null
     // Empty tails invalidate cached wait scans before resumed output.
     pty.tailWaitState = undefined
@@ -101,7 +105,8 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     )
     if (retained.length > DISCONNECTED_PTY_RECORD_MAX) {
       // An open slept pane's handle still names its stopped process; that archive goes with the pane.
-      retained = retained.filter((pty) => !this.isSleptPanePty(pty))
+      const sleptPtyIds = this.terminalIdentity.getSleptPtyIds()
+      retained = retained.filter((pty) => !sleptPtyIds.has(pty.ptyId))
     }
     retained.sort((a, b) => (a.disconnectedAt ?? 0) - (b.disconnectedAt ?? 0))
     const staleCount = Math.max(0, retained.length - DISCONNECTED_PTY_RECORD_MAX)
@@ -109,36 +114,6 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       // Bound retained exited-terminal archives in long-lived runtimes.
       this.dropDisconnectedPtyRecord(stale.ptyId)
     }
-  }
-
-  /** A stopped process whose handle a processless pane still holds: only a sleep keeps it so. The
-   *  panes it can name (its own pane by leaf id, its handle's, its incarnation's) are checked by
-   *  key; a pane counts when it shows no process and its bound handle still names this one. */
-  private isSleptPanePty(pty: RuntimePtyWorktreeRecord): boolean {
-    const keys = new Set<string>()
-    const pane = pty.paneKey ? parsePaneKey(pty.paneKey) : null
-    if (pane) {
-      keys.add(this.getLeafKey(pane.tabId, pane.leafId))
-      for (const key of this.terminalIdentity.paneCandidates.leavesForId(pane.leafId)) {
-        keys.add(key)
-      }
-    }
-    const handle = this.handleByPtyId.get(pty.ptyId)
-    const record = handle ? this.handles.get(handle) : undefined
-    if (record) {
-      keys.add(this.getLeafKey(record.tabId, record.leafId))
-    }
-    const incarnation = this.handleByPtyIncarnation.get(pty.ptyId)
-    if (incarnation?.leafKey) {
-      keys.add(incarnation.leafKey)
-    }
-    for (const key of keys) {
-      const bound = this.leaves.get(key)?.ptyId === null ? this.handleByLeafKey.get(key) : undefined
-      if (bound && this.handles.get(bound)?.ptyId === pty.ptyId) {
-        return true
-      }
-    }
-    return false
   }
 
   protected dropDisconnectedPtyRecord(ptyId: string): void {
@@ -164,6 +139,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.ptyOutputSequenceById.delete(ptyId)
     this.providerSequenceInitializedPtys.delete(ptyId)
     this.providerSequenceOffsetByPtyId.delete(ptyId)
+    this.providerSequenceEndpointLossesByPtyId.delete(ptyId)
     this.reattachedProviderSequenceByPtyId.delete(ptyId)
     this.providerSnapshotPreferredPtys.delete(ptyId)
     this.providerModeTrackersByPtyId.delete(ptyId)
@@ -178,11 +154,13 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.invalidatePtyIncarnationHandle(ptyId)
     this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.terminalCwdByPtyId.delete(ptyId)
     this.terminalFileUriHostnameByPtyId.delete(ptyId)
     this.wslDistroByPtyId.delete(ptyId)
     this.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
+    this.retireTerminalTurnStop(ptyId)
     const handle = this.handleByPtyId.get(ptyId)
     if (handle) {
       this.terminalIdentity.unbindPty(ptyId)
@@ -243,7 +221,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
 
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.
-  notifyMessageArrived(handle: string, messageType?: string): void {
+  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
     // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
     if (messageType === 'heartbeat') {
       return
@@ -262,6 +240,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       // A helper that settled may have been all that held back its creator's report.
       reconsiderCreatorRest(handle, this.workerTurnStopReportDeps)
     }
-    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
+    this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
+  }
+
+  notifyCommittedEscalation(handle: string, id: string): void {
+    this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }
 }

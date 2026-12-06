@@ -16,6 +16,7 @@ export function RuntimeEnvironmentSwitchDialog({
   switchingValue,
   switchError,
   getEnvironmentLabel,
+  onCloseAutoFocus,
   onOpenChange,
   onCancel,
   onConfirm
@@ -24,6 +25,7 @@ export function RuntimeEnvironmentSwitchDialog({
   switchingValue: string | null
   switchError: string | null
   getEnvironmentLabel: (value: string) => string
+  onCloseAutoFocus: (event: Event) => void
   onOpenChange: (open: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -31,7 +33,11 @@ export function RuntimeEnvironmentSwitchDialog({
   const t = useTranslate()
   return (
     <Dialog open={pendingSwitchValue !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        className="max-w-sm sm:max-w-sm"
+        showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {t('auto.components.settings.RuntimeEnvironmentsPane.6f303a89a3', 'Switch server')}
@@ -96,8 +102,8 @@ export function RuntimeEnvironmentRemoveDialog({
           <DialogDescription>
             {removingActiveServer
               ? t(
-                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerDescription',
-                  'This server is the default host for new projects. Choose another one under New projects open on before removing it. Existing host sessions are left alone.'
+                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
+                  'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
                 )
               : t(
                   'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',

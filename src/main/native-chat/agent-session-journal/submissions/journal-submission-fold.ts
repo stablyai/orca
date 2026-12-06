@@ -57,6 +57,7 @@ export function journalSubmissionFromRow(
       ? { queuedMessageId: row.queuedMessageId }
       : {}),
     ...(row.origin === 'client' || row.origin === 'host' ? { origin: row.origin } : {}),
+    ...(row.usageLimitContinuation ? { usageLimitContinuation: row.usageLimitContinuation } : {}),
     // Preserve source presence: unknown/unreadable kinds must not become legacy user sends.
     ...(row.source !== undefined ? { source: { kind: storedSourceKind(row.source) } } : {}),
     ...(options ? { options } : {})

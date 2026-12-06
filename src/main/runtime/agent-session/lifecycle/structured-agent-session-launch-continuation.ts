@@ -9,10 +9,12 @@ import type { AgentSessionRecordStore } from '../records/agent-session-record-st
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   listProviderRelaysAtLaunch,
-  providerRelayChatsIdleStoppedThisRun,
+  providerRelayRunIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
 export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
@@ -43,7 +45,8 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
   >
-  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'>
+  store: Pick<AgentSessionRecordStore, 'listHeldSessionIds' | 'replacedRuntime'> &
+    Partial<Pick<AgentSessionRecordStore, 'isSessionExplicitlyClosed' | 'readOnly'>>
   /** When this process started: what settlement wrote since then is this start's reading of the crash. */
   startedAt: number
   /** When the run that just ended started; unknown when no earlier run left a record. */
@@ -54,6 +57,13 @@ export type StructuredAgentSessionLaunchContinuationDeps = {
   /** Chats whose detached agent the terminal host idle-stopped after its work ended: not cut. */
   finishedWhileDetached?: () => ReadonlySet<string>
   rebindKeptAgent?: (sessionId: string) => Promise<KeptAgentRebind>
+}
+
+function isExplicitlyClosedSession(
+  store: StructuredAgentSessionLaunchContinuationDeps['store'],
+  sessionId: string
+): boolean {
+  return store.readOnly !== true && store.isSessionExplicitlyClosed?.(sessionId) === true
 }
 
 /** Reattaches are cheap (no agent starts), but a burst of them still shares the startup. */
@@ -89,7 +99,9 @@ export async function continueStructuredAgentSessionsAtLaunch(
       const held = new Set(gone.size > 0 ? deps.store.listHeldSessionIds() : [])
       const cuts = [...gone].flatMap((sessionId) => {
         const replaced = deps.store.replacedRuntime(sessionId)
-        return held.has(sessionId) && replaced?.runtime
+        return held.has(sessionId) &&
+          replaced?.runtime &&
+          !isExplicitlyClosedSession(deps.store, sessionId)
           ? [{ sessionId, crashedRuntime: replaced.runtime }]
           : []
       })
@@ -117,6 +129,7 @@ async function continueColdChats(
       (sessionId) =>
         !kept.has(sessionId) &&
         !finished.has(sessionId) &&
+        !isExplicitlyClosedSession(deps.store, sessionId) &&
         deps.store.replacedRuntime(sessionId)?.runtime !== undefined
     )
   const offers = async () => [
@@ -129,7 +142,8 @@ async function continueColdChats(
   // person still gets the offer.
   const cuts = heldByLastRun.flatMap((sessionId) => {
     const replaced = deps.store.replacedRuntime(sessionId)
-    return replaced?.runtime && (replaced.runtimeEnd === 'crash' || !offered.has(sessionId))
+    return replaced?.runtime &&
+      (isUnplannedAgentSessionOrcaStop(replaced.runtimeEnd) || !offered.has(sessionId))
       ? [{ sessionId, crashedRuntime: replaced.runtime }]
       : []
   })
@@ -203,17 +217,30 @@ export function structuredAgentSessionLaunchContinuationDeps(
         resumeWorkOnRestart,
         keptRunning: async () => {
           await listProviderRelaysAtLaunch()
-          // Held chats whose run may still be going, read from the launch's listing of each start.
-          const held = host.deps.store.listHeldSessionIds()
+          // Held chats whose run may still be going; each relayed run asks only its daemon start.
+          const held = host.deps.store
+            .listHeldSessionIds()
+            .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
               const record = host.deps.store.getRecord(sessionId)
-              return record ? providerRelayRunLiveness(record, { atLaunch: true }) : 'gone'
+              return record ? providerRelayRunLiveness(record, { restart: true }) : 'gone'
             })
           )
           return new Set(held.filter((_, index) => verdicts[index] !== 'gone'))
         },
-        finishedWhileDetached: providerRelayChatsIdleStoppedThisRun,
+        // By the relay each chat's record names as its last run, never by chat alone.
+        finishedWhileDetached: () =>
+          new Set(
+            host.deps.store.listHeldSessionIds().filter((sessionId) => {
+              const record = host.deps.store.getRecord(sessionId)
+              const placement = record ? agentSessionRunPlacement(record) : null
+              return (
+                placement?.kind === 'relayed' &&
+                providerRelayRunIdleStoppedThisRun(sessionId, placement.relayId)
+              )
+            })
+          ),
         rebindKeptAgent: host.mutations.rebindKeptAgent
       }
     : undefined

@@ -2,6 +2,7 @@
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import React, { useState } from 'react'
 import { toast } from 'sonner'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
@@ -94,10 +96,11 @@ export function ImportBotDialog({
   const existing = again
     ? (readHostBots(hostId).find((bot) => bot.id === again.botId) ?? null)
     : null
-  const suggestion =
+  const exportName =
     exporting && typedName === null && exportPaths
-      ? (botNameFromExportFolder(exportPaths.path)?.slice(0, BOT_NAME_MAX_LENGTH) ?? null)
+      ? botNameFromExportFolder(exportPaths.path)
       : null
+  const suggestion = exportName && sliceAtCodeUnitLimit(exportName, BOT_NAME_MAX_LENGTH)
 
   // The export's folder is picked on this computer, which a server can't read.
   const notOnServer =
@@ -126,6 +129,16 @@ export function ImportBotDialog({
     hostChoice.reset()
     onOpenChange(false)
   }
+
+  const handleManageHosts = useManageHostsSettingsAction(
+    (typedName !== null && typedName.trim().length > 0) ||
+      exportPaths !== null ||
+      picked !== null ||
+      exported.reply.trim().length > 0 ||
+      picture.dirty ||
+      agentSetup.dirty,
+    close
+  )
 
   const create = async (): Promise<void> => {
     const importFrom = exporting
@@ -267,6 +280,7 @@ export function ImportBotDialog({
             onSetupChange={agentSetup.setSetup}
             keptPermission={agentSetup.intent}
             chatDefault={agentSetup.chatDefault}
+            onManageHosts={handleManageHosts}
           />
         )}
         {picks.length > 0 ? (

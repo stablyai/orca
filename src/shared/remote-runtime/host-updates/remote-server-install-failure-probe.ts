@@ -11,7 +11,7 @@ type InstallFailureProbeTransport = {
   ) => Promise<RemoteServerUpdaterSnapshot>
 }
 
-/** Install RPC accepts before installer runs; original runtime’s updater.getStatus exposes restart failure instead of a three-minute reconnect timeout. Both runtime-ID fences exclude other attempts. */
+/** Install RPC accepts before installer runs; expose restart or post-rollback install failures instead of waiting for a three-minute reconnect timeout. */
 export async function readRemoteServerInstallFailure(
   environmentId: string,
   transport: InstallFailureProbeTransport,
@@ -19,13 +19,23 @@ export async function readRemoteServerInstallFailure(
   runtime: { runtimeId: string },
   timeoutMs?: number
 ): Promise<Extract<UpdateStatus, { state: 'error' }> | null> {
-  if (runtime.runtimeId !== install.runtimeId) {
-    return null
-  }
   // Why: without an explicit deadline this inherits the RPC client's 15s default and can outlast the caller's own wait.
   const snapshot = await transport.getUpdaterStatus(environmentId, timeoutMs)
-  if (snapshot.runtimeId !== install.runtimeId || snapshot.status.state !== 'error') {
+  if (snapshot.status.state !== 'error') {
     return null
   }
-  return snapshot.status
+  if (snapshot.runtimeId === install.runtimeId) {
+    return runtime.runtimeId === install.runtimeId ? snapshot.status : null
+  }
+  const targetVersion = install.targetVersion.trim()
+  // After a rollback, the restarted incumbent has a new runtimeId; require an install-phase failure for this target version.
+  if (
+    snapshot.runtimeId === runtime.runtimeId &&
+    targetVersion.length > 0 &&
+    snapshot.status.failurePhase === 'install' &&
+    snapshot.status.version?.trim() === targetVersion
+  ) {
+    return snapshot.status
+  }
+  return null
 }

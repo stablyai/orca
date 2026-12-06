@@ -194,6 +194,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   )
   const createSubmit = useNewWorkspaceCreateSubmit({
     client,
+    hostId,
     repos: allRepos,
     selectedRepo,
     selectedAgent: agentSelection.selectedAgent,
@@ -360,7 +361,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onClose={onClose}
         onOpenExternalUrl={openExternalUrl}
         onOpenProject={() => openPicker('project')}
-        onOpenRunTarget={() => !group && openPicker('runTarget')}
+        onOpenRunTarget={group ? undefined : () => openPicker('runTarget')}
         onOpenSource={navigation.openSourceDrawer}
         onClearError={() => setError('')}
         onConnect={() => void executionTarget.connect()}

@@ -21,7 +21,7 @@ import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
-import type { RuntimeCallOptions } from './connection/types'
+import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
@@ -64,7 +64,7 @@ export class RuntimeClient {
   readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
   private readonly remoteCompat: RemoteRuntimeCompatGate
-  private orchestrationContractCheck: Promise<void> | null = null
+  private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
   private readonly runtimeSourceFence: RuntimeSourceFence
   private readonly restartWait: RuntimeRestartWait
@@ -157,6 +157,7 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection
         })
@@ -218,7 +219,11 @@ export class RuntimeClient {
         return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
       }
     }
-    return Math.max(requestTimeout.artifactMethodTimeoutMs(method), this.requestTimeoutMs)
+    return Math.max(
+      requestTimeout.artifactMethodTimeoutMs(method),
+      requestTimeout.workspaceMutationTimeoutMs(method, params),
+      this.requestTimeoutMs
+    )
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
@@ -272,31 +277,31 @@ export class RuntimeClient {
     return getOfflineRuntimeAdmission(this.userDataPath)
   }
 
-  private async ensureOrchestrationContractCompatible(timeoutMs: number): Promise<void> {
+  async ensureOrchestrationContractCompatible(ms = 15_000): Promise<OrchestrationContractProbe> {
     if (!this.orchestrationContractCheck) {
-      this.orchestrationContractCheck = this.checkOrchestrationContractCompatibility(
-        timeoutMs
-      ).catch((error: unknown) => {
+      this.orchestrationContractCheck = this.checkOrchestrationContract(ms).catch((err) => {
         // Failed probes must be retried after transient outages.
         this.orchestrationContractCheck = null
-        throw error
+        throw err
       })
     }
-    await this.orchestrationContractCheck
+    return this.orchestrationContractCheck
   }
 
-  private async checkOrchestrationContractCompatibility(timeoutMs: number): Promise<void> {
+  private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
     const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
     if (this.remoteSelected) {
       this.remoteCompat.noteVerifiedStatus(response.result)
     }
-    if (!response.result.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+    const capabilities = response.result.capabilities ?? []
+    if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
         'orchestration_migration_required',
         'The connected Orca runtime does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
+    return { capabilities, runtimeId: response._meta?.runtimeId }
   }
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {

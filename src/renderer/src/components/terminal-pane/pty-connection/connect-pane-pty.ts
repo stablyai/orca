@@ -137,6 +137,7 @@ export function connectPanePty(
   // Classify latency at frame open so ConPTY-split closing markers retain the fast drain after the keystroke window.
   session.synchronizedForegroundFrameInteractive = false
   session.synchronizedForegroundInteractivePresentPending = false
+  session.synchronizedForegroundFrameTogglesCursor = false
   session.suppressStructuralReplayPtyResize = false
   // Lifecycle can precede deferred output setup; initialize hidden-delivery callbacks as no-ops.
   session.syncHiddenRendererPtyDelivery = () => {}

@@ -3,9 +3,12 @@ import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
-import { NativeChatFindQueryContext } from './viewport/find/native-chat-find-query'
+import {
+  NativeChatFindQueryContext,
+  nativeChatFindQuery
+} from './viewport/find/native-chat-find-query'
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
-import { NativeChatLinkClickContext } from './links/actions/native-chat-link-click-context'
+import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
@@ -28,6 +31,7 @@ export function NativeChatSurface({
     rootProps,
     appearance,
     onLinkClick,
+    openFile,
     sessionHistory,
     find,
     menu,
@@ -50,13 +54,13 @@ export function NativeChatSurface({
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
     >
-      <NativeChatLinkClickContext value={onLinkClick}>
+      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
-          <NativeChatFindQueryContext value={find.isOpen ? find.query : ''}>
+          <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
             {children}
           </NativeChatFindQueryContext>
         </NativeChatSessionHistoryScopeContext.Provider>
-      </NativeChatLinkClickContext>
+      </NativeChatLinkProviders>
 
       {menu}
       <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
@@ -73,6 +77,6 @@ export function NativeChatSurfaceFindBar({
   isVisible: boolean
 }): React.JSX.Element | null {
   return surface.find.isOpen ? (
-    <NativeChatFindBar find={surface.find} isVisible={isVisible} />
+    <NativeChatFindBar key={surface.findKey} find={surface.find} isVisible={isVisible} />
   ) : null
 }

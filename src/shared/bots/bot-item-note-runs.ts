@@ -7,19 +7,14 @@ import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatRowRendersProse } from '../native-chat/transcript/folding/native-chat-trailing-run'
-import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
+import { isBotItemMailSource } from './bot-item-owner'
 import type { BotItemNoteItem, BotItemNoteView } from './bot-item-note'
 
 /** Item mail ids: only Orca's item code mints one, as no send, ask or reply takes a caller's message id. */
 export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
 
 export function isBotItemMail(message: NativeChatMessage): boolean {
-  const mail = message.from?.orchestration
-  return (
-    mail?.message === 'mail-notice' &&
-    mail.messages.length > 0 &&
-    mail.messages.every((entry) => entry.from === BOT_ITEM_MAIL_SENDER)
-  )
+  return isBotItemMailSource(message.from)
 }
 
 /** The item one owner status change moved, or null. */
@@ -51,7 +46,8 @@ function hidden(message: NativeChatMessage): NativeChatMessage {
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
-  turnKeys: readonly (string | undefined)[] = []
+  turnKeys: readonly (string | undefined)[] = [],
+  groupBotNotes = true
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -59,7 +55,9 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   const out = messages.map((message) => (isBotItemMail(message) ? hidden(message) : message))
   joinWorkerLinksToStarts(out, turnKeys)
   foldOwnerMoves(messages, out)
-  foldBotTurnNotes(out, turnKeys)
+  if (groupBotNotes) {
+    foldBotTurnNotes(out, turnKeys)
+  }
   for (const [index, row] of out.entries()) {
     if (row !== messages[index]) {
       out[index] = lastFolded(messages[index]!, row)

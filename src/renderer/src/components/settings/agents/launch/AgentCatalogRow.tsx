@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -50,15 +49,9 @@ export type AgentCatalogRowProps = {
   defaultEnv: Record<string, string>
   isDetected: boolean
   isEnabled: boolean
-  /** 'chosen' when saved as the default; 'auto' when Auto resolves to this agent. */
-  defaultMark: 'chosen' | 'auto' | null
-  /** Saved as the default, even when not installed now, so it can still be cleared. */
-  isSavedDefault: boolean
   cmdOverride: string | undefined
   argsOverride: string
   envOverride: Record<string, string>
-  /** True saves this agent as the default; false goes back to Auto. */
-  onSetDefault: (isDefault: boolean) => void
   onSetEnabled: (enabled: boolean) => void
   onSaveOverride: (value: string) => void | Promise<void>
   onSaveArgs: (value: string) => void | Promise<void>
@@ -97,12 +90,9 @@ export function AgentCatalogRow({
   defaultEnv,
   isDetected,
   isEnabled,
-  defaultMark,
-  isSavedDefault,
   cmdOverride,
   argsOverride,
   envOverride,
-  onSetDefault,
   onSetEnabled,
   onSaveOverride,
   onSaveArgs,
@@ -158,7 +148,7 @@ export function AgentCatalogRow({
         {/* A narrow row moves its controls to a second line rather than squeezing the name and command. */}
         <div className="min-w-32 flex-1 sm:min-w-48">
           {/* Badges overhang the name line so rows with one stay the same height; they truncate, never wrap. */}
-          <div className="flex min-w-0 items-center gap-2 [&>*+*]:-my-1 [&>*+*]:min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={toggleOpen}
@@ -171,20 +161,11 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
-            {defaultMark && (
-              <SettingsBadge className="max-w-full border-foreground/30 text-foreground">
-                <span className="truncate">
-                  {defaultMark === 'auto'
-                    ? t('settings.agents.defaultAutoBadge', 'Default · Auto')
-                    : t('auto.components.settings.AgentsPane.24e032fa34', 'Default')}
-                </span>
-              </SettingsBadge>
-            )}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
                 onClick={openPermission}
-                className="flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="-my-1 flex min-w-0 rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <SettingsBadge tone="accent" className="max-w-full">
                   <span className="truncate">
@@ -198,6 +179,7 @@ export function AgentCatalogRow({
                 label={label}
                 permission={permission}
                 onSelect={openPermission}
+                className="-my-1 min-w-0"
               />
             )}
           </div>
@@ -260,15 +242,6 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuItem
-                disabled={!isSavedDefault && !(isDetected && isEnabled)}
-                onSelect={() => onSetDefault(!isSavedDefault)}
-              >
-                {isSavedDefault
-                  ? t('settings.agents.clearDefault', 'Clear default agent')
-                  : t('auto.components.settings.AgentsPane.5f986a9b92', 'Set as default')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <a
                   href={homepageUrl}
