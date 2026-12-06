@@ -24,6 +24,7 @@ import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspace
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
+import { canInspectAgentActivationInventory } from './worktree-activation-pty-inventory'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import {
   activationProvidesInitialSurface,
@@ -52,11 +53,6 @@ import {
   type FolderWorkspaceActivationOptions,
   type WorkspaceRevealOptions
 } from '@/lib/workspace/activation/worktree-activation-outcome'
-
-const canInspectAgentActivationInventory = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.api?.runtime?.call === 'function' &&
-  typeof window.api?.pty?.listSessions === 'function'
 
 export function activateAndRevealFolderWorkspaceWithOutcome(
   folderWorkspaceId: string,
@@ -147,7 +143,8 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     ensureWebRuntimeWorktreeTerminalAfterWake(workspaceKey, {
       runtimeEnvironmentId,
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: opts?.agent,
+      seedUserDefaultSurface
     })
   }
   recordShownTabFocus(useAppStore.getState(), workspaceKey)
@@ -293,7 +290,8 @@ export function activateAndRevealWorktreeWithOutcome(
         ? { runtimeEnvironmentId: ownerRuntimeEnvironmentId }
         : {}),
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: opts?.agent,
+      seedUserDefaultSurface
     })
   recordShownTabFocus(useAppStore.getState(), worktreeId)
 
