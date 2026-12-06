@@ -13,7 +13,8 @@ const BUILT_INS = {
     '--card': '#ffffff',
     '--muted': '#f5f5f5',
     '--muted-foreground': '#696969',
-    '--sidebar': '#fafafa'
+    '--sidebar': '#fafafa',
+    '--worktree-sidebar': '#f5f5f5'
   },
   dark: {
     '--background': '#0a0a0a',
@@ -21,7 +22,8 @@ const BUILT_INS = {
     '--card': '#171717',
     '--muted': '#262626',
     '--muted-foreground': '#acacac',
-    '--sidebar': '#171717'
+    '--sidebar': '#171717',
+    '--worktree-sidebar': '#2a2a2a'
   }
 } as const
 
@@ -93,7 +95,7 @@ describe('tabContrastMix', () => {
   })
 
   it("keeps the tabs apart where a light theme sets only the inactive tab's fill", () => {
-    const tokens = { '--tab-inactive': '#ebebeb' }
+    const tokens = { '--tab-bar': '#ffffff', '--tab-inactive': '#ebebeb' }
     const { safe, mix: percent } = paint(tokens, 'light')
     expect(safe).toEqual(tokens)
     const separation = (at: number) =>
@@ -103,7 +105,7 @@ describe('tabContrastMix', () => {
   })
 
   it("keeps the tabs apart where a dark theme sets only the inactive tab's fill", () => {
-    const tokens = { '--tab-inactive': '#353535' }
+    const tokens = { '--tab-bar': '#171717', '--tab-inactive': '#353535' }
     const { safe, mix: percent } = paint(tokens, 'dark')
     expect(safe).toEqual(tokens)
     expect(mixedActive('#f0f0f0', '#171717', 14)).toEqual(hexToRgb('#353535'))
