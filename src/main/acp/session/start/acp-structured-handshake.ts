@@ -16,9 +16,14 @@ import {
   acpReplacementDropsUnlistedModel,
   acpReplacement,
   acpVerifyReplacementSession,
-  reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
+import {
+  acpReopenBreaker,
+  acpSpentReplacementFailure,
+  reopenAcpSessionUnderBreaker
+} from './acp-reopen-breaker'
+import { acpSessionAuthOptions } from '../../protocol/acp-session-setup'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
@@ -97,23 +102,15 @@ export async function initializeAcpStructuredSession(
   const meta = await spec.resolveSessionMeta?.({ initialized, cwd, env, signal: input.signal })
   assertStarting()
   // Choose authentication using the execution host's launch environment.
-  const authMethodId =
-    connection.kept && backend && resume?.cursor
-      ? undefined
-      : spec.authMethod?.({
-          advertised: (initialized.authMethods ?? []).map((method) => method.id),
-          env,
-          antigravityChatAuth: launch.antigravityChatAuth
-        })
   const setup = {
-    authMethodId,
-    ...(spec.authMethodBeforeSession ? { authenticateBeforeSession: true } : {}),
-    authMethodUnavailableMessage: spec.authMethodUnavailableMessage,
+    ...acpSessionAuthOptions(spec, initialized, env, launch.antigravityChatAuth),
+    ...(connection.kept && backend && resume?.cursor ? { authMethodId: undefined } : {}),
     resumePreference: spec.resumePreference
   }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
+  let spent = false
   let replayed: AcpLoadHistoryFrame[] | null = null
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
@@ -144,6 +141,7 @@ export async function initializeAcpStructuredSession(
   } else if (resume && beforeResumeReason) {
     takeover = acpReplacement(resume.key, beforeResumeReason, now())
   } else if (resume) {
+    const breaker = acpReopenBreaker({ ...input, spec, key: `${sessionId}\n${resume.key}`, now })
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
         async () => {
@@ -162,7 +160,8 @@ export async function initializeAcpStructuredSession(
                   meta,
                   sessionMetaRefused ? undefined : launch.resumeSessionMeta
                 ),
-                ...setup
+                ...setup,
+                ...(breaker ? { reopenTimeoutMs: breaker.timeoutMs } : {})
               },
               acceptSession
             )
@@ -174,7 +173,7 @@ export async function initializeAcpStructuredSession(
         },
         { signal: input.signal, assertCurrent: assertStarting }
       )
-    const outcome = await reopenAcpSession({
+    const outcome = await reopenAcpSessionUnderBreaker(breaker, {
       resume,
       dialect: spec.dialect,
       cwd,
@@ -191,7 +190,7 @@ export async function initializeAcpStructuredSession(
     if ('reopened' in outcome) {
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
     } else {
-      takeover = outcome.takeover
+      ;({ takeover, spent = false } = outcome)
     }
   }
   if (!started || !liveLane) {
@@ -207,7 +206,9 @@ export async function initializeAcpStructuredSession(
         },
         acceptSession
       )
-    )
+    ).catch((error: unknown) => {
+      throw spent ? acpSpentReplacementFailure(error, connection, spec.dialect) : error
+    })
     assertStarting()
   }
   if (!liveLane) {

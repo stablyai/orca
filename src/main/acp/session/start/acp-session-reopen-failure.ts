@@ -47,7 +47,7 @@ export function acpReplacement(key: string, reason: string, replacedAt: number) 
   return { replaces: { key, reason, replacedAt } }
 }
 
-export async function reopenAcpSession<Opened>(input: {
+export type AcpSessionReopen<Opened> = {
   resume: NonNullable<AcpStructuredLaunch['resume']>
   dialect: AcpDialect
   cwd: string
@@ -60,7 +60,15 @@ export async function reopenAcpSession<Opened>(input: {
   warn: Parameters<typeof acpReopenTakeover>[2]['warn']
   reopenIn: (cwd: string) => Promise<Opened>
   catchUpOnRestoreFailure?: boolean
-}): Promise<{ reopened: Opened } | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>> }> {
+}
+
+export type AcpSessionReopenOutcome<Opened> =
+  | { reopened: Opened }
+  | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>> }
+
+export async function reopenAcpSession<Opened>(
+  input: AcpSessionReopen<Opened>
+): Promise<AcpSessionReopenOutcome<Opened>> {
   const { resume, dialect, cwd, connection, assertStarting, signal, reopenIn } = input
   const retry = { signal, assertCurrent: assertStarting }
   // A failed listing says nothing about whether the session can reopen.
