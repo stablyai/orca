@@ -5,11 +5,12 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 
 const mocks = vi.hoisted(() => {
   let resolveWrite: (() => void) | null = null
+  const activeLocalAccountId: string | null = 'acct-a'
   return {
     consume: vi.fn(async () => 'reset' as const),
     consumeHost: vi.fn(async () => {}),
     hasUnansweredHost: false,
-    activeLocalAccountId: 'acct-a' as string | null,
+    activeLocalAccountId,
     updateSettings: vi.fn(
       () =>
         new Promise<void>((resolve) => {
