@@ -5,6 +5,7 @@ import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scrol
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
+import { useNativeChatReaderActs } from './viewport/new-rows/use-native-chat-reader-acts'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
@@ -278,20 +279,9 @@ export function NativeChatMessageList({
     navigation.beginNavigation()
     transcriptScroll.recordReaderScroll()
   }, [navigation, transcriptScroll])
-  const { releaseEndPin } = transcriptWindow
-  const { readerActed } = newRows
-  const onReaderAct = useCallback(() => {
-    releaseEndPin()
-    readerActed()
-  }, [readerActed, releaseEndPin])
-  // Focus entering a visual's frame is a press inside it, seen before the frame reports the press.
-  const onTranscriptFocus = useCallback(
-    (event: React.FocusEvent<HTMLDivElement>) => {
-      if (event.target instanceof HTMLIFrameElement) {
-        readerActed()
-      }
-    },
-    [readerActed]
+  const { onReaderAct, onTranscriptFocus } = useNativeChatReaderActs(
+    transcriptWindow.releaseEndPin,
+    newRows.readerActed
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,

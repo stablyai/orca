@@ -139,6 +139,8 @@ export type NativeChatNewRowsMarkerState = NativeChatNewRowsMarkerPlacement & {
   /** The reader has just come back: bring the marker into view, once. */
   arriving: boolean
   onArrived: () => void
+  /** Counts the reader's presses and keys on the conversation as they happen, before any render. */
+  readerActs: () => number
   onDismiss: () => void
 }
 
@@ -209,6 +211,8 @@ function leaving(
     ...seen,
     watching: false,
     left: marked ? null : nativeChatLeftAt(slots, waitingSlots),
+    // A reveal still waiting for its frame belongs to the return the reader just left.
+    arriving: false,
     pressedAway: false
   }
 }
@@ -254,9 +258,9 @@ export function useNativeChatNewRowsMarker(
   const { write: keep } = kept
   // With marking off nothing is tracked, so nothing is kept.
   useEffect(() => keep(enabled ? seen : undefined), [enabled, keep, seen])
-  const latest = useRef({ enabled, seen, slots, waitingSlots, expandedTurnKeys })
+  const latest = useRef({ enabled, seen, slots, waitingSlots, expandedTurnKeys, isShowingLatest })
   useLayoutEffect(() => {
-    latest.current = { enabled, seen, slots, waitingSlots, expandedTurnKeys }
+    latest.current = { enabled, seen, slots, waitingSlots, expandedTurnKeys, isShowingLatest }
   })
   // Why: a hidden view runs no effects, so where the reader left is kept as it hides, before a release. Layout, so
   // a key change keeps the old transcript's own place: this cleanup runs before `latest` takes the new one.
@@ -303,12 +307,20 @@ export function useNativeChatNewRowsMarker(
       held.missed === null && held.left === null ? held : { ...held, missed: null, left: null }
     )
   }, [])
+  // Why: a press reported by a visual's frame renders at default priority, possibly after the arrival
+  // frame; the count is read when that frame fires.
+  const acts = useRef(0)
+  const readerActs = useCallback(() => acts.current, [])
   const readerActed = useCallback(() => {
+    acts.current += 1
     setSeen((held) => {
       if (held.watching) {
         return held.arriving ? { ...held, arriving: false } : held
       }
-      return held.pressedAway ? held : { ...held, pressedAway: true }
+      // Only window focus is missing while the chat shows the latest, so this press brings the window back.
+      return held.pressedAway || !latest.current.isShowingLatest
+        ? held
+        : { ...held, pressedAway: true }
     })
   }, [])
   const onArrived = useCallback(() => {
@@ -318,9 +330,9 @@ export function useNativeChatNewRowsMarker(
   const marker = useMemo(
     () =>
       key && place
-        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss }
+        ? { key, place, arriving: seen.arriving, onArrived, onDismiss: dismiss, readerActs }
         : undefined,
-    [key, place, seen.arriving, onArrived, dismiss]
+    [key, place, seen.arriving, onArrived, dismiss, readerActs]
   )
   return { marker, index: nativeChatSlotIndexOf(slots, key), dismiss, readerActed }
 }

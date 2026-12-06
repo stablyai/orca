@@ -14,9 +14,10 @@ import {
 } from '../../pane/ownership/native-chat-view-memory'
 import { useNativeChatNewRowsMarker } from './native-chat-new-rows-marker'
 
-// The window holds focus, so a shown transcript is being watched.
+// The window holds focus unless a test takes it away, so a shown transcript is being watched.
+const focus = vi.hoisted(() => ({ windowFocused: true }))
 vi.mock('@/attention/use-orca-window-foreground-focused', () => ({
-  useOrcaWindowForegroundFocused: (shown: boolean) => shown
+  useOrcaWindowForegroundFocused: (shown: boolean) => shown && focus.windowFocused
 }))
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
@@ -35,7 +36,10 @@ const inTab = ({ children }: { children: ReactNode }) => (
   <NativeChatViewTabContext value={TAB}>{children}</NativeChatViewTabContext>
 )
 
-beforeEach(() => setTabs([TAB.tabId]))
+beforeEach(() => {
+  focus.windowFocused = true
+  setTabs([TAB.tabId])
+})
 afterEach(() => {
   cleanup()
   releaseNativeChatViewTabs([TAB.tabId])
@@ -167,11 +171,12 @@ it('keeps the mark on the folded turn bar, and through a leave and return, until
 
 // Why: the window takes the click that brings it back, so the reader who returns by pressing on the
 // conversation (to select text, say) acts on what is under the pointer; moving the view pulls it away.
-function returnWithNewRow(pressedWhileAway: boolean) {
+type ReturnProps = { slots: ReturnType<typeof turnSlots>; shown: boolean }
+
+function watchedTurn() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
   useAppStore.setState({ settings: { nativeChatMarkNewMessages: true } as never })
-  type ReturnProps = { slots: ReturnType<typeof turnSlots>; shown: boolean }
-  const view = renderHook(
+  return renderHook(
     ({ slots, shown }: ReturnProps) =>
       useNativeChatNewRowsMarker(slots, [], NO_TURNS, shown, 'return'),
     {
@@ -179,10 +184,16 @@ function returnWithNewRow(pressedWhileAway: boolean) {
       initialProps: { slots: turnSlots(2, { settled: false, expanded: false }), shown: true }
     }
   )
-  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+}
+
+function returnWithNewRow(pressedWhileAway: boolean) {
+  const view = watchedTurn()
+  focus.windowFocused = false
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
   if (pressedWhileAway) {
     act(() => view.result.current.readerActed())
   }
+  focus.windowFocused = true
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
   return view
 }
@@ -201,4 +212,24 @@ it('ends the arrival when the press lands just after the window gets focus back'
   const view = returnWithNewRow(false)
   act(() => view.result.current.readerActed())
   expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
+})
+
+it('drops a pending arrival when the reader leaves again before it reveals', () => {
+  const view = returnWithNewRow(false)
+  focus.windowFocused = false
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
+})
+
+// A press while the chat is still catching up is the reader at work, not a return; a later return
+// without a press still brings them to what they missed.
+it('lets a press while the chat is not current leave a later plain return revealing', () => {
+  const view = watchedTurn()
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+  act(() => view.result.current.readerActed())
+  focus.windowFocused = false
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
+  focus.windowFocused = true
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
 })
