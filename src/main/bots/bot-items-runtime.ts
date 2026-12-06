@@ -327,6 +327,10 @@ export class BotItemsHost {
     this.join.workersWritten(dispatchIds, deleted)
   }
 
+  workerChatTitleChanged(sessionId: string): void {
+    this.workerLinks.chatTitleChanged(sessionId)
+  }
+
   /** A Dispatch row changed: a start for an item is linked, and linked items re-read. */
   dispatchChanged(dispatchId: string | null): void {
     if (dispatchId !== null) {

@@ -188,7 +188,7 @@ export function structuredChatNamingDeps(
       logger.warn(result.error, log)
       return result.canceled ? null : { error: result.error, failureOutput: result.failureOutput }
     },
-    onNamed: (workspaceId, sessionId) => {
+    onNamed: (workspaceId, sessionId, nameWritten) => {
       try {
         // Lists that show the chat without its tab, a closed one too, learn the name from the feed.
         getStructuredAgentSessionHost()?.publishConversationName(sessionId)
@@ -199,7 +199,7 @@ export function structuredChatNamingDeps(
           error
         })
       }
-      runtime.retitleOpenTab(workspaceId, sessionId)
+      runtime.retitleOpenTab(workspaceId, sessionId, nameWritten)
     },
     logger
   }

@@ -6,6 +6,7 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { botChangeConcerns } from '../../../../../shared/bots/bot-change-scope'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import { showBotItem } from './use-bot-items'
 
@@ -137,10 +138,20 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
     void read()
     // Automations too: a linked wait that ends or is cancelled leaves the header.
-    const stop = onBotsChanged(() => void read(), hostId, {
-      botId: id,
-      kinds: ['items', 'workers', 'automations']
-    })
+    const stop = onBotsChanged(
+      (_host, scope) => {
+        const named = scope?.itemUids?.[id]
+        if (
+          !named ||
+          named.includes(uid) ||
+          botChangeConcerns(scope, { botId: id, kinds: ['workers', 'automations'] })
+        ) {
+          void read()
+        }
+      },
+      hostId,
+      { botId: id, kinds: ['items', 'workers', 'automations'] }
+    )
     const reread = (): void => void read()
     const viewKey = `${hostId}\0${id}\0${uid}`
     const views = rereads.get(viewKey) ?? new Set()

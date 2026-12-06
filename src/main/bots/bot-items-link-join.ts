@@ -17,6 +17,11 @@ import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from './bot-work-types'
 import { workspaceReader, type BotWorkRuntime } from './bot-work-runtime'
 import { LinkedWorkerStates, type LinkedWorkerState } from './bot-items-linked-worker-states'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { structuredConversationTabNamer } from '../runtime/session-tabs/chat/structured-conversation-tab-namer'
 
 type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: number }>>
 
@@ -49,7 +54,7 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
 const prsByUrl = urlIndex<PRInfo>((url) => url)
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
-export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
+export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null; chatTitle?: string }
 
 const MAX_STALE_RETRIES = 2
 
@@ -94,6 +99,8 @@ export class BotItemLinkJoin {
     // reads its repo's worktrees and checks each path once, not once per worker.
     const readWorkspace = workspaceReader(this.workRuntime, new Map(), new Map())
     const prs = new Map<string, Promise<BotItemPullRequest | null>>()
+    // Linked worker states can be cached after settlement; a rename only changes the chat record.
+    const chatTitle = pullRequests ? linkedWorkerChatTitleReader(this.workRuntime) : undefined
     await Promise.all(
       unique.map(async (ref) => {
         // Left out: it couldn't be read, so its link reads `unknown`.
@@ -113,7 +120,8 @@ export class BotItemLinkJoin {
             : Promise.resolve(null)
           prs.set(worker.dispatchId, pr)
         }
-        reads.set(ref, { ...state, pr: await pr })
+        const title = chatTitle?.(worker)
+        reads.set(ref, { ...state, pr: await pr, ...(title ? { chatTitle: title } : {}) })
       })
     )
     if (stale() && attempt < MAX_STALE_RETRIES) {
@@ -219,7 +227,7 @@ export class BotItemLinkJoin {
           kind: 'dispatch',
           ref: link.ref,
           latest: worker && worker.dispatchId !== link.ref ? worker.dispatchId : null,
-          title: worker?.title ?? null,
+          title: read?.chatTitle ?? worker?.title ?? null,
           state: read ? workerState(worker) : 'unknown',
           ...(worker?.agent ? { agent: worker.agent } : {}),
           // A paired server's released worker also has no handle, though it ran.
@@ -261,6 +269,36 @@ export class BotItemLinkJoin {
         }
       }
     }
+  }
+}
+
+function linkedWorkerChatTitleReader(runtime: BotWorkRuntime) {
+  const records = readAgentSessionRecordStore()
+  const byWorkspace = new Map<string, ReturnType<typeof structuredConversationTabNamer>>()
+  const titles = new Map<string, string | null>()
+  return (worker: BotWorkWorker): string | null => {
+    const sessionId = worker.chatSessionId
+    if (!records || worker.host !== 'local' || !sessionId) {
+      return null
+    }
+    const known = titles.get(sessionId)
+    if (known !== undefined) {
+      return known
+    }
+    const current = resolveLineageRunningSession(records, sessionId)
+    if (current.kind !== 'here') {
+      titles.set(sessionId, null)
+      return null
+    }
+    const { workspaceId } = current.record.location
+    let name = byWorkspace.get(workspaceId)
+    if (!name) {
+      name = structuredConversationTabNamer(workspaceId, () => runtime.savedChatTabs?.(workspaceId))
+      byWorkspace.set(workspaceId, name)
+    }
+    const title = name(current.sessionId)
+    titles.set(sessionId, title)
+    return title
   }
 }
 
