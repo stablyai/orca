@@ -49,6 +49,8 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   supportsTurnInterrupt?: boolean
   /** Link the conversation as the child opens, as ACP agents do, not as it is acquired. */
   linksOnOpen?: true
+  /** The process each child reports as its own; otherwise a fixed one that never ran. */
+  agentProcess?: { pid: number; processStartTimeMs: number | null }
 }
 
 export const KEPT_ENDED_GENERATION = 'kept-ended'
@@ -147,6 +149,7 @@ export function createQueuedRigProvider(
           hostId: 'local',
           pid: 4242,
           processStartTimeMs: 1_700_000_000_000,
+          ...options.agentProcess,
           spawnToken
         },
         acquisitionGeneration:

@@ -10,7 +10,7 @@ export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
   providerRelayKeptFromLastRun,
-  providerRelayChatsIdleStoppedThisRun,
+  providerRelayRunIdleStoppedThisRun,
   forgetProviderRelayRunVerdict,
   providerRelayRunUnknown,
   registerReattachableProviderRelayAgent
@@ -230,7 +230,7 @@ async function launchRelayed(
   }
   const { chatKey, markers, keep } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
-  const verdict = await providerRelayRunGate(chatKey, 'gone')
+  const verdict = await providerRelayRunGate(chatKey, 'gone', { restart: true })
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
   if (verdict === 'unknown' || (verdict === 'kept' && !keptProviderRelay(chatKey))) {
     throw new KeptProviderRelayUnreachableError(chatKey)
