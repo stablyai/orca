@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useRemoteRepo } from './AddRepoSteps'
 import { useCreateRepo } from '../create/useCreateRepo'
@@ -9,7 +9,7 @@ import { useAddRepoServerPathFlow } from './useAddRepoServerPathFlow'
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { useCompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import { useCreateProjectDefaults } from '../create/useCreateProjectDefaults'
-import { useAddRepoHostChangeReset } from '../host-selection/use-add-repo-host-change-reset'
+import { useAddRepoHostScopedReset } from '../host-selection/use-add-repo-host-scoped-reset'
 import { AddRepoDialogChrome } from './AddRepoDialogChrome'
 import { AddRepoHostSelectorSlot } from '../host-selection/AddRepoHostSelectorSlot'
 import { useAddRepoNestedReviewController } from '../nested-import/useAddRepoNestedReviewController'
@@ -209,38 +209,20 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onWindowsDriveRefusal: (refusal) => windowsDrive.showRefusal(refusal)
   })
 
-  const resetHostScopedState = useCallback(() => {
-    setIsAdding(false)
-    setAddProjectBusyLabel(null)
-    resetLocalFolderFlow()
-    resetServerPathFlow()
-    resetCloneFlow()
-    resetCreateDefaultState()
-    resetCreateState()
-    resetRemoteState()
-  }, [
+  const resetState = useAddRepoHostScopedReset({
+    isOpen,
+    hostSelection,
+    setStep,
+    setIsAdding,
+    setAddProjectBusyLabel,
+    resetLocalFolderFlow,
+    resetServerPathFlow,
     resetCloneFlow,
     resetCreateDefaultState,
     resetCreateState,
     resetRemoteState,
-    resetLocalFolderFlow,
-    resetServerPathFlow
-  ])
-
-  const resetState = useCallback(() => {
-    // Closing/backing out must abort an active clone instead of leaving it running on disk.
-    void window.api.repos.cloneAbort()
-    setStep('add')
-    resetHostScopedState()
-    resetNestedImportFlow()
-    resetNestedRepoReviewState()
-  }, [resetHostScopedState, resetNestedImportFlow, resetNestedRepoReviewState, setStep])
-
-  useAddRepoHostChangeReset({
-    isOpen,
-    selectedHostId: hostSelection.selectedHostId,
-    onResetClosed: resetState,
-    onResetHostScopedState: resetHostScopedState
+    resetNestedImportFlow,
+    resetNestedRepoReviewState
   })
 
   const windowsDrive = useAddRepoWindowsDriveRefusal({
