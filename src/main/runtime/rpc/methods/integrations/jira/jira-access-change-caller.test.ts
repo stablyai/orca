@@ -8,57 +8,46 @@ import { JIRA_METHODS } from './jira'
 
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+const connectParams = {
+  siteUrl: 'https://example.atlassian.net',
+  email: 'user@example.com',
+  apiToken: 'jira-token',
+  authType: 'cloud'
+}
 const writes = [
-  [
-    'jira.connect',
-    {
-      siteUrl: 'https://example.atlassian.net',
-      email: 'user@example.com',
-      apiToken: 'jira-token',
-      authType: 'cloud'
-    }
-  ],
+  ['jira.connect', connectParams],
   ['jira.disconnect', { siteId: 'site-1' }],
   ['jira.selectSite', { siteId: 'site-1' }]
 ] as const
-const refused: Record<string, RpcDispatchStreamingOptions> = {
-  'the orca CLI over a pairing': {
+const refused: RpcDispatchStreamingOptions[] = [
+  {
     callerScope: paired,
-    pairedDeviceId: 'desktop-1',
+    pairedDeviceId: 'd1',
     clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
   },
-  'the orca CLI over a pairing, also claiming a person': {
+  {
     callerScope: paired,
-    pairedDeviceId: 'desktop-1',
+    pairedDeviceId: 'd1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
   }
-}
-const allowed: Record<string, RpcDispatchStreamingOptions> = {
-  'an older paired desktop app that declares nothing': {
-    callerScope: paired,
-    pairedDeviceId: 'desktop-1'
-  },
-  'a person at a paired desktop app': {
-    callerScope: paired,
-    pairedDeviceId: 'desktop-1',
-    clientCapabilities: person
-  },
-  "this host's own orca CLI": {}
-}
+]
+const allowed: RpcDispatchStreamingOptions[] = [
+  { callerScope: paired, pairedDeviceId: 'd1' },
+  { callerScope: paired, pairedDeviceId: 'd1', clientCapabilities: person },
+  {}
+]
 
 it('refuses Jira credential changes from a CLI over a pairing while leaving read-only testConnection open', async () => {
+  const okViewer = async () => ({
+    ok: true,
+    viewer: { accountId: '1', displayName: 'T', email: null }
+  })
   const runtime = {
     getRuntimeId: () => 'runtime-test',
-    jiraConnect: vi.fn(async () => ({
-      ok: true,
-      viewer: { accountId: '1', displayName: 'Test', email: null }
-    })),
+    jiraConnect: vi.fn(okViewer),
     jiraDisconnect: vi.fn(async () => undefined),
     jiraSelectSite: vi.fn(async () => ({ connected: true, viewer: null })),
-    jiraTestConnection: vi.fn(async () => ({
-      ok: true,
-      viewer: { accountId: '1', displayName: 'Test', email: null }
-    }))
+    jiraTestConnection: vi.fn(okViewer)
   }
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads the runtime id; these handlers call only the stubbed methods.
@@ -72,34 +61,31 @@ it('refuses Jira credential changes from a CLI over a pairing while leaving read
     runtime.jiraDisconnect.mock.calls.length +
     runtime.jiraSelectSite.mock.calls.length
 
-  for (const [who, options] of Object.entries(refused)) {
+  for (const options of refused) {
     for (const [method, params] of writes) {
-      await expect(
-        call(method, params, options),
-        `${who} calling ${method}`
-      ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      await expect(call(method, params, options), method).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
     }
     // jira.testConnection is read-only and never modifies or clears stored tokens.
-    await expect(
-      call('jira.testConnection', { siteId: 'site-1' }, options),
-      `${who} calling jira.testConnection`
-    ).resolves.toMatchObject({ ok: true })
+    await expect(call('jira.testConnection', { siteId: 'site-1' }, options)).resolves.toMatchObject(
+      {
+        ok: true
+      }
+    )
   }
   expect(stored()).toBe(0)
 
-  for (const [who, options] of Object.entries(allowed)) {
+  for (const options of allowed) {
     for (const [method, params] of writes) {
-      await expect(
-        call(method, params, options),
-        `${who} calling ${method}`
-      ).resolves.toMatchObject({ ok: true })
+      await expect(call(method, params, options), method).resolves.toMatchObject({ ok: true })
     }
   }
-  // A phone's setup sheet may connect Jira; its method allowlist carries no removal.
   await expect(
-    call('jira.connect', writes[0][1], {
+    call('jira.connect', connectParams, {
       callerScope: { kind: 'mobile' },
-      pairedDeviceId: 'phone-1',
+      pairedDeviceId: 'p1',
       clientKind: 'mobile'
     })
   ).resolves.toMatchObject({ ok: true })
