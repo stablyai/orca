@@ -1,4 +1,9 @@
-import type { Automation } from '../automation-definition'
+import {
+  requireTuiAutomationAgent,
+  type Automation,
+  type AutomationAgentId
+} from '../automation-definition'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import type { AutomationLaunchSetup, AutomationLaunchSetupPatch } from './automation-launch-types'
 import { AutomationLaunchSetupPatch as PatchSchema } from '../../rpc-contract/automations/automation-params'
 import { automationCanonicalLaunchSetup } from './automation-canonical-launch-setup'
@@ -15,7 +20,6 @@ import {
   hasExtraAgentArgs,
   parseExtraAgentArgs
 } from '../../agent-launch/startup/automation-extra-agent-args'
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { retireAutomationChoiceSources } from './automation-launch-source-edits'
 
 export function hasModernAutomationLaunchSetup(setup: AutomationLaunchSetup): boolean {
@@ -24,7 +28,7 @@ export function hasModernAutomationLaunchSetup(setup: AutomationLaunchSetup): bo
 
 export function applyAutomationLaunchSetupPatch<
   T extends {
-    agentId?: TuiAgent
+    agentId?: AutomationAgentId
     extraAgentArgs?: string
     launchSetupPatch?: AutomationLaunchSetupPatch
   }
@@ -47,7 +51,11 @@ export function applyAutomationLaunchSetupPatch<
   const rebind = current !== undefined && agent !== current.agentId
   let setup = current ? automationCanonicalLaunchSetup(current) : {}
   if (rebind) {
-    const visible = input.extraAgentArgs ?? automationLegacyArguments(current.agentId, setup)
+    const visible =
+      input.extraAgentArgs ??
+      (isTuiAgent(current.agentId)
+        ? automationLegacyArguments(current.agentId, setup)
+        : setup.extraAgentArgs)
     setup = { surface: setup.surface }
     if (
       patch?.arguments === undefined &&
@@ -57,7 +65,10 @@ export function applyAutomationLaunchSetupPatch<
       patch?.sources?.extraAgentArgs === undefined &&
       hasExtraAgentArgs(visible)
     ) {
-      const parsed = parseExtraAgentArgs({ agent, extraAgentArgs: visible })
+      const parsed = parseExtraAgentArgs({
+        agent: requireTuiAutomationAgent(agent),
+        extraAgentArgs: visible
+      })
       if (!parsed.ok) {
         throw new Error(parsed.error)
       }
@@ -77,23 +88,28 @@ export function applyAutomationLaunchSetupPatch<
     setup =
       setup.surface === 'chat' && !hasModernAutomationLaunchSetup(setup)
         ? { ...setup, extraAgentArgs: hasExtraAgentArgs(legacy) ? legacy : undefined }
-        : editAutomationLegacyArguments(agent, setup, legacy)
+        : editAutomationLegacyArguments(requireTuiAutomationAgent(agent), setup, legacy)
   }
   if (patch?.arguments && patch.arguments.kind !== 'legacy-extras') {
-    setup = patchAutomationArguments(agent, setup, patch.arguments)
+    setup = patchAutomationArguments(requireTuiAutomationAgent(agent), setup, patch.arguments)
   }
   if (patch?.sources) {
     const sources = patch.sources
-    setup = retireAutomationChoiceSources(agent, setup, sources.retiredChoices ?? [])
+    const tuiAgent = requireTuiAutomationAgent(agent)
+    setup = retireAutomationChoiceSources(tuiAgent, setup, sources.retiredChoices ?? [])
     if (sources.legacyArguments !== undefined) {
-      setup = editAutomationLegacyArguments(agent, setup, sources.legacyArguments)
+      setup = editAutomationLegacyArguments(tuiAgent, setup, sources.legacyArguments)
     }
   }
   if (patch?.choices) {
-    setup = patchAutomationChoices(agent, setup, patch.choices)
+    setup = patchAutomationChoices(requireTuiAutomationAgent(agent), setup, patch.choices)
   }
   if (patch?.sources?.arguments) {
-    setup = patchAutomationArguments(agent, setup, patch.sources.arguments)
+    setup = patchAutomationArguments(
+      requireTuiAutomationAgent(agent),
+      setup,
+      patch.sources.arguments
+    )
   }
   if (patch?.sources?.extraAgentArgs !== undefined) {
     setup = {
@@ -114,7 +130,9 @@ export function applyAutomationLaunchSetupPatch<
 
 export function automationWithLaunchSetup(automation: Automation): Automation {
   const launchSetup = automationCanonicalLaunchSetup(automation)
-  const extraAgentArgs = automationLegacyArguments(automation.agentId, launchSetup)
+  const extraAgentArgs = isTuiAgent(automation.agentId)
+    ? automationLegacyArguments(automation.agentId, launchSetup)
+    : launchSetup.extraAgentArgs
   return {
     ...automationCanonicalDefinition(automation),
     ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}),
@@ -124,7 +142,10 @@ export function automationWithLaunchSetup(automation: Automation): Automation {
 
 export function automationTerminalLaunchInputs(automation: Automation) {
   const setup = automationCanonicalLaunchSetup(automation)
-  const { agentArgs, sessionOptions } = automationLaunchInputs(automation.agentId, setup)
+  const { agentArgs, sessionOptions } = automationLaunchInputs(
+    requireTuiAutomationAgent(automation.agentId),
+    setup
+  )
   return {
     ...(agentArgs !== undefined ? { agentArgs } : {}),
     ...(sessionOptions ? { sessionOptions } : {}),

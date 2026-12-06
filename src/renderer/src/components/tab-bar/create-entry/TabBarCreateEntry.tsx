@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
 import { useRuntimeFileListForWorktree } from '../../file-actions/quick-open/quick-open-file-list'
@@ -241,7 +242,9 @@ function TabBarCreateEntrySession({
       }
       const accepted = onLaunchAgentOption
         ? onLaunchAgentOption(selectedOption.option)
-        : onLaunchAgent?.(selectedOption.option.agent)
+        : isTuiAgent(selectedOption.option.agent)
+          ? onLaunchAgent?.(selectedOption.option.agent)
+          : undefined
       if (accepted !== false) {
         onDidOpenEntry?.()
       }

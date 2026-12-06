@@ -1,7 +1,9 @@
-import type {
-  Automation,
-  AutomationBotTarget,
-  AutomationWorkspaceMode
+import {
+  requireTuiAutomationAgent,
+  type Automation,
+  type AutomationAgentId,
+  type AutomationBotTarget,
+  type AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
 import { assertHostBotsEnabled } from '../../../bots/bot-team-policy'
@@ -36,9 +38,12 @@ export type RuntimeAutomationTarget = {
 
 export async function resolveRuntimeAutomationTarget(
   resolvers: RuntimeAutomationTargetResolvers,
-  input: RuntimeAutomationTargetInput,
+  input: RuntimeAutomationTargetInput & { agentId?: AutomationAgentId },
   current?: Automation
 ): Promise<RuntimeAutomationTarget> {
+  if (input.agentId !== undefined && !current?.bot) {
+    requireTuiAutomationAgent(input.agentId)
+  }
   const hasRepo = input.repo !== undefined
   const hasWorkspace = input.workspace !== undefined
   if (

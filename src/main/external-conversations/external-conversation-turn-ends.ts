@@ -2,6 +2,7 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { CustomBotAgentId } from '../../shared/bot-types'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
@@ -23,7 +24,7 @@ export type { SlackMirrorTurn } from './slack-mirror'
 export type ChatTurnEnd = {
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
-  agent: NativeChatAgent
+  agent: NativeChatAgent | CustomBotAgentId
   emit: (event: ConversationEvent) => void
   /** Whom the turn acts for, once its journal is read. */
   turnFor: (turn: EndedChatTurn) => Pick<ChatTurnEnd['ended'], 'turnFor'>

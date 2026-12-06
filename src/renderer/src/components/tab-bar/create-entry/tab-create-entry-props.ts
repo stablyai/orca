@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TabCreateEntryArgs } from './tab-create-entry-action'
 import type { TabAgentLaunchOption } from './tab-agent-launch-options'
@@ -12,7 +13,7 @@ export type TabBarCreateEntryProps = {
   menuOptions?: readonly TabCreateMenuOption[]
   onDidOpenEntry?: () => void
   /** Legacy agent-only callback for callers that do not project surfaces. */
-  onLaunchAgent?: (agent: TabAgentLaunchOption['agent']) => void
+  onLaunchAgent?: (agent: TuiAgent) => void
   onLaunchAgentOption?: (option: TabAgentLaunchOption) => boolean | void | Promise<boolean>
   onOpenDefaultTerminal?: () => void
   onOpenEntry?: (args: TabCreateEntryArgs) => Promise<void>

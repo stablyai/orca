@@ -4,10 +4,10 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
-  BOT_AGENTS,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
+  BotAgentSchema,
   BotMemberSchema,
   BotItemsStaleSchema,
   BotNameSchema,
@@ -47,7 +47,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 export const BotCreate = lazyZodSchema(() =>
   z.object({
     name: NewBotNameSchema,
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
@@ -141,7 +141,7 @@ export const BotUpdate = lazyZodSchema(() =>
     updates: z
       .object({
         name: BotNameSchema.optional(),
-        agent: z.enum(BOT_AGENTS).optional(),
+        agent: BotAgentSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),

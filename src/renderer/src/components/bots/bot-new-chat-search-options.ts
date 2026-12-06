@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { BotNewChatAgent } from '../../../../shared/bots/bot-agent-choices'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
@@ -35,7 +36,9 @@ export function buildBotNewChatSearchOptions(
   const sideChats = agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
     const label = t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) })
     // The agent's own names and command, as in other workspaces, plus the row's label.
-    const agentAliases = buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? []
+    const agentAliases = isTuiAgent(agent)
+      ? (buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? [])
+      : []
     return {
       agent,
       id: `${BOT_CHAT_OPTION_ID_PREFIX}${agent}`,

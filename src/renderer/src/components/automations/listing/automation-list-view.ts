@@ -1,4 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { AutomationAgentId } from '../../../../../shared/automations/automation-definition'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
@@ -30,7 +32,7 @@ export type AutomationListViewItem =
       enabled: boolean
       lastRunAt: number | null
       lastRun: AutomationLastRunSnapshot
-      agentId: TuiAgent
+      agentId: AutomationAgentId
       row: AutomationListRow
     }
   | {
@@ -212,7 +214,8 @@ export function filterAutomationListRows(
       matchesHostFilter(row.catalogRef ? hostStableKey(row.catalogRef) : null, hostKeys) &&
       matchesStatusFilter(row.automation.enabled, filter.status) &&
       matchesLastRunFilter(getAutomationRowLastRunSnapshot(row, t), filter.lastRun) &&
-      (filter.agentIds.length === 0 || filter.agentIds.includes(row.automation.agentId)) &&
+      (filter.agentIds.length === 0 ||
+        (isTuiAgent(row.automation.agentId) && filter.agentIds.includes(row.automation.agentId))) &&
       (!bot ||
         (row.automation.workspaceId === bot.workspaceId &&
           botHost !== null &&

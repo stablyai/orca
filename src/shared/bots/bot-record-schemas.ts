@@ -50,8 +50,29 @@ export const BOT_AGENTS = [
   'dsh'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
+export const CUSTOM_BOT_AGENT_ID_PREFIX = 'custom-acp-'
+
+export type CustomBotAgentId = `${typeof CUSTOM_BOT_AGENT_ID_PREFIX}${string}`
+
+const CUSTOM_BOT_AGENT_ID_PATTERN = /^custom-acp-[a-z0-9][a-z0-9-]{0,47}$/
+
+/** Whether `value` is a valid custom ACP agent identifier that a bot may run on. */
+export function isCustomBotAgentId(value: unknown): value is CustomBotAgentId {
+  return typeof value === 'string' && CUSTOM_BOT_AGENT_ID_PATTERN.test(value)
+}
+
+/** Whether `agent` is one of Orca's built-in bot agents. */
+export function isBuiltinBotAgent(agent: string): agent is BuiltinBotAgent {
+  return BOT_AGENTS.some((entry) => entry === agent)
+}
+
+/** A bot's agent: any built-in bot agent or a user-defined custom ACP agent id. */
+export const BotAgentSchema = lazyZodSchema(() =>
+  z.union([z.enum(BOT_AGENTS), z.string().refine(isCustomBotAgentId, 'Invalid custom bot agent id')])
+)
+
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
-export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
+export const BOT_NEW_AGENT_PRIORITY: readonly BuiltinBotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
@@ -147,7 +168,7 @@ export const BotSchema = lazyZodSchema(() =>
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
@@ -253,7 +274,8 @@ export const BotSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotAgent = (typeof BOT_AGENTS)[number]
+export type BuiltinBotAgent = (typeof BOT_AGENTS)[number]
+export type BotAgent = BuiltinBotAgent | CustomBotAgentId
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
