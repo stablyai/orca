@@ -22014,6 +22014,9 @@
       "visualShareImagesLeftOut": "部分圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
+      "promptSuggestion": {
+        "accept": "採用建議"
+      },
       "queuedMessages": {
         "steer": "引導",
         "send": "傳送",
