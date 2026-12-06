@@ -23,7 +23,12 @@ const SERVER_CONFIG_FILENAME: &str = "orca-launcher.cfg";
 #[cfg(windows)]
 mod administrator_status;
 
+#[cfg(windows)]
+mod serve_restart;
+
 fn main() {
+    #[cfg(windows)]
+    serve_restart::run_if_requested();
     #[cfg(windows)]
     administrator_status::run_if_requested();
     let launcher = match env::current_exe() {
@@ -79,6 +84,15 @@ fn main() {
     );
     env::set_var("ELECTRON_RUN_AS_NODE", "1");
     env::set_var("ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER", "1");
+    #[cfg(windows)]
+    {
+        env::remove_var(serve_restart::RESTART_ENV);
+        if env::args_os().any(|arg| arg == "serve")
+            && administrator_status::is_elevated() == Some(false)
+        {
+            env::set_var(serve_restart::RESTART_ENV, "1");
+        }
+    }
     let requested_command = env::var("ORCA_CLI_COMMAND").unwrap_or_default();
     env::set_var(
         "ORCA_CLI_COMMAND",

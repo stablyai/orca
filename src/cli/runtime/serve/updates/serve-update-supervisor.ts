@@ -37,6 +37,7 @@ type ServeSupervisorArgs = {
   spec: ProcessSpec
   spawnChild: (spec: ProcessSpec) => ChildProcess
   handoffPath: string | null
+  externalWindowsRestart?: boolean
 }
 
 export async function resumeInterruptedServeUpdate(
@@ -113,8 +114,8 @@ export async function superviseForegroundServe(
       case 'signal-exit':
         throw serveSignalExitError(decision.signal)
       case 'await-install':
-        if (!args.handoffPath) {
-          return 1
+        if (!args.handoffPath || args.externalWindowsRestart) {
+          return args.externalWindowsRestart ? 0 : 1
         }
         expectedHandoff = await awaitInstalledHandoff(
           args.spec.program,

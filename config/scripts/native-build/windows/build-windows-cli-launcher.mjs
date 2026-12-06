@@ -22,6 +22,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       label: binName === 'orca' ? 'Windows CLI launcher' : 'Windows administrator restart launcher',
       fingerprintInputs: [
         join(crateRoot, 'src', 'administrator_status.rs'),
+        join(crateRoot, 'src', 'serve_restart.rs'),
         join(crateRoot, 'src', 'administrator_restart.rs'),
         join(crateRoot, 'src', 'administrator_launcher.rs'),
         iconPath,
