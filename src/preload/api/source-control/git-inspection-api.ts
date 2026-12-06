@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 import type {
@@ -163,6 +164,10 @@ export type GitInspectionApi = {
     sha: string
     connectionId?: string
   }) => Promise<string | null>
+  remoteRepoLink: (args: {
+    worktreePath: string
+    connectionId?: string
+  }) => Promise<RemoteRepoWebLink | null>
   blame: (args: {
     worktreePath: string
     filePath: string

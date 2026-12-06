@@ -11,6 +11,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
+import type { RemoteRepoWebLink } from '../../../shared/git/remotes/remote-repo-web-link'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -173,6 +174,7 @@ export type IGitProvider = {
     endLine?: number
   ): Promise<string | null>
   getRemoteCommitUrl(worktreePath: string, sha: string): Promise<string | null>
+  getRemoteRepoLink(worktreePath: string): Promise<RemoteRepoWebLink | null>
   worktreeIsClean(
     worktreePath: string,
     options?: { includeUntracked?: boolean }

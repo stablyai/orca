@@ -1,7 +1,12 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { awaitWindowsHostGitEnvironmentReady } from '../../../git/command-runner/host-routing/windows-host-git-environment'
-import { getRemoteCommitUrl, getRemoteFileUrl } from '../../../git/remotes/repo-remote-queries'
+import {
+  getRemoteCommitUrl,
+  getRemoteFileUrl,
+  getRemoteRepoLink
+} from '../../../git/remotes/repo-remote-queries'
+import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import { validateFullGitObjectId } from '../../../filesystem/local-file-io/filesystem-path-containment'
@@ -51,6 +56,24 @@ export function registerFilesystemGitUrlHandlers(
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
       return getRemoteCommitUrl(worktreePath, sha)
+    }
+  )
+
+  ipc.handle(
+    'git:remoteRepoLink',
+    async (
+      _event,
+      args: { worktreePath: string; connectionId?: string }
+    ): Promise<RemoteRepoWebLink | null> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+        store,
+        args.worktreePath,
+        worktreePath
+      )
+      await awaitWindowsHostGitEnvironmentReady({ ...gitOptions, cwd: worktreePath })
+      return getRemoteRepoLink(worktreePath, gitOptions)
     }
   )
 }
