@@ -2,7 +2,7 @@
 // Radix turns the collision padding into --radix-popover-content-available-height, which the popover
 // uses as its height, so a short window shrinks it instead of pushing it off screen or over the title bar.
 
-export const ACTIVITY_POPOVER_MARGIN = 12
+const ACTIVITY_POPOVER_MARGIN = 12
 
 type CollisionPadding = { top: number; right: number; bottom: number; left: number }
 
