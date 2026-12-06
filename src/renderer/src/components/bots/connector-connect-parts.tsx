@@ -131,6 +131,8 @@ export function ConnectorWorkspacePicker({
         {workspaces.map((workspace) => (
           <Button
             key={workspace.key}
+            // A lone workspace is the likely pick: Enter takes it.
+            autoFocus={workspaces.length === 1}
             variant="ghost"
             className="justify-start"
             onClick={workspace.onPick}

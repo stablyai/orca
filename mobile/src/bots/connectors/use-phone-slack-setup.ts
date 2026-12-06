@@ -16,7 +16,7 @@ type InstallLink = { authorizeUrl: string; expiresAt: number | null }
 
 export type PhoneSlackSetupStep =
   | { kind: 'checking' }
-  /** Workspaces the host's other bots are in, as the desktop asks when there is more than one. */
+  /** Workspaces the host's other bots are in, beside Connect another workspace, as the desktop asks. */
   | { kind: 'pick'; teamIds: readonly string[] }
   | { kind: 'prepare'; teamId: string; update: boolean }
   /** `teamId`: the workspace whose token lapsed. `unsure`: Slack refused, yet this bot's app was never
@@ -185,13 +185,12 @@ export function usePhoneSlackSetup(props: {
       case 'grant_expired':
         return show({ kind: 'token', reconnect: true, error: null, teamId: state.teamId })
       case 'not_created': {
-        const known = props.teamId ? [props.teamId] : props.knownTeams
-        // More than one workspace on this host: the owner picks, never the latest by default.
-        if (known.length > 1) {
-          return show({ kind: 'pick', teamIds: known })
+        if (props.teamId) {
+          return show({ kind: 'prepare', teamId: props.teamId, update: false })
         }
-        return known[0]
-          ? show({ kind: 'prepare', teamId: known[0], update: false })
+        // Other bots' workspaces are a guess, even one: this bot may be meant for another workspace.
+        return props.knownTeams.length > 0
+          ? show({ kind: 'pick', teamIds: props.knownTeams })
           : show({ kind: 'token', reconnect: false, error: null })
       }
     }

@@ -278,7 +278,7 @@ const sameAccountScene: Scene = {
   server: { state: 'not_created' },
   serverEmail: 'alex@example.com'
 }
-export const sameAccount = scene(sameAccountScene, () => whenShown('Continue setup'))
+export const sameAccount = scene(sameAccountScene, () => whenShown('Acme'))
 
 export const sameAccountTwoWorkspaces = scene({ ...sameAccountScene, mineInLabs: true }, () =>
   whenShown('Acme Labs')
