@@ -57,11 +57,12 @@ export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): b
     }
     entrypointIndex = tokens.indexOf(entrypoint, 1)
   }
+  let sawPrompt = false
   for (let index = entrypointIndex + 1; index < tokens.length; index += 1) {
     const token = tokens[index] ?? ''
     // Why: mcode still dispatches a subcommand named right after `--` (`mcode -- logout` logs out).
     if (token === '--') {
-      return isOneShotOperand(tokens, index + 1)
+      return !sawPrompt && isOneShotOperand(tokens, index + 1)
     }
     if (EXIT_OPTIONS.has(token)) {
       return true
@@ -77,10 +78,14 @@ export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): b
       }
       continue
     }
-    if (token.startsWith('-')) {
+    if (token.startsWith('-') || sawPrompt) {
       continue
     }
-    return isOneShotOperand(tokens, index)
+    if (isOneShotOperand(tokens, index)) {
+      return true
+    }
+    // Why: options after the prompt still parse (`mcode "fix bug" --help` prints help and exits).
+    sawPrompt = true
   }
   return false
 }

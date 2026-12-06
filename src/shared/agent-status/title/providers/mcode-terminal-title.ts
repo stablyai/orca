@@ -1,7 +1,8 @@
 import type { AgentStatus } from '../agent-title-core'
 
-// MiniMax Code ≥0.6.12 titles default to `<status> | <session> | MCode`. Without its status part the title is not
-// distinctive enough to claim a pane (another agent's task text can end in `| MCode`), so OSC 7501 and the process decide.
+// MiniMax Code ≥0.6.12 titles default to `<status> | <session> | MCode`; the session falls back to the folder name, so
+// it is never empty. Looser shapes (no leading status, two parts, a wrapper or another agent's `OC |`/`. ` prefix) are
+// not distinctive enough to claim a pane, so OSC 7501 and the foreground process decide those.
 const MCODE_TITLE_SEPARATOR = ' | '
 const MCODE_APP_NAME = 'MCode'
 const MCODE_STATUS_BY_LABEL: Readonly<Record<string, AgentStatus>> = {
@@ -18,17 +19,16 @@ const MCODE_STATUS_BY_LABEL: Readonly<Record<string, AgentStatus>> = {
 
 export function mcodeTitleStatus(title: string | null | undefined): AgentStatus | null {
   const parts = title?.trim().split(MCODE_TITLE_SEPARATOR) ?? []
-  if (parts.length < 2 || parts.at(-1) !== MCODE_APP_NAME) {
+  const status = parts[0] ?? ''
+  // Why hasOwn: a status part named `constructor` must not resolve to an Object.prototype member.
+  if (
+    parts.length < 3 ||
+    parts.at(-1) !== MCODE_APP_NAME ||
+    !Object.hasOwn(MCODE_STATUS_BY_LABEL, status)
+  ) {
     return null
   }
-  // Wrapper labels (ssh/tmux) may precede the status part.
-  for (const part of parts.slice(0, -1)) {
-    // Why hasOwn: a session named `constructor` must not resolve to an Object.prototype member.
-    if (Object.hasOwn(MCODE_STATUS_BY_LABEL, part)) {
-      return MCODE_STATUS_BY_LABEL[part]
-    }
-  }
-  return null
+  return MCODE_STATUS_BY_LABEL[status]
 }
 
 export function isMCodeTerminalTitle(title: string | null | undefined): boolean {
