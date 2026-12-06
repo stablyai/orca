@@ -14,7 +14,7 @@
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 2 src/main/agent-hooks/installation/configuration/hooks-json-read.ts
-7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
+8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # +1 renameFileWithWindowsRetry: the one-shot install's publish renameSync moved into the Windows retry helper; the file's own sync-fs row went 6 to 5
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
