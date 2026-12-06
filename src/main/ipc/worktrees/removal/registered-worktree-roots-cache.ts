@@ -133,7 +133,8 @@ export async function rebuildAuthorizedRootsCache(store: Store, onlyDirty = fals
   synchronizeOwners(store)
   for (const entry of pruned) {
     // A fresh create or ownership change makes both the graph and absence probes obsolete.
-    // A deferred owner is left as it was and stays dirty, so it is listed once its distro runs.
+    // A deferred owner (stopped distro, failed Git scan) is left as it was and stays dirty, so the
+    // next authorization miss lists it again instead of revoking its worktrees.
     if (!entry || !entry.owner || !isCurrent(entry) || entry.deferred) {
       continue
     }
