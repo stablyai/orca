@@ -272,3 +272,11 @@ export function published(
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined
 }
+
+/** The usage-limit continue as the journal stands now, ahead of the next status publish. */
+export function readState(
+  host: { usageLimitContinue: Pick<StructuredAgentSessionUsageLimitContinue, 'readState'> },
+  readCut: StructuredAgentSessionClientDelivery['readUsageLimitCut']
+) {
+  return async (id: string) => host.usageLimitContinue.readState(id, await readCut(id))
+}

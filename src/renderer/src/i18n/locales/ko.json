@@ -13239,7 +13239,15 @@
           "keywordAgent": "에이전트",
           "keywordRuns": "실행",
           "d92f253d2d": "자동화 버튼 표시",
-          "9cb6e73d53": "자동화 열기"
+          "9cb6e73d53": "자동화 열기",
+          "runSessionsTitle": "실행 세션",
+          "runSessionsDescription": "자동화가 자체 시간을 정하지 않은 경우 끝난 실행의 터미널 또는 채팅을 닫는 시점입니다. 자동화가 유지하도록 설정하지 않으면 새 실행은 먼저 이전 실행의 터미널 또는 채팅도 닫으므로, 이때 실행 간격보다 긴 시간은 효과가 없습니다. 출력은 실행 기록에 남습니다.",
+          "idleCloseTitle": "유휴 시 닫기까지",
+          "idleCloseDescription": "에이전트가 차례를 마쳤고 대기 중인 것이 없습니다.",
+          "waitingCloseTitle": "응답 대기 시 닫기까지",
+          "waitingCloseDescription": "에이전트가 응답을 기다립니다: 권한 요청 또는 질문.",
+          "keywordTimeout": "시간 제한",
+          "keywordTerminal": "터미널"
         },
         "QuickCommandsList": {
           "noSearchMatches": "이 검색과 일치하는 명령이 없습니다."
@@ -19194,6 +19202,27 @@
           "attention": "주의 필요",
           "active": "활성",
           "paused": "일시 중지됨"
+        },
+        "runSession": {
+          "never": "안 함",
+          "idleTimer": "유휴 {{elapsed}} / {{limit}}",
+          "waitingTimer": "응답 대기 {{elapsed}} / {{limit}}",
+          "idleElapsed": "유휴 {{elapsed}}",
+          "waitingElapsed": "응답 대기 {{elapsed}}",
+          "interactive": "열어 둠: 직접 입력함",
+          "closedNextRun": "다음 실행이 시작될 때 세션을 닫음",
+          "closedWaiting": "응답을 기다린 뒤 세션을 닫음",
+          "closedIdle": "유휴 상태 후 세션을 닫음",
+          "settingsDefault": "설정 기본값",
+          "idlePolicy": "유휴: {{value}}",
+          "waitingPolicy": "응답 대기: {{value}}",
+          "keepsPrevious": "이전 실행의 터미널 또는 채팅 유지",
+          "fieldLabel": "실행 세션 닫기",
+          "idleLabel": "유휴 후",
+          "waitingLabel": "응답 대기 후",
+          "keepPrevious": "새 실행이 시작될 때 이전 실행의 터미널 또는 채팅 유지",
+          "keepPreviousHint": "이전 실행의 세션은 유휴 또는 대기 시간이 끝날 때까지 열려 있습니다.",
+          "closePreviousHint": "새 실행은 먼저 이전 실행의 세션을 닫으므로, 실행 간격보다 긴 시간은 효과가 없습니다."
         }
       },
       "agent": {

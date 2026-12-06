@@ -14029,7 +14029,15 @@
           "keywordAgent": "Agent",
           "keywordRuns": "Durchläufe",
           "d92f253d2d": "Schaltfläche „Automatisierungen“ anzeigen",
-          "9cb6e73d53": "Automatisierungen öffnen"
+          "9cb6e73d53": "Automatisierungen öffnen",
+          "runSessionsTitle": "Laufsitzungen",
+          "runSessionsDescription": "Wann das Terminal oder der Chat eines beendeten Laufs geschlossen wird, sofern die Automatisierung keine eigenen Zeiten festlegt. Sofern die Automatisierung es nicht behält, schließt jeder neue Lauf außerdem zuerst das Terminal oder den Chat des vorherigen, daher wirkt dort eine Zeit länger als der Abstand zwischen Läufen nicht. Der Verlauf behält die Ausgabe.",
+          "idleCloseTitle": "Schließen nach Untätigkeit von",
+          "idleCloseDescription": "Der Agent hat seinen Zug beendet und nichts steht aus.",
+          "waitingCloseTitle": "Schließen nach Warten auf dich von",
+          "waitingCloseDescription": "Der Agent wartet auf dich: eine Berechtigungsabfrage oder eine Frage.",
+          "keywordTimeout": "Zeitlimit",
+          "keywordTerminal": "Terminal"
         },
         "AgentAwakeSetting": {
           "on": "Ein",
@@ -19981,6 +19989,27 @@
           "attention": "Erfordert Aufmerksamkeit",
           "active": "Aktiv",
           "paused": "Pausiert"
+        },
+        "runSession": {
+          "never": "Nie",
+          "idleTimer": "Untätig {{elapsed}} / {{limit}}",
+          "waitingTimer": "Wartet auf dich {{elapsed}} / {{limit}}",
+          "idleElapsed": "Untätig {{elapsed}}",
+          "waitingElapsed": "Wartet auf dich {{elapsed}}",
+          "interactive": "Bleibt offen: du hast darin getippt",
+          "closedNextRun": "Sitzung beim Start des nächsten Laufs geschlossen",
+          "closedWaiting": "Sitzung nach Warten auf dich geschlossen",
+          "closedIdle": "Sitzung nach Untätigkeit geschlossen",
+          "settingsDefault": "Standard aus Einstellungen",
+          "idlePolicy": "Untätig: {{value}}",
+          "waitingPolicy": "Wartet auf dich: {{value}}",
+          "keepsPrevious": "behält das Terminal oder den Chat des vorherigen Laufs",
+          "fieldLabel": "Laufsitzung schließen",
+          "idleLabel": "Nach Untätigkeit",
+          "waitingLabel": "Nach Warten auf dich",
+          "keepPrevious": "Terminal oder Chat des vorherigen Laufs behalten, wenn ein neuer Lauf startet",
+          "keepPreviousHint": "Sitzungen früherer Läufe bleiben offen, bis ihre Untätigkeits- oder Wartezeit abläuft.",
+          "closePreviousHint": "Jeder neue Lauf schließt zuerst die Sitzung des vorherigen, daher wirkt eine Zeit länger als der Abstand zwischen Läufen nicht."
         }
       },
       "agent": {

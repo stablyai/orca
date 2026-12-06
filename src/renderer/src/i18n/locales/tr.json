@@ -14041,7 +14041,15 @@
           "keywordAgent": "ajan",
           "keywordRuns": "çalıştırmalar",
           "d92f253d2d": "Otomasyonlar düğmesini göster",
-          "9cb6e73d53": "Otomasyonları aç"
+          "9cb6e73d53": "Otomasyonları aç",
+          "runSessionsTitle": "Çalıştırma oturumları",
+          "runSessionsDescription": "Otomasyon kendi sürelerini belirlemedikçe, biten bir çalıştırmanın terminalinin veya sohbetinin ne zaman kapanacağı. Otomasyon tutmadıkça her yeni çalıştırma önce öncekinin terminalini veya sohbetini de kapatır; bu durumda çalıştırmalar arasındaki süreden uzun bir süre etkisizdir. Çıktı geçmişte kalır.",
+          "idleCloseTitle": "Boşta kalınca kapatma süresi",
+          "idleCloseDescription": "Ajan sırasını bitirdi ve bekleyen bir şey yok.",
+          "waitingCloseTitle": "Sizi beklerken kapatma süresi",
+          "waitingCloseDescription": "Ajan sizi bekliyor: bir izin istemi veya bir soru.",
+          "keywordTimeout": "zaman aşımı",
+          "keywordTerminal": "terminal"
         },
         "AgentAwakeSetting": {
           "on": "Açık",
@@ -19990,6 +19998,27 @@
           "attention": "Dikkat gerekiyor",
           "active": "Etkin",
           "paused": "Duraklatıldı"
+        },
+        "runSession": {
+          "never": "Asla",
+          "idleTimer": "Boşta {{elapsed}} / {{limit}}",
+          "waitingTimer": "Sizi bekliyor {{elapsed}} / {{limit}}",
+          "idleElapsed": "Boşta {{elapsed}}",
+          "waitingElapsed": "Sizi bekliyor {{elapsed}}",
+          "interactive": "Açık tutuluyor: içine yazdınız",
+          "closedNextRun": "Sonraki çalıştırma başlayınca oturum kapatıldı",
+          "closedWaiting": "Sizi bekledikten sonra oturum kapatıldı",
+          "closedIdle": "Boşta kaldıktan sonra oturum kapatıldı",
+          "settingsDefault": "Ayarlar varsayılanı",
+          "idlePolicy": "Boşta: {{value}}",
+          "waitingPolicy": "Sizi bekliyor: {{value}}",
+          "keepsPrevious": "önceki çalıştırmanın terminalini veya sohbetini tutar",
+          "fieldLabel": "Çalıştırma oturumunu kapat",
+          "idleLabel": "Boşta kalınca",
+          "waitingLabel": "Sizi bekledikten sonra",
+          "keepPrevious": "Yeni çalıştırma başladığında öncekinin terminalini veya sohbetini tut",
+          "keepPreviousHint": "Önceki çalıştırmaların oturumları, boşta kalma veya bekleme süreleri dolana kadar açık kalır.",
+          "closePreviousHint": "Her yeni çalıştırma önce öncekinin oturumunu kapatır; bu yüzden çalıştırmalar arasındaki süreden uzun bir süre etkisizdir."
         }
       },
       "agent": {

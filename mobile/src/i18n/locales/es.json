@@ -6024,7 +6024,24 @@
       "done": "Listo",
       "noMatchingRuns": "No hay ejecuciones coincidentes",
       "needsNewerOrca": "Necesario para ejecutar automatizaciones aquí",
-      "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente."
+      "agentVerificationNeedsNewerOrca": "Comprobar los agentes de este proyecto requiere una versión más reciente.",
+      "runSession": {
+        "never": "Nunca",
+        "idleTimer": "Inactiva {{elapsed}} / {{limit}}",
+        "waitingTimer": "Esperándote {{elapsed}} / {{limit}}",
+        "idleElapsed": "Inactiva {{elapsed}}",
+        "waitingElapsed": "Esperándote {{elapsed}}",
+        "interactive": "Se mantiene abierta: escribiste en ella",
+        "closedNextRun": "Sesión cerrada al iniciarse la siguiente ejecución",
+        "closedWaiting": "Sesión cerrada tras esperarte",
+        "closedIdle": "Sesión cerrada por inactividad",
+        "settingsDefault": "Predeterminado de Ajustes",
+        "idlePolicy": "Inactiva: {{value}}",
+        "waitingPolicy": "Esperándote: {{value}}",
+        "keepsPrevious": "conserva la terminal o el chat de la ejecución anterior",
+        "row": "Sesión",
+        "policyRow": "Cerrar sesión de ejecución"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Edita esta automatización y vuelve a seleccionar su host antes de ejecutarla.",

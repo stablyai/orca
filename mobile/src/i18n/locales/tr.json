@@ -5865,7 +5865,24 @@
       "done": "Tamam",
       "noMatchingRuns": "Eşleşen çalıştırma yok",
       "needsNewerOrca": "Otomasyonları burada çalıştırmak için gerekli",
-      "agentVerificationNeedsNewerOrca": "Bu projenin ajanlarını denetlemek daha yeni bir sürüm gerektirir."
+      "agentVerificationNeedsNewerOrca": "Bu projenin ajanlarını denetlemek daha yeni bir sürüm gerektirir.",
+      "runSession": {
+        "never": "Asla",
+        "idleTimer": "Boşta {{elapsed}} / {{limit}}",
+        "waitingTimer": "Sizi bekliyor {{elapsed}} / {{limit}}",
+        "idleElapsed": "Boşta {{elapsed}}",
+        "waitingElapsed": "Sizi bekliyor {{elapsed}}",
+        "interactive": "Açık tutuluyor: içine yazdınız",
+        "closedNextRun": "Sonraki çalıştırma başlayınca oturum kapatıldı",
+        "closedWaiting": "Sizi bekledikten sonra oturum kapatıldı",
+        "closedIdle": "Boşta kaldıktan sonra oturum kapatıldı",
+        "settingsDefault": "Ayarlar varsayılanı",
+        "idlePolicy": "Boşta: {{value}}",
+        "waitingPolicy": "Sizi bekliyor: {{value}}",
+        "keepsPrevious": "önceki çalıştırmanın terminalini veya sohbetini tutar",
+        "row": "Oturum",
+        "policyRow": "Çalıştırma oturumunu kapat"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Bu otomasyonu çalıştırmadan önce düzenleyin ve ana bilgisayarını yeniden seçin.",

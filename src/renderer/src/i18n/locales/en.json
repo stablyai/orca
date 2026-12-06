@@ -14756,7 +14756,15 @@
           "keywordAgent": "agent",
           "keywordRuns": "runs",
           "d92f253d2d": "Show automations button",
-          "9cb6e73d53": "Open automations"
+          "9cb6e73d53": "Open automations",
+          "runSessionsTitle": "Run sessions",
+          "runSessionsDescription": "When a finished run’s terminal or chat closes, unless the automation sets its own times. Unless the automation keeps it, each new run also closes the previous run’s terminal or chat first, so a time longer than the gap between runs has no effect there. Run history keeps the output.",
+          "idleCloseTitle": "Close when idle for",
+          "idleCloseDescription": "The agent finished its turn and nothing is pending.",
+          "waitingCloseTitle": "Close when waiting for you for",
+          "waitingCloseDescription": "The agent is blocked on you: a permission prompt or a question.",
+          "keywordTimeout": "timeout",
+          "keywordTerminal": "terminal"
         },
         "AgentAwakeSetting": {
           "on": "On",
@@ -20823,6 +20831,27 @@
           "attention": "Needs attention",
           "active": "Active",
           "paused": "Paused"
+        },
+        "runSession": {
+          "never": "Never",
+          "idleTimer": "Idle {{elapsed}} / {{limit}}",
+          "waitingTimer": "Waiting for you {{elapsed}} / {{limit}}",
+          "idleElapsed": "Idle {{elapsed}}",
+          "waitingElapsed": "Waiting for you {{elapsed}}",
+          "interactive": "Kept open: you typed in it",
+          "closedNextRun": "Session closed when the next run started",
+          "closedWaiting": "Session closed after waiting for you",
+          "closedIdle": "Session closed after being idle",
+          "settingsDefault": "Settings default",
+          "idlePolicy": "Idle: {{value}}",
+          "waitingPolicy": "Waiting for you: {{value}}",
+          "keepsPrevious": "keeps the previous run’s terminal or chat",
+          "fieldLabel": "Close run session",
+          "idleLabel": "After idle",
+          "waitingLabel": "After waiting for you",
+          "keepPrevious": "Keep the previous run’s terminal or chat when a new run starts",
+          "keepPreviousHint": "Earlier runs’ sessions stay open until their idle or waiting time runs out.",
+          "closePreviousHint": "Each new run closes the previous run’s session first, so a time longer than the gap between runs has no effect."
         }
       },
       "agent": {

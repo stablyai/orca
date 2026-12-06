@@ -1,0 +1,122 @@
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  closesPreviousRunSessions,
+  decideRunSessionClose,
+  nextRunSessionState,
+  resolveRunSessionClose,
+  runSessionLimitMs,
+  type AutomationRunSessionClosedReason,
+  type AutomationRunSessionState,
+  type ObservedRunSession,
+  type RunSessionCloseDefaults
+} from '../../../shared/automations/history/automation-run-session'
+
+export type RunSessionCloseDeps = {
+  findAutomation: (automationId: string) => Automation | undefined
+  /** The host's Settings › Automations defaults. */
+  closeDefaults: () => Partial<RunSessionCloseDefaults>
+  observeRunSession: (run: AutomationRun) => ObservedRunSession
+  /** Someone has the session on screen now; its close waits until they leave. */
+  viewedNow: (run: AutomationRun) => boolean
+  /** Stop the run's process and close its pane (the tab too when it was the last one).
+   *  `observed` is what the close was decided on; a session that changed since keeps running. */
+  closeRunTab: (
+    run: AutomationRun,
+    reason: AutomationRunSessionClosedReason,
+    observed: ObservedRunSession
+  ) => Promise<boolean>
+  /** Save the timer state, or the closed state with the terminal references cleared. */
+  recordRunSession: (
+    run: AutomationRun,
+    session: AutomationRunSessionState,
+    closed: boolean
+  ) => Promise<void>
+  now: () => number
+}
+
+function sameSession(
+  a: AutomationRunSessionState | undefined,
+  b: AutomationRunSessionState
+): boolean {
+  return (
+    a?.phase === b.phase &&
+    a.since === b.since &&
+    a.closedReason === b.closedReason &&
+    a.limitMs === b.limitMs
+  )
+}
+
+async function closeRunSession(
+  deps: RunSessionCloseDeps,
+  run: AutomationRun,
+  reason: AutomationRunSessionClosedReason,
+  observed: ObservedRunSession
+): Promise<boolean> {
+  if (!(await deps.closeRunTab(run, reason, observed))) {
+    return false
+  }
+  await deps.recordRunSession(
+    run,
+    { phase: 'closed', since: deps.now(), closedReason: reason },
+    true
+  )
+  return true
+}
+
+/** Move a live run session's timer on, and close it once its idle or waiting time ran out. */
+export async function applyRunSessionTimers(
+  deps: RunSessionCloseDeps,
+  run: AutomationRun
+): Promise<boolean> {
+  const now = deps.now()
+  const automation = deps.findAutomation(run.automationId)
+  const policy = resolveRunSessionClose(automation?.runSessionClose, deps.closeDefaults())
+  const observed = deps.observeRunSession(run)
+  const next = nextRunSessionState(run.session, observed, now)
+  const limitMs = runSessionLimitMs(next.phase, policy)
+  // Clients show the limit the host acts on; the timer's start never moves for it.
+  const state = next.phase === 'idle' || next.phase === 'waiting' ? { ...next, limitMs } : next
+  const decision = decideRunSessionClose(state, policy, now, deps.viewedNow(run))
+  if (decision.close) {
+    return closeRunSession(deps, run, decision.reason, observed)
+  }
+  if (!sameSession(run.session, state)) {
+    await deps.recordRunSession(run, state, false)
+  }
+  return false
+}
+
+/**
+ * Before a new run starts, close the sessions of the automation's earlier runs, even ones waiting
+ * for you, so a frequent automation never piles them up. A failed close is logged and never
+ * holds the new run back.
+ */
+export async function closePreviousRunSessions(
+  deps: RunSessionCloseDeps,
+  automation: Automation,
+  previousRuns: readonly AutomationRun[]
+): Promise<number> {
+  let closed = 0
+  for (const run of previousRuns) {
+    const observed = deps.observeRunSession(run)
+    const session = nextRunSessionState(run.session, observed, deps.now())
+    // One on screen waits for its own timer, which closes it once nobody watches.
+    if (!closesPreviousRunSessions(automation, session) || deps.viewedNow(run)) {
+      if (session.phase === 'interactive' && !sameSession(run.session, session)) {
+        await deps.recordRunSession(run, session, false).catch((error: unknown) => {
+          console.warn('[automations] could not save a run session state:', error)
+        })
+      }
+      continue
+    }
+    try {
+      if (await closeRunSession(deps, run, 'next_run', observed)) {
+        closed += 1
+      }
+    } catch (error) {
+      console.warn('[automations] could not close an earlier run session:', error)
+    }
+  }
+  return closed
+}

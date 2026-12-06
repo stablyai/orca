@@ -13868,7 +13868,15 @@
           "keywordAgent": "代理程式",
           "keywordRuns": "執行",
           "d92f253d2d": "顯示自動化按鈕",
-          "9cb6e73d53": "開啟自動化"
+          "9cb6e73d53": "開啟自動化",
+          "runSessionsTitle": "執行工作階段",
+          "runSessionsDescription": "自動化未設定自己的時間時，已結束執行的終端機或聊天何時關閉。除非自動化設定保留，每次新執行也會先關閉上一次執行的終端機或聊天，因此此時長於兩次執行間隔的時間不起作用。執行歷史會保留輸出。",
+          "idleCloseTitle": "閒置多久後關閉",
+          "idleCloseDescription": "代理已結束本輪，且沒有待處理內容。",
+          "waitingCloseTitle": "等待你多久後關閉",
+          "waitingCloseDescription": "代理在等你：權限提示或問題。",
+          "keywordTimeout": "逾時",
+          "keywordTerminal": "終端機"
         },
         "AgentAwakeSetting": {
           "on": "開啟",
@@ -19756,6 +19764,27 @@
           "attention": "需要處理",
           "active": "已啟用",
           "paused": "已暫停"
+        },
+        "runSession": {
+          "never": "從不",
+          "idleTimer": "閒置 {{elapsed}} / {{limit}}",
+          "waitingTimer": "等待你 {{elapsed}} / {{limit}}",
+          "idleElapsed": "閒置 {{elapsed}}",
+          "waitingElapsed": "等待你 {{elapsed}}",
+          "interactive": "保持開啟：你曾在其中輸入",
+          "closedNextRun": "下一次執行開始時已關閉工作階段",
+          "closedWaiting": "等待你逾時後已關閉工作階段",
+          "closedIdle": "閒置後已關閉工作階段",
+          "settingsDefault": "設定中的預設值",
+          "idlePolicy": "閒置：{{value}}",
+          "waitingPolicy": "等待你：{{value}}",
+          "keepsPrevious": "保留上一次執行的終端機或聊天",
+          "fieldLabel": "關閉執行工作階段",
+          "idleLabel": "閒置後",
+          "waitingLabel": "等待你之後",
+          "keepPrevious": "新執行開始時保留上一次執行的終端機或聊天",
+          "keepPreviousHint": "之前執行的工作階段會保持開啟，直到其閒置或等待時間用盡。",
+          "closePreviousHint": "每次新執行都會先關閉上一次執行的工作階段，因此長於兩次執行間隔的時間不起作用。"
         }
       },
       "agent": {
