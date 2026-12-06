@@ -259,6 +259,15 @@ describe('markdown formatting round trips', () => {
     expect(at('- [ ]\nnext', 5, 'bulletList')).toBe('- [ ]\nnext')
     expect(at('- [x]\na b', 7, 'taskList')).toBe('- [x]\na b')
     expect(at('- [x]\n  x', 7, 'taskList')).toBe('- [x]\n  x')
+    expect(at('- [ ]  \nfoo', 0, 'bulletList')).toBe('- [ ]  \nfoo')
+  })
+
+  it('adds a task beside an empty task already in the draft', () => {
+    const task = (text: string, caret: number) =>
+      applyEdit(text, markdownFormatEdit(text, caret, caret, 'taskList'))
+    expect(task('buy milk\n\n- [ ] eggs\n- [ ] ', 3)).toBe('- [ ] buy milk\n\n- [ ] eggs\n- [ ] ')
+    expect(task('a\n\n- [ ] ', 0)).toBe('- [ ] a\n\n- [ ] ')
+    expect(task('x\n- [ ]', 0)).toBe('- [ ] x\n- [ ]')
   })
 
   it('switches between bullets and a task list, and toggles each off', () => {

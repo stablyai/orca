@@ -31,7 +31,8 @@ export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'qu
 // A space or a tab ends a list marker; a quote's `>` needs neither. Whether a `[x]` is a task's
 // checkbox or text is the parser's call, made before these are tried. A list marker alone at the
 // line's end opens an empty item.
-const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+/
+// A box with only spaces after it is a task only by the text below, so it stays as the item's text.
+const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+(?=[^ \t])/
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
   bulletList: /^([ \t]*)[-*+](?:[ \t]+|$)/,
   numberedList: /^([ \t]*)\d{1,9}[.)](?:[ \t]+|$)/,
@@ -286,15 +287,17 @@ export function linePrefixEdit(
   const insert = [...selected, ...moved].join('\n')
   // A marker never changes what is shown: `- [ ] # Heading` would show its hash as text.
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
-  // A new empty task shows its box as text until its text is typed, so that box is left out here.
-  const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
+  // A new empty task shows its box as text until its text is typed, so that box is left out here,
+  // and on both sides, so an empty task already in the draft compares as itself.
+  const boxless = (source: string) =>
+    command === 'taskList' && !removing ? source.replace(EMPTY_TASK, '$1') : source
   // Nor does it change code, whose every space and tab counts, HTML, rules or headings.
   const after = markdownNodes(next)
   const same = literalValues(after, MARKS) === literalValues(nodes, MARKS)
   // A task outside the selection stays one: `- [x]` loses its task with the text line below it.
   const tasksAfter = taskLines(after)
   const kept = [...tasks].every((line) => (line >= first && line <= last) || tasksAfter.has(line))
-  if (!same || !kept || shownText(made) !== shownText(text)) {
+  if (!same || !kept || shownText(boxless(next)) !== shownText(boxless(text))) {
     return edit(start, start, '', start, end)
   }
   const caret = start === end ? caretInLines(text, start, block.start, selected) : null
