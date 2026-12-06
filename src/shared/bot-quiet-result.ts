@@ -118,6 +118,11 @@ export function quietBotAnswer(
   }
 }
 
+/** A text block with words that are not the quiet marker. */
+export function isBotProseBlock(block: NativeChatBlock): boolean {
+  return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+}
+
 /** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
@@ -127,8 +132,6 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
-  const hasProse = (block: NativeChatBlock) =>
-    isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
   const firstText = blocks.findIndex(hasText)
   if (firstText === -1) {
@@ -136,14 +139,16 @@ export function quietBotAnswerBlocks(
   }
   const lastText = blocks.findLastIndex(hasText)
   const multiple = firstText !== lastText
-  const first = multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(hasProse) : firstText
+  const first =
+    multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText
   if (first === -1) {
     return {
       blocks: blocks.filter((block) => !hasText(block)),
       nothingToReport: !row.streaming && quietBotSaysNothingToReport(row)
     }
   }
-  const last = multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(hasProse) : lastText
+  const last =
+    multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(isBotProseBlock) : lastText
   const firstBlock = blocks[first]!
   const lastBlock = blocks[last]!
   if (!isTextBlock(firstBlock) || !isTextBlock(lastBlock)) {

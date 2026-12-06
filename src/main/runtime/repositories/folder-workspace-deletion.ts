@@ -1,7 +1,4 @@
-import {
-  folderWorkspaceKey,
-  normalizeWorkspaceSessionKeyToWorkspaceId
-} from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
@@ -20,7 +17,6 @@ import type { RuntimeProjectGroupDependencies } from './runtime-project-group-co
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
   allowFailedArchiveHook?: boolean
-  reportDetachedChildren?: boolean
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
@@ -53,11 +49,7 @@ export async function deleteFolderWorkspaceRow(
   deps: RuntimeProjectGroupDependencies,
   folderWorkspaceId: string,
   options: FolderWorkspaceDeleteOptions
-): Promise<{
-  deleted: boolean
-  archiveHookOverride?: ArchiveHookOverride
-  detachedChildWorktreeIds?: string[]
-}> {
+): Promise<{ deleted: boolean; archiveHookOverride?: ArchiveHookOverride }> {
   const store = deps.getStore()
   if (!store?.removeFolderWorkspace) {
     throw new Error('runtime_unavailable')
@@ -148,12 +140,7 @@ export async function deleteFolderWorkspaceRow(
       // safe: the folder itself stays and sibling workspaces may share its path.
       cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
     }
-    let detached: string[] | undefined
-    const deleted = options.reportDetachedChildren
-      ? store.removeFolderWorkspace(folderWorkspaceId, (keys) => {
-          detached = keys.map(normalizeWorkspaceSessionKeyToWorkspaceId)
-        })
-      : store.removeFolderWorkspace(folderWorkspaceId)
+    const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.
@@ -167,11 +154,7 @@ export async function deleteFolderWorkspaceRow(
       }
     }
     await cleanupState
-    return {
-      deleted,
-      ...(archiveHookOverride ? { archiveHookOverride } : {}),
-      ...(detached ? { detachedChildWorktreeIds: detached } : {})
-    }
+    return { deleted, ...(archiveHookOverride ? { archiveHookOverride } : {}) }
   } finally {
     await gate?.finish(false)
   }

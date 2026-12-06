@@ -250,7 +250,11 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null
   protected abstract readonly agentPromptLifecycleByPtyId: Map<
     string,
-    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
+    {
+      status: AgentStatus | null
+      workingSequence: number
+      updatedAt: number
+    }
   >
   abstract isTerminalRunningAgent(
     handle: string,
@@ -287,8 +291,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads,
-    skipScoped?: boolean
+    reads?: ScopedWorktreeReads
   ): Promise<ResolvedWorktree>
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
   protected abstract resolveWorkspaceCandidate(...args: Calls.SelectorArgs): Calls.CandidateResult

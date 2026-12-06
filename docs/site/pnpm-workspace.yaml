@@ -12,7 +12,7 @@ overrides:
   # Vercel still pins vulnerable Undici 5, including in its latest release.
   '@vercel/node>undici': 6.29.1
   '@vercel/python-analysis>js-yaml': 4.3.2
-  '@vercel/python-analysis>minimatch': 11.0.9
+  '@vercel/python-analysis>minimatch': 11.0.10
   'vercel>smol-toml': 1.9.1
   'vercel>undici': 6.29.1
   '@vercel/python-analysis>smol-toml': 1.9.1
@@ -25,6 +25,8 @@ overrides:
   '@vercel/container>smol-toml': 1.9.1
   # @vercel/node still exact-pins @vercel/nft@1.10.0 (glob ^13.0.0); GHSA-qxr8-q827-836c is fixed in 14.0.6.
   '@vercel/nft>glob': ^14.0.6
+  # Radix 1.2.16 wraps addUnlinkedScrollListener's IIFE in /* @__PURE__ */ __name(...), which Turbopack tree-shakes away and freezes the sidebar scrollbar thumb.
+  '@radix-ui/react-scroll-area': 1.2.10
 
 patchedDependencies:
   zod@3.25.76: ../../config/patches/zod@3.25.76.patch

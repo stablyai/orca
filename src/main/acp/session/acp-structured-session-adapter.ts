@@ -1,6 +1,5 @@
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
-import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -43,6 +42,7 @@ import { orchestrationMailNotice } from '../../../shared/agent-session/journal/a
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
+  readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -51,6 +51,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    if (deps.spec.reconcileAtRestHistory) {
+      this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
+    }
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
@@ -167,15 +170,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
-        witnessAgyQuotaPrompt(session, input.clientMessageId, () =>
-          session.turns.dispatch(
-            {
-              clientMessageId: input.clientMessageId,
-              prompt,
-              requestedAt: input.requestedAt ?? this.now()
-            },
-            mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
-          )
+        session.turns.dispatch(
+          {
+            clientMessageId: input.clientMessageId,
+            prompt,
+            requestedAt: input.requestedAt ?? this.now()
+          },
+          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       )
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -226,7 +227,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     () => this.deps
   )
 
-  launchAccountKey = (): string | null => this.deps.spec.launchAccount?.target() ?? null
+  launchAccountKey = (id: string) =>
+    relayWork.acpChildLaunchAccountKey(this.children.sessions.get(id), this.deps.spec.launchAccount)
 
   permissionModeRequiresAcquisition: NonNullable<
     SessionAdapter['permissionModeRequiresAcquisition']
@@ -285,8 +287,6 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
-  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
-    readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.

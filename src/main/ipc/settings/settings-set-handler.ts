@@ -40,6 +40,13 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  // Only the main-process UNC confirmation dialog may persist trusted UNC hosts.
+  delete sanitizedArgs.allowedUncHosts
+  // Cooldowns, handled cut identities and floors are written only by the host's account operations.
+  delete sanitizedArgs.accountCooldowns
+  delete sanitizedArgs.automaticAccountSwitchHandledCuts
+  delete sanitizedArgs.automaticAccountSwitchFloors
+  delete sanitizedArgs.automaticAccountSwitchHistory
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,

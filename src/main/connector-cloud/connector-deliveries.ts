@@ -236,7 +236,7 @@ export function dispatchDelivery(
         target,
         prompt,
         ...(asker ? { asker } : {}),
-        ...deliveryNote(delivery, inTurn, thread),
+        ...deliveryNote(delivery, later, inTurn, thread),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply
@@ -257,7 +257,7 @@ export function dispatchDelivery(
         text,
         ...(asker ? { asker } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
-        ...deliveryNote(delivery, inTurn),
+        ...deliveryNote(delivery, later, inTurn),
         ...sentTiming(delivery, msLeft),
         ...together,
         ...reply

@@ -30,6 +30,8 @@ export class RelayedPhoneReplies {
   // Bounded FIFO + TTL tombstones for timed-out, aborted, or fire-and-forget internal relay probes.
   private readonly swallowTombstones = new Map<string, number>()
   private readonly desktopStreamIds = new Map<number, number>()
+  // Run once when a forwarded request's stream ends (its relayed binary channel closes).
+  private readonly finishHooks = new Map<string, () => void>()
 
   constructor(private readonly allocateStreamId: () => number) {}
 
@@ -122,6 +124,16 @@ export class RelayedPhoneReplies {
     })
   }
 
+  /** A request the relay dropped before sending (its client closed the channel): forgotten now,
+   *  not at the link's end. The client closed it, so no reply is owed. */
+  cancel(requestId: string): void {
+    this.finish(requestId, [])
+  }
+
+  onFinish(requestId: string, hook: () => void): void {
+    this.finishHooks.set(requestId, hook)
+  }
+
   takeOpenRequestIds(): string[] {
     const ids = [...this.openRequests].filter(([, open]) => !open.swallow).map(([id]) => id)
     for (const open of this.openRequests.values()) {
@@ -130,6 +142,7 @@ export class RelayedPhoneReplies {
     this.openRequests.clear()
     this.swallowTombstones.clear()
     this.desktopStreamIds.clear()
+    this.finishHooks.clear()
     return ids
   }
 
@@ -215,6 +228,9 @@ export class RelayedPhoneReplies {
 
   private finish(requestId: string, hostStreamIds: number[]): void {
     this.openRequests.delete(requestId)
+    const hook = this.finishHooks.get(requestId)
+    this.finishHooks.delete(requestId)
+    hook?.()
     for (const hostStreamId of hostStreamIds) {
       this.desktopStreamIds.delete(hostStreamId)
     }

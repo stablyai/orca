@@ -144,9 +144,11 @@ export function extractTerminalFileLinkReadings(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
+    withQuotedLineSuffix(link, markdown.remainingText)
   return {
-    links: [...claimingLinks, ...bare.links].sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses]
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [...spacedPaths, ...bare.guesses].map(withLine)
   }
 }
 
@@ -155,6 +157,15 @@ export function extractTerminalFileLinks(
   windowsHost = false
 ): ParsedTerminalFileLink[] {
   return extractTerminalFileLinkReadings(lineText, windowsHost).links
+}
+
+// Python tracebacks print `File "path", line 42`; VS Code reads this suffix too (microsoft/vscode#40468).
+function withQuotedLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  const match = link.line === null ? /^["'], line (\d+)/.exec(lineText.slice(link.endIndex)) : null
+  return match ? { ...link, line: Number(match[1]) || null } : link
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

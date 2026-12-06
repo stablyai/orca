@@ -7,9 +7,9 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
-import { worktreeRemovalTargetFromKnownCheckout } from '../../runtime/workspaces/removal/runtime-worktree-removal-target'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -124,24 +124,20 @@ export async function deleteCheckedWorkspace(args: {
     if (readAutomationIndex().recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
-    const resolvedTarget = worktreeRemovalTargetFromKnownCheckout(
-      store,
-      { id: worktreeId, repoId, path },
-      { kind: 'resolved', repo: workspace.repo, ownerCount: workspace.repoOwnerCount ?? 1 },
-      hostId
-    )
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId, resolvedTarget })
+      const archived = await runtime.archiveManagedWorktree(selector, { hostId })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
-      resolvedTarget,
       waitForBackgroundRemoval: true
     })
     if (result.replacementCheckoutAtPath) {
-      const error = 'A replacement checkout appeared at this path, so the workspace was kept.'
+      const error =
+        keptCheckoutCertainty(result) === 'unconfirmed'
+          ? "Couldn't check with Git, so cleanup didn't finish."
+          : 'A replacement checkout appeared at this path, so the workspace was kept.'
       return { outcome: 'failed', reason: recheck.reason, error }
     }
     return {

@@ -23,12 +23,14 @@ describe('installBrowserExtensionInertApis storage.managed', () => {
   it('answers get with the defaults an extension passes, as Chrome does without a policy', async () => {
     const managed = installManagedStorage()
     const defaults = { blockAds: true, allow: ['example.com'] }
-    const policy = await managed.get(defaults)
-    expect(policy).toEqual({ blockAds: true, allow: ['example.com'] })
-    expect(policy?.allow).not.toBe(defaults.allow)
     const callback = vi.fn()
-    managed.get({ blockAds: true }, callback)
-    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({ blockAds: true }))
+    managed.get(defaults, callback)
+    const policy = managed.get(defaults)
+    defaults.blockAds = false
+    defaults.allow.push('example.org')
+    const asked = { blockAds: true, allow: ['example.com'] }
+    await expect(policy).resolves.toEqual(asked)
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(asked))
   })
 
   it('answers get with nothing for key names or no keys', async () => {

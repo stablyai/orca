@@ -1,4 +1,3 @@
-import { migrateRetiredBotAgent } from './bots/bot-retired-agents'
 import {
   BOT_AGENTS,
   BotSchema,
@@ -13,7 +12,6 @@ export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
-  BotAgentReadSchema,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -192,7 +190,7 @@ export function normalizePersistedBots(value: unknown): Bot[] {
   const bots: Bot[] = []
   const seen = new Set<string>()
   for (const candidate of value) {
-    const parsed = BotSchema.safeParse(migrateRetiredBotAgent(candidate))
+    const parsed = BotSchema.safeParse(candidate)
     if (parsed.success && !seen.has(parsed.data.id)) {
       seen.add(parsed.data.id)
       bots.push(withSlackMembersTagged(parsed.data))
