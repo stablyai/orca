@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../agent-title-core'
 
-// MiniMax Code ≥0.6.12 titles default to `<status> | <session> | MCode`; tui.terminalTitle may drop parts.
+// MiniMax Code ≥0.6.12 titles default to `<status> | <session> | MCode`. Without its status part the title is not
+// distinctive enough to claim a pane (another agent's task text can end in `| MCode`), so OSC 7501 and the process decide.
 const MCODE_TITLE_SEPARATOR = ' | '
 const MCODE_APP_NAME = 'MCode'
 const MCODE_STATUS_BY_LABEL: Readonly<Record<string, AgentStatus>> = {
@@ -15,26 +16,21 @@ const MCODE_STATUS_BY_LABEL: Readonly<Record<string, AgentStatus>> = {
   Error: 'idle'
 }
 
-function mcodeTitleParts(title: string): string[] | null {
-  const parts = title.trim().split(MCODE_TITLE_SEPARATOR)
-  return parts.at(-1) === MCODE_APP_NAME ? parts : null
-}
-
-/** The trailing app-name part is MCode's own marker; the word elsewhere is session or task text. */
-export function isMCodeTerminalTitle(title: string | null | undefined): boolean {
-  return title ? mcodeTitleParts(title) !== null : false
-}
-
 export function mcodeTitleStatus(title: string | null | undefined): AgentStatus | null {
-  const parts = title ? mcodeTitleParts(title) : null
-  if (!parts) {
+  const parts = title?.trim().split(MCODE_TITLE_SEPARATOR) ?? []
+  if (parts.length < 2 || parts.at(-1) !== MCODE_APP_NAME) {
     return null
   }
-  for (const part of parts) {
-    const status = MCODE_STATUS_BY_LABEL[part]
-    if (status) {
-      return status
+  // Wrapper labels (ssh/tmux) may precede the status part.
+  for (const part of parts.slice(0, -1)) {
+    // Why hasOwn: a session named `constructor` must not resolve to an Object.prototype member.
+    if (Object.hasOwn(MCODE_STATUS_BY_LABEL, part)) {
+      return MCODE_STATUS_BY_LABEL[part]
     }
   }
-  return 'idle'
+  return null
+}
+
+export function isMCodeTerminalTitle(title: string | null | undefined): boolean {
+  return mcodeTitleStatus(title) !== null
 }

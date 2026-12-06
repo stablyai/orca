@@ -16,6 +16,12 @@ const ONE_SHOT_SUBCOMMANDS = new Set([
   'help'
 ])
 const TUI_OR_CHILD_SUBCOMMANDS = new Set(['provider', 'plugin', 'mcp'])
+/** Whole prompts mcode dispatches as subcommands even after `--`. */
+export const MINIMAX_CODE_SUBCOMMANDS: readonly string[] = [
+  ...ONE_SHOT_SUBCOMMANDS,
+  ...TUI_OR_CHILD_SUBCOMMANDS,
+  'init'
+]
 const VALUE_OPTIONS = new Set([
   '-m',
   '--model',
