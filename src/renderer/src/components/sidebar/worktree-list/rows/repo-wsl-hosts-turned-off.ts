@@ -4,6 +4,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 // Why: live, failed, or stopped statuses explain themselves; only a never-dialed or idle host needs this hint.
@@ -17,7 +18,7 @@ export function selectRepoOnTurnedOffWslHost(
   state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'wslHostStatuses'>,
   repo: Pick<Repo, 'executionHostId' | 'connectionId'>
 ): boolean {
-  if (state.settings?.experimentalWslHosts === true) {
+  if (isWslHostsSettingOn(state.settings)) {
     return false
   }
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))

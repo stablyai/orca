@@ -7629,14 +7629,7 @@
           "bff3bdd00c": "Cambiar nombre del espacio de trabajo",
           "8df295a78d": "No se pudo cambiar el nombre del espacio de trabajo."
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "¿Qué worktrees se ocultan de forma predeterminada?",
-          "8db4e19a26": "Este ajuste nunca oculta los worktrees creados mediante Orca.",
-          "ec1e6a10fb": "Los demás worktrees empiezan ocultos para evitar saturar inesperadamente la barra lateral.",
-          "1c68c9cf77": "Activa una fuente para mostrar todos sus worktrees actuales y futuros, o muestra worktrees individuales abajo."
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "Muestra uno sin activar su fuente.",
           "showWorktree": "Mostrar {{value0}} en {{value1}}"
         },
         "WorktreeVisibilityDialog": {
@@ -7644,23 +7637,20 @@
           "a3f19c07d2": "Comprobando…",
           "b8d24e61f5": "No se pudieron listar los worktrees de este repositorio.",
           "c5e70a93b1": "Reintentar",
-          "7d21c5e848": "Worktrees ocultos ({{value0}})",
           "2f80cd4b97": "Mostrando…",
           "e64b81d3a9": "Mostrar",
           "d40d436fc2": "No se pudo actualizar la visibilidad de los worktrees. Inténtalo de nuevo.",
           "unsupportedHost": "Este host no admite la visibilidad de worktrees específica de cada fuente. Actualiza Orca en el host para cambiar esta opción.",
           "search": "Buscar worktrees ocultos",
           "noMatches": "No hay worktrees coincidentes",
-          "allShown": "Todos los worktrees detectados se muestran",
           "noneFound": "No se encontraron worktrees ajenos a Orca",
-          "tryDifferentSearch": "Prueba con otro nombre o ruta.",
-          "disableSource": "Desactiva una fuente para gestionar sus worktrees individualmente.",
-          "appearWhenDetected": "Los worktrees nuevos aparecerán aquí cuando Orca los detecte.",
           "openGlobalSettings": "Ajustes globales",
-          "globalSettingsSources": "Estas fuentes tienen una configuración global que puedes anular aquí:",
           "searchHiddenPlaceholder_one": "Buscar en {{count}} worktree…",
           "searchHiddenPlaceholder_other": "Buscar en {{count}} worktrees…",
-          "searchHiddenPlaceholder_many": "Buscar en {{count}} worktrees…"
+          "searchHiddenPlaceholder_many": "Buscar en {{count}} worktrees…",
+          "hiddenCount": "Ocultos: {{count}}",
+          "showAllFrom": "Mostrar todos de {{value0}}",
+          "sourceOptions": "Opciones de {{value0}}"
         },
         "WorktreeVisibilitySourceList": {
           "claude": "Claude Code",
@@ -7680,12 +7670,9 @@
           "worktreeRoot": "Raíz de worktrees",
           "add": "Añadir",
           "rootHelp": "Orca reconocerá los worktrees dentro de esta carpeta.",
-          "visibility": "Visibilidad de {{value0}}",
           "show": "Mostrar",
           "hide": "Ocultar",
           "overridingGlobal": "Anulando la configuración global: {{value0}}",
-          "projectOnly": "Añadida solo en este proyecto.",
-          "useGlobalFor": "Usar la configuración global para {{value0}}",
           "useGlobal": "Usar global"
         },
         "add": {
@@ -7903,7 +7890,6 @@
           "addRemoteServerDetail": "Orca en otro equipo, sin SSH.",
           "addRemoteHostDetail": "Host SSH o servidor Orca",
           "addWslHost": "Agregar distro WSL",
-          "addWslHostDetail": "Ejecuta un servidor Orca dentro de una distro WSL 2. Experimental.",
           "addRemoteHostDetailWithWsl": "Host SSH, servidor Orca o distro WSL",
           "turnOnWslHosts": "Activar"
         },
@@ -8227,8 +8213,6 @@
           "idle": "Inactivo",
           "failed": "No se pudo iniciar",
           "kind": "Distro WSL",
-          "turnedOff": "Los hosts WSL están desactivados en Ajustes → Experimental",
-          "turnedOffShort": "Desactivado en Ajustes → Experimental",
           "serverFilesMissing": "Esta versión de Orca no puede ejecutar hosts WSL (faltan archivos del servidor).",
           "serverFilesMissingShort": "Esta versión no puede ejecutar hosts WSL",
           "removalPending": "La eliminación no terminó",
@@ -13954,18 +13938,15 @@
         "wslHostsExperimental": {
           "toggleLabel": "Alternar distros WSL como hosts",
           "title": "Distros WSL como hosts",
-          "description": "Agrega una distro WSL 2 como host. Orca ejecuta su servidor dentro de la distro, así que git, los archivos y las terminales de los proyectos nuevos de allí se ejecutan de forma nativa en Linux.",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "distro"
         },
         "wslHosts": {
           "title": "Hosts WSL",
-          "experimental": "Experimental",
           "description": "Orca ejecuta un servidor dentro de cada distro. Abrir un proyecto nunca inicia una distro detenida: haz clic en Iniciar, abre una terminal nueva o conéctala aquí.",
           "add": "Agregar distro WSL",
           "connect": "Conectar",
-          "turnOn": "Abrir opciones experimentales",
           "forceUpdate": "Forzar actualización",
           "chip": "WSL",
           "notStartedAsWslHost": "Un host SSH inició este servidor, así que los proyectos no pueden moverse aquí. Reinícialo como host WSL para solucionarlo.",

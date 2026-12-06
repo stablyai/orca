@@ -7398,7 +7398,6 @@
           "addRemoteServerDetail": "另一台電腦的 Orca，不需 SSH。",
           "addRemoteHostDetail": "SSH 主機或 Orca 伺服器",
           "addWslHost": "新增 WSL 發行版",
-          "addWslHostDetail": "在 WSL 2 發行版內執行 Orca 伺服器。實驗性。",
           "addRemoteHostDetailWithWsl": "SSH 主機、Orca 伺服器或 WSL 發行版",
           "turnOnWslHosts": "開啟"
         },
@@ -8124,14 +8123,7 @@
           "bff3bdd00c": "重新命名工作區",
           "8df295a78d": "無法重新命名工作區。"
         },
-        "WorktreeVisibilityHelpPopover": {
-          "c41f2d7e90": "哪些工作樹預設隱藏？",
-          "8db4e19a26": "此設定不會隱藏透過 Orca 建立的工作樹。",
-          "ec1e6a10fb": "其他工作樹預設隱藏，以免側邊欄意外變得雜亂。",
-          "1c68c9cf77": "為所有目前和未來的工作樹啟用來源，或在下方顯示單一工作樹。"
-        },
         "HiddenWorktreeRecoveryList": {
-          "64e6f53f05": "顯示一個而不啟用其來源。",
           "showWorktree": "顯示位於 {{value1}} 的 {{value0}}"
         },
         "WorktreeVisibilityDialog": {
@@ -8139,21 +8131,18 @@
           "a3f19c07d2": "檢查中…",
           "b8d24e61f5": "無法列出此存放庫的工作樹。",
           "c5e70a93b1": "重試",
-          "7d21c5e848": "已隱藏的工作樹（{{value0}}）",
           "2f80cd4b97": "顯示中…",
           "e64b81d3a9": "顯示",
           "d40d436fc2": "無法更新工作樹可見性。請重試。",
           "unsupportedHost": "該主機不支援特定於來源的工作樹可見性。更新主機上的 Orca 以變更此設定。",
           "search": "搜尋隱藏的工作樹",
           "noMatches": "沒有符合的工作樹",
-          "allShown": "已顯示所有偵測到的工作樹",
           "noneFound": "未找到非 Orca 工作樹",
-          "tryDifferentSearch": "嘗試不同的名稱或路徑。",
-          "disableSource": "停用來源後可單獨管理其工作樹。",
-          "appearWhenDetected": "當 Orca 偵測到新的工作樹時，它們將出現在此。",
           "openGlobalSettings": "全域設定",
-          "globalSettingsSources": "以下來源有全域設定，可在此處覆寫：",
-          "searchHiddenPlaceholder_other": "搜尋 {{count}} 個工作樹…"
+          "searchHiddenPlaceholder_other": "搜尋 {{count}} 個工作樹…",
+          "hiddenCount": "已隱藏 {{count}} 個",
+          "showAllFrom": "顯示來自 {{value0}} 的全部",
+          "sourceOptions": "{{value0}} 選項"
         },
         "add": {
           "repo": {
@@ -8627,12 +8616,9 @@
           "worktreeRoot": "工作樹根目錄",
           "add": "新增",
           "rootHelp": "Orca 將辨識此資料夾下的工作樹。",
-          "visibility": "{{value0}} 的可見性",
           "show": "顯示",
           "hide": "隱藏",
           "overridingGlobal": "覆寫全域設定：{{value0}}",
-          "projectOnly": "僅新增至此專案。",
-          "useGlobalFor": "對 {{value0}} 使用全域",
           "useGlobal": "使用全域"
         },
         "RepoScanUnavailableIndicator": {
@@ -8695,8 +8681,6 @@
           "idle": "閒置",
           "failed": "啟動失敗",
           "kind": "WSL 發行版",
-          "turnedOff": "WSL 主機已在設定 → 實驗性中關閉",
-          "turnedOffShort": "已在設定 → 實驗性中關閉",
           "serverFilesMissing": "此版本的 Orca 無法執行 WSL 主機（缺少伺服器檔案）。",
           "serverFilesMissingShort": "此版本無法執行 WSL 主機",
           "removalPending": "尚未完成移除",
@@ -14339,19 +14323,16 @@
         "wslHostsExperimental": {
           "toggleLabel": "切換「WSL 發行版作為主機」",
           "title": "WSL 發行版作為主機",
-          "description": "將 WSL 2 發行版新增為主機。Orca 在發行版內執行其伺服器，因此其中新專案裡的 git、檔案和終端機都在 Linux 中原生執行。",
           "keywordWsl": "wsl",
           "keywordLinux": "linux",
           "keywordDistro": "發行版"
         },
         "wslHosts": {
           "title": "WSL 主機",
-          "experimental": "實驗性",
           "description": "Orca 在每個發行版內執行一個伺服器。開啟專案不會啟動已停止的發行版：請按一下「啟動」、開啟新終端機，或在此連線它。",
           "add": "新增 WSL 發行版",
           "connect": "連線",
           "forceUpdate": "強制更新",
-          "turnOn": "開啟實驗功能",
           "chip": "WSL",
           "notStartedAsWslHost": "此伺服器是由 SSH 主機啟動，因此無法將專案移到這裡。請以 WSL 主機身分重新啟動它來修正此問題。",
           "restartAsWslHost": {
