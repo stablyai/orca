@@ -12,6 +12,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, homedir: () => homeState.dir }
 })
 
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { setMainHttpClient } from '../network/http-client'
 import {
   addEndpointProfile,
@@ -36,6 +37,15 @@ function addInput(overrides: Record<string, unknown> = {}) {
 describe('endpoint profiles', () => {
   beforeEach(() => {
     homeState.dir = mkdtempSync(join(tmpdir(), 'orca-endpoint-profiles-'))
+    setAppEnvironment({
+      getPath: () => homeState.dir,
+      getAppPath: () => homeState.dir,
+      getVersion: () => '0.0.0',
+      isPackaged: () => true,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
     setSecretStore({
       isEncryptionAvailable: () => true,
       encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
