@@ -56,11 +56,14 @@ function trimmedText(value: unknown): string {
 }
 
 /** Monaco adds fallback fonts itself; other code surfaces need an explicit stack or unknown names can fall back to serif. */
-export function resolveEditorFontStack(settings?: EditorTypographyInputs | null): string {
+export function resolveEditorFontStack(
+  settings?: EditorTypographyInputs | null,
+  build: (family: string) => string = buildFontFamily
+): string {
   const family =
     trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
   // A comma list is already a CSS stack; quoting it would make it one unknown family name.
-  return family.includes(',') ? family : buildFontFamily(family)
+  return family.includes(',') ? family : build(family)
 }
 
 function isPositiveNumber(value: unknown): value is number {

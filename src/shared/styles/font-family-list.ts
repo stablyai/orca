@@ -43,7 +43,7 @@ export function splitFontFamilyList(fontFamily: string): string[] {
   return fontFamily.split(',').map(unquoteFontFamily).filter(Boolean)
 }
 
-type FontFallback = { lower: string; quoted: string }
+export type FontFallback = { lower: string; quoted: string }
 
 /** Lowercases each fallback for matching and quotes it unless it is a keyword. */
 export function prepareFontFallbacks(fallbacks: readonly string[]): FontFallback[] {

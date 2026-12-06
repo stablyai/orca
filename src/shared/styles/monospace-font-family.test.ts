@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { buildFontFamily } from './monospace-font-family'
+import { buildChatFontFamily, buildFontFamily } from './monospace-font-family'
 
 const FALLBACKS =
   '"SF Mono", "Menlo", "Monaco", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Orca Nerd Font Symbols", "Symbols Nerd Font Mono", "MesloLGS Nerd Font", "JetBrainsMono Nerd Font", "Hack Nerd Font", monospace'
+const CJK_FALLBACKS =
+  '"Sarasa Mono SC", "Noto Sans Mono CJK SC", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC"'
+
+describe('buildChatFontFamily', () => {
+  it('names CJK faces before the generic monospace, after the configured family', () => {
+    const chain = FALLBACKS.replace(', monospace', `, ${CJK_FALLBACKS}, monospace`)
+    expect(buildChatFontFamily('')).toBe(chain)
+    expect(buildChatFontFamily('JetBrains Mono')).toBe(`"JetBrains Mono", ${chain}`)
+  })
+})
 
 describe('buildFontFamily', () => {
   it('quotes a single family ahead of the fallbacks, leaving out the one it names', () => {
