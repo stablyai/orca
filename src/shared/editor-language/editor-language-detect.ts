@@ -50,6 +50,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.xml': 'xml',
   '.svg': 'xml',
   '.py': 'python',
+  // Snakemake workflows are Python supersets; Monaco's python grammar colors them as-is.
+  '.smk': 'python',
   '.pyi': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
@@ -137,6 +139,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Dockerfile: 'dockerfile',
+  // Snakemake's conventional extensionless workflow file.
+  Snakefile: 'python',
   Containerfile: 'dockerfile',
   Jenkinsfile: 'groovy',
   Makefile: 'makefile',
