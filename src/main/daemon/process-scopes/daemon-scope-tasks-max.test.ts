@@ -36,6 +36,7 @@ async function createBusSocketDir(): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(
     openServers.splice(0).map(
       (server) =>
@@ -166,13 +167,16 @@ describe('Linux durable daemon scope TasksMax invariants', () => {
       const bootDir = makeTempDir('orca-systemd-boot-')
       const runRelax = vi.fn<AsyncScopeCommandRunner>(async () => ({ code: 0, timedOut: false }))
 
+      vi.useFakeTimers()
+      vi.setSystemTime(1_000_000)
+
       await expect(
         relaxAdoptedDaemonScopeTasksMax(4242, {
           platform: 'linux',
           env: { DBUS_SESSION_BUS_ADDRESS: 'disabled:' },
           canonicalRuntimeDir: busDir,
           systemdBootPath: bootDir,
-          deadlineMs: Date.now() + 1_250,
+          deadlineMs: 1_001_250,
           readCappedScope: (pid) => readCappedDurableDaemonScopeUnit(pid, procRoot, cgroupRoot),
           runRelax
         })
@@ -180,8 +184,7 @@ describe('Linux durable daemon scope TasksMax invariants', () => {
 
       expect(runRelax).toHaveBeenCalledTimes(1)
       const [command, passedTimeoutMs] = runRelax.mock.calls[0] ?? []
-      expect(passedTimeoutMs).toBeGreaterThan(0)
-      expect(passedTimeoutMs).toBeLessThanOrEqual(1_250)
+      expect(passedTimeoutMs).toBe(1_250)
       expect(command).toEqual(
         buildDaemonScopeTasksMaxRelaxCommand(
           'orca-daemon-abc.scope',
@@ -215,6 +218,7 @@ describe('Linux durable daemon scope TasksMax invariants', () => {
           env: {},
           canonicalRuntimeDir: busDir,
           systemdBootPath: bootDir,
+          deadlineMs: 1_005_000,
           readCappedScope: (pid) => readCappedDurableDaemonScopeUnit(pid, procRoot, cgroupRoot),
           runRelax
         })
@@ -222,25 +226,24 @@ describe('Linux durable daemon scope TasksMax invariants', () => {
       expect(runRelax).toHaveBeenCalledTimes(1)
 
       // Exhausted recovery budget (including hung/slow async preparation) or non-Linux hosts never overrun or invoke busctl.
-      const beforeHungPrep = Date.now()
-      await expect(
-        relaxAdoptedDaemonScopeTasksMax(4242, {
-          platform: 'linux',
-          env: {},
-          canonicalRuntimeDir: busDir,
-          systemdBootPath: bootDir,
-          deadlineMs: beforeHungPrep + 20,
-          readCappedScope: () => new Promise<string | null>(() => {}),
-          runRelax
-        })
-      ).resolves.toBe(false)
-      expect(Date.now() - beforeHungPrep).toBeLessThan(150)
+      const hungPrep = relaxAdoptedDaemonScopeTasksMax(4242, {
+        platform: 'linux',
+        env: {},
+        canonicalRuntimeDir: busDir,
+        systemdBootPath: bootDir,
+        deadlineMs: 1_000_020,
+        readCappedScope: () => new Promise<string | null>(() => {}),
+        runRelax
+      })
+      await vi.advanceTimersByTimeAsync(20)
+      await expect(hungPrep).resolves.toBe(false)
       await expect(
         relaxAdoptedDaemonScopeTasksMax(4242, {
           platform: 'darwin',
           env: {},
           canonicalRuntimeDir: busDir,
           systemdBootPath: bootDir,
+          deadlineMs: 1_005_000,
           readCappedScope: async () => 'orca-daemon-abc.scope',
           runRelax
         })
