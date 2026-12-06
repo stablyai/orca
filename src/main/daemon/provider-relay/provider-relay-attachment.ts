@@ -88,8 +88,10 @@ export class ProviderRelayAttachment {
     }
   }
 
-  /** True when the event was handed to the client's socket. */
-  /** An event of this attach (`relayAckWanted`, `relayExit`), carrying its ID when it has one. */
+  /**
+   * Sends an event of this attach (`relayAckWanted`, `relayExit`), carrying its ID when it has one;
+   * true when the event was handed to the client's socket.
+   */
   send(event: { type: 'event'; event: string; sessionId: string; payload: object }): boolean {
     const { socket, framing, attachmentId } = this.stream
     if (this.released || socket.destroyed) {
