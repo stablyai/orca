@@ -315,10 +315,21 @@ describe('markdown formatting round trips', () => {
     expect(at('^\n---', 'italic')).toBe('\n---')
     expect(at('> ^\n> ---', 'inlineCode')).toBe('> \n> ---')
     expect(at('^', 'bold')).toBe('****')
+    // An empty marker under a paragraph would underline it as a heading.
+    expect(at('hello\n^', 'bulletList')).toBe('hello\n')
+    expect(at('-^ a\n- ', 'bulletList')).toBe('- a\n- ')
     expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
     expect(at('ab^', 'bold')).toBe('ab****')
     expect(at('😀^', 'bold')).toBe('😀****')
     expect(at('```js\nlet x = 1;^\n```', 'horizontalRule')).toBe('```js\nlet x = 1;\n```')
+  })
+
+  it('links no blank selection, nor one that would end HTML across lines', () => {
+    const run = (text: string, start: number, end: number) =>
+      applyEdit(text, markdownFormatEdit(text, start, end, 'link'))
+    expect(run('one\ntwo', 3, 4)).toBe('one\ntwo')
+    expect(run('a   b', 1, 4)).toBe('a   b')
+    expect(run('>  - n\n<!--', 6, 7)).toBe('>  - n\n<!--')
   })
 
   it('keeps a no-break space and a code span’s spaces as they are under a new marker', () => {

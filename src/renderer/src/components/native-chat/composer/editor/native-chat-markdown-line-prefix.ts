@@ -7,7 +7,12 @@ import {
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { contentColumn, nester, numberer, reindented } from './native-chat-markdown-list-nesting'
-import { linesOf, literalValues, unmarkableLines } from './native-chat-markdown-literal-lines'
+import {
+  linesOf,
+  literalValues,
+  MARKS,
+  unmarkableLines
+} from './native-chat-markdown-literal-lines'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
 export type MarkdownFormatEdit = {
@@ -283,8 +288,8 @@ export function linePrefixEdit(
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
   // A new empty task shows its box as text until its text is typed, so that box is left out here.
   const made = command === 'taskList' && !removing ? next.replace(EMPTY_TASK, '$1') : next
-  // Nor does it change code, whose every space and tab counts, or HTML.
-  const same = literalValues(markdownNodes(next), true) === literalValues(nodes, true)
+  // Nor does it change code, whose every space and tab counts, HTML, rules or headings.
+  const same = literalValues(markdownNodes(next), MARKS) === literalValues(nodes, MARKS)
   if (!same || shownText(made) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }

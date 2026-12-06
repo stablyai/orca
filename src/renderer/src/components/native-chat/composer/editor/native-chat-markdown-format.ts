@@ -4,7 +4,7 @@ import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { wrapEdit } from './native-chat-markdown-inline'
-import { caretPlace, insideLine, pairTakesHold } from './native-chat-markdown-places'
+import { caretPlace, insideLine, linkLabel, pairTakesHold } from './native-chat-markdown-places'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -12,7 +12,7 @@ import {
   transformLines,
   type MarkdownFormatEdit
 } from './native-chat-markdown-line-prefix'
-import { literalValues, unmarkableLines } from './native-chat-markdown-literal-lines'
+import { literalValues, MARKS, RULES, unmarkableLines } from './native-chat-markdown-literal-lines'
 
 export type { MarkdownFormatEdit }
 
@@ -120,7 +120,7 @@ function headingEdit(text: string, start: number, end: number, level: number): M
   // block HTML; with them, a paragraph's indented second line would turn into code.
   const result = text.slice(0, change.from) + change.insert + text.slice(change.to)
   const literal =
-    literalValues(markdownNodes(result), true) !== literalValues(markdownNodes(text), true)
+    literalValues(markdownNodes(result), RULES) !== literalValues(markdownNodes(text), RULES)
   if (literal || shownText(result) !== shownText(text)) {
     return unchanged
   }
@@ -211,56 +211,31 @@ function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit 
     const next = markdownNodes(text.slice(0, at) + link + text.slice(at))
     // After a backslash, in a code span or a link's address, the brackets would be characters;
     // before indented code the link would end it, and above `---` it would make a heading.
-    const kept = at >= 0 && literalValues(next, true) === literalValues(nodes, true)
+    const kept = at >= 0 && literalValues(next, MARKS) === literalValues(nodes, MARKS)
     return kept && pairTakesHold(text, at, ['[', `](${LINK_TARGET})`], 'link')
       ? edit(at, at, link, at + 1, at + 5)
       : edit(start, start, '', start, end)
   }
   // On one line the link goes after the heading, list or quote markers.
+  const nodes = markdownNodes(text)
   const [from, to] = text.slice(start, end).includes('\n')
     ? [start, end]
-    : insideLine(text, start, end, markdownNodes(text))
+    : insideLine(text, start, end, nodes)
   const label = linkLabel(text.slice(from, Math.max(from, to)))
   const link = `[${label}](${LINK_TARGET})`
   const next = text.slice(0, from) + link + text.slice(to)
-  // Inside code, or across blocks, the brackets would only be characters.
-  const linked = markdownNodes(next).some(
+  // Inside code, or across blocks, the brackets would only be characters; a blank label shows
+  // nothing to click, and across lines the link must not end HTML or code or make a heading.
+  const after = markdownNodes(next)
+  const linked = after.some(
     ({ type, position }) => type === 'link' && position!.start.offset === from
   )
-  if (from >= to || !linked || shownText(next) !== shownText(text)) {
+  const same = label.trim() !== '' && literalValues(after, MARKS) === literalValues(nodes, MARKS)
+  if (!linked || !same || shownText(next) !== shownText(text)) {
     return edit(start, start, '', start, end)
   }
   const targetStart = from + label.length + 3
   return edit(from, to, link, targetStart, targetStart + LINK_TARGET.length)
-}
-
-/** A bracket without a partner would end the label early, so it is escaped; pairs stay. */
-function linkLabel(text: string): string {
-  const open: number[] = []
-  const unmatched = new Set<number>()
-  const code = markdownNodes(text).filter(({ type }) => type === 'inlineCode')
-  // An escaped character is consumed with its backslash, so it opens and closes nothing.
-  for (const match of text.matchAll(/\\[\s\S]|[[\]]/g)) {
-    // In a code span a bracket is code: it ends nothing, and a backslash would show.
-    const inCode = code.some(
-      ({ position }) =>
-        match.index >= position!.start.offset! && match.index < position!.end.offset!
-    )
-    if (inCode) {
-      continue
-    }
-    if (match[0] === '[') {
-      open.push(match.index)
-    } else if (match[0] === ']' && open.pop() === undefined) {
-      unmatched.add(match.index)
-    }
-  }
-  const lone = new Set([...unmatched, ...open])
-  const label = text.replace(/[[\]]/g, (bracket, at: number) =>
-    lone.has(at) ? `\\${bracket}` : bracket
-  )
-  // A last backslash with no partner would escape the closing bracket.
-  return /\\*$/.exec(text)![0].length % 2 === 1 ? `${label}\\` : label
 }
 
 /** Whether new fences on the selected lines would cut into a code block: a fence inside one closes

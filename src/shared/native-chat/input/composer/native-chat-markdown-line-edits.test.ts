@@ -192,6 +192,12 @@ describe('markdown line edits', () => {
     // In the list marker before the fence, the key does what it does by default.
     expect(enter('-| ```\ncode\n```')).toBeNull()
     expect(enter('1|. ```\n   code\n   ```')).toBeNull()
+    // Right before the fence, the empty marker left behind would underline the paragraph above.
+    expect(enter('hello\n- |```\n  code\n  ```')).toBeNull()
+    expect(lineBreak('hello\n- |```\n  code\n  ```')).toBeNull()
+    // Inside the marker, a break would split the fence.
+    expect(enter('`|``\nx\n```')).toBeNull()
+    expect(enter('~~|~\nx\n~~~')).toBeNull()
   })
 
   it('makes or grows no table where its lines go on with a quote or item, or under a delimiter row', () => {

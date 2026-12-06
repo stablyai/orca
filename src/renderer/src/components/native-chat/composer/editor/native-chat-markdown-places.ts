@@ -95,3 +95,32 @@ export function pairTakesHold(
     markdownNodes(paired).some((node) => node.type === type && node.position!.start.offset === at)
   )
 }
+
+/** A bracket without a partner would end the label early, so it is escaped; pairs stay. */
+export function linkLabel(text: string): string {
+  const open: number[] = []
+  const unmatched = new Set<number>()
+  const code = markdownNodes(text).filter(({ type }) => type === 'inlineCode')
+  // An escaped character is consumed with its backslash, so it opens and closes nothing.
+  for (const match of text.matchAll(/\\[\s\S]|[[\]]/g)) {
+    // In a code span a bracket is code: it ends nothing, and a backslash would show.
+    const inCode = code.some(
+      ({ position }) =>
+        match.index >= position!.start.offset! && match.index < position!.end.offset!
+    )
+    if (inCode) {
+      continue
+    }
+    if (match[0] === '[') {
+      open.push(match.index)
+    } else if (match[0] === ']' && open.pop() === undefined) {
+      unmatched.add(match.index)
+    }
+  }
+  const lone = new Set([...unmatched, ...open])
+  const label = text.replace(/[[\]]/g, (bracket, at: number) =>
+    lone.has(at) ? `\\${bracket}` : bracket
+  )
+  // A last backslash with no partner would escape the closing bracket.
+  return /\\*$/.exec(text)![0].length % 2 === 1 ? `${label}\\` : label
+}

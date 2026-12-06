@@ -69,9 +69,12 @@ function codeLineBreak(text: string, start: number, end: number, block: FencedBl
   }
   // Before the opening fence's marker, the fence keeps its own indent on the next line; in the list
   // marker before it, a line break would split that marker, so the key does what it does by default.
+  // Inside the marker, a line break would split the fence itself.
   const opening = line.start === block.open.start
-  const beforeMarker = opening && start < line.start + line.text.indexOf(block.fence.marker)
-  if (beforeMarker && !blank(text.slice(line.start, start))) {
+  const marker = line.start + line.text.indexOf(block.fence.marker)
+  const beforeMarker = opening && start < marker
+  const listed = start <= marker && !blank(text.slice(line.start, start))
+  if (opening && (listed || (start > marker && start < marker + block.fence.marker.length))) {
     return null
   }
   const own = opening ? '' : leadingSpace(text.slice(line.start, start))
