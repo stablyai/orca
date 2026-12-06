@@ -1,6 +1,6 @@
 // @orca-isolated-worker -- vi.mock replaces the host records the service reads and writes.
-// With "WSL distros as hosts" off, Orca never makes a saved host's first connect (a launch restore,
-// a switch); a host connected this session reconnects after a drop or a stop, as before.
+// With "WSL distros as hosts" off, only Connect makes a saved host's first connect this session;
+// a host that reached Ready reconnects, resumes and wakes as before.
 import { expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
@@ -52,7 +52,7 @@ function service(enabled: boolean, reachability: () => string = () => 'unreachab
   return { created, connect, resumes }
 }
 
-/** The user's Connect earlier this session: its server reported Ready. */
+/** A connect earlier this session: its server reported Ready. */
 const connectedThisSession = (created: WslHostService) =>
   created.handleConnectionChange('Ubuntu', connection, { state: 'ready', census: null })
 
@@ -60,36 +60,35 @@ it('never connects the host of a workspace a launch restores while the switch is
   const { created, connect } = service(false)
   const ensure = vi.spyOn(created, 'ensureForRuntimeCall')
   // Refused before any connect starts, so nothing is left in flight to wait on.
-  await created.focusHost('wsl:ubuntu', false)
+  await created.focusHost('wsl:ubuntu')
   expect(ensure).not.toHaveBeenCalled()
   expect(connect).not.toHaveBeenCalled()
 })
 
-it('connects a running host the user switches to while the switch is off, without booting it', async () => {
-  const { created, connect } = service(false)
-  await created.focusHost('wsl:ubuntu', true)
-  await vi.waitFor(() =>
-    expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
-  )
-})
-
-it('connects a never-connected host for the user’s New Terminal while the switch is off', async () => {
+it('refuses the user’s New Terminal on a host not connected this session, saying to connect it', async () => {
   const { created, connect } = service(false)
   created.setVisibleWork(['wsl:ubuntu'])
-  // terminal.create reaches main untagged: neither background nor a restore.
-  await created.ensureForRuntimeCall('wsl:ubuntu')
-  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+  await expect(created.ensureForRuntimeCall('wsl:ubuntu')).rejects.toThrow(
+    'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Orca Servers.'
+  )
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('connects the host when the user clicks Connect while the switch is off', async () => {
+  const { created, connect } = service(false)
+  await created.connect('wsl:ubuntu')
+  expect(connect).toHaveBeenCalledWith('Ubuntu', expect.anything())
 })
 
 it('connects a running restored host without booting it while the switch is on', async () => {
   const { created, connect } = service(true)
-  await created.focusHost('wsl:ubuntu', false)
+  await created.focusHost('wsl:ubuntu')
   await vi.waitFor(() =>
     expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
   )
 })
 
-it('reconnects a host connected this session after it drops, with the switch off', async () => {
+it('reconnects a host that reached Ready this session after it drops, with the switch off', async () => {
   const { created, connect } = service(false)
   await connectedThisSession(created)
   created.setVisibleWork(['wsl:ubuntu'])
@@ -98,7 +97,7 @@ it('reconnects a host connected this session after it drops, with the switch off
   expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
 })
 
-it('resumes a parked host connected this session once its distro runs again', async () => {
+it('resumes a parked host that reached Ready this session once its distro runs again', async () => {
   let state = 'stopped'
   const { created, connect, resumes } = service(false, () => state)
   await connectedThisSession(created)
@@ -111,11 +110,11 @@ it('resumes a parked host connected this session once its distro runs again', as
   )
 })
 
-it('wakes a host Orca stopped idle when its workspace is restored, if connected this session', async () => {
+it('wakes an idle-stopped host that reached Ready this session when its workspace is focused', async () => {
   const { created, connect } = service(false)
   await connectedThisSession(created)
   noteWslHostIdleStop('wsl:ubuntu')
-  await created.focusHost('wsl:ubuntu', false)
+  await created.focusHost('wsl:ubuntu')
   // The wake is the one connect that may boot: Orca stopped this distro itself.
   await vi.waitFor(() => expect(connect).toHaveBeenCalledWith('Ubuntu'))
 })

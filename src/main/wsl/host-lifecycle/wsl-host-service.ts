@@ -230,10 +230,10 @@ export class WslHostService {
    * is navigation, never a start (E9): it re-checks a park and connects only to a running distro; a
    * stopped one is published stopped, so its panes show Start. Start and a new terminal boot it.
    */
-  async focusHost(environmentId: string | null, userInitiated = false): Promise<void> {
+  async focusHost(environmentId: string | null): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
     const gate = { deps: this.deps, ready: this.readyGenerations }
-    if (!record || !this.mayWake(record) || wslHostFocusRefused(gate, record, userInitiated)) {
+    if (!record || !this.mayWake(record) || wslHostFocusRefused(gate, record)) {
       return
     }
     this.parked.delete(record.environmentId)

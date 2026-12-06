@@ -1,23 +1,22 @@
-// With "WSL distros as hosts" off, Orca makes no automatic first connect to a saved host (a launch's
-// focus restore, a background call); the user's own actions still connect a running distro, no boot.
+// With "WSL distros as hosts" off, only the user's Connect, Start or Add makes a saved host's first
+// connect this session; no runtime call or focus does. A host that reached Ready behaves as before.
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 
-/** A host connected this session behaves as before: it reconnects, resumes and wakes. */
-export function wslHostAutoConnectRefused(
+/** `readyGeneration`: how often the host reached Ready this session (0: never). */
+export function wslHostFirstConnectRefused(
   gate: { isEnabled: () => boolean },
-  connectedThisSession: boolean,
-  automatic: boolean
+  readyGeneration: number
 ): boolean {
-  return automatic && !connectedThisSession && !gate.isEnabled()
+  return readyGeneration === 0 && !gate.isEnabled()
 }
 
-/** A focus the user didn't make (a launch restoring its last workspace) is automatic. */
 export function wslHostFocusRefused(
   gate: { deps: { isEnabled: () => boolean }; ready: ReadonlyMap<string, number> },
-  record: WslHostDeploymentRecord,
-  userInitiated: boolean
+  record: WslHostDeploymentRecord
 ): boolean {
-  const connected = gate.ready.has(wslDistroHolderKey(record.distro))
-  return wslHostAutoConnectRefused(gate.deps, connected, !userInitiated)
+  return wslHostFirstConnectRefused(
+    gate.deps,
+    gate.ready.get(wslDistroHolderKey(record.distro)) ?? 0
+  )
 }
