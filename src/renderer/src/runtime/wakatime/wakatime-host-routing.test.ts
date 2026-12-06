@@ -79,6 +79,34 @@ describe('wakatime host routing', () => {
     expect(partitioned.remoteProjectsByEnvironmentId.has('env-unconfigured')).toBe(false)
   })
 
+  it('strips browser URL paths before routing to a domain-only remote host', () => {
+    const browserEvent: WakaTimeActivityEvent = {
+      entity: 'https://docs.example.com/private/path?token=123',
+      entityType: 'url',
+      category: 'browsing',
+      source: 'browser',
+      isRemote: true
+    }
+
+    const domainRouted = resolveWakaTimeActivityRoute(
+      browserEvent,
+      'env-1',
+      () => true,
+      () => 'domain'
+    )
+    expect(domainRouted.event.entity).toBe('docs.example.com')
+    expect(domainRouted.event.entityType).toBe('domain')
+
+    const urlRouted = resolveWakaTimeActivityRoute(
+      browserEvent,
+      'env-1',
+      () => true,
+      () => 'url'
+    )
+    expect(urlRouted.event.entity).toBe('https://docs.example.com/private/path?token=123')
+    expect(urlRouted.event.entityType).toBe('url')
+  })
+
   it('resolves active display target to configured remote host or falls back to local', () => {
     expect(resolveActiveWakaTimeTarget('env-owned', (id) => id === 'env-owned')).toEqual({
       kind: 'environment',

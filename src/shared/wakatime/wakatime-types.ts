@@ -263,6 +263,7 @@ export type WakaTimeCurrentActivity = {
 export type WakaTimeStatusSnapshot = {
   enabled: boolean
   paused: boolean
+  browserTrackMode?: WakaTimeBrowserTrackMode
   cliState: WakaTimeCliState
   cliVersion: string | null
   cliPath: string | null

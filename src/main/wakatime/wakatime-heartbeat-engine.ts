@@ -290,7 +290,7 @@ export class WakaTimeHeartbeatEngine {
 
   public getSnapshot(): WakaTimeStatusSnapshot {
     return buildWakaTimeStatusSnapshot({
-      enabled: this.settings.enabled,
+      settings: this.settings,
       paused: this.paused,
       env: this.env,
       connectionState: this.connectionState,

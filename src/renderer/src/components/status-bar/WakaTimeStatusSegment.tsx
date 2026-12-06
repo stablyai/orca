@@ -120,7 +120,7 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
         : activeTarget
   const displayedHostKey = getWakaTimeHostKey(displayedTarget)
   const displayedEntry = allHostStatuses.get(displayedHostKey)
-  const displayedSnapshot = displayedEntry?.snapshot ?? activeSnapshot
+  const displayedSnapshot = displayedEntry?.snapshot ?? null
 
   const getHostName = (target: RuntimeClientTarget): string => {
     if (target.kind === 'local') {
@@ -144,10 +144,10 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
     ? formatCompactWakaTimeToday(activeSnapshot)
     : 'WakaTime'
   const activeActivity = activeSnapshot.currentActivity
-  const displayedActivity = displayedSnapshot.currentActivity
+  const displayedActivity = displayedSnapshot?.currentActivity ?? null
   const canControlDisplayed =
     displayedTarget.kind === 'local' ||
-    (displayedEntry?.status === 'ready' && Boolean(displayedEntry.snapshot))
+    (displayedEntry?.status === 'ready' && Boolean(displayedSnapshot))
 
   const handleTogglePause = async (): Promise<void> => {
     const next = await toggleWakaTimePauseForHost(displayedTarget)
@@ -283,10 +283,15 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
               {connectedRemoteHosts.length > 0 ? ` · ${displayedHostName}` : ''}
             </span>
             <span className="shrink-0 font-mono text-2xs font-normal text-muted-foreground">
-              {displayedSnapshot.today?.text ??
-                (displayedSnapshot.hasApiKey
-                  ? t('wakatime.statusBar.zeroMins', '0 mins')
-                  : t('hourTracking.providerStatus.notConfigured', 'Not configured'))}
+              {displayedSnapshot
+                ? (displayedSnapshot.today?.text ??
+                  (displayedSnapshot.hasApiKey
+                    ? t('wakatime.statusBar.zeroMins', '0 mins')
+                    : t('hourTracking.providerStatus.notConfigured', 'Not configured')))
+                : displayedEntry?.status === 'unavailable' ||
+                    displayedEntry?.status === 'unsupported'
+                  ? t('wakatime.statusBar.hostUnavailable', 'Unavailable')
+                  : t('wakatime.statusBar.hostLoading', 'Loading...')}
             </span>
           </div>
         </DropdownMenuLabel>
@@ -302,7 +307,7 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
           </div>
         ) : null}
 
-        {displayedSnapshot.today && displayedSnapshot.today.projects.length > 0 ? (
+        {displayedSnapshot?.today && displayedSnapshot.today.projects.length > 0 ? (
           <>
             <DropdownMenuSeparator />
             <div className="space-y-1 px-2 py-1.5">
@@ -332,12 +337,12 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
         <DropdownMenuSeparator />
 
         <DropdownMenuItem disabled={!canControlDisplayed} onSelect={() => void handleTogglePause()}>
-          {displayedSnapshot.paused ? (
+          {displayedSnapshot?.paused ? (
             <Play className="size-3.5" />
           ) : (
             <Pause className="size-3.5" />
           )}
-          {displayedSnapshot.paused
+          {displayedSnapshot?.paused
             ? t('wakatime.actions.resume', 'Resume tracking')
             : t('wakatime.actions.pause', 'Pause tracking')}
         </DropdownMenuItem>

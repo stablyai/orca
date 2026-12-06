@@ -3,6 +3,7 @@ import type {
   WakaTimeCurrentActivity,
   WakaTimeHealthCheckItem,
   WakaTimeHealthCheckResult,
+  WakaTimeSettings,
   WakaTimeStatusSnapshot,
   WakaTimeTodaySummary
 } from '../../shared/wakatime/wakatime-types'
@@ -69,7 +70,7 @@ export function buildWakaTimeHealthCheckResult(input: {
 }
 
 export function buildWakaTimeStatusSnapshot(input: {
-  enabled: boolean
+  settings: Pick<WakaTimeSettings, 'enabled' | 'browserTrackMode'>
   paused: boolean
   env: WakaTimeRuntimeEnvironment
   connectionState: WakaTimeConnectionState
@@ -80,10 +81,11 @@ export function buildWakaTimeStatusSnapshot(input: {
   sentCountSession: number
   lastSentAt: number | null
 }): WakaTimeStatusSnapshot {
-  const { env, buffer } = input
+  const { env, buffer, settings } = input
   return {
-    enabled: input.enabled,
+    enabled: settings.enabled,
     paused: input.paused,
+    browserTrackMode: settings.browserTrackMode,
     cliState: env.cliState,
     cliVersion: env.cliVersion,
     cliPath: env.cliPath,

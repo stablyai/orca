@@ -80,6 +80,7 @@ export class WakaTimeTodayTracker {
   public today: WakaTimeTodaySummary | null = null
   private lastFetchAt = 0
   private contextVersion = 0
+  private refreshSeq = 0
   private lastContextKey = ''
 
   public syncContext(env: WakaTimeRuntimeEnvironment): boolean {
@@ -107,6 +108,7 @@ export class WakaTimeTodayTracker {
       return hasAuth ? this.today : null
     }
     const version = this.contextVersion
+    const seq = ++this.refreshSeq
     this.lastFetchAt = now
     const result = await runWakaTimeTodayWithFallback({
       apiUrl: options.env.apiUrl,
@@ -115,7 +117,7 @@ export class WakaTimeTodayTracker {
       ensureCliReady: options.ensureCliReady,
       baseArgs: () => options.env.baseCliArgs()
     })
-    if (!result || version !== this.contextVersion) {
+    if (!result || version !== this.contextVersion || seq !== this.refreshSeq) {
       return this.today
     }
     options.buffer.recordCliCall(result.cliCall)

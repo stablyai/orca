@@ -24,6 +24,7 @@ import { startWakaTimeRemoteHostSync } from './wakatime-remote-host-sync'
 import {
   doesRemoteHostOwnWakaTime,
   getRemoteOwnedWakaTimeHostIds,
+  getWakaTimeHostStatusEntry,
   subscribeWakaTimeHostOwnership
 } from './wakatime-status-store'
 
@@ -48,7 +49,14 @@ export function WakaTimeActivityBridge(): null {
       event: WakaTimeActivityEvent,
       environmentId: string | undefined
     ): void => {
-      const routed = resolveWakaTimeActivityRoute(event, environmentId, doesRemoteHostOwnWakaTime)
+      const routed = resolveWakaTimeActivityRoute(
+        event,
+        environmentId,
+        doesRemoteHostOwnWakaTime,
+        (envId) =>
+          getWakaTimeHostStatusEntry({ kind: 'environment', environmentId: envId }).snapshot
+            ?.browserTrackMode ?? 'domain'
+      )
       recordWakaTimeActivityForHost(routed.target, routed.event)
     }
 
@@ -128,7 +136,9 @@ export function WakaTimeActivityBridge(): null {
       syncRemoteOwnedHosts()
       syncOpenProjectsIfChanged(true)
     })
-    syncRemoteOwnedHosts()
+    if (getRemoteOwnedWakaTimeHostIds().length > 0) {
+      syncRemoteOwnedHosts()
+    }
 
     const unsubscribeEditorSignal = subscribeWakaTimeEditorSignal((signal) => {
       if (!windowFocused || document.visibilityState === 'hidden') {

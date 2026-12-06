@@ -9,6 +9,7 @@ import { getWakaTimeResourcesDir } from './wakatime-config-file'
 import type { WakaTimeHeartbeatBuffer } from './wakatime-heartbeat-buffer'
 
 const MAX_PERSISTED_HEARTBEATS = 200
+let pendingWriteChain: Promise<void> = Promise.resolve()
 
 function getPendingQueuePath(): string {
   return join(getWakaTimeResourcesDir(), 'orca-pending-heartbeats.json')
@@ -72,25 +73,30 @@ export async function persistPendingWakaTimeOnDispose(options: {
   }
 }
 
-/** Atomically replaces the pending queue file, or removes it when empty. */
-export async function writePendingWakaTimeHeartbeats(
+/** Atomically replaces the pending queue file, or removes it when empty, serialized to prevent out-of-order overwrites. */
+export function writePendingWakaTimeHeartbeats(
   events: readonly WakaTimeActivityEvent[]
 ): Promise<void> {
-  const filePath = getPendingQueuePath()
-  if (events.length === 0) {
-    await rm(filePath, { force: true })
-    return
+  const snapshot = events.slice(-MAX_PERSISTED_HEARTBEATS)
+  const run = async (): Promise<void> => {
+    const filePath = getPendingQueuePath()
+    if (snapshot.length === 0) {
+      await rm(filePath, { force: true })
+      return
+    }
+    const tempPath = `${filePath}.tmp-${process.pid}-${Date.now()}`
+    await mkdir(dirname(filePath), { recursive: true })
+    try {
+      await writeFile(tempPath, JSON.stringify(snapshot), 'utf8')
+      await rename(tempPath, filePath)
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => {})
+      throw error
+    }
   }
-  const bounded = events.slice(-MAX_PERSISTED_HEARTBEATS)
-  const tempPath = `${filePath}.tmp-${process.pid}-${Date.now()}`
-  await mkdir(dirname(filePath), { recursive: true })
-  try {
-    await writeFile(tempPath, JSON.stringify(bounded), 'utf8')
-    await rename(tempPath, filePath)
-  } catch (error) {
-    await rm(tempPath, { force: true }).catch(() => {})
-    throw error
-  }
+  const next = pendingWriteChain.then(run, run)
+  pendingWriteChain = next.catch(() => {})
+  return next
 }
 
 export function reconcileWakaTimeBatchOutcome(input: {

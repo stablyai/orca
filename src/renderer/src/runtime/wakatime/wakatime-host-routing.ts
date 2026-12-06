@@ -1,6 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WakaTimeActivityEvent,
+  WakaTimeBrowserTrackMode,
   WakaTimeOpenProject
 } from '../../../../shared/wakatime/wakatime-types'
 
@@ -18,6 +19,21 @@ export type PartitionedWakaTimeOpenProjects = {
   remoteProjectsByEnvironmentId: Map<string, WakaTimeOpenProject[]>
 }
 
+function sanitizeRemoteBrowserEvent(
+  event: WakaTimeActivityEvent,
+  mode: WakaTimeBrowserTrackMode
+): WakaTimeActivityEvent {
+  if (event.source !== 'browser' || event.entityType !== 'url' || mode === 'url') {
+    return event
+  }
+  try {
+    const parsed = new URL(event.entity)
+    return { ...event, entity: parsed.hostname, entityType: 'domain' }
+  } catch {
+    return event
+  }
+}
+
 /**
  * Routes an activity event to exactly one host (never both) to prevent duplicate heartbeats.
  * When a remote host owns WakaTime, the event is sent there with `isRemote: false` because
@@ -26,12 +42,14 @@ export type PartitionedWakaTimeOpenProjects = {
 export function resolveWakaTimeActivityRoute(
   event: WakaTimeActivityEvent,
   environmentId: string | undefined,
-  doesRemoteHostOwn: (envId: string) => boolean
+  doesRemoteHostOwn: (envId: string) => boolean,
+  getRemoteBrowserTrackMode?: (envId: string) => WakaTimeBrowserTrackMode
 ): RoutedWakaTimeActivity {
   if (environmentId && doesRemoteHostOwn(environmentId)) {
+    const remoteMode = getRemoteBrowserTrackMode?.(environmentId) ?? 'domain'
     return {
       target: { kind: 'environment', environmentId },
-      event: { ...event, isRemote: false }
+      event: sanitizeRemoteBrowserEvent({ ...event, isRemote: false }, remoteMode)
     }
   }
   return {
