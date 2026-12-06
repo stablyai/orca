@@ -442,4 +442,64 @@ describe('workspace cleanup kept replacement folder settlement', () => {
     )
     expect(useWorkspaceCleanupRunStore.getState().run).not.toBeNull()
   })
+
+  it('clears a kept row Browse deleting phase immediately while sibling rows are still running', async () => {
+    const keptRow = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'repo-1::/repo/kept-fast',
+      displayName: 'feat/kept-fast',
+      path: '/repo/kept-fast'
+    })
+    const siblingRow = makeCandidate({
+      executionHostId: 'local',
+      worktreeId: 'repo-1::/repo/sibling-slow',
+      displayName: 'feat/sibling-slow',
+      path: '/repo/sibling-slow'
+    })
+    const keptIdentity = getWorkspaceCleanupCandidateIdentity(keptRow)
+    const siblingIdentity = getWorkspaceCleanupCandidateIdentity(siblingRow)
+    const siblingPending = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
+
+    useAppStore.setState({
+      removeWorkspaceCleanupCandidates: ([worktreeId]) => {
+        if (worktreeId === keptRow.worktreeId) {
+          return Promise.resolve({
+            removedIds: [],
+            removedIdentities: [],
+            failures: [],
+            keptReplacementFolders: [
+              {
+                worktreeId: keptRow.worktreeId,
+                executionHostId: keptRow.executionHostId,
+                displayName: keptRow.displayName
+              }
+            ]
+          })
+        }
+        return siblingPending.promise
+      }
+    })
+
+    const { result } = renderHook(() =>
+      useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
+    )
+    act(() => result.current.confirmRemove([keptRow, siblingRow]))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    expect(result.current.deletionPhaseByIdentity[keptIdentity]).toBeUndefined()
+    expect(result.current.deletionPhaseByIdentity[siblingIdentity]).toBe('deleting')
+    expect(
+      isWorkspaceCleanupRemovalBusy(keptRow, useAppStore.getState().deleteStateByWorktreeId)
+    ).toBe(false)
+
+    siblingPending.resolve({
+      removedIds: [siblingRow.worktreeId],
+      removedIdentities: [siblingIdentity],
+      failures: []
+    })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+
+    expect(result.current.removalInFlight).toBe(false)
+    expect(result.current.deletionPhaseByIdentity).toEqual({})
+  })
 })

@@ -89,7 +89,10 @@ export function useWorkspaceCleanupUnverifiedRemoval({
         }),
         onRowStarted: runReporter.onRowStarted,
         onRowRemoved: runReporter.onRowRemoved,
-        onRowKept: runReporter.onRowKept,
+        onRowKept: (candidate) => {
+          runReporter.onRowKept(candidate)
+          clearOwnedDeletionState()
+        },
         onProgress: () => {
           if (mountedRef.current && browseAttempt.owns(identity)) {
             setDeletionPhaseByIdentity((current) => ({ ...current, [identity]: 'deleting' }))
