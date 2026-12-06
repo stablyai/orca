@@ -44,6 +44,8 @@ export function installOrcadUsageService(
         readCatalog: () => readUsageWorktreeCatalog(worktrees),
         claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
         openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
+        // orcad never fronts a Windows desktop's WSL distros.
+        wslHomeDirs: async () => [],
         // Product telemetry is reported by desktops, not by the hosts they pair with.
         telemetry: { isEnabled: async () => false, capture: async () => false }
       })

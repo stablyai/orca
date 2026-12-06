@@ -1377,7 +1377,7 @@
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # Copilot provider entry: same lazy shared-client lookup; existsSync runs once at worker spawn
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

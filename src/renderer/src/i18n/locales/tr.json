@@ -2865,7 +2865,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -6906,10 +6907,11 @@
           "c760c481c5": "Kullanım Genel Bakışı",
           "55c910f4f1": "- bazı model fiyatları kullanılamıyor",
           "enableMuse": "Muse'u etkinleştir",
-          "noLocalUsageYet": "Henüz yerel Claude, Codex, OpenCode veya Muse kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak.",
           "providersEnabledWithData": "{{enabled}} etkin - {{withData}} tanesinde veri var",
           "sessionCount_other": "{{formatted}} oturum",
-          "sessionCount_one": "{{formatted}} oturum"
+          "sessionCount_one": "{{formatted}} oturum",
+          "enableCopilot": "Copilot’u etkinleştir",
+          "noLocalUsageYetWithCopilot": "Henüz yerel Claude, Codex, OpenCode, Muse veya Copilot kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak."
         },
         "share": {
           "card": {
@@ -6940,14 +6942,15 @@
             "0bba8ca244": "istatistikler",
             "0e2a0b6431": "kullanım",
             "372debfac0": "istatistikler",
-            "26bb901fcd": "Orca istatistikleri; Claude, Codex, OpenCode ve Muse token analizleri ile Grok abonelik kullanımı.",
+            "26bb901fcd": "Orca istatistikleri ile Claude, Codex, OpenCode, Muse ve Copilot token analizleri ve Grok abonelik kullanımı.",
             "cb2430ae6a": "İstatistikler ve Kullanım",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "abonelik",
             "d6e9f0a1b2": "kredi",
             "a3b6c7d8e9": "grok kullanımı",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -6976,7 +6979,6 @@
               "statusScanning": "Taranıyor",
               "statusEnabled": "Etkin",
               "statusOff": "Kapalı",
-              "recentCombinedActivity": "Son Claude, Codex, OpenCode ve Muse token etkinliklerinin toplamı.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} oturum",
@@ -6984,7 +6986,8 @@
               "turnCount_other": "{{formatted}} tur",
               "turnCount_one": "{{formatted}} tur",
               "eventCount_other": "{{formatted}} olay",
-              "eventCount_one": "{{formatted}} olay"
+              "eventCount_one": "{{formatted}} olay",
+              "recentCombinedActivityWithCopilot": "Son Claude, Codex, OpenCode, Muse ve Copilot token etkinliklerinin toplamı."
             }
           }
         },
@@ -7023,6 +7026,18 @@
           "remoteCaption": "İstatistikler ve kullanım verileri {{value0}} üzerinde kaydedilir. Etkinleştir ve Yenile işlemleri {{value0}} üzerinde çalışır.",
           "tooOldTitle": "{{value0}} henüz kullanım bilgisi bildiremiyor",
           "tooOldBody": "Bu cihazda eski bir Orca sürümü çalışıyor. Token kullanımını burada görmek için {{value0}} üzerindeki Orca’yı güncelleyin."
+        },
+        "CopilotUsagePane": {
+          "title": "Copilot kullanım takibi",
+          "enableLabel": "Copilot kullanım analitiğini etkinleştir",
+          "disabledDescription": "Token ve oturum analitiği için yerel Copilot CLI session-store veritabanını (salt okunur) okur. Ağ erişimi yok.",
+          "emptyMessage": "Bu kapsam için henüz yerel Copilot kullanımı bulunamadı.",
+          "costNote": "Tahmini maliyet, Copilot’un yönlendirdiği model için herkese açık API liste fiyatlarını kullanır; GitHub premium istekleri ve abonelik faturalandırması ayrıdır.",
+          "hostUnsupported": "Bu ana bilgisayar, Copilot kullanım analitiği olmayan eski bir Orca sürümü çalıştırıyor. Copilot kullanımını burada görmek için ana bilgisayardaki Orca’yı güncelleyin.",
+          "optionsLabel": "Copilot kullanım seçenekleri",
+          "recentSessionsDescription": "Bu kapsamdaki en son yerel Copilot oturumları.",
+          "refreshAriaLabel": "Copilot kullanımını yenile",
+          "scopeAll": "Tüm yerel Copilot kullanımı"
         }
       },
       "sparse": {

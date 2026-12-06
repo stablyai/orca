@@ -17,6 +17,7 @@ import type {
   ClaudeUsageApi,
   CodexUsageApi,
   MuseUsageApi,
+  CopilotUsageApi,
   OpenCodeUsageApi,
   RateLimitsApi
 } from './api/agent-usage/agent-usage-api'
@@ -181,6 +182,7 @@ export type PreloadApi = {
   codexUsage: CodexUsageApi
   openCodeUsage: OpenCodeUsageApi
   museUsage: MuseUsageApi
+  copilotUsage: CopilotUsageApi
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']

@@ -186,8 +186,8 @@ export function DailyIntensityGrid({
           </h4>
           <p className="text-xs text-muted-foreground">
             {t(
-              'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
+              'auto.components.stats.usage.overview.sections.recentCombinedActivityWithCopilot',
+              'Recent combined Claude, Codex, OpenCode, Muse, and Copilot token activity.'
             )}
           </p>
         </div>

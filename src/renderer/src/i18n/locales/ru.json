@@ -3320,7 +3320,8 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -7481,12 +7482,13 @@
           "c760c481c5": "Обзор использования",
           "55c910f4f1": "— тарифы некоторых моделей недоступны",
           "enableMuse": "Включить Muse",
-          "noLocalUsageYet": "Локальные данные Claude, Codex, OpenCode и Muse пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов.",
           "providersEnabledWithData": "Включено: {{enabled}} - с данными: {{withData}}",
           "sessionCount_one": "{{formatted}} сессия",
           "sessionCount_other": "{{formatted}} сессии",
           "sessionCount_few": "{{formatted}} сессии",
-          "sessionCount_many": "{{formatted}} сессии"
+          "sessionCount_many": "{{formatted}} сессии",
+          "enableCopilot": "Включить Copilot",
+          "noLocalUsageYetWithCopilot": "Локальные данные Claude, Codex, OpenCode, Muse и Copilot пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов."
         },
         "share": {
           "card": {
@@ -7517,14 +7519,15 @@
             "0bba8ca244": "статистика",
             "0e2a0b6431": "использование",
             "372debfac0": "статистика",
-            "26bb901fcd": "Статистика Orca, аналитика токенов Claude, Codex, OpenCode и Muse и использование подписки Grok.",
+            "26bb901fcd": "Статистика Orca, аналитика токенов Claude, Codex, OpenCode, Muse и Copilot, а также использование подписки Grok.",
             "cb2430ae6a": "Статистика и использование",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "подписка",
             "d6e9f0a1b2": "кредиты",
             "a3b6c7d8e9": "использование Grok",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -7553,7 +7556,6 @@
               "statusScanning": "Сканирование",
               "statusEnabled": "Включено",
               "statusOff": "Выключено",
-              "recentCombinedActivity": "Недавнее использование токенов Claude, Codex, OpenCode и Muse вместе.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Токены: {{tokens}}",
               "sessionCount_one": "{{formatted}} сессия",
@@ -7567,7 +7569,8 @@
               "eventCount_one": "{{formatted}} событие",
               "eventCount_other": "{{formatted}} события",
               "eventCount_few": "{{formatted}} события",
-              "eventCount_many": "{{formatted}} события"
+              "eventCount_many": "{{formatted}} события",
+              "recentCombinedActivityWithCopilot": "Недавнее использование токенов Claude, Codex, OpenCode, Muse и Copilot вместе."
             }
           }
         },
@@ -7606,6 +7609,18 @@
           "remoteCaption": "Статистика и использование, записанные на {{value0}}. «Включить» и «Обновить» действуют на {{value0}}.",
           "tooOldTitle": "{{value0}} пока не может сообщать об использовании",
           "tooOldBody": "На нём работает старая версия Orca. Обновите Orca на {{value0}}, чтобы видеть здесь использование токенов."
+        },
+        "CopilotUsagePane": {
+          "title": "Отслеживание использования Copilot",
+          "enableLabel": "Включить аналитику использования Copilot",
+          "disabledDescription": "Читает локальную базу session-store Copilot CLI (только чтение) для аналитики токенов и сессий. Без сетевого доступа.",
+          "emptyMessage": "Локальное использование Copilot для этой области пока не найдено.",
+          "costNote": "Оценка стоимости использует публичные цены API модели, которую маршрутизировал Copilot; премиум-запросы GitHub и подписка учитываются отдельно.",
+          "hostUnsupported": "На этом хосте старая версия Orca без аналитики Copilot. Обновите Orca на хосте, чтобы видеть использование Copilot здесь.",
+          "optionsLabel": "Параметры использования Copilot",
+          "recentSessionsDescription": "Самые недавние локальные сессии Copilot в этой области.",
+          "refreshAriaLabel": "Обновить использование Copilot",
+          "scopeAll": "Всё локальное использование Copilot"
         }
       },
       "sparse": {

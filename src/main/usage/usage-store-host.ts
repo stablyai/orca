@@ -17,5 +17,7 @@ export type UsageStoreHost = {
   readCatalog(): Promise<UsageWorktreeCatalog>
   claudeProfileDirs(): Promise<string[]>
   openCodeAccountDataDirs(): Promise<string[]>
+  /** UNC homes of confirmed-running WSL distros (Windows desktop only; empty elsewhere). */
+  wslHomeDirs(): Promise<string[]>
   telemetry: UsageTelemetryHost
 }

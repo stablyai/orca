@@ -2105,7 +2105,8 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -6124,10 +6125,11 @@
           "c760c481c5": "사용량 개요",
           "55c910f4f1": "- 일부 모델 가격 확인 불가",
           "enableMuse": "Muse 활성화",
-          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode 또는 Muse 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
           "providersEnabledWithData": "{{enabled}}개 활성화 - {{withData}}개에 데이터 있음",
           "sessionCount_one": "세션 {{formatted}}개",
-          "sessionCount_other": "세션 {{formatted}}개"
+          "sessionCount_other": "세션 {{formatted}}개",
+          "enableCopilot": "Copilot 사용 설정",
+          "noLocalUsageYetWithCopilot": "아직 로컬 Claude, Codex, OpenCode, Muse 또는 Copilot 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다."
         },
         "share": {
           "card": {
@@ -6158,14 +6160,15 @@
             "0bba8ca244": "통계",
             "0e2a0b6431": "사용량",
             "372debfac0": "통계",
-            "26bb901fcd": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
+            "26bb901fcd": "Orca 통계 및 Claude, Codex, OpenCode, Muse, Copilot 토큰 분석과 Grok 구독 사용량.",
             "cb2430ae6a": "통계 및 사용량",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "구독",
             "d6e9f0a1b2": "크레딧",
             "a3b6c7d8e9": "grok 사용량",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -6191,7 +6194,6 @@
               "7f270458af": "출력",
               "9365b14a4e": "새로운 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
-              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
               "statusScanning": "스캐닝",
               "statusEnabled": "활성화됨",
@@ -6202,7 +6204,8 @@
               "turnCount_one": "턴 {{formatted}}개",
               "turnCount_other": "턴 {{formatted}}회",
               "eventCount_one": "이벤트 {{formatted}}개",
-              "eventCount_other": "이벤트 {{formatted}}개"
+              "eventCount_other": "이벤트 {{formatted}}개",
+              "recentCombinedActivityWithCopilot": "최근 Claude, Codex, OpenCode, Muse, Copilot의 통합 토큰 활동입니다."
             }
           }
         },
@@ -6241,6 +6244,18 @@
           "remoteCaption": "{{value0}}에 기록된 통계와 사용량입니다. 사용 설정과 새로고침은 {{value0}}에 적용됩니다.",
           "tooOldTitle": "{{value0}}은(는) 아직 사용량을 보고할 수 없습니다",
           "tooOldBody": "이전 버전의 Orca를 실행 중입니다. 여기서 토큰 사용량을 보려면 {{value0}}의 Orca를 업데이트하세요."
+        },
+        "CopilotUsagePane": {
+          "title": "Copilot 사용량 추적",
+          "enableLabel": "Copilot 사용량 분석 사용 설정",
+          "disabledDescription": "토큰 및 세션 분석을 위해 로컬 Copilot CLI session-store 데이터베이스를 읽기 전용으로 읽습니다. 네트워크 액세스 없음.",
+          "emptyMessage": "이 범위에서 아직 로컬 Copilot 사용량을 찾지 못했습니다.",
+          "costNote": "예상 비용은 Copilot이 라우팅한 모델의 공개 API 정가를 사용합니다. GitHub 프리미엄 요청 및 구독 청구는 별도입니다.",
+          "hostUnsupported": "이 호스트는 Copilot 사용량 분석이 없는 이전 Orca 버전을 실행 중입니다. Copilot 사용량을 보려면 호스트에서 Orca를 업데이트하세요.",
+          "optionsLabel": "Copilot 사용량 옵션",
+          "recentSessionsDescription": "이 범위의 가장 최근 로컬 Copilot 세션.",
+          "refreshAriaLabel": "Copilot 사용량 새로고침",
+          "scopeAll": "모든 로컬 Copilot 사용량"
         }
       },
       "sparse": {

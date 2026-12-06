@@ -3,6 +3,7 @@ import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
+import { scanCopilotUsageDatabases } from '../../copilot-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
@@ -14,6 +15,8 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { CopilotUsagePersistedDatabase } from '../../copilot-usage/types'
+import { normalizeCopilotUsagePersistedDatabases } from '../../copilot-usage/persisted-database-normalization'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -145,6 +148,24 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'muse',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'copilot': {
+      const result = await scanCopilotUsageDatabases(
+        request.worktrees,
+        normalizeCopilotUsagePersistedDatabases(
+          await readUsageSourceCache<CopilotUsagePersistedDatabase>(request.sourceCache)
+        ),
+        onFilesScanned,
+        process.env,
+        request.wslHomeDirs ?? []
+      )
+      await persistSourceCache(request.sourceCache, result.processedDatabases)
+      return {
+        operation: 'scan',
+        providerId: 'copilot',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

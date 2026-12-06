@@ -2098,7 +2098,8 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "copilot_label": "Copilot"
         },
         "skill": {
           "cli": {
@@ -6044,9 +6045,10 @@
           "c760c481c5": "使用概述",
           "55c910f4f1": "- 部分型号价格不详",
           "enableMuse": "启用 Muse",
-          "noLocalUsageYet": "尚未找到本地 Claude、Codex、OpenCode 或 Muse 使用情况，概览将在下一个智能体会话写入token日志后填充",
           "providersEnabledWithData": "{{enabled}} 个已启用 - {{withData}} 个有数据",
-          "sessionCount_other": "{{formatted}} 个会话"
+          "sessionCount_other": "{{formatted}} 个会话",
+          "enableCopilot": "启用 Copilot",
+          "noLocalUsageYetWithCopilot": "尚未找到本地 Claude、Codex、OpenCode、Muse 或 Copilot 使用情况，概览将在下一个智能体会话写入token日志后填充"
         },
         "share": {
           "card": {
@@ -6077,14 +6079,15 @@
             "0bba8ca244": "统计数据",
             "0e2a0b6431": "用量",
             "372debfac0": "统计数据",
-            "26bb901fcd": "Orca 统计，以及 Claude、Codex、OpenCode、Muse Token 分析和 Grok 订阅使用量",
+            "26bb901fcd": "Orca 统计，以及 Claude、Codex、OpenCode、Muse、Copilot Token 分析和 Grok 订阅使用量",
             "cb2430ae6a": "统计和使用情况",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "订阅",
             "d6e9f0a1b2": "额度",
             "a3b6c7d8e9": "grok 使用量",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "copilotKeyword": "copilot"
           }
         },
         "usage": {
@@ -6110,7 +6113,6 @@
               "7f270458af": "输出",
               "9365b14a4e": "新输入",
               "3de9bf87fc": "还没有型号",
-              "recentCombinedActivity": "近期 Claude、Codex、OpenCode 和 Muse 的综合 Token 活动",
               "statusScanning": "扫描中",
               "statusEnabled": "已启用",
               "statusOff": "关",
@@ -6118,7 +6120,8 @@
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 个会话",
               "turnCount_other": "{{formatted}} 轮",
-              "eventCount_other": "{{formatted}} 个事件"
+              "eventCount_other": "{{formatted}} 个事件",
+              "recentCombinedActivityWithCopilot": "近期 Claude、Codex、OpenCode、Muse 和 Copilot 的综合 Token 活动"
             }
           }
         },
@@ -6157,6 +6160,18 @@
           "remoteCaption": "统计和使用情况记录于 {{value0}}。“启用”和“刷新”将作用于 {{value0}}",
           "tooOldTitle": "{{value0}} 暂时无法报告用量",
           "tooOldBody": "它运行的是旧版 Orca。请在 {{value0}} 上更新 Orca，以便在此处查看其 Token 用量"
+        },
+        "CopilotUsagePane": {
+          "title": "Copilot 使用情况跟踪",
+          "enableLabel": "启用 Copilot 使用情况分析",
+          "disabledDescription": "以只读方式读取本地 Copilot CLI session-store 数据库，用于 token 和会话分析。无网络访问。",
+          "emptyMessage": "尚未找到此范围内的本地 Copilot 使用情况",
+          "costNote": "预估费用使用 Copilot 路由模型的公开 API 标价；GitHub 高级请求和订阅计费是分开的。",
+          "hostUnsupported": "此主机运行的 Orca 版本较旧，不支持 Copilot 使用情况分析。请在主机上更新 Orca 以在此查看 Copilot 使用情况。",
+          "optionsLabel": "Copilot 使用情况选项",
+          "recentSessionsDescription": "此范围内最近的本地 Copilot 会话",
+          "refreshAriaLabel": "刷新 Copilot 使用情况",
+          "scopeAll": "所有本地 Copilot 使用情况"
         }
       },
       "sparse": {

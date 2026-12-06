@@ -8,6 +8,7 @@ import {
   createClaudeProvider,
   createCodexProvider,
   createMuseProvider,
+  createCopilotProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
 import { getIntlLocale } from '@/i18n/i18n'
@@ -18,7 +19,9 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
-    createMuseProvider(input.muse, t)
+    createMuseProvider(input.muse, t),
+    // An older remote host has no Copilot provider: omit it rather than list it as disabled.
+    ...(input.copilot.scanState?.hostUnsupported ? [] : [createCopilotProvider(input.copilot, t)])
   ]
   const daily = buildDailyOverview(input)
   const bestDay =
@@ -42,7 +45,9 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     hasKnownCost &&
     providers.some(
       (provider) =>
-        provider.hasPartialCost || (provider.hasData && provider.estimatedCostUsd === null)
+        provider.hasPartialCost ||
+        // Muse never records USD cost by design.
+        (provider.hasData && provider.estimatedCostUsd === null && !provider.isUnpriced)
     )
   const lastUpdatedAt =
     providers.reduce<number | null>(
