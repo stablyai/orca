@@ -207,7 +207,8 @@ export function structuredWorkerOpenTaskTitle(
     : null
 }
 
-function ownedWorkerIncarnation(
+/** The worker incarnation Orca still owns for this record's session, or null. */
+export function ownedWorkerIncarnation(
   db: OrchestrationDb,
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
 ): string | null {
