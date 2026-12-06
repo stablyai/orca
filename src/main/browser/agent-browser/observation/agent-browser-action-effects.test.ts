@@ -4,6 +4,10 @@ import type { WebContents } from 'electron'
 import { runWithActionEffects, type ActionEffectsHost } from './agent-browser-action-effects'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
 import { readBrowserActionEffects } from '../../../../shared/browser/automation/browser-action-effects'
+import {
+  rememberBrowserPasswordAgentFilledValue,
+  resetBrowserPasswordAgentFilledValuesForTests
+} from '../../../browser-passwords/browser-password-agent-filled-values'
 
 vi.mock('../../routing/input-ownership/remote-cli-page-admission', () => ({
   readRemoteCliAdmittedPage: (_id: number, read: () => Promise<unknown>) => read()
@@ -70,5 +74,29 @@ describe('runWithActionEffects', () => {
       url: 'https://kagi.com/search?q=one',
       title: 'https://kagi.com/search?q=one'
     })
+  })
+
+  it('scrubs a filled password before clipping could cut it into an unmatched part', async () => {
+    // Made up for this test only.
+    const password = 'e2e-Rv7qx-zqpyr-5531-kite'
+    rememberBrowserPasswordAgentFilledValue(password)
+    try {
+      const guest = fakeGuest()
+      const { host } = fakeHost(guest, [UNCHANGED, UNCHANGED])
+      const result = await runWithActionEffects(host, async () => {
+        // The value straddles the 300-character cut of the title.
+        guest.title = `${'t'.repeat(290)}${password}`
+        guest.url = `http://127.0.0.1/login.html?typed=${encodeURIComponent(password)}`
+        return { clicked: 'button' }
+      })
+      const effects = readBrowserActionEffects(result)
+      expect(JSON.stringify(effects)).not.toMatch(/Rv7qx|zqpyr|5531/)
+      expect(effects).toMatchObject({
+        url: 'http://127.0.0.1/login.html?typed=[redacted]',
+        title: `${'t'.repeat(290)}[redacted]`
+      })
+    } finally {
+      resetBrowserPasswordAgentFilledValuesForTests()
+    }
   })
 })
