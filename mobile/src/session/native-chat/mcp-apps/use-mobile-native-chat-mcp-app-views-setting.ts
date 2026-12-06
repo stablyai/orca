@@ -40,8 +40,8 @@ class McpAppViewsSetting {
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     if (this.listeners.size === 1) {
-      this.read()
-      // The host names the settings that changed; a new connection may have missed some.
+      // The host names the settings that changed; a new connection may have missed some. Listening
+      // starts before the first read, so a change in between is not lost.
       this.stopEvents = subscribeSharedClientEvents(this.client, (event) => {
         if (
           (event.type === 'ready' && 'replayed' in event) ||
@@ -51,6 +51,7 @@ class McpAppViewsSetting {
           this.read()
         }
       })
+      this.read()
     }
     return () => {
       this.listeners.delete(listener)
@@ -58,6 +59,8 @@ class McpAppViewsSetting {
         this.stopEvents?.()
         this.stopEvents = undefined
         this.reads += 1
+        // Nobody follows the host now, so its answer may go stale: the next card waits for a new one.
+        this.value = null
       }
     }
   }

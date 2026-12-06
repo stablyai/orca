@@ -7,6 +7,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 type Listener = (event: { type: string; keys?: string[] }) => void
 const listeners = new Map<RpcClient, Listener>()
 const answers = new Map<RpcClient, unknown>()
+const listenedBeforeRead: boolean[] = []
 
 vi.mock('../../../transport/connection/shared-client-events', () => ({
   subscribeSharedClientEvents: (client: RpcClient, listener: Listener) => {
@@ -17,7 +18,10 @@ vi.mock('../../../transport/connection/shared-client-events', () => ({
 vi.mock('../../../transport/rpc/rpc-operation', () => ({
   defineRpcOperation: (definition: unknown) => definition,
   bindDeferredRpcOperation: () => ({
-    request: async (client: RpcClient) => answers.get(client),
+    request: async (client: RpcClient) => {
+      listenedBeforeRead.push(listeners.has(client))
+      return answers.get(client)
+    },
     interpret: (value: unknown) => ({ accepted: true, value })
   })
 }))
@@ -43,6 +47,7 @@ describe("the phone's MCP App views setting", () => {
     listeners.clear()
     answers.clear()
     seen.length = 0
+    listenedBeforeRead.length = 0
   })
 
   it('follows the host when it changes, while a card is mounted', async () => {
@@ -59,7 +64,40 @@ describe("the phone's MCP App views setting", () => {
     act(() => listeners.get(host)?.({ type: 'settingsChanged', keys: ['nativeChatMcpAppViews'] }))
     await settle()
     expect(seen.at(-1)).toBe(false)
+    answers.set(host, true)
+    act(() => listeners.get(host)?.({ type: 'settingsChanged', keys: ['nativeChatMcpAppViews'] }))
+    await settle()
+    expect(seen.at(-1)).toBe(true)
     act(() => root.unmount())
+  })
+
+  it('listens to the host before its first read, so a change in between is not lost', async () => {
+    const host = client()
+    answers.set(host, true)
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(<Probe host={host} />))
+    await settle()
+    expect(listenedBeforeRead).toEqual([true])
+    act(() => root.unmount())
+  })
+
+  it('forgets the answer when no card is mounted, so a later card waits for a fresh one', async () => {
+    const host = client()
+    answers.set(host, true)
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(<Probe host={host} />))
+    await settle()
+    expect(seen.at(-1)).toBe(true)
+    act(() => root.unmount())
+    let release: (value: boolean) => void = () => undefined
+    answers.set(host, new Promise<boolean>((resolve) => (release = resolve)))
+    const again = createRoot(document.createElement('div'))
+    act(() => again.render(<Probe host={host} />))
+    expect(seen.at(-1)).toBeNull()
+    await act(async () => release(false))
+    await settle()
+    expect(seen.at(-1)).toBe(false)
+    act(() => again.unmount())
   })
 
   it("never shows another host's answer while the new host has not answered", async () => {
