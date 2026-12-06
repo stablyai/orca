@@ -1,6 +1,6 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { resolveKiroHomeDir } from '../../../../shared/agent-launch/environment/kiro-home'
+import { defaultAgentHomeDir } from '../../../../shared/app-profiles/app-profile-homes'
 import {
   kiroTranscriptPathForMetadata,
   kiroV3TranscriptPathForManifest
@@ -31,7 +31,7 @@ function defaultKiroV3SessionsDirs(): string[] {
   // kiro-cli >= 2.31 writes V3 sessions under $KIRO_HOME/sessions; older V3 builds wrote ~/.kiro/sessions.
   return uniqueNormalizedDirs([
     join(resolveKiroHomeDir(), 'sessions'),
-    join(homedir(), '.kiro', 'sessions')
+    join(defaultAgentHomeDir('KIRO_HOME', '.kiro'), 'sessions')
   ])
 }
 
