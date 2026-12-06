@@ -232,6 +232,7 @@ export async function cloneTreeWithCowHelper(
 export async function cloneWorktreeWithCowHelper(args: {
   templateDir: string
   dstDir: string
+  stageParentDir?: string
   gitFileContent: string
   srcIndex: string
   dstIndex: string
@@ -244,8 +245,10 @@ export async function cloneWorktreeWithCowHelper(args: {
     return 'unsupported'
   }
   const releaseSlot = await acquireCowWorktreeCloneSlot(args.signal)
-  // Pass a caller-owned sibling stage path so abort/SIGKILL cleanup removes any partial stage.
-  const stageDir = `${args.dstDir}.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`
+  // Pass a caller-owned stage path (preferring .orca-preparing) so abort/crash cleanup reaps partials.
+  const stageDir = args.stageParentDir
+    ? join(args.stageParentDir, `.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`)
+    : `${args.dstDir}.orca-cow-stage.${process.pid}.${randomBytes(8).toString('hex')}`
   const argv = [
     'clone-worktree',
     args.templateDir,

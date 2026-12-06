@@ -1,5 +1,5 @@
 import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -19,7 +19,7 @@ import {
   discardCowTemplateEntry,
   getReadyCowTemplate,
   markCowTemplateIneligible,
-  readRepoConfigFingerprint,
+  readEffectiveCheckoutConfigFingerprint,
   releaseCowTemplateCloner
 } from './worktree-cow-template-registry'
 import {
@@ -28,6 +28,41 @@ import {
 } from './worktree-preparation-lock'
 
 export type CowTemplateSeedOutcome = 'seeded' | 'fallback' | 'target-exists'
+
+const GITATTRIBUTES_DIFF_TIMEOUT_MS = 5_000
+
+/** True when any .gitattributes file differs between commits (or the check fails); fails closed. */
+async function hasGitAttributesChanged(
+  repoPath: string,
+  fromOid: string,
+  toOid: string,
+  options: GitWorktreeExecOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsync(
+      [
+        'diff',
+        '--quiet',
+        '--end-of-options',
+        fromOid,
+        toOid,
+        '--',
+        '.gitattributes',
+        ':(glob)**/.gitattributes'
+      ],
+      {
+        ...gitExecOptions(repoPath, options),
+        timeout: GITATTRIBUTES_DIFF_TIMEOUT_MS
+      }
+    )
+    return false
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    return true
+  }
+}
 
 /**
  * Seed a freshly registered `--no-checkout` worktree by CoW-cloning from a ready clean template.
@@ -78,9 +113,21 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     if (entry.retired) {
       return 'fallback'
     }
+    const headMatches = entry.headOid === targetHead
+    const lockPromise = verifyWorktreePreparationLockAtPath(
+      entry.lockPath,
+      entry.lockReason,
+      options.signal
+    )
+    const configPromise =
+      entry.commonDir && entry.configFingerprint !== null
+        ? readEffectiveCheckoutConfigFingerprint(repoPath, entry.commonDir, options)
+        : Promise.resolve(entry.configFingerprint)
+
     try {
-      await verifyWorktreePreparationLockAtPath(entry.lockPath, entry.lockReason, options.signal)
+      await lockPromise
     } catch (error) {
+      configPromise.catch(() => {})
       if (error instanceof WorktreePreparationLockOwnershipError) {
         void discardCowTemplateEntry(entry)
         return 'fallback'
@@ -91,23 +138,25 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
       return 'fallback'
     }
 
-    if (entry.configPath && entry.configFingerprint !== null) {
-      // Retire the template if repo config (e.g. core.autocrlf, sparseCheckout) changed since build.
-      const currentFingerprint = await readRepoConfigFingerprint(entry.configPath)
-      if (currentFingerprint !== entry.configFingerprint) {
+    if (entry.commonDir && entry.configFingerprint !== null) {
+      // Retire the template if effective local/global/included checkout or filter config changed.
+      const currentFingerprint = await configPromise
+      if (currentFingerprint === null || currentFingerprint !== entry.configFingerprint) {
         void discardCowTemplateEntry(entry)
         return 'fallback'
       }
     }
 
-    const headMatches = entry.headOid === targetHead
     if (!headMatches) {
-      const divergence = await measureRetargetDivergence(repoPath, entry.headOid, targetHead, {
-        admissionTier: options.admissionTier,
-        signal: options.signal
-      })
-      if (divergence !== 'within') {
-        // Retire a stale template so subsequent creates rebuild it near the active base commit.
+      const [divergence, attributesChanged] = await Promise.all([
+        measureRetargetDivergence(repoPath, entry.headOid, targetHead, {
+          admissionTier: options.admissionTier,
+          signal: options.signal
+        }),
+        hasGitAttributesChanged(repoPath, entry.headOid, targetHead, options)
+      ])
+      if (divergence !== 'within' || attributesChanged) {
+        // Retire stale or .gitattributes-divergent templates so native reset applies full rules.
         void discardCowTemplateEntry(entry)
         return 'fallback'
       }
@@ -116,6 +165,7 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     const outcome = await cloneWorktreeWithCowHelper({
       templateDir: entry.templatePath,
       dstDir,
+      stageParentDir: dirname(entry.templatePath),
       gitFileContent,
       srcIndex: join(entry.gitDir, 'index'),
       dstIndex: join(dstGitDir, 'index'),

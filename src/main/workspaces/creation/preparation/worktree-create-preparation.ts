@@ -207,6 +207,9 @@ function deferRearmPreparation(
       startDeferredPreparation(preparation)
     }
     if (continuesBurst && !requestedBaseArmed) {
+      if (entry.canPrepare && !entry.canPrepare()) {
+        return
+      }
       warmCowTemplateInBackground(entry.repoPath, entry.workspaceRoot, canonicalBase, entry.options)
       startDeferredPreparation({
         args: {
@@ -214,7 +217,8 @@ function deferRearmPreparation(
           workspaceRoot: entry.workspaceRoot,
           baseBranch,
           canonicalBase,
-          options: entry.options
+          options: entry.options,
+          canPrepare: entry.canPrepare
         },
         kind: 'automatic'
       })

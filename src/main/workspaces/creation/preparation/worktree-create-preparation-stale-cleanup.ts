@@ -1,3 +1,5 @@
+import { readdir, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   isWorktreeCreatePreparation,
   parseWorktreePreparationOwnerMachine,
@@ -12,10 +14,17 @@ import {
   discardPreparedWorktree,
   unlockPreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
+import { unlockWorktreePreparationAtPath } from '../../../git/worktrees/creation/worktree-preparation-lock'
+import {
+  removeMissingWorktreeRegistration,
+  resolveLinkedWorktreeAdminDir
+} from '../../../git/worktrees/removal/missing-worktree-registration-removal'
+import { isAlreadyRemovedWorktreePath } from '../../../ipc/worktrees/removal/worktree-removal-filesystem'
 import { retryPendingPreparationDiscards } from './worktree-preparation-discard-retry'
 import { reclaimOrphanedPreparationDirectories } from './worktree-create-preparation-orphan-cleanup'
 
 const STALE_PREPARATION_CLEANUP_CONCURRENCY = 4
+const COW_STAGE_DIR_PATTERN = /^\.orca-cow-stage\.(\d+)\.[0-9a-f]+$/i
 
 type StaleCleanupEntry = {
   scanned: Promise<void>
@@ -94,6 +103,7 @@ export async function startStalePreparationCleanup(
   const pendingRoots = workspaceRoot ? [workspaceRoot] : []
   const cleanup = scan.then(async (worktrees) => {
     const staleWorktrees = worktrees.filter(isWorktreeCreatePreparation)
+    const stalePreparationRoots = new Set<string>()
     let nextIndex = 0
     async function discardNextStalePreparation(): Promise<void> {
       while (nextIndex < staleWorktrees.length) {
@@ -108,15 +118,35 @@ export async function startStalePreparationCleanup(
         ) {
           continue
         }
-        // Preserve branch-attached final paths after crashes; only hidden or detached preparations are disposable.
+        // Preserve existing branch-attached checkouts after crashes; remove only missing registrations.
         if (worktree.branch && pathOwnerPid === null) {
-          await unlockPreparedWorktree(
-            repoPath,
-            worktree.path,
-            reclaimOptions,
-            worktree.lockReason
-          ).catch(() => {})
+          if (await isAlreadyRemovedWorktreePath(worktree.path, reclaimOptions)) {
+            const { adminDir } = await resolveLinkedWorktreeAdminDir(
+              repoPath,
+              worktree.path,
+              reclaimOptions
+            ).catch(() => ({ adminDir: null }))
+            if (adminDir) {
+              await unlockWorktreePreparationAtPath(
+                join(adminDir, 'locked'),
+                worktree.lockReason,
+                reclaimOptions.signal
+              )
+                .then(() =>
+                  removeMissingWorktreeRegistration(repoPath, worktree.path, reclaimOptions)
+                )
+                .catch(() => {})
+            }
+          } else {
+            await unlockPreparedWorktree(
+              repoPath,
+              worktree.path,
+              reclaimOptions,
+              worktree.lockReason
+            ).catch(() => {})
+          }
         } else if (pathOwnerPid === lockOwnerPid) {
+          stalePreparationRoots.add(dirname(worktree.path))
           await discardPreparedWorktree(
             repoPath,
             worktree.path,
@@ -139,6 +169,22 @@ export async function startStalePreparationCleanup(
         reclaimOptions,
         defaultOwnerProbe
       ).catch(() => {})
+    }
+    // Reap any orphaned CoW clone staging dirs left in .orca-preparing after a hard crash.
+    if (
+      stalePreparationRoots.size > 0 &&
+      (Boolean(options.wslDistro) || defaultOwnerProbe.repoIsOnLocalDisk(repoPath))
+    ) {
+      for (const prepRoot of stalePreparationRoots) {
+        const entries: string[] = await readdir(prepRoot).catch(() => [])
+        for (const name of entries) {
+          const match = COW_STAGE_DIR_PATTERN.exec(name)
+          const stagePid = match ? Number(match[1]) : 0
+          if (Number.isSafeInteger(stagePid) && stagePid > 0 && !isProcessAlive(stagePid)) {
+            await rm(join(prepRoot, name), { recursive: true, force: true }).catch(() => {})
+          }
+        }
+      }
     }
     if (staleCleanupInFlight.get(cleanupKey) === entry) {
       staleCleanupInFlight.delete(cleanupKey)

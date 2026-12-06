@@ -66,6 +66,7 @@ export type PreparationEntry = {
   lockReason: string
   lockPath?: string
   options: AddWorktreeOptions
+  canPrepare?: () => boolean
   createdAt: number
   ready: Promise<void>
   operation: WorktreePreparationOperation
@@ -222,15 +223,8 @@ function refreshPreparationTip(
 function startBackgroundPreparation(
   args: StartPreparationArgs & { kind: DeferredPreparation['kind'] }
 ): Promise<void> {
-  const {
-    repoPath,
-    workspaceRoot,
-    baseBranch,
-    canonicalBase,
-    options,
-    beforeMaterialization,
-    kind
-  } = args
+  const { repoPath, workspaceRoot, baseBranch, canonicalBase, options, kind } = args
+  const { beforeMaterialization } = args
   const repoPathKey = preparationPathKey(repoPath)
   const workspaceRootKey = preparationPathKey(workspaceRoot)
   const wslDistro = options.wslDistro ?? ''
@@ -260,6 +254,7 @@ function startBackgroundPreparation(
     preparedPath,
     lockReason,
     options,
+    canPrepare: args.canPrepare,
     createdAt: Date.now(),
     operation,
     checkoutStarted: true,

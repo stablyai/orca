@@ -192,7 +192,12 @@ export async function performPreparedWorktreeFinalization(
       if (preparedHeadReset) {
         await verifyOwnership()
         await gitExecFileAsync(
-          [...(await checkoutWorkersGitArgs(repoPath, finalizeGitOptions)), 'reset', '--hard', targetHead],
+          [
+            ...(await checkoutWorkersGitArgs(repoPath, finalizeGitOptions)),
+            'reset',
+            '--hard',
+            targetHead
+          ],
           { ...gitExecOptions(preparedPath, finalizeGitOptions), admissionClass: 'checkout' }
         )
       }
