@@ -7,6 +7,24 @@ import { appendHistoryEntry } from '@/store/slices/ui/workspace-navigation-histo
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 
 type PreviousActive = { worktreeId: string | null; hostId: ExecutionHostId | null }
+
+export function isPlainAlreadyActiveTerminal(
+  state: Pick<
+    AppState,
+    'activeRepoId' | 'activeWorktreeId' | 'activeWorkspaceExecutionHostId' | 'activeView'
+  >,
+  worktree: { id: string; repoId: string },
+  executionHostId: ExecutionHostId | undefined,
+  hasActivationWork: boolean
+): boolean {
+  return (
+    !hasActivationWork &&
+    state.activeRepoId === worktree.repoId &&
+    state.activeWorktreeId === worktree.id &&
+    state.activeWorkspaceExecutionHostId === (executionHostId ?? null) &&
+    state.activeView === 'terminal'
+  )
+}
 type VisitState = Pick<
   AppState,
   'activeWorktreeId' | 'activeWorkspaceExecutionHostId' | 'markWorktreeVisited'

@@ -22,6 +22,7 @@ export type WorkspaceActivationOutcome =
 
 export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   executionHostId?: ExecutionHostId
+  notifyHostRuntime?: boolean
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   revealInSidebar?: boolean
   showWorkspaceList?: boolean

@@ -4,6 +4,7 @@ import { shouldSeedDefaultSurface } from '@/lib/workspace/activation/initial-sur
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { gateWorktreeAgentActivation } from '@/lib/workspace/activation/worktree-agent-activation-gate'
+import { isFocusOnlyWorkspaceSelection } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { createWorkspaceTerminalHostAuthoritySelector } from '@/lib/workspace/ownership/workspace-terminal-host-authority'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isBotPage } from '../../bots/bot-workspace'
@@ -48,7 +49,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       !workspaceSessionReady ||
       !terminalStartupRestorationReady ||
       !activeWorktreeId ||
-      activeWorktreeCreationPending
+      activeWorktreeCreationPending ||
+      isFocusOnlyWorkspaceSelection(activeWorktreeId)
     ) {
       return
     }
@@ -64,6 +66,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       if (
         cancelled ||
         outcome === 'blocked' ||
+        isFocusOnlyWorkspaceSelection(activeWorktreeId) ||
         useAppStore.getState().activeWorktreeId !== activeWorktreeId
       ) {
         return
@@ -120,7 +123,8 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
       !workspaceSessionReady ||
       !terminalStartupRestorationReady ||
       !hydrationSucceeded ||
-      !activeWorktreeId
+      !activeWorktreeId ||
+      isFocusOnlyWorkspaceSelection(activeWorktreeId)
     ) {
       return
     }

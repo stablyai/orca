@@ -11,6 +11,7 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { dismissStaleAgentRowByKey } from '../../../terminal-pane/agent-status/stale-agent-row'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
@@ -33,8 +34,8 @@ export function activateWorktreeAgentPane(
   tabId: string,
   paneKey: string,
   executionHostId?: ExecutionHostId,
-  options?: { revealInSidebar?: boolean }
-): void {
+  options?: { revealInSidebar?: boolean; focusExistingTabOnly?: boolean }
+): boolean {
   const state = useAppStore.getState()
   const nativeTab = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(paneKey)
   // A row names a chat by its pane key's conversation address, not its tab id.
@@ -50,29 +51,31 @@ export function activateWorktreeAgentPane(
         owner &&
         !isExecutionHostForWorktree(state, worktreeId, executionHostId, owner))
     ) {
-      return
+      return false
     }
     if (
       activateAndRevealWorkspace(worktreeId, {
         ...options,
+        notifyHostRuntime: options?.focusExistingTabOnly ? false : undefined,
         executionHostId: executionHostId ?? owner ?? undefined
-      }) !== false
+      }) === false
     ) {
-      activateStructuredAgentSessionTab({
-        worktreeId,
-        tabId: nativeTab.id,
-        target,
-        flashPane: true
-      })
+      return false
     }
-    return
+    return activateStructuredAgentSessionTab({
+      worktreeId,
+      tabId: nativeTab.id,
+      target,
+      flashPane: true,
+      notifyOwner: !options?.focusExistingTabOnly
+    })
   }
   const parsed = parsePaneKey(paneKey)
   if (!parsed) {
     // Legacy/malformed pane keys cannot resolve after replay; discard stale rows rather than guessing.
     console.warn('[WorktreeCardAgents] malformed paneKey, skipping pane focus', paneKey)
     dismissStaleAgentRowByKey(paneKey)
-    return
+    return false
   }
   if (parsed.tabId !== tabId) {
     console.warn('[WorktreeCardAgents] paneKey tabId mismatch, dismissing row', {
@@ -80,9 +83,15 @@ export function activateWorktreeAgentPane(
       paneKey
     })
     dismissStaleAgentRowByKey(paneKey)
-    return
+    return false
   }
   const layout = state.terminalLayoutsByTabId[tabId]
+  if (
+    options?.focusExistingTabOnly &&
+    !collectLayoutLeafIdsInOrder(layout?.root).includes(parsed.leafId)
+  ) {
+    return false
+  }
   const terminalHost = getPtyExecutionHost(
     layout?.ptyIdsByLeafId?.[parsed.leafId] ?? state.ptyIdsByTabId[tabId]?.[0]
   )
@@ -91,11 +100,17 @@ export function activateWorktreeAgentPane(
     terminalHost &&
     !isExecutionHostForWorktree(state, worktreeId, executionHostId, terminalHost)
   ) {
-    return
+    return false
   }
   // Use shared activation for cross-repo reveal and navigation history.
-  if (activateAndRevealWorkspace(worktreeId, { ...options, executionHostId }) === false) {
-    return
+  if (
+    activateAndRevealWorkspace(worktreeId, {
+      ...options,
+      notifyHostRuntime: options?.focusExistingTabOnly ? false : undefined,
+      executionHostId
+    }) === false
+  ) {
+    return false
   }
   const tabs = useAppStore.getState().tabsByWorktree[worktreeId] ?? []
   if (tabs.some((t) => t.id === tabId)) {
@@ -104,14 +119,30 @@ export function activateWorktreeAgentPane(
       flashFocusedPane: true,
       scrollToBottomIfOutputSinceLastView: true
     })
-    activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
-  } else if (!activateStructuredAgentSessionTab({ worktreeId, tabId, flashPane: true })) {
-    const liveEntry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-    if (liveEntry?.worktreeId === worktreeId) {
-      // Live worker status can precede tab hydration; retain the row and activate its owning terminal.
+    if (!options?.focusExistingTabOnly) {
       activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
-      return
     }
-    dismissStaleAgentRowByKey(paneKey)
+    return true
   }
+  if (
+    activateStructuredAgentSessionTab({
+      worktreeId,
+      tabId,
+      flashPane: true,
+      notifyOwner: !options?.focusExistingTabOnly
+    })
+  ) {
+    return true
+  }
+  if (options?.focusExistingTabOnly) {
+    return false
+  }
+  const liveEntry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+  if (liveEntry?.worktreeId === worktreeId) {
+    // Live worker status can precede tab hydration; retain the row and activate its owning terminal.
+    activateTerminalTabOnOwner(worktreeId, tabId, parsed.leafId)
+    return false
+  }
+  dismissStaleAgentRowByKey(paneKey)
+  return false
 }

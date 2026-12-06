@@ -35,6 +35,11 @@ type ActivationStore = LiveSurfaceAdoptionStore &
     'sleepingAgentSessionsByPaneKey' | 'unifiedTabsByWorktree'
   >
 
+export const canInspectAgentActivationInventory = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.api?.runtime?.call === 'function' &&
+  typeof window.api?.pty?.listSessions === 'function'
+
 type ActivationGateDeps = {
   getState: () => ActivationStore
   awaitReady?: () => Promise<boolean>
