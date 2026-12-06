@@ -186,6 +186,7 @@ export function NativeChatComposerField({
     notifyNativeChatComposerState()
   })
   const editorPaste = useLatestHandler(onPaste)
+  const removeImageAttachment = useLatestHandler(onRemoveImageAttachment)
   const attach = useLatestHandler(onAttach)
   const dictationToggle = useLatestHandler(onDictationToggle)
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
@@ -298,6 +299,7 @@ export function NativeChatComposerField({
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
                 imageRow={imageRow}
+                onRemoveImageAttachment={removeImageAttachment}
                 inputRef={textareaRef}
                 isComposing={imeEnterGesture.isComposing}
                 initialValue={draft}

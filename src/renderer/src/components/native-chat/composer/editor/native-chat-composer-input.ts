@@ -63,6 +63,8 @@ export type NativeChatPromptEditorProps = Omit<
   placeholder: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
+  /** Called when a user edit removes the last inline chip of an image in `imageRow`. */
+  onRemoveImageAttachment?: (id: string) => void
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
 }

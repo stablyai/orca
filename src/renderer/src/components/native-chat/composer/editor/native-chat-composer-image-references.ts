@@ -1,5 +1,8 @@
 // Update image chips by id in the current editor or its stored draft when hidden.
 
+import type { Editor } from '@tiptap/react'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import {
   readNativeChatComposerDraft,
@@ -20,7 +23,10 @@ import {
   imageReferenceToken,
   withoutImageReference
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
-import { withoutImageReferenceNodes } from './native-chat-prompt-document-text'
+import {
+  IMAGE_REFERENCE_NODE,
+  withoutImageReferenceNodes
+} from './native-chat-prompt-document-text'
 
 /** A chip for each image at the caret, or after the draft when the editor takes no input. */
 export function insertImageReferences(
@@ -119,4 +125,58 @@ export function removeImageWithReferences(
     { images: images.filter((image) => image.id !== id) },
     'immediate'
   )
+}
+
+const REMOVING_IMAGE_REFERENCES_META = 'nativeChatRemoveImageReferences'
+
+/** Deletes every chip of `attachmentId` from a live editor without re-triggering attachment removal. */
+export function removeEditorImageReferences(editor: Editor, attachmentId: string): void {
+  const { tr } = editor.state
+  editor.state.doc.descendants((node, position) => {
+    if (node.type.name === IMAGE_REFERENCE_NODE && node.attrs.attachmentId === attachmentId) {
+      // With the space inserted after it, so no gap is left where it sat.
+      const from = tr.mapping.map(position)
+      const to = from + node.nodeSize
+      tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
+    }
+  })
+  // Undo must not bring back a chip whose image is gone.
+  if (tr.docChanged) {
+    editor.view.dispatch(
+      tr.setMeta('addToHistory', false).setMeta(REMOVING_IMAGE_REFERENCES_META, true)
+    )
+  }
+}
+
+/** Notifies `onRemove` for each image in `imageRow` whose last inline chip left in a user edit. */
+export function notifyRemovedImageReferences(
+  transaction: Transaction,
+  after: ProseMirrorNode,
+  imageRow: readonly string[],
+  onRemove?: (id: string) => void
+): void {
+  if (!onRemove || imageRow.length === 0 || transaction.getMeta(REMOVING_IMAGE_REFERENCES_META)) {
+    return
+  }
+  const row = new Set(imageRow)
+  const removed = new Set<string>()
+  transaction.before.descendants((node) => {
+    if (node.type.name === IMAGE_REFERENCE_NODE) {
+      const id = String(node.attrs.attachmentId)
+      if (row.has(id)) {
+        removed.add(id)
+      }
+    }
+  })
+  if (removed.size === 0) {
+    return
+  }
+  after.descendants((node) => {
+    if (node.type.name === IMAGE_REFERENCE_NODE) {
+      removed.delete(String(node.attrs.attachmentId))
+    }
+  })
+  for (const id of removed) {
+    onRemove(id)
+  }
 }

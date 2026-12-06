@@ -322,6 +322,7 @@ function BotItemCommentField({
       settle()
     }
   })
+  const removeImageAttachment = useLatestHandler(attachments.removeImageAttachment)
   const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void =>
     focusBotItemCommentPaddingClick(event, input.current, caretToEnd)
   return (
@@ -371,6 +372,7 @@ function BotItemCommentField({
               key={scopeKey}
               scopeKey={scopeKey}
               imageRow={imageRow}
+              onRemoveImageAttachment={removeImageAttachment}
               inputRef={input}
               isComposing={ime.isComposing}
               initialValue={draft}
