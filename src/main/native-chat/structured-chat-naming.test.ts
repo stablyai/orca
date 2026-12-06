@@ -121,7 +121,7 @@ async function resetName(
       }
     }),
     getSettings: () => settings,
-    readFirstPrompt: async () => submitted,
+    readFirstPrompt: async () => '',
     readJournalFirstPrompt: async () => submitted,
     workerTaskTitle: () => null,
     generate: async (_record, prompt) => {

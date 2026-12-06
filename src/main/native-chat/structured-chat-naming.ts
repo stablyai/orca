@@ -10,12 +10,8 @@ import {
 import type { StructuredAgentSessionStatusObserverOptions } from './agent-session-wire/observations/structured-agent-session-status-observation'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
-import {
-  clampConversationNameFirstPrompt,
-  conversationNameSeed
-} from '../../shared/source-control/ai/generation/conversation-name-generation'
+import { clampConversationNameFirstPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
 import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
-import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatAgentGenerationFailureOutputForDisplay,
@@ -27,6 +23,10 @@ import type {
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import {
+  seedReleasedStructuredChatName,
+  seedStructuredChatName
+} from './conversation-naming/structured-chat-name-seed'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
@@ -97,10 +97,10 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const entry = failures.get(sessionId)
     return entry && currentContext(sessionId, entry.context) ? entry.failure : undefined
   }
-  const forget = (sessionId: string) => {
-    failures.delete(sessionId)
+  const forget = (sessionId: string) => (
+    failures.delete(sessionId),
     failureOutputs.delete(sessionId)
-  }
+  )
   const fail = (record: AgentSessionRecord, forName: string, failure: NamingRunFailure) => {
     const message = sliceAtCodeUnitLimit(failure.error, NAMING_ERROR_LIMIT)
     const failedAt = Math.max(now(), (failures.get(record.sessionId)?.failure.failedAt ?? 0) + 1)
@@ -120,7 +120,6 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     refresh(record.location.workspaceId, record.sessionId)
   }
-
   async function generateName(
     record: AgentSessionRecord,
     firstPrompt: string,
@@ -216,12 +215,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     if (!automatic) {
       return { ...request, firstPrompt }
     }
-    const seeded = await store.compareAndSetConversationName(
-      record.sessionId,
-      readAgentSessionContinuationSourceTitle(firstPrompt) ?? conversationNameSeed(firstPrompt),
-      null,
-      contextId(record)
-    )
+    const seeded = await seedStructuredChatName(store, record, firstPrompt)
     if (!seeded?.conversationName) {
       return null
     }
@@ -290,7 +284,17 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         onApplied?.(record)
       }
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
-        work.run(record, true)
+        if (keepsAutomaticGeneration(deps.getSettings(), record)) {
+          work.run(record, false)
+        } else {
+          await seedReleasedStructuredChatName(
+            store,
+            record,
+            deps.readJournalFirstPrompt,
+            () => generationStillCurrent(store, record),
+            (seeded) => refresh(seeded.location.workspaceId, seeded.sessionId)
+          )
+        }
       }
       return { name: record.conversationName ?? null, applied }
     }
