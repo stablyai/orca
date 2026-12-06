@@ -1582,7 +1582,13 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "htmlDefaultViewTitle": "Vista HTML predeterminada",
+      "htmlDefaultViewDesc": "Cómo se abren los archivos HTML desde el Explorador de archivos. Vista previa muestra la página renderizada en el navegador de Orca.",
+      "htmlDefaultViewPreview": "Vista previa",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "vista previa",
+      "htmlDefaultViewKeywordBrowser": "navegador"
     },
     "openInApp": {
       "preset": {

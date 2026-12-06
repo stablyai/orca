@@ -2768,7 +2768,13 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "htmlDefaultViewTitle": "預設 HTML 檢視",
+      "htmlDefaultViewDesc": "從檔案總管開啟 HTML 檔案的方式。預覽會在 Orca 瀏覽器中顯示轉譯後的頁面。",
+      "htmlDefaultViewPreview": "預覽",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "預覽",
+      "htmlDefaultViewKeywordBrowser": "瀏覽器"
     },
     "openInApp": {
       "preset": {

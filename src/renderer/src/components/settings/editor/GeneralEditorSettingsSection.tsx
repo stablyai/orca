@@ -15,6 +15,7 @@ import { SettingsSegmentedControl, SettingsSwitchRow } from '../form-controls/Se
 import { useTranslate } from '@/i18n/use-translate'
 import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
+import { HtmlDefaultViewSetting } from './HtmlDefaultViewSetting'
 import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
@@ -167,6 +168,7 @@ export function GeneralEditorSettingsSection({
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
         <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
+        <HtmlDefaultViewSetting settings={settings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.minimap}
           title={t('auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9', 'Minimap')}

@@ -2455,7 +2455,13 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "htmlDefaultViewTitle": "Вид HTML по умолчанию",
+      "htmlDefaultViewDesc": "Как HTML-файлы открываются из проводника файлов. Предпросмотр показывает отрисованную страницу в браузере Orca.",
+      "htmlDefaultViewPreview": "Предпросмотр",
+      "htmlDefaultViewKeywordHtml": "html",
+      "htmlDefaultViewKeywordPreview": "предпросмотр",
+      "htmlDefaultViewKeywordBrowser": "браузер"
     },
     "openInApp": {
       "preset": {
