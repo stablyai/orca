@@ -27424,7 +27424,10 @@
         "linearTeam": "{{count}} 个 Linear 团队",
         "people": "{{count}} 人",
         "linearProject_one": "一个 Linear 项目",
-        "linearProject_other": "{{count}} 个 Linear 项目"
+        "linearProject_other": "{{count}} 个 Linear 项目",
+        "githubAccount_other": "{{count}} 个 GitHub 账户",
+        "slackWorkspace_other": "{{count}} 个 Slack 工作区",
+        "linearWorkspace_other": "{{count}} 个 Linear 工作区"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",

@@ -28210,7 +28210,16 @@
         "people": "{{count}} personnes",
         "linearProject_one": "un projet Linear",
         "linearProject_other": "{{count}} projets Linear",
-        "linearProject_many": "{{count}} projets Linear"
+        "linearProject_many": "{{count}} projets Linear",
+        "githubAccount_one": "un compte GitHub",
+        "githubAccount_many": "{{count}} comptes GitHub",
+        "githubAccount_other": "{{count}} comptes GitHub",
+        "slackWorkspace_one": "un espace de travail Slack",
+        "slackWorkspace_many": "{{count}} espaces de travail Slack",
+        "slackWorkspace_other": "{{count}} espaces de travail Slack",
+        "linearWorkspace_one": "un espace de travail Linear",
+        "linearWorkspace_many": "{{count}} espaces de travail Linear",
+        "linearWorkspace_other": "{{count}} espaces de travail Linear"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",

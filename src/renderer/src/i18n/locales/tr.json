@@ -27675,7 +27675,13 @@
         "linearTeam": "{{count}} Linear ekibi",
         "people": "{{count}} kişi",
         "linearProject_one": "bir Linear projesi",
-        "linearProject_other": "{{count}} Linear projesi"
+        "linearProject_other": "{{count}} Linear projesi",
+        "githubAccount_one": "bir GitHub hesabı",
+        "githubAccount_other": "{{count}} GitHub hesabı",
+        "slackWorkspace_one": "bir Slack çalışma alanı",
+        "slackWorkspace_other": "{{count}} Slack çalışma alanı",
+        "linearWorkspace_one": "bir Linear çalışma alanı",
+        "linearWorkspace_other": "{{count}} Linear çalışma alanı"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",

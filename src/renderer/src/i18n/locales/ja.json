@@ -27369,7 +27369,10 @@
         "linearTeam": "{{count}} 件の Linear チーム",
         "people": "{{count}} 人",
         "linearProject_one": "Linear プロジェクト",
-        "linearProject_other": "{{count}} 件の Linear プロジェクト"
+        "linearProject_other": "{{count}} 件の Linear プロジェクト",
+        "githubAccount_other": "{{count}} 個の GitHub アカウント",
+        "slackWorkspace_other": "{{count}} 件の Slack ワークスペース",
+        "linearWorkspace_other": "{{count}} 件の Linear ワークスペース"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",

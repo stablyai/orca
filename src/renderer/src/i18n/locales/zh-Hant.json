@@ -27326,7 +27326,10 @@
         "linearTeam": "{{count}} 個 Linear 團隊",
         "people": "{{count}} 個人",
         "linearProject_one": "一個 Linear 專案",
-        "linearProject_other": "{{count}} 個 Linear 專案"
+        "linearProject_other": "{{count}} 個 Linear 專案",
+        "githubAccount_other": "{{count}} 個 GitHub 帳戶",
+        "slackWorkspace_other": "{{count}} 個 Slack 工作區",
+        "linearWorkspace_other": "{{count}} 個 Linear 工作區"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",

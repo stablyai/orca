@@ -28185,7 +28185,16 @@
         "slackChannel": "{{count}} canais do Slack",
         "githubRepo": "{{count}} repositórios",
         "linearTeam": "{{count}} equipes do Linear",
-        "people": "{{count}} pessoas"
+        "people": "{{count}} pessoas",
+        "githubAccount_one": "uma conta do GitHub",
+        "githubAccount_many": "{{count}} contas do GitHub",
+        "githubAccount_other": "{{count}} contas do GitHub",
+        "slackWorkspace_one": "um workspace do Slack",
+        "slackWorkspace_many": "{{count}} workspaces do Slack",
+        "slackWorkspace_other": "{{count}} workspaces do Slack",
+        "linearWorkspace_one": "um espaço de trabalho do Linear",
+        "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",

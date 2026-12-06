@@ -27713,7 +27713,10 @@
         "linearTeam": "Linear 팀 {{count}}개",
         "people": "{{count}}명",
         "linearProject_one": "Linear 프로젝트",
-        "linearProject_other": "Linear 프로젝트 {{count}}개"
+        "linearProject_other": "Linear 프로젝트 {{count}}개",
+        "githubAccount_other": "GitHub 계정 {{count}}개",
+        "slackWorkspace_other": "Slack 워크스페이스 {{count}}개",
+        "linearWorkspace_other": "Linear 워크스페이스 {{count}}개"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
