@@ -41,6 +41,8 @@ export type PluginCliUpdateOutcome =
       approval?: string
     }
 
+type PluginCliInstalledCopy = Pick<PluginLockEntry, 'pluginKey' | 'version' | 'contentHash'>
+
 async function updateCandidate(
   deps: PluginCliInstallDeps,
   entry: PluginLockEntry,
@@ -95,7 +97,10 @@ export async function updatePluginFromCli(
   deps: PluginCliInstallDeps,
   pluginKey: string,
   approvalFingerprint: string | undefined,
-  options: { settleDroppedCatalog?: boolean } = {}
+  options: {
+    settleDroppedCatalog?: boolean
+    onInstalled?: (copy: PluginCliInstalledCopy) => void
+  } = {}
 ): Promise<PluginCliUpdateOutcome> {
   assertPluginSystemEnabled(deps.service)
   const entry = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey]
@@ -116,7 +121,25 @@ export async function updatePluginFromCli(
     try {
       return {
         status: 'updated',
-        ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
+        ...(await settlePluginCliCandidate(
+          deps,
+          {
+            ...next,
+            install: async () => {
+              const installed = await next.install()
+              if (installed.ok) {
+                options.onInstalled?.({
+                  pluginKey: installed.pluginKey,
+                  version: installed.version,
+                  contentHash: installed.contentHash
+                })
+              }
+              return installed
+            }
+          },
+          'update',
+          approvalFingerprint
+        ))
       }
     } finally {
       await next.dispose()
@@ -146,7 +169,7 @@ export async function updatePluginFromCli(
 export type PluginCliUpdateAllResult = {
   updates: PluginCliUpdateOutcome[]
   approvals: PluginApprovalRequest[]
-  installedCopies?: Pick<PluginLockEntry, 'pluginKey' | 'version' | 'contentHash'>[]
+  installedCopies?: PluginCliInstalledCopy[]
   failed: { pluginKey: string; code: string; message: string }[]
 }
 
@@ -157,13 +180,19 @@ export async function updateAllPluginsFromCli(
   assertPluginSystemEnabled(deps.service)
   const lock = await deps.catalogs.installer.readInstallLockfile()
   const result: PluginCliUpdateAllResult = { updates: [], approvals: [], failed: [] }
+  const publishedCopies = new Map<string, PluginCliInstalledCopy>()
   for (const entry of Object.values(lock.plugins)) {
     if (entry.source.kind === 'bundled') {
       continue
     }
     try {
       result.updates.push(
-        await updatePluginFromCli(deps, entry.pluginKey, undefined, { settleDroppedCatalog: true })
+        await updatePluginFromCli(deps, entry.pluginKey, undefined, {
+          settleDroppedCatalog: true,
+          onInstalled: (copy) => {
+            publishedCopies.set(copy.pluginKey, copy)
+          }
+        })
       )
     } catch (error) {
       if (error instanceof PluginApprovalRequiredError) {
@@ -180,19 +209,12 @@ export async function updateAllPluginsFromCli(
       }
     }
   }
-  if (result.approvals.some((request) => !request.installed)) {
-    const current = await deps.catalogs.installer.readInstallLockfile().catch(() => null)
-    const installedCopies = result.approvals.flatMap((request) => {
-      const entry = current?.plugins[request.pluginKey]
-      return !request.installed &&
-        entry &&
-        entry.contentHash !== lock.plugins[request.pluginKey]?.contentHash
-        ? [{ pluginKey: entry.pluginKey, version: entry.version, contentHash: entry.contentHash }]
-        : []
-    })
-    if (installedCopies.length > 0) {
-      result.installedCopies = installedCopies
-    }
+  const installedCopies = result.approvals.flatMap((request) => {
+    const copy = publishedCopies.get(request.pluginKey)
+    return !request.installed && copy ? [copy] : []
+  })
+  if (installedCopies.length > 0) {
+    result.installedCopies = installedCopies
   }
   return result
 }

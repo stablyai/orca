@@ -110,7 +110,7 @@ export function withMarketplaceInstallEligibility<T>(
 
 /** Approval grants the installed bytes a configured catalog still lists, not its historical revision. */
 export function withInstalledMarketplaceEligibility(
-  marketplace: CatalogSnapshotReader & Pick<PluginMarketplaceService, 'listSources'>,
+  marketplace: CatalogSnapshotReader & Pick<PluginMarketplaceService, 'listConfiguredSources'>,
   userDataPath: string,
   pluginKey: string,
   write: (installed: PluginLockEntry) => void
@@ -126,7 +126,7 @@ export function withInstalledMarketplaceEligibility(
     const installedSource = entry.source
     const source = installedCatalogSource(
       installedSource.marketplace,
-      await marketplace.listSources()
+      await marketplace.listConfiguredSources()
     )
     if (!source) {
       throw new MarketplaceReviewRequiredError()

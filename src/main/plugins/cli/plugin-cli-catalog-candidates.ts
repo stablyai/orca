@@ -35,6 +35,7 @@ export type PluginCliCatalogs = {
   marketplace: Pick<
     PluginMarketplaceService,
     | 'listSources'
+    | 'listConfiguredSources'
     | 'listPlugins'
     | 'findPlugin'
     | 'refreshSource'
