@@ -230,7 +230,7 @@ export function useWorkspaceCleanupRemoval({
     }
     const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): void => {
       const settlement = browseAttempt.settle(result)
-      for (const entry of [...settlement.failures, ...(result.keptReplacementFolders ?? [])]) {
+      for (const entry of [...settlement.failures, ...(settlement.keptReplacementFolders ?? [])]) {
         clearQueuedDeleteState(entry.worktreeId, entry.executionHostId)
       }
       if (mountedRef.current) {

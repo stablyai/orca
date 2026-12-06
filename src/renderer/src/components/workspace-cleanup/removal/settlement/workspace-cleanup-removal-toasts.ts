@@ -3,7 +3,6 @@ import { toast } from 'sonner'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupFailureReasonCode,
-  WorkspaceCleanupKeptReplacementFolder,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
@@ -13,10 +12,6 @@ import {
   isLockedWorktreeRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
-import {
-  getWorkspaceCleanupCandidateIdentity,
-  getWorkspaceCleanupHostIdentity
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {
@@ -34,12 +29,6 @@ const BIDI_PDI = '\u2069'
 
 function isolateBidi(value: string): string {
   return `${BIDI_FSI}${value}${BIDI_PDI}`
-}
-
-function getKeptFolderIdentity(folder: WorkspaceCleanupKeptReplacementFolder): string {
-  return folder.executionHostId
-    ? getWorkspaceCleanupHostIdentity(folder.executionHostId, folder.worktreeId)
-    : getWorkspaceCleanupCandidateIdentity({ worktreeId: folder.worktreeId })
 }
 
 function classifyFailureReasonCode(
@@ -179,7 +168,7 @@ export function showWorkspaceCleanupRemovalResultToasts(
     ? failures.filter((failure) => !pendingSettlementFailures.has(failure))
     : failures
   const keptFolders = (result.keptReplacementFolders ?? []).filter((folder) =>
-    canReportFailure ? canReportFailure(getKeptFolderIdentity(folder)) : true
+    canReportFailure ? canReportFailure(getWorkspaceCleanupFailureIdentity(folder)) : true
   )
 
   if (definitiveFailures.length > 0) {
