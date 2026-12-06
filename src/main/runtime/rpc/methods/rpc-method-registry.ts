@@ -23,6 +23,7 @@ import { LINEAR_METHODS } from './integrations/linear/linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './integrations/linear/linear-agent-access'
 import { JIRA_METHODS } from './integrations/jira/jira'
 import { COMPUTER_METHODS } from './computer/computer'
+import { USAGE_HISTORY_METHODS } from './usage-history'
 import { AUTOMATION_METHODS } from './automations/automations'
 import { AUTOMATIC_WORK_METHODS } from './automations/automatic-work'
 import { ARTIFACT_METHODS } from './artifacts/artifacts'
@@ -185,6 +186,7 @@ const SERVICE_RPC_METHODS = [
   SESSION_TAB_OPEN_FILE_METHOD,
   ...GITHUB_METHODS,
   ...NOTIFICATION_METHODS,
+  ...USAGE_HISTORY_METHODS,
   ...FILE_METHODS,
   ...GIT_METHODS,
   ...CLIPBOARD_METHODS,
