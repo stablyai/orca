@@ -1,4 +1,5 @@
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
+import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { settleActiveDispatchesForTask } from './dispatch-completion'
@@ -244,9 +245,14 @@ export function settleWorkerReportInTransaction(
     expectedDispatchStatus,
     params.outcome === 'failed' ? params.result : undefined
   )
-  this.closeQuestionsForDispatch(params.dispatchId)
-  for (const sibling of siblingDispatchIds) {
-    this.closeQuestionsForDispatch(sibling.id)
+  // A question outlives any report but the failure that ended its worker: closing it here erased
+  // the evidence a clean turn-end rests on, so the reply was refused as dispatch_inactive (#51737).
+  handHelperMailToRun(this, params.dispatchId)
+  if (params.outcome === 'failed') {
+    this.closeQuestionsForDispatch(params.dispatchId)
+    for (const sibling of siblingDispatchIds) {
+      this.closeQuestionsForDispatch(sibling.id)
+    }
   }
   if (reportingWorker && this.workerAutoReleaseEnabled?.() !== false) {
     this.armWorkerTerminalAutoReleaseStatement(params.dispatchId)
