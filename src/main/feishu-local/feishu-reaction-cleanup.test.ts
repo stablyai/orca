@@ -7,6 +7,7 @@ import { FeishuInbox } from './feishu-inbox'
 import { clearFeishuAckReactions } from './feishu-reactions'
 import type { FeishuStore } from './feishu-store-ops'
 import { FEISHU_REACTION_CLEANUP_MAX_AGE_MS } from './feishu-resource-limits'
+import { clearConnectionReactions } from './feishu-connection-reaction-cleanup'
 
 it('keeps an old settled message until its reaction cleanup is recorded', async () => {
   vi.useFakeTimers()
@@ -198,6 +199,53 @@ it('expires a reaction that cannot be removed so inbox cleanup can proceed', asy
     } finally {
       after.close()
     }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('retains reaction records when the transport is unavailable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-reaction-transport-'))
+  const inbox = new FeishuInbox(join(dir, 'inbox.sqlite'))
+  try {
+    const added = inbox.add('scope', 'bot', { appId: 'cli_example', sealedSecret: 'sealed' })
+    inbox.pair('scope', added, {
+      chat_type: 'p2p',
+      message_type: 'text',
+      sender_id: 'ou_owner',
+      chat_id: 'oc_private',
+      message_id: 'om_pair',
+      event_id: 'pair',
+      create_time: '1800000000000',
+      content: 'pair'
+    })
+    const [binding] = inbox.bindings('scope')
+    inbox.accept(binding, {
+      chat_type: 'p2p',
+      message_type: 'text',
+      sender_id: 'ou_owner',
+      chat_id: 'oc_private',
+      message_id: 'om_orphan',
+      event_id: 'orphan',
+      create_time: '1800000000001',
+      content: 'hello'
+    })
+    inbox.finishReply(added.account, 'om_orphan', false)
+    expect(inbox.startReaction(added.account, 'om_orphan', Date.now())).toBe(true)
+    inbox.reactionAdded(added.account, 'om_orphan', 'reaction_orphan')
+
+    await expect(
+      clearConnectionReactions(
+        Promise.reject(new Error('transport unavailable')),
+        inbox as unknown as FeishuStore,
+        added.account
+      )
+    ).rejects.toThrow('Feishu reactions could not be removed')
+    expect(await inbox.reactionState(added.account, 'om_orphan')).toMatchObject({
+      id: 'reaction_orphan',
+      state: 'added'
+    })
   } finally {
     inbox.close()
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
