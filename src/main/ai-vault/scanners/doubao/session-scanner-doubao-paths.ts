@@ -2,8 +2,10 @@ import { homedir } from 'node:os'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Doubao keeps one login, and its session folders, per OS user under this root. */
-export const DOUBAO_CLI_HOME = join(homedir(), 'Library', 'Application Support', 'doubao_cli')
+/** Doubao keeps one login, and its session folders, per OS user under this root. The exporter
+ *  (`pnpm doubao:sessions`) honours the same override, so what it writes is what the scan reads. */
+export const DOUBAO_CLI_HOME =
+  process.env.DOUBAO_CLI_HOME || join(homedir(), 'Library', 'Application Support', 'doubao_cli')
 
 /** The transcript file Orca materialises beside each Doubao session folder. */
 export const DOUBAO_EXPORT_FILE = 'orca-export.jsonl'
