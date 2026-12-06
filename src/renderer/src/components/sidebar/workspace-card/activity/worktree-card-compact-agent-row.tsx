@@ -18,6 +18,7 @@ import './worktree-card-agent-summary'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
+import { useAgentRowRename } from '@/components/dashboard/rows/use-agent-row-rename'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
@@ -152,6 +153,11 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const dotState = dotStateOverride ?? getAgentDotState(agent)
   const { name: conversationName, forked } = useAgentRowConversationNaming(agent)
   const primary = getCompactAgentPrimary(agent, conversationName)
+  const rename = useAgentRowRename(
+    agent,
+    conversationName ?? getAgentRowPrimaryText(agent.entry),
+    sendTargetStatus !== undefined
+  )
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
@@ -219,7 +225,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         {model}
       </span>
     ) : null
-  const line = (
+  const line = rename.field ?? (
     <span
       className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
       title={sendTargetDisabledReason ? undefined : rowTitle}
@@ -331,6 +337,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       )}
       onClickCapture={sendTargetRow.onClickCapture}
       onClick={handleActivate}
+      onDoubleClick={rename.open}
       onMouseDown={(e) => {
         e.stopPropagation()
         sendTargetRow.onMouseDown(e)

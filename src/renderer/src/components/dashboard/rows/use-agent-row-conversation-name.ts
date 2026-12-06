@@ -33,6 +33,16 @@ function getIndexedTab(
   return tabIndex.get(tabId)
 }
 
+/** Synthetic and same-tab child rows show their parent's tab, so its name is not theirs. */
+export function agentRowOwnsTabName(agent: DashboardAgentRow): boolean {
+  const parentPaneKey = agent.entry.orchestration?.parentPaneKey
+  const usesParentTab =
+    agent.lineage?.depth === 1 &&
+    parentPaneKey !== undefined &&
+    parsePaneKey(parentPaneKey)?.tabId === agent.tab.id
+  return agent.rowSource !== 'subagent' && !usesParentTab
+}
+
 export function useAgentRowConversationName(agent: DashboardAgentRow): string | null {
   return useAgentRowConversationNaming(agent).name
 }
@@ -42,12 +52,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   name: string | null
   forked: boolean
 } {
-  const parentPaneKey = agent.entry.orchestration?.parentPaneKey
-  const usesParentTab =
-    agent.lineage?.depth === 1 &&
-    parentPaneKey !== undefined &&
-    parsePaneKey(parentPaneKey)?.tabId === agent.tab.id
-  const cannotOwnTabName = agent.rowSource === 'subagent' || usesParentTab
+  const cannotOwnTabName = !agentRowOwnsTabName(agent)
   const generatedTitlesEnabled = useAppStateValue(
     (s) => !cannotOwnTabName && s.settings?.tabAutoGenerateTitle === true
   )
@@ -94,7 +99,6 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
           agent.runtimePaneId
         )
   )
-  // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
     return { name: null, forked: false }
   }
