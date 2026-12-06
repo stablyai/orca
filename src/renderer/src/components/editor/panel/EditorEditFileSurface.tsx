@@ -41,8 +41,6 @@ import { isEditorWritableView } from '../save/queue/editor-save-writer-view'
 const noopEditorContentChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
 
-type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
-
 export function EditorEditFileSurface({
   activeFile,
   viewStateScopeId,
@@ -104,7 +102,7 @@ export function EditorEditFileSurface({
   onCloseMarkdownTableOfContents: () => void
   markdownAnnotationsEnabled: boolean
   pendingEditorReveal: PendingEditorReveal | null
-  markdownDocuments: MarkdownDocumentsController
+  markdownDocuments: ReturnType<typeof useMarkdownDocuments>
   getConflictNavigation: (
     file: OpenFile,
     content: string,
@@ -370,6 +368,7 @@ export function EditorEditFileSurface({
       filePath={activeFile.filePath}
       worktreeId={activeFile.worktreeId}
       scrollCacheKey={`${editorViewStateKey}:notebook`}
+      loadedContent={fileContent.content}
       onContentChange={handleContentChange}
       onDirtyStateHint={handleDirtyStateHint}
       onSave={handleSave}

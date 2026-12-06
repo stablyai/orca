@@ -37,8 +37,24 @@ const store = {
   activeFileId: file.id
 }
 
-function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
-  const shown = dirty ? { ...file, isDirty: true } : file
+const notebookFile: OpenFile = {
+  ...file,
+  id: `${ROOT}/analysis/train.ipynb`,
+  filePath: `${ROOT}/analysis/train.ipynb`,
+  relativePath: 'analysis/train.ipynb',
+  language: 'notebook'
+}
+
+function Header({
+  dirty = false,
+  oversizedNotebook = false
+}: {
+  dirty?: boolean
+  /** A notebook past the Source limit: Source shown, disabled. */
+  oversizedNotebook?: boolean
+}): React.JSX.Element {
+  const base = oversizedNotebook ? notebookFile : file
+  const shown = dirty ? { ...base, isDirty: true } : base
   return (
     <div className="bg-editor-surface">
       <EditorPanelHeader
@@ -47,18 +63,19 @@ function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
         copiedPathVisible={false}
         isSingleDiff={false}
         isDiffSurface={false}
-        isMarkdown
+        isMarkdown={!oversizedNotebook}
         isCsv={false}
-        isNotebook={false}
+        isNotebook={oversizedNotebook}
+        isNotebookSourceTooLarge={oversizedNotebook}
         hasEditorToggle
         availableEditorToggleModes={['source', 'rich', 'changes']}
         effectiveToggleValue="rich"
         canOpenPreview={false}
-        canShowMarkdownPreview
-        canShowMarkdownTableOfContents
+        canShowMarkdownPreview={!oversizedNotebook}
+        canShowMarkdownTableOfContents={!oversizedNotebook}
         isMarkdownTableOfContentsDisabled={false}
-        shouldShowMarkdownExportAction
-        canExportMarkdownToPdf
+        shouldShowMarkdownExportAction={!oversizedNotebook}
+        canExportMarkdownToPdf={!oversizedNotebook}
         showMarkdownTableOfContents={false}
         canShowMarkdownFrontmatterToggle={false}
         markdownFrontmatterVisible={false}
@@ -173,4 +190,32 @@ export const conflict = defineFixture({
   setup: resetReloadState,
   store: { ...store, openFiles: [{ ...file, isDirty: true, externalMutation: 'changed' }] },
   render: () => <Header dirty />
+})
+
+const notebookStore = { ...store, openFiles: [notebookFile], activeFileId: notebookFile.id }
+
+/** A notebook over 50 MB: the notebook view, with Source shown but disabled. */
+export const oversizedNotebook = defineFixture({
+  width: 900,
+  store: notebookStore,
+  setup: resetReloadState,
+  render: () => <Header oversizedNotebook />
+})
+
+/** Hovering or focusing the disabled Source says why it is off. */
+export const oversizedNotebookSourceTooltip = defineFixture({
+  width: 900,
+  store: notebookStore,
+  setup: resetReloadState,
+  render: () => (
+    <div className="pb-10">
+      <Header oversizedNotebook />
+    </div>
+  ),
+  interact: async (frame) => {
+    const source = frame.querySelector<HTMLElement>('[role="radio"][aria-label="Source"]')
+    source?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    source?.focus()
+    await wait(1500)
+  }
 })

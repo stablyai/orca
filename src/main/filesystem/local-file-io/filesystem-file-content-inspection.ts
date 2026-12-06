@@ -5,7 +5,13 @@ import {
 import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import {
+  isNotebookFilePath,
+  MAX_NOTEBOOK_FILE_SIZE,
+  notebookTooLargeMessage
+} from '../../../shared/editor/notebooks/notebook-file-size-limit'
+import {
   fileTooLargeError,
+  FileTooLargeError,
   openLocalRegularFile,
   readImageFileSignature,
   readLocalFileBounded,
@@ -40,9 +46,16 @@ export async function readLocalFileContent(
       (options.imageBySignature && extension === ''
         ? (await readImageFileSignature(handle))?.mimeType
         : undefined)
-    const sizeLimit = mimeType ? MAX_PREVIEWABLE_BINARY_SIZE : MAX_TEXT_FILE_SIZE
+    const notebook = !mimeType && isNotebookFilePath(filePath)
+    const sizeLimit = mimeType
+      ? MAX_PREVIEWABLE_BINARY_SIZE
+      : notebook
+        ? MAX_NOTEBOOK_FILE_SIZE
+        : MAX_TEXT_FILE_SIZE
     if (stats.size > sizeLimit) {
-      throw fileTooLargeError(stats.size, sizeLimit)
+      throw notebook
+        ? new FileTooLargeError(notebookTooLargeMessage(stats.size))
+        : fileTooLargeError(stats.size, sizeLimit)
     }
     if (mimeType) {
       const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)

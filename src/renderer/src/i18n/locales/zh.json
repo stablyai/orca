@@ -17257,7 +17257,8 @@
           "0d193dc03c": "预览",
           "aff15f94f5": "富文本编辑器",
           "4d6ccb7ba6": "源码",
-          "bcaccaddf1": "富文本编辑器"
+          "bcaccaddf1": "富文本编辑器",
+          "notebookTooLargeForSource": "超过 {{limit}} MB 的笔记本无法使用源码视图"
         },
         "ImageDiffViewer": {
           "a651be62b0": "已修改",
@@ -17317,6 +17318,7 @@
           "noPython": "在此电脑上未找到 Python，请从 [python.org](https://www.python.org/downloads/) 安装，然后重新运行单元格",
           "kernelDied": "内核已停止",
           "outputTruncated": "输出已截断：Orca 保留了此单元格输出的开头部分，并丢弃了其余内容。如需保留全部输出，请改为写入文件",
+          "outputNotDrawn": "未显示输出：此笔记本的输出过多，无法绘制。输出仍保留在文件中。",
           "localOnly": "笔记本单元格只能针对此电脑上的文件运行",
           "pythonOnly": "Orca 中只能运行 Python 笔记本",
           "commandCopied": "命令已复制",
@@ -17336,7 +17338,13 @@
           "venvDescription": "Orca 将基于“{{env}}”在 {{folder}} 中创建 .venv，安装 ipykernel，并在其中运行此笔记本",
           "ownerUnresolved": "Orca 尚无法确定此笔记本所在的电脑，因此无法运行其单元格",
           "invalidNotebook": "无效的笔记本",
-          "cellCount_other": "{{count}} 个单元格"
+          "cellCount_other": "{{count}} 个单元格",
+          "invalidLargeNotebook": {
+            "title": "{{name}} 不是有效的笔记本",
+            "description": "文件超过 {{limit}} MB，无法在 Orca 中修复。请在外部编辑器中修复后重新打开。",
+            "unsavedDescription": "未保存的更改不是有效的笔记本 JSON，且文件超过 {{limit}} MB，无法在 Orca 中修复。请先保存，再在外部编辑器中修复文件，或从磁盘重新加载以放弃更改。"
+          },
+          "invalidNotebookSourceHint": "切换到源码进行修复。"
         },
         "MarkdownPreview": {
           "e4683f70c4": "取消",
@@ -17818,6 +17826,10 @@
               }
             },
             "bytesUpdateRequired": "在此处保存二进制文件需要更新版本的 Orca 服务器，请更新 Orca 服务器后重试",
+            "notebookTooLarge": {
+              "title": "未保存：{{size}} MB 超过 {{limit}} MB",
+              "description": "你的编辑仍保留。请清除输出后再保存。"
+            },
             "deniedByPlugin": "插件 {{plugin}} 拒绝了此次保存：{{reason}}"
           }
         },
@@ -17953,7 +17965,8 @@
           "changedDuringRead": "文件在加载过程中已在磁盘上更改，请重新加载文件以查看最新版本",
           "remotePathIsDirectory": "远程路径是一个目录",
           "remotePagedReadUnsupported": "远程文件超过了此 Orca 服务器可发送的 512 KB 上限，请更新服务器后再打开",
-          "remoteFileTooLarge": "远程文件过大，无法在编辑器中打开（{{bytes}} 字节）"
+          "remoteFileTooLarge": "远程文件过大，无法在编辑器中打开（{{bytes}} 字节）",
+          "notebookTooLarge": "此笔记本为 {{size}} MB，超过 Orca 的 {{limit}} MB 笔记本上限。请清除其输出后再打开。"
         },
         "PluginEditorNeedsDesktopNotice": {
           "browser": "{{value0}} 只能在隔离框架中运行，而浏览器客户端无法提供隔离框架",

@@ -18089,7 +18089,8 @@
           "0d193dc03c": "Önizleme",
           "aff15f94f5": "Zengin Düzenleyici",
           "4d6ccb7ba6": "Kaynak",
-          "bcaccaddf1": "Zengin Düzenleyici"
+          "bcaccaddf1": "Zengin Düzenleyici",
+          "notebookTooLargeForSource": "Kaynak, {{limit}} MB'tan büyük notebook'larda kullanılamaz"
         },
         "ImageDiffViewer": {
           "a651be62b0": "Değiştirildi",
@@ -18164,12 +18165,19 @@
           "noPython": "Bu bilgisayarda Python bulunamadı. [python.org](https://www.python.org/downloads/) adresinden yükleyin, ardından hücreyi yeniden çalıştırın.",
           "kernelDied": "Çekirdek sonlandı.",
           "outputTruncated": "Çıktı kısaltıldı: Orca bu hücrenin çıktısının başını tuttu ve gerisini attı. Tamamını korumak için çıktıyı bir dosyaya yazın.",
+          "outputNotDrawn": "Çıktı gösterilmiyor: bu not defterinde çizilemeyecek kadar çok çıktı var. Çıktı dosyada tutulur.",
           "localOnly": "Not defteri hücreleri yalnızca bu bilgisayardaki dosyalar için çalıştırılabilir.",
           "pythonOnly": "Orca'da yalnızca Python not defterleri çalıştırılabilir.",
           "ownerUnresolved": "Orca bu not defterinin hangi bilgisayarda olduğunu henüz belirleyemediği için hücreleri çalıştırılamıyor.",
           "invalidNotebook": "Geçersiz notebook",
           "cellCount_other": "{{count}} hücre",
-          "cellCount_one": "{{count}} hücre"
+          "cellCount_one": "{{count}} hücre",
+          "invalidLargeNotebook": {
+            "title": "{{name}} geçerli bir notebook değil",
+            "description": "{{limit}} MB'tan büyük olduğu için Orca'da düzeltilemez. Harici bir düzenleyicide düzeltip yeniden açın.",
+            "unsavedDescription": "Kaydedilmemiş değişiklikleriniz geçerli notebook JSON'u değil ve dosya {{limit}} MB'tan büyük olduğu için Orca'da düzeltilemez. Değişiklikleri kaydedip dosyayı harici bir düzenleyicide düzeltin veya atmak için diskten yeniden yükleyin."
+          },
+          "invalidNotebookSourceHint": "Düzeltmek için Kaynak'a geçin."
         },
         "MarkdownPreview": {
           "e4683f70c4": "İptal",
@@ -18641,6 +18649,10 @@
               }
             },
             "bytesUpdateRequired": "İkili dosyaları buraya kaydetmek için Orca sunucusunun daha yeni bir sürümü gerekiyor. Sunucuyu güncelleyip yeniden deneyin.",
+            "notebookTooLarge": {
+              "title": "Kaydedilmedi: {{size}} MB, {{limit}} MB sınırını aşıyor",
+              "description": "Düzenlemeleriniz korunuyor. Çıktıları temizleyip kaydedin."
+            },
             "deniedByPlugin": "{{plugin}} eklentisi dosyanın kaydedilmesine izin vermedi: {{reason}}"
           }
         },
@@ -18796,7 +18808,8 @@
           "changedDuringRead": "Dosya yüklenirken diskteki içeriği değişti. Son sürümü görmek için dosyayı yeniden yükleyin.",
           "remotePathIsDirectory": "Uzak konum bir dosya değil, bir dizin",
           "remotePagedReadUnsupported": "Uzak dosya, bu Orca sunucusunun gönderebildiği 512 KB sınırını aşıyor. Dosyayı açmak için sunucuyu güncelleyin.",
-          "remoteFileTooLarge": "Uzak dosya düzenleyicide açılmayacak kadar büyük ({{bytes}} bayt)"
+          "remoteFileTooLarge": "Uzak dosya düzenleyicide açılmayacak kadar büyük ({{bytes}} bayt)",
+          "notebookTooLarge": "Bu not defteri {{size}} MB; Orca'nın {{limit}} MB not defteri sınırını aşıyor. Açmak için çıktılarını temizleyin."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "'{{value0}}' indirilemedi.",

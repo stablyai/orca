@@ -1,4 +1,6 @@
 import { cn } from '@/lib/class-names'
+import { useTranslation } from 'react-i18next'
+import { useTranslate } from '@/i18n/use-translate'
 import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
@@ -7,6 +9,7 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
+import { drawnOutputItem } from './ipynb-output-draw-budget'
 import { ipynbImageDataUri, ipynbMimeValueText } from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
@@ -37,15 +40,6 @@ const ANSI_PALETTE_KEYS = [
 const ANSI_PALETTES = {
   dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
-}
-
-function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {
@@ -113,21 +107,45 @@ function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {
     // Jupyter tracebacks already end with "ename: evalue".
     return <TextOutput error text={output.traceback || `${output.name}: ${output.message}`} />
   }
-  // Items arrive richest-first; like Jupyter, show only the best representation.
-  const item = output.items.find((candidate) => isRenderableMime(candidate.mime))
+  const item = drawnOutputItem(output)
   return item ? <DisplayItem item={item} /> : null
 }
 
-export function IpynbCellOutputs({ cell }: { cell: IpynbCell }): React.JSX.Element | null {
+function HiddenOutputNotice(): React.JSX.Element {
+  const t = useTranslate()
+  // Why: memoized cell outputs skip parent re-renders, so subscribe to language changes here.
+  useTranslation()
+  return (
+    <div className="px-3 py-2 text-xs text-muted-foreground">
+      {t(
+        'auto.components.editor.IpynbViewer.outputNotDrawn',
+        "Output not shown: this notebook has too much output to draw. It's kept in the file."
+      )}
+    </div>
+  )
+}
+
+export function IpynbCellOutputs({
+  cell,
+  hiddenOutputs
+}: {
+  cell: IpynbCell
+  /** Outputs past the notebook's draw budget; they stay in the document and are saved. */
+  hiddenOutputs?: ReadonlySet<IpynbOutput> | null
+}): React.JSX.Element | null {
   if (cell.outputs.length === 0) {
     return null
   }
   return (
     <div className="flex min-w-0 flex-col gap-1 pt-2">
-      {cell.outputs.map((output, index) => (
+      {cell.outputs.map((output, index) =>
         // Scoping by run means a re-execution remounts outputs instead of reusing stale frames.
-        <Output key={`${cell.executionCount}:${index}`} output={output} />
-      ))}
+        hiddenOutputs?.has(output) ? (
+          <HiddenOutputNotice key={`${cell.executionCount}:${index}`} />
+        ) : (
+          <Output key={`${cell.executionCount}:${index}`} output={output} />
+        )
+      )}
     </div>
   )
 }

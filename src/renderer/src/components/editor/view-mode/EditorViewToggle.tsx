@@ -15,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { MarkdownViewMode } from '@/store/slices/editor/types/open-file'
 import { translate } from '@/i18n/i18n'
+import { MAX_NOTEBOOK_SOURCE_VIEW_CHARS } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 
 // Combine markdown modes with orthogonal edit/changes state in one mutually exclusive toggle; edit is the non-markdown source counterpart.
 type BuiltInEditorToggleValue = MarkdownViewMode | 'edit' | 'changes'
@@ -83,6 +84,20 @@ export const SVG_VIEW_MODE_METADATA: Partial<Record<MarkdownViewMode, ViewModeMe
   rich: DEFAULT_VIEW_MODE_METADATA.preview
 }
 
+/** Why each unavailable mode is off, read at render so it follows the UI language. */
+export type UnavailableViewModes = Readonly<Partial<Record<EditorToggleValue, string>>>
+
+/** A notebook past the Source limit opens only in the notebook view. */
+export const NOTEBOOK_TOO_LARGE_FOR_SOURCE: UnavailableViewModes = {
+  get source() {
+    return translate(
+      'auto.components.editor.EditorViewToggle.notebookTooLargeForSource',
+      "Source isn't available for notebooks over {{limit}} MB",
+      { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
+    )
+  }
+}
+
 /** With custom editors, plain-file editing is the file's Source. */
 export const CUSTOM_EDITOR_SOURCE_METADATA: Partial<Record<'edit', ViewModeMetadata>> = {
   edit: DEFAULT_VIEW_MODE_METADATA.source
@@ -95,6 +110,8 @@ type EditorViewToggleProps = {
   metadataOverride?: Partial<Record<MarkdownViewMode | 'edit', ViewModeMetadata>>
   /** Plugin-chosen editor titles, by toggle value. */
   customEditorTitles?: Readonly<Record<CustomEditorToggleValue, string>>
+  /** Modes shown but not selectable, with the reason their tooltip gives. */
+  unavailableModes?: UnavailableViewModes
 }
 
 export function isCustomEditorToggleValue(
@@ -121,7 +138,8 @@ export default function EditorViewToggle({
   modes,
   onChange,
   metadataOverride,
-  customEditorTitles
+  customEditorTitles,
+  unavailableModes
 }: EditorViewToggleProps): React.JSX.Element {
   // Metadata uses getters; subscribe here so language changes repaint labels.
   useTranslation()
@@ -134,7 +152,7 @@ export default function EditorViewToggle({
         variant="outline"
         value={value}
         onValueChange={(v) => {
-          if (v) {
+          if (v && unavailableModes?.[v as EditorToggleValue] === undefined) {
             onChange(v as EditorToggleValue)
           }
         }}
@@ -142,16 +160,22 @@ export default function EditorViewToggle({
         {modes.map((viewMode) => {
           const metadata = viewModeMetadata(viewMode, metadataOverride, customEditorTitles)
           const Icon = metadata.icon
-          const tooltipLabel = metadata.title ?? metadata.label
+          const unavailableReason = unavailableModes?.[viewMode]
+          const tooltipLabel = unavailableReason ?? metadata.title ?? metadata.label
           return (
             <Tooltip key={viewMode}>
               <TooltipTrigger asChild>
                 <ToggleGroupItem
                   value={viewMode}
                   aria-label={metadata.label}
+                  // Why aria-disabled: it stays focusable, so keyboard users reach the reason too.
+                  aria-disabled={unavailableReason === undefined ? undefined : true}
                   className="h-[23px] min-w-[24px] px-2 aria-[checked=true]:border-foreground/20 aria-[checked=true]:bg-foreground/10 aria-[checked=true]:text-foreground aria-[checked=true]:shadow-xs aria-[checked=true]:hover:bg-foreground/15 aria-[checked=true]:hover:text-foreground data-[state=on]:border-foreground/20 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:hover:bg-foreground/15 data-[state=on]:hover:text-foreground"
                 >
-                  <Icon className="size-3.5" />
+                  {/* Why the icon: the item's own look belongs to the toggle primitive. */}
+                  <Icon
+                    className={unavailableReason === undefined ? 'size-3.5' : 'size-3.5 opacity-50'}
+                  />
                 </ToggleGroupItem>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>

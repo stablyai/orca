@@ -17543,7 +17543,8 @@
           "0d193dc03c": "Vista previa",
           "aff15f94f5": "Editor enriquecido",
           "4d6ccb7ba6": "Código fuente",
-          "bcaccaddf1": "Editor enriquecido"
+          "bcaccaddf1": "Editor enriquecido",
+          "notebookTooLargeForSource": "El código fuente no está disponible para cuadernos de más de {{limit}} MB"
         },
         "ImageDiffViewer": {
           "a651be62b0": "Modificado",
@@ -17603,6 +17604,7 @@
           "noPython": "No se encontró Python en este equipo. Instálalo desde [python.org](https://www.python.org/downloads/) y vuelve a ejecutar la celda.",
           "kernelDied": "El kernel murió.",
           "outputTruncated": "Salida truncada: Orca conservó el principio de la salida de esta celda y descartó el resto. Para conservarla completa, escríbela en un archivo.",
+          "outputNotDrawn": "Salida no mostrada: este cuaderno tiene demasiada salida para dibujarla. Se conserva en el archivo.",
           "localOnly": "Las celdas del notebook solo pueden ejecutarse para archivos de este equipo.",
           "pythonOnly": "Solo los notebooks de Python pueden ejecutarse en Orca.",
           "commandCopied": "Comando copiado",
@@ -17624,7 +17626,13 @@
           "invalidNotebook": "Notebook no válido",
           "cellCount_one": "{{count}} celda",
           "cellCount_other": "{{count}} celdas",
-          "cellCount_many": "{{count}} celdas"
+          "cellCount_many": "{{count}} celdas",
+          "invalidLargeNotebook": {
+            "title": "{{name}} no es un notebook válido",
+            "description": "Supera los {{limit}} MB y es demasiado grande para corregirlo en Orca. Corrígelo en un editor externo y vuelve a abrirlo.",
+            "unsavedDescription": "Tus cambios sin guardar no son JSON de notebook válido y el archivo supera los {{limit}} MB, demasiado grande para corregirlo en Orca. Guárdalos y corrige el archivo en un editor externo, o vuelve a cargarlo desde el disco para descartarlos."
+          },
+          "invalidNotebookSourceHint": "Cambia a Código fuente para corregirlo."
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancelar",
@@ -18119,7 +18127,11 @@
               "notice": "Este archivo ha cambiado en el disco desde que se cargó esta sección."
             },
             "deniedByPlugin": "El plugin {{plugin}} rechazó este guardado: {{reason}}",
-            "bytesUpdateRequired": "Guardar archivos binarios aquí requiere un servidor de Orca más reciente. Actualiza el servidor de Orca y vuelve a intentarlo."
+            "bytesUpdateRequired": "Guardar archivos binarios aquí requiere un servidor de Orca más reciente. Actualiza el servidor de Orca y vuelve a intentarlo.",
+            "notebookTooLarge": {
+              "title": "No se guardó: {{size}} MB supera {{limit}} MB",
+              "description": "Tus cambios se conservan. Borra salidas y vuelve a guardar."
+            }
           }
         },
         "CheckRunCopyButton": {
@@ -18248,7 +18260,8 @@
           "changedDuringRead": "El archivo cambió en el disco mientras se cargaba. Vuelve a cargarlo para ver la última versión.",
           "remotePathIsDirectory": "La ruta remota es un directorio",
           "remotePagedReadUnsupported": "El archivo remoto supera los 512 KB que puede enviar este servidor de Orca. Actualiza el servidor para abrirlo.",
-          "remoteFileTooLarge": "El archivo remoto es demasiado grande para abrirlo en el editor ({{bytes}} bytes)"
+          "remoteFileTooLarge": "El archivo remoto es demasiado grande para abrirlo en el editor ({{bytes}} bytes)",
+          "notebookTooLarge": "Este cuaderno ocupa {{size}} MB y supera el límite de {{limit}} MB de Orca para cuadernos. Borra sus salidas para abrirlo."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "No se pudo descargar '{{value0}}'.",

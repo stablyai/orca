@@ -17877,7 +17877,8 @@
           "0d193dc03c": "預覽",
           "aff15f94f5": "富文字編輯器",
           "4d6ccb7ba6": "原始碼",
-          "bcaccaddf1": "富文字編輯器"
+          "bcaccaddf1": "富文字編輯器",
+          "notebookTooLargeForSource": "超過 {{limit}} MB 的筆記本無法使用原始碼檢視"
         },
         "ImageDiffViewer": {
           "a651be62b0": "修改的",
@@ -17952,11 +17953,18 @@
           "noPython": "在此電腦上未找到 Python。請從 [python.org](https://www.python.org/downloads/) 安裝，然後重新執行儲存格。",
           "kernelDied": "核心已停止。",
           "outputTruncated": "輸出已截斷：Orca 保留了此儲存格輸出的開頭部分，並捨棄其餘內容。如需保留全部輸出，請改為寫入檔案。",
+          "outputNotDrawn": "未顯示輸出：此筆記本的輸出過多，無法繪製。輸出仍保留在檔案中。",
           "localOnly": "筆記本儲存格只能針對此電腦上的檔案執行。",
           "pythonOnly": "Orca 中只能執行 Python 筆記本。",
           "ownerUnresolved": "Orca 尚無法判斷此筆記本位於哪台電腦，因此無法執行其中的儲存格。",
           "invalidNotebook": "無效的筆記本",
-          "cellCount_other": "{{count}} 個儲存格"
+          "cellCount_other": "{{count}} 個儲存格",
+          "invalidLargeNotebook": {
+            "title": "{{name}} 不是有效的筆記本",
+            "description": "檔案超過 {{limit}} MB，無法在 Orca 中修正。請在外部編輯器中修正後重新開啟。",
+            "unsavedDescription": "未儲存的變更不是有效的筆記本 JSON，且檔案超過 {{limit}} MB，無法在 Orca 中修正。請先儲存，再於外部編輯器中修正檔案，或從磁碟重新載入以捨棄變更。"
+          },
+          "invalidNotebookSourceHint": "切換到原始碼以修正。"
         },
         "MarkdownPreview": {
           "e4683f70c4": "取消",
@@ -18415,6 +18423,10 @@
               "notice": "載入此區段後，磁碟上的檔案已變更。"
             },
             "bytesUpdateRequired": "在此儲存二進位檔案需要較新版本的 Orca 伺服器。請更新 Orca 伺服器後再試一次。",
+            "notebookTooLarge": {
+              "title": "未儲存：{{size}} MB 超過 {{limit}} MB",
+              "description": "你的編輯仍保留。請清除輸出後再儲存。"
+            },
             "notUtf8": {
               "notice": "{{name}} 不是 UTF-8 文字，因此已暫停自動儲存。手動儲存會將其改寫為 UTF-8，並取代無效的 UTF-8 字元。",
               "refused": "此檔案不是 UTF-8 文字，因此未儲存。",
@@ -18557,7 +18569,8 @@
           "changedDuringRead": "檔案在載入期間於磁碟上遭到變更。請重新載入檔案以檢視最新版本。",
           "remotePathIsDirectory": "遠端路徑是目錄",
           "remotePagedReadUnsupported": "遠端檔案超過此 Orca 伺服器可傳送的 512 KB 上限。請更新伺服器以開啟此檔案。",
-          "remoteFileTooLarge": "遠端檔案太大，無法在編輯器中開啟（{{bytes}} 位元組）"
+          "remoteFileTooLarge": "遠端檔案太大，無法在編輯器中開啟（{{bytes}} 位元組）",
+          "notebookTooLarge": "此筆記本為 {{size}} MB，超過 Orca 的 {{limit}} MB 筆記本上限。請清除其輸出後再開啟。"
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "無法下載「{{value0}}」。",

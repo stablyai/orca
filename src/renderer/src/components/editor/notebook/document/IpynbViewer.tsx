@@ -3,6 +3,11 @@ import { useCallback, useMemo, useState } from 'react'
 import { AlertCircle, Save } from 'lucide-react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
+import {
+  isNotebookSourceUnavailable,
+  MAX_NOTEBOOK_SOURCE_VIEW_CHARS
+} from '../../../../../../shared/editor/notebooks/notebook-file-size-limit'
+import { basename } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +28,7 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
 import { parseIpynb } from './ipynb-parse'
+import { selectHiddenNotebookOutputs } from '../outputs/ipynb-output-draw-budget'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
@@ -39,6 +45,8 @@ type IpynbViewerProps = {
   filePath: string
   worktreeId: string
   scrollCacheKey: string
+  /** The text read from disk, when `content` may be unsaved edits; decides whether Source is on. */
+  loadedContent?: string
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => Promise<boolean>
@@ -50,11 +58,15 @@ export default function IpynbViewer({
   filePath,
   worktreeId,
   scrollCacheKey,
+  loadedContent,
   onContentChange,
   onDirtyStateHint,
   onSave
 }: IpynbViewerProps): React.JSX.Element {
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
+  // Why false: this view shows only outside Source, where unsaved edits don't keep Source on.
+  const isSourceAvailable = !isNotebookSourceUnavailable(loadedContent, false)
+  const hasUnsavedChanges = loadedContent !== undefined && fileContent !== loadedContent
   const t = useTranslate()
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const rootPath = useAppStore(
@@ -95,7 +107,23 @@ export default function IpynbViewer({
       }
     }
   }, [content])
+  const hiddenOutputs = useMemo(
+    () => (parsed.notebook ? selectHiddenNotebookOutputs(parsed.notebook.cells) : null),
+    [parsed.notebook]
+  )
   const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
+  // Why: a file too large for Source forces this view while the stored mode can still say Source,
+  // and an unsaved edit there would turn Source back on. Edits made here record this view first.
+  const commitNotebookEdit = useCallback(
+    (nextContent: string): void => {
+      const { markdownViewMode, setMarkdownViewMode } = useAppStore.getState()
+      if (markdownViewMode[fileId] === 'source') {
+        setMarkdownViewMode(fileId, 'rich')
+      }
+      onContentChange(nextContent)
+    },
+    [fileId, onContentChange]
+  )
   const {
     rootRef,
     setRootRef,
@@ -112,7 +140,7 @@ export default function IpynbViewer({
     content,
     fileId,
     notebook: parsed.notebook,
-    onContentChange,
+    onContentChange: commitNotebookEdit,
     onDirtyStateHint,
     onDeactivateEditor: deactivateEditor
   })
@@ -173,13 +201,47 @@ export default function IpynbViewer({
         <div className="flex max-w-md items-start gap-3 rounded-md border border-border bg-background p-4">
           <AlertCircle className="mt-0.5 size-4 text-destructive" />
           <div>
-            <div className="font-medium text-foreground">
-              {t('auto.components.editor.IpynbViewer.c1601b23b2', 'Unable to render notebook')}
-            </div>
-            <div className="mt-1">
-              {parsed.error ??
-                t('auto.components.editor.IpynbViewer.invalidNotebook', 'Invalid notebook')}
-            </div>
+            {/* Too large for Source, so Orca can't fix it; this view offers no edit or save. */}
+            {isSourceAvailable ? (
+              <>
+                <div className="font-medium text-foreground">
+                  {t('auto.components.editor.IpynbViewer.c1601b23b2', 'Unable to render notebook')}
+                </div>
+                <div className="mt-1">
+                  {parsed.error ??
+                    t('auto.components.editor.IpynbViewer.invalidNotebook', 'Invalid notebook')}
+                </div>
+                <div className="mt-1">
+                  {t(
+                    'auto.components.editor.IpynbViewer.invalidNotebookSourceHint',
+                    'Switch to Source to fix it.'
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="font-medium text-foreground">
+                  {t(
+                    'auto.components.editor.IpynbViewer.invalidLargeNotebook.title',
+                    "{{name}} isn't a valid notebook",
+                    { name: basename(filePath) }
+                  )}
+                </div>
+                <div className="mt-1">
+                  {hasUnsavedChanges
+                    ? t(
+                        'auto.components.editor.IpynbViewer.invalidLargeNotebook.unsavedDescription',
+                        "Your unsaved changes aren't valid notebook JSON, and the file is over {{limit}} MB, too large to fix in Orca. Save them, then fix the file in an external editor, or reload from disk to discard them.",
+                        { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
+                      )
+                    : t(
+                        'auto.components.editor.IpynbViewer.invalidLargeNotebook.description',
+                        "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it.",
+                        { limit: MAX_NOTEBOOK_SOURCE_VIEW_CHARS / (1024 * 1024) }
+                      )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -271,7 +333,12 @@ export default function IpynbViewer({
                       }
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
-                    <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
+                    <IpynbCellRunOutputs
+                      filePath={filePath}
+                      cellKey={cellKey}
+                      cell={cell}
+                      hiddenOutputs={hiddenOutputs}
+                    />
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
