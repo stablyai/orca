@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
@@ -159,6 +161,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
   const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const windowOwnershipForSleep = !filterState.showSleepingWorkspaces ? ownershipIndex : undefined
+  const thisWindowKeyForSleep = !filterState.showSleepingWorkspaces ? thisWindowKey : undefined
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
@@ -168,7 +174,9 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         botListedWorktreeIdentities,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
-        projectWindowScope: args.projectWindowScope
+        projectWindowScope: args.projectWindowScope,
+        windowOwnership: windowOwnershipForSleep,
+        thisWindowKey: thisWindowKeyForSleep
       }),
     [
       domains,
@@ -180,7 +188,9 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       botListedWorktreeIdentities,
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
-      args.projectWindowScope
+      args.projectWindowScope,
+      windowOwnershipForSleep,
+      thisWindowKeyForSleep
     ]
   )
 

@@ -10,6 +10,9 @@ import {
   getPairedDeviceIdsByEnvironment
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 /** Isolate store reads so sidebar, palette and keyboard shortcuts can share the pure visibility filter. */
@@ -19,6 +22,9 @@ export function buildVisibleWorktreeOptionsFromState(
   repoMap: Map<string, Repo>
 ): VisibleWorktreeOptions {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const windowKind = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
+  const thisWindowKey =
+    windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
   return {
     filterRepoIds: state.filterRepoIds,
     showSleepingWorkspaces: state.showSleepingWorkspaces,
@@ -34,6 +40,8 @@ export function buildVisibleWorktreeOptionsFromState(
       state.unifiedTabsByWorktree,
       state.structuredChatSleptAtByPaneKey
     ),
+    windowOwnership: getWindowOwnershipIndex(),
+    thisWindowKey,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,

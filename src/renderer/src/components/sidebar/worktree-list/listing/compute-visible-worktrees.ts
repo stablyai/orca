@@ -13,6 +13,7 @@ import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
 } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
@@ -52,6 +53,9 @@ export type VisibleWorktreeOptions = {
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
   /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  /** Foreign-owned workspaces never read as asleep in this window. */
+  windowOwnership?: WindowOwnershipLookup
+  thisWindowKey?: string
 }
 
 function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {

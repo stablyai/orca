@@ -19,6 +19,14 @@ import {
   hiddenProjectRowFacts,
   type HiddenProjects
 } from '../../../../../../shared/project/catalog/hidden-projects'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../../../../shared/window-ownership/window-claims'
+import {
+  isWorkspaceOwnedByOtherWindow,
+  type WindowOwnershipLookup
+} from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
@@ -34,6 +42,9 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Foreign-owned workspaces have their tabs evicted from this window's store, so never read as asleep. */
+  windowOwnership?: WindowOwnershipLookup
+  thisWindowKey?: string
 }
 
 export function buildDesktopWorkspaceRowFactReader(
@@ -43,6 +54,13 @@ export function buildDesktopWorkspaceRowFactReader(
     const repo = inputs.repoMap.get(worktree.repoId)
     return repo ? getWorktreeExecutionHostId(worktree, repo, inputs.defaultHostId) : null
   }
+  const ownership = inputs.windowOwnership
+  const thisWindowKey = inputs.thisWindowKey ?? MAIN_WINDOW_KEY
+  const checkOtherWindowOwner =
+    ownership !== undefined &&
+    (thisWindowKey === MAIN_WINDOW_KEY
+      ? ownership.hasNonMainOwners
+      : ownership.primaryClaimByWindowKey.has(thisWindowKey))
   return {
     isArchived: (worktree) => worktree.isArchived || isWorktreeRetiredByRemoval(worktree),
     ...hiddenProjectRowFacts(inputs.hiddenProjects),
@@ -57,15 +75,35 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
-    isSleeping: (worktree) =>
-      inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&
-      isInactiveWorkspace(
-        worktree.id,
-        inputs.tabsByWorktree,
-        inputs.ptyIdsByTabId,
-        inputs.browserTabsByWorktree,
-        inputs.worktreeIdsWithLiveAgent,
-        inputs.worktreeIdsWithStructuredChat
+    isSleeping: (worktree) => {
+      if (
+        checkOtherWindowOwner &&
+        isWorkspaceOwnedByOtherWindow(
+          ownership,
+          workspaceIdentityOf(
+            getWorktreeExecutionHostId(
+              worktree,
+              inputs.repoMap.get(worktree.repoId),
+              inputs.defaultHostId
+            ),
+            worktree.id
+          ),
+          thisWindowKey
+        )
+      ) {
+        return false
+      }
+      return (
+        inputs.sleepingSweepExemptWorktreeIds?.has(worktree.id) !== true &&
+        isInactiveWorkspace(
+          worktree.id,
+          inputs.tabsByWorktree,
+          inputs.ptyIdsByTabId,
+          inputs.browserTabsByWorktree,
+          inputs.worktreeIdsWithLiveAgent,
+          inputs.worktreeIdsWithStructuredChat
+        )
       )
+    }
   }
 }

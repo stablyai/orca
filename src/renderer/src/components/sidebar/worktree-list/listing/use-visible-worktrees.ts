@@ -28,6 +28,8 @@ import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts,
@@ -95,6 +97,10 @@ export function useVisibleSidebarWorktrees(args: {
 
   // With sleeping workspaces shown, visibility filtering short-circuits isSleeping and never reads activity maps.
   const needsActivityMaps = !showSleepingWorkspaces
+  const ownershipIndex = useWindowOwnershipIndex()
+  const thisWindowKey = currentWindowKey()
+  const windowOwnershipForSleep = needsActivityMaps ? ownershipIndex : undefined
+  const thisWindowKeyForSleep = needsActivityMaps ? thisWindowKey : undefined
   const tabsByWorktree = useAppStore((s) =>
     needsActivityMaps ? getVisibleWorktreeTerminalActivityTabs(s.tabsByWorktree) : null
   )
@@ -138,6 +144,8 @@ export function useVisibleSidebarWorktrees(args: {
       worktreeIdsWithStructuredChat,
       worktreeIdsWithLiveAgent,
       sleepingSweepExemptWorktreeIds,
+      windowOwnership: windowOwnershipForSleep,
+      thisWindowKey: thisWindowKeyForSleep,
       botListedWorktreeIdentities,
       hideDefaultBranchWorkspace,
       hideAutomationGeneratedWorkspaces,
@@ -166,6 +174,8 @@ export function useVisibleSidebarWorktrees(args: {
     args.agentSendTargetWorktreeId,
     worktreeIdsWithLiveAgent,
     sleepingSweepExemptWorktreeIds,
+    windowOwnershipForSleep,
+    thisWindowKeyForSleep,
     botListedWorktreeIdentities,
     filterRepoIds,
     showSleepingWorkspaces,

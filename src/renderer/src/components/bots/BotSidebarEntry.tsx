@@ -87,11 +87,21 @@ export function useBotSidebarEntryWorkspaces(home: FolderWorkspace): {
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
   const hideSleeping = useAppStore((s) => s.botSidebarView.hideSleepingWorkers)
+  const ownershipIndex = useWindowOwnershipIndex()
   // Joined ids keep the selector's result stable between unrelated store writes.
   const sleepingIds = useAppStore((s) =>
     hideSleeping
       ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
+          .filter(
+            (worktree) =>
+              worktree !== activeLine &&
+              getWorkspaceMarkerWindowKey(
+                worktree.id,
+                worktree.hostId ?? home.executionHostId,
+                ownershipIndex
+              ) === null &&
+              selectIsSleepingWorktree(s, worktree.id)
+          )
           .map((worktree) => worktree.id)
           .join('\n')
       : ''

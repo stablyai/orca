@@ -52,6 +52,8 @@ import {
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from '../project-window-scope'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../window-ownership/window-claims'
+import { isWorkspaceOwnedByOtherWindow } from '../../window-ownership/window-ownership-lookup'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {
@@ -142,6 +144,13 @@ export function planSidebarFeedRows(
   const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
 
   const projectWindowScope = extras.projectWindowScope
+  const windowOwnership = extras.windowOwnership
+  const thisWindowKey = extras.thisWindowKey ?? MAIN_WINDOW_KEY
+  const checkOtherWindowOwner =
+    windowOwnership !== undefined &&
+    (thisWindowKey === MAIN_WINDOW_KEY
+      ? windowOwnership.hasNonMainOwners
+      : windowOwnership.primaryClaimByWindowKey.has(thisWindowKey))
   const {
     scopedWorktrees,
     scopedAncestorByIdentity,
@@ -176,6 +185,19 @@ export function planSidebarFeedRows(
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
       isSleeping: (worktree) => {
+        if (
+          checkOtherWindowOwner &&
+          isWorkspaceOwnedByOtherWindow(
+            windowOwnership,
+            workspaceIdentityOf(
+              feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId,
+              worktree.id
+            ),
+            thisWindowKey
+          )
+        ) {
+          return false
+        }
         const identity = getWorktreeHostIdentity(worktree)
         const activity = domains.activity.get(identity)
         return !retained.has(identity) && (!activity || isIdleWorkspaceActivity(activity))

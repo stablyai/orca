@@ -122,6 +122,21 @@ export function markerWindowKeyForWorkspace(
   return ownerKey !== thisWindowKey ? ownerKey : null
 }
 
+/** O(1): true when another window owns `identity` (waiting until a secondary window's own claim commits). */
+export function isWorkspaceOwnedByOtherWindow(
+  lookup: WindowOwnershipLookup | undefined,
+  identity: WorkspaceIdentity,
+  thisWindowKey: string = MAIN_WINDOW_KEY
+): boolean {
+  if (!lookup) {
+    return false
+  }
+  if (thisWindowKey !== MAIN_WINDOW_KEY && !lookup.primaryClaimByWindowKey.has(thisWindowKey)) {
+    return false
+  }
+  return markerWindowKeyForWorkspace(lookup, identity, thisWindowKey) !== null
+}
+
 /** O(1): returns the owning window key when another window owns this project, else null. */
 export function markerWindowKeyForProject(
   lookup: WindowOwnershipLookup,

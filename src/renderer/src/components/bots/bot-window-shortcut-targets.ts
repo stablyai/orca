@@ -1,4 +1,5 @@
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { readBots } from '@/lib/bot-catalog'
 import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
@@ -154,7 +155,11 @@ export function computeBotWindowUnmountedRows(
 
     const shownWorkers = state.botSidebarView.hideSleepingWorkers
       ? ordered.filter(
-          (worktree) => worktree === activeLine || !selectIsSleepingWorktree(state, worktree.id)
+          (worktree) =>
+            worktree === activeLine ||
+            getWorkspaceMarkerWindowKey(worktree.id, worktree.hostId ?? home.executionHostId) !==
+              null ||
+            !selectIsSleepingWorktree(state, worktree.id)
         )
       : ordered
 
