@@ -16,7 +16,8 @@ export function storePeerReply(
   db: OrchestrationDb,
   conversation: PeerMailConversationRow,
   messageId: string,
-  payload: z.infer<typeof PeerMailRelayPayload>
+  payload: z.infer<typeof PeerMailRelayPayload>,
+  ownInstallationId?: string
 ): MessageRow | undefined {
   const handle = peerMailLocalRecipient(runtime, conversation)
   // Peer-mail replies come home to this Orca's own sender handle, never a terminal agent's id.
@@ -26,7 +27,11 @@ export function storePeerReply(
     handle,
     keepLegacyAttachedRouting: true
   })
-  const { from, body, ...carried } = presentImportedPeerItem({ kind: 'peer_mail', ...payload })
+  const { from, body, ...carried } = presentImportedPeerItem({
+    kind: 'peer_mail',
+    ...payload,
+    ownInstallationId
+  })
   const stored = db.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
@@ -53,7 +58,8 @@ export function storePulledPeerReply(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   environmentId: string,
-  item: { conversationId: string; messageId: string; payload: string }
+  item: { conversationId: string; messageId: string; payload: string },
+  ownInstallationId?: string
 ): MessageRow | undefined {
   const conversation = db.getPeerMailConversation(item.conversationId)
   const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
@@ -65,7 +71,7 @@ export function storePulledPeerReply(
     console.warn(`[orchestration] Dropped unreadable reply ${item.messageId} from ${environmentId}`)
     return undefined
   }
-  return storePeerReply(runtime, db, conversation, item.messageId, payload.data)
+  return storePeerReply(runtime, db, conversation, item.messageId, payload.data, ownInstallationId)
 }
 
 function safeJson(value: string): unknown {
