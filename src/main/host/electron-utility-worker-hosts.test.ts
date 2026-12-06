@@ -135,6 +135,7 @@ import {
   spawnHeavyWorker
 } from '../utility-worker-host/heavy-worker-spawn'
 import { buildDetectedGitWorktreesAsync } from '../ipc/worktrees/listing/hosted-detected-git-worktrees'
+import { installWorktreeStatWorker } from '../ipc/worktrees/stat-worker/worktree-stat-client'
 import {
   hasLiveWorktreeCatalogWorker,
   isWorktreeCatalogHostAvailable,
@@ -194,6 +195,7 @@ function makeWorktrees(count: number): GitWorktreeInfo[] {
 
 afterEach(() => {
   vi.useRealTimers()
+  installWorktreeStatWorker()
   setWorktreeCatalogWorkerSpawner(null)
   mocks.children.length = 0
   mocks.portPairs.length = 0

@@ -170,6 +170,8 @@ window.addEventListener('wheel', function (event) {
   }, 0)
 }, { capture: true, passive: true })
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
+// The transcript never hears a press here; like a press on chat text, it makes the view the reader's.
+window.addEventListener('pointerdown', function (event) { if (event.isTrusted) send({ type: C.scroll, input: 'press' }) }, { capture: true, passive: true })
 // Height: report the document's own height whenever layout changes; the host fits the frame.
 var reported = -1
 var pending = false
@@ -251,6 +253,7 @@ export type NativeChatVisualFrameMessage =
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
+  | { kind: 'reader-scroll'; input: 'press' }
 
 /** A message from a visual's shell, validated; null for anything else. */
 export function readNativeChatVisualFrameMessage(
@@ -271,7 +274,7 @@ export function readNativeChatVisualFrameMessage(
   }
   if (data.type === NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE) {
     const input = 'input' in data ? data.input : undefined
-    if (input === 'touch') {
+    if (input === 'touch' || input === 'press') {
       return { kind: 'reader-scroll', input }
     }
     const deltaY = 'deltaY' in data ? data.deltaY : undefined

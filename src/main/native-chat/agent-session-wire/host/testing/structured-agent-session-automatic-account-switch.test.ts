@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { automaticAccountSwitchAfter } from '../../../../../shared/settings/host-owned-settings'
+import {
+  automaticAccountSwitchAfter,
+  dismissAutomaticAccountSwitchCuts
+} from '../../../../../shared/settings/host-owned-settings'
 import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
@@ -150,12 +153,18 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
 
-    // Non-subscription ANTHROPIC_API_KEY env is skipped, and unchanged ticks do not re-probe.
+    // A person's host pick after the stop dismisses it: the stop never moves the host off that pick.
     settings = {
       ...settings,
-      automaticAccountSwitching: true,
-      automaticAccountSwitchHistory: undefined
+      automaticAccountSwitchHistory: undefined,
+      ...dismissAutomaticAccountSwitchCuts(settings, ['claude'], now)
     }
+    now += 60_000
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+
+    // Non-subscription ANTHROPIC_API_KEY env is skipped, and unchanged ticks do not re-probe.
+    settings = { ...settings, automaticAccountSwitchFloors: undefined }
     launchEnv = { ANTHROPIC_API_KEY: 'sk-ant-test' }
     switchPlannerCalls = 0
     await host.usageLimitContinue.tick()

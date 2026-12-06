@@ -1,6 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
 import { resolveUnixPaneShellPath } from '../../daemon/shell-readiness/shell-ready'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
@@ -137,7 +137,7 @@ function createWindowsLocalPtyLaunchPlan(
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellFamily.trim() === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellFamily)) {
       shellPath = 'powershell.exe'
     } else {
       const effective = shouldResolvePowerShellFamily

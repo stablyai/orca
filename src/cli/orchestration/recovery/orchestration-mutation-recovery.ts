@@ -5,7 +5,11 @@ import {
   resolveOrchestrationCliExecutable
 } from './orchestration-recovery-command'
 import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
-import { quotePowerShellNativeArgument } from '../../../shared/shell/launch/powershell-native-argument'
+import {
+  escapePowerShellNativeArgQuotesExpression,
+  quotePowerShellLiteral,
+  selfQuotePowerShellNativeArgExpression
+} from '../../../shared/shell/launch/powershell-native-argument'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 
@@ -216,8 +220,10 @@ export function renderCommand(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   const shell = resolveRecoveryShell(platform, env)
-  const rendered = command.map((value) => quoteRecoveryArgument(value, shell)).join(' ')
-  return shell === 'powershell' && rendered ? `& ${rendered}` : rendered
+  if (shell === 'powershell') {
+    return renderPowerShellCommand(command)
+  }
+  return command.map((value) => quoteRecoveryArgument(value, shell)).join(' ')
 }
 
 export function renderResolvedOrchestrationCommand(
@@ -245,19 +251,39 @@ function resolveRecoveryShell(
   )
 }
 
+// PowerShell 5.1 drops empty args, strips quotes, and lets trailing backslashes escape synthesized closing quotes.
+const POWERSHELL_5_LEGACY_ARG_ESCAPE = String.raw`if ($_ -eq '') { '""' } elseif ($_ -match '["\\]') { ${selfQuotePowerShellNativeArgExpression('$_')} } else { $_ }`
+// pwsh before 7.3 (no $PSNativeCommandArgumentPassing) also drops empty args and strips quotes, but quotes spaced args
+// itself, doubles their trailing backslashes, and skips backslash-escaped quotes when deciding whether to quote.
+const PWSH_LEGACY_ARG_ESCAPE = `if ($_ -eq '') { '""' } else { ${escapePowerShellNativeArgQuotesExpression('$_')} }`
+
+function renderPowerShellCommand(command: readonly string[]): string {
+  if (command.length === 0) {
+    return ''
+  }
+  const [program, ...args] = command
+  const quotedProgram = quotePowerShellLiteral(program)
+  const quotedArgs = args.map(quotePowerShellLiteral)
+  if (!args.some((arg) => arg === '' || arg.includes('"') || arg.endsWith('\\'))) {
+    return `& ${[quotedProgram, ...quotedArgs].join(' ')}`
+  }
+  const argList = quotedArgs.join(', ')
+  return `& { $a = @(${argList}); if (Test-Path variable:PSNativeCommandArgumentPassing) { $PSNativeCommandArgumentPassing = 'Standard' } elseif ($PSVersionTable.PSVersion.Major -lt 6) { $a = @($a | ForEach-Object { ${POWERSHELL_5_LEGACY_ARG_ESCAPE} }) } else { $a = @($a | ForEach-Object { ${PWSH_LEGACY_ARG_ESCAPE} }) }; if ($MyInvocation.ExpectingInput) { $input | & ${quotedProgram} @a } else { & ${quotedProgram} @a } }`
+}
+
 // Characters literal in cmd, batch shims and CommandLineToArgvW.
 const SAFE_WINDOWS_CMD_TOKEN = /^[A-Za-z0-9_.-]+$/
 
-function quoteRecoveryArgument(value: string, shell: AgentStartupShell): string {
+function quoteRecoveryArgument(
+  value: string,
+  shell: Exclude<AgentStartupShell, 'powershell'>
+): string {
   if (shell === 'cmd') {
     if (SAFE_WINDOWS_CMD_TOKEN.test(value)) {
       return value
     }
     // cmd expands %VAR% inside double quotes; its argv encoder must escape percent pairs too.
     return quoteWindowsCmdArgument(value)
-  }
-  if (shell === 'powershell') {
-    return quotePowerShellNativeArgument(value)
   }
   return shellQuote(value)
 }
