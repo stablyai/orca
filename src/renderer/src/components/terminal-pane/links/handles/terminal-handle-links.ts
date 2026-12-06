@@ -6,6 +6,12 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   buildWrappedLogicalLine,
@@ -36,6 +42,8 @@ export type TerminalHandleTarget = {
   worktreeId: string
   tabId: string
   leafId: string | null
+  /** Runtime environment the target terminal runs in; null means local or SSH. */
+  runtimeEnvironmentId: string | null
 }
 
 export type TerminalHandleFocusState = Pick<
@@ -115,18 +123,25 @@ export function findTerminalHandleTarget(
     for (const tab of tabs) {
       const layout = state.terminalLayoutsByTabId[tab.id]
       for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
-        if (ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId)) {
-          return { worktreeId, tabId: tab.id, leafId }
+        const targetEnvironmentId = ptyEnvironmentIdForHandle(ptyId, handle, runtimeEnvironmentId)
+        if (targetEnvironmentId !== undefined) {
+          return { worktreeId, tabId: tab.id, leafId, runtimeEnvironmentId: targetEnvironmentId }
         }
       }
 
       const tabPtyIds = [tab.ptyId, ...(state.ptyIdsByTabId[tab.id] ?? [])].filter(
         (ptyId): ptyId is string => Boolean(ptyId)
       )
-      if (
-        tabPtyIds.some((ptyId) => ptyIdMatchesTerminalHandle(ptyId, handle, runtimeEnvironmentId))
-      ) {
-        return { worktreeId, tabId: tab.id, leafId: layout?.activeLeafId ?? null }
+      for (const ptyId of tabPtyIds) {
+        const targetEnvironmentId = ptyEnvironmentIdForHandle(ptyId, handle, runtimeEnvironmentId)
+        if (targetEnvironmentId !== undefined) {
+          return {
+            worktreeId,
+            tabId: tab.id,
+            leafId: layout?.activeLeafId ?? null,
+            runtimeEnvironmentId: targetEnvironmentId
+          }
+        }
       }
     }
   }
@@ -138,12 +153,32 @@ export function focusRendererTerminalHandle(
   runtimeEnvironmentId?: string | null
 ): boolean {
   const store = useAppStore.getState()
+  return focusFoundTerminalHandle(store, handle, runtimeEnvironmentId)
+}
+
+type TerminalHandleHostSelection = Pick<
+  AppState,
+  'setActiveWorktree' | 'setActiveTabType' | 'setActiveTab'
+>
+
+/** Apply a resolved target to the store; split from the lookup so the host switch is testable. */
+export function focusFoundTerminalHandle(
+  store: AppState & TerminalHandleHostSelection,
+  handle: string,
+  runtimeEnvironmentId?: string | null
+): boolean {
   const target = findTerminalHandleTarget(handle, store, runtimeEnvironmentId)
   if (!target) {
     return false
   }
 
   revealWorkspaceSurface(store, target.worktreeId)
+  // The target may live on another paired environment than the pane that printed the link, so
+  // select the environment that owns the terminal instead of keeping the source pane's host.
+  store.setActiveWorktree(
+    target.worktreeId,
+    executionHostIdForRuntimeEnvironment(target.runtimeEnvironmentId)
+  )
   store.setActiveTabType('terminal', target.worktreeId)
   if (target.leafId) {
     activateTabAndFocusPane(target.tabId, target.leafId)
@@ -152,6 +187,20 @@ export function focusRendererTerminalHandle(
     focusTerminalTabSurface(target.tabId)
   }
   return true
+}
+
+function executionHostIdForRuntimeEnvironment(
+  runtimeEnvironmentId: string | null
+): ExecutionHostId {
+  const environmentId = runtimeEnvironmentId?.trim()
+  if (environmentId) {
+    return toRuntimeExecutionHostId(environmentId)
+  }
+  // A web client's bare local terminal belongs to its server, not this browser.
+  const pairedEnvironmentId = getPairedWebClientEnvironmentId(useAppStore.getState())
+  return pairedEnvironmentId
+    ? toRuntimeExecutionHostId(pairedEnvironmentId)
+    : LOCAL_EXECUTION_HOST_ID
 }
 
 export function createTerminalHandleLinkProvider(
@@ -253,7 +302,11 @@ async function activateParsedLink(
 ): Promise<void> {
   try {
     if (parsed.kind === 'terminal') {
-      if (!focusRendererTerminalHandle(parsed.text, runtimeEnvironmentId)) {
+      // A handle printed in one pane may belong to a terminal on any environment this window shows.
+      if (
+        !focusRendererTerminalHandle(parsed.text) &&
+        !focusRendererTerminalHandle(parsed.text, runtimeEnvironmentId)
+      ) {
         await focusRuntimeTerminalHandle(parsed.text, runtimeEnvironmentId)
       }
       return
@@ -267,24 +320,30 @@ async function activateParsedLink(
   }
 }
 
-function ptyIdMatchesTerminalHandle(
+/**
+ * The runtime environment a matching PTY runs in (null = local/SSH), or `undefined` when this PTY
+ * does not carry the handle. A remote PTY names its own environment; a bare local handle belongs to
+ * the local pane's environment, which is null unless the caller omits the environment entirely.
+ */
+function ptyEnvironmentIdForHandle(
   ptyId: string,
   handle: string,
   runtimeEnvironmentId?: string | null
-): boolean {
+): string | null | undefined {
   const targetEnvironmentId = runtimeEnvironmentId?.trim() || null
   if (ptyId === handle) {
-    return targetEnvironmentId === null
+    // A bare PTY id is local; it only matches a local pane (or a caller that omits the environment).
+    return targetEnvironmentId === null ? null : undefined
   }
   const remotePty = parseRemoteRuntimePtyId(ptyId)
   if (!remotePty || remotePty.handle !== handle) {
-    return false
+    return undefined
   }
   const ptyEnvironmentId = remotePty.environmentId?.trim() || null
   if (runtimeEnvironmentId === undefined) {
-    return true
+    return ptyEnvironmentId
   }
-  return ptyEnvironmentId === targetEnvironmentId
+  return ptyEnvironmentId === targetEnvironmentId ? ptyEnvironmentId : undefined
 }
 
 function getTerminalHandleFocusHint(showActions: boolean): string {
