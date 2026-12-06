@@ -387,7 +387,8 @@
       "markerOtherWindow": "Other window"
     },
     "botWindow": {
-      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects."
+      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "offlineBot": "Offline bot"
     }
   },
   "app": {
@@ -32692,7 +32693,27 @@
       "notFound": "Bot is no longer available.",
       "failed": "Could not open bot in a new window.",
       "moveBackFailed": "Could not move bot back to main window.",
-      "moveBackToMainWindow": "Move back to main window"
+      "moveBackToMainWindow": "Move back to main window",
+      "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
+      "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+    },
+    "batchMenu": {
+      "pauseDisabled": "Pause Bots",
+      "pauseCount_one": "Pause {{count}} Bot",
+      "pauseCount_other": "Pause {{count}} Bots",
+      "resumeCount_one": "Resume {{count}} Bot",
+      "resumeCount_other": "Resume {{count}} Bots",
+      "markCountRead": "Mark {{count}} Read",
+      "markCountUnread": "Mark {{count}} Unread",
+      "deleteDisabled": "Delete Bots…",
+      "deleteCount_one": "Delete {{count}} Bot…",
+      "deleteCount_other": "Delete {{count}} Bots…",
+      "deleteTitle_one": "Delete {{count}} bot?",
+      "deleteTitle_other": "Delete {{count}} bots?",
+      "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
+      "deleteConfirm_one": "Delete {{count}} bot",
+      "deleteConfirm_other": "Delete {{count}} bots",
+      "andMore": "{{names}} and {{count}} more"
     }
   },
   "plugins": {
