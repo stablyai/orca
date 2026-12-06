@@ -1,0 +1,187 @@
+use crate::claude_text::{decoded_part, field, first_prompt, normalized, parts};
+use crate::claude_transcript::{date, Session, Transcript, RECORD_LIMIT};
+use crate::opencode2::{columns, db_open};
+use crate::provider_transcript::tokens;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+pub fn without_database_copies(files: &mut Vec<Transcript>, databases: &[PathBuf]) {
+    if files.is_empty() {
+        return;
+    }
+    let mut stored = HashSet::new();
+    for path in databases {
+        let Ok(db) = db_open(path) else { continue };
+        let v2_only = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "opencode-next.db" | "opencode-local.db"
+                )
+            });
+        for table in ["session", "session_v2"] {
+            if v2_only && table == "session" {
+                continue;
+            }
+            if !columns(&db, table).is_ok_and(|fields| {
+                ["id", "time_created", "time_updated"]
+                    .iter()
+                    .all(|key| fields.contains(*key))
+            }) {
+                continue;
+            }
+            let Ok(mut select) = db.prepare(&format!("SELECT id FROM {table}")) else {
+                continue;
+            };
+            let Ok(rows) = select.query_map([], |row| row.get::<_, String>(0)) else {
+                continue;
+            };
+            stored.extend(rows.flatten());
+        }
+    }
+    files.retain(|file| {
+        !file
+            .path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .is_some_and(|id| stored.contains(id))
+    });
+}
+
+fn read_json(path: &Path) -> io::Result<Value> {
+    serde_json::from_reader(File::open(path)?.take(RECORD_LIMIT as u64)).map_err(io::Error::other)
+}
+
+fn directory(path: &Path) -> impl Iterator<Item = (String, Value)> {
+    fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if !name.ends_with(".json") {
+                return None;
+            }
+            let record = read_json(&entry.path()).ok()?;
+            record.is_object().then_some((name, record))
+        })
+}
+
+fn open_code_time(value: &Value) -> Option<chrono::DateTime<chrono::Utc>> {
+    value
+        .as_f64()
+        .and_then(|ms| chrono::DateTime::from_timestamp_millis(ms as i64))
+        .or_else(|| date(value))
+}
+
+fn message_content(root: &Path, name: &str, message: &Value) -> Value {
+    if !message["content"].is_null() {
+        return message["content"].clone();
+    }
+    let key = name.strip_suffix(".json").unwrap_or(name);
+    let mut records: Vec<_> = directory(&root.join("part").join(key)).collect();
+    records.sort_by(|left, right| left.0.cmp(&right.0));
+    Value::Array(records.into_iter().map(|(_, record)| record).collect())
+}
+
+fn has_text(content: &Value) -> bool {
+    parts(content)
+        .filter_map(decoded_part)
+        .any(|text| !text.trim().is_empty())
+}
+
+pub fn read(file: &Transcript, full: bool, session: &mut Session<'_>) -> io::Result<(usize, bool)> {
+    let bytes = fs::metadata(&file.path)?.len() as usize;
+    let record = read_json(&file.path)?;
+    if !record.is_object() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    if let Some(id) = field(&record["id"]) {
+        session.id = id.to_owned();
+    }
+    session.title = field(&record["title"]).and_then(|title| normalized([title], 96));
+    session.cwd = field(&record["directory"]).map(str::to_owned);
+    session.timeline(open_code_time(&record["time"]["created"]));
+    session.timeline(open_code_time(&record["time"]["updated"]));
+    let Some(root) = file
+        .path
+        .parent()
+        .and_then(Path::parent)
+        .filter(|p| p.ends_with("session"))
+        .and_then(Path::parent)
+    else {
+        return Ok((bytes, false));
+    };
+    if Path::new(&session.id)
+        .file_name()
+        .and_then(|name| name.to_str())
+        != Some(session.id.as_str())
+    {
+        return Ok((bytes, false));
+    }
+    let mut messages: Vec<_> = directory(&root.join("message").join(&session.id)).collect();
+    messages.sort_by_cached_key(|(name, message)| {
+        (
+            open_code_time(&message["time"]["created"])
+                .map_or(i64::MAX, |at| at.timestamp_millis()),
+            name.clone(),
+        )
+    });
+    let mut tail = HashMap::new();
+    if session.sink.is_none() && !full {
+        let mut visible = 0;
+        for (index, (name, message)) in messages.iter().enumerate().rev() {
+            if visible > 5 || tail.len() >= 100 {
+                break;
+            }
+            if matches!(field(&message["role"]), Some("user" | "assistant")) {
+                let content = message_content(root, name, message);
+                visible += usize::from(has_text(&content));
+                tail.insert(index, content);
+            }
+        }
+    }
+    for (index, (name, message)) in messages.into_iter().enumerate() {
+        let Some(role @ ("user" | "assistant")) = field(&message["role"]) else {
+            continue;
+        };
+        session.count += 1;
+        let at = open_code_time(&message["time"]["created"]);
+        session.timeline(at);
+        if role == "user" && session.title.is_none() {
+            session.title = field(&message["summary"]["title"])
+                .or_else(|| field(&message["summary"]["body"]))
+                .map(str::to_owned);
+        }
+        if let Some(model) =
+            field(&message["model"]["modelID"]).or_else(|| field(&message["modelID"]))
+        {
+            session.model = Some(model.to_owned());
+        }
+        session.tokens += tokens(&message["tokens"]);
+        let content = if session.sink.is_some() || full && role == "user" && session.first.is_none()
+        {
+            message_content(root, &name, &message)
+        } else {
+            tail.remove(&index)
+                .unwrap_or_else(|| message["content"].clone())
+        };
+        if full && role == "user" && session.first.is_none() {
+            session.first = first_prompt(&content);
+        }
+        let fallback =
+            field(&message["summary"]["body"]).or_else(|| field(&message["summary"]["title"]));
+        if !has_text(&content) && session.sink.is_none() {
+            session.preview(role, &json!(fallback), at);
+        } else {
+            session.preview(role, &content, at);
+        }
+    }
+    Ok((bytes, false))
+}

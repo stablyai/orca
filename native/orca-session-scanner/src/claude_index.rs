@@ -1,0 +1,459 @@
+use crate::claude_scan::{
+    antigravity_candidate_times, available, candidate_sort_key, provider_files, provider_roots,
+    roots, text_task,
+};
+use crate::claude_text::{cut, trim, whitespace};
+use crate::claude_transcript::{indexed_messages, parse, Transcript};
+use crate::{opencode2, provider_transcript};
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::time::Duration;
+use unicode_normalization::UnicodeNormalization;
+
+pub type SearchResult<T> = Result<T, Box<dyn std::error::Error>>;
+const SCHEMA: &str = include_str!("search-schema.sql");
+
+pub struct ClaudeIndex {
+    pub db: Connection,
+    options: Value,
+    last: Option<i64>,
+    failed: usize,
+    degraded: Vec<Value>,
+    cutoff: Option<i64>,
+}
+
+pub fn open(init: &Value) -> SearchResult<ClaudeIndex> {
+    let options = init["roots"].clone();
+    if !available(&options) {
+        return Err("This operation requires the Node scanner.".into());
+    }
+    let path = init["databasePath"]
+        .as_str()
+        .ok_or("Missing search database path")?;
+    if let Some(parent) = Path::new(path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let db = Connection::open(path)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    let has_meta: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='meta')",
+        [],
+        |row| row.get(0),
+    )?;
+    if has_meta && meta(&db, "schema_version")? != "8" {
+        return Err("Unsupported session index schema version.".into());
+    }
+    db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=FILE; PRAGMA cache_size=-2000;")?;
+    db.execute_batch(SCHEMA)?;
+    db.execute_batch("CREATE VIRTUAL TABLE IF NOT EXISTS temp.session_search_vocab USING fts5vocab(main,messages_fts,'instance');")?;
+    db.execute(
+        "INSERT OR IGNORE INTO meta VALUES ('schema_version','8')",
+        [],
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO meta VALUES ('index_incarnation',?1)",
+        [uuid::Uuid::new_v4().to_string()],
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO meta VALUES ('index_maintenance_generation','0')",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO messages_fts(messages_fts,rank) VALUES ('automerge',8)",
+        [],
+    )?;
+    let cutoff = init["settings"]["historyDays"]
+        .as_i64()
+        .filter(|d| *d > 0)
+        .map(|days| {
+            chrono::DateTime::<Utc>::from(std::time::SystemTime::now())
+                .timestamp_millis()
+                .saturating_sub(days.saturating_mul(86_400_000))
+        });
+    Ok(ClaudeIndex {
+        db,
+        options,
+        last: None,
+        failed: 0,
+        degraded: Vec::new(),
+        cutoff,
+    })
+}
+
+pub fn meta(db: &Connection, key: &str) -> rusqlite::Result<String> {
+    Ok(db
+        .query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0))
+        .optional()?
+        .unwrap_or_default())
+}
+
+pub fn generation(db: &Connection) -> rusqlite::Result<i64> {
+    Ok(meta(db, "index_generation")?.parse().unwrap_or(0))
+}
+
+fn transcript_files(root: &Path) -> std::io::Result<Vec<(Transcript, Option<fs::Metadata>)>> {
+    let mut files = Vec::new();
+    let entries = match fs::read_dir(root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(files),
+        other => other?,
+    };
+    let mut collect = |entry: fs::DirEntry| -> std::io::Result<()> {
+        let path = entry.path();
+        if entry.file_type()?.is_file()
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("jsonl"))
+        {
+            let stat = entry.metadata()?;
+            files.push((Transcript::new(path, &stat)?, Some(stat)));
+        }
+        Ok(())
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            for file in fs::read_dir(entry.path())? {
+                collect(file?)?;
+            }
+        } else {
+            collect(entry)?;
+        }
+    }
+    Ok(files)
+}
+
+impl ClaudeIndex {
+    pub fn update_roots(&mut self, options: Value) {
+        if available(&options) {
+            self.options = options;
+        }
+    }
+
+    pub fn reconcile(&mut self) -> SearchResult<()> {
+        let mut seen = HashSet::new();
+        self.failed = 0;
+        self.degraded.clear();
+        let mut files = Vec::new();
+        let mut configured_roots = roots(&self.options);
+        for root in &configured_roots {
+            match transcript_files(root) {
+                Ok(found) => files.extend(found),
+                Err(_) => self
+                    .degraded
+                    .push(json!({"root":root,"reason":"unreadable"})),
+            }
+        }
+        let databases = opencode2::db_paths(&self.options);
+        files.extend(
+            opencode2::discover(&databases)
+                .into_iter()
+                .map(|file| (file, None)),
+        );
+        for (agent, key, fallback) in provider_transcript::FILE_PROVIDERS {
+            let mut options = self.options.clone();
+            if agent == "antigravity" {
+                options["includeAntigravityIdeSessions"] = Value::Bool(true);
+                options["antigravityChatBrainDir"] = Value::Null;
+            }
+            for root in provider_roots(&options, agent, key, fallback)? {
+                let mut discovered = provider_files(&root, agent, &|| false)?;
+                if agent == "opencode" {
+                    crate::opencode::without_database_copies(&mut discovered, &databases);
+                }
+                for file in discovered {
+                    if let Ok(stat) = fs::metadata(&file.path) {
+                        files.push((file, Some(stat)));
+                    }
+                }
+                configured_roots.push(root);
+            }
+        }
+        if let Some(db_path) = self.options["orcaJournalDbPath"].as_str().map(Path::new) {
+            let journal = crate::orca_journal::discover_rows(db_path, |agent, id| {
+                files
+                    .iter()
+                    .any(|(file, _)| crate::orca_journal::native_covers(file, agent, id))
+            });
+            files.extend(journal.into_iter().map(|file| (file, None)));
+        }
+        let antigravity_times = antigravity_candidate_times(files.iter().map(|(file, _)| file));
+        files.sort_by_cached_key(|(file, _)| candidate_sort_key(file, &antigravity_times));
+        for (file, stat) in files {
+            if self
+                .cutoff
+                .is_some_and(|cutoff| file.modified_ms() < cutoff as f64)
+            {
+                continue;
+            }
+            let Some(path) = file.path.to_str() else {
+                continue;
+            };
+            seen.insert(path.to_owned());
+            let changed=!self.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM files WHERE path=?1 AND size_bytes IS ?2 AND mtime_ms=?3 AND state='current' AND byte_offset>=0)",
+                params![path,stat.as_ref().map(|stat| stat.len() as i64),file.modified_ms()], |r|r.get::<_,bool>(0))?;
+            if changed
+                && write_file(
+                    &mut self.db,
+                    &file,
+                    stat.as_ref(),
+                    self.options.get("folderWorkspacePathsById"),
+                )
+                .is_err()
+            {
+                self.failed += 1;
+            }
+        }
+        if self.degraded.is_empty() {
+            let paths: Vec<String> = self
+                .db
+                .prepare("SELECT path FROM files")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for path in paths {
+                if !seen.contains(&path)
+                    && (configured_roots
+                        .iter()
+                        .any(|root| Path::new(&path).starts_with(root))
+                        || opencode2::reference(Path::new(&path), None)
+                            .is_some_and(|(db, _)| databases.iter().any(|source| source == db)))
+                {
+                    let tx = self.db.transaction()?;
+                    remove_file(&tx, &path)?;
+                    tx.commit()?;
+                }
+            }
+            self.last = Some(
+                chrono::DateTime::<Utc>::from(std::time::SystemTime::now()).timestamp_millis(),
+            );
+        }
+        self.db.execute_batch("PRAGMA shrink_memory;")?;
+        Ok(())
+    }
+
+    pub fn status(&self) -> SearchResult<Value> {
+        let files: i64 = self.db.query_row(
+            "SELECT count(*) FROM files WHERE state='current'",
+            [],
+            |r| r.get(0),
+        )?;
+        let messages:i64=self.db.query_row("SELECT count(*) FROM messages WHERE role!='tool' AND session_row_id IN (SELECT id FROM sessions)",[],|r|r.get(0))?;
+        let mut agents = serde_json::Map::new();
+        for row in self
+            .db
+            .prepare("SELECT agent,count(*) FROM sessions GROUP BY agent")?
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        {
+            let (agent, count) = row?;
+            agents.insert(agent, json!(count));
+        }
+        let phase = if self.failed > 0 || !self.degraded.is_empty() {
+            "degraded"
+        } else if self.last.is_some() {
+            "current"
+        } else {
+            "indexing"
+        };
+        Ok(
+            json!({"enabled":true,"phase":phase,"filesIndexed":files,"filesDue":0,"filesFailed":self.failed,"messagesIndexed":messages,"sessionsByAgent":agents,"generation":generation(&self.db)?,"degradedRoots":self.degraded,"lastSweepCompletedAt":self.last,"lastReconcileAt":self.last}),
+        )
+    }
+
+    pub fn clear(&mut self) -> SearchResult<()> {
+        let tx = self.db.transaction()?;
+        tx.execute_batch("DELETE FROM messages_fts; DELETE FROM messages; DELETE FROM files; DELETE FROM sessions; DELETE FROM sqlite_sequence WHERE name='sessions'; DELETE FROM meta WHERE key IN ('index_generation','index_maintenance_generation');")?;
+        tx.execute(
+            "UPDATE meta SET value=?1 WHERE key='index_incarnation'",
+            [uuid::Uuid::new_v4().to_string()],
+        )?;
+        tx.commit()?;
+        self.reconcile()
+    }
+}
+
+fn remove_file(tx: &Transaction<'_>, path: &str) -> rusqlite::Result<()> {
+    let id = tx
+        .query_row(
+            "SELECT session_row_id FROM files WHERE path=?1",
+            [path],
+            |r| r.get::<_, Option<i64>>(0),
+        )
+        .optional()?
+        .flatten();
+    tx.execute("DELETE FROM files WHERE path=?1", [path])?;
+    if let Some(id) = id {
+        tx.execute("DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM messages WHERE session_row_id=?1)",[id])?;
+        tx.execute("DELETE FROM messages WHERE session_row_id=?1", [id])?;
+        tx.execute("DELETE FROM sessions WHERE id=?1", [id])?;
+    }
+    Ok(())
+}
+
+fn write_file(
+    db: &mut Connection,
+    file: &Transcript,
+    stat: Option<&fs::Metadata>,
+    folder_paths: Option<&Value>,
+) -> SearchResult<()> {
+    let row = if let Some((db, sid)) =
+        crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy())
+    {
+        crate::orca_journal::read_session(Path::new(db), sid, false, false, folder_paths)
+            .map(|(r, _)| r)
+            .ok_or("Missing journal session")?
+    } else {
+        match file.agent {
+            "claude" => parse(file, "local", false, true)?.0,
+            "opencode2" => opencode2::parse(&file.path, None, "local", false)?,
+            agent => provider_transcript::parse_provider(agent, file, "local", false)?.0,
+        }
+    };
+    let path = file.path.to_str().ok_or("Invalid transcript path")?;
+    let tx = db.transaction()?;
+    remove_file(&tx, path)?;
+    let insert_file = |id: Option<i64>| {
+        tx.execute("INSERT INTO files(path,dev,ino,byte_offset,mtime_ms,size_bytes,session_row_id) VALUES(?1,?2,?3,coalesce(?4,0),?5,?4,?6)",
+        params![path,stat.map(|stat|stat.dev() as i64),stat.map(|stat|stat.ino() as i64),stat.map(|stat|stat.len() as i64),file.modified_ms(),id])
+    };
+    if text_task(&row) || row["sessionId"].as_str().is_none_or(str::is_empty) {
+        if let Some(stat) = stat {
+            check_stat(file, stat)?;
+        }
+        insert_file(None)?;
+        tx.commit()?;
+        return Ok(());
+    }
+    tx.execute("INSERT INTO sessions(agent,session_id,file_path,title,cwd,cwd_key,branch,created_at,updated_at,message_count,resume_command,codex_home) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+      params![row["agent"].as_str(),row["sessionId"].as_str(),row["filePath"].as_str(),row["title"].as_str(),row["cwd"].as_str(),row["cwd"].as_str().map(|s|s.nfc().collect::<String>()),row["branch"].as_str(),row["createdAt"].as_str(),row["updatedAt"].as_str(),row["messageCount"].as_i64(),row["resumeCommand"].as_str(),row["codexHome"].as_str()])?;
+    let id = tx.last_insert_rowid();
+    insert_file(Some(id))?;
+    let mut digest = String::new();
+    let mut count = 0;
+    let mut failure = None;
+    let mut emit = |role: &str, text: &str, stamp: Option<&str>| {
+        if failure.is_some() {
+            return false;
+        }
+        let bounded = cut(text, 256 * 1024);
+        if trim(bounded).is_empty() {
+            return true;
+        }
+        if count < 8 {
+            let mut sha = Sha256::new();
+            for s in [&*digest, "\0", role, "\0", bounded] {
+                sha.update(s.as_bytes());
+            }
+            digest = sha
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
+            count += 1;
+        }
+        if role == "tool" {
+            return true;
+        }
+        if let Err(error) = write_message(&tx, id, role, bounded, stamp, bounded.len() < text.len())
+        {
+            failure = Some(error);
+            return false;
+        }
+        true
+    };
+    if let Some((db, sid)) = crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy())
+    {
+        if let Some((_, msgs)) =
+            crate::orca_journal::read_session(Path::new(db), sid, false, true, folder_paths)
+        {
+            for m in msgs {
+                emit(&m.role, &m.text, m.timestamp.as_deref());
+            }
+        }
+    } else {
+        match file.agent {
+            "claude" => indexed_messages(file, &mut emit)?,
+            "opencode2" => opencode2::capture(&file.path, &mut emit)?,
+            agent => {
+                provider_transcript::parse_with_sink(agent, file, "local", false, Some(&mut emit))?;
+            }
+        }
+    }
+    if let Some(error) = failure {
+        return Err(error.into());
+    }
+    if let Some(stat) = stat {
+        check_stat(file, stat)?;
+    }
+    tx.execute(
+        "UPDATE sessions SET content_hash=?1,content_hash_count=?2 WHERE id=?3",
+        params![(!digest.is_empty()).then_some(digest), count, id],
+    )?;
+    tx.execute(
+        "UPDATE files SET byte_offset=byte_offset WHERE path=?1",
+        [path],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn check_stat(file: &Transcript, expected: &fs::Metadata) -> SearchResult<()> {
+    let current = fs::metadata(&file.path)?;
+    if (
+        current.dev(),
+        current.ino(),
+        current.len(),
+        current.modified()?,
+    ) != (
+        expected.dev(),
+        expected.ino(),
+        expected.len(),
+        expected.modified()?,
+    ) {
+        return Err("Transcript changed while indexing.".into());
+    }
+    Ok(())
+}
+
+fn write_message(
+    tx: &Transaction<'_>,
+    id: i64,
+    role: &str,
+    mut text: &str,
+    stamp: Option<&str>,
+    truncated: bool,
+) -> rusqlite::Result<()> {
+    let mut meta = tx.prepare_cached(
+        "INSERT INTO messages(session_row_id,role,ts,text_truncated) VALUES (?1,?2,?3,?4)",
+    )?;
+    let mut fts=tx.prepare_cached("INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES(?1,?2,?3,'',?4)")?;
+    while !text.is_empty() {
+        let mut chunk = cut(text, 8000);
+        if chunk.len() < text.len() {
+            let floor = cut(chunk, 4000).len();
+            if let Some((offset, c)) = chunk.char_indices().rev().find(|(i, c)| {
+                *i >= floor && (whitespace(*c) || !c.is_alphanumeric() && !"_./+-".contains(*c))
+            }) {
+                chunk = &chunk[..offset + c.len_utf8()];
+            }
+        }
+        meta.execute(params![id, role, stamp, truncated])?;
+        let row = tx.last_insert_rowid();
+        fts.execute(params![
+            row,
+            if role == "user" { chunk } else { "" },
+            if role == "assistant" { chunk } else { "" },
+            crate::search_query::identifier_terms(chunk, 4000).join(" ")
+        ])?;
+        text = &text[chunk.len()..];
+    }
+    Ok(())
+}

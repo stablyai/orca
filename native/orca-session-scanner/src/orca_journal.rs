@@ -1,0 +1,464 @@
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
+
+use crate::claude_text::normalized;
+use crate::claude_transcript::{Session, Transcript};
+
+use rusqlite::{params, Connection, OpenFlags};
+use serde_json::{json, Value};
+
+fn timestamp_iso(ms: i64) -> Option<String> {
+    if ms <= 0 {
+        return None;
+    }
+    let dt = chrono::DateTime::from_timestamp_millis(ms)?;
+    Some(dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+}
+
+fn normalize_title_text(s: &str) -> Option<String> {
+    normalized([s], 96)
+}
+
+fn extract_full_first_user_prompt_text(s: &str) -> Option<String> {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+const PREVIEW_TURNS: usize = 12;
+const OPENCODE_CAPTURE_RECORD_LIMIT: usize = 5_000;
+const VISIBLE_MESSAGE_WHERE: &str = "session_id = ? AND epoch = ? AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')";
+
+pub fn is_orca_journal_path(path: &str) -> Option<(&str, &str)> {
+    let (db_path, session_id) = path.split_once("#orca-journal:")?;
+    if db_path.is_empty() || session_id.is_empty() {
+        return None;
+    }
+    Some((db_path, session_id))
+}
+
+fn open_readonly(db_path: &Path) -> Option<Connection> {
+    if !db_path.is_file() {
+        return None;
+    }
+    let conn = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
+    Some(conn)
+}
+
+fn table_exists(conn: &Connection, name: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        [name],
+        |_| Ok(true),
+    )
+    .unwrap_or(false)
+}
+
+fn ai_vault_agent(agent: &str) -> Option<&'static str> {
+    [
+        "claude",
+        "codex",
+        "gemini",
+        "pi",
+        "omp",
+        "antigravity",
+        "opencode",
+        "opencode2",
+        "cursor",
+        "devin",
+        "kiro",
+        "copilot",
+        "grok",
+        "qoder",
+        "codebuddy",
+        "dsh",
+    ]
+    .into_iter()
+    .find(|candidate| *candidate == agent)
+}
+
+pub fn native_covers(file: &Transcript, agent: &str, native_id: &str) -> bool {
+    if file.agent != agent {
+        return false;
+    }
+    if let Some((_, id)) = file.path.to_str().and_then(|path| path.rsplit_once('#')) {
+        return id == native_id;
+    }
+    file.path.iter().any(|segment| segment == native_id)
+        || file
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.contains(native_id))
+}
+
+fn resolve_cwd(
+    launch_dir: Option<&str>,
+    workspace_id: Option<&str>,
+    workspace_kind: Option<&str>,
+    folder_paths: Option<&Value>,
+) -> Option<String> {
+    if let Some(dir) = launch_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(dir.to_string());
+    }
+    let id = workspace_id.map(str::trim).filter(|id| !id.is_empty())?;
+    if workspace_kind == Some("folder") {
+        return folder_paths
+            .and_then(|paths| paths.get(id))
+            .and_then(crate::claude_text::field)
+            .map(str::to_owned);
+    }
+    let (_, path) = id.split_once("::")?;
+    let path = path
+        .rsplit_once("::workspace:")
+        .filter(|(_, suffix)| {
+            suffix.len() == 36
+                && suffix
+                    .bytes()
+                    .all(|ch| matches!(ch, b'0'..=b'9' | b'a'..=b'f' | b'-'))
+        })
+        .map_or(path, |(path, _)| path);
+    Some(path.to_owned())
+}
+
+#[derive(Clone)]
+pub struct JournalMessage {
+    pub role: String,
+    pub text: String,
+    pub timestamp: Option<String>,
+}
+
+fn decode_stored_message(
+    conn: &Connection,
+    has_tail: bool,
+    session_id: &str,
+    epoch: &str,
+    raw: &str,
+) -> Option<JournalMessage> {
+    let record: Value = serde_json::from_str(raw).ok()?;
+    let body = record.get("body")?.as_object()?;
+    let item_id = record.get("itemId")?.as_str()?;
+    let revision = record.get("revision")?.as_i64()?;
+    let observed_at = record.get("observedAt")?.as_i64()?;
+    if body.get("kind").and_then(Value::as_str) != Some("message") {
+        return None;
+    }
+    let role = body.get("role").and_then(Value::as_str)?;
+    if role != "user" && role != "assistant" {
+        return None;
+    }
+    let blocks = body.get("blocks").and_then(Value::as_array)?;
+    let mut texts: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| {
+            let obj = b.as_object()?;
+            if obj.get("type").and_then(Value::as_str) == Some("text") {
+                obj.get("text").and_then(Value::as_str).map(str::to_string)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if has_tail && role == "assistant" && texts.len() == 1 {
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT text FROM journal_text_tail WHERE session_id = ? AND epoch = ? AND item_id = ? AND seq > ? ORDER BY seq ASC",
+        ) {
+            if let Ok(rows) = stmt.query_map(params![session_id, epoch, item_id, revision], |r| {
+                r.get::<_, String>(0)
+            }) {
+                let suffix: String = rows.filter_map(Result::ok).collect();
+                if !suffix.is_empty() {
+                    texts[0].push_str(&suffix);
+                }
+            }
+        }
+    }
+    let joined = texts
+        .into_iter()
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if joined.is_empty() {
+        return None;
+    }
+    Some(JournalMessage {
+        role: role.to_string(),
+        text: joined,
+        timestamp: timestamp_iso(observed_at),
+    })
+}
+
+pub fn discover_rows(db_path: &Path, covered: impl Fn(&str, &str) -> bool) -> Vec<Transcript> {
+    let Some(conn) = open_readonly(db_path) else {
+        return Vec::new();
+    };
+    if !table_exists(&conn, "agent_session_records")
+        || !table_exists(&conn, "journal_chat_state")
+        || !table_exists(&conn, "journal_items")
+    {
+        return Vec::new();
+    }
+    let has_meta = table_exists(&conn, "agent_session_store_meta");
+    let forgotten = if has_meta {
+        "AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta AS m WHERE m.key = 'journal.forgotten-chat:' || r.session_id)"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT r.session_id, r.record_json, r.adopted_native_id, c.last_activity_at
+         FROM agent_session_records AS r
+         JOIN journal_chat_state AS c ON c.session_id = r.session_id
+         WHERE c.epoch IS NOT NULL AND c.last_sequence > 0 {forgotten}
+         AND EXISTS (SELECT 1 FROM journal_items AS i WHERE i.session_id = r.session_id AND i.epoch = c.epoch
+           AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant'))"
+    );
+    let Ok(mut stmt) = conn.prepare(&sql) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, Option<i64>>(3)?,
+        ))
+    }) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for row in rows.filter_map(Result::ok) {
+        let (session_id, record_json, adopted_native_id, last_activity) = row;
+        let Ok(parsed): Result<Value, _> = serde_json::from_str(&record_json) else {
+            continue;
+        };
+        let Some(agent) = parsed["provider"].as_str().and_then(ai_vault_agent) else {
+            continue;
+        };
+        if parsed["location"]["executionHostId"] != "local"
+            || adopted_native_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .is_some_and(|id| covered(agent, id))
+        {
+            continue;
+        }
+        let created_at = parsed.get("createdAt").and_then(Value::as_i64).unwrap_or(0);
+        let updated_at = parsed.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+        let mtime_ms = last_activity.unwrap_or(0).max(updated_at).max(created_at);
+        out.push(Transcript {
+            agent,
+            path: PathBuf::from(format!("{}#orca-journal:{}", db_path.display(), session_id)),
+            modified: UNIX_EPOCH + Duration::from_millis(mtime_ms.max(0) as u64),
+            root: None,
+        });
+    }
+    out
+}
+
+pub fn read_session(
+    db_path: &Path,
+    orca_session_id: &str,
+    full_first_user_prompt: bool,
+    include_all_messages: bool,
+    folder_paths: Option<&Value>,
+) -> Option<(Value, Vec<JournalMessage>)> {
+    let conn = open_readonly(db_path)?;
+    if !table_exists(&conn, "agent_session_records")
+        || !table_exists(&conn, "journal_chat_state")
+        || !table_exists(&conn, "journal_items")
+    {
+        return None;
+    }
+    let has_meta = table_exists(&conn, "agent_session_store_meta");
+    let forgotten = if has_meta {
+        "AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta AS m WHERE m.key = 'journal.forgotten-chat:' || r.session_id)"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT r.record_json, r.adopted_native_id, c.epoch, c.last_activity_at
+         FROM agent_session_records AS r
+         JOIN journal_chat_state AS c ON c.session_id = r.session_id
+         WHERE r.session_id = ? AND c.epoch IS NOT NULL {forgotten}"
+    );
+    let (record_json, adopted_native_id, epoch, last_activity) = conn
+        .query_row(&sql, [orca_session_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+            ))
+        })
+        .ok()?;
+    let parsed: Value = serde_json::from_str(&record_json).ok()?;
+    let provider = parsed["provider"].as_str().and_then(ai_vault_agent)?;
+    let count_sql = format!("SELECT COUNT(*) FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}");
+    let message_count: usize = conn
+        .query_row(&count_sql, params![orca_session_id, &epoch], |r| {
+            r.get::<_, i64>(0)
+        })
+        .ok()?
+        .max(0) as usize;
+    if message_count == 0 {
+        return None;
+    }
+    let location = parsed.get("location");
+    let cwd = resolve_cwd(
+        parsed.get("launchDirectory").and_then(Value::as_str),
+        location
+            .and_then(|l| l.get("workspaceId"))
+            .and_then(Value::as_str),
+        location
+            .and_then(|l| l.get("workspaceKind"))
+            .and_then(Value::as_str),
+        folder_paths,
+    );
+    let model = parsed
+        .get("options")
+        .and_then(|o| o.get("model"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let created_at = parsed.get("createdAt").and_then(Value::as_i64).unwrap_or(0);
+    let updated_at = parsed.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+    let mtime_ms = last_activity.unwrap_or(0).max(updated_at).max(created_at);
+    let native_id = adopted_native_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(orca_session_id);
+    let mut title = parsed
+        .get("conversationName")
+        .and_then(Value::as_str)
+        .and_then(normalize_title_text);
+    let mut first_user_prompt: Option<String> = None;
+    let has_tail = table_exists(&conn, "journal_text_tail");
+    let mut all_messages = Vec::new();
+    let mut preview = Session::default();
+
+    if include_all_messages {
+        let q = format!(
+            "SELECT payload_json FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}
+             ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT ?"
+        );
+        let mut stmt = conn.prepare(&q).ok()?;
+        let rows = stmt
+            .query_map(
+                params![
+                    orca_session_id,
+                    &epoch,
+                    (OPENCODE_CAPTURE_RECORD_LIMIT + 1) as i64
+                ],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()?;
+        for raw in rows.filter_map(Result::ok) {
+            if let Some(msg) = decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
+            {
+                if msg.role == "user" && title.is_none() {
+                    title = normalize_title_text(&msg.text);
+                }
+                all_messages.push(msg);
+            }
+        }
+    } else {
+        if title.is_none() || full_first_user_prompt {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT payload_json FROM journal_items
+                     WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
+                       AND kind = 'message' AND message_role = 'user'
+                     ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5",
+                )
+                .ok()?;
+            let rows = stmt
+                .query_map(params![orca_session_id, &epoch], |r| r.get::<_, String>(0))
+                .ok()?;
+            for raw in rows.filter_map(Result::ok) {
+                if let Some(msg) =
+                    decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw)
+                {
+                    if !msg.text.trim().is_empty() {
+                        if title.is_none() {
+                            title = normalize_title_text(&msg.text);
+                        }
+                        if full_first_user_prompt {
+                            first_user_prompt = extract_full_first_user_prompt_text(&msg.text);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        let q = format!(
+            "SELECT payload_json FROM journal_items WHERE {VISIBLE_MESSAGE_WHERE}
+             ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?"
+        );
+        let mut stmt = conn.prepare(&q).ok()?;
+        let mut tail: Vec<JournalMessage> = stmt
+            .query_map(
+                params![orca_session_id, &epoch, PREVIEW_TURNS as i64],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()?
+            .filter_map(Result::ok)
+            .filter_map(|raw| decode_stored_message(&conn, has_tail, orca_session_id, &epoch, &raw))
+            .collect();
+        if message_count > PREVIEW_TURNS {
+            preview.mark_preview_truncated();
+        }
+        tail.reverse();
+        for msg in tail {
+            preview.preview(
+                &msg.role,
+                &json!(msg.text),
+                msg.timestamp
+                    .as_deref()
+                    .and_then(|timestamp| chrono::DateTime::parse_from_rfc3339(timestamp).ok())
+                    .map(|time| time.with_timezone(&chrono::Utc)),
+            );
+        }
+    }
+
+    let file = Transcript {
+        path: PathBuf::from(format!(
+            "{}#orca-journal:{}",
+            db_path.display(),
+            orca_session_id
+        )),
+        modified: UNIX_EPOCH + Duration::from_millis(mtime_ms.max(0) as u64),
+        agent: provider,
+        root: None,
+    };
+    preview.id = native_id.to_owned();
+    preview.title = title;
+    preview.cwd = cwd;
+    preview.model = model;
+    preview.first = first_user_prompt;
+    preview.count = if include_all_messages {
+        all_messages.len()
+    } else {
+        message_count
+    };
+    preview
+        .timeline(chrono::DateTime::from_timestamp_millis(created_at).filter(|_| created_at > 0));
+    preview.timeline(chrono::DateTime::from_timestamp_millis(mtime_ms).filter(|_| mtime_ms > 0));
+    let mut row = preview.finish_provider(
+        &file,
+        "local",
+        provider,
+        crate::provider_transcript::label(provider),
+        String::new(),
+        None,
+    );
+    row["resumeCommand"] = "".into();
+    Some((row, all_messages))
+}
