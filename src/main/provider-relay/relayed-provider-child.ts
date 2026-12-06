@@ -293,14 +293,15 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
+      // Each retry dispatch rechecks quit and hand-off too: a quit mid-retry hands the agent off.
       const attached = await this.options.channel.reattach(
         this.relayId,
         () => this.output.restartAt(),
         this.options.policy,
-        current
+        () => current() && !this.options.quitting?.()
       )
       if (!attached || !current()) {
-        return
+        return void (current() && this.options.quitting?.() && this.markHandedOff(true))
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()

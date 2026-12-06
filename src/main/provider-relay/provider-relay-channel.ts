@@ -4,6 +4,7 @@ import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
 import { ProviderRelayCompletion } from './provider-relay-completion'
 import { ProviderRelayLinePieces } from './provider-relay-line-pieces'
+import { retryRelayAttach } from './provider-relay-attach-retry'
 import {
   captureProviderRelayInventory,
   retainProviderRelay,
@@ -185,15 +186,25 @@ export class ProviderRelayChannel {
   ): Promise<{ fromSeq: number; result: ProviderRelayAttachResult } | null> {
     const daemonPid = this.daemonPid
     await this.client.ensureConnected()
-    if (!current()) {
-      return null
+    return retryRelayAttach({
+      current,
+      sameHost: () => this.daemonPid === daemonPid,
+      fromSeq,
+      attach: (cursor) => this.attach(relayId, cursor, policy()),
+      tagged: () => this.linePieces.echoes(relayId),
+      removed: () => this.deliverStaleExit(relayId)
+    })
+  }
+
+  /** A superseded attach's dropped exit, once the newer attach finds the relay removed. */
+  private deliverStaleExit(relayId: string): boolean {
+    const exit = this.linePieces.takeStaleExit(relayId)
+    const sink = this.sinks.get(relayId)
+    if (exit && sink) {
+      this.completion.exit(relayId)
+      sink.exit(exit)
     }
-    if (this.daemonPid !== daemonPid) {
-      throw new Error('A different terminal host answered')
-    }
-    const cursor = fromSeq()
-    const result = await this.attach(relayId, cursor, policy())
-    return current() ? { fromSeq: cursor, result } : null
+    return exit !== undefined && sink !== undefined
   }
 
   write(relayId: string, data: string): Promise<unknown> {
@@ -299,8 +310,9 @@ export class ProviderRelayChannel {
   }
 
   private route(event: ChannelEvent): void {
-    // A superseded attach's event: the current one replays its lines and is sent the exit again.
-    if (!this.linePieces.admit(event.sessionId, jsonProperty(event.payload, 'attachmentId'))) {
+    // A superseded attach's event: the current one replays its lines and is sent the exit again
+    // (or, once the relay is removed, finds it gone and gets the kept stale exit).
+    if (!this.linePieces.admit(event)) {
       return
     }
     const sink = this.sinks.get(event.sessionId)
