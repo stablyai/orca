@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -46,9 +46,12 @@ export function WorktreeVisibilitySourceHeading({
   onOpenGlobalSettings
 }: Props): React.JSX.Element {
   const t = useTranslate()
+  const rowRef = useRef<HTMLDivElement>(null)
   const { row, provenance, visibility, foundCount } = source
   const label = getWorktreeVisibilitySourceLabel(row, t)
-  const folderName = row.kind === 'custom' ? getRuntimePathBasename(row.source.rootPath) : ''
+  // Trimmed first: a stored root may keep its trailing separator, which the basename drops.
+  const rootPath = row.kind === 'custom' ? row.source.rootPath.replace(/[\\/]+$/, '') : ''
+  const folderName = getRuntimePathBasename(rootPath)
   const overrideNotice = getWorktreeVisibilityOverrideNotice(provenance, visibility, t)
   const showAllLabel = t(
     'auto.components.sidebar.WorktreeVisibilityDialog.showAllFrom',
@@ -70,6 +73,7 @@ export function WorktreeVisibilitySourceHeading({
   return (
     <div
       {...rowProps}
+      ref={rowRef}
       role="row"
       aria-label={`${label}, ${foundLabel}`}
       data-source-row={source.key}
@@ -85,7 +89,7 @@ export function WorktreeVisibilitySourceHeading({
             // Why CSS, not a measured ellipsis: a content-sized label would size itself to its own truncation.
             <span className="flex min-w-0 text-[13px] font-medium whitespace-pre">
               <span className="min-w-0 shrink-[1000] truncate">
-                {row.source.rootPath.slice(0, row.source.rootPath.length - folderName.length)}
+                {rootPath.slice(0, rootPath.length - folderName.length)}
               </span>
               <span className="min-w-0 truncate">{folderName}</span>
             </span>
@@ -121,7 +125,15 @@ export function WorktreeVisibilitySourceHeading({
               </Button>
             </DropdownMenuTrigger>
           </span>
-          <DropdownMenuContent align="end" className="max-w-80">
+          <DropdownMenuContent
+            align="end"
+            className="max-w-80"
+            onCloseAutoFocus={(event) => {
+              // Why the row: the trigger is outside the list's Tab order, so arrows would stop working there.
+              event.preventDefault()
+              rowRef.current?.focus()
+            }}
+          >
             <DropdownMenuLabel>
               <span className="font-mono font-normal break-all">
                 {row.kind === 'custom'
@@ -131,7 +143,7 @@ export function WorktreeVisibilitySourceHeading({
             </DropdownMenuLabel>
             {provenance && provenance.kind !== 'project-source' ? (
               <DropdownMenuItem
-                disabled={provenance.kind !== 'project-override'}
+                disabled={disabled || provenance.kind !== 'project-override'}
                 onSelect={onUseGlobal}
               >
                 {t('auto.components.sidebar.WorktreeVisibilitySourceList.useGlobal', 'Use global')}

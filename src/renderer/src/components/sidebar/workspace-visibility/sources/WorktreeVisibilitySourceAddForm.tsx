@@ -83,6 +83,7 @@ export function WorktreeVisibilitySourceAddForm({
   if (footer) {
     return (
       <form
+        data-add-source-form=""
         className="grid min-w-0 flex-1 gap-1"
         aria-label={t(
           'auto.components.sidebar.WorktreeVisibilitySourceList.addLocation',

@@ -18,6 +18,8 @@ const SOURCE_HEADING_HEIGHT_PX = 38
 
 type Props = {
   items: readonly WorktreeVisibilityListItem[]
+  /** A new query restarts keyboard position at the first match. */
+  query: string
   scrollElement: HTMLDivElement | null
   busyPath: string | null
   /** Source switches and Show buttons wait while a scan or write is in flight. */
@@ -35,6 +37,7 @@ const getItemKey = (item: WorktreeVisibilityListItem): string => item.key
 
 export function WorktreeVisibilityGroupedList({
   items,
+  query,
   scrollElement,
   busyPath,
   disabled,
@@ -49,7 +52,14 @@ export function WorktreeVisibilityGroupedList({
   // The index is kept with the key so removing the active row (Show) lands on its neighbour.
   const [active, setActive] = useState<{ key: string; index: number } | null>(null)
   const [menuKey, setMenuKey] = useState<string | null>(null)
+  const [activeQuery, setActiveQuery] = useState(query)
+  if (activeQuery !== query) {
+    setActiveQuery(query)
+    setActive(null)
+  }
   const focusPendingRef = useRef(false)
+  // A row shown from the keyboard keeps focus on it until the refresh removes it, then its neighbour takes focus.
+  const showingKeyRef = useRef<string | null>(null)
   const stickyKeys = useMemo(
     () => new Set(items.filter((item) => item.kind === 'source').map(getItemKey)),
     [items]
@@ -67,6 +77,19 @@ export function WorktreeVisibilityGroupedList({
 
   // Focus follows the keyboard; windowed rows mount a frame after the active index moves.
   useLayoutEffect(() => {
+    const showingKey = showingKeyRef.current
+    if (showingKey !== null) {
+      const stillListed = items.some((item) => item.key === showingKey)
+      if (stillListed && busyPath !== null) {
+        return
+      }
+      showingKeyRef.current = null
+      // A failed Show leaves the row in place with focus where it was.
+      if (stillListed) {
+        return
+      }
+      focusPendingRef.current = true
+    }
     if (!focusPendingRef.current || !effectiveKey) {
       return
     }
@@ -84,6 +107,7 @@ export function WorktreeVisibilityGroupedList({
       return
     }
     focusPendingRef.current = true
+    showingKeyRef.current = null
     setActive({ key: next.key, index: nextIndex })
     findRow(next.key)?.focus()
   }
@@ -136,7 +160,7 @@ export function WorktreeVisibilityGroupedList({
     }
     if ((event.key === 'Enter' || event.key === ' ') && !disabled) {
       event.preventDefault()
-      focusPendingRef.current = true
+      showingKeyRef.current = item.key
       onShow(item.worktree.path)
     }
   }

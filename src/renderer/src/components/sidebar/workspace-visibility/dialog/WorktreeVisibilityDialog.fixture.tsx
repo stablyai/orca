@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
@@ -94,6 +95,59 @@ function seedWorktrees(
   return rows
 }
 
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 300))
+
+/** Writes land in the store; the next scan marks shown sources and imported paths visible. */
+async function updateRepoInStore(
+  repoId: string,
+  updates: Parameters<AppState['updateRepo']>[1]
+): Promise<boolean> {
+  await settle()
+  useAppStore.setState((state) => ({
+    repos: state.repos.map((repo) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture writes only the visibility and inbox fields Repo declares.
+      repo.id === repoId ? ({ ...repo, ...updates } as Repo) : repo
+    )
+  }))
+  return true
+}
+
+async function rescanFromStore(failed: boolean): Promise<boolean> {
+  await settle()
+  if (failed) {
+    return false
+  }
+  useAppStore.setState((state) => {
+    const repo = state.repos[0]
+    const listing = state.detectedWorktreesByRepo[repo.id]
+    if (!listing) {
+      return {}
+    }
+    const imported = new Set(repo.importedExternalWorktreePaths ?? [])
+    const preferences = repo.worktreeVisibilitySourcePreferences
+    const isShown = (path: string): boolean =>
+      imported.has(path) ||
+      (path.includes('/.claude/worktrees/')
+        ? preferences?.builtIn?.claude === 'show'
+        : path.startsWith(AGENTS_ROOT) || path.startsWith(LONG_ROOT)
+          ? preferences?.custom?.agents === 'show'
+          : repo.externalWorktreeVisibility === 'show')
+    return {
+      detectedWorktreesByRepo: {
+        ...state.detectedWorktreesByRepo,
+        [repo.id]: {
+          ...listing,
+          worktrees: listing.worktrees.map((worktree) => ({
+            ...worktree,
+            visible: isShown(worktree.path)
+          }))
+        }
+      }
+    }
+  })
+  return true
+}
+
 function dialogFixture(
   count: number,
   {
@@ -130,9 +184,10 @@ function dialogFixture(
           worktrees: seedWorktrees(count, { claudeShown, custom, longest })
         }
       },
-      // Fixtures have no runtime: the authoritative scan resolves (or fails) immediately.
+      // Fixtures have no runtime: scans and writes go through the store after a short delay.
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dialog only awaits the boolean overload.
-      fetchWorktrees: (async () => !failed) as unknown as AppState['fetchWorktrees']
+      fetchWorktrees: (() => rescanFromStore(failed)) as unknown as AppState['fetchWorktrees'],
+      updateRepo: updateRepoInStore
     },
     render: () => (
       <div className="h-[420px] bg-background">

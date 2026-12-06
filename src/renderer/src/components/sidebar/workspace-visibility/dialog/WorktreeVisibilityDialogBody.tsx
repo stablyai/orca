@@ -121,7 +121,8 @@ export function WorktreeVisibilityDialogBody({
           </span>
         </DialogDescription>
       </div>
-      {hidden.length >= SEARCH_MIN_HIDDEN ? (
+      {/* Why the query clause: a filter must stay clearable after Show drops the count below the threshold. */}
+      {hidden.length >= SEARCH_MIN_HIDDEN || query !== '' ? (
         <div className="relative mx-5 mt-3">
           <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
           <Input
@@ -182,6 +183,7 @@ export function WorktreeVisibilityDialogBody({
         ) : null}
         <WorktreeVisibilityGroupedList
           items={items}
+          query={query}
           scrollElement={scrollElement}
           busyPath={busyPath}
           disabled={busy}
@@ -198,7 +200,7 @@ export function WorktreeVisibilityDialogBody({
           {actionError}
         </p>
       ) : null}
-      <div className="flex min-w-0 justify-end px-5 pt-1.5 pb-3" data-add-source-form="">
+      <div className="flex min-w-0 justify-end px-5 pt-1.5 pb-3">
         <WorktreeVisibilitySourceAddForm footer disabled={busy} onAdd={onAdd} />
       </div>
     </>
