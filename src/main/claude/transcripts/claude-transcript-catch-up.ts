@@ -154,14 +154,13 @@ export async function catchUpClaudeTranscript(input: {
   }
   return caughtUp
 
-  async function prepare({
-    view,
-    history,
-    signal,
-    check,
-    yieldTurn,
-    warn
-  }: Parameters<Parameters<typeof runHistoryCatchUp<ClaudeHistoryView>>[0]['prepare']>[0]) {
+  async function prepare(
+    context: Parameters<Parameters<typeof runHistoryCatchUp<ClaudeHistoryView>>[0]['prepare']>[0]
+  ) {
+    const { view, history, signal, check, yieldTurn, warn } = context
+    complete = false
+    runningTurnEnd = null
+    settle = undefined
     // Decided from the journal first, so a chat with nothing to import touches no files.
     const planned = await view()
     check()
