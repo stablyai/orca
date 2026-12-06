@@ -32,7 +32,6 @@ import type { GlobalSettings } from '../../shared/settings/global-settings-types
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
 const FAILURE_OUTPUT_ENTRIES = 32
-
 function keepsAutomaticGeneration(
   settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
   record: AgentSessionRecord
@@ -50,9 +49,7 @@ function keepsAutomaticGeneration(
           DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName))
   )
 }
-
 const waitFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 type NamingStore = NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
 type NamingRunFailure = Exclude<StructuredChatNameGeneration, null | { name: string }>
 
@@ -208,9 +205,12 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     )
   }
 
-  async function prepare(request: NamingRequest): Promise<NamingRequest | null> {
+  async function prepare(
+    request: NamingRequest,
+    stillDesired: () => boolean
+  ): Promise<NamingRequest | null> {
     const store = deps.getStore()
-    if (!store || !applicable(request)) {
+    if (!store || !stillDesired() || !applicable(request)) {
       return null
     }
     const { record, automatic } = request
@@ -230,7 +230,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         ? deps.readFirstPrompt(record.sessionId, hostStartedAt)
         : deps.readJournalFirstPrompt(record.sessionId))
     )
-    if (!hasStructuredChatPromptText(firstPrompt) || !applicable(request)) {
+    if (!hasStructuredChatPromptText(firstPrompt) || !stillDesired() || !applicable(request)) {
       return null
     }
     if (!automatic) {

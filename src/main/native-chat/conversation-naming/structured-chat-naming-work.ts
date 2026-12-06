@@ -5,7 +5,7 @@ type NamingJob = { desired?: NamingRequest; executing?: NamingRequest; preparing
 
 export function createStructuredChatNamingWork(deps: {
   applicable: (request: NamingRequest) => boolean
-  prepare: (request: NamingRequest) => Promise<NamingRequest | null>
+  prepare: (request: NamingRequest, stillDesired: () => boolean) => Promise<NamingRequest | null>
   execute: (request: NamingRequest, firstPrompt: string) => Promise<void>
   changed: (record: AgentSessionRecord) => void
   warn: (sessionId: string, error: unknown) => void
@@ -54,7 +54,7 @@ export function createStructuredChatNamingWork(deps: {
           while (job.desired && job.desired.firstPrompt === undefined) {
             const request = job.desired
             try {
-              const prepared = await deps.prepare(request)
+              const prepared = await deps.prepare(request, () => job.desired === request)
               if (job.desired === request) {
                 job.desired = prepared ?? undefined
               }
