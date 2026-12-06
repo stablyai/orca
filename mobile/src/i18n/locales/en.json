@@ -8973,7 +8973,8 @@
       "offlineSeenJustNow": "Offline · seen just now",
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
-      "clear": "Clear"
+      "clear": "Clear",
+      "results": "Results"
     },
     "swipe": {
       "read": "Read",
