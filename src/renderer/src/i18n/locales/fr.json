@@ -1757,7 +1757,10 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
-          "aboutTitle": "À propos"
+          "aboutTitle": "À propos",
+          "lineNumbers": "numéros de ligne",
+          "gutter": "gouttière",
+          "codeBlock": "bloc de code"
         }
       },
       "cli": {
@@ -1820,7 +1823,15 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "auteur",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "markdownSourceLineNumbers": {
+        "title": "Numéros de ligne de la source",
+        "description": "Affiche la ligne du fichier source de chaque bloc dans l’aperçu Markdown et l’éditeur enrichi."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Numéros de ligne des blocs de code",
+        "description": "Numérote les lignes des blocs de code dans l’aperçu Markdown et l’éditeur enrichi."
+      }
     },
     "openInApp": {
       "preset": {

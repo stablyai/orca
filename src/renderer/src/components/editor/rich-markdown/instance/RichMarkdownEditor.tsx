@@ -26,6 +26,7 @@ import {
 } from '../commands/rich-markdown-context-command-routing'
 import { useRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import { useRichMarkdownPendingFocus } from './useRichMarkdownPendingFocus'
+import { useRichMarkdownSourceLineNumbers } from '../line-numbers/useRichMarkdownSourceLineNumbers'
 import { useRichMarkdownSuperscriptLinkSetup } from '../citations/useRichMarkdownSuperscriptLinkSetup'
 import {
   formatSelectedHtmlSuperscriptLinkStatus,
@@ -284,6 +285,7 @@ export default function RichMarkdownEditor({
     worktreeRoot
   })
 
+  const hasLineGutter = useRichMarkdownSourceLineNumbers(editor, content, markdownSourceLineOffset)
   const handleLocalImagePick = useLocalImagePick(editor, filePath, worktreeId, runtimeEnvironmentId)
   const {
     handleLinkSave,
@@ -342,6 +344,7 @@ export default function RichMarkdownEditor({
       headerSlot={headerSlot}
       reviewRailExpanded={review.reviewRailExpanded}
       reviewRailVisible={review.reviewRailVisible}
+      showSourceLineNumbers={hasLineGutter}
       notePositions={review.notePositions}
       activeReviewCommentId={review.activeReviewCommentId}
       attentionReviewCommentId={review.attentionReviewCommentId}

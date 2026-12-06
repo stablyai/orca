@@ -30,6 +30,7 @@ import type { TerminalColorOverrideGlobalSettings } from '../terminal-themes/ter
 import type { BotsGlobalSettings } from '../bots-global-settings'
 import type { WindowMaterialSettings } from '../app-lifecycle/windows/window-material'
 import type { EditorSaveSettings } from '../editor/saving/editor-save-settings'
+import type { MarkdownLineNumberSettings } from '../editor/markdown/markdown-line-number-settings'
 import type { NestedWorkerDepthSettings } from '../orchestration/workers/nested-worker-depth'
 import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-control-settings'
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
@@ -91,6 +92,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WindowMaterialSettings &
   DesktopWindowSettings &
   EditorSaveSettings &
+  MarkdownLineNumberSettings &
   BotsGlobalSettings &
   BrowserPasswordsGlobalSettings &
   BrowserMemorySaverGlobalSettings &

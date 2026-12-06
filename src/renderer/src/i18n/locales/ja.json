@@ -730,7 +730,10 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
-          "aboutTitle": "バージョン情報"
+          "aboutTitle": "バージョン情報",
+          "lineNumbers": "行番号",
+          "gutter": "ガター",
+          "codeBlock": "コードブロック"
         }
       },
       "cli": {
@@ -793,7 +796,15 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作成者",
-      "inlineBlameKeywordAnnotation": "注釈"
+      "inlineBlameKeywordAnnotation": "注釈",
+      "markdownSourceLineNumbers": {
+        "title": "ソースの行番号",
+        "description": "Markdown プレビューとリッチエディターで各ブロックのソースファイル上の行番号を表示します。"
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "コードブロックの行番号",
+        "description": "Markdown プレビューとリッチエディターでコードブロックの各行に番号を付けます。"
+      }
     },
     "openInApp": {
       "preset": {

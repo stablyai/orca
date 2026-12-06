@@ -252,7 +252,7 @@
   --rich-md-pad-end: 32px;
   /* Why: start padding always assumes the rail is reserved, so opening a draft or toggling notes never moves the column. */
   --rich-md-pad-start: max(
-    32px,
+    var(--rich-md-pad-min, 32px),
     min(
       (100% - var(--rich-md-measure)) / 2,
       100% - var(--rich-md-measure) - var(--rich-md-rail-reserve)
@@ -266,6 +266,36 @@
 
 .rich-markdown-editor-shell.has-rich-markdown-review-notes {
   --rich-md-pad-end: var(--rich-md-rail-reserve);
+}
+
+/* Source-line gutter (Settings > Markdown); shared drawing lives in markdown-line-numbers.css. */
+.rich-markdown-editor-shell.has-markdown-source-line-numbers {
+  /* Why: fits five digits left of the text column when a narrow pane would pad only 32px. */
+  --rich-md-pad-min: calc(3.6 * (14px + var(--editor-font-zoom-level, 0) * 1px));
+}
+
+.rich-markdown-editor-shell.has-markdown-source-line-numbers .rich-markdown-editor {
+  /* Why: the gutter's containing block; transform, unlike contain, keeps margins collapsing. Its
+     edge is the pane's, so numbers are placed from the editor's start padding. */
+  transform: translateX(0);
+  --md-line-number-content-start: var(--rich-md-pad-start);
+}
+
+/* Code and raw HTML blocks number their outer box; drop past the pre's top padding (and border). */
+.has-markdown-source-line-numbers :is(.rich-markdown-code-block-view, .raw-markdown-html-block) {
+  --md-line-number-line-height: 1.55;
+}
+
+.has-markdown-source-line-numbers .rich-markdown-code-block-view[data-line-number]::before {
+  margin-top: 15px;
+}
+
+.has-markdown-source-line-numbers .raw-markdown-html-block[data-line-number]::before {
+  margin-top: 14px;
+}
+
+.has-markdown-source-line-numbers .rich-markdown-editor table {
+  --md-line-number-scale: 0.95;
 }
 
 /* Why: centre with the editor's own padding so clicks in the side margin still land in ProseMirror. */
@@ -1056,6 +1086,38 @@
 .rich-markdown-editor pre code {
   padding: 0;
   background: transparent;
+}
+
+/* Code block line numbers (Settings > Markdown): file editor only, beside the scrolling pre. */
+.rich-markdown-code-block-wrapper > .code-block-line-numbers {
+  display: none;
+}
+
+.rich-markdown-editor-shell .rich-markdown-code-block-wrapper.has-code-line-numbers {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.rich-markdown-editor-shell
+  .rich-markdown-code-block-wrapper.has-code-line-numbers
+  > .code-block-line-numbers {
+  display: block;
+  /* Matches the pre's vertical padding and line height so each number sits on its line. */
+  padding: 14px 18px 14px 14px;
+  line-height: 1.55;
+}
+
+.rich-markdown-editor-shell .rich-markdown-code-block-wrapper.has-code-line-numbers > pre {
+  padding-left: 0;
+  /* Why: a wrapped line would push later numbers off their lines; !important beats the node
+     view's inline pre-wrap, and only here, where the gutter is shown. */
+  white-space: pre !important;
+}
+
+.rich-markdown-editor-shell
+  .rich-markdown-code-block-wrapper.has-code-line-numbers
+  > :is(.mermaid-preview, .carousel-preview) {
+  grid-column: 1 / -1;
 }
 
 /* React NodeView has no code wrapper; Lowlight decorates pre directly, requiring pre > .hljs-* selectors. */

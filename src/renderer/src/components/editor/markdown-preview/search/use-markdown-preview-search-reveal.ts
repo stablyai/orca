@@ -116,11 +116,16 @@ export function useMarkdownPreviewSearchReveal({
       const viewport = container.getBoundingClientRect()
       const codeViewport = range.startContainer.parentElement?.closest('pre')
       const codeBounds = codeViewport?.getBoundingClientRect()
-      const horizontalOffset = codeBounds
-        ? bounds.left < codeBounds.left || bounds.width > codeBounds.width
-          ? Math.floor(bounds.left - codeBounds.left)
-          : Math.max(0, Math.ceil(bounds.right - codeBounds.right))
-        : 0
+      // A sticky line-number gutter covers the left edge of the code viewport.
+      const codeLeft =
+        codeViewport?.querySelector(':scope > .code-block-line-numbers')?.getBoundingClientRect()
+          .right ?? codeBounds?.left
+      const horizontalOffset =
+        codeBounds && codeLeft !== undefined
+          ? bounds.left < codeLeft || bounds.width > codeBounds.right - codeLeft
+            ? Math.floor(bounds.left - codeLeft)
+            : Math.max(0, Math.ceil(bounds.right - codeBounds.right))
+          : 0
       if (horizontalOffset && codeViewport) {
         codeViewport.scrollTo({ left: codeViewport.scrollLeft + horizontalOffset })
       }
