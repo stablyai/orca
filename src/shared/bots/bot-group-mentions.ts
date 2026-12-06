@@ -30,11 +30,11 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 const UNADDRESSED_PROSE =
   /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too: quoted, or rooted at a path.
-const FILE_REFERENCE = new RegExp(
-  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*`,
-  'giu'
-)
+// A file's `@path`, as drops and attachments write it, is data too: quoted (`@"..."` / `@'...'`)
+// before prose masking so its quotes don't leave a bare `@`, and unquoted `@/path` after prose
+// masking so `\S*` cannot swallow a closing quote or backtick and merge later `@Name` mentions.
+const QUOTED_FILE_REFERENCE = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE.source, 'giu')
+const UNQUOTED_FILE_REFERENCE = /@(?:[\\/~]|[a-z]:[\\/])\S*/giu
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -124,8 +124,9 @@ function roomMentions(
 ): BotGroupMention[] {
   return botGroupMentions(
     text
-      .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length)),
+      .replace(QUOTED_FILE_REFERENCE, (file) => ' '.repeat(file.length))
+      .replace(unaddressed, (prose) => ' '.repeat(prose.length))
+      .replace(UNQUOTED_FILE_REFERENCE, (file) => ' '.repeat(file.length)),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
