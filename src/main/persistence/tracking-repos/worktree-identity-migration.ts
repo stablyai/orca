@@ -10,6 +10,7 @@ import {
   workspaceSessionPartitionIdsForHost
 } from '../../../shared/workspace-session/workspace-session-partition-owner'
 import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
+import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
@@ -48,15 +49,33 @@ export function worktreeIdentityMigrationTouchesOtherHostSessions(
   state: PersistedState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  /** Two spellings of one checkout: another host's "last active workspace" pointer may follow. */
+  allowActivePointers = false
 ): boolean {
   const owned = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
   return Object.entries(state.workspaceSessionsByHostId ?? {}).some(
     ([partition, session]) =>
       !owned.has(workspaceSessionPartitionHostId(partition)) &&
       !!session &&
-      migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId) !== null
+      migrateWorkspaceSessionWorktreeIdentity(
+        allowActivePointers ? withoutActivePointers(session) : session,
+        oldWorktreeId,
+        newWorktreeId
+      ) !== null
   )
+}
+
+/** The fields that only name which workspace was focused; they carry no saved rows. */
+function withoutActivePointers(session: WorkspaceSessionState): WorkspaceSessionState {
+  const {
+    activeWorktreeId: _worktree,
+    activeWorkspaceKey: _workspace,
+    activeWorktreeIdsOnShutdown: _shutdown,
+    lastVisitedAtByWorktreeId: _visited,
+    ...rest
+  } = session
+  return { ...rest, activeWorktreeId: null }
 }
 
 /** Plain records keyed by worktree id; the migration moves and the collision check probes the same list. */
@@ -76,7 +95,9 @@ function worktreeKeyedRecords(state: PersistedState): Record<string, unknown>[] 
 export function migrateWorktreeIdentity(
   state: PersistedState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
+  mergeDestination = false
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
@@ -157,15 +178,23 @@ export function migrateWorktreeIdentity(
   }
 
   // Publish replacements: rollback of an in-flight session write keeps the previous objects.
-  const localSession =
-    state.workspaceSession &&
-    migrateWorkspaceSessionWorktreeIdentity(state.workspaceSession, oldWorktreeId, newWorktreeId)
+  const migrateSession = (session: WorkspaceSessionState): WorkspaceSessionState | null => {
+    const folded = mergeDestination
+      ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
+      : null
+    return (
+      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId) ??
+      folded
+    )
+  }
+  const localSession = state.workspaceSession && migrateSession(state.workspaceSession)
   if (localSession) {
     state.workspaceSession = localSession
     changed = true
   }
-  const partitions = replaceWorkspaceSessionPartitions(state.workspaceSessionsByHostId, (session) =>
-    migrateWorkspaceSessionWorktreeIdentity(session, oldWorktreeId, newWorktreeId)
+  const partitions = replaceWorkspaceSessionPartitions(
+    state.workspaceSessionsByHostId,
+    migrateSession
   )
   if (partitions !== state.workspaceSessionsByHostId) {
     state.workspaceSessionsByHostId = partitions

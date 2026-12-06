@@ -24,6 +24,8 @@ export type InstanceListing = {
   kept: Promise<void> | null
   /** Its cleanup is still running: every ask joins this listing until it ends, fresh or not. */
   cleaning: boolean
+  /** Marked stale by a shared relay hand-back/exit so callers re-query the daemon fresh. */
+  invalidated?: boolean
   /** The answer once it arrived, for reads that need no ask. */
   answer: Map<string, ProviderRelayInfo> | null
   keep: () => Promise<void>
@@ -39,6 +41,32 @@ const idleStoppedRelays = new Map<string, Set<string>>()
 const relayIdFilterSupport = new Map<string, RelayIdFilterSupport>()
 /** Latest `closesFinishedRelays` observed for each daemon start. */
 const reportsOutputEndedByInstance = new Map<string, boolean>()
+/** Monotonic invalidation counter preventing pre-handback in-flight listings from populating the cache. */
+let listingEpoch = 0
+
+export function currentProviderRelayListingEpoch(): number {
+  return listingEpoch
+}
+
+export function invalidateProviderRelayInstanceListing(instance?: string, relayId?: string): void {
+  listingEpoch++
+  if (instance !== undefined) {
+    const entry = instanceListings.get(instance)
+    if (entry) {
+      entry.invalidated = true
+      instanceListings.delete(instance)
+    }
+    return
+  }
+  if (relayId !== undefined) {
+    for (const [key, entry] of instanceListings) {
+      if (!entry.answered || entry.answer?.has(relayId)) {
+        entry.invalidated = true
+        instanceListings.delete(key)
+      }
+    }
+  }
+}
 
 function touchBounded<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key)
@@ -89,9 +117,13 @@ export function noteTargetedProviderRelayObservation(
   relayId: string,
   info: ProviderRelayInfo | null,
   reportsOutputEnded: boolean,
-  listingBefore: InstanceListing | undefined
+  listingBefore: InstanceListing | undefined,
+  epochBefore?: number
 ): void {
   noteReportsOutputEnded(instance, reportsOutputEnded)
+  if (epochBefore !== undefined && epochBefore !== listingEpoch) {
+    return
+  }
   const current = instanceListings.get(instance)
   // Never overwrite a newer full listing that answered while this targeted request was in flight.
   if (current && current !== listingBefore && current.answered) {
@@ -225,10 +257,12 @@ export function adoptProviderRelayFullListing(
   channel: ProviderRelayChannel,
   instance: string,
   result: ProviderRelayListResult,
-  listingBefore: InstanceListing | undefined
+  listingBefore: InstanceListing | undefined,
+  epochBefore?: number
 ): InstanceListing {
   const reportsOutputEnded = result.closesFinishedRelays === true
   const answer = new Map(result.relays.map((info) => [info.relayId, info]))
+  const invalidated = epochBefore !== undefined && epochBefore !== listingEpoch
   const entry: InstanceListing = {
     settledAt: Date.now(),
     answered: true,
@@ -236,6 +270,7 @@ export function adoptProviderRelayFullListing(
     listing: Promise.resolve(answer),
     kept: null,
     cleaning: false,
+    ...(invalidated ? { invalidated: true } : {}),
     answer,
     keep: () => keepListedProviderRelays(channel, instance, result.relays)
   }
@@ -244,7 +279,7 @@ export function adoptProviderRelayFullListing(
   if (!(current && current !== listingBefore && current.answered)) {
     replaceIdleStoppedRelays(instance, result.relays)
   }
-  if (current === listingBefore) {
+  if (!invalidated && current === listingBefore) {
     pruneExpiredInstanceListings(instance)
     instanceListings.set(instance, entry)
   }

@@ -99,6 +99,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
+  /** See `StructuredAgentLaunchSources.resolveOwnSkills`. */
+  resolveSessionOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
   /** The chat's bot folder brought up to date, as a launch would load it, with no launch
    *  bookkeeping; rejects when it can't be. A resting chat's `/` probe loads the same root. */
   prepareSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
@@ -108,6 +110,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
+  /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */
+  teammateListsChat?: StructuredAgentSessionHostDeps['teammateListsChat']
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   /** Which login-shell variables Codex and Claude children inherit; absent inherits all. */
   resolveShellEnvironmentPolicy?: () => NativeChatShellEnvironmentPolicy

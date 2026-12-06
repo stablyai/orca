@@ -142,6 +142,11 @@ export function normalizeLoadedGlobalSettings(
     agentsSidebarMigratedFromExperimental:
       parsed.settings?.agentsSidebarMigratedFromExperimental === true ||
       migratedExperimentalActivity,
+    experimentalAgentDashboardEverEnabled:
+      parsed.settings?.experimentalAgentDashboardEverEnabled === true ||
+      parsed.settings?.experimentalAgentDashboardPopout === true ||
+      // Only 'popout' proves a choice: v1.4.156-v1.4.175 saved 'in-window' as the default.
+      parsed.settings?.experimentalAgentDashboardMode === 'popout',
     compactWorktreeCards: loadedCompactWorktreeCards,
     experimentalCompactWorktreeCards: undefined,
     terminalMacOptionAsAlt: migratedOptionAsAlt,

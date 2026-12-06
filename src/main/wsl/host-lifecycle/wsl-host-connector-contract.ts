@@ -4,6 +4,7 @@ import type {
   WslHostStatus
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
+import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type {
   WslOrcadConnectIntent,
@@ -54,5 +55,9 @@ export type WslHostServiceDependencies = {
   ready: (environmentId: string, distro: string) => void
   removed: (environmentId: string) => Promise<void> | void
   /** Test seam; production runs the task once a running list confirms the distro runs again. */
-  deferUntilRunning?: (distro: string, key: string, task: () => unknown) => void
+  deferUntilRunning?: (distro: string, key: string, task: () => unknown) => (() => void) | void
+  /** Test seam for the launch connect's one running-list read (#49559); never boots a distro. */
+  readRunningDistros?: () => Promise<WslRunningDistrosRead>
+  /** Test seam: the distro's registration GUID (reg.exe, not wsl.exe); null when unreadable. */
+  readDistroId?: (distro: string) => Promise<string | null>
 }

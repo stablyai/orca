@@ -77,6 +77,9 @@ export async function completePaneAdoption(
     assertSpawnReplyWasLive(result)
     runtime?.assertPtyRegistrationAllowed?.(result.id, result.incarnationId)
     const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const continuedSnapshotSeq = result.providerSequence
+      ? runtime?.resolveProviderSnapshotSequence?.(result.id, result.providerSequence)
+      : undefined
     const snapshotSeq = result.providerSequence
       ? runtime?.synchronizePtyOutputSequenceFromProvider?.(
           result.id,
@@ -153,8 +156,10 @@ export async function completePaneAdoption(
             : undefined
           : cachedShell
       : undefined
+    const provedSnapshotSeq =
+      continuedSnapshotSeq ?? (beforeReconcile <= beforeAttach ? snapshotSeq : undefined)
     const response = {
-      ...provenSpawnResponse(result, beforeReconcile <= beforeAttach ? snapshotSeq : undefined),
+      ...provenSpawnResponse(result, provedSnapshotSeq),
       ...(effectiveShellOverride ? { effectiveShellOverride } : {})
     }
     if (rejected) {
