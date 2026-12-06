@@ -26178,7 +26178,6 @@
       "reviews": "리뷰",
       "tasks": "이슈 및 작업",
       "openItem": "{{label}} 열기",
-      "open": "링크 열기",
       "unlinkItem": "{{label}} 연결 해제",
       "unlink": "워크스페이스에서 연결 해제",
       "details": "워크스페이스 세부 정보",
