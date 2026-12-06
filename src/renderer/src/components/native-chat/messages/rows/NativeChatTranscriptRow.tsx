@@ -22,6 +22,7 @@ import { NativeChatRewindContext } from '../actions/native-chat-rewind-context'
 import { nativeChatRowOffersRewind } from '../../../../../../shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { NativeChatForkContext } from '../actions/native-chat-fork-context'
 import { nativeChatSlotOffersFork } from '../actions/native-chat-side-chat-fork-point'
+import { NATIVE_CHAT_RECAP_FORK_SUPPORT } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatSlackMirrorPost } from '../../slack-mirror/NativeChatSlackMirrorPost'
@@ -303,7 +304,16 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           }
           fork={
             fork &&
-            nativeChatSlotOffersFork(slot, { chat: fork, latestTurnKey: context.latestTurnKey })
+            (fork.offersRow
+              ? fork.offersRow(slot)
+              : nativeChatSlotOffersFork(slot, {
+                  // Recap-only: every finished reply offers the Fork window.
+                  chat:
+                    fork.support.kind === 'none'
+                      ? { ...fork, support: NATIVE_CHAT_RECAP_FORK_SUPPORT }
+                      : fork,
+                  latestTurnKey: context.latestTurnKey
+                }))
               ? fork.rowAction
               : undefined
           }

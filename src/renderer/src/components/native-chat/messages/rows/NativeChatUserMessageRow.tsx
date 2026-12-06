@@ -12,6 +12,7 @@ import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/nativ
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
+import { NativeChatUserForkAction } from '../actions/NativeChatUserForkAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
@@ -46,7 +47,8 @@ function UserMessageMeta({
   timestamp,
   sending,
   replyable,
-  rewind
+  rewind,
+  forkItemId
 }: {
   markdown: string
   messageId: string
@@ -55,6 +57,8 @@ function UserMessageMeta({
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
+  /** Your message's journal item, so Fork can copy the chat up to just before it. */
+  forkItemId?: string
 }): React.JSX.Element | null {
   if (!markdown && timestamp === null && !rewind) {
     return null
@@ -72,6 +76,9 @@ function UserMessageMeta({
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
       {rewind && !sending ? (
         <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
+      ) : null}
+      {forkItemId && !sending ? (
+        <NativeChatUserForkAction itemId={forkItemId} text={markdown} />
       ) : null}
     </div>
   )
@@ -218,6 +225,7 @@ export function NativeChatUserMessageRow({
           sending={sending}
           replyable={replyable}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
+          {...(message.source === 'transcript' ? { forkItemId: message.id } : {})}
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}

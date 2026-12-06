@@ -31,7 +31,8 @@ export function useNativeChatSideChat(
   const [point, reportForkPoint] = useState<NativeChatSideChatForkPoint>({ kind: 'no-reply' })
   const t = useTranslate()
   return useMemo(() => {
-    if (!fork) {
+    // A recap-only fork can't copy the chat a side chat continues, so `/btw` stays the agent's.
+    if (!fork || fork.support.kind === 'none') {
       return undefined
     }
     // A rewind may have dropped the reported response before the list said so.
