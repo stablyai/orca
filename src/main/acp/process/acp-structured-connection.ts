@@ -25,7 +25,7 @@ export type AcpKeptSessionLike = Pick<
   | 'openWork'
   | 'releaseOutput'
 > & {
-  earlierPrompts?: () => readonly KeptAcpAdoptedPrompt[]
+  earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
 }
 
 export type AcpStructuredConnection = Pick<
