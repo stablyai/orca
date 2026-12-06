@@ -10,6 +10,7 @@ import {
   BotImportPlanInputSchema
 } from '../../shared/bots/bot-import-cards'
 import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
@@ -33,7 +34,7 @@ async function readCardFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   })
   let value: unknown
   try {
-    value = JSON.parse(text)
+    value = parseJsonWithoutByteOrderMark(text)
   } catch {
     throw new RuntimeClientError('invalid_argument', `${path} is not valid JSON.`)
   }
