@@ -82,6 +82,11 @@ async function openNewCommandAfterFailedSave(client: RpcClient) {
     )
   })
   const renderer = tree!
+  // Without the loaded list, Save has nothing to roll back to and sends nothing.
+  for (let wait = 0; props(renderer, 'List').disabled && wait < 20; wait++) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+  }
+  expect(props(renderer, 'List').disabled).toBe(false)
   act(() => props(renderer, 'List').onAdd())
   act(() => props(renderer, 'Editor').onChange({ label: 'Build', command: 'npm run build' }))
   await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
