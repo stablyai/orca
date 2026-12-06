@@ -30275,6 +30275,7 @@
           "reply": "Уже занимаюсь."
         },
         "connectAnother": "Подключить другое рабочее пространство Slack",
+        "continue": "Продолжить настройку",
         "connect": "Подключить Slack",
         "openInSlack": "Написать ему в Slack",
         "cancel": "Отмена"

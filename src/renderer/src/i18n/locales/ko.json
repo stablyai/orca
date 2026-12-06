@@ -29839,6 +29839,7 @@
           "reply": "바로 시작하겠습니다."
         },
         "connectAnother": "다른 Slack 워크스페이스 연결",
+        "continue": "설정 계속하기",
         "connect": "Slack 연결",
         "openInSlack": "Slack에서 메시지 보내기",
         "cancel": "취소"

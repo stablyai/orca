@@ -28898,6 +28898,7 @@
           "reply": "馬上處理。"
         },
         "connectAnother": "連線其他 Slack 工作區",
+        "continue": "繼續設定",
         "connect": "連線 Slack",
         "openInSlack": "在 Slack 中傳送訊息給它",
         "cancel": "取消"

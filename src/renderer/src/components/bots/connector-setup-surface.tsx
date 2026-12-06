@@ -16,6 +16,7 @@ export function ConnectorSetupPill({
   text,
   badge,
   done = false,
+  resumeLabel,
   stopLabel,
   onExpand,
   onStop,
@@ -26,6 +27,7 @@ export function ConnectorSetupPill({
   badge: 'done' | 'waiting' | null
   /** Expand reads Review once the setup has something new to show. */
   done?: boolean
+  resumeLabel?: string
   /** Names the setup ✕ ends, e.g. "Stop adding Scout to Linear". */
   stopLabel: string
   onExpand: () => void
@@ -34,13 +36,18 @@ export function ConnectorSetupPill({
 }): React.JSX.Element {
   const t = useTranslate()
   const textId = useId()
+  const highlightResume = resumeLabel !== undefined
+  const truncateText = aboveWorkspace || highlightResume
   return createPortal(
     <div
       role="status"
       aria-labelledby={textId}
       data-connector-setup-surface=""
       className={cn(
-        'fixed bottom-9 left-1/2 flex h-9 w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border border-floating-border bg-popover pr-1 pl-0.5 text-[13px] text-popover-foreground shadow-floating',
+        'fixed bottom-9 left-1/2 flex w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border pr-1 text-[13px] text-popover-foreground',
+        highlightResume
+          ? 'min-h-[42px] border-(--notice-border) bg-(--notice-surface) py-1 pl-1.5 shadow-notice [--accent:var(--notice-accent)] [--accent-foreground:var(--notice-accent-foreground)]'
+          : 'h-9 border-floating-border bg-popover pl-0.5 shadow-floating',
         aboveWorkspace ? 'z-[47]' : 'z-40'
       )}
     >
@@ -52,14 +59,20 @@ export function ConnectorSetupPill({
         id={textId}
         className={cn(
           'ml-0.5 min-w-0 flex-1 font-medium',
-          aboveWorkspace ? 'truncate' : 'flex whitespace-pre'
+          truncateText ? 'truncate' : 'flex whitespace-pre'
         )}
-        title={aboveWorkspace && typeof text === 'string' ? text : undefined}
+        title={truncateText && typeof text === 'string' ? text : undefined}
       >
         {text}
       </p>
-      <Button size="sm" variant="ghost" onClick={onExpand}>
-        {done ? t('bots.github.pill.review', 'Review') : t('bots.github.pill.expand', 'Expand')}
+      <Button
+        size={highlightResume ? 'sm-wrap' : 'sm'}
+        variant={highlightResume ? 'notice-primary' : 'ghost'}
+        className={highlightResume ? 'max-w-[45%]' : undefined}
+        onClick={onExpand}
+      >
+        {resumeLabel ??
+          (done ? t('bots.github.pill.review', 'Review') : t('bots.github.pill.expand', 'Expand'))}
       </Button>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -102,6 +115,7 @@ export function ConnectorSetupDialog({
   service,
   botName,
   waiting,
+  pillResumeLabel,
   pillAboveWorkspace = false,
   children
 }: {
@@ -114,6 +128,7 @@ export function ConnectorSetupDialog({
   botName: string
   /** The page is still being waited on. */
   waiting: boolean
+  pillResumeLabel?: string
   pillAboveWorkspace?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
@@ -132,6 +147,7 @@ export function ConnectorSetupDialog({
             service
           })}
           badge={waiting ? 'waiting' : null}
+          resumeLabel={pillResumeLabel}
           stopLabel={t('bots.connectorSetup.pill.stop', 'Stop adding {{name}} to {{service}}', {
             name: botName,
             service

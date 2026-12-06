@@ -31143,6 +31143,7 @@
           "reply": "Je m’en occupe."
         },
         "connectAnother": "Connecter un autre espace de travail Slack",
+        "continue": "Continuer la configuration",
         "connect": "Connecter Slack",
         "openInSlack": "Lui écrire dans Slack",
         "cancel": "Annuler"
