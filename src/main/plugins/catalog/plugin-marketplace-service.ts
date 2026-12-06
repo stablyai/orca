@@ -100,7 +100,7 @@ export class PluginMarketplaceService {
 
   async listSources(): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
-    const sources = await this.teamPolicy.list(this.store)
+    const sources = await this.listConfiguredSources()
     return Promise.all(
       sources.map(async (source) => {
         let error = this.sourceErrors.get(source.id)
@@ -111,6 +111,10 @@ export class PluginMarketplaceService {
         return pluginMarketplaceSourceState(source, snapshot, error, this.teamPolicy)
       })
     )
+  }
+
+  listConfiguredSources(): Promise<PluginMarketplaceRegisteredSource[]> {
+    return this.teamPolicy.list(this.store)
   }
 
   async addSource(source: PluginMarketplaceGitSource): Promise<PluginMarketplaceSourceState> {

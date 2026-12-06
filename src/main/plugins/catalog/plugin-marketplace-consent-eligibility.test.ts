@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
 import { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -14,6 +15,7 @@ import { installStagedPluginTree } from '../installation/plugin-install-staging'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
 import { withInstalledMarketplaceEligibility } from './plugin-marketplace-install-eligibility'
+import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 
 const roots: string[] = []
 const services: PluginService[] = []
@@ -23,8 +25,8 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-it.each(['withdrawn', 'unchanged'] as const)(
-  'checks the installed offer before persisting consent when the catalog is %s',
+it.each(['withdrawn', 'unchanged', 'pending community seed'] as const)(
+  'checks the installed offer before persisting consent (%s)',
   async (offer) => {
     const root = await mkdtemp(join(tmpdir(), 'orca-catalog-consent-'))
     roots.push(root)
@@ -45,16 +47,23 @@ it.each(['withdrawn', 'unchanged'] as const)(
       }
     }
     await catalogStore.writeSnapshot({ source, ...snapshot })
+    const pendingCommunity = Promise.withResolvers<PluginMarketplaceFetchResult>()
+    const communityStarted = Promise.withResolvers<void>()
     const marketplace = new PluginMarketplaceService({
       pluginsDataDir: join(root, 'plugins-data'),
       store: catalogStore,
-      fetcher: async () =>
-        offer === 'unchanged'
-          ? snapshot
-          : {
+      fetcher: async ({ source: requestedSource }) => {
+        if (requestedSource.url === COMMUNITY_MARKETPLACE_GIT_SOURCE.url) {
+          communityStarted.resolve()
+          return pendingCommunity.promise
+        }
+        return offer === 'withdrawn'
+          ? {
               marketplaceCommit: 'd'.repeat(40),
               marketplace: { ...snapshot.marketplace, plugins: [] }
             }
+          : snapshot
+      }
     })
     const stagingDir = join(root, 'source')
     await mkdir(stagingDir)
@@ -110,22 +119,52 @@ it.each(['withdrawn', 'unchanged'] as const)(
     services.push(pluginService)
     await pluginService.refresh()
     await marketplace.refreshSource(source.id)
-    const approval = applyPluginConsent({
-      store,
-      pluginService,
-      pluginKey: 'samples.demo',
-      reviewedFingerprint: installed.consentFingerprint,
-      decision: 'approve'
-    })
-    await (offer === 'withdrawn'
-      ? expect(approval).rejects.toThrow(
-          'marketplace changed after preview; review the plugin again'
-        )
-      : approval)
-    await store.flushOrThrow()
-    const persisted = JSON.parse(readPersistedStateJson(dataFile))
-    expect(persisted.settings.pluginConsents).toEqual(
-      offer === 'withdrawn' ? {} : { 'samples.demo': installed.consentFingerprint }
-    )
+    let seed: Promise<void> | undefined
+    let seedSettled = false
+    let approval: Promise<void> | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    try {
+      if (offer === 'pending community seed') {
+        seed = marketplace.seedCommunitySource().finally(() => {
+          seedSettled = true
+        })
+        await communityStarted.promise
+      }
+      approval = applyPluginConsent({
+        store,
+        pluginService,
+        pluginKey: 'samples.demo',
+        reviewedFingerprint: installed.consentFingerprint,
+        decision: 'approve'
+      })
+      await (offer === 'withdrawn'
+        ? expect(approval).rejects.toThrow(
+            'marketplace changed after preview; review the plugin again'
+          )
+        : seed
+          ? Promise.race([
+              approval,
+              new Promise<never>((_, reject) => {
+                deadline = setTimeout(
+                  () => reject(new Error('approval waited for an unrelated community seed')),
+                  2_000
+                )
+              })
+            ])
+          : approval)
+      if (seed) {
+        expect(seedSettled).toBe(false)
+      }
+      await store.flushOrThrow()
+      const persisted = JSON.parse(readPersistedStateJson(dataFile))
+      expect(persisted.settings.pluginConsents).toEqual(
+        offer === 'withdrawn' ? {} : { 'samples.demo': installed.consentFingerprint }
+      )
+    } finally {
+      clearTimeout(deadline)
+      pendingCommunity.resolve(snapshot)
+      await seed
+      await approval?.catch(() => undefined)
+    }
   }
 )
