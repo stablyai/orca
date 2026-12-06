@@ -102,10 +102,18 @@ on:
       - 'src/main/runtime/push/notifications/structured-attention-original-delivery.test-fixture.ts'
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
-      # The phone live-input check bundles its fixture with the page build's options.
+      # The phone live-input check bundles its fixture with the page build's options and their imports.
       - 'tests/mobile-web/**'
       - 'config/scripts/build/mobile-web-app/**'
       - 'config/scripts/mobile-web-app/**'
+      - 'config/dark-build-switches.cjs'
+      - 'config/scripts/tool-invocation/script-entry-detection.mjs'
+      - 'config/scripts/desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs'
+      # Its browser install falls back to the repo's bounded apt path.
+      - '.github/scripts/install-ubuntu-apt-packages.sh'
+      - '.github/scripts/prepare-ubuntu-apt.sh'
+      - '.github/scripts/use-ubuntu-apt-mirror.sh'
+      - '.github/scripts/recover-ubuntu-dpkg.sh'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
