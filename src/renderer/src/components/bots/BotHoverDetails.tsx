@@ -119,7 +119,7 @@ export function BotHoverDetails({
                 {description ? `${bot.name}\n${description}` : bot.name}
               </TooltipContent>
             </Tooltip>
-            {windowKey ? <WindowMarkerBadge windowKey={windowKey} /> : null}
+            {windowKey ? <WindowMarkerBadge windowKey={windowKey} variant="icon" /> : null}
           </div>
           <Tooltip>
             <TooltipTrigger asChild>

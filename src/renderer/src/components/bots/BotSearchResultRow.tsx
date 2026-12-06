@@ -148,7 +148,9 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           >
             <Marked text={name} ranges={nameRanges} />
           </span>
-          {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
+          {markerWindowKey ? (
+            <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+          ) : null}
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">
@@ -167,7 +169,7 @@ function BotResultPicture({ bot, home }: { bot: Bot; home: FolderWorkspace }): R
   const status = foldBotStatus(useWorktreeActivityStatus(folderWorkspaceKey(home.id)), bot.paused)
   const badge = {
     status: offline || status === 'inactive' ? null : status,
-    sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status)
+    sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)
   }
   return (
     <span className={cn('relative mr-2 shrink-0', (bot.paused || offline) && 'opacity-60')}>
