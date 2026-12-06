@@ -19,6 +19,8 @@
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
 1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
+1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
+1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts

@@ -22,6 +22,19 @@ function readPaneBorderInsets(paneContainer: HTMLElement): PaneBorderInsets {
   }
 }
 
+/** Where the overlay layer (the root's absolute inset-0 sibling) starts: the root's box minus its flush-edge
+ *  margins, which pull the root 1px past the layer on the left (terminal.css [data-flush-edges]). */
+function readOverlayLayerOrigin(root: HTMLElement): { left: number; top: number } {
+  const rect = root.getBoundingClientRect()
+  const style = root.ownerDocument.defaultView?.getComputedStyle(root)
+  const marginLeft = style ? Number.parseFloat(style.marginLeft) : Number.NaN
+  const marginTop = style ? Number.parseFloat(style.marginTop) : Number.NaN
+  return {
+    left: rect.left - (Number.isFinite(marginLeft) ? marginLeft : 0),
+    top: rect.top - (Number.isFinite(marginTop) ? marginTop : 0)
+  }
+}
+
 export function usePaneTitleOverlayGeometry({
   containerRef,
   expandedPaneId,
@@ -59,7 +72,7 @@ export function usePaneTitleOverlayGeometry({
       setPaneTitleOverlayRects(clearPaneTitleOverlayRects)
       return
     }
-    const containerRect = container.getBoundingClientRect()
+    const containerRect = readOverlayLayerOrigin(container)
     const nextRects: Record<number, PaneTitleOverlayRect> = {}
     for (const pane of manager.getPanes()) {
       const paneRect = pane.container.getBoundingClientRect()
