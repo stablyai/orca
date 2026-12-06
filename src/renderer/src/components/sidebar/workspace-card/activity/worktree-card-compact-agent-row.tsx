@@ -11,6 +11,7 @@ import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/da
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
@@ -237,20 +238,53 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Per-row extras sit left of the model chip so the chip and timestamp stay aligned columns.
   const rowBadges = (
     <>
+      {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
       {hasChildDisclosure && !childAgentsExpanded && (
-        <span
+        // The count is the visible hint that workers exist, so it expands them instead of opening the row.
+        <button
+          type="button"
           className={cn(
-            'inline-flex shrink-0 items-center gap-0.5 text-3xs tabular-nums',
+            'inline-flex h-5 shrink-0 items-center gap-0.5 rounded-sm px-1 text-3xs tabular-nums',
+            'hover:bg-worktree-sidebar-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
             highlighted ? 'text-foreground/80' : 'text-muted-foreground'
           )}
+          aria-label={t(
+            'auto.components.dashboard.DashboardAgentChildDisclosure.showChildAgents',
+            'Show {{count}} child agents',
+            { count: childAgentCount, defaultValue_one: 'Show {{count}} child agent' }
+          )}
+          aria-expanded={false}
+          {...keepPaneFocusPressProps}
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            // Why: the count unmounts on expand; a keyboard press continues on the row's chevron.
+            const row =
+              event.detail === 0 ? event.currentTarget.closest('.compact-agent-row') : null
+            onToggleChildAgents()
+            if (row) {
+              requestAnimationFrame(() =>
+                row.querySelector<HTMLElement>('[data-agent-child-disclosure-button]')?.focus()
+              )
+            }
+          }}
+          onMouseDown={(event) => {
+            keepPaneFocusPressProps.onMouseDown(event)
+            event.stopPropagation()
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.stopPropagation()
+            }
+          }}
         >
           {collapsedChildAgentsState && (
             <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
           )}
           +{childAgentCount}
-        </span>
+        </button>
       )}
-      {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
     </>
   )
 
