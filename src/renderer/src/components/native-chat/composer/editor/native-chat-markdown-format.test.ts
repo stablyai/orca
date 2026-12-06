@@ -256,6 +256,10 @@ describe('markdown formatting round trips', () => {
     expect(all('1. [x] task', 'taskList')).toBe('task')
     expect(all('- a\n1. [x] b', 'taskList')).toBe('- [ ] a\n- [x] b')
     expect(all('- [x] done', 'numberedList')).toBe('1. done')
+    // A task cannot hold a heading or a quote as such; their markers would show as text.
+    expect(all('# Heading', 'taskList')).toBe('# Heading')
+    expect(all('> > deep', 'taskList')).toBe('> > deep')
+    expect(all('# Heading', 'bulletList')).toBe('- # Heading')
   })
 
   it('takes a list item text into the quote that replaces its marker', () => {

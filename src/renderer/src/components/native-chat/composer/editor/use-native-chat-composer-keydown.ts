@@ -9,6 +9,7 @@ import {
   type SetStateAction
 } from 'react'
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import { parsedStructure } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tree'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -236,6 +237,7 @@ function applyMarkdownKey(
   if (event.altKey || event.metaKey || event.ctrlKey) {
     return false
   }
-  const edit = markdownKeyEdit(input.value, input.selectionStart, input.selectionEnd, key, shiftKey)
+  const { value, selectionStart, selectionEnd } = input
+  const edit = markdownKeyEdit(value, selectionStart, selectionEnd, key, shiftKey, parsedStructure)
   return edit !== null && input.applyTextEdit(edit)
 }

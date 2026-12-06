@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
 import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import { parsedStructure } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tree'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { markdownTextEdit } from './native-chat-markdown-edit-changes'
 import {
@@ -67,7 +68,7 @@ export function indentMarkdown(input: NativeChatComposerInput | null, outdent: b
   }
   input.focus()
   const { value, selectionStart, selectionEnd } = input
-  const edit = markdownKeyEdit(value, selectionStart, selectionEnd, 'Tab', outdent)
+  const edit = markdownKeyEdit(value, selectionStart, selectionEnd, 'Tab', outdent, parsedStructure)
   if (edit) {
     input.applyTextEdit?.(edit)
   }

@@ -1,3 +1,4 @@
+import type { Nodes, Root } from 'mdast'
 import { htmlOpening } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-html'
 import {
   closesFence,
@@ -34,6 +35,9 @@ export type MarkdownChunk = {
 }
 
 const LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
+// Any other tag alone on its line, which opens HTML that runs to the next blank line.
+const LONE_TAG =
+  /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
 
 /** What ends the HTML block a line opens, when the block runs on through blank lines past that
  *  line: comments, processing instructions, declarations, CDATA, and script, pre, style and
@@ -49,11 +53,15 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   let open: MarkdownChunk | null = null
   let code: FencedBlock | null = null
   let html: RegExp | null = null
+  // An HTML block that the next blank line ends, such as one opened by `<div>`.
+  let htmlToBlank = false
   // Fences opened inside HTML, which the line reader still counts as open after the HTML ends.
   const ignored = new Set<FencedBlock>()
   for (const { line, index, block: fenced, closes } of fencedLines(text)) {
+    const blank = line.text.trim() === ''
+    htmlToBlank = htmlToBlank && !blank
     // Inside an open HTML block a fence is HTML text too.
-    if (fenced && html && !code) {
+    if (fenced && (html || htmlToBlank) && !code) {
       ignored.add(fenced)
     }
     const block = fenced && !ignored.has(fenced) ? fenced : null
@@ -78,12 +86,14 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
         open = null
         code = null
       }
-    } else if (line.text.trim() === '' && !html) {
+    } else if (blank && !html) {
       if (open) {
         yield open
       }
       open = null
     } else {
+      // A lone tag opens HTML only where no paragraph runs on, here at a chunk's start.
+      const starts = !open
       if (open) {
         open.to = line.end
       } else {
@@ -91,6 +101,8 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
       }
       // HTML may open a list item's text, after its marker.
       const content = line.text.replace(LIST_MARKERS, '')
+      htmlToBlank ||=
+        !html && (htmlOpening(content)?.[1] === null || (starts && LONE_TAG.test(content)))
       html = html ? (html.test(line.text) ? null : html) : htmlBlockEnd(content)
     }
   }
@@ -99,20 +111,72 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
   }
 }
 
-/** The text column a chunk's lines sit in when a list item above holds them after a blank line;
- *  0 outside a list. `items` gives the starts of the lines that open an item. */
-export function itemContent(text: string, from: number, items: () => Set<number>): number {
-  const least = columns(leadingSpace(lineAt(text, from).text))
-  for (let at = from; least > 0 && at > 0;) {
-    const line = lineAt(text, at - 1)
-    at = line.start
-    if (line.text.trim() === '' || columns(leadingSpace(line.text)) >= least) {
-      continue
-    }
-    const item = items().has(line.start) ? parseListItem(line.text) : null
-    return item && item.contentColumn <= least ? item.contentColumn : 0
+// A region longer than this is not parsed for its lists; its indented chunks read as top level.
+const MAX_REGION = 20_000
+// Enough for every list region of a long message; each holds only its items' places.
+const MAX_CACHED_REGIONS = 8_192
+
+/** A list item's place in its region, and the column its text starts at; null in a quote. */
+type ItemSpan = { from: number; to: number; content: number | null }
+
+// Regions by their text: typing in one chunk leaves the regions of the chunks above it alone.
+const regionItems = new Map<string, ItemSpan[]>()
+
+function itemsOf(region: string, parse: (source: string) => Root): ItemSpan[] {
+  const cached = regionItems.get(region)
+  if (cached) {
+    return cached
   }
-  return 0
+  const items: ItemSpan[] = []
+  const visit = (node: Nodes): void => {
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (node.type === 'listItem' && from !== undefined && to !== undefined) {
+      // Only list markers may stand before the item on its line; a quote's `>` is not one.
+      const line = lineAt(region, from)
+      const before = region.slice(line.start, from)
+      const marked = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*$/.test(before)
+      const item = marked ? parseListItem(' '.repeat(columns(before)) + region.slice(from)) : null
+      items.push({ from, to, content: item?.contentColumn ?? null })
+    }
+    if ('children' in node) {
+      node.children.forEach(visit)
+    }
+  }
+  visit(parse(region))
+  if (regionItems.size >= MAX_CACHED_REGIONS) {
+    regionItems.clear()
+  }
+  regionItems.set(region, items)
+  return items
+}
+
+/** Whether a chunk starts at the margin, where no list item above can hold it. */
+export function atMargin(text: string, chunk: MarkdownChunk): boolean {
+  return leadingSpace(lineAt(text, chunk.from).text) === ''
+}
+
+/** The text column of the innermost list item that holds an indented chunk, as the parser reads
+ *  the text from `from`, the start of the last chunk at the margin; 0 when no item does. */
+export function itemContent(
+  text: string,
+  from: number,
+  chunk: MarkdownChunk,
+  parse: (source: string) => Root
+): number {
+  const first = lineAt(text, chunk.from)
+  if (first.end - from > MAX_REGION) {
+    return 0
+  }
+  const offset = chunk.from - from
+  const holding = itemsOf(text.slice(from, first.end), parse).filter(
+    (item) => item.from < offset && offset <= item.to
+  )
+  const innermost = holding.reduce<ItemSpan | null>(
+    (inner, item) => (inner && inner.from > item.from ? inner : item),
+    null
+  )
+  return innermost?.content ?? 0
 }
 
 /** A list item whose text starts at `content`, to stand above a chunk it holds; null when no

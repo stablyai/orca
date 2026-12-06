@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
   markdownKeyEdit,
   markdownReturnEdit
 } from './native-chat-markdown-line-edits'
+import { parsedStructure } from './native-chat-markdown-tree'
 
 // `«` and `»` mark a selection, `|` a caret; the result is written the same way, or null.
 const key = (name: 'Enter' | 'Tab', shift: boolean) => (marked: string) => {
@@ -11,7 +13,7 @@ const key = (name: 'Enter' | 'Tab', shift: boolean) => (marked: string) => {
   const start = caret === -1 ? marked.indexOf('«') : caret
   const end = caret === -1 ? marked.indexOf('»') - 1 : caret
   const text = marked.replace(/[|«»]/g, '')
-  const edit = markdownKeyEdit(text, start, end, name, shift)
+  const edit = markdownKeyEdit(text, start, end, name, shift, parsedStructure)
   if (!edit) {
     return null
   }
@@ -26,6 +28,31 @@ const tab = key('Tab', false)
 const shiftTab = key('Tab', true)
 
 describe('markdown line edits', () => {
+  it('keeps the phone build free of the Markdown parser', () => {
+    // The phone bundles this module and ships no remark; its imports must not reach the parser.
+    const seen = new Set<string>()
+    const visit = (file: string): void => {
+      if (seen.has(file)) {
+        return
+      }
+      seen.add(file)
+      const source = readFileSync(new URL(`./${file}.ts`, import.meta.url), 'utf8')
+      for (const [, from] of source.matchAll(/from '([^']+)'/g)) {
+        expect(from).not.toMatch(/^(?:unified|remark|mdast|micromark)/)
+        if (from.startsWith('./')) {
+          visit(from.slice(2))
+        }
+      }
+    }
+    visit('native-chat-markdown-line-edits')
+    expect(seen.has('native-chat-markdown-tree')).toBe(false)
+  })
+
+  it('keeps a phone Return plain where the line-by-line reading is in doubt', () => {
+    expect(markdownReturnEdit('<!--\n- a', '<!--\n- a\n', 9)).toBeNull()
+    expect(markdownReturnEdit('`x\n| a |', '`x\n| a |\n', 8)).toBeNull()
+  })
+
   it('reads a phone Return as Shift+Enter, from either caret order', () => {
     expect(markdownReturnEdit('- a', '- a\n', 3)).toEqual({ text: '- a\n- ', caret: 6 })
     expect(markdownReturnEdit('- a', '- a\n', 4)).toEqual({ text: '- a\n- ', caret: 6 })

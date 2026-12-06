@@ -1,3 +1,5 @@
+import { htmlOpening } from './native-chat-markdown-html'
+
 /** A replacement in the text as it was; an edit's changes never overlap. */
 export type MarkdownTextChange = { from: number; to: number; text: string }
 
@@ -78,6 +80,8 @@ export type ListItem = {
 
 // `* * *` and `- - -` are rules, not items.
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+// A heading, a quote or a rule starts a block of its own, ending a paragraph above.
+const BLOCK_START = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/
 
 export function parseListItem(line: string): ListItem | null {
   const match = /^([ \t]*)(?:([-*+])|(\d{1,9})([.)]))([ \t]+)/.exec(line)
@@ -125,6 +129,8 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
   let block: FencedBlock | null = null
   // Whether the line above is paragraph text, which only some list items may interrupt.
   let paragraph = false
+  // Whether the line above is paragraph text, an item's included, which a lazy line goes on with.
+  let prose = false
   for (let start = from, index = 0; start <= text.length; index++) {
     const line = lineAt(text, start)
     start = line.end + 1
@@ -138,6 +144,7 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       yield { line, index, block, closes, item: null }
       block = closes ? null : block
       paragraph = false
+      prose = false
       continue
     }
     const listed = blank ? null : parseListItem(line.text)
@@ -150,13 +157,30 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
         line.text.slice(listed.contentStart).trim() === '')
         ? null
         : listed
-    while (!blank && items.length > 0 && items.at(-1)!.contentColumn > (item?.width ?? indent)) {
+    const fence = openingFence(line.text)
+    // A line that only goes on with the paragraph above stays in the items that hold it.
+    const lazy = prose && !item && !fence && !BLOCK_START.test(line.text) && !htmlOpening(line.text)
+    while (
+      !blank &&
+      !lazy &&
+      items.length > 0 &&
+      items.at(-1)!.contentColumn > (item?.width ?? indent)
+    ) {
       items.pop()
     }
     if (item) {
       items.push(item)
     }
-    const fence = openingFence(line.text)
+    const content = item ? line.text.slice(item.contentStart) : line.text
+    // Indented code is no paragraph either, unless it is itself a lazy line.
+    const code = !item && !lazy && indent >= (items.at(-1)?.contentColumn ?? 0) + 4
+    prose =
+      !blank &&
+      !fence &&
+      !code &&
+      content.trim() !== '' &&
+      !BLOCK_START.test(content) &&
+      !htmlOpening(content)
     block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
     paragraph =
       !blank &&

@@ -120,6 +120,24 @@ describe('composer Markdown syntax', () => {
     ])
   })
 
+  it('finds the list item that holds a chunk past lazy lines and narrower nested items', () => {
+    expect(styled('- a\nlazy\n\n    - c').bullets).toEqual(['-', '-'])
+    expect(styled('1. a\n   - b\n\n    - c').bullets).toEqual(['-', '-'])
+    expect(styled('- a\nlazy\n\n  para\n===').lines).toEqual([])
+    const lazyFence = styled('- [x] d\n`c`\n   ```\n[r]\n[r]: http://x\n  - [ ] z')
+    // The fence in the item ends with it, at `[r]`, whose definition-like line is paragraph text.
+    expect(lazyFence.code.map((block) => block.lines)).toEqual([[2, null]])
+    expect(lazyFence.marks).toEqual(['code:`c`', 'link:http://x'])
+    expect(lazyFence.tasks).toEqual(['[x]', '[ ]'])
+  })
+
+  it('reads a fence right under an HTML line as HTML text', () => {
+    const html = styled('<div>\n```js\n\n[l](u) **b**')
+    expect(html.code).toEqual([])
+    expect(html.marks).toEqual(['link:[l](u)', 'strong:**b**'])
+    expect(styled('<custom>\n```\n\n**b**').marks).toEqual(['strong:**b**'])
+  })
+
   it('keeps a fence inside an HTML comment as HTML', () => {
     const commented = styled('<!--\n\n```\n```\n\n| a |\n| --- |\n-->')
     expect(commented.lines).toEqual([])

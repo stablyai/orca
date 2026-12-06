@@ -7,7 +7,7 @@ import {
   type MarkdownTextChange,
   parseListItem
 } from './native-chat-markdown-lines'
-import { listItemLineStarts } from './native-chat-markdown-tree'
+import type { MarkdownStructure } from './native-chat-markdown-structure'
 
 /** An edit as the composer's line keys make one: sorted changes, then the selection after them. */
 export type ContainerEdit = {
@@ -63,9 +63,13 @@ export function outerEdit(
 }
 
 /** The outer of the quote and the list item around the caret; the inner one is found inside it. */
-export function containerAround(text: string, caret: number): Container | null {
+export function containerAround(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): Container | null {
   const quote = quoteAround(text, caret)
-  const item = listItemAround(text, caret)
+  const item = listItemAround(text, caret, structure)
   return quote && item ? (item.first.start < quote.first.start ? item : quote) : (quote ?? item)
 }
 
@@ -112,10 +116,14 @@ function quoteAround(text: string, caret: number): Container | null {
 
 /** The innermost list item the caret's line is in: the nearest item above whose text starts at or
  *  before every line between, and the lines down to the first one indented less than its text. */
-export function listItemAround(text: string, caret: number): Container | null {
+export function listItemAround(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): Container | null {
   const line = lineAt(text, caret)
   // `2. x` under a paragraph is text, not an item.
-  const real = listItemLineStarts(text)
+  const real = structure.listItemLineStarts(text)
   const itemAt = (at: Line): ListItem | null => (real.has(at.start) ? parseListItem(at.text) : null)
   let item = itemAt(line)
   let first = line

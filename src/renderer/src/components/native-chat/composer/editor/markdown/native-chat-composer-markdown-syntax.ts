@@ -3,8 +3,8 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
-import { listItemLineStarts } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-tree'
 import {
+  atMargin,
   chunkSource,
   codeBlock,
   itemContent,
@@ -101,13 +101,18 @@ export function readMarkdownSyntax(
   const text = input.replaceAll('\r', ' ')
   const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
   const blocks = new Map<string, ParsedBlock>()
-  let items: Set<number> | null = null
-  const itemStarts = (): Set<number> => (items ??= listItemLineStarts(text))
-  const chunks = [...markdownChunks(text)].map((chunk) =>
-    chunk.kind === 'markdown'
-      ? { ...chunk, context: itemContent(text, chunk.from, itemStarts) }
+  // Where the last chunk at the margin starts: the lists that hold the chunks below begin there.
+  let margin = 0
+  const chunks = [...markdownChunks(text)].map((chunk) => {
+    if (atMargin(text, chunk)) {
+      margin = chunk.from
+      return chunk
+    }
+    const parse = (source: string): Root => parser.parse(source)
+    return chunk.kind === 'markdown'
+      ? { ...chunk, context: itemContent(text, margin, chunk, parse) }
       : chunk
-  )
+  })
   const parsed = (source: string, definitions = ''): ParsedBlock => {
     const key = definitions ? `${source}\n\n${definitions}` : source
     // The length tells a block's own text from one with definitions after it.

@@ -2,6 +2,7 @@ import type { Nodes } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
+import type { MarkdownStructure } from './native-chat-markdown-structure'
 
 const parser = unified().use(remarkParse).use(remarkGfm)
 
@@ -66,3 +67,6 @@ export function inCodeSpan(text: string, start: number): boolean {
     ({ node, from, to }) => node.type === 'inlineCode' && from < start && start < to
   )
 }
+
+/** The text's structure as the preview's parser reads it, for the desktop's line keys. */
+export const parsedStructure: MarkdownStructure = { listItemLineStarts, inHtmlBlock, inCodeSpan }

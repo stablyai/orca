@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { applyMarkdownTextEdit, markdownKeyEdit } from './native-chat-markdown-line-edits'
+import { parsedStructure } from './native-chat-markdown-tree'
 
 // `^` marks the caret, since `|` is the table's own delimiter; null means the key keeps its default.
 function lineBreak(marked: string): string | null {
   const caret = marked.indexOf('^')
   const text = marked.replace('^', '')
-  const edit = markdownKeyEdit(text, caret, caret, 'Enter', true)
+  const edit = markdownKeyEdit(text, caret, caret, 'Enter', true, parsedStructure)
   if (!edit) {
     return null
   }
@@ -134,6 +135,6 @@ describe('Shift+Enter on a markdown table', () => {
   })
 
   it('leaves plain Enter to send', () => {
-    expect(markdownKeyEdit('| a |', 5, 5, 'Enter', false)).toBeNull()
+    expect(markdownKeyEdit('| a |', 5, 5, 'Enter', false, parsedStructure)).toBeNull()
   })
 })

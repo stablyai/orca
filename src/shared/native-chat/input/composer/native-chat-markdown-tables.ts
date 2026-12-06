@@ -1,5 +1,5 @@
 import { htmlOpening } from './native-chat-markdown-html'
-import { inCodeSpan, inHtmlBlock } from './native-chat-markdown-tree'
+import type { MarkdownStructure } from './native-chat-markdown-structure'
 import {
   columns,
   fencedLineStarts,
@@ -79,9 +79,13 @@ function rowsAbove(text: string, start: number): string[] {
 /** Shift+Enter at the end of a table line: an empty row with the caret in its first cell, preceded
  *  by the separator row when the line is a header that has none; on an empty last row it ends the
  *  table instead. Null leaves a plain newline. */
-export function tableLineBreak(text: string, caret: number) {
+export function tableLineBreak(text: string, caret: number, structure: MarkdownStructure) {
   const line = lineAt(text, caret)
-  if (!canBeRow(line.text) || inHtmlBlock(text, line.start) || inCodeSpan(text, line.start)) {
+  if (
+    !canBeRow(line.text) ||
+    structure.inHtmlBlock(text, line.start) ||
+    structure.inCodeSpan(text, line.start)
+  ) {
     return null
   }
   const above = rowsAbove(text, line.start)

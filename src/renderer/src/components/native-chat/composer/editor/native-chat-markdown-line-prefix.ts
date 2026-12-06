@@ -4,7 +4,7 @@ import {
   columns,
   leadingSpace
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
-import { markdownNodes } from './markdown/native-chat-composer-markdown-syntax'
+import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { contentColumn, nester, numberer } from './native-chat-markdown-list-nesting'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
@@ -314,10 +314,16 @@ export function linePrefixEdit(
         items.has(line)
       )
   const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
+  const insert = [...selected, ...moved].join('\n')
+  // A marker never changes what is shown: `- [ ] # Heading` would show its hash as text.
+  const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
+  if (shownText(next) !== shownText(text)) {
+    return edit(start, start, '', start, end)
+  }
   return edit(
     block.start,
     block.end + replaced,
-    [...selected, ...moved].join('\n'),
+    insert,
     block.start,
     block.start + selected.join('\n').length
   )

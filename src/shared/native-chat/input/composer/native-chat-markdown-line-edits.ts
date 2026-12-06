@@ -1,4 +1,4 @@
-import { inHtmlBlock } from './native-chat-markdown-tree'
+import { lineStructure, type MarkdownStructure } from './native-chat-markdown-structure'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
   fencedLines,
@@ -19,6 +19,7 @@ import {
 } from './native-chat-markdown-containers'
 
 export type { MarkdownTextChange } from './native-chat-markdown-lines'
+export type { MarkdownStructure } from './native-chat-markdown-structure'
 
 /** Plain-text edits for the composer's line keys, so the text stays exactly what the agent gets. */
 export type MarkdownTextEdit = {
@@ -95,10 +96,14 @@ function indentCode(
 const QUOTE_PREFIX = /^ {0,3}>(?:[ \t]? {0,3}>)*[ \t]?/
 
 /** Shift+Enter on code or a table, inside any quotes and list items; null anywhere else. */
-function blockLineBreak(text: string, caret: number): MarkdownTextEdit | null {
+function blockLineBreak(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): MarkdownTextEdit | null {
   const block = codeBlockAt(text, caret)
   if (!block) {
-    return nestedBlockBreak(text, caret)
+    return nestedBlockBreak(text, caret, structure)
   }
   const changes = codeLineBreak(text, caret, caret, block)
   const end = mapOffset(changes, caret)
@@ -106,19 +111,27 @@ function blockLineBreak(text: string, caret: number): MarkdownTextEdit | null {
 }
 
 /** A table, inside the innermost quote or list item that holds it; code is found before this. */
-function nestedBlockBreak(text: string, caret: number): MarkdownTextEdit | null {
-  const container = containerAround(text, caret)
+function nestedBlockBreak(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): MarkdownTextEdit | null {
+  const container = containerAround(text, caret, structure)
   if (!container) {
-    return tableLineBreak(text, caret)
+    return tableLineBreak(text, caret, structure)
   }
   const inside = innerText(text, caret, container)
-  const edit = inside && blockLineBreak(inside.text, inside.caret)
+  const edit = inside && blockLineBreak(inside.text, inside.caret, structure)
   return edit && outerEdit(container, edit)
 }
 
 /** Shift+Enter on a quote inside a list item: the quote goes on, or ends, inside the item. */
-function listedQuoteBreak(text: string, caret: number): MarkdownTextEdit | null {
-  const item = listItemAround(text, caret)
+function listedQuoteBreak(
+  text: string,
+  caret: number,
+  structure: MarkdownStructure
+): MarkdownTextEdit | null {
+  const item = listItemAround(text, caret, structure)
   const inside = item && innerText(text, caret, item)
   if (!inside || !QUOTE_MARKER.test(lineAt(inside.text, inside.caret).text)) {
     return null
@@ -148,13 +161,14 @@ function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | nul
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
  *  continues a list, a quote or a table. Tab and Shift+Tab indent a code block's selected lines or
  *  nest the list item at the caret. Null leaves the key's default: send, a plain newline, or focus
- *  moving. */
+ *  moving. `structure` reads the lists, HTML and code spans that decide what a line is. */
 export function markdownKeyEdit(
   text: string,
   start: number,
   end: number,
   key: 'Enter' | 'Tab',
-  shift: boolean
+  shift: boolean,
+  structure: MarkdownStructure
 ): MarkdownTextEdit | null {
   const block = codeBlockAt(text, start)
   let changes: MarkdownTextChange[] | null = null
@@ -167,15 +181,15 @@ export function markdownKeyEdit(
     changes = indentListItem(text, start, shift)
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
-    if (inHtmlBlock(text, lineAt(text, start).start)) {
+    if (structure.inHtmlBlock(text, lineAt(text, start).start)) {
       return null
     }
     // A table places the caret in its new row, not after the inserted text.
-    const inBlock = nestedBlockBreak(text, start)
+    const inBlock = nestedBlockBreak(text, start, structure)
     if (inBlock) {
       return inBlock
     }
-    const quoted = listedQuoteBreak(text, start)
+    const quoted = listedQuoteBreak(text, start, structure)
     if (quoted) {
       return quoted
     }
@@ -201,7 +215,8 @@ export function applyMarkdownTextEdit(text: string, { changes }: MarkdownTextEdi
 
 /** A phone field's Return: the field already holds `after`, `before` plus one newline. Returns the
  *  text Shift+Enter would have made instead, or null when the plain newline stands. The field may
- *  report the text before or after it moves the caret, so both `caret` and `caret - 1` are tried. */
+ *  report the text before or after it moves the caret, so both `caret` and `caret - 1` are tried.
+ *  The phone reads the structure line by line, so a doubtful line keeps the plain newline. */
 export function markdownReturnEdit(
   before: string,
   after: string,
@@ -214,7 +229,8 @@ export function markdownReturnEdit(
     (offset) =>
       after[offset] === '\n' && after === `${before.slice(0, offset)}\n${before.slice(offset)}`
   )
-  const edit = at === undefined ? null : markdownKeyEdit(before, at, at, 'Enter', true)
+  const edit =
+    at === undefined ? null : markdownKeyEdit(before, at, at, 'Enter', true, lineStructure)
   if (!edit) {
     return null
   }
