@@ -99,7 +99,11 @@ export function useSourceControlHostedReviewCreation({
         if (message) {
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
-            message
+            message,
+            ...(hostedReviewCreateProvider === 'github' &&
+            hostedReviewCreation.blockedReason === 'auth_required'
+              ? { action: 'githubHostSignIn' as const }
+              : {})
           })
         }
         return
@@ -236,7 +240,12 @@ export function useSourceControlHostedReviewCreation({
 
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
-          message: localizedCreateFailure(result, hostedReviewCreateProvider)
+          message: localizedCreateFailure(result, hostedReviewCreateProvider),
+          ...(hostedReviewCreateProvider === 'github' &&
+          'reason' in result &&
+          result.reason === 'auth_required'
+            ? { action: 'githubHostSignIn' as const }
+            : {})
         })
       } catch (error) {
         setCreatePrIntentNotice(operationStore, {
