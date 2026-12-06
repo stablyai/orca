@@ -387,7 +387,8 @@
       "markerOtherWindow": "Other window"
     },
     "botWindow": {
-      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects."
+      "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "offlineBot": "Offline bot"
     }
   },
   "app": {

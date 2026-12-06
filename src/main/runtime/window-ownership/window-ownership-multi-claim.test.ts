@@ -83,6 +83,7 @@ function makeHarness(options?: {
   const readyWindows = new Set<string>([MAIN_WINDOW_KEY])
   const closedWindows: string[] = []
   const openedWindows: { kind: string; windowKey: string; claims?: readonly WindowClaim[] }[] = []
+  let mainReopenCount = 0
   const persisted = new Map<string, WindowOwnershipPayload>()
   const ptyHolders = new Map<string, string>()
 
@@ -94,6 +95,12 @@ function makeHarness(options?: {
         openedWindows.push({ kind: req.kind, windowKey: req.windowKey, claims: req.claims })
         liveWindows.add(req.windowKey)
         readyWindows.add(req.windowKey)
+        return true
+      },
+      openMainWindow: () => {
+        mainReopenCount += 1
+        liveWindows.add(MAIN_WINDOW_KEY)
+        readyWindows.add(MAIN_WINDOW_KEY)
         return true
       },
       waitUntilReady: async (key) => readyWindows.has(key),
@@ -177,6 +184,9 @@ function makeHarness(options?: {
   return {
     service: new WindowOwnershipService(ports),
     rows,
+    liveWindows,
+    readyWindows,
+    getMainReopenCount: () => mainReopenCount,
     closedWindows,
     openedWindows,
     persisted,
@@ -421,5 +431,118 @@ describe('multi-claim windows', () => {
       hostId: HOST,
       workspaceKey: BOT_2_HOME
     })
+  })
+
+  it('reopens a closed main window on toolbar Move back when a non-first claim returns to main', async () => {
+    const { service, liveWindows, readyWindows, getMainReopenCount } = makeHarness()
+    const proj = await service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(proj.ok).toBe(true)
+    if (!proj.ok) {
+      return
+    }
+
+    // claims[0] (WS_1) belongs to REPO_A's project window; claims[1] (WS_3) belongs to main.
+    const multi = await service.claimBatch([wsClaim(WS_1), wsClaim(WS_3)], 'new-window', {
+      cause: 'user'
+    })
+    expect(multi.ok).toBe(true)
+    if (!multi.ok) {
+      return
+    }
+
+    liveWindows.delete(MAIN_WINDOW_KEY)
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    await service.release(multi.windowKey)
+
+    expect(getMainReopenCount()).toBe(1)
+    expect(liveWindows.has(MAIN_WINDOW_KEY)).toBe(true)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(proj.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_3))).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('reopens a closed main window on per-item and batch Move back even when the source window stays open', async () => {
+    const { service, liveWindows, readyWindows, getMainReopenCount, closedWindows } = makeHarness()
+    const proj = await service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(proj.ok).toBe(true)
+    if (!proj.ok) {
+      return
+    }
+
+    const multi = await service.claimBatch([wsClaim(WS_1), wsClaim(WS_3)], 'new-window', {
+      cause: 'user'
+    })
+    expect(multi.ok).toBe(true)
+    if (!multi.ok) {
+      return
+    }
+
+    // Per-item release of WS_3 (non-first claim) while main is closed and multi stays open.
+    liveWindows.delete(MAIN_WINDOW_KEY)
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    await service.release(multi.windowKey, wsClaim(WS_3))
+
+    expect(getMainReopenCount()).toBe(1)
+    expect(closedWindows).toEqual([])
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_3))).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(multi.windowKey)
+
+    // Batch releaseItems of a single item from a multi-claim window while main is closed.
+    const multi2 = await service.claimBatch([wsClaim(WS_1), wsClaim(WS_3)], 'new-window', {
+      cause: 'user'
+    })
+    expect(multi2.ok).toBe(true)
+    if (!multi2.ok) {
+      return
+    }
+
+    liveWindows.delete(MAIN_WINDOW_KEY)
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    await service.releaseItems([wsClaim(WS_3)])
+
+    expect(getMainReopenCount()).toBe(2)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_3))).toBe(MAIN_WINDOW_KEY)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(multi2.windowKey)
+  })
+
+  it('does not reopen a closed main window when every released claim returns to a live project window', async () => {
+    const { service, liveWindows, readyWindows, getMainReopenCount } = makeHarness()
+    const proj = await service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(proj.ok).toBe(true)
+    if (!proj.ok) {
+      return
+    }
+
+    const multi = await service.claimBatch([wsClaim(WS_1), wsClaim(WS_2)], 'new-window', {
+      cause: 'user'
+    })
+    expect(multi.ok).toBe(true)
+    if (!multi.ok) {
+      return
+    }
+
+    liveWindows.delete(MAIN_WINDOW_KEY)
+    readyWindows.delete(MAIN_WINDOW_KEY)
+
+    await service.release(multi.windowKey)
+
+    expect(getMainReopenCount()).toBe(0)
+    expect(liveWindows.has(MAIN_WINDOW_KEY)).toBe(false)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(proj.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_2))).toBe(proj.windowKey)
   })
 })

@@ -1,6 +1,11 @@
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
 import { releaseWindowClaimItems } from '../../../shared/window-ownership/window-claim-batch-mutations'
-import { MAIN_WINDOW_KEY, type WindowClaim } from '../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  claimItemIdentity,
+  isNonFloatingWindowClaim,
+  type WindowClaim
+} from '../../../shared/window-ownership/window-claims'
 import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import type { WindowBoundsRect } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
@@ -13,13 +18,79 @@ export function resolveParentWindowKeyOfWindow(
   ports: WindowOwnershipPorts,
   windowKey: string
 ): string {
-  const primary = state.claimsByWindow.get(windowKey)?.[0]
-  if (!primary) {
+  const claims = state.claimsByWindow.get(windowKey)
+  const primary = claims?.[0]
+  if (!claims || !primary) {
     return MAIN_WINDOW_KEY
   }
   const windows = state.currentWindowClaims()
   const roots = state.computeRootsForClaims(ports, windows)
-  return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
+  const nonFloating = claims.filter(isNonFloatingWindowClaim)
+  if (nonFloating.length === 0) {
+    return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
+  }
+  for (const claim of nonFloating) {
+    const parentKey = parentWindowKeyOfClaim(claim, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
+    if (parentKey === MAIN_WINDOW_KEY) {
+      return MAIN_WINDOW_KEY
+    }
+  }
+  return parentWindowKeyOfClaim(nonFloating[0]!, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
+}
+
+function anyReleasedClaimReturnsToMain(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  releasedByWindow: ReadonlyMap<string, readonly WindowClaim[]>
+): boolean {
+  if (releasedByWindow.size === 0) {
+    return false
+  }
+  const windows = state.currentWindowClaims()
+  const roots = state.computeRootsForClaims(ports, windows)
+  for (const [sourceWindowKey, claims] of releasedByWindow) {
+    const nonFloating = claims.filter(isNonFloatingWindowClaim)
+    if (nonFloating.length === 0) {
+      if (claims.length > 0) {
+        return true
+      }
+      continue
+    }
+    for (const claim of nonFloating) {
+      const parentKey =
+        parentWindowKeyOfClaim(claim, windows, roots, sourceWindowKey) ?? MAIN_WINDOW_KEY
+      if (parentKey === MAIN_WINDOW_KEY) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+async function reopenMainWindowIfNeeded(params: {
+  readonly state: WindowOwnershipState
+  readonly ports: WindowOwnershipPorts
+  readonly releasedByWindow: ReadonlyMap<string, readonly WindowClaim[]>
+  readonly targetReadyTimeoutMs: number
+  readonly logLabel: string
+}): Promise<void> {
+  const { state, ports, releasedByWindow, targetReadyTimeoutMs, logLabel } = params
+  if (
+    state.frozenForQuit ||
+    ports.windows.isLive(MAIN_WINDOW_KEY) ||
+    !ports.windows.openMainWindow ||
+    !anyReleasedClaimReturnsToMain(state, ports, releasedByWindow)
+  ) {
+    return
+  }
+  try {
+    const opened = await Promise.resolve(ports.windows.openMainWindow())
+    if (opened) {
+      await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
+    }
+  } catch (error) {
+    console.warn(`[window-ownership] Failed to reopen main window before ${logLabel}:`, error)
+  }
 }
 
 export async function runReleaseWindowClaims(params: {
@@ -45,23 +116,19 @@ export async function runReleaseWindowClaims(params: {
     return
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
-  // Reopen a closed main window and wait until its renderer is subscribed so Move back never leaves zero windows (F1/F8).
-  if (
-    closesWindow &&
-    !state.frozenForQuit &&
-    resolveParentWindowKeyOfWindow(state, ports, windowKey) === MAIN_WINDOW_KEY &&
-    !ports.windows.isLive(MAIN_WINDOW_KEY) &&
-    ports.windows.openMainWindow
-  ) {
-    try {
-      const opened = await Promise.resolve(ports.windows.openMainWindow())
-      if (opened) {
-        await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
-      }
-    } catch (error) {
-      console.warn('[window-ownership] Failed to reopen main window before release:', error)
-    }
-  }
+  const targetItemId = item ? claimItemIdentity(item) : null
+  const releasedClaims =
+    targetItemId === null || closesWindow
+      ? claims
+      : claims.filter((claim) => claimItemIdentity(claim) === targetItemId)
+  // Reopen a closed main window whenever any released claim returns to main (toolbar or per-item, F1/F8).
+  await reopenMainWindowIfNeeded({
+    state,
+    ports,
+    releasedByWindow: new Map([[windowKey, releasedClaims]]),
+    targetReadyTimeoutMs,
+    logLabel: 'release'
+  })
   await executeClaimMutationReconcile({
     state,
     ports,
@@ -87,23 +154,28 @@ export async function runReleaseWindowClaimItems(params: {
   if (preview.affectedWindowKeys.length === 0) {
     return
   }
-  const needsMainWindow =
-    !state.frozenForQuit &&
-    !ports.windows.isLive(MAIN_WINDOW_KEY) &&
-    ports.windows.openMainWindow !== undefined &&
-    preview.windowsToClose.some(
-      (closingKey) => resolveParentWindowKeyOfWindow(state, ports, closingKey) === MAIN_WINDOW_KEY
-    )
-  if (needsMainWindow && ports.windows.openMainWindow) {
-    try {
-      const opened = await Promise.resolve(ports.windows.openMainWindow())
-      if (opened) {
-        await ports.windows.waitUntilReady(MAIN_WINDOW_KEY, targetReadyTimeoutMs)
-      }
-    } catch (error) {
-      console.warn('[window-ownership] Failed to reopen main window before batch release:', error)
+  const itemIds = new Set(items.map((claim) => claimItemIdentity(claim)))
+  const closingSet = new Set(preview.windowsToClose)
+  const releasedByWindow = new Map<string, readonly WindowClaim[]>()
+  for (const windowKey of preview.affectedWindowKeys) {
+    const claims = state.claimsByWindow.get(windowKey)
+    if (!claims || claims.length === 0) {
+      continue
+    }
+    const released = closingSet.has(windowKey)
+      ? claims
+      : claims.filter((claim) => itemIds.has(claimItemIdentity(claim)))
+    if (released.length > 0) {
+      releasedByWindow.set(windowKey, released)
     }
   }
+  await reopenMainWindowIfNeeded({
+    state,
+    ports,
+    releasedByWindow,
+    targetReadyTimeoutMs,
+    logLabel: 'batch release'
+  })
   await executeClaimMutationReconcile({
     state,
     ports,

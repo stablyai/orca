@@ -42,7 +42,7 @@ import {
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import {
-  currentWindowBotClaim,
+  currentWindowBotClaims,
   currentWindowKey,
   currentWindowProjectScope,
   isBotWindow
@@ -157,8 +157,10 @@ export function getVisibleWorktreeIds(): string[] {
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const state = useAppStore.getState()
   if (isBotWindow()) {
-    const botClaim = currentWindowBotClaim()
-    return botClaim ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaim) : []
+    const botClaims = currentWindowBotClaims()
+    return botClaims.length > 0
+      ? computeBotWindowUnmountedRows(state, readRuntimeStatuses(), botClaims)
+      : []
   }
   const projectScope = currentWindowProjectScope()
   if (projectScope?.kind === 'pending') {

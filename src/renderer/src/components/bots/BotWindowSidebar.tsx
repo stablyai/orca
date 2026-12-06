@@ -1,8 +1,12 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Loader2, Unplug } from 'lucide-react'
-import { setVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
+import {
+  setVisibleWorktreeShortcutTargets,
+  type VisibleWorktreeShortcutTarget
+} from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -14,8 +18,11 @@ import {
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { botHostDownText } from './BotRowActivityLine'
 import { BotSidebarEntry, useBotSidebarEntryWorkspaces } from './BotSidebarEntry'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 import { useCurrentWindowBots, type CurrentWindowBotEntry } from './use-current-window-bot'
+
+const claimEntryKey = (claim: BotWindowClaim): string => `${claim.hostId}|${claim.botId}`
 
 function BotWindowOfflineStrip({ down }: { down: 'offline' | 'connecting' }): React.JSX.Element {
   const t = useTranslate()
@@ -38,6 +45,40 @@ function BotWindowOfflineStrip({ down }: { down: 'offline' | 'connecting' }): Re
               'Host is offline. Actions are unavailable until it reconnects.'
             )}
       </span>
+    </div>
+  )
+}
+
+function BotWindowUnresolvedBotRow({
+  claim,
+  bot
+}: {
+  claim: BotWindowClaim
+  bot: Bot | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const down = useBotHostDown(claim.hostId)
+  const statusText = down ? botHostDownText(t, down) : t('bots.offline', 'Offline')
+  return (
+    <div
+      role="status"
+      data-bot-window-unresolved-bot={claim.botId}
+      data-bot-window-offline="true"
+      className={cn(BOT_SIDEBAR_ROW_CLASS_NAME, 'cursor-default opacity-60')}
+    >
+      <span className="mr-2 flex size-8 shrink-0 items-center justify-center rounded-md bg-worktree-sidebar-foreground/6 text-muted-foreground">
+        {down === 'connecting' ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+        ) : (
+          <Unplug className="size-4" aria-hidden />
+        )}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <span className="truncate text-[13px] leading-5 font-medium text-muted-foreground">
+          {bot?.name ?? t('sidebar.botWindow.offlineBot', 'Offline bot')}
+        </span>
+        <span className="truncate text-2xs leading-4 text-muted-foreground">{statusText}</span>
+      </div>
     </div>
   )
 }
@@ -80,41 +121,97 @@ function BotWindowScopedBody({
   )
 }
 
+function BotWindowMultiBotEntry({
+  entryKey,
+  bot,
+  home,
+  isActive,
+  onOpenBot,
+  onReportTargets
+}: {
+  entryKey: string
+  bot: Bot
+  home: FolderWorkspace
+  isActive: boolean
+  onOpenBot: () => void
+  onReportTargets: (entryKey: string, targets: VisibleWorktreeShortcutTarget[] | null) => void
+}): React.JSX.Element {
+  const homeKey = folderWorkspaceKey(home.id)
+  const { workspaces } = useBotSidebarEntryWorkspaces(home)
+
+  useEffect(() => {
+    onReportTargets(entryKey, buildBotWindowShortcutTargets(homeKey, bot.hostId, workspaces))
+    return () => onReportTargets(entryKey, null)
+  }, [entryKey, homeKey, bot.hostId, workspaces, onReportTargets])
+
+  return <BotSidebarEntry bot={bot} home={home} isActive={isActive} onOpen={onOpenBot} />
+}
+
 function BotWindowMultiScopedBody({
   entries,
   activeWorkspaceId,
   onOpenBot
 }: {
-  entries: readonly { readonly bot: Bot; readonly home: FolderWorkspace }[]
+  entries: readonly CurrentWindowBotEntry[]
   activeWorkspaceId: string | null
   onOpenBot: () => void
 }): React.JSX.Element {
-  const targets = useMemo(
-    () =>
-      entries.flatMap(({ bot, home }) =>
-        buildBotWindowShortcutTargets(folderWorkspaceKey(home.id), bot.hostId, [])
-      ),
-    [entries]
+  const orderedKeys = useMemo(() => entries.map((entry) => claimEntryKey(entry.claim)), [entries])
+  const orderedKeysRef = useRef(orderedKeys)
+  const targetsByKeyRef = useRef(new Map<string, VisibleWorktreeShortcutTarget[]>())
+
+  const publishTargets = useCallback(() => {
+    const merged: VisibleWorktreeShortcutTarget[] = []
+    for (const key of orderedKeysRef.current) {
+      const targets = targetsByKeyRef.current.get(key)
+      if (targets) {
+        merged.push(...targets)
+      }
+    }
+    setVisibleWorktreeShortcutTargets(merged)
+  }, [])
+
+  const handleReportTargets = useCallback(
+    (entryKey: string, targets: VisibleWorktreeShortcutTarget[] | null) => {
+      if (targets === null) {
+        targetsByKeyRef.current.delete(entryKey)
+      } else {
+        targetsByKeyRef.current.set(entryKey, targets)
+      }
+      publishTargets()
+    },
+    [publishTargets]
   )
+
   useEffect(() => {
-    setVisibleWorktreeShortcutTargets(targets)
-    return () => setVisibleWorktreeShortcutTargets(null)
-  }, [targets])
+    orderedKeysRef.current = orderedKeys
+    publishTargets()
+  }, [orderedKeys, publishTargets])
+
+  useEffect(() => () => setVisibleWorktreeShortcutTargets(null), [])
 
   return (
     <div
       data-bot-window-chat-list=""
       className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-contain px-1.5 pb-2 [overflow-anchor:none]"
     >
-      {entries.map(({ bot, home }) => (
-        <BotSidebarEntry
-          key={`${bot.hostId}|${bot.id}`}
-          bot={bot}
-          home={home}
-          isActive={activeWorkspaceId === folderWorkspaceKey(home.id)}
-          onOpen={onOpenBot}
-        />
-      ))}
+      {entries.map((entry) => {
+        const key = claimEntryKey(entry.claim)
+        if (!entry.bot || !entry.home) {
+          return <BotWindowUnresolvedBotRow key={key} claim={entry.claim} bot={entry.bot} />
+        }
+        return (
+          <BotWindowMultiBotEntry
+            key={key}
+            entryKey={key}
+            bot={entry.bot}
+            home={entry.home}
+            isActive={activeWorkspaceId === folderWorkspaceKey(entry.home.id)}
+            onOpenBot={onOpenBot}
+            onReportTargets={handleReportTargets}
+          />
+        )
+      })}
     </div>
   )
 }
@@ -138,39 +235,53 @@ export function BotWindowSidebarView({
   const activeWorkspaceId = useAppStore((s) =>
     getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
-  const resolvedEntries = useMemo(
-    () =>
-      (entries ?? []).filter(
-        (entry): entry is { claim: BotWindowClaim; bot: Bot; home: FolderWorkspace } =>
-          entry.bot !== null && entry.home !== null
-      ),
-    [entries]
-  )
-  const isMulti = resolvedEntries.length > 1
-  const homeKey = home ? folderWorkspaceKey(home.id) : null
+  const allEntries = useMemo<readonly CurrentWindowBotEntry[]>(() => {
+    if (entries !== undefined) {
+      return entries
+    }
+    if (claim) {
+      return [{ claim, bot, home }]
+    }
+    return []
+  }, [entries, claim, bot, home])
+  const isMulti = allEntries.length > 1
+  const singleEntry = allEntries[0]
+  const resolvedBot = singleEntry?.bot ?? bot
+  const resolvedHome = singleEntry?.home ?? home
+  const resolvedClaim = singleEntry?.claim ?? claim
+  const homeKey = resolvedHome ? folderWorkspaceKey(resolvedHome.id) : null
   const isHomeActive = homeKey !== null && activeWorkspaceId === homeKey
 
   return (
     <div
       data-bot-window-sidebar=""
-      data-bot-window-bot-id={bot?.id ?? claim?.botId}
+      data-bot-window-bot-id={resolvedBot?.id ?? resolvedClaim?.botId}
       data-bot-window-host-id={hostId}
       className="flex min-h-0 flex-1 flex-col pt-1"
     >
-      {!isMulti && bot && down ? <BotWindowOfflineStrip down={down} /> : null}
+      {!isMulti && (resolvedBot || resolvedClaim) && down ? (
+        <BotWindowOfflineStrip down={down} />
+      ) : null}
       {isMulti ? (
         <BotWindowMultiScopedBody
-          entries={resolvedEntries}
+          entries={allEntries}
           activeWorkspaceId={activeWorkspaceId}
           onOpenBot={onOpenBot}
         />
-      ) : bot && home ? (
+      ) : resolvedBot && resolvedHome ? (
         <BotWindowScopedBody
-          bot={bot}
-          home={home}
+          bot={resolvedBot}
+          home={resolvedHome}
           isHomeActive={isHomeActive}
           onOpenBot={onOpenBot}
         />
+      ) : resolvedClaim ? (
+        <div
+          data-bot-window-chat-list=""
+          className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain px-1.5 pb-2 [overflow-anchor:none]"
+        >
+          <BotWindowUnresolvedBotRow claim={resolvedClaim} bot={resolvedBot} />
+        </div>
       ) : null}
     </div>
   )
