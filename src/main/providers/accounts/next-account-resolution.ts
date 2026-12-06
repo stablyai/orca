@@ -19,7 +19,7 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'

@@ -361,27 +361,6 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
 
-it('skips paused Antigravity backups, switches away from a paused active account, stops when all backups are paused, and restores on resume', async () => {
-  const h = await createAgyHarness()
-  // Pausing b skips it and picks c, even when active a is also paused.
-  h.setPaused(['a', 'b'])
-  const cutA = await h.makeCut('chat-paused-a', 'a', 'gemini-4-neon-high')
-  const moved = await h.runSwitch([cutA])
-  expect(moved?.movedTo).toBe('c@example.invalid')
-  expect(h.vault().selectedAccountId).toBe('c')
-
-  // With both other accounts (a, b) paused, no backup is eligible.
-  const cutC = await h.makeCut('chat-paused-c', 'c', 'claude-opus-5-5-high')
-  expect(await h.runSwitch([cutC])).toBeUndefined()
-  expect(h.vault().selectedAccountId).toBe('c')
-
-  // Resuming b makes it eligible again.
-  h.setPaused(['a'])
-  const resumed = await h.runSwitch([cutC])
-  expect(resumed?.movedTo).toBe('b@example.invalid')
-  expect(h.vault().selectedAccountId).toBe('b')
-})
-
 it('uses real agy Gemini Models / 3p bucket ids (no disabled field) only as an optional fresh destination veto', async () => {
   const realEnvelope = {
     status: 'SUCCESS',

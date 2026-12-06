@@ -358,7 +358,7 @@ export function AntigravityAccountsSection({
           }
           renamingAccountIds={renamingAccountIds}
           onRename={setRenameTarget}
-          pausedAccounts={chats ? pausedAccounts : undefined}
+          pause={chats ? pausedAccounts : undefined}
           {...(signInControls ? { signIn: signInControls } : {})}
         />
         {chats ? (

@@ -37,7 +37,7 @@ import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/ws
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
-import { normalizePausedAccounts } from '../../../../shared/settings/host-owned-settings'
+import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,

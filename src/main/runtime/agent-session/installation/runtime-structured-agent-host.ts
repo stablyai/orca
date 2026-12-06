@@ -34,10 +34,8 @@ import {
 import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import {
-  automaticAccountSwitchAfter,
-  readPausedAccountIds
-} from '../../../../shared/settings/host-owned-settings'
+import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type {

@@ -9,9 +9,9 @@ import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/e
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
-  type AutomaticAccountSwitchProvider,
-  type PausedAccounts
+  type AutomaticAccountSwitchProvider
 } from '../../../../../shared/settings/host-owned-settings'
+import type { PausedAccounts } from '../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { AccountRowActionButton } from './provider-account-list'

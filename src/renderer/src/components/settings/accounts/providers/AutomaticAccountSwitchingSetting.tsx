@@ -10,6 +10,7 @@ import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBad
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { usePausedAccounts } from '../account-pause-button'
 
 const readSetting = (settings: HostSettingsReply) =>
   readHostOwnedSetting(settings, 'automaticAccountSwitching')
@@ -39,12 +40,21 @@ export function useAutomaticAccountSwitching({
       owner ? onAutomaticAccountSwitchChanged(retry, toRuntimeExecutionHostId(owner)) : undefined,
     [owner, retry]
   )
+  const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
+  const enabled = value === true
+  const pausedAccounts = usePausedAccounts({
+    available,
+    enabled: available && (!owner || setting.state === 'ready') && enabled,
+    environmentId,
+    settings,
+    updateSettingsOrThrow
+  })
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
-  const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
   return {
-    enabled: value === true,
+    enabled,
+    pausedAccounts: pausedAccounts ?? undefined,
     save: async (on: boolean) => {
       const patch = { automaticAccountSwitching: on }
       try {

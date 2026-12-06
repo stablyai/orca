@@ -1,11 +1,13 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  dismissAutomaticAccountSwitchCuts,
+  dismissAutomaticAccountSwitchCuts
+} from '../../../shared/settings/host-owned-settings'
+import {
   normalizePausedAccounts,
   samePausedAccountIds,
   type PausedAccounts
-} from '../../../shared/settings/host-owned-settings'
+} from '../../../shared/settings/paused-accounts'
 
 export function applyAutomaticAccountSwitchSettingsUpdate(
   current: GlobalSettings,

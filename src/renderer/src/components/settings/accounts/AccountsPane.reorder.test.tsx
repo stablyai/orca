@@ -257,6 +257,11 @@ it('allows manually selecting a paused account without resuming it', async () =>
     activeAccountId: accountId
   }))
   const updateSettingsOrThrow = vi.fn()
+  const settings: GlobalSettings = {
+    ...getDefaultSettings('/fixture'),
+    automaticAccountSwitching: true,
+    pausedAccounts: { claude: ['first'] }
+  }
   useAppStore.setState({ settingsSearchQuery: 'Claude' })
   vi.stubGlobal('api', {
     claudeAccounts: {
@@ -282,16 +287,13 @@ it('allows manually selecting a paused account without resuming it', async () =>
       list: async () => ({ accounts: [], activeAccountId: null })
     },
     codexConfigSync: { status: async () => ({ state: 'idle' }) },
+    settings: { get: async () => settings },
+    runtimeEnvironments: { list: async () => [] },
     runtime: {
       call: async () => ({ ok: true, result: { accounts: [], activeAccountId: null } }),
       subscribe: async () => ({ unsubscribe: () => {} })
     }
   })
-  const settings: GlobalSettings = {
-    ...getDefaultSettings('/fixture'),
-    automaticAccountSwitching: true,
-    pausedAccounts: { claude: ['first'] }
-  }
   render(
     <TooltipProvider>
       <AccountsPane
