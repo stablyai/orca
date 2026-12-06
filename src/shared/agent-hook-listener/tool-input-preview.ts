@@ -100,6 +100,10 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function deriveToolInputPreview(
   toolName: string | undefined,
   toolInput: unknown
@@ -107,19 +111,18 @@ export function deriveToolInputPreview(
   if (typeof toolInput === 'string') {
     return toolInput
   }
-  if (typeof toolInput !== 'object' || toolInput === null) {
+  if (!isRecord(toolInput) || !toolName) {
     return undefined
   }
-  if (!toolName) {
+  if (!Object.hasOwn(TOOL_INPUT_KEYS_BY_TOOL, toolName)) {
     return undefined
   }
   const keys = TOOL_INPUT_KEYS_BY_TOOL[toolName]
-  if (!keys) {
-    return undefined
-  }
-  const record = toolInput as Record<string, unknown>
   for (const key of keys) {
-    const value = record[key]
+    if (!Object.hasOwn(toolInput, key)) {
+      continue
+    }
+    const value = toolInput[key]
     if (typeof value === 'string' && value.trim().length > 0) {
       return value
     }
@@ -131,12 +134,14 @@ export function deriveFallbackToolInputPreview(toolInput: unknown): string | und
   if (typeof toolInput === 'string') {
     return toolInput
   }
-  if (typeof toolInput !== 'object' || toolInput === null) {
+  if (!isRecord(toolInput)) {
     return undefined
   }
-  const record = toolInput as Record<string, unknown>
   for (const key of FALLBACK_TOOL_INPUT_KEYS) {
-    const value = record[key]
+    if (!Object.hasOwn(toolInput, key)) {
+      continue
+    }
+    const value = toolInput[key]
     if (typeof value === 'string' && value.trim().length > 0) {
       return value
     }
@@ -145,6 +150,9 @@ export function deriveFallbackToolInputPreview(toolInput: unknown): string | und
 }
 
 export function readString(record: Record<string, unknown>, key: string): string | undefined {
+  if (!Object.hasOwn(record, key)) {
+    return undefined
+  }
   const value = record[key]
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
