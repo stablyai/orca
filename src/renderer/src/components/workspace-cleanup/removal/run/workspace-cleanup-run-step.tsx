@@ -155,6 +155,13 @@ function RunRowStatus({
       </span>
     )
   }
+  if (status === 'kept') {
+    return (
+      <span className={cn(base, 'text-muted-foreground')}>
+        {t('components.workspace.cleanup.deleting.statusKept', 'Kept')}
+      </span>
+    )
+  }
   if (status === 'failed') {
     return (
       <span className={cn(base, 'text-destructive')}>

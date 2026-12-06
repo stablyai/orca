@@ -262,6 +262,7 @@ export function useWorkspaceCleanupRemoval({
         },
         onRowStarted: runReporter.onRowStarted,
         onRowRemoved: runReporter.onRowRemoved,
+        onRowKept: runReporter.onRowKept,
         onRowFailed: (failure) => {
           runReporter.onRowFailed(failure)
           const identity = getWorkspaceCleanupFailureIdentity(failure)
