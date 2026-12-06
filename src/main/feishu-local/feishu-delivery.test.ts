@@ -52,6 +52,87 @@ const runtimeFor = (
     ensureStructuredAgentSessionHost: async () => {}
   }) as unknown as OrcaRuntimeService
 
+it('uses one topic for every top-level message in the same ordinary group', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-ordinary-group-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [binding] = inbox.bindings('scope')
+    const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
+    const api = { reply: vi.fn(async () => {}) } as unknown as FeishuTransport
+    const topics = new Set<string>()
+
+    for (let index = 0; index < 21; index += 1) {
+      const message: FeishuGroupMessage = {
+        ...groupMessage,
+        chat_type: 'group',
+        message_id: `om_group_${index}`,
+        event_id: `group-${index}`,
+        group: {
+          ...groupMessage.group,
+          rootId: `om_group_${index}`,
+          inThread: false
+        }
+      }
+      expect(inbox.accept(binding, message)).toBe(true)
+      topics.add(groupKey(binding, message.group).externalId)
+      const row = inbox.next(added.account)
+      expect(row?.mid).toBe(message.message_id)
+      await expect(
+        deliverFeishuInboxRow(
+          runtimeFor(() => null, start),
+          api,
+          inbox as unknown as FeishuStore,
+          binding,
+          row!,
+          'agent',
+          new AbortController().signal,
+          () => true
+        )
+      ).resolves.toBe('accepted')
+      inbox.finishReply(added.account, message.message_id, false)
+    }
+
+    expect(start).toHaveBeenCalledTimes(21)
+    expect(topics.size).toBe(1)
+    const reader = new Database(file)
+    try {
+      expect(
+        reader
+          .prepare('SELECT COUNT(*) AS count FROM group_topics WHERE account=?')
+          .get(added.account)?.count
+      ).toBe(1)
+    } finally {
+      reader.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('keeps separate topics for different roots in a topic group', () => {
+  const binding = {
+    account: 'account',
+    bot: 'bot',
+    app: 'app',
+    owner: 'owner',
+    chat: 'chat',
+    pairedAt: 1,
+    dmAllowlist: [],
+    profile: null
+  }
+  const first = groupKey(binding, groupMessage.group).externalId
+  const second = groupKey(binding, { ...groupMessage.group, rootId: 'om_other_root' }).externalId
+  expect(first).not.toBe(second)
+})
+
 it('releases a group topic when its session cannot start', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-topic-'))
   const file = join(dir, 'inbox.sqlite')

@@ -30,11 +30,12 @@ export function dmKey(b: Binding, dm?: FeishuDmRoute) {
 }
 
 export function groupKey(b: Binding, group: FeishuGroupRoute) {
-  // The topic key stays stable while each delivery keeps its own reply target.
+  // A top-level group message is not a topic; its chat is the stable topic key.
+  const topic = group.inThread ? group.rootId : group.chatId
   return {
     source: 'feishu-group' as const,
     externalId: createHash('sha256')
-      .update(JSON.stringify([b.account, b.bot, b.app, group.tenant, group.chatId, group.rootId]))
+      .update(JSON.stringify([b.account, b.bot, b.app, group.tenant, group.chatId, topic]))
       .digest('hex')
   }
 }
