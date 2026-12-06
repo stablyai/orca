@@ -70,7 +70,11 @@ describe('saving Hermes Arguments in the desktop settings', () => {
       saveSettings(before, { agentDefaultEnv: { ...before.agentDefaultEnv, hermes: env } })
     const pinned = await saveHermesEnv(defaults, { HERMES_HOME: '/srv/hermes' })
     expect(applyHooks).toHaveBeenCalledTimes(1)
-    expect(applyHooks.mock.calls[0][2]).toEqual(expect.objectContaining({ agents: ['hermes'] }))
+    expect(applyHooks.mock.calls[0]).toEqual([
+      true,
+      pinned,
+      expect.objectContaining({ agents: ['hermes'] })
+    ])
 
     // Other variables leave Hermes where it runs.
     await saveHermesEnv(pinned, { HERMES_HOME: '/srv/hermes', FOO: '1' })
