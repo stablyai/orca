@@ -137,4 +137,16 @@ describe('nativeChatTurnFold', () => {
       .map((row) => row.id)
     expect(visibleIds).toEqual(['m0', 'm1', 'm4'])
   })
+
+  it('keeps both halves of one reply a provider split with thinking', () => {
+    expect(
+      foldedRows([
+        ['user', [text('Fix it.')]],
+        ['reasoning', [text('checking the tab schema')]],
+        ['assistant', [text('## Tab')]],
+        ['reasoning', [text(' and the pane schema.')]],
+        ['assistant', [text('Here is the model.')]]
+      ])
+    ).toEqual([1, 3])
+  })
 })
