@@ -25836,7 +25836,6 @@
       "reviews": "レビュー",
       "tasks": "Issue とタスク",
       "openItem": "{{label}} を開く",
-      "open": "リンクを開く",
       "unlinkItem": "{{label}} のリンクを解除",
       "unlink": "ワークスペースからリンクを解除",
       "details": "ワークスペースの詳細",

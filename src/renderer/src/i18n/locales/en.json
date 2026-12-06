@@ -24033,7 +24033,9 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
-          "allowAutoClose": "Allow Auto-Close"
+          "allowAutoClose": "Allow Auto-Close",
+          "scrollColorsLeft": "Scroll colors left",
+          "scrollColorsRight": "Scroll colors right"
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
@@ -27036,7 +27038,6 @@
       "reviews": "Reviews",
       "tasks": "Issues & tasks",
       "openItem": "Open {{label}}",
-      "open": "Open link",
       "unlinkItem": "Unlink {{label}}",
       "unlink": "Unlink from workspace",
       "details": "Workspace details",

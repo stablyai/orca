@@ -29,7 +29,8 @@ const discovery = vi.hoisted(() => {
     candidate: GitLabBranchReview | null
     mrCommitIds: string[] | null
     commitPageReads: number
-  } = { candidate: null, mrCommitIds: [], commitPageReads: 0 }
+    defaultBranch: string | null
+  } = { candidate: null, mrCommitIds: [], commitPageReads: 0, defaultBranch: null }
   return state
 })
 
@@ -68,7 +69,8 @@ vi.mock('./branch-review-discovery', () => ({
 vi.mock('../../source-control/repo-default-branch', () => ({
   getRepoDefaultBranchName: async () => 'main',
   getRemoteHeadBranchName: async () => 'main',
-  shouldHideNonOpenReviewOnDefaultBranch: async () => false
+  shouldHideNonOpenReviewOnDefaultBranch: async (input: { state: string; branchName: string }) =>
+    input.state !== 'opened' && input.branchName === discovery.defaultBranch
 }))
 
 import {
@@ -100,6 +102,7 @@ beforeEach(() => {
   discovery.mrCommitIds = []
   discovery.candidate = null
   discovery.commitPageReads = 0
+  discovery.defaultBranch = null
 })
 
 afterEach(async () => {
@@ -137,8 +140,12 @@ describe('GitLab MR lookup source in linked worktrees', () => {
     expect(sourceUrlsFor(worktreePath)[0]).toEqual([ORIGIN_URL])
   })
 
-  function discoverClosedMR(headSha: string, viewerId?: number): void {
-    const closed = { iid: 9, state: 'closed', source_branch: 'feature', updated_at: '2026-05-22' }
+  function discoverClosedMR(
+    headSha: string,
+    viewerId?: number,
+    state: 'closed' | 'merged' = 'closed'
+  ): void {
+    const closed = { iid: 9, state, source_branch: 'feature', updated_at: '2026-05-22' }
     discovery.candidate = { ...closed, source_project_id: 1, target_project_id: 1 }
     const reply = { stdout: JSON.stringify({ ...discovery.candidate, title: 'Old', sha: headSha }) }
     glab.exec.mockImplementation(async (args: string[]) =>
@@ -189,6 +196,30 @@ describe('GitLab MR lookup source in linked worktrees', () => {
     await expect(lookup()).resolves.toBeNull()
     // Only the MR view itself; the viewer and commit list are reused.
     expect(glab.exec).toHaveBeenCalledTimes(2)
+    expect(discovery.commitPageReads).toBe(0)
+  })
+
+  it('hides a completed MR on the default branch without reading its commits or the viewer', async () => {
+    const [closedHead, newerHead] = ['8', '9'].map((digit) => digit.repeat(40))
+    discovery.defaultBranch = 'feature'
+    discovery.mrCommitIds = Array.from({ length: 10_000 }, (_, index) =>
+      index.toString(16).padStart(40, '0')
+    )
+    for (const state of ['closed', 'merged'] as const) {
+      discoverClosedMR(closedHead, 5, state)
+      for (const userRefresh of [false, true]) {
+        await expect(
+          getMergeRequestForBranch(fixture.repoPath, 'feature', null, null, {
+            currentHeadOid: newerHead,
+            userRefresh
+          })
+        ).resolves.toBeNull()
+      }
+    }
+    // Only the MR view per lookup: no `glab api user` and no commit pages.
+    expect(glab.exec.mock.calls.map(([args]) => args.at(-1))).toEqual(
+      Array(4).fill('projects/acme%2Fapp/merge_requests/9?with_merge_status_recheck=true')
+    )
     expect(discovery.commitPageReads).toBe(0)
   })
 

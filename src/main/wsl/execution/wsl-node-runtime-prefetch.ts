@@ -9,6 +9,8 @@ import {
 } from '../../node-runtime/pinned-runtime-materializer'
 import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
 import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { readLxssRegistry } from '../discovery/wsl-distro-registry-id'
+import { registeredUserWslDistros } from '../discovery/wsl-registered-distro-fallback'
 
 /** Off the startup path; the archive is about 55 MB. */
 const PREFETCH_DELAY_MS = 60_000
@@ -20,6 +22,12 @@ export type WslNodeRuntimePrefetchOptions = {
   /** The build's architecture, usually the distros'; an x64 build emulated on Arm fetches the unused x64 archive. */
   arch?: string
   materialize?: typeof materializeNodeRuntimeArchive
+  /** The registered user distros; a read of the Lxss registry key, never wsl.exe, so no distro boots. */
+  registeredDistros?: () => Promise<readonly string[]>
+}
+
+async function readRegisteredUserDistros(): Promise<readonly string[]> {
+  return registeredUserWslDistros(await readLxssRegistry())
 }
 
 /** Known without asking a distro, so a prefetch never boots one (E9). */
@@ -29,7 +37,8 @@ export function wslNodeRuntimePrefetchTarget(arch: string = process.arch): NodeR
 
 /**
  * Once per run, caches the pinned Node archive a first WSL deploy uploads, through the deploy's own
- * materializer (mirror, proxy, hash check). Failures leave the deploy's download path as it was.
+ * materializer (mirror, proxy, hash check), when a user distro is registered to deploy to. Failures
+ * leave the deploy's download path as it was.
  */
 export function prefetchWslNodeRuntime(options: WslNodeRuntimePrefetchOptions): Promise<void> {
   started ??= runPrefetch(options)
@@ -42,6 +51,11 @@ async function runPrefetch(options: WslNodeRuntimePrefetchOptions): Promise<void
   const cacheRoot = join(options.userDataPath, 'orcad-artifacts')
   // Present is enough here: the deploy re-hashes on use, so skip a 55 MB hash on every launch.
   if (existsSync(nodeRuntimeArchiveCachePath(target, cacheRoot))) {
+    return
+  }
+  // Only a computer with a distro can deploy a host: one without WSL never downloads the archive.
+  const distros = await (options.registeredDistros ?? readRegisteredUserDistros)().catch(() => [])
+  if (distros.length === 0) {
     return
   }
   try {
