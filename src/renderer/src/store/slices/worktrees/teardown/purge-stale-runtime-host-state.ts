@@ -21,10 +21,7 @@ import {
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
-import {
-  pruneRemovedHostSessionOwnership,
-  pruneRemovedRuntimeHostMetadata
-} from './removed-runtime-host-metadata'
+import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
 import { retireRemovedHostStamps } from './worktree-purge-state'
 import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
@@ -117,7 +114,6 @@ export function createPurgeStaleRuntimeHostState(
           recordWorktreeOwners(detectedRows)
 
           const removedWorktreeTargets: WorktreePurgeTarget[] = []
-          const extraStampTargets: WorktreePurgeTarget[] = []
           const seenRemovedWorktreeTargets = new Set<string>()
           const addRemovedWorktreeTarget = (
             worktreeId: string,
@@ -143,27 +139,20 @@ export function createPurgeStaleRuntimeHostState(
             s.restoredRuntimeHostIdByWorkspaceSessionKey
           )) {
             const scope = parseWorkspaceKey(workspaceKey)
-            if (scope?.type === 'folder') {
-              if (!isRemovedRuntimeHostId(hostId, removed)) {
-                continue
-              }
-              addRemovedWorktreeTarget(workspaceKey, hostId)
-              if (survivingRestoredSessionOwners === s.restoredRuntimeHostIdByWorkspaceSessionKey) {
-                survivingRestoredSessionOwners = { ...survivingRestoredSessionOwners }
-              }
-              delete survivingRestoredSessionOwners[workspaceKey]
-              continue
-            }
-            const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
-            const repoId = getRepoIdFromWorktreeId(worktreeId)
+            const targetId = scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
+            const isFolder = scope?.type === 'folder'
             if (!isRemovedRuntimeHostId(hostId, removed)) {
-              // Why: restored sessions can be the only surviving-owner evidence before catalogs load.
-              repoIdsWithSurvivingOwners.add(repoId)
+              if (!isFolder) {
+                // Why: restored sessions can be the only surviving-owner evidence before catalogs load.
+                repoIdsWithSurvivingOwners.add(getRepoIdFromWorktreeId(targetId))
+              }
               continue
             }
             // Restored session ownership is authoritative even before catalog rows hydrate.
-            addRemovedWorktreeTarget(worktreeId, hostId)
-            repoIdsWithRemovedOwners.add(repoId)
+            addRemovedWorktreeTarget(targetId, hostId)
+            if (!isFolder) {
+              repoIdsWithRemovedOwners.add(getRepoIdFromWorktreeId(targetId))
+            }
             if (survivingRestoredSessionOwners === s.restoredRuntimeHostIdByWorkspaceSessionKey) {
               survivingRestoredSessionOwners = { ...survivingRestoredSessionOwners }
             }
@@ -192,15 +181,11 @@ export function createPurgeStaleRuntimeHostState(
 
           const removedRows = [...worktreeDrop.removedRows, ...detectedDrop.removedRows]
           for (const row of removedRows) {
-            // Runtime ownership drives host-twin scoping; keep row.hostId for SSH-proxied recency/stamps.
             const runtimeHostId =
               row.runtimeOwnerEnvironmentId && removed.has(row.runtimeOwnerEnvironmentId)
                 ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
                 : undefined
             addRemovedWorktreeTarget(row.id, runtimeHostId ?? row.hostId)
-            if (runtimeHostId && row.hostId && row.hostId !== runtimeHostId) {
-              extraStampTargets.push({ id: row.id, hostId: row.hostId })
-            }
           }
           // Why: terminal tabs hydrate before worktree metadata, so session-only ids for owner-less repos still need purging.
           if (repoIdsWithoutSurvivingOwners.size > 0) {
@@ -222,12 +207,11 @@ export function createPurgeStaleRuntimeHostState(
             changedPaneKeys
           )
           let purgeState = targetPurge.patch
-          const allStampTargets = [...removedWorktreeTargets, ...extraStampTargets]
           const currentLastVisited =
             purgeState.lastVisitedAtByWorktreeId ?? s.lastVisitedAtByWorktreeId
           const nextLastVisitedAtByWorktreeId = removeWorktreeVisitEntriesForTargets(
             currentLastVisited,
-            allStampTargets
+            removedWorktreeTargets
           )
           if (nextLastVisitedAtByWorktreeId !== currentLastVisited) {
             purgeState = { ...purgeState, lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId }
@@ -235,8 +219,7 @@ export function createPurgeStaleRuntimeHostState(
 
           const restoredSessionOwnersChanged =
             survivingRestoredSessionOwners !== s.restoredRuntimeHostIdByWorkspaceSessionKey
-          const hostMetadataPatch = pruneRemovedRuntimeHostMetadata(s, removed)
-          const sessionOwnershipPatch = pruneRemovedHostSessionOwnership(
+          const hostMetadataPatch = pruneRemovedRuntimeHostMetadata(
             { ...s, ...purgeState },
             removed
           )
@@ -248,7 +231,6 @@ export function createPurgeStaleRuntimeHostState(
             !detectedChanged &&
             !restoredSessionOwnersChanged &&
             !hostMetadataPatch &&
-            !sessionOwnershipPatch &&
             !targetPurge.changed
           ) {
             return s
@@ -265,9 +247,12 @@ export function createPurgeStaleRuntimeHostState(
 
           return {
             ...purgeState,
-            ...retireRemovedHostStamps({ ...s, ...purgeState }, allStampTargets, folderWorkspaces),
+            ...retireRemovedHostStamps(
+              { ...s, ...purgeState },
+              removedWorktreeTargets,
+              folderWorkspaces
+            ),
             ...hostMetadataPatch,
-            ...sessionOwnershipPatch,
             ...(reposChanged ? { repos: survivingRepos } : {}),
             ...(setupsChanged ? { projectHostSetups: survivingSetups } : {}),
             ...(groupsChanged ? { projectGroups, folderWorkspaces } : {}),

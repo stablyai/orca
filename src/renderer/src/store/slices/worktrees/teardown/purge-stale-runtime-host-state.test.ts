@@ -14,6 +14,7 @@ import type { DetectedWorktree, Worktree } from '../../../../../../shared/worktr
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -128,6 +129,10 @@ function emptySession(overrides: Partial<WorkspaceSessionState> = {}): Workspace
   }
 }
 
+function makeRemoteTab(id: string, worktreeId: string, handle: string, envId: string) {
+  return makeTab({ id, worktreeId, ptyId: toRemoteRuntimePtyId(handle, envId) })
+}
+
 function makeUnifiedTab(
   id: string,
   worktreeId: string,
@@ -149,6 +154,16 @@ function makeUnifiedTab(
     sortOrder: 0,
     createdAt: NOW
   }
+}
+
+function makeUnifiedTabs(
+  worktreeId: string,
+  groupId: string,
+  specs: readonly (readonly [string, TabContentType, string, ExecutionHostId?])[]
+): Tab[] {
+  return specs.map(([id, contentType, entityId, hostId]) =>
+    makeUnifiedTab(id, worktreeId, contentType, entityId, groupId, hostId)
+  )
 }
 
 function makeBrowser(
@@ -231,75 +246,40 @@ function seedTwinServerState(store: ReturnType<typeof createTestStore>) {
     makeOpenFile('file-b-twin', TWIN_WT, 'edit', ENV_B)
   ]
 
-  const folderUnifiedTabs: Tab[] = [
-    makeUnifiedTab('term-a-folder', FOLDER_KEY, 'terminal', 'term-a-folder', groupFolder, HOST_A),
-    makeUnifiedTab(
-      'chat-a-folder',
-      FOLDER_KEY,
-      'agent-session',
-      'sess-a-folder',
-      groupFolder,
-      HOST_A
-    ),
-    makeUnifiedTab('bws-tab-a-server', FOLDER_KEY, 'browser', 'bws-a-server', groupFolder, HOST_A),
+  const folderUnifiedTabs = makeUnifiedTabs(FOLDER_KEY, groupFolder, [
+    ['term-a-folder', 'terminal', 'term-a-folder', HOST_A],
+    ['chat-a-folder', 'agent-session', 'sess-a-folder', HOST_A],
+    ['bws-tab-a-server', 'browser', 'bws-a-server', HOST_A],
     // bws-a-client intentionally has no unified tab (restored/page-only browser workspace owned by ENV_A).
-    makeUnifiedTab('editor-a-edit', FOLDER_KEY, 'editor', 'file-a-edit', groupFolder, HOST_A),
-    makeUnifiedTab(
-      'editor-a-preview',
-      FOLDER_KEY,
-      'editor',
-      'file-a-md-preview',
-      groupFolder,
-      HOST_A
-    ),
-    makeUnifiedTab('editor-a-diff', FOLDER_KEY, 'diff', 'file-a-diff', groupFolder, HOST_A),
-    makeUnifiedTab(
-      'editor-a-conflict',
-      FOLDER_KEY,
-      'conflict-review',
-      'file-a-conflict',
-      groupFolder,
-      HOST_A
-    ),
-    makeUnifiedTab(
-      'editor-a-checks',
-      FOLDER_KEY,
-      'check-details',
-      'file-a-checks',
-      groupFolder,
-      HOST_A
-    ),
-    makeUnifiedTab('editor-a-graph', FOLDER_KEY, 'git-graph', 'file-a-graph', groupFolder, HOST_A),
-    makeUnifiedTab('sim-a-folder', FOLDER_KEY, 'simulator', 'sim-a-1', groupFolder, HOST_A),
-    makeUnifiedTab('room-a-folder', FOLDER_KEY, 'room', 'room-a-1', groupFolder, HOST_A),
-    makeUnifiedTab('term-b-folder', FOLDER_KEY, 'terminal', 'term-b-folder', groupFolder, HOST_B),
-    makeUnifiedTab(
-      'chat-b-folder',
-      FOLDER_KEY,
-      'agent-session',
-      'sess-b-folder',
-      groupFolder,
-      HOST_B
-    ),
-    makeUnifiedTab('bws-tab-b-folder', FOLDER_KEY, 'browser', 'bws-b-folder', groupFolder, HOST_B),
-    makeUnifiedTab('editor-b-edit', FOLDER_KEY, 'editor', 'file-b-edit', groupFolder, HOST_B)
-  ]
+    ['editor-a-edit', 'editor', 'file-a-edit', HOST_A],
+    ['editor-a-preview', 'editor', 'file-a-md-preview', HOST_A],
+    ['editor-a-diff', 'diff', 'file-a-diff', HOST_A],
+    ['editor-a-conflict', 'conflict-review', 'file-a-conflict', HOST_A],
+    ['editor-a-checks', 'check-details', 'file-a-checks', HOST_A],
+    ['editor-a-graph', 'git-graph', 'file-a-graph', HOST_A],
+    ['sim-a-folder', 'simulator', 'sim-a-1', HOST_A],
+    ['room-a-folder', 'room', 'room-a-1', HOST_A],
+    ['term-b-folder', 'terminal', 'term-b-folder', HOST_B],
+    ['chat-b-folder', 'agent-session', 'sess-b-folder', HOST_B],
+    ['bws-tab-b-folder', 'browser', 'bws-b-folder', HOST_B],
+    ['editor-b-edit', 'editor', 'file-b-edit', HOST_B]
+  ])
 
-  const twinUnifiedTabs: Tab[] = [
-    makeUnifiedTab('term-a-twin', TWIN_WT, 'terminal', 'term-a-twin', groupTwin, HOST_A),
-    makeUnifiedTab('chat-a-twin', TWIN_WT, 'agent-session', 'sess-a-twin', groupTwin, HOST_A),
-    makeUnifiedTab('bws-tab-a-twin', TWIN_WT, 'browser', 'bws-a-twin', groupTwin, HOST_A),
-    makeUnifiedTab('editor-a-twin', TWIN_WT, 'editor', 'file-a-twin', groupTwin, HOST_A),
-    makeUnifiedTab('term-b-twin', TWIN_WT, 'terminal', 'term-b-twin', groupTwin, HOST_B),
-    makeUnifiedTab('chat-b-twin', TWIN_WT, 'agent-session', 'sess-b-twin', groupTwin, HOST_B),
-    makeUnifiedTab('bws-tab-b-twin', TWIN_WT, 'browser', 'bws-b-twin', groupTwin, HOST_B),
-    makeUnifiedTab('editor-b-twin', TWIN_WT, 'editor', 'file-b-twin', groupTwin, HOST_B)
-  ]
+  const twinUnifiedTabs = makeUnifiedTabs(TWIN_WT, groupTwin, [
+    ['term-a-twin', 'terminal', 'term-a-twin', HOST_A],
+    ['chat-a-twin', 'agent-session', 'sess-a-twin', HOST_A],
+    ['bws-tab-a-twin', 'browser', 'bws-a-twin', HOST_A],
+    ['editor-a-twin', 'editor', 'file-a-twin', HOST_A],
+    ['term-b-twin', 'terminal', 'term-b-twin', HOST_B],
+    ['chat-b-twin', 'agent-session', 'sess-b-twin', HOST_B],
+    ['bws-tab-b-twin', 'browser', 'bws-b-twin', HOST_B],
+    ['editor-b-twin', 'editor', 'file-b-twin', HOST_B]
+  ])
 
-  const onlyAUnifiedTabs: Tab[] = [
-    makeUnifiedTab('term-a-only', ONLY_A_WT, 'terminal', 'term-a-only', groupOnlyA, HOST_A),
-    makeUnifiedTab('bws-tab-a-only', ONLY_A_WT, 'browser', 'bws-a-only', groupOnlyA, HOST_A)
-  ]
+  const onlyAUnifiedTabs = makeUnifiedTabs(ONLY_A_WT, groupOnlyA, [
+    ['term-a-only', 'terminal', 'term-a-only', HOST_A],
+    ['bws-tab-a-only', 'browser', 'bws-a-only', HOST_A]
+  ])
 
   seedStore(store, {
     repos: [makeRepo('repo-shared', HOST_A), makeRepo('repo-shared', HOST_B)],
@@ -325,16 +305,14 @@ function seedTwinServerState(store: ReturnType<typeof createTestStore>) {
     },
     tabsByWorktree: {
       [FOLDER_KEY]: [
-        makeTab({ id: 'term-a-folder', worktreeId: FOLDER_KEY, ptyId: `remote:${ENV_A}:pty-a1` }),
-        makeTab({ id: 'term-b-folder', worktreeId: FOLDER_KEY, ptyId: `remote:${ENV_B}:pty-b1` })
+        makeRemoteTab('term-a-folder', FOLDER_KEY, 'pty-a1', ENV_A),
+        makeRemoteTab('term-b-folder', FOLDER_KEY, 'pty-b1', ENV_B)
       ],
       [TWIN_WT]: [
-        makeTab({ id: 'term-a-twin', worktreeId: TWIN_WT, ptyId: `remote:${ENV_A}:pty-a2` }),
-        makeTab({ id: 'term-b-twin', worktreeId: TWIN_WT, ptyId: `remote:${ENV_B}:pty-b2` })
+        makeRemoteTab('term-a-twin', TWIN_WT, 'pty-a2', ENV_A),
+        makeRemoteTab('term-b-twin', TWIN_WT, 'pty-b2', ENV_B)
       ],
-      [ONLY_A_WT]: [
-        makeTab({ id: 'term-a-only', worktreeId: ONLY_A_WT, ptyId: `remote:${ENV_A}:pty-a3` })
-      ]
+      [ONLY_A_WT]: [makeRemoteTab('term-a-only', ONLY_A_WT, 'pty-a3', ENV_A)]
     },
     unifiedTabsByWorktree: {
       [FOLDER_KEY]: folderUnifiedTabs,
@@ -425,8 +403,8 @@ function seedTwinServerState(store: ReturnType<typeof createTestStore>) {
     activeWorkspaceKey: FOLDER_KEY,
     activeWorkspaceExecutionHostId: HOST_A,
     activeTabIdByWorktree: {
-      [FOLDER_KEY]: 'chat-a-folder',
-      [TWIN_WT]: 'chat-a-twin'
+      [FOLDER_KEY]: 'term-a-folder',
+      [TWIN_WT]: 'term-a-twin'
     },
     activeBrowserTabIdByWorktree: {
       [FOLDER_KEY]: 'bws-a-client',
@@ -485,6 +463,7 @@ describe('purgeStaleRuntimeHostState', () => {
     expect(after.browserTabsByWorktree[TWIN_WT]?.map((b) => b.id)).toEqual(['bws-b-twin'])
     expect(after.browserPagesByWorkspace['bws-a-twin']).toBeUndefined()
     expect(after.activeTabIdByWorktree[TWIN_WT]).toBeUndefined()
+    expect(after.groupsByWorktree[TWIN_WT]?.[0]?.activeTabId).toBe('term-b-twin')
     expect(after.activeBrowserTabIdByWorktree[TWIN_WT]).toBeUndefined()
 
     expect(after.unifiedTabsByWorktree[ONLY_A_WT]).toBeUndefined()
@@ -523,22 +502,20 @@ describe('purgeStaleRuntimeHostState', () => {
         'repo-local': [makeWorktree(wtLocal, 'repo-local', 'local')]
       },
       tabsByWorktree: {
-        [folderA]: [
-          makeTab({ id: 'term-only-a', worktreeId: folderA, ptyId: `remote:${ENV_A}:p1` })
-        ],
+        [folderA]: [makeRemoteTab('term-only-a', folderA, 'p1', ENV_A)],
         [folderLocal]: [
           makeTab({ id: 'term-local', worktreeId: folderLocal, ptyId: 'local-pty-1' })
         ]
       },
       unifiedTabsByWorktree: {
-        [folderA]: [
-          makeUnifiedTab('term-only-a', folderA, 'terminal', 'term-only-a', 'g-a', HOST_A),
-          makeUnifiedTab('bws-tab-only-a', folderA, 'browser', 'bws-only-a', 'g-a', HOST_A)
-        ],
-        [folderLocal]: [
-          makeUnifiedTab('term-local', folderLocal, 'terminal', 'term-local', 'g-local', 'local'),
-          makeUnifiedTab('bws-tab-local', folderLocal, 'browser', 'bws-local', 'g-local', 'local')
-        ]
+        [folderA]: makeUnifiedTabs(folderA, 'g-a', [
+          ['term-only-a', 'terminal', 'term-only-a', HOST_A],
+          ['bws-tab-only-a', 'browser', 'bws-only-a', HOST_A]
+        ]),
+        [folderLocal]: makeUnifiedTabs(folderLocal, 'g-local', [
+          ['term-local', 'terminal', 'term-local', 'local'],
+          ['bws-tab-local', 'browser', 'bws-local', 'local']
+        ])
       },
       browserTabsByWorktree: {
         [folderA]: [browserA.workspace],
@@ -607,43 +584,23 @@ describe('purgeStaleRuntimeHostState', () => {
       tabsByWorktree: {
         [legacyFolderKey]: [
           makeTab({ id: 'term-legacy', worktreeId: legacyFolderKey, ptyId: null }),
-          makeTab({ id: 'term-removed', worktreeId: legacyFolderKey, ptyId: `remote:${ENV_A}:p9` })
+          makeRemoteTab('term-removed', legacyFolderKey, 'p9', ENV_A)
         ]
       },
       unifiedTabsByWorktree: {
-        [legacyFolderKey]: [
-          makeUnifiedTab('term-legacy', legacyFolderKey, 'terminal', 'term-legacy', 'g1'),
-          makeUnifiedTab('chat-legacy', legacyFolderKey, 'agent-session', 'sess-legacy', 'g1'),
-          makeUnifiedTab('bws-tab-legacy', legacyFolderKey, 'browser', 'bws-legacy', 'g1'),
-          makeUnifiedTab('file-tab-legacy', legacyFolderKey, 'editor', 'file-legacy', 'g1'),
-          makeUnifiedTab('term-removed', legacyFolderKey, 'terminal', 'term-removed', 'g1', HOST_A),
-          makeUnifiedTab(
-            'chat-removed',
-            legacyFolderKey,
-            'agent-session',
-            'sess-removed',
-            'g1',
-            HOST_A
-          ),
-          makeUnifiedTab('bws-tab-removed', legacyFolderKey, 'browser', 'bws-removed', 'g1', HOST_A)
-        ],
-        [FLOATING_TERMINAL_WORKTREE_ID]: [
-          makeUnifiedTab(
-            'bws-tab-float-legacy',
-            FLOATING_TERMINAL_WORKTREE_ID,
-            'browser',
-            'bws-floating-legacy',
-            'g-float'
-          ),
-          makeUnifiedTab(
-            'bws-tab-float-removed',
-            FLOATING_TERMINAL_WORKTREE_ID,
-            'browser',
-            'bws-floating-removed',
-            'g-float',
-            HOST_A
-          )
-        ]
+        [legacyFolderKey]: makeUnifiedTabs(legacyFolderKey, 'g1', [
+          ['term-legacy', 'terminal', 'term-legacy'],
+          ['chat-legacy', 'agent-session', 'sess-legacy'],
+          ['bws-tab-legacy', 'browser', 'bws-legacy'],
+          ['file-tab-legacy', 'editor', 'file-legacy'],
+          ['term-removed', 'terminal', 'term-removed', HOST_A],
+          ['chat-removed', 'agent-session', 'sess-removed', HOST_A],
+          ['bws-tab-removed', 'browser', 'bws-removed', HOST_A]
+        ]),
+        [FLOATING_TERMINAL_WORKTREE_ID]: makeUnifiedTabs(FLOATING_TERMINAL_WORKTREE_ID, 'g-float', [
+          ['bws-tab-float-legacy', 'browser', 'bws-floating-legacy'],
+          ['bws-tab-float-removed', 'browser', 'bws-floating-removed', HOST_A]
+        ])
       },
       browserTabsByWorktree: {
         [legacyFolderKey]: [legacyBrowser.workspace, removedBrowser.workspace],
@@ -697,15 +654,10 @@ describe('purgeStaleRuntimeHostState', () => {
     const payload = buildWorkspaceSessionPayload(postPurge)
     const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, postPurge)
 
-    const diskPartitions = new Map<ExecutionHostId, WorkspaceSessionState>([
-      [HOST_A, emptySession({ tabsByWorktree: { [ONLY_A_WT]: [] } })]
-    ])
+    const diskPartitions = new Map<ExecutionHostId, WorkspaceSessionState>()
     for (const snapshot of snapshots) {
       diskPartitions.set(snapshot.hostId ?? 'local', snapshot.state)
     }
-
-    // Main retires the removed host's saved partition on disk, leaving local and surviving host B.
-    diskPartitions.delete(HOST_A)
     expect(diskPartitions.has(HOST_A)).toBe(false)
 
     // Restart into a fresh store with only surviving host B catalogs and hydrate from disk.
@@ -819,35 +771,81 @@ describe('purgeStaleRuntimeHostState', () => {
     ])
   })
 
-  it('does not leave a mixed browser workspace half-purged when removing one of its hosts', () => {
-    const store = createTestStore()
-    const mixedA = makeBrowser('bws-mixed', 'page-mixed-a', FOLDER_KEY, ENV_A)
-    const mixedB = makeBrowser('bws-mixed', 'page-mixed-b', FOLDER_KEY, ENV_B)
-    const mixedWorkspace: BrowserWorkspace = {
-      ...mixedA.workspace,
-      pageIds: ['page-mixed-a', 'page-mixed-b'],
-      title: 'Mixed'
+  it('keeps surviving host folder state when its folder row is missing at removal time', () => {
+    const runScenario = (withRestoredOwner: boolean) => {
+      const store = createTestStore()
+      const browserA = makeBrowser('bws-a-missing', 'page-a-missing', FOLDER_KEY, ENV_A)
+      const browserB = makeBrowser('bws-b-missing', 'page-b-missing', FOLDER_KEY, ENV_B)
+
+      seedStore(store, {
+        // Only host A's folder row has arrived; surviving host B's folder row is missing.
+        folderWorkspaces: [makeFolder(FOLDER_ID, HOST_A)],
+        tabsByWorktree: { [FOLDER_KEY]: [makeRemoteTab('term-b-only', FOLDER_KEY, 'p1', ENV_B)] },
+        unifiedTabsByWorktree: {
+          [FOLDER_KEY]: makeUnifiedTabs(FOLDER_KEY, 'g-m', [
+            ['chat-a-missing', 'agent-session', 'sess-a-m', HOST_A],
+            ['bws-tab-a-missing', 'browser', 'bws-a-missing', HOST_A],
+            ['term-b-only', 'terminal', 'term-b-only', HOST_B],
+            ['chat-b-missing', 'agent-session', 'sess-b-m', HOST_B],
+            ['bws-tab-b-missing', 'browser', 'bws-b-missing', HOST_B],
+            ['editor-b-missing', 'editor', 'file-b-missing', HOST_B]
+          ])
+        },
+        groupsByWorktree: {
+          [FOLDER_KEY]: [
+            {
+              id: 'g-m',
+              worktreeId: FOLDER_KEY,
+              activeTabId: 'chat-b-missing',
+              tabOrder: [
+                'chat-a-missing',
+                'bws-tab-a-missing',
+                'term-b-only',
+                'chat-b-missing',
+                'bws-tab-b-missing',
+                'editor-b-missing'
+              ]
+            }
+          ]
+        },
+        layoutByWorktree: { [FOLDER_KEY]: { type: 'leaf', groupId: 'g-m' } },
+        activeGroupIdByWorktree: { [FOLDER_KEY]: 'g-m' },
+        browserTabsByWorktree: { [FOLDER_KEY]: [browserA.workspace, browserB.workspace] },
+        browserPagesByWorkspace: {
+          'bws-a-missing': [browserA.page],
+          'bws-b-missing': [browserB.page]
+        },
+        openFiles: [makeOpenFile('file-b-missing', FOLDER_KEY, 'edit', ENV_B)],
+        restoredRuntimeHostIdByWorkspaceSessionKey: withRestoredOwner
+          ? { [FOLDER_KEY]: HOST_B }
+          : {},
+        activeWorktreeId: FOLDER_KEY,
+        activeWorkspaceKey: FOLDER_KEY,
+        activeWorkspaceExecutionHostId: HOST_B
+      })
+
+      store.getState().purgeStaleRuntimeHostState([ENV_A])
+      return store.getState()
     }
 
-    seedStore(store, {
-      folderWorkspaces: [makeFolder(FOLDER_ID, HOST_A), makeFolder(FOLDER_ID, HOST_B)],
-      browserTabsByWorktree: { [FOLDER_KEY]: [mixedWorkspace] },
-      browserPagesByWorkspace: { 'bws-mixed': [mixedA.page, mixedB.page] },
-      remoteBrowserPageHandlesByPageId: {
-        'page-mixed-a': { environmentId: ENV_A, remotePageId: 'page-mixed-a' },
-        'page-mixed-b': { environmentId: ENV_B, remotePageId: 'page-mixed-b' }
-      }
-    })
-
-    store.getState().purgeStaleRuntimeHostState([ENV_A])
-
-    const after = store.getState()
-    expect(after.browserTabsByWorktree[FOLDER_KEY]?.map((b) => b.id)).toEqual(['bws-mixed'])
-    expect(after.browserPagesByWorkspace['bws-mixed']?.map((p) => p.id)).toEqual([
-      'page-mixed-a',
-      'page-mixed-b'
-    ])
-    expect(after.remoteBrowserPageHandlesByPageId['page-mixed-a']?.environmentId).toBe(ENV_A)
-    expect(after.remoteBrowserPageHandlesByPageId['page-mixed-b']?.environmentId).toBe(ENV_B)
+    for (const withRestoredOwner of [true, false]) {
+      const after = runScenario(withRestoredOwner)
+      expect(after.folderWorkspaces).toEqual([])
+      expect(after.tabsByWorktree[FOLDER_KEY]?.map((t) => t.id)).toEqual(['term-b-only'])
+      expect(after.unifiedTabsByWorktree[FOLDER_KEY]?.map((t) => t.id)).toEqual([
+        'term-b-only',
+        'chat-b-missing',
+        'bws-tab-b-missing',
+        'editor-b-missing'
+      ])
+      expect(after.browserTabsByWorktree[FOLDER_KEY]?.map((b) => b.id)).toEqual(['bws-b-missing'])
+      expect(after.browserPagesByWorkspace['bws-a-missing']).toBeUndefined()
+      expect(after.browserPagesByWorkspace['bws-b-missing']?.map((p) => p.id)).toEqual([
+        'page-b-missing'
+      ])
+      expect(after.openFiles.map((f) => f.id)).toEqual(['file-b-missing'])
+      expect(after.activeWorktreeId).toBe(FOLDER_KEY)
+      expect(after.activeWorkspaceExecutionHostId).toBe(HOST_B)
+    }
   })
 })

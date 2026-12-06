@@ -82,37 +82,6 @@ function collectRemovedHostSurfaceWorkspaces(
   return byHost
 }
 
-/** Drop inactive activeTabIdByWorktree entries pointing to non-terminal tabs this purge removed. */
-function clearRemovedActiveTabIds(
-  initialState: AppState,
-  patch: Partial<AppState>
-): Partial<AppState> {
-  const activeTabIds = patch.activeTabIdByWorktree ?? initialState.activeTabIdByWorktree
-  const nextUnified = patch.unifiedTabsByWorktree ?? initialState.unifiedTabsByWorktree
-  const nextTabs = patch.tabsByWorktree ?? initialState.tabsByWorktree
-  let updated: Record<string, string | null> | null = null
-  for (const [workspaceId, activeTabId] of Object.entries(activeTabIds)) {
-    if (!activeTabId) {
-      continue
-    }
-    const stillExists =
-      (nextTabs[workspaceId] ?? []).some((tab) => tab.id === activeTabId) ||
-      (nextUnified[workspaceId] ?? []).some((tab) => tab.id === activeTabId)
-    if (stillExists) {
-      continue
-    }
-    const existedBefore =
-      (initialState.tabsByWorktree[workspaceId] ?? []).some((tab) => tab.id === activeTabId) ||
-      (initialState.unifiedTabsByWorktree[workspaceId] ?? []).some((tab) => tab.id === activeTabId)
-    if (!existedBefore) {
-      continue
-    }
-    updated ??= { ...activeTabIds }
-    delete updated[workspaceId]
-  }
-  return updated ? { ...patch, activeTabIdByWorktree: updated } : patch
-}
-
 /** Purges removed catalog/session targets plus remaining removed-host surfaces across kept workspaces. */
 export function purgeRemovedRuntimeTargets(
   state: AppState,
@@ -158,9 +127,6 @@ export function purgeRemovedRuntimeTargets(
       )
     }
     changed = true
-  }
-  if (changed) {
-    patch = clearRemovedActiveTabIds(state, patch)
   }
   return { patch, changed }
 }

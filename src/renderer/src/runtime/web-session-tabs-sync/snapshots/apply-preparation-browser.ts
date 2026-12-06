@@ -125,29 +125,29 @@ export function prepareWebSessionTabsSnapshotBrowser(
         ) {
           return true
         }
-        if (!browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId)) {
+        if (
+          !browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId) ||
+          // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
+          (!hostSnapshotAffirmsClientHostedPages(snapshot) &&
+            browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId))
+        ) {
           return false
         }
-        const pages = state.browserPagesByWorkspace[tab.id] ?? []
-        const handles = state.remoteBrowserPageHandlesByPageId
         // Staged/restored handles predate host proof; absence cannot cull optimistic creates or recovering pages before publication.
         if (
-          pages.some(
-            (p) => handles[p.id]?.staged === true || handles[p.id]?.restoredFromSession === true
+          (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
+            const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+            return handle?.staged === true || handle?.restoredFromSession === true
+          })
+        ) {
+          return false
+        }
+        return !(state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
+          const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+          return (
+            handle?.environmentId === environmentId &&
+            nextRemoteBrowserPageIds.has(handle.remotePageId)
           )
-        ) {
-          return false
-        }
-        // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
-        if (
-          !hostSnapshotAffirmsClientHostedPages(snapshot) &&
-          browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId)
-        ) {
-          return false
-        }
-        return !pages.some((p) => {
-          const h = handles[p.id]
-          return h?.environmentId === environmentId && nextRemoteBrowserPageIds.has(h.remotePageId)
         })
       })
       .map((tab) => tab.id)

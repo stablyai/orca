@@ -62,8 +62,8 @@ function makeStateWithStrayBrowsers(
   ownership: Pick<
     MirrorRowOwnershipState,
     'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
-  >
-): MirrorRowOwnershipState {
+  > & { runtimeEnvironmentCatalogHydrated?: boolean }
+): MirrorRowOwnershipState & { runtimeEnvironmentCatalogHydrated?: boolean } {
   const removedServer = makeBrowser('bws-removed-server', 'page-removed-server', REMOVED_ENV)
   const removedClient = makeBrowser('bws-removed-client', 'page-removed-client', REMOVED_ENV)
   const livePeer = makeBrowser('bws-live-peer', 'page-live-peer', LIVE_PEER_ENV)
@@ -285,6 +285,7 @@ describe('removed-environment browser retirement', () => {
       const state = makeStateWithStrayBrowsers({
         removedRuntimeEnvironmentIds: new Set(),
         runtimeEnvironmentCatalogSettled: true,
+        runtimeEnvironmentCatalogHydrated: true,
         runtimeEnvironments: [LIVE_PEER_ENVIRONMENT]
       })
 
@@ -305,6 +306,30 @@ describe('removed-environment browser retirement', () => {
       ])
       expect(next.browserPagesByWorkspace['bws-removed-server']).toBeUndefined()
       expect(next.browserPagesByWorkspace['bws-removed-client']).toBeUndefined()
+
+      // Failed paired-server read (settled=true, hydrated=false, list=[]) must keep peer tabs.
+      const failedReadState = makeStateWithStrayBrowsers({
+        removedRuntimeEnvironmentIds: new Set(),
+        runtimeEnvironmentCatalogSettled: true,
+        runtimeEnvironmentCatalogHydrated: false,
+        runtimeEnvironments: []
+      })
+      const afterFailedRead = {
+        ...failedReadState,
+        ...applyWebSessionTabsSnapshot(
+          failedReadState,
+          makeSnapshot([], { worktree: FOLDER_KEY, activeTabId: null }),
+          SHARED_ENV,
+          NOW + 2
+        )
+      }
+      expect(afterFailedRead.browserTabsByWorktree[FOLDER_KEY]?.map((b) => b.id)).toEqual([
+        'bws-removed-server',
+        'bws-removed-client',
+        'bws-live-peer',
+        'bws-local',
+        'bws-legacy'
+      ])
     } finally {
       stopCatalog()
       vi.unstubAllGlobals()

@@ -12,9 +12,14 @@ type RuntimeHostMetadataState = Pick<
   | 'worktreeVisibilityDefaultsByHost'
   | 'worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId'
   | 'worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId'
+  | 'contestedPrimaryHostBySessionKey'
+  | 'contestedHostWorkspaceSessions'
+  | 'hydratedRuntimeSessionHostIds'
+  | 'clientHostedBrowserCloseIntentsByEnvironment'
+  | 'activeWorkspaceExecutionHostId'
 >
 
-/** Drops removed runtime host entries from host-keyed catalog and visibility metadata; returns null when unchanged. */
+/** Drops removed runtime host entries from host-keyed catalog, visibility and session metadata; returns null when unchanged. */
 export function pruneRemovedRuntimeHostMetadata(
   state: RuntimeHostMetadataState,
   removedEnvironmentIds: ReadonlySet<string>
@@ -31,90 +36,65 @@ export function pruneRemovedRuntimeHostMetadata(
     state.worktreeVisibilityDefaultsByHost,
     removedEnvironmentIds
   )
-  const repoCatalogChanged = repoCatalogByHost !== state.repoCatalogByHost
-  const folderCatalogChanged = folderWorkspaceCatalogByHost !== state.folderWorkspaceCatalogByHost
-  const visibilityDefaultsChanged =
-    worktreeVisibilityDefaultsByHost !== state.worktreeVisibilityDefaultsByHost
-  const visibilitySupportChanged = removedEnvironmentIds.has(
-    state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ?? ''
-  )
-  const visibilitySourceSupportChanged = removedEnvironmentIds.has(
-    state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId ?? ''
-  )
-  if (
-    !repoCatalogChanged &&
-    !folderCatalogChanged &&
-    !visibilityDefaultsChanged &&
-    !visibilitySupportChanged &&
-    !visibilitySourceSupportChanged
-  ) {
-    return null
-  }
-  return {
-    ...(repoCatalogChanged ? { repoCatalogByHost } : {}),
-    ...(folderCatalogChanged ? { folderWorkspaceCatalogByHost } : {}),
-    ...(visibilityDefaultsChanged ? { worktreeVisibilityDefaultsByHost } : {}),
-    ...(visibilitySupportChanged
-      ? { worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null }
-      : {}),
-    ...(visibilitySourceSupportChanged
-      ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
-      : {})
-  }
-}
-
-/** Drop removed runtime hosts from session-partition ownership and browser close-intent maps. */
-export function pruneRemovedHostSessionOwnership(
-  state: AppState,
-  removed: ReadonlySet<string>
-): Partial<AppState> | null {
-  let nextContestedPrimary = state.contestedPrimaryHostBySessionKey
+  let contestedPrimaryHostBySessionKey = state.contestedPrimaryHostBySessionKey
   for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
-    if (!isRemovedRuntimeHostId(hostId, removed)) {
+    if (!isRemovedRuntimeHostId(hostId, removedEnvironmentIds)) {
       continue
     }
-    if (nextContestedPrimary === state.contestedPrimaryHostBySessionKey) {
-      nextContestedPrimary = { ...state.contestedPrimaryHostBySessionKey }
+    if (contestedPrimaryHostBySessionKey === state.contestedPrimaryHostBySessionKey) {
+      contestedPrimaryHostBySessionKey = { ...state.contestedPrimaryHostBySessionKey }
     }
-    delete nextContestedPrimary[key]
+    delete contestedPrimaryHostBySessionKey[key]
   }
-  const contestedPrimaryChanged = nextContestedPrimary !== state.contestedPrimaryHostBySessionKey
-  const nextContestedSessions = omitRuntimeHostedRecordEntries(
+  const contestedHostWorkspaceSessions = omitRuntimeHostedRecordEntries(
     state.contestedHostWorkspaceSessions,
-    removed
+    removedEnvironmentIds
   )
-  const contestedSessionsChanged = nextContestedSessions !== state.contestedHostWorkspaceSessions
-  const nextHydratedHosts = state.hydratedRuntimeSessionHostIds?.some((hostId) =>
-    isRemovedRuntimeHostId(hostId, removed)
+  const hydratedRuntimeSessionHostIds = state.hydratedRuntimeSessionHostIds?.some((hostId) =>
+    isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
   )
     ? state.hydratedRuntimeSessionHostIds.filter(
-        (hostId) => !isRemovedRuntimeHostId(hostId, removed)
+        (hostId) => !isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
       )
     : state.hydratedRuntimeSessionHostIds
-  const hydratedHostsChanged = nextHydratedHosts !== state.hydratedRuntimeSessionHostIds
-  const nextCloseIntents = omitRecordKeys(
+  const clientHostedBrowserCloseIntentsByEnvironment = omitRecordKeys(
     state.clientHostedBrowserCloseIntentsByEnvironment,
-    removed
+    removedEnvironmentIds
   )
-  const closeIntentsChanged =
-    nextCloseIntents !== state.clientHostedBrowserCloseIntentsByEnvironment
-  const clearActiveHost = isRemovedRuntimeHostId(state.activeWorkspaceExecutionHostId, removed)
-  if (
-    !contestedPrimaryChanged &&
-    !contestedSessionsChanged &&
-    !hydratedHostsChanged &&
-    !closeIntentsChanged &&
-    !clearActiveHost
-  ) {
-    return null
-  }
-  return {
-    ...(contestedPrimaryChanged ? { contestedPrimaryHostBySessionKey: nextContestedPrimary } : {}),
-    ...(contestedSessionsChanged ? { contestedHostWorkspaceSessions: nextContestedSessions } : {}),
-    ...(hydratedHostsChanged ? { hydratedRuntimeSessionHostIds: nextHydratedHosts } : {}),
-    ...(closeIntentsChanged
-      ? { clientHostedBrowserCloseIntentsByEnvironment: nextCloseIntents }
+  const patch: Partial<RuntimeHostMetadataState> = {
+    ...(repoCatalogByHost !== state.repoCatalogByHost ? { repoCatalogByHost } : {}),
+    ...(folderWorkspaceCatalogByHost !== state.folderWorkspaceCatalogByHost
+      ? { folderWorkspaceCatalogByHost }
       : {}),
-    ...(clearActiveHost ? { activeWorkspaceExecutionHostId: null } : {})
+    ...(worktreeVisibilityDefaultsByHost !== state.worktreeVisibilityDefaultsByHost
+      ? { worktreeVisibilityDefaultsByHost }
+      : {}),
+    ...(removedEnvironmentIds.has(
+      state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ?? ''
+    )
+      ? { worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null }
+      : {}),
+    ...(removedEnvironmentIds.has(
+      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId ?? ''
+    )
+      ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
+      : {}),
+    ...(contestedPrimaryHostBySessionKey !== state.contestedPrimaryHostBySessionKey
+      ? { contestedPrimaryHostBySessionKey }
+      : {}),
+    ...(contestedHostWorkspaceSessions !== state.contestedHostWorkspaceSessions
+      ? { contestedHostWorkspaceSessions }
+      : {}),
+    ...(hydratedRuntimeSessionHostIds !== state.hydratedRuntimeSessionHostIds
+      ? { hydratedRuntimeSessionHostIds }
+      : {}),
+    ...(clientHostedBrowserCloseIntentsByEnvironment !==
+    state.clientHostedBrowserCloseIntentsByEnvironment
+      ? { clientHostedBrowserCloseIntentsByEnvironment }
+      : {}),
+    ...(isRemovedRuntimeHostId(state.activeWorkspaceExecutionHostId, removedEnvironmentIds)
+      ? { activeWorkspaceExecutionHostId: null }
+      : {})
   }
+  return Object.keys(patch).length > 0 ? patch : null
 }
