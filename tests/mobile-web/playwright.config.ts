@@ -8,7 +8,6 @@ export default defineConfig({
   workers: 1,
   use: {
     headless: true,
-    reducedMotion: 'reduce',
-    trace: 'retain-on-failure'
+    reducedMotion: 'reduce'
   }
 })

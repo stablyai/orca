@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { TextInputInstance } from 'react-native'
+import { useTerminalTextFieldSubmitBinding } from '../terminal/live-input/use-terminal-text-field-submit-binding'
 import { NO_STICKY_MODIFIERS } from '../terminal/key-input/terminal-sticky-modifiers'
 import { createLiveInputCapture } from '../terminal/session/input-controls/live-input-capture'
 import { PhoneHiddenLiveField } from './MobileSessionLiveInputField'
@@ -13,7 +14,7 @@ Object.assign(globalThis, { liveInputTexts: received })
 const liveInputCapture = createLiveInputCapture()
 const liveInputRef: { current: TextInputInstance | null } = { current: null }
 
-const controller: Pick<
+type LiveFieldController = Pick<
   MobileSessionController,
   | 'bindLiveInputField'
   | 'canSend'
@@ -23,34 +24,44 @@ const controller: Pick<
   | 'liveInputCapture'
   | 'liveInputRef'
   | 'submitLiveInput'
-> = {
-  bindLiveInputField: (node) => {
-    liveInputRef.current = node
-  },
-  canSend: true,
-  dockKeys: {
-    modifiers: NO_STICKY_MODIFIERS,
-    chordInput: () => null,
-    takeModifiers: () => NO_STICKY_MODIFIERS,
-    tapModifier: () => {},
-    sendKey: () => {},
-    interceptTypedCharacter: () => false
-  },
-  // Like the session: the field echoes what it reported, which keeps it a controlled input.
-  handleLiveInputChange: ({ nativeEvent }) => {
-    received.push(nativeEvent.text)
-    liveInputCapture.set(nativeEvent.text)
-  },
-  handleLiveInputKeyPress: () => {},
-  liveInputCapture,
-  liveInputRef,
-  submitLiveInput: () => {}
+>
+
+// Like the session: the field echoes what it reported, which keeps it a controlled input.
+const handleLiveInputChange: LiveFieldController['handleLiveInputChange'] = ({ nativeEvent }) => {
+  received.push(nativeEvent.text)
+  liveInputCapture.set(nativeEvent.text)
 }
 
-createRoot(document.getElementById('root')!).render(
-  createElement(PhoneHiddenLiveField, {
+function PhoneLiveFieldHarness() {
+  // The session's own binding, which reports an IME commit that no input event follows.
+  const bindLiveInputField = useTerminalTextFieldSubmitBinding(
+    liveInputRef,
+    () => {},
+    undefined,
+    (text) => handleLiveInputChange({ nativeEvent: { text, isComposing: false } })
+  )
+  const controller: LiveFieldController = {
+    bindLiveInputField,
+    canSend: true,
+    dockKeys: {
+      modifiers: NO_STICKY_MODIFIERS,
+      chordInput: () => null,
+      takeModifiers: () => NO_STICKY_MODIFIERS,
+      tapModifier: () => {},
+      sendKey: () => {},
+      interceptTypedCharacter: () => false
+    },
+    handleLiveInputChange,
+    handleLiveInputKeyPress: () => {},
+    liveInputCapture,
+    liveInputRef,
+    submitLiveInput: () => {}
+  }
+  return createElement(PhoneHiddenLiveField, {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture provides every field the live field reads; the test only types into it.
     controller: controller as MobileSessionController,
     onFocus: () => {}
   })
-)
+}
+
+createRoot(document.getElementById('root')!).render(createElement(PhoneLiveFieldHarness))

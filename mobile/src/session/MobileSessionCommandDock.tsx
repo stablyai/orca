@@ -188,6 +188,7 @@ export function MobileSessionCommandDock({
         />
       )}
       {phoneDock ? (
+        // tests/mobile-web types into this exact component; keep the phone field rendered through it.
         <PhoneHiddenLiveField controller={controller} onFocus={expansion.cancelAwait} />
       ) : (
         <View ref={keepsKeyboard} style={dockStyles.inputBar}>

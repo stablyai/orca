@@ -102,7 +102,9 @@ on:
       - 'src/main/runtime/push/notifications/structured-attention-original-delivery.test-fixture.ts'
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
+      # The phone live-input check bundles its fixture with the page build's options.
       - 'tests/mobile-web/**'
+      - 'config/scripts/build/mobile-web-app/**'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
@@ -373,8 +375,21 @@ jobs:
         id: chromium
         background: true
         if: steps.test-scope.outputs.should_run != 'false'
+        timeout-minutes: 10
         working-directory: .
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            timeout 180 pnpm exec playwright install --only-shell chromium && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::Chromium download attempt $attempt failed"
+            sleep 10
+          done
+          # Apt only when the image lacks a library, through the repo's bounded apt path; the list is Playwright's for Ubuntu 24.04.
+          shell_bin=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell | head -n 1)
+          if ldd "$shell_bin" | grep 'not found'; then
+            bash .github/scripts/install-ubuntu-apt-packages.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+          fi
 
       - name: Find installed Bun
         id: installed-bun
@@ -407,6 +422,7 @@ jobs:
 
       - name: Type into the phone terminal in Chromium
         if: steps.test-scope.outputs.should_run != 'false'
+        timeout-minutes: 5
         working-directory: .
         run: pnpm exec playwright test --config tests/mobile-web/playwright.config.ts
 

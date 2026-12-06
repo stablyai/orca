@@ -7,6 +7,8 @@ test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }
 
 let script: string
 test.beforeAll(async () => {
+  // A full page-build bundle; slower CI runners need more than the default 30 s.
+  test.setTimeout(120_000)
   const pageBuild = resolve(
     __dirname,
     '../../config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs'
@@ -40,7 +42,7 @@ test('the phone terminal hidden live field receives Android keyboard text in ord
   const field = page.getByLabel('Live terminal input')
   await field.focus()
 
-  // Android keyboards compose each letter, then commit it, rather than sending key events.
+  // One Android keyboard pattern: compose each letter, then commit it, with no key events.
   const cdp = await context.newCDPSession(page)
   for (const letter of 'abc') {
     await cdp.send('Input.imeSetComposition', {
