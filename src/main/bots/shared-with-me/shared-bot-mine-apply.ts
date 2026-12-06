@@ -125,25 +125,27 @@ export function isSharedRequestSuppressedByPairing(
   )
 }
 
+export function activeSharedBots(
+  store: SharedBotHostStore,
+  shares: ReadonlyMap<string, MineShare> | null
+): SharedBotHostEntry[] {
+  return store.list().filter((entry) => shares?.has(entry.shareId) ?? true)
+}
+
 export function listedSharedBots(
   store: SharedBotHostStore,
   shares: ReadonlyMap<string, MineShare> | null,
   pairedHostKeys: ReadonlySet<string> | undefined
 ): SharedBotHostEntry[] {
-  return store
-    .list()
-    .filter(
-      (entry) =>
-        (shares?.has(entry.shareId) ?? true) &&
-        !isSharedEntrySuppressedByPairing(pairedHostKeys, entry, shares)
-    )
+  return activeSharedBots(store, shares).filter(
+    (entry) => !isSharedEntrySuppressedByPairing(pairedHostKeys, entry, shares)
+  )
 }
 
 export async function advanceSharedBotEntry(
   deps: {
     store: SharedBotHostStore
     shares: ReadonlyMap<string, MineShare> | null
-    pairedHostKeys: () => ReadonlySet<string> | undefined
     now: () => number
     cloud: () => SharedBotsCloud | null
     offerWaits: SharedBotOfferWaits
@@ -153,10 +155,6 @@ export async function advanceSharedBotEntry(
   },
   entry: SharedBotHostEntry
 ): Promise<void> {
-  if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys(), entry, deps.shares)) {
-    deps.links.close(entry.shareId, entry.environmentId)
-    return
-  }
   const share = deps.shares?.get(entry.shareId)
   if (!share) {
     return
@@ -169,34 +167,33 @@ export async function advanceSharedBotEntry(
       sealKey: entry.sealKey.publicKeyB64
     })
     if (answer?.ok) {
-      deps.store.put({ ...(deps.store.get(entry.shareId) ?? entry), acceptedAt: deps.now() })
-      deps.offerWaits.accepted(entry)
+      const current = deps.store.get(entry.shareId)
+      if (current) {
+        deps.store.put({ ...current, acceptedAt: deps.now() })
+        deps.offerWaits.accepted(current)
+      }
     }
   } else if (step.kind === 'connect' && (step.credential.kind === 'invite' || share.hostOnline)) {
     const link = await deps.links.forEntry(entry).connect()
-    // Pairing may have landed while the dial was in flight; never report failure or recreate the link.
-    if (isSharedEntrySuppressedByPairing(deps.pairedHostKeys(), entry, deps.shares)) {
-      return
-    }
     deps.failures?.linked(entry.shareId, link, share.hostOnline)
     await deps.endRemovedPhones(entry.shareId)
   }
 }
 
-export async function reconcilePairedSharedBots(
+export function reconcilePairedSharedBots(
   deps: {
     store: SharedBotHostStore
     shares: ReadonlyMap<string, MineShare> | null
     pairedHostKeys: () => ReadonlySet<string> | undefined
-    links: SharedBotHostLinks
     stopped: () => boolean
+    retireStatusOwner?: (environmentId: string) => void
     advance: (entry: SharedBotHostEntry) => Promise<void>
     publish: () => void
     refresh: () => Promise<void>
     schedulePace: () => void
   },
   previousPairedHostKeys: ReadonlySet<string> | undefined
-): Promise<void> {
+): void {
   const current = deps.pairedHostKeys()
   const unparked: SharedBotHostEntry[] = []
   for (const entry of deps.store.list()) {
@@ -206,9 +203,10 @@ export async function reconcilePairedSharedBots(
       entry,
       deps.shares
     )
-    if (suppressedNow) {
-      deps.links.close(entry.shareId, entry.environmentId)
-    } else if (suppressedBefore && (deps.shares?.has(entry.shareId) ?? true)) {
+    if (suppressedNow && !suppressedBefore) {
+      // Drop any renderer status owner so window subscriptions stop while keeping the Relay link for phones.
+      deps.retireStatusOwner?.(entry.environmentId)
+    } else if (!suppressedNow && suppressedBefore && (deps.shares?.has(entry.shareId) ?? true)) {
       unparked.push(entry)
     }
   }
@@ -216,20 +214,22 @@ export async function reconcilePairedSharedBots(
   if (unparked.length === 0) {
     return
   }
+  // Run follow-up dials in the background so rapid re-pairing updates pairedHostKeys without waiting.
   if (deps.shares === null) {
-    await deps.refresh()
-    return
-  }
-  await Promise.all(unparked.map((entry) => deps.advance(entry)))
-  if (deps.stopped()) {
-    return
-  }
-  deps.publish()
-  if (unparked.some((entry) => deps.shares?.get(entry.shareId)?.hostOnline === false)) {
     void deps.refresh()
-  } else {
-    deps.schedulePace()
+    return
   }
+  void Promise.all(unparked.map((entry) => deps.advance(entry))).then(() => {
+    if (deps.stopped()) {
+      return
+    }
+    deps.publish()
+    if (unparked.some((entry) => deps.shares?.get(entry.shareId)?.hostOnline === false)) {
+      void deps.refresh()
+    } else {
+      deps.schedulePace()
+    }
+  })
 }
 
 export async function acceptSharedBot(
@@ -240,14 +240,16 @@ export async function acceptSharedBot(
     now: () => number
     refresh: () => Promise<void>
   },
-  shareId: string
+  shareId: string,
+  options?: { allowPaired?: boolean }
 ): Promise<boolean> {
   const share = deps.shares?.get(shareId)
   // Declined here, it stays declined: the cloud may list it until it hears, or never (an older cloud).
   // Another build's entry for it (or a file this build can't read) is that build's to answer.
   if (
     !share ||
-    isSharedRequestSuppressedByPairing(deps.pairedHostKeys(), deps.store, share) ||
+    (!options?.allowPaired &&
+      isSharedRequestSuppressedByPairing(deps.pairedHostKeys(), deps.store, share)) ||
     !usableHere(deps.store, shareId) ||
     deps.store.hasUnread(shareId)
   ) {

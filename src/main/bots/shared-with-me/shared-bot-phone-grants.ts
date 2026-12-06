@@ -67,13 +67,15 @@ export class SharedBotPhoneGrants {
   /** A share as its phone lists it: the agent, and the account it is shared with (this computer's). */
   private phoneShare(entry: SharedBotHostEntry): SharedBotPhoneShare {
     const accountId = this.deps.account()
+    const hostKey = sharedBotHostKey(entry)
     return {
       shareId: entry.shareId,
       botId: entry.botId,
       botName: entry.botName,
       ownerName: entry.ownerName,
       environmentId: entry.environmentId,
-      ...(accountId ? { accountId } : {})
+      ...(accountId ? { accountId } : {}),
+      ...(hostKey ? { hostKey } : {})
     }
   }
 

@@ -207,29 +207,7 @@ export class MobileRelayHostCatalog {
   private async describe(): Promise<MobileRelayHostsListResult> {
     return {
       hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        ({
-          hostId,
-          label,
-          health,
-          relay,
-          stoppedOnDesktop,
-          unavailableOnDesktop,
-          installationId,
-          rowChanges,
-          managedOverSsh,
-          wsl
-        }) => ({
-          hostId,
-          label,
-          health,
-          relay,
-          ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
-          ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {}),
-          ...(managedOverSsh ? { managedOverSsh } : {}),
-          ...(wsl ? { wsl } : {})
-        })
+        ({ environmentId: _environmentId, identity: _identity, ...host }) => host
       )
     }
   }

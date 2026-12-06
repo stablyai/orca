@@ -41,6 +41,10 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     return { ...state, sharing: teamSharingForcedForRigs() || (state.sharing ?? true) }
   }
 
+  override active(): SharedBotHostEntry[] {
+    return this.switchedOn() ? super.active() : []
+  }
+
   override listed(): SharedBotHostEntry[] {
     return this.switchedOn() ? super.listed() : []
   }

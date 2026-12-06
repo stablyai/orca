@@ -27,6 +27,8 @@ export type HomeSharedAgentRow = HomeRowBase & {
   /** An agent shared with the computer's account, reached over this phone's own link. */
   kind: 'shared'
   environmentId: string
+  botId: string
+  hostKey?: string
   avatar: MobileBotAvatarSource
   /** Grey while its owner's computer is away; none while it is reached. */
   dot: BotRowStatus | null
@@ -52,6 +54,8 @@ export function homeSharedAgentRow(
     pairedHostId,
     executionHost,
     environmentId: view.environmentId,
+    botId: view.botId,
+    ...(view.hostKey ? { hostKey: view.hostKey } : {}),
     hostLabel: view.ownerName,
     title: bot?.name ?? view.botName,
     preview: t('bots.share.sharedBy', 'Shared by {{name}}', { name: view.ownerName }),

@@ -29,6 +29,7 @@ export type BotLinkComputerAnswer<A extends BotLinkAnswer = BotLinkAnswer> = {
   /** A relayed server's name; the paired computer's own name is its profile's. */
   serverLabel?: string
   installationId?: string
+  hostKey?: string
   answer: A
 }
 
@@ -134,6 +135,7 @@ export async function readBotComputerAnswers(
         executionHost: server.hostId,
         serverLabel: server.label,
         ...(server.installationId ? { installationId: server.installationId } : {}),
+        ...(server.hostKey ? { hostKey: server.hostKey } : {}),
         answer
       }
     })

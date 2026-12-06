@@ -12,10 +12,10 @@ import { SharedBotHostLinks } from './shared-bot-host-link'
 import { SharedBotHostStore, type SharedBotHostEntry } from './shared-bot-host-store'
 import {
   acceptSharedBot,
+  activeSharedBots,
   advanceSharedBotEntry,
   applySharedBotMine,
   declineSharedBot,
-  isSharedEntrySuppressedByPairing,
   isSharedRequestSuppressedByPairing,
   listedSharedBots,
   reconcilePairedSharedBots,
@@ -50,6 +50,8 @@ export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' |
   pairedHostKeys?: () => ReadonlySet<string>
   /** Resolves once `pairedHostKeys` reflects disk at startup, before shares are listed or dialed. */
   pairedHostKeysReady?: () => Promise<void>
+  /** Retires a parked share's renderer status owner without closing its phone-provisioning Relay link. */
+  retireStatusOwner?: (environmentId: string) => void
 }
 
 export class SharedBotHosts {
@@ -92,19 +94,20 @@ export class SharedBotHosts {
     })
     this.phones = new SharedBotPhoneGrants({
       store: this.store,
-      listed: () => this.listed(),
+      listed: () => this.active(),
       reach: (entry) => this.reach(entry),
       request: (entry, method, params) => this.links.forEntry(entry).request(method, params),
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
-      requests: () => this.requests(),
-      answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
+      requests: () => sharedBotRequests(this.store, this.shares),
+      answer: (shareId, accept) =>
+        accept ? this.accept(shareId, { allowPaired: true }) : this.decline(shareId)
     })
     this.pace = new SharedBotReadPace({
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
+      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.active(), this.readState, woken)
     })
   }
 
@@ -166,7 +169,12 @@ export class SharedBotHosts {
     })
   }
 
-  /** The kept shares, excluding those dropped by the cloud or parked behind a paired server. */
+  /** The kept shares the cloud still lists, including those hidden on this Mac behind a paired server. */
+  active(): SharedBotHostEntry[] {
+    return activeSharedBots(this.store, this.shares)
+  }
+
+  /** The kept shares visible on this Mac, excluding those dropped by the cloud or hidden behind a paired server. */
   listed(): SharedBotHostEntry[] {
     return listedSharedBots(this.store, this.shares, this.deps.pairedHostKeys?.())
   }
@@ -177,7 +185,7 @@ export class SharedBotHosts {
     const previous = previousPairedHostKeys ?? this.lastPairedHostKeys
     this.lastPairedHostKeys = new Set(this.deps.pairedHostKeys?.())
     if (!this.stopped) {
-      await reconcilePairedSharedBots(this.hostDeps(), previous)
+      reconcilePairedSharedBots(this.hostDeps(), previous)
     }
   }
 
@@ -219,7 +227,9 @@ export class SharedBotHosts {
     }
     applied()
     if (shares) {
-      await Promise.all(this.store.list().map((entry) => this.advance(entry)))
+      await Promise.all(
+        this.store.list().map((entry) => advanceSharedBotEntry(this.hostDeps(), entry))
+      )
     }
     this.offerWaits.settled(wait)
     this.publish()
@@ -291,21 +301,15 @@ export class SharedBotHosts {
   }
 
   /** Accept: keeps the share and runs its accept and pairing; false when it isn't offered now. */
-  async accept(shareId: string): Promise<boolean> {
+  async accept(shareId: string, options?: { allowPaired?: boolean }): Promise<boolean> {
     await this.ready()
-    return acceptSharedBot(this.hostDeps(), shareId)
+    return acceptSharedBot(this.hostDeps(), shareId, options)
   }
 
   /** Decline: kept, so it is never offered again, and told to the cloud for the owner. */
   async decline(shareId: string): Promise<boolean> {
     await this.ready()
     return declineSharedBot(this.hostDeps(), shareId)
-  }
-
-  /** Accepts; dials a fresh invite at once so it is spent before it expires, and an online host so
-   *  its agent is listed live. */
-  private advance(entry: SharedBotHostEntry): Promise<void> {
-    return advanceSharedBotEntry(this.hostDeps(), entry)
   }
 
   private hostDeps() {
@@ -319,7 +323,8 @@ export class SharedBotHosts {
       failures: this.deps.failures,
       links: this.links,
       stopped: () => this.stopped,
-      advance: (entry: SharedBotHostEntry) => this.advance(entry),
+      retireStatusOwner: this.deps.retireStatusOwner,
+      advance: (entry: SharedBotHostEntry) => advanceSharedBotEntry(this.hostDeps(), entry),
       publish: () => this.publish(),
       refresh: () => this.refresh(),
       schedulePace: () => this.pace.schedule(),
@@ -332,14 +337,12 @@ export class SharedBotHosts {
   }
 
   /** The link once any dial this entry can make has settled. */
-  private async reach(entry: SharedBotHostEntry) {
-    if (isSharedEntrySuppressedByPairing(this.deps.pairedHostKeys?.(), entry, this.shares)) {
-      return 'unpaired' as const
-    }
+  private reach(entry: SharedBotHostEntry) {
     const link = this.linkFor(entry)
     const share = this.shares?.get(entry.shareId)
-    const step = share ? nextPairingStep(entry, share, this.now()) : null
-    return step?.kind === 'connect' ? link.connect() : link.settled()
+    return share && nextPairingStep(entry, share, this.now()).kind === 'connect'
+      ? link.connect()
+      : link.settled()
   }
 
   /** Once a cloud read under way or asked for has its list applied (not its pairings), capped. */

@@ -1,11 +1,16 @@
-// Pairing wins: when a shared agent's host is already paired on this computer, its share stays
-// parked (not listed, no Relay dial, no invite card) until the pairing is removed.
+// Pairing wins on this Mac: when a shared agent's host is already paired on this computer, the share
+// is hidden from this Mac's listing, invite cards, and host-name lookups, while its Relay link stays
+// alive so phones paired to this Mac keep direct access and new phones can still be provisioned.
 import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  BOT_SHARE_PROVISION_PHONE_METHOD,
+  BotShareProvisionPhoneParams
+} from '../../../shared/bots/bot-share-phone'
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import { sealBotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
@@ -21,6 +26,10 @@ import {
   sharedHostEnvironment
 } from '../../../shared/remote-runtime/pairing/shared-host-keys'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import {
+  hashRelayCredential,
+  mintRelayCredential
+} from '../../../shared/remote-runtime/relay/relay-credential-hash'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   clearRuntimeEnvironmentManualDisconnect,
@@ -38,19 +47,27 @@ type DiagnosticsListener = (event: {
 const relayEdge = vi.hoisted(() => {
   const connected: string[] = []
   const closed: string[] = []
+  const retiredStatusOwners: string[] = []
+  const requests: { environmentId: string; method: string; params: unknown }[] = []
   const states = new Map<string, RemoteRuntimeSharedConnectionDiagnostics['state']>()
   const listeners = new Set<DiagnosticsListener>()
-  let holdReconnect = false
+  let requestHandler:
+    | ((environmentId: string, method: string, params: unknown) => Promise<unknown>)
+    | null = null
   return {
     connected,
     closed,
+    retiredStatusOwners,
+    requests,
     states,
     listeners,
-    get holdReconnect() {
-      return holdReconnect
+    get requestHandler() {
+      return requestHandler
     },
-    set holdReconnect(value: boolean) {
-      holdReconnect = value
+    set requestHandler(
+      value: ((environmentId: string, method: string, params: unknown) => Promise<unknown>) | null
+    ) {
+      requestHandler = value
     }
   }
 })
@@ -106,21 +123,30 @@ vi.mock(
       relayEdge.connected.push(environmentId)
     },
     reconnectRemoteRuntimeSharedControlConnection: (environmentId: string) => {
-      if (relayEdge.holdReconnect) {
-        emitDiagnostics(environmentId, 'awaiting_ready')
-      } else {
-        emitDiagnostics(environmentId, 'ready')
-      }
+      emitDiagnostics(environmentId, 'ready')
     },
     closeRemoteRuntimeRequestConnection: (environmentId: string) => {
       relayEdge.closed.push(environmentId)
       relayEdge.states.delete(environmentId)
     },
+    retireRuntimeEnvironmentStatusOwner: (environmentId: string) => {
+      relayEdge.retiredStatusOwners.push(environmentId)
+    },
     getRemoteRuntimeSharedControlDiagnostics: (environmentId: string) => {
       const state = relayEdge.states.get(environmentId)
       return state ? diagnosticsOf(state) : null
     },
-    sendRemoteRuntimeSharedControlRequest: () => Promise.reject(new Error('unused'))
+    sendRemoteRuntimeSharedControlRequest: (
+      environmentId: string,
+      _paired: unknown,
+      method: string,
+      params: unknown
+    ) => {
+      relayEdge.requests.push({ environmentId, method, params })
+      return relayEdge.requestHandler
+        ? relayEdge.requestHandler(environmentId, method, params)
+        : Promise.reject(new Error('unused'))
+    }
   })
 )
 vi.mock(
@@ -164,9 +190,11 @@ beforeEach(() => {
   process.env.ORCA_TEST_TEAM_SHARING = '1'
   relayEdge.connected.length = 0
   relayEdge.closed.length = 0
+  relayEdge.retiredStatusOwners.length = 0
+  relayEdge.requests.length = 0
   relayEdge.states.clear()
   relayEdge.listeners.clear()
-  relayEdge.holdReconnect = false
+  relayEdge.requestHandler = null
   ipcHandlers.clear()
   publishedStates.length = 0
 })
@@ -205,7 +233,7 @@ async function seedAcceptedShare(
     shareId: args.shareId,
     botId: args.botId,
     botName: args.botName,
-    ownerName: 'Alpha Eng'
+    ownerName: 'Owner Alpha'
   })
   const offer = {
     v: 1 as const,
@@ -234,7 +262,7 @@ async function seedAcceptedShare(
     shareId: args.shareId,
     botId: args.botId,
     botName: args.botName,
-    ownerName: 'Alpha Eng',
+    ownerName: 'Owner Alpha',
     hostOnline: true,
     state: 'ready',
     hostKey: args.hostKey,
@@ -249,20 +277,64 @@ function makeCloud(readMine: () => MineShare[]): ConnectorCloud {
   return {
     readShares: async () => ({ ok: true, value: { v: 1, shares: readMine() } }),
     call: async () => ({ ok: true, value: { status: 'queued' } }),
-    signedInAccount: () => 'acct-jinwoo',
+    signedInAccount: () => 'acct-member-a',
     origin: () => 'https://cloud.example',
     invites: { up: false, listen: () => {}, stop: () => {} }
   } as unknown as ConnectorCloud
 }
 
-function startSharedHosts(userDataPath: string, readMine: () => MineShare[]) {
+function startSharedHosts(
+  userDataPath: string,
+  readMine: () => MineShare[],
+  phoneSharesChanged: () => void = () => {}
+) {
   const cloud = makeCloud(readMine)
   return registerSharedBotHostsHandlers({
     userDataPath,
     cloud: () => cloud,
     homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
-    phoneSharesChanged: () => {}
+    phoneSharesChanged
   })
+}
+
+function makePhoneProvisionParams() {
+  const device = nacl.sign.keyPair()
+  const seal = nacl.box.keyPair()
+  const credential = mintRelayCredential(nacl.randomBytes).token
+  return {
+    devicePublicKey: Buffer.from(device.publicKey).toString('base64'),
+    sealKey: Buffer.from(seal.publicKey).toString('base64'),
+    credentialHash: hashRelayCredential(credential)
+  }
+}
+
+function installPhoneProvisionResponder(hostKey: string, agentId: string): void {
+  relayEdge.requestHandler = async (_environmentId, method, params) => {
+    if (method !== BOT_SHARE_PROVISION_PHONE_METHOD) {
+      return { id: 'req-1', ok: false, error: { code: 'method_not_found', message: 'unused' } }
+    }
+    const { sealKey } = BotShareProvisionPhoneParams.parse(params)
+    const sealedOffer = sealBotTeamShareOffer(NODE_PAIRED_E2EE_PRIMITIVES, {
+      sealKey,
+      offer: {
+        v: 1,
+        relay: {
+          v: 1,
+          directorUrl: 'https://director.example',
+          cellUrl: 'https://cell.example',
+          assignmentEpoch: 1,
+          relayHostId: 'AbCdEf0123_-xyZ9',
+          inviteToken: 'p'.repeat(43),
+          e2eeFraming: 2,
+          inviteExpiresAt: FIXED_INVITE_EXPIRES_AT
+        },
+        hostPublicKeyB64: hostKey,
+        deviceId: 'phone-host-device-1',
+        botId: agentId
+      }
+    })
+    return { id: 'req-1', ok: true, result: { deviceId: 'phone-host-device-1', sealedOffer } }
+  }
 }
 
 async function listViaIpc(): Promise<SharedBotHostsState> {
@@ -270,23 +342,23 @@ async function listViaIpc(): Promise<SharedBotHostsState> {
   return (await ipcHandlers.get('sharedBotHosts:list')!({})) as SharedBotHostsState
 }
 
-describe('pairing wins over email share for the same host', () => {
-  it('parks a matching share while paired (no listing, no Relay connect, no invite card) and un-parks it when pairing is removed', async () => {
+describe('pairing wins on Mac while phones keep direct shares', () => {
+  it('hides matching shares from Mac UI while keeping phone listing and new-phone provisioning working, and un-hides on unpair with no phone change', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-'))
     dirs.push(dir)
     // Paired server uses URL-safe unpadded Base64; share uses canonical padded Base64 of the same key.
-    const paired = await pairServer(dir, 'm4-air', PAIRED_HOST_KEY_URLSAFE)
+    const paired = await pairServer(dir, 'team-server', PAIRED_HOST_KEY_URLSAFE)
     const accepted = await seedAcceptedShare(dir, {
       shareId: 'share-paired',
-      botId: 'bot-release',
+      botId: 'agent-release',
       botName: 'Release Manager',
       hostKey: PAIRED_HOST_KEY
     })
     const pendingInvite: MineShare = {
       shareId: 'share-pending',
-      botId: 'bot-triage',
+      botId: 'agent-triage',
       botName: 'Triage Agent',
-      ownerName: 'Alpha Eng',
+      ownerName: 'Owner Alpha',
       hostOnline: true,
       state: 'needs-accept',
       hostKey: PAIRED_HOST_KEY,
@@ -294,39 +366,68 @@ describe('pairing wins over email share for the same host', () => {
     }
     const unrelated = await seedAcceptedShare(dir, {
       shareId: 'share-other',
-      botId: 'bot-other',
+      botId: 'agent-other',
       botName: 'Other Host Agent',
       hostKey: OTHER_HOST_KEY
     })
 
+    const phoneChanged = vi.fn()
+    installPhoneProvisionResponder(PAIRED_HOST_KEY, 'agent-release')
     const mine: MineShare[] = [accepted.mine, pendingInvite, unrelated.mine]
-    const hosts = startSharedHosts(dir, () => mine)
+    const hosts = startSharedHosts(dir, () => mine, phoneChanged)
     try {
       await hosts.refresh()
 
-      // Paired + shared: matching share is parked; unrelated share is unaffected and connects.
+      // Mac UI hides the matching share and its pending invite; unrelated share is unaffected.
       const whilePaired = await listViaIpc()
       expect(whilePaired.hosts.map((host) => host.shareId)).toEqual(['share-other'])
       expect(whilePaired.requests).toEqual([])
-      expect(relayEdge.connected).toEqual([unrelated.entry.environmentId])
-      expect(sharedHostEnvironment(accepted.entry.environmentId)).toBeNull()
       expect(listSharedHostEnvironments().map((env) => env.id)).toEqual([
         unrelated.entry.environmentId
       ])
-      // Parked share stays in keptEnvironmentIds so saved session state survives pairing cycles.
+      expect(await hosts.accept('share-pending')).toBe(false)
+      // Hidden share stays in keptEnvironmentIds and keeps its Relay link available for phones.
       const keptIds = await keptSharedHostEnvironmentIds()
       expect(keptIds?.has(accepted.entry.environmentId)).toBe(true)
       expect(keptIds?.has(unrelated.entry.environmentId)).toBe(true)
+      expect(sharedHostEnvironment(accepted.entry.environmentId)).not.toBeNull()
 
-      // Paired + disconnected: server stays paired on disk, so the share remains parked with no dial.
+      // Phone still sees both shares (with hostKey) and a newly paired phone can provision over the share link.
+      const phoneListWhilePaired = hosts.phones.phoneShares()
+      expect(phoneListWhilePaired.shares.map((share) => share.shareId).sort()).toEqual([
+        'share-other',
+        'share-paired'
+      ])
+      expect(
+        phoneListWhilePaired.shares.find((share) => share.shareId === 'share-paired')?.hostKey
+      ).toBe(PAIRED_HOST_KEY)
+      expect(phoneListWhilePaired.requests?.map((request) => request.shareId)).toEqual([
+        'share-pending'
+      ])
+
+      const grant = await hosts.phones.provisionPhone('phone-new-1', {
+        shareId: 'share-paired',
+        ...makePhoneProvisionParams()
+      })
+      expect(grant).toMatchObject({
+        v: 1,
+        shareId: 'share-paired',
+        botId: 'agent-release',
+        hostKey: PAIRED_HOST_KEY
+      })
+      expect(relayEdge.requests.map((req) => req.method)).toContain(
+        BOT_SHARE_PROVISION_PHONE_METHOD
+      )
+
+      // Paired + disconnected: server stays paired on disk, so the share stays hidden on Mac.
       markRuntimeEnvironmentManuallyDisconnected(paired.id, 'user')
       await hosts.refresh()
       expect(hosts.state().hosts.map((host) => host.shareId)).toEqual(['share-other'])
       expect(hosts.state().requests).toEqual([])
-      expect(relayEdge.connected).not.toContain(accepted.entry.environmentId)
       clearRuntimeEnvironmentManualDisconnect(paired.id)
 
-      // Pairing removed: share row and pending invite appear right away, and Relay link starts.
+      // Pairing removed: Mac shows the share and invite right away; phone list does not change.
+      phoneChanged.mockClear()
       await removeEnvironment(dir, paired.id)
       notifyRuntimeEnvironmentCatalogChanged()
 
@@ -338,52 +439,67 @@ describe('pairing wins over email share for the same host', () => {
             .sort()
         ).toEqual(['share-other', 'share-paired'])
       })
-      await vi.waitFor(() => {
-        expect(relayEdge.connected).toContain(accepted.entry.environmentId)
-      })
       const afterUnpair = await listViaIpc()
       expect(afterUnpair.hosts.find((host) => host.shareId === 'share-paired')?.link).toBe('live')
       expect(afterUnpair.requests?.map((request) => request.shareId)).toEqual(['share-pending'])
-      expect(sharedHostEnvironment(accepted.entry.environmentId)).not.toBeNull()
+      expect(hosts.phones.phoneShares()).toEqual(phoneListWhilePaired)
+      expect(phoneChanged).not.toHaveBeenCalled()
     } finally {
       hosts.stop()
       await hosts.flushed()
     }
   })
 
-  it('parks a share that was accepted and live before the server was paired, and stays quiet if revoked while paired', async () => {
+  it('hides a previously live share on Mac when the server is paired without dropping phones, and drops both if revoked while paired', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-after-accept-'))
     dirs.push(dir)
     const accepted = await seedAcceptedShare(dir, {
       shareId: 'share-before-pair',
-      botId: 'bot-release',
+      botId: 'agent-release',
       botName: 'Release Manager',
       hostKey: PAIRED_HOST_KEY
     })
     let mine: MineShare[] = [accepted.mine]
-    const hosts = startSharedHosts(dir, () => mine)
+    const phoneChanged = vi.fn()
+    installPhoneProvisionResponder(PAIRED_HOST_KEY, 'agent-release')
+    const hosts = startSharedHosts(dir, () => mine, phoneChanged)
     try {
       await hosts.refresh()
       expect(hosts.state().hosts.map((host) => host.shareId)).toEqual(['share-before-pair'])
       expect(relayEdge.connected).toEqual([accepted.entry.environmentId])
+      const phoneListBeforePair = hosts.phones.phoneShares()
+      phoneChanged.mockClear()
 
-      // Now pair the same server: share gets parked and its Relay link closes.
-      const paired = await pairServer(dir, 'm4-air', PAIRED_HOST_KEY)
+      // Pair the same server on Mac: share hides from Mac UI and retires its renderer status owner,
+      // while keeping its Relay link open and leaving the phone's share list untouched.
+      const paired = await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
       notifyRuntimeEnvironmentCatalogChanged()
 
       await vi.waitFor(() => {
         expect(hosts.state().hosts).toEqual([])
       })
-      expect(relayEdge.closed).toContain(accepted.entry.environmentId)
-      expect(sharedHostEnvironment(accepted.entry.environmentId)).toBeNull()
-      // Entry stays safely on disk while parked.
+      expect(relayEdge.retiredStatusOwners).toContain(accepted.entry.environmentId)
+      expect(relayEdge.closed).not.toContain(accepted.entry.environmentId)
+      expect(hosts.phones.phoneShares()).toEqual(phoneListBeforePair)
+      expect(phoneChanged).not.toHaveBeenCalled()
       expect(hosts.store.get('share-before-pair')).toBeDefined()
 
-      // Revoking the share while paired leaves nothing visible changed, and drops it from store.
+      // A new phone pairing after the Mac paired the server can still be provisioned.
+      const grant = await hosts.phones.provisionPhone('phone-after-pair', {
+        shareId: 'share-before-pair',
+        ...makePhoneProvisionParams()
+      })
+      expect(grant.shareId).toBe('share-before-pair')
+
+      // Revoking the share while paired keeps Mac quiet, drops the store entry, closes the Relay link,
+      // and notifies phones that the share ended.
       mine = []
       await hosts.refresh()
       expect(hosts.state().hosts).toEqual([])
       expect(hosts.store.get('share-before-pair')).toBeUndefined()
+      expect(relayEdge.closed).toContain(accepted.entry.environmentId)
+      expect(hosts.phones.phoneShares().shares).toEqual([])
+      expect(phoneChanged).toHaveBeenCalledTimes(1)
 
       // Removing pairing later does not resurrect the revoked share.
       await removeEnvironment(dir, paired.id)
@@ -399,10 +515,10 @@ describe('pairing wins over email share for the same host', () => {
   it('does not deadlock startup when a catalog change lands during the first paired-key read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-startup-race-'))
     dirs.push(dir)
-    await pairServer(dir, 'm4-air', PAIRED_HOST_KEY)
+    await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
     const accepted = await seedAcceptedShare(dir, {
       shareId: 'share-paired',
-      botId: 'bot-release',
+      botId: 'agent-release',
       botName: 'Release Manager',
       hostKey: PAIRED_HOST_KEY
     })
@@ -418,59 +534,29 @@ describe('pairing wins over email share for the same host', () => {
     }
   })
 
-  it('connects right away on un-park even if a link object already exists, and does not recreate a link when pairing lands mid-dial', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-unpark-race-'))
+  it('allows a phone to accept a pending invite even while its Mac hides the invite behind a paired server', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-phone-accept-'))
     dirs.push(dir)
-    const accepted = await seedAcceptedShare(dir, {
-      shareId: 'share-mid-dial',
-      botId: 'bot-release',
-      botName: 'Release Manager',
-      hostKey: PAIRED_HOST_KEY
-    })
-    // Include a removed phone so `endRemovedPhones` would try to reach the host after `connect()`.
-    const store = new SharedBotHostStore(dir)
-    await store.load()
-    store.put({
-      ...accepted.entry,
-      phones: [{ phoneDeviceId: 'phone-1', hostDeviceId: 'host-dev-1', removed: true }]
-    })
-    await store.flushed()
-
-    // Hold the first Relay dial in flight, then pair the server while `advance()` is awaiting it.
-    relayEdge.holdReconnect = true
-    const hosts = startSharedHosts(dir, () => [accepted.mine])
+    await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
+    const pendingInvite: MineShare = {
+      shareId: 'share-phone-accept',
+      botId: 'agent-triage',
+      botName: 'Triage Agent',
+      ownerName: 'Owner Alpha',
+      hostOnline: true,
+      state: 'needs-accept',
+      hostKey: PAIRED_HOST_KEY,
+      held: []
+    }
+    const hosts = startSharedHosts(dir, () => [pendingInvite])
     try {
-      const refreshing = hosts.refresh()
-      await vi.waitFor(() => {
-        expect(relayEdge.connected).toEqual([accepted.entry.environmentId])
-      })
-
-      const paired = await pairServer(dir, 'm4-air', PAIRED_HOST_KEY)
-      notifyRuntimeEnvironmentCatalogChanged()
-      await refreshing
-      await vi.waitFor(() => {
-        expect(hosts.state().hosts).toEqual([])
-      })
-      // Mid-dial pairing closed the link and `advance()` did not recreate it in the link map.
-      expect(relayEdge.closed).toContain(accepted.entry.environmentId)
-      expect(hosts['links'].has('share-mid-dial')).toBe(false)
-
-      // Even if a link object already sits in the map before unpairing, removing the pairing still
-      // decides un-parking from the key-set change and dials Relay right away.
-      hosts['linkFor'](hosts.store.get('share-mid-dial')!)
-      expect(hosts['links'].has('share-mid-dial')).toBe(true)
-
-      relayEdge.holdReconnect = false
-      relayEdge.connected.length = 0
-      await removeEnvironment(dir, paired.id)
-      notifyRuntimeEnvironmentCatalogChanged()
-
-      await vi.waitFor(() => {
-        expect(relayEdge.connected).toContain(accepted.entry.environmentId)
-      })
-      expect(hosts.state().hosts.find((host) => host.shareId === 'share-mid-dial')?.link).toBe(
-        'live'
-      )
+      await hosts.refresh()
+      expect(hosts.state().requests).toEqual([])
+      expect(await hosts.accept('share-phone-accept')).toBe(false)
+      expect(await hosts.phones.answer('share-phone-accept', true)).toBe(true)
+      expect(hosts.store.get('share-phone-accept')).toBeDefined()
+      // Still hidden from Mac UI while paired.
+      expect(hosts.state().hosts).toEqual([])
     } finally {
       hosts.stop()
       await hosts.flushed()

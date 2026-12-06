@@ -34,6 +34,8 @@ export type SharedBotHostView = {
   /** The account it is shared with (the viewer's own), as a phone keeps it; absent until a list from
    *  a computer that names it. */
   accountId?: string
+  /** The host's E2EE public key, for deduplicating relayed paired rows on the phone. */
+  hostKey?: string
   link: SharedBotHostLink
   /** Accepted here and not live yet, while its one share-list read that waits for the host's offer,
    *  and that offer's dial, are out: it reads as connecting rather than away. Absent from an older main. */
@@ -62,13 +64,14 @@ export function sharedBotHostView(
     | 'botName'
     | 'ownerName'
     | 'accountId'
+    | 'hostKey'
     | 'placedAt'
     | 'agentCard'
     | 'botPurpose'
   >,
   reach: Pick<SharedBotHostView, 'link' | 'accepting' | 'holds' | 'held'>
 ): SharedBotHostView {
-  const { environmentId, shareId, botId, botName, ownerName, accountId } = share
+  const { environmentId, shareId, botId, botName, ownerName, accountId, hostKey } = share
   const { placedAt, agentCard, botPurpose } = share
   const holds = SHARED_HOSTS_HOLD_WHILE_AWAY && reach.holds
   return {
@@ -78,6 +81,7 @@ export function sharedBotHostView(
     botName,
     ownerName,
     ...(accountId ? { accountId } : {}),
+    ...(hostKey ? { hostKey } : {}),
     ...(placedAt !== undefined ? { placedAt } : {}),
     ...(agentCard ? { agentCard } : {}),
     ...(botPurpose ? { botPurpose } : {}),

@@ -46,6 +46,7 @@ export function awaitingKeyView(share: SharedBotPhoneShare): SharedBotHostView {
     botId: share.botId,
     botName: share.botName,
     ownerName: share.ownerName,
+    ...(share.hostKey ? { hostKey: share.hostKey } : {}),
     link: 'unpaired',
     holds: false,
     held: []

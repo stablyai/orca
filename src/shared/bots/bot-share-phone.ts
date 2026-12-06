@@ -57,7 +57,9 @@ export const SharedBotPhoneShare = lazyZodSchema(() =>
     environmentId: Id,
     // The account it is shared with, the computer's own: whose the phone's messages are. Absent from
     // an older computer.
-    accountId: Id.optional()
+    accountId: Id.optional(),
+    // Canonical E2EE host public key for deduplicating relayed paired rows on the phone; absent from older computers.
+    hostKey: z.string().min(1).max(256).optional()
   })
 )
 export type SharedBotPhoneShare = z.infer<typeof SharedBotPhoneShare>

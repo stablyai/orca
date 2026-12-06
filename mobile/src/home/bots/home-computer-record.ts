@@ -60,7 +60,11 @@ export function foldComputerRead(
         keepGroups(entry.key, sameInstall)
       }
     } else if (canRetainOnFailure) {
-      const retained = entry.serverLabel ? { ...last, serverLabel: entry.serverLabel } : last
+      const retained = {
+        ...last,
+        ...(entry.serverLabel ? { serverLabel: entry.serverLabel } : {}),
+        ...(entry.hostKey ? { hostKey: entry.hostKey } : {})
+      }
       answers.push(retained)
       entries.push({
         ...retained,

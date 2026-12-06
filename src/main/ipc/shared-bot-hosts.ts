@@ -14,6 +14,7 @@ import {
   SharedBotHostFailures
 } from '../bots/shared-with-me/shared-bot-host-failures'
 import { setSharedHostsOwner } from './runtime-environments/requests/runtime-environment-shared-hosts'
+import { retireRuntimeEnvironmentStatusOwner } from './runtime-environments/connections/runtime-environment-request-connections'
 import { retireStateOfEndedSharedHosts } from './runtime-environments/runtime-environments'
 import { onRuntimeEnvironmentCatalogChanged } from './runtime-environments/catalog/runtime-environment-catalog-broadcast'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -80,6 +81,7 @@ export function registerSharedBotHostsHandlers(args: {
   stopPairedHostKeysWatch?.()
   let pairedHostKeys = new Set<string>()
   let initialKeysLoad: Promise<void> | null = null
+  let initialKeysRetry: ReturnType<typeof setTimeout> | null = null
   let syncingKeys: Promise<void> | null = null
   let syncKeysAgain = false
   // Separate from `syncPairedHostKeys` so `hosts.ready()` never waits on a reconcile that waits on `ready()`.
@@ -87,6 +89,13 @@ export function registerSharedBotHostsHandlers(args: {
     (initialKeysLoad ??= readPairedHostKeys(args.userDataPath).then((keys) => {
       if (keys) {
         pairedHostKeys = keys
+      } else {
+        // Retry once after a transient startup read error without blocking `hosts.ready()`.
+        initialKeysRetry = setTimeout(() => {
+          initialKeysRetry = null
+          void syncPairedHostKeys()
+        }, 2_000)
+        initialKeysRetry.unref?.()
       }
     }))
   const syncPairedHostKeys = (): Promise<void> => {
@@ -138,11 +147,19 @@ export function registerSharedBotHostsHandlers(args: {
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send,
       pairedHostKeys: () => pairedHostKeys,
-      pairedHostKeysReady: loadInitialPairedHostKeys
+      pairedHostKeysReady: loadInitialPairedHostKeys,
+      retireStatusOwner: retireRuntimeEnvironmentStatusOwner
     },
     teamSharingOn
   )
-  stopPairedHostKeysWatch = onRuntimeEnvironmentCatalogChanged(() => void syncPairedHostKeys())
+  const stopCatalogWatch = onRuntimeEnvironmentCatalogChanged(() => void syncPairedHostKeys())
+  stopPairedHostKeysWatch = () => {
+    stopCatalogWatch()
+    if (initialKeysRetry) {
+      clearTimeout(initialKeysRetry)
+      initialKeysRetry = null
+    }
+  }
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
@@ -175,7 +192,8 @@ export function registerSharedBotHostsHandlers(args: {
       hosts.store,
       () => hosts.listed(),
       () => hosts.ready(),
-      teamSharingOn
+      teamSharingOn,
+      () => hosts.active()
     )
   )
   setSharedHostsOwner(hosts)

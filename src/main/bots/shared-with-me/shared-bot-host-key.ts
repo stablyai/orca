@@ -73,25 +73,27 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
   )
 }
 
-/** The kept shares as the paired path reads them: those `listed` still, once `ready` loaded them. */
+/** The kept shares as the paired path reads them: `active` keeps phone-provisioning Relay links
+ *  reachable while `listed` controls Mac-visible listing and teammate views. */
 export function keptSharedHostRegistry(
   store: SharedBotHostStore,
   listed: () => readonly SharedBotHostEntry[],
   ready: () => Promise<void>,
   /** Off, no kept share is reached (`teamSharingOn`). */
-  on: () => boolean = () => true
+  on: () => boolean = () => true,
+  active: () => readonly SharedBotHostEntry[] = listed
 ): SharedHostRegistry {
   return {
     host: (environmentId) => {
       if (!on()) {
         return null
       }
-      const entry = listed().find((kept) => kept.environmentId === environmentId)
+      const entry = active().find((kept) => kept.environmentId === environmentId)
       return entry
         ? sharedHostOfEntry(store, entry)
         : sharedHostViewOf(store, listed, environmentId)
     },
-    // Those whose host has made its offer, as `host` answers them; none while off.
+    // Mac-visible shares whose host has made its offer; parked shares stay out of Mac host listings.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
     // Parked or off shares still count as kept so saved state survives pairing/unpairing cycles.
