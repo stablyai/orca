@@ -1658,6 +1658,12 @@
         "switch": "Cambiar",
         "unvetted": "Las versiones sin verificar pueden fallar; puedes volver a una versión anterior."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
+        "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+      }
     }
   },
   "menu": {

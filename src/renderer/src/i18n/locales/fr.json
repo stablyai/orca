@@ -2070,6 +2070,12 @@
         "switch": "Basculer",
         "unvetted": "Les versions non vérifiées peuvent ne pas fonctionner ; le retour à une version antérieure est possible."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> est défini. Saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) pour qu’Orca envoie votre jeton uniquement à votre hôte Gitea.",
+        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+      }
     }
   },
   "menu": {

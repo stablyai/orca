@@ -2501,6 +2501,12 @@
         "switch": "Переключить",
         "unvetted": "Непроверенные сборки могут не работать; переход на более раннюю сборку разрешён."
       }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "Переменная <tokenEnv>{{tokenEnv}}</tokenEnv> задана. Укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), чтобы Orca отправляла ваш токен только на ваш хост Gitea.",
+        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+      }
     }
   },
   "menu": {
