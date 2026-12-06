@@ -293,6 +293,10 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
+  autoFallsBackToAsk?: (sessionId: string) => boolean
+  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
+  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */
@@ -318,6 +322,9 @@ export type StructuredAgentSessionHostDeps = {
   quietTurnEnd?: QuietTurnEnd
   /** Whether a workspace is a bot's home, whose quiet-marker answers previews skip; absent: none is. */
   isBotHome?: (workspaceId: string) => boolean
+  /** Whether a teammate's own workspace in a shared agent's Home holds the chat's tab, which this
+   *  host's tab table never records; absent: none does. */
+  teammateListsChat?: (sessionId: string, workspaceId: string) => boolean
   /** Carries the user's chat name into the agent's own conversation; never delays the caller. */
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */

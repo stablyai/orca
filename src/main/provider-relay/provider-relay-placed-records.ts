@@ -1,6 +1,9 @@
-import type { AgentSessionRunPlacement } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  type AgentSessionRunPlacement
+} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { currentPlacement } from './provider-relay-run-liveness'
+import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 type Records = {
   get: (sessionId: string) => AgentSessionRecord | null
@@ -16,9 +19,31 @@ export function installProviderRelayRecords(installed: Records | null): void {
   records = installed
 }
 
+export function providerRelayRecordsInstalled(): boolean {
+  return records !== null
+}
+
 export type ProviderRelayPlacedRun = {
   record: AgentSessionRecord
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
+}
+
+/**
+ * The placement of the run the record's owner belongs to. A recorded owner that isn't the
+ * placement's agent means a build that records no placement started a later run: the placement is
+ * stale and names nothing.
+ */
+export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
+  const placement = agentSessionRunPlacement(record)
+  const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
+  if (
+    placement?.kind === 'relayed' &&
+    owner &&
+    (owner.pid !== placement.agent.pid || owner.spawnToken !== placement.agent.spawnToken)
+  ) {
+    return null
+  }
+  return placement
 }
 
 /**

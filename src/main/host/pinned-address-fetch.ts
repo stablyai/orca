@@ -2,6 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import type { LookupFunction } from 'node:net'
 import { isIP } from 'node:net'
+import { NULL_BODY_STATUSES } from '../network/readable-web-body'
 
 export type PinnedEndpoint = { address: string }
 
@@ -72,5 +73,5 @@ function toResponse(response: http.IncomingMessage, request: http.ClientRequest)
       request.destroy()
     }
   })
-  return new Response([204, 205, 304].includes(status) ? null : body, { headers, status })
+  return new Response(NULL_BODY_STATUSES.has(status) ? null : body, { headers, status })
 }

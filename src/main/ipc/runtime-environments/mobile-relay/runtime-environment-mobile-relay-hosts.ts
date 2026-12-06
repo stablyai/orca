@@ -7,6 +7,7 @@ import { listEnvironments } from '../../../../shared/remote-runtime/host-store/r
 import { prepareRuntimeEnvironmentBrowserPlacement } from '../browser-hosting/runtime-environment-browser-placement'
 import {
   getPreferredPairingOffer,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
@@ -133,6 +134,9 @@ export function createRuntimeEnvironmentMobileRelayHosts(
           name: environment.name,
           source: environment.source,
           orcadDeployment: environment.orcadDeployment,
+          ...(isWslHostRuntimeEnvironment(environment)
+            ? { wslDistro: environment.orcadDeployment.distro }
+            : {}),
           pairingRevision: pairingRevision(environment),
           runtimeId: environment.runtimeId,
           ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {}),

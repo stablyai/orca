@@ -1,0 +1,264 @@
+import { randomUUID } from 'node:crypto'
+import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { PAIRING_OFFER_VERSION } from '../../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { encodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
+import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import {
+  mobileRelayMintFailureFromUnknown,
+  type MobileRelayMintFailure
+} from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
+import type { DeviceRegistry } from './device-registry'
+import { isExpiredPairingOffer } from './device-entry'
+import type { PairingOfferPrerequisites } from './pairing-offer-prerequisites'
+import {
+  DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
+  pairingUnavailable,
+  type MobilePairingOffer,
+  type MobileRelayPairingProvider,
+  type PairingOfferUnavailable
+} from '../runtime-rpc-pairing-types'
+
+// How long an automatic mint waits for an on-demand Relay install before reporting it missing.
+const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
+
+export type AutomaticMobilePairingArgs = {
+  address?: string | null
+  name?: string
+  rotate?: boolean
+  offerTtlMs?: number
+  createdByDeviceId?: string
+  reach?: RuntimePairingReach
+}
+
+export type AutomaticMobilePairingHost = {
+  validatePrerequisites: (args: {
+    address?: string | null
+    createdByDeviceId?: string
+  }) => PairingOfferPrerequisites
+  getRelayProvider: () => MobileRelayPairingProvider | null
+  installRelayProvider: (() => Promise<unknown>) | null
+  isGenerationCurrent: (generation: number) => boolean
+  getDeviceRegistry: () => DeviceRegistry | null
+  getE2EEPublicKey: () => string | null
+  createDirectOffer: (args: {
+    address?: string | null
+    name?: string
+    rotate?: boolean
+    offerTtlMs?: number
+    createdByDeviceId?: string
+    reach?: RuntimePairingReach
+    deviceId?: string
+  }) =>
+    | PairingOfferUnavailable
+    | {
+        available: true
+        pairingUrl: string
+        endpoint: string
+        deviceId: string
+        webClientUrl: string | null
+        offerExpiresAt: number | null
+      }
+  storeConnectionMode: (deviceId: string, mode: MobilePairingConnectionMode) => boolean
+  setRelayDeviceBinding: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
+  queuePendingRelayRevokes: (createdByDeviceId?: string) => boolean
+  queueRelayDeviceRevoke: (binding: RelayDeviceBinding) => boolean
+  queueOrRetainRelayDeviceRevoke: (deviceId: string, binding: RelayDeviceBinding) => void
+  discardPendingDevice: (deviceId: string) => void
+  superseded: () => PairingOfferUnavailable
+}
+
+function relayMintFailed(relayFailure: MobileRelayMintFailure): PairingOfferUnavailable {
+  return {
+    available: false,
+    reason: 'relay_mint_failed',
+    guidance:
+      'Orca Relay could not create a pairing invite. Use LAN (Tailscale or same Wi‑Fi) or retry Relay.',
+    relayFailure
+  }
+}
+
+function revokeUnpairedRelayInvite(
+  host: AutomaticMobilePairingHost,
+  deviceId: string,
+  binding: RelayDeviceBinding
+): void {
+  // Never revoke a deviceId that already authenticated a phone during the async Relay mint.
+  if ((host.getDeviceRegistry()?.getDevice(deviceId)?.lastSeenAt ?? 0) > 0) {
+    return
+  }
+  host.queueRelayDeviceRevoke(binding)
+}
+
+export async function mintAutomaticMobilePairingOffer(
+  host: AutomaticMobilePairingHost,
+  args: AutomaticMobilePairingArgs,
+  generation: number
+): Promise<MobilePairingOffer> {
+  const prerequisites = host.validatePrerequisites(args)
+  if (!prerequisites.available) {
+    return prerequisites
+  }
+  const registry = prerequisites.deviceRegistry
+  const pending = registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
+  const switchingPendingMode = registry.hasPendingMobileOfferRequiringRotation(
+    'automatic',
+    pending != null,
+    args.createdByDeviceId
+  )
+  // Rotate unbound legacy automatic rows or reach widenings instead of reusing them in place.
+  const needsReachWiden =
+    pending?.pairingReach === 'this-computer' && (args.reach ?? 'network') === 'network'
+  const needsRotation = Boolean(
+    args.rotate ||
+    switchingPendingMode ||
+    needsReachWiden ||
+    (pending != null && pending.relayBinding === undefined)
+  )
+  const reusingPending = !needsRotation && pending != null
+  const candidateDeviceId = reusingPending ? pending.deviceId : randomUUID()
+  const pendingToken = reusingPending ? pending.token : null
+
+  if (!host.getRelayProvider() && host.installRelayProvider) {
+    // Bounded: the install waits for the persisted proxy, which has no time limit of its own.
+    await withTimeout(host.installRelayProvider(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
+  }
+  const relayProvider = host.getRelayProvider()
+  if (!relayProvider) {
+    return relayMintFailed({
+      code: 'relay_provider_unavailable',
+      stage: 'provider_missing',
+      message: 'Orca Relay is not available on this host'
+    })
+  }
+  // Mint the Relay invite before writing to orca-devices.json so failed/aborted mints leave no pending rows.
+  let relayPairing: Awaited<ReturnType<MobileRelayPairingProvider['createPairingRelay']>>
+  try {
+    relayPairing = await relayProvider.createPairingRelay(candidateDeviceId)
+  } catch (error) {
+    // Provider errors may contain credentials/metadata; log validated codes only.
+    const relayFailure = mobileRelayMintFailureFromUnknown({
+      stage: 'create_pairing_relay',
+      error,
+      fallbackCode: 'relay_mint_failed',
+      fallbackMessage: 'Relay pairing invite request failed'
+    })
+    console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
+    return relayMintFailed(relayFailure)
+  }
+  const currentRegistry = host.getDeviceRegistry()
+  const pendingDevice = reusingPending ? currentRegistry?.getDevice(candidateDeviceId) : null
+  const pendingStillReusable =
+    !reusingPending ||
+    (pendingDevice != null &&
+      pendingDevice.lastSeenAt === 0 &&
+      !isExpiredPairingOffer(pendingDevice, Date.now()) &&
+      currentRegistry?.matchesDeviceToken(candidateDeviceId, pendingToken!) === true &&
+      currentRegistry?.getMobilePairingConnectionMode(candidateDeviceId) === 'automatic')
+  if (
+    !host.isGenerationCurrent(generation) ||
+    relayProvider !== host.getRelayProvider() ||
+    !pendingStillReusable
+  ) {
+    revokeUnpairedRelayInvite(host, candidateDeviceId, relayPairing.binding)
+    return host.superseded()
+  }
+
+  let directEndpoint = prerequisites.endpoint
+  let offerExpiresAt: number | null = pending?.offerExpiresAt ?? null
+  let webClientUrl: string | null = null
+  if (reusingPending) {
+    // Re-check creator synchronously without re-minting so crossing the reuse margin keeps the offer.
+    const postMintPrerequisites = host.validatePrerequisites(args)
+    if (!postMintPrerequisites.available) {
+      revokeUnpairedRelayInvite(host, candidateDeviceId, relayPairing.binding)
+      return postMintPrerequisites
+    }
+    directEndpoint = postMintPrerequisites.endpoint
+  } else {
+    if (needsRotation && !host.queuePendingRelayRevokes(args.createdByDeviceId)) {
+      host.queueRelayDeviceRevoke(relayPairing.binding)
+      return pairingUnavailable(
+        'device_registry_unavailable',
+        'Could not persist Relay cleanup before rotating the pairing code.'
+      )
+    }
+    const direct = host.createDirectOffer({
+      ...args,
+      rotate: needsRotation,
+      deviceId: candidateDeviceId
+    })
+    if (!direct.available) {
+      host.queueRelayDeviceRevoke(relayPairing.binding)
+      return direct
+    }
+    if (direct.deviceId !== candidateDeviceId) {
+      if (pending?.deviceId !== direct.deviceId) {
+        host.discardPendingDevice(direct.deviceId)
+      }
+      host.queueRelayDeviceRevoke(relayPairing.binding)
+      return host.superseded()
+    }
+    directEndpoint = direct.endpoint
+    offerExpiresAt = direct.offerExpiresAt
+    webClientUrl = direct.webClientUrl
+    if (!host.storeConnectionMode(candidateDeviceId, 'automatic')) {
+      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
+      host.discardPendingDevice(candidateDeviceId)
+      return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
+    }
+  }
+
+  let bound = false
+  try {
+    bound = await host.setRelayDeviceBinding(candidateDeviceId, relayPairing.binding)
+  } catch (error) {
+    console.warn('[runtime] Failed to persist Relay pairing binding:', error)
+  }
+  if (!bound) {
+    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
+      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
+    }
+    if (!reusingPending) {
+      host.discardPendingDevice(candidateDeviceId)
+    }
+    return relayMintFailed({
+      code: 'relay_binding_failed',
+      stage: 'binding_failed',
+      message: 'Could not store Relay binding for the pairing device'
+    })
+  }
+  const deviceToken = host.getDeviceRegistry()?.getSessionToken(candidateDeviceId)
+  const publicKeyB64 = host.getE2EEPublicKey()
+  if (!deviceToken || !publicKeyB64) {
+    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
+      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
+    }
+    if (!reusingPending) {
+      host.discardPendingDevice(candidateDeviceId)
+    }
+    return relayMintFailed({
+      code: 'e2ee_key_unavailable',
+      stage: 'e2ee_missing',
+      message: 'E2EE public key unavailable for Relay pairing'
+    })
+  }
+  return {
+    available: true,
+    deviceId: candidateDeviceId,
+    endpoint: directEndpoint,
+    webClientUrl,
+    offerExpiresAt,
+    connectionMode: 'automatic',
+    pairingUrl: encodePairingOffer({
+      v: PAIRING_OFFER_VERSION,
+      endpoint: directEndpoint,
+      deviceToken,
+      publicKeyB64,
+      pairedDeviceId: candidateDeviceId,
+      scope: 'mobile',
+      relay: relayPairing.relay
+    })
+  }
+}

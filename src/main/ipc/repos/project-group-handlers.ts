@@ -121,6 +121,22 @@ export function registerProjectGroupHandlers(
     return deleted
   })
 
+  ipcMain.handle(
+    'projectGroups:upgradeToMultiRepoProject',
+    (_event, rawArgs: unknown): { upgraded: boolean; projectId?: string; repoId?: string } => {
+      const args = parseProjectGroupIpcArgs(
+        ProjectGroupSelectorArgs,
+        rawArgs,
+        'invalid_project_group_upgrade_args'
+      )
+      const result = store.upgradeProjectGroupToMultiRepoProject({ groupId: args.groupId })
+      if (result.upgraded) {
+        notifyReposChanged(mainWindow)
+      }
+      return result
+    }
+  )
+
   ipcMain.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupMoveProjectArgs,

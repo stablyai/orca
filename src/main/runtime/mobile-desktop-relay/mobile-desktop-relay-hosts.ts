@@ -25,6 +25,8 @@ export type MobileDesktopRelayHostListing = {
   name: string
   source?: RuntimeEnvironmentSource
   orcadDeployment?: ManagedOrcadDeploymentSummary | null
+  /** This desktop's own WSL host's distro; absent for any other server. */
+  wslDistro?: string
   pairingRevision: number
   runtimeId: string | null
   /** The desktop's own device id on that server, as pairing recorded it. */

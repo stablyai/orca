@@ -12,6 +12,7 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
@@ -155,7 +156,7 @@ export function BotItemCommentCard({
             'bots.items.activity.replyingTo',
             'Replying to: {{question}}. Go to the question',
             {
-              question: replyTo.text.slice(0, 80)
+              question: sliceAtCodeUnitLimit(replyTo.text, 80)
             }
           )}
           disabled={!onJump}
