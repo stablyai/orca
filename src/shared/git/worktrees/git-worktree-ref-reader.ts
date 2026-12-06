@@ -6,7 +6,7 @@ import { isMissingGitAdminEntry, readGitAdminFile } from '../metadata/git-common
 
 const MAX_REF_FILE_BYTES = 4096
 const NO_FOLLOW_FLAG = constants.O_NOFOLLOW
-const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true })
+const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 export const COMMIT_ID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i
 export const UNRESOLVED_HEAD_REF = 'ref: refs/heads/.invalid'

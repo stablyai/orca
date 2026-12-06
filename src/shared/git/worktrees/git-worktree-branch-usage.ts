@@ -179,30 +179,39 @@ export async function probeBranchUsageFromWorktreeAdmin(
   const shouldStop = (): boolean => signal?.aborted === true || needsFallback
   const otherHeadRefs: [gitDir: string, ref: string][] = []
 
+  const classifyHead = (
+    headRead: AdminRefReadResult | null,
+    isMain: boolean
+  ):
+    | { kind: 'fallback' }
+    | { kind: 'missing' }
+    | { kind: 'detached' }
+    | { kind: 'symref'; ref: string } => {
+    if (!headRead || headRead.kind === 'unresolved') {
+      return { kind: 'fallback' }
+    }
+    if (headRead.kind === 'missing') {
+      return isMain ? { kind: 'fallback' } : { kind: 'missing' }
+    }
+    if (COMMIT_ID_PATTERN.test(headRead.value)) {
+      return { kind: 'detached' }
+    }
+    const ref = parseSymrefTarget(headRead.value)
+    return !ref || watchedTargetRefs.has(foldRef(ref))
+      ? { kind: 'fallback' }
+      : { kind: 'symref', ref }
+  }
+
   await runBoundedWhile(gitDirs, ADMIN_SCAN_CONCURRENCY, shouldStop, async ({ gitDir, isMain }) => {
     // Read HEAD before listing reservation markers so a concurrent detach-after-marker-write cannot slip past both.
-    const headRead = await tryReadOrFallback(
-      () => readAdminRefFile(path.join(gitDir, 'HEAD'), signal),
-      signal,
-      null
+    const headPath = path.join(gitDir, 'HEAD')
+    const firstHead = classifyHead(
+      await tryReadOrFallback(() => readAdminRefFile(headPath, signal), signal, null),
+      isMain
     )
-    if (!headRead || headRead.kind === 'unresolved') {
+    if (firstHead.kind === 'fallback') {
       needsFallback = true
       return
-    }
-    let symrefHead: string | null = null
-    if (headRead.kind === 'missing') {
-      if (isMain) {
-        needsFallback = true
-        return
-      }
-    } else if (!COMMIT_ID_PATTERN.test(headRead.value)) {
-      const ref = parseSymrefTarget(headRead.value)
-      if (!ref || watchedTargetRefs.has(foldRef(ref))) {
-        needsFallback = true
-        return
-      }
-      symrefHead = ref
     }
 
     const names = await tryReadOrFallback(
@@ -223,8 +232,23 @@ export async function probeBranchUsageFromWorktreeAdmin(
       needsFallback = true
       return
     }
-    if (symrefHead) {
-      otherHeadRefs.push([gitDir, symrefHead])
+    if (firstHead.kind === 'symref') {
+      otherHeadRefs.push([gitDir, firstHead.ref])
+      return
+    }
+    if (firstHead.kind === 'detached') {
+      // Re-check HEAD after markers were absent so a concurrent bisect/rebase finish cannot re-attach and clear markers between reads.
+      const secondHead = classifyHead(
+        await tryReadOrFallback(() => readAdminRefFile(headPath, signal), signal, null),
+        isMain
+      )
+      if (secondHead.kind === 'fallback') {
+        needsFallback = true
+        return
+      }
+      if (secondHead.kind === 'symref') {
+        otherHeadRefs.push([gitDir, secondHead.ref])
+      }
     }
   })
 

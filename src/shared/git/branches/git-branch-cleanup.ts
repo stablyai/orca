@@ -52,13 +52,12 @@ async function resolveCommitOid(runGit: GitBranchCleanupExec, ref: string): Prom
   return readOptionalGitStdout(runGit, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
 }
 
-async function branchHasNoUnmergedChangesWithSeenTargets(
+export async function branchHasNoUnmergedChangesOnAnyTarget(
   runGit: GitBranchCleanupExec,
   branchName: string,
   targetRefs: string[],
   capabilities: GitCapabilityCache,
-  memo: BranchTargetProofMemo | undefined,
-  seenTargetsByBranch: Map<string, Set<string>>
+  memo?: BranchTargetProofMemo
 ): Promise<boolean> {
   if (targetRefs.length === 0) {
     return false
@@ -71,11 +70,7 @@ async function branchHasNoUnmergedChangesWithSeenTargets(
   if (!branchOid) {
     return false
   }
-  let seenTargetOids = seenTargetsByBranch.get(branchOid)
-  if (!seenTargetOids) {
-    seenTargetOids = new Set<string>()
-    seenTargetsByBranch.set(branchOid, seenTargetOids)
-  }
+  const seenTargetOids = new Set<string>()
   for (let index = 0; index < targetRefs.length; index += 1) {
     const targetOid =
       index === 0 ? firstTargetOid : await resolveCommitOid(runGit, targetRefs[index])
@@ -100,29 +95,12 @@ async function branchHasNoUnmergedChangesWithSeenTargets(
     if (await (memo ? memo(branchOid, targetOid, prove) : prove(runGit))) {
       return true
     }
-    // Only deduplicate conclusive negative proofs so transient failures can succeed after refresh.
+    // Only deduplicate conclusive negative proofs within this pass; cross-pass reuse is owned by `memo` under scope validation.
     if (conclusive) {
       seenTargetOids.add(targetOid)
     }
   }
   return false
-}
-
-export async function branchHasNoUnmergedChangesOnAnyTarget(
-  runGit: GitBranchCleanupExec,
-  branchName: string,
-  targetRefs: string[],
-  capabilities: GitCapabilityCache,
-  memo?: BranchTargetProofMemo
-): Promise<boolean> {
-  return branchHasNoUnmergedChangesWithSeenTargets(
-    runGit,
-    branchName,
-    targetRefs,
-    capabilities,
-    memo,
-    new Map()
-  )
 }
 
 export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
@@ -135,26 +113,17 @@ export async function branchHasNoUnmergedChangesWithLazyTargetRefresh(
   // Why: an unrefreshed remote-tracking ref may no longer represent the remote's branch contents.
   const localTargetRefs = targetRefs.filter(isLocalTargetRef)
   const refreshDependentTargetRefs = targetRefs.filter((targetRef) => !isLocalTargetRef(targetRef))
-  const seenTargetsByBranch = new Map<string, Set<string>>()
   if (
-    await branchHasNoUnmergedChangesWithSeenTargets(
+    await branchHasNoUnmergedChangesOnAnyTarget(
       runGit,
       branchName,
       localTargetRefs,
       capabilities,
-      memo,
-      seenTargetsByBranch
+      memo
     )
   ) {
     return true
   }
   const refreshed = await refreshBranchCleanupTargetRefs(runGit, refreshDependentTargetRefs)
-  return branchHasNoUnmergedChangesWithSeenTargets(
-    runGit,
-    branchName,
-    refreshed,
-    capabilities,
-    memo,
-    seenTargetsByBranch
-  )
+  return branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, refreshed, capabilities, memo)
 }
