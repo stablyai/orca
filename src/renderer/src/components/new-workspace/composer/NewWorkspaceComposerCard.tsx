@@ -28,6 +28,7 @@ import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvan
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
 import { NewWorkspaceComposerNameSection } from './NewWorkspaceComposerNameSection'
+import { ComposerMemberBaseBranchesSection } from '../branch-selection/ComposerMemberBaseBranchesSection'
 import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
 import {
   EMPTY_EPHEMERAL_VM_RECIPES,
@@ -334,6 +335,12 @@ export default function NewWorkspaceComposerCard(
           selectedProjectName={selectedProjectName}
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
+        <ComposerMemberBaseBranchesSection
+          key={selectedProjectId ?? selectedRepoProjectId ?? repoId}
+          projectId={selectedProjectId ?? selectedRepoProjectId}
+          repoId={repoId}
+          executionHostId={selectedRepoExecutionHostId}
+        />
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}
@@ -357,7 +364,7 @@ export default function NewWorkspaceComposerCard(
           activeFolderWorkspaceId={activeFolderWorkspaceId}
         />
       </div>
-      <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
+      <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
           createDisabled={props.createDisabled || sparseHasUnsavedChanges}

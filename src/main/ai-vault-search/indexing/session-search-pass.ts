@@ -1,7 +1,4 @@
-import {
-  physicalSessionCandidates,
-  type SessionFileChoice
-} from '../../ai-vault/session-scanner-types'
+import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   cursorChatMetaRefusals,
@@ -94,7 +91,7 @@ export async function runSessionSearchPass(
     // Apply narrowed retention before the new instance’s first discovery.
     await store.purgeOlderThan(store.retentionCutoff, signal)
   }
-  return withCursorChatMetaScan(async () => {
+  return withCursorChatMetaScan(args.roots, async () => {
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
       statCache: args.statCache,
@@ -186,16 +183,19 @@ export async function runSessionSearchPass(
       listings.filter((listing) => listing.files > 0).map((listing) => listing.root)
     )
     const previousRootsWithFiles = args.previousRootsWithFiles
+    const physical = swept.candidates.flatMap(physicalSessionCandidates)
+    const discovered = new Set(physical.map((candidate) => candidate.file.path))
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
-          paths: retirementCandidates(rows, swept, roots, args.full),
+          paths: retirementCandidates(rows, discovered, roots, args.full),
           roots,
+          discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
           enumeratedContainers: args.full
             ? sessionSearchEnumeratedContainers(
-                swept.candidates.flatMap(physicalSessionCandidates),
+                physical,
                 issues,
                 args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
                 swept.discoveries
@@ -247,13 +247,10 @@ export async function runSessionSearchPass(
 /** Retire undiscovered rows; recent cycles check only the newest rows under discovered roots. */
 function retirementCandidates(
   rows: ReadonlyMap<string, SessionSearchFileRow>,
-  swept: { candidates: readonly SessionFileChoice[] },
+  discovered: ReadonlySet<string>,
   roots: readonly string[],
   full: boolean
 ): string[] {
-  const discovered = new Set(
-    swept.candidates.flatMap(physicalSessionCandidates).map((candidate) => candidate.file.path)
-  )
   const undiscovered = [...rows.values()].filter((row) => !discovered.has(row.path))
   if (full) {
     return undiscovered.map((row) => row.path)

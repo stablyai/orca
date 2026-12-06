@@ -7,9 +7,6 @@ import {
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
-import { agySharesHostCredentialInputs } from '../../../antigravity/agy-launch-credential-authority'
-import { envValue } from '../../../antigravity/antigravity-chat-credential'
-import { isAgySignInSelector } from '../../../antigravity/antigravity-agy-orca-home-environment'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
@@ -37,37 +34,6 @@ export type AntigravityCredentialPresenceCheck = (options: {
 }) => Promise<AgyCredentialPresence>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
-
-/** Probes on another credential authority can still supply display usage. */
-export function ownsAntigravityQuotaCredential(
-  env: NodeJS.ProcessEnv,
-  homePath: string,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (
-    Object.entries(env).some(
-      ([key, value]) =>
-        value?.trim() &&
-        (isAgySignInSelector(key, platform) ||
-          (platform === 'win32' ? key.toUpperCase() : key).startsWith('AGY_ACP_'))
-    ) ||
-    [
-      'AGY_TOKEN',
-      'GEMINI_API_KEY',
-      'GOOGLE_API_KEY',
-      'GOOGLE_APPLICATION_CREDENTIALS',
-      'GOOGLE_GEMINI_BASE_URL',
-      'GOOGLE_GENAI_USE_VERTEXAI'
-    ].some((key) => envValue(env, key, platform)?.trim())
-  ) {
-    return false
-  }
-  try {
-    return agySharesHostCredentialInputs(env, homePath, platform)
-  } catch {
-    return false
-  }
-}
 
 export function antigravityUsageUnavailable(
   message: string,

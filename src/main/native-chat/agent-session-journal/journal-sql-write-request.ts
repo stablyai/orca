@@ -15,6 +15,7 @@ export type JournalSqlWriteRequest = {
     | { type: 'promote' }
     | { type: 'stored-output-writes' }
     | { type: 'text-tail-writes' }
+    | { type: 'start-deferred-indexes' }
   >
 }
 export type JournalSqlCommitResponse = Extract<

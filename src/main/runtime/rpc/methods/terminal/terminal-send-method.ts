@@ -3,20 +3,21 @@ import {
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
-import { InvalidArgumentError, defineMethod } from '../../core'
-import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
 import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
+  canonicalMobileViewportClient,
   commitMobileInputFloorClaim,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
   resolveMobileFloorClientId,
   reserveTerminalSendInput,
+  validateMobileQueryReplyClientId,
   type MobileInputFloorClaimHolder
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
@@ -49,6 +50,7 @@ export const TERMINAL_SEND_METHODS = [
   defineMethod({
     name: 'terminal.send',
     permission: 'workspace',
+    share: 'not-shared',
     params: TerminalSend,
     handler: withTerminalInputSequence(
       async (
@@ -57,6 +59,7 @@ export const TERMINAL_SEND_METHODS = [
           runtime,
           caller,
           clientId,
+          pairedDeviceId,
           signal,
           orchestrationMutation,
           recordMutationReceipt,
@@ -77,21 +80,12 @@ export const TERMINAL_SEND_METHODS = [
             runtime.ensureStructuredAgentSessionHost()
           )
         }
-        const queryReplyClientId = clientId ?? params.client?.id
-        if (
-          params.inputKind === 'query-reply' &&
-          (!params.text ||
-            !isTerminalQueryReply(params.text) ||
-            params.enter === true ||
-            params.interrupt === true ||
-            params.agentPrompt === true ||
-            params.requireAgentStatus !== undefined ||
-            params.client?.type !== 'mobile' ||
-            !queryReplyClientId ||
-            (clientId !== undefined && params.client.id !== clientId))
-        ) {
-          throw new InvalidArgumentError('Invalid terminal query reply')
-        }
+        const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
+        const queryReplyClientId = validateMobileQueryReplyClientId(
+          params,
+          clientId,
+          canonicalClient
+        )
         const replayObservation = await observeReplayedTerminalPrompt(
           runtime,
           params.terminal,
@@ -113,9 +107,9 @@ export const TERMINAL_SEND_METHODS = [
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
         const driver = leaf?.ptyId ? runtime.getDriver(leaf.ptyId) : null
         if (
-          params.inputKind === 'query-reply' &&
+          queryReplyClientId &&
           leaf?.ptyId &&
-          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId!) ||
+          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
             !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
         ) {
           return refusedSend(params.terminal)
@@ -192,7 +186,7 @@ export const TERMINAL_SEND_METHODS = [
         const reserveReply = params.requireEmptyDraft
           ? await reserveEmptyTerminalDraft(runtime, params.terminal)
           : undefined
-        const mobileFloorClientId = resolveMobileFloorClientId(driver, params.client)
+        const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||

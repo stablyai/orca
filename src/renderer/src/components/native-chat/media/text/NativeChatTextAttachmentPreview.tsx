@@ -1,16 +1,13 @@
-import { useMemo, useState, useEffect, useCallback } from 'react'
+import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription
-} from '@/components/ui/dialog'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
+import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
+import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
 import {
@@ -33,14 +30,18 @@ async function exportTextAttachment({
   path,
   source,
   setBusy,
+  setBusyAction,
   setError,
+  onCopied,
   t
 }: {
   action: 'copy' | 'save'
   path: string
   source: AttachmentTextSource
   setBusy: (busy: boolean) => void
+  setBusyAction: (action: 'copy' | 'save' | null) => void
   setError: (error: string) => void
+  onCopied: () => void
   t: Translate
 }): Promise<void> {
   setError('')
@@ -48,60 +49,23 @@ async function exportTextAttachment({
     return
   }
   setBusy(true)
+  setBusyAction(action)
   try {
     if (action === 'copy') {
       const content = await source.copyText()
       source.assertCurrent()
       await window.api.ui.writeClipboardText(content)
       source.assertCurrent()
+      onCopied()
       toast.success(
         t('components.native-chat.textAttachmentPreview.copiedContents', 'Copied contents')
       )
-    } else if (isWebClientLocation()) {
-      const chunks: Uint8Array<ArrayBuffer>[] = []
-      for await (const bytes of source.bytes()) {
-        chunks.push(new Uint8Array(bytes))
-      }
-      source.assertCurrent()
-      const url = URL.createObjectURL(new Blob(chunks))
-      try {
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = path.split(/[\\/]/).at(-1) || 'attachment.txt'
-        source.assertCurrent()
-        anchor.click()
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
-      }
     } else {
-      const output = await window.api.fs.startDownloadedFile({
-        suggestedName: path.split(/[\\/]/).at(-1) || 'attachment.txt'
-      })
-      if (output.canceled) {
-        return
-      }
-      let finished = false
-      try {
-        for await (const bytes of source.bytes()) {
-          source.assertCurrent()
-          if (!bytes.length) {
-            continue
-          }
-          await window.api.fs.appendDownloadedFileChunk({
-            transferId: output.transferId,
-            contentBase64: btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
-          })
-        }
-        source.assertCurrent()
-        await window.api.fs.finishDownloadedFile({ transferId: output.transferId })
-        finished = true
-      } finally {
-        if (!finished) {
-          await window.api.fs
-            .cancelDownloadedFile({ transferId: output.transferId })
-            .catch(() => {})
-        }
-      }
+      await saveNativeChatAttachment(
+        path.split(/[\\/]/).at(-1) || 'attachment.txt',
+        source.bytes(),
+        () => source.assertCurrent()
+      )
     }
   } catch (cause) {
     if (!source.disposed) {
@@ -110,6 +74,7 @@ async function exportTextAttachment({
   } finally {
     if (!source.disposed) {
       setBusy(false)
+      setBusyAction(null)
     }
   }
 }
@@ -118,19 +83,49 @@ export function NativeChatTextAttachmentPreview({
   path,
   text,
   target,
+  runtimeContext,
   onClose
 }: {
   path: string
   text?: string
   target: RuntimeClientTarget | null
+  runtimeContext?: RuntimeFileOperationArgs | null
   onClose: () => void
 }) {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   useUiLanguageRevision()
   const read = useMemo(() => createChatAttachmentReader(target, text), [target, text])
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
+  const [busyAction, setBusyAction] = useState<'copy' | 'save' | null>(null)
+  const [copied, setCopied] = useState(false)
+  const copiedTimerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current)
+      }
+    },
+    []
+  )
+
+  const markCopied = useCallback(() => {
+    setCopied(true)
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current)
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null
+      setCopied(false)
+    }, 1500)
+  }, [])
+
+  const close = useCallback(() => {
+    source.dispose()
+    onClose()
+  }, [source, onClose])
+
   const name =
     text === undefined
       ? chatTextAttachmentName(
@@ -139,84 +134,77 @@ export function NativeChatTextAttachmentPreview({
         )
       : t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
   const run = (action: 'copy' | 'save') =>
-    exportTextAttachment({ action, path, source, setBusy, setError, t })
+    exportTextAttachment({
+      action,
+      path,
+      source,
+      setBusy,
+      setBusyAction,
+      setError,
+      onCopied: markCopied,
+      t
+    })
 
   const copyTooLarge = (source.size ?? 0) > ATTACHMENT_TEXT_COPY_MAX_BYTES
+  const menu = useNativeChatAttachmentPreviewActions({
+    path,
+    isUnsavedPaste: text !== undefined,
+    target,
+    runtimeContext,
+    onOpened: close
+  })
+
   return (
     <Dialog
       open
       onOpenChange={(open) => {
         if (!open) {
-          source.dispose()
-          onClose()
+          close()
         }
       }}
     >
-      <DialogContent className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl">
-        <DialogHeader className="mr-8 min-w-0 shrink-0 text-left">
-          <DialogTitle>
-            <span className="block truncate">{name}</span>
-          </DialogTitle>
-          <DialogDescription>
-            <span className="block truncate">
-              {source.size === null
-                ? t(
-                    'components.native-chat.textAttachmentPreview.textAttachment',
-                    'Text attachment'
-                  )
-                : t('components.native-chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
-                    size: source.size.toLocaleString(intlLocale)
-                  })}
-            </span>
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || source.size === null || copyTooLarge}
-            onClick={() => void run('copy')}
-          >
-            {t('components.native-chat.textAttachmentPreview.copyContents', 'Copy contents')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || source.size === null}
-            onClick={() => void run('save')}
-          >
-            {t('components.native-chat.textAttachmentPreview.saveFile', 'Save file')}
-          </Button>
-          {busy ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                source.dispose()
-                onClose()
-              }}
-            >
-              {t('common.cancel', 'Cancel')}
-            </Button>
-          ) : null}
-        </div>
-        {copyTooLarge ? (
-          <p className="shrink-0 text-sm text-muted-foreground">
-            {t(
-              'components.native-chat.textAttachmentPreview.copyTooLarge',
-              'This file is too large to copy. Save it instead.'
-            )}
-          </p>
-        ) : null}
+      <DialogContent
+        surface="panel"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
+        className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
+      >
+        <NativeChatAttachmentPreviewHeader
+          filePath={text !== undefined ? 'pasted.txt' : path}
+          title={name}
+          copy={{
+            onCopy: () => void run('copy'),
+            disabled: busy || source.size === null || copyTooLarge,
+            copied,
+            tooLarge: copyTooLarge
+          }}
+          save={{
+            onSave: () => void run('save'),
+            disabled: busy || source.size === null,
+            saving: busy && busyAction === 'save'
+          }}
+          menu={menu}
+        />
         {error ? (
-          <div role="alert" className="shrink-0 text-sm">
-            <p>{formatAttachmentPreviewError(error, t)}</p>
+          <div
+            role="alert"
+            className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-2.5 text-sm"
+          >
+            <p className="min-w-0">{formatAttachmentPreviewError(error, t)}</p>
             <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
               {t('common.retry', 'Retry')}
             </Button>
           </div>
         ) : null}
-        <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
+        <div className="flex min-h-0 flex-1 flex-col bg-editor-surface pt-2">
+          <AttachmentTextScrollView source={source} revision={revision} demand={demand} />
+        </div>
       </DialogContent>
     </Dialog>
   )

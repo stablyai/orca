@@ -19,6 +19,7 @@ import type {
   CreatedWorktreeResult
 } from './create/worktree-create-payload'
 import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -87,7 +88,7 @@ export type WorktreeSlice = {
   /** This desktop store's installationId; undefined until its lineage list answers. */
   ownLineageInstallationId: string | undefined
   activeWorktreeId: string | null
-  activeWorkspaceKey: WorkspaceKey | null
+  activeWorkspaceKey: WorkspaceKey | PersonWorkspaceKey | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   /** Session-only pending creates stay outside real worktree rows until git succeeds; fake rows would reach status, tabs, persistence and PTY spawn. */
   pendingWorktreeCreations: Record<string, PendingWorktreeCreation>
@@ -197,6 +198,7 @@ export type WorktreeSlice = {
       status?: 'creating' | 'error'
       startedAt?: number
       error?: string
+      errorHelp?: string
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
@@ -277,6 +279,8 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
+      skipActivationSpawn?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
