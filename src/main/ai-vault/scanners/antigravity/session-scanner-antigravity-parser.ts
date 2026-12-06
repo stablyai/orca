@@ -201,7 +201,8 @@ function extractAntigravityUserRequest(content: string): string | null {
     return extractString(content)
   }
   const bodyStart = startIndex + opener.length
-  const endIndex = content.indexOf('</USER_REQUEST>', bodyStart)
+  const closerIndex = content.lastIndexOf('</USER_REQUEST>')
+  const endIndex = closerIndex >= bodyStart ? closerIndex : -1
   return extractString(
     endIndex === -1 ? content.slice(bodyStart) : content.slice(bodyStart, endIndex)
   )

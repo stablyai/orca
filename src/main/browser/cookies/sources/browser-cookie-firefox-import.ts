@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { copyFileSync, existsSync, mkdtempSync } from 'node:fs'
+import { copyFile, mkdtemp } from 'node:fs/promises'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,19 +33,17 @@ export async function importCookiesFromFirefox(
 ): Promise<BrowserCookieImportResult> {
   diag(`importCookiesFromFirefox: partition="${targetPartition}"`)
 
-  const tmpDir = mkdtempSync(join(tmpdir(), 'orca-cookie-import-'))
+  const tmpDir = await mkdtemp(join(tmpdir(), 'orca-cookie-import-'))
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
   try {
-    copyFileSync(browser.cookiesPath, tmpCookiesPath)
+    await copyFile(browser.cookiesPath, tmpCookiesPath)
     for (const suffix of ['-wal', '-shm'] as const) {
       const sidecar = browser.cookiesPath + suffix
-      if (existsSync(sidecar)) {
-        try {
-          copyFileSync(sidecar, tmpCookiesPath + suffix)
-        } catch {
-          /* Sidecars may disappear while Firefox updates its database. */
-        }
+      try {
+        await copyFile(sidecar, tmpCookiesPath + suffix)
+      } catch {
+        /* Sidecars may be absent or disappear while Firefox updates its database. */
       }
     }
   } catch (err) {

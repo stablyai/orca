@@ -27,9 +27,10 @@ import {
 import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import type {
-  StructuredAgentSessionAttachContext,
-  StructuredAgentSessionAttachOptions
+import {
+  attachStartupAttemptFields,
+  type StructuredAgentSessionAttachContext,
+  type StructuredAgentSessionAttachOptions
 } from './structured-agent-session-attach-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { structuredAgentSessionAttachPermission } from '../options/structured-agent-session-launch-permission'
@@ -215,7 +216,7 @@ async function runAttachUnderAbort(
       recordPhase,
       acquireSignal: lock.signal,
       lock,
-      ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
+      ...attachStartupAttemptFields(options),
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {
@@ -224,7 +225,6 @@ async function runAttachUnderAbort(
         attempt.startup = startup
         return context.runtimeState.startupAttempts.track(sessionId, startup)
       },
-      ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
