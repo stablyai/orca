@@ -2,12 +2,13 @@
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
 import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
-import { ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { TextField } from '../../ui/components/TextField'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
@@ -73,26 +74,27 @@ export function MobileBotAddToolPage(props: {
         }}
       />
       {props.banner}
-      <SectionHeader title={t('bots.tools.sourceLabel', 'Server URL or start command')} first />
       <TextField
+        className="pt-4"
+        label={t('bots.tools.sourceLabel', 'Server URL or start command')}
         value={source}
         onChangeText={(next) => {
           setSource(next)
           setError(null)
         }}
         placeholder={t('bots.tools.sourcePlaceholder', 'https://… or npx …')}
-        accessibilityLabel={t('bots.tools.sourceLabel', 'Server URL or start command')}
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus
-        editable={!saving}
+        disabled={saving}
         returnKeyType="done"
         onSubmitEditing={add}
       />
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {typed ? (
-        <SettingsSection
-          title={t('bots.tools.details', 'Details')}
+        <ListSection
+          className="-mx-4"
+          header={t('bots.tools.details', 'Details')}
           footer={url ? undefined : t('bots.tools.trust', 'Only add software you trust.')}
         >
           <ListRow
@@ -105,7 +107,7 @@ export function MobileBotAddToolPage(props: {
             }
           />
           <ListRow key="name" title={t('bots.tools.serverName', 'Server name')} value={name} />
-        </SettingsSection>
+        </ListSection>
       ) : null}
     </>
   )

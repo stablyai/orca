@@ -10,19 +10,16 @@ import {
   type BotMcpApp
 } from '../../../../src/shared/bots/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
-import { View } from 'react-native'
-import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'
-import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
+import { Plus, SearchX, SlidersHorizontal, Webhook } from 'lucide-react-native'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useSheetPageFooter } from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsSection } from '../../settings/settings-screen-frame'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListRow, type ListRowLeading } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { View } from '../../ui/primitives'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { AppLogo } from './MobileBotComposio'
@@ -56,12 +53,16 @@ const CATEGORY: Record<AddConnectorOption['id'], BotAppCategory | null> = {
 
 /** An app's own logo, its corners rounded so a full-square logo reads as a small app tile. */
 export function AppLogoMark({ slug }: { slug: string }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.logo}>
+    <View className="overflow-hidden rounded-sm">
       <AppLogo slug={slug} size={ICON} />
     </View>
   )
+}
+
+/** A 20 brand mark centred in the row's 24 leading slot. */
+export function logoLeading(node: ReactNode): ListRowLeading {
+  return { kind: 'custom', node: <View className="items-center">{node}</View>, width: 24 }
 }
 
 export function MobileBotAddConnector(props: {
@@ -85,7 +86,6 @@ export function MobileBotAddConnector(props: {
     onAddByUrl: () => void
   }
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [picked, setFilter] = useState<Filter>(null)
@@ -100,31 +100,34 @@ export function MobileBotAddConnector(props: {
     }
     return true
   })
-  const copy: Record<AddConnectorOption['id'], { name: string; line: string; icon: ReactNode }> = {
+  const copy: Record<
+    AddConnectorOption['id'],
+    { name: string; line: string; leading: ListRowLeading }
+  > = {
     slack: {
       name: BOT_CONNECTOR_NAMES.slack,
       line: t('bots.apps.line.slack', 'Messages and mentions'),
-      icon: <MobileConnectorLogo source="slack" size={ICON} />
+      leading: logoLeading(<MobileConnectorLogo source="slack" size={ICON} />)
     },
     github: {
       name: BOT_CONNECTOR_NAMES.github,
       line: t('bots.apps.line.github', 'Mentions and events on issues and PRs'),
-      icon: <MobileConnectorLogo source="github" size={ICON} />
+      leading: logoLeading(<MobileConnectorLogo source="github" size={ICON} />)
     },
     linear: {
       name: BOT_CONNECTOR_NAMES.linear,
       line: t('bots.apps.line.linear', 'Assigned issues and mentions'),
-      icon: <MobileConnectorLogo source="linear" size={ICON} />
+      leading: logoLeading(<MobileConnectorLogo source="linear" size={ICON} />)
     },
     google: {
       name: BOT_CONNECTOR_NAMES.google,
       line: t('bots.apps.line.google', 'Gmail, Calendar and Drive, as you'),
-      icon: <MobileConnectorLogo source="google" size={ICON} />
+      leading: logoLeading(<MobileConnectorLogo source="google" size={ICON} />)
     },
     webhooks: {
       name: t('bots.webhooks.name', 'Webhooks'),
       line: t('bots.apps.webhooks.line', 'Events from any tool or script'),
-      icon: <Webhook size={ICON} color={colors.textSecondary} />
+      leading: { kind: 'icon', icon: Webhook }
     }
   }
   const categoryLabel: Record<BotAppCategory, string> = {
@@ -227,11 +230,13 @@ export function MobileBotAddConnector(props: {
           title={t('bots.apps.filter', 'Filter')}
           trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
         />
-        <SettingsSection first radioGroup>
-          {choice(null, t('bots.apps.all', 'All apps'))}
-          {mineCount > 0 ? choice('mine', mineLabel) : null}
-          {categories.map((category) => choice(category, categoryLabel[category]))}
-        </SettingsSection>
+        <View className="-mx-4" accessibilityRole="radiogroup">
+          <ListSection first>
+            {choice(null, t('bots.apps.all', 'All apps'))}
+            {mineCount > 0 ? choice('mine', mineLabel) : null}
+            {categories.map((category) => choice(category, categoryLabel[category]))}
+          </ListSection>
+        </View>
       </>
     )
   }
@@ -247,125 +252,107 @@ export function MobileBotAddConnector(props: {
       />
       {props.banner}
       {nothing ? (
-        <MobileNoMatchState
-          message={t('bots.apps.noMatch', 'No app matches “{{query}}”.', { query: query.trim() })}
+        <EmptyState
+          icon={SearchX}
+          title={t('common.noMatch.title', 'No matches')}
+          body={t('bots.apps.noMatch', 'No app matches “{{query}}”.', { query: query.trim() })}
         />
-      ) : (
-        <>
-          {shown.length > 0 ? (
-            <SettingsSection
-              title={t('bots.apps.connectors', 'Connectors')}
-              first
-              separatorInset={LIST_LEADING_INSET}
-            >
-              {shown.map((option) => {
-                const { name, line, icon } = copy[option.id]
-                return (
-                  <ListRow
-                    emphasis="content"
-                    key={option.id}
-                    leading={icon}
-                    title={name}
-                    subtitle={line}
-                    subtitleLines={1}
-                    value={option.added ? addedValue : undefined}
-                    navigates
-                    disabled={props.disabled && !(option.added && !option.addAnother)}
-                    onPress={option.added ? (option.addAnother ?? option.manage) : option.add}
-                  />
-                )
-              })}
-            </SettingsSection>
-          ) : null}
-          {mcpShown.length > 0 ? (
-            <SettingsSection
-              title={t('bots.apps.appsCaption', 'Apps')}
-              first={shown.length === 0}
-              separatorInset={LIST_LEADING_INSET}
-            >
-              {mcpShown.map((app) => {
-                const onBot = props.apps.added.has(app.id)
-                return (
-                  <ListRow
-                    emphasis="content"
-                    key={app.id}
-                    leading={<AppLogoMark slug={app.id} />}
-                    title={app.name}
-                    subtitle={botMcpAppLine(app, t)}
-                    subtitleLines={1}
-                    value={onBot ? addedValue : undefined}
-                    navigates
-                    disabled={props.disabled && !onBot}
-                    onPress={() => props.apps.onPick(app)}
-                  />
-                )
-              })}
-            </SettingsSection>
-          ) : null}
-          {apps.length > 0 || fromCatalog ? (
-            <SettingsSection
-              title={t('bots.composio.group', 'More apps with Composio')}
-              first={shown.length === 0 && mcpShown.length === 0}
-              separatorInset={LIST_LEADING_INSET}
-            >
-              {appsShown.map((app) => {
-                const own = curated.get(app.slug)
-                return (
-                  <ListRow
-                    emphasis="content"
-                    key={app.slug}
-                    leading={<AppLogoMark slug={app.slug} />}
-                    title={app.name}
-                    subtitle={own ? composioCuratedAppLine(own, t) : undefined}
-                    subtitleLines={1}
-                    value={added(app.slug) ? addedValue : undefined}
-                    navigates
-                    disabled={props.disabled}
-                    onPress={() => composio.onPick(app)}
-                  />
-                )
-              })}
-              {fromCatalog && catalog.loading ? (
+      ) : null}
+      <View className="-mx-4">
+        {!nothing && shown.length > 0 ? (
+          <ListSection header={t('bots.apps.connectors', 'Connectors')} first>
+            {shown.map((option) => {
+              const { name, line, leading } = copy[option.id]
+              return (
                 <ListRow
-                  leading={null}
-                  title={t('bots.composio.loading', 'Reading Composio’s apps…')}
+                  key={option.id}
+                  leading={leading}
+                  title={name}
+                  subtitle={line}
+                  value={option.added ? addedValue : undefined}
+                  navigates
+                  disabled={props.disabled && !(option.added && !option.addAnother)}
+                  onPress={option.added ? (option.addAnother ?? option.manage) : option.add}
                 />
-              ) : fromCatalog && catalog.failed ? (
+              )
+            })}
+          </ListSection>
+        ) : null}
+        {!nothing && mcpShown.length > 0 ? (
+          <ListSection header={t('bots.apps.appsCaption', 'Apps')} first={shown.length === 0}>
+            {mcpShown.map((app) => {
+              const onBot = props.apps.added.has(app.id)
+              return (
                 <ListRow
-                  leading={null}
-                  title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
+                  key={app.id}
+                  leading={logoLeading(<AppLogoMark slug={app.id} />)}
+                  title={app.name}
+                  subtitle={botMcpAppLine(app, t)}
+                  value={onBot ? addedValue : undefined}
+                  navigates
+                  disabled={props.disabled && !onBot}
+                  onPress={() => props.apps.onPick(app)}
                 />
-              ) : catalog.more ? (
+              )
+            })}
+          </ListSection>
+        ) : null}
+        {!nothing && (apps.length > 0 || fromCatalog) ? (
+          <ListSection
+            header={t('bots.composio.group', 'More apps with Composio')}
+            first={shown.length === 0 && mcpShown.length === 0}
+          >
+            {appsShown.map((app) => {
+              const own = curated.get(app.slug)
+              return (
                 <ListRow
-                  leading={null}
-                  title={t('bots.composio.showMore', 'Show more')}
-                  onPress={catalog.more}
+                  key={app.slug}
+                  leading={logoLeading(<AppLogoMark slug={app.slug} />)}
+                  title={app.name}
+                  subtitle={own ? composioCuratedAppLine(own, t) : undefined}
+                  value={added(app.slug) ? addedValue : undefined}
+                  navigates
+                  disabled={props.disabled}
+                  onPress={() => composio.onPick(app)}
                 />
-              ) : !fromCatalog && appsShown.length < apps.length ? (
-                <ListRow
-                  leading={null}
-                  title={t('bots.apps.composio.browseAll', 'Browse Composio apps')}
-                  onPress={() => setBrowsing(true)}
-                />
-              ) : null}
-            </SettingsSection>
-          ) : null}
-        </>
-      )}
-      <SettingsSection separatorInset={LIST_LEADING_INSET}>
-        <ListRow
-          leading={<Plus size={18} color={colors.textMuted} />}
-          title={t('bots.apps.addByUrl', 'Add by URL')}
-          disabled={props.disabled}
-          navigates
-          onPress={props.apps.onAddByUrl}
-        />
-      </SettingsSection>
+              )
+            })}
+            {fromCatalog && catalog.loading ? (
+              <ListRow
+                key="status"
+                title={t('bots.composio.loading', 'Reading Composio’s apps…')}
+              />
+            ) : fromCatalog && catalog.failed ? (
+              <ListRow
+                key="status"
+                title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
+              />
+            ) : catalog.more ? (
+              <ListRow
+                key="status"
+                title={t('bots.composio.showMore', 'Show more')}
+                onPress={catalog.more}
+              />
+            ) : !fromCatalog && appsShown.length < apps.length ? (
+              <ListRow
+                key="status"
+                title={t('bots.apps.composio.browseAll', 'Browse Composio apps')}
+                onPress={() => setBrowsing(true)}
+              />
+            ) : null}
+          </ListSection>
+        ) : null}
+        <ListSection>
+          <ListRow
+            leading={{ kind: 'icon', icon: Plus }}
+            title={t('bots.apps.addByUrl', 'Add by URL')}
+            disabled={props.disabled}
+            navigates
+            onPress={props.apps.onAddByUrl}
+          />
+        </ListSection>
+      </View>
       <View style={{ height: barHeight }} />
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  logo: { borderRadius: radii.mark, overflow: 'hidden' }
-}))

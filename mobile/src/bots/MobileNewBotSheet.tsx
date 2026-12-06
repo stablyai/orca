@@ -1,16 +1,14 @@
 import { useState } from 'react'
-import { View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
-import { MessageBox } from '../components/composer-input/MessageBox'
-import { TextField } from '../components/composer-input/TextField'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { SettingsNote } from '../settings/settings-screen-frame'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { TextArea, TextField } from '../ui/components/TextField'
+import { View } from '../ui/primitives'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../src/shared/bot-avatar'
 import {
@@ -30,7 +28,6 @@ import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
-import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import {
   newBotComputerNote,
   NewBotAgentRow,
@@ -86,8 +83,6 @@ export function MobileNewBotSheet(props: NewBotSheetProps) {
 }
 
 function NewBotForm(props: NewBotSheetProps) {
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { seed } = props
   const [name, setName] = useState(seed?.proposal.name ?? '')
@@ -340,10 +335,10 @@ function NewBotForm(props: NewBotSheetProps) {
             busy: creating
           }}
         />
-        <View style={styles.picture}>{pictureView}</View>
-        <ListGroup>
+        <View className="items-center pt-2 pb-4">{pictureView}</View>
+        <View className="gap-6">
           <TextField
-            key="name"
+            label={t('bots.picture.nameLabel', 'Bot name')}
             value={name}
             onChangeText={setName}
             placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
@@ -352,21 +347,20 @@ function NewBotForm(props: NewBotSheetProps) {
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={() => void create()}
-            style={groupFieldStyles.line}
           />
           {proposal ? null : (
-            <MessageBox
-              key="purpose"
+            <TextArea
+              label={t('bots.new.purposeLabel', 'Identity')}
               value={purpose}
               onChangeText={setPurpose}
               maxLength={BOT_PURPOSE_MAX_LENGTH}
               placeholder={t('bots.new.purposePlaceholder', 'Who it is and what it does')}
-              accessibilityLabel={t('bots.new.purposeLabel', 'Identity')}
-              style={groupFieldStyles.lines}
             />
           )}
-          {pickerRows}
-        </ListGroup>
+        </View>
+        <View className="-mx-4">
+          <ListSection>{pickerRows}</ListSection>
+        </View>
         {pickerNote}
         <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
         {proposal?.value.worktrees?.length ? (
@@ -379,55 +373,54 @@ function NewBotForm(props: NewBotSheetProps) {
         <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
         {proposal ? null : (
-          <SettingsSection>
-            <ListRow
-              key="template"
-              title={t('bots.new.fromTemplate', 'Use template')}
-              onPress={() => pick('template')}
-            />
-            {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
-            {importRead.status !== 'ready' ? null : (
+          <View className="-mx-4">
+            <ListSection>
               <ListRow
-                key="import"
-                title={t('bots.import.title', 'Import from another app')}
-                {...(nudge
-                  ? {
-                      subtitle:
-                        nudge.count === 1
-                          ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', {
-                              app: nudge.label
-                            })
-                          : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
-                              count: nudge.count,
-                              app: nudge.label
-                            })
+                key="template"
+                title={t('bots.new.fromTemplate', 'Use template')}
+                onPress={() => pick('template')}
+              />
+              {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
+              {importRead.status !== 'ready' ? null : (
+                <ListRow
+                  key="import"
+                  title={t('bots.import.title', 'Import from another app')}
+                  {...(nudge
+                    ? {
+                        subtitle:
+                          nudge.count === 1
+                            ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', {
+                                app: nudge.label
+                              })
+                            : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
+                                count: nudge.count,
+                                app: nudge.label
+                              }),
+                        subtitleLines: 2 as const
+                      }
+                    : {})}
+                  navigates
+                  onPress={() => {
+                    if (!creating) {
+                      setError(null)
+                      setImporting(true)
                     }
-                  : {})}
-                navigates
-                onPress={() => {
-                  if (!creating) {
-                    setError(null)
-                    setImporting(true)
-                  }
-                }}
-              />
-            )}
-            {props.onOpenBot && !seed ? (
-              <ListRow
-                key="link"
-                title={t('bots.share.receive.fromLink', 'From a link')}
-                navigates
-                busy={creating}
-                onPress={() => setReceiving(true)}
-              />
-            ) : null}
-          </SettingsSection>
+                  }}
+                />
+              )}
+              {props.onOpenBot && !seed ? (
+                <ListRow
+                  key="link"
+                  title={t('bots.share.receive.fromLink', 'From a link')}
+                  navigates
+                  // While the computer makes the bot the row takes no taps, without dimming.
+                  {...(creating ? {} : { onPress: () => setReceiving(true) })}
+                />
+              ) : null}
+            </ListSection>
+          </View>
         )}
       </BottomDrawer>
     </BottomDrawerModalHost>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  picture: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg }
-}))

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
+import { Platform, type ScrollViewInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import {
@@ -7,7 +7,7 @@ import {
   useMobileNativeChatPinchGesture
 } from '../session/native-chat/transcript/viewport/mobile-native-chat-pinch-zoom'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { typography } from '../theme/mobile-theme'
+import { Pressable, ScrollView, Text } from '../ui/primitives'
 import {
   distanceFromTail,
   useMobileNativeChatTailFollow
@@ -18,11 +18,9 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
-import { useThemedStyles } from '../theme/themed-styles'
 
 const READER_SCROLL_MS = 300
 const EMPTY_FACES = 34
@@ -59,7 +57,6 @@ export function MobileBotGroupTranscript({
   onLoadEarlier?: () => void
   children: (fontScale: number) => ReactNode
 }) {
-  const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
@@ -118,13 +115,13 @@ export function MobileBotGroupTranscript({
       imageSource={imageSource}
       linkOpenMode="ask"
     >
-      <GestureHandlerRootView style={styles.grow}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
         <MobileNativeChatPinchZoom gesture={pinchGesture}>
           <ScrollView
             ref={ref}
             keyboardShouldPersistTaps="handled"
-            style={styles.grow}
-            contentContainerStyle={styles.transcript}
+            className="flex-1"
+            contentContainerClassName="py-3"
             onContentSizeChange={tail.pinToTailAfterContentResize}
             onLayout={tail.pinToTail}
             onScroll={(event) =>
@@ -144,7 +141,11 @@ export function MobileBotGroupTranscript({
           >
             {data?.hasEarlier && onLoadEarlier ? (
               <Pressable accessibilityRole="button" onPress={onLoadEarlier}>
-                <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
+                <Text
+                  className="p-3 text-muted-foreground"
+                  // Paper's caption (12/16), grown with the transcript's pinch zoom.
+                  style={scaledType(12, fontScale, 4)}
+                >
                   {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                 </Text>
               </Pressable>

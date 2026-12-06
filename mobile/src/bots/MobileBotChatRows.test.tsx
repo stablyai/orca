@@ -44,6 +44,20 @@ vi.mock('react-native', async () => {
   }
 })
 
+// The design-system primitives wrap react-native through react-native-css; route them to the stubs above.
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
+
 vi.mock('../components/motion/css-transition', () => ({
   MotionView: 'MotionView',
   cssTransition: () => ({})

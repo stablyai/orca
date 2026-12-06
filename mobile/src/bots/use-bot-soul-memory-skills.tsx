@@ -1,7 +1,7 @@
 // Settings' Soul, Memory, Tools and Skills: the Soul and memory rows, Access's rows in the desktop's
 // order (Tools, then Skills), and the open page.
 import type { ReactNode } from 'react'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SheetBot } from './bot-sheet-operations'

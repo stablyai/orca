@@ -1,11 +1,11 @@
 // What the Slack, Linear and GitHub pages share: Who can ask on one workspace (its waiting requests and
 // people), the hand-off while a sign-in finishes on the computer or in its tab here, and the default bot picker.
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, AppState } from 'react-native'
+import { AppState } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import type { BotMember } from '../../../../src/shared/bot-types'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -23,7 +23,12 @@ import {
   whoCanAskName
 } from '../MobileWhoCanAskRows'
 import type { BotAccessRequests } from '../use-bot-access-requests'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 /**
  * One workspace's Who can ask: its requests, then You and its people, each removable. `overlay` replaces
@@ -96,7 +101,7 @@ export function useConnectorPeople(props: {
         title={t('bots.settings.whoCanAskName', 'Who can ask {{name}}', { name: bot.name })}
         separatorInset={WHO_FACE_INSET}
       >
-        <ListRow
+        <OldListRow
           leading={<MobileWhoCanAskOwnerFace />}
           title={t('bots.settings.you', 'You')}
           value={t('bots.settings.owner', 'Owner')}
@@ -167,15 +172,16 @@ export function ConnectorHandoff(props: {
   /** The page is in this phone's own browser, not on the host. */
   here?: boolean
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
+  // Old rows: the hand-off line wraps, which the Paper row can't.
   return (
     <SettingsSection
       first
       footer={props.stuck ?? t('bots.connect.updatesWhenDone', 'This updates when you finish.')}
     >
-      <ListRow
-        leading={<ActivityIndicator size="small" color={colors.textSecondary} />}
+      <OldListRow
+        leading={<Spinner />}
         title={
           props.here
             ? t('bots.share.waitingSignIn', 'Waiting for sign-in in your browser')
@@ -185,8 +191,8 @@ export function ConnectorHandoff(props: {
         subtitle={props.message}
       />
       {props.onOpenPage ? (
-        <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+        <OldListRow
+          leading={<Icon icon={ArrowUpRight} size={20} color={colors.brandText} />}
           accent
           title={t('bots.connect.openSignInPage', 'Open sign-in page')}
           accessibilityRole="link"
@@ -226,18 +232,19 @@ export function ConnectorDefaultBotPage(props: {
         onBack={{ label: t('bots.connectors.backShort', 'Back'), onPress: props.onBack }}
       />
       {props.banner}
-      <SettingsSection first>
-        {choices.map((choice) => (
-          <ListRow
-            key={choice.id ?? 'ask'}
-            title={choice.name}
-            selected={choice.id === props.current}
-            disabled={!props.online}
-            accessibilityRole="radio"
-            onPress={() => props.onPick(choice.id)}
-          />
-        ))}
-      </SettingsSection>
+      <View className="-mx-4">
+        <ListSection first>
+          {choices.map((choice) => (
+            <ListRow
+              key={choice.id ?? 'ask'}
+              title={choice.name}
+              selected={choice.id === props.current}
+              disabled={!props.online}
+              onPress={() => props.onPick(choice.id)}
+            />
+          ))}
+        </ListSection>
+      </View>
     </>
   )
 }

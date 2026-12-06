@@ -2,10 +2,14 @@
 // The desktop's BotShareReviewPages.
 import { BOT_SHARE_MEMORY_INDEX } from '../../../../src/shared/bots/bot-share-received'
 import { reviewPartFiles, toolHost } from '../../../../src/shared/bots/bot-share-review-files'
-import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { botShareFlagLabel } from './bot-share-copy'
 import {
   FlagMark,
@@ -42,7 +46,7 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
             const spots = ctx.spots.filter((spot) => spot.part === `skill:${name}`)
             const [flag] = spots
             return (
-              <ListRow
+              <OldListRow
                 key={name}
                 title={name}
                 subtitle={
@@ -73,12 +77,13 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
       )
     case 'automations':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {bot.schedules.map((schedule) => (
             <ListRow
               key={schedule.id}
               title={schedule.name}
               subtitle={scheduleWhen(schedule.rrule, t, intlLocale)}
+              subtitleLines={2}
               value={t('bots.share.review.off', 'Off')}
               navigates
               onPress={part({
@@ -97,37 +102,42 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
                 key={event.id}
                 title={event.name}
                 subtitle={when}
+                subtitleLines={2}
                 navigates
                 onPress={part({ part: `event:${event.id}`, title: event.name, detail: when })}
               />
             )
           })}
-        </SettingsSection>
+        </ListSection>
       )
     case 'tools':
       return ctx.consent ? (
         <ReviewToolTicks review={review} {...ctx.consent} first />
       ) : (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {bot.tools.map((tool) => (
             <ListRow key={tool.id} title={tool.name} subtitle={toolHost(tool.url)} />
           ))}
-        </SettingsSection>
+        </ListSection>
       )
     case 'accounts': {
       const note = reviewPartFiles(review, 'note')
       return (
         <>
           {bot.connectors.length > 0 ? (
-            <SettingsSection first>
+            <ListSection first className="-mx-4">
               {reviewAccounts(review).map((account) => (
                 <ListRow key={account} title={account} />
               ))}
-            </SettingsSection>
+            </ListSection>
           ) : null}
           {note.length > 0 ? (
             <>
-              <SectionHeader title={t('bots.share.setupNote', 'Setup note')} />
+              <View className="px-4 pt-6 pb-2">
+                <Text variant="footnote" tone="muted" accessibilityRole="header">
+                  {t('bots.share.setupNote', 'Setup note')}
+                </Text>
+              </View>
               <ShareFileList files={note} showNames={false} />
             </>
           ) : null}
@@ -136,12 +146,12 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
     }
     case 'memory':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {bot.memory.map(({ topic }) => (
             <ListRow
               key={topic}
               title={topic}
-              accessory={<FlagMark flag={flagOf(ctx.spots, `memory:${topic}`)} />}
+              trailing={<FlagMark flag={flagOf(ctx.spots, `memory:${topic}`)} />}
               navigates
               onPress={part({
                 part: `memory:${topic}`,
@@ -157,6 +167,7 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
                 'bots.share.review.memoryIndex',
                 'Its memory index, with the shared notes'
               )}
+              subtitleLines={2}
               navigates
               onPress={part({
                 part: 'memory-index',
@@ -168,11 +179,11 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
               })}
             />
           ) : null}
-        </SettingsSection>
+        </ListSection>
       )
     case 'check':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {ctx.spots.map((spot) => {
             const target = reviewFlagPage(spot, t)
             return (
@@ -183,11 +194,11 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
               />
             )
           })}
-        </SettingsSection>
+        </ListSection>
       )
     case 'leftOut':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {review.leftOut.map((entry) => (
             <ListRow
               key={entry}
@@ -195,7 +206,7 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
               subtitle={t('bots.share.review.notIncluded', 'Not included')}
             />
           ))}
-        </SettingsSection>
+        </ListSection>
       )
   }
 }

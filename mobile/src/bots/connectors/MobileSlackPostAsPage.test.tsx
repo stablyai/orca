@@ -18,6 +18,18 @@ vi.mock('react-native', () => ({
   useColorScheme: () => 'light',
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
 vi.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }))
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
@@ -40,6 +52,7 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
 vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../../platform/external-links/external-link', () => ({ openExternalLink: () => {} }))
 vi.mock('./MobileConnectorAccountParts', () => ({ useFollowHost: () => {} }))
+vi.mock('../../ui/components/Progress', () => ({ Spinner: 'Spinner' }))
 
 let renderer: ReactTestRenderer | null = null
 

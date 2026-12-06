@@ -4,11 +4,31 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 
 vi.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} })
+  },
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
   View: 'View',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+}))
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
+vi.mock('../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
 }))
 vi.mock('../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown', () => ({
   MobileNativeChatMarkdown: 'Markdown'
@@ -32,6 +52,10 @@ function styleOf(node: ReactTestInstance): Record<string, unknown> {
   return Object.assign({}, ...[resolved].flat(Infinity).filter(Boolean))
 }
 
+function classesOf(node: ReactTestInstance): string[] {
+  return typeof node.props.className === 'string' ? node.props.className.split(/\s+/) : []
+}
+
 // measuredHeight is the Markdown's height as onLayout reports it; over three 20pt lines, it clamps.
 function renderDescription(text: string, measuredHeight: number): ReactTestInstance {
   act(() => {
@@ -45,7 +69,8 @@ function renderDescription(text: string, measuredHeight: number): ReactTestInsta
 it('gives Show more a 44pt row in the flow, overlapping nothing', () => {
   const root = renderDescription('A long description.', 120)
   const row = root.find((node) => isHost(node, 'Pressable'))
-  expect(Number(styleOf(row).minHeight)).toBeGreaterThanOrEqual(44)
+  // min-h-11: 44 pt on Paper's 4 pt scale.
+  expect(classesOf(row)).toContain('min-h-11')
   // A negative margin or a hitSlop would reach over the text above or the card below.
   for (const node of root.findAll((n) => typeof n.type === 'string')) {
     expect(node.props.hitSlop).toBeUndefined()
@@ -53,6 +78,9 @@ it('gives Show more a 44pt row in the flow, overlapping nothing', () => {
       if (key.startsWith('margin')) {
         expect(value, `${String(node.type)} ${key}`).toBeGreaterThanOrEqual(0)
       }
+    }
+    for (const name of classesOf(node)) {
+      expect(name, String(node.type)).not.toMatch(/^-m[trblxyse]?-/)
     }
   }
 })

@@ -1,5 +1,6 @@
-import { Image, StyleSheet, Text, View } from 'react-native'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { StyleSheet } from 'react-native'
+import { cn, Image, View } from '../ui/primitives'
+import { Text, type TextVariant } from '../ui/components/Text'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { useBotAvatarUpload } from './bot-avatar-uploads'
 import { mobileBotMascotAsset, mobileBotMascotRimAsset } from './mobile-bot-mascot-assets'
@@ -16,28 +17,52 @@ import {
   isDarkBotAvatarColor
 } from '../../../src/shared/bots/bot-avatar-color'
 
-/** A bot at the top of a page (create, identity, import, share); an inline one, beside rows, takes 48. */
-export const BOT_HERO_FACE = 72
-export const BOT_INLINE_FACE = 48
+/** A bot at the top of a page (create, identity, import, share), and beside rows: Paper's 56 and 40 avatars. */
+export const BOT_HERO_FACE = 56
+export const BOT_INLINE_FACE = 40
+
+// Paper Avatar: a bot is a thing, so a rounded square whose radius steps with size (24/32 sm, 40 md,
+// 56 lg); a size between Paper's steps takes the step below it.
+function squareRadius(size: number): string {
+  return size >= 56 ? 'rounded-lg' : size >= 40 ? 'rounded-md' : 'rounded-sm'
+}
+
+/** The same corner in points, for a ring drawn around a face. */
+export function botAvatarRadius(size: number): number {
+  return size >= 56 ? 16 : size >= 40 ? 10 : 6
+}
+
+function letterVariant(size: number): TextVariant {
+  return size >= 56 ? 'title' : size >= 40 ? 'subhead' : size >= 32 ? 'footnote' : 'caption'
+}
 
 /** The bot's picture as the desktop sidebar draws it: a mascot, its upload, or its emoji or initial. */
 export function MobileBotAvatar({
   avatar,
-  size = 16,
-  circular = false
+  size = 16
 }: {
   avatar: MobileBotAvatarSource
   size?: number
-  circular?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const upload = useBotAvatarUpload(
     avatar.kind === 'upload' ? avatar.botId : null,
     avatar.kind === 'upload' ? avatar.avatar : null
   )
-  const frame = { width: size, height: size, borderRadius: circular ? size / 2 : size / 4 }
+  const radius = squareRadius(size)
+  const frame = { width: size, height: size }
   const picture = (uri: string) => (
-    <Image source={{ uri }} style={[styles.tile, frame]} accessibilityIgnoresInvertColors />
+    <View className={cn('overflow-hidden bg-fill', radius)} style={frame}>
+      <Image
+        source={{ uri }}
+        className="size-full"
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+      />
+      <View
+        pointerEvents="none"
+        className={cn('absolute inset-0 border border-[#0000000F]', radius)}
+      />
+    </View>
   )
   if (avatar.kind === 'image') {
     return picture(avatar.uri)
@@ -47,29 +72,32 @@ export function MobileBotAvatar({
   }
   if (avatar.kind !== 'mascot') {
     return (
-      <View style={[styles.tile, frame]}>
-        <Text style={[styles.letter, { fontSize: Math.round(size * 0.6) }]}>{avatar.text}</Text>
+      <View
+        className={cn('items-center justify-center overflow-hidden bg-fill', radius)}
+        style={frame}
+      >
+        <Text variant={letterVariant(size)} weight="medium" tone="muted">
+          {avatar.text}
+        </Text>
       </View>
     )
   }
   // The mascot pictures are transparent: their tile color goes behind, on a dark one the light rim, and
   // any outfit on top.
   const color = avatar.color ?? DEFAULT_BOT_AVATAR_COLOR
-  // A bundled picture keeps its own pixel size unless told otherwise.
-  const layer = { width: size, height: size }
   return (
-    <View style={[styles.tile, frame, { backgroundColor: color }]}>
+    <View className={cn('overflow-hidden', radius)} style={[frame, { backgroundColor: color }]}>
       {isDarkBotAvatarColor(color) ? (
         <Image
           source={mobileBotMascotRimAsset(avatar.id)}
-          style={[StyleSheet.absoluteFill, layer]}
+          style={[StyleSheet.absoluteFill, frame]}
           accessibilityIgnoresInvertColors
         />
       ) : null}
       {avatar.outfit && mobileBotOutfitReplacesPicture(avatar.outfit) ? null : (
         <Image
           source={mobileBotMascotAsset(avatar.id)}
-          style={[StyleSheet.absoluteFill, layer]}
+          style={[StyleSheet.absoluteFill, frame]}
           accessibilityIgnoresInvertColors
         />
       )}
@@ -88,10 +116,9 @@ function OutfitLayer({
   id: BotMascotId
   size: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const { sheet, left, top } = mobileBotOutfitAsset(outfit, id)
   return (
-    <View style={[StyleSheet.absoluteFill, styles.window]}>
+    <View className="absolute inset-0 overflow-hidden">
       <Image
         source={sheet}
         style={{
@@ -106,19 +133,3 @@ function OutfitLayer({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  tile: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    overflow: 'hidden'
-  },
-  window: {
-    overflow: 'hidden'
-  },
-  letter: {
-    color: colors.textSecondary,
-    fontWeight: '600'
-  }
-}))

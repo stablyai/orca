@@ -17,13 +17,29 @@ vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',
   Pressable: 'Pressable',
-  AccessibilityInfo: { announceForAccessibility: () => {} },
+  AccessibilityInfo: {
+    announceForAccessibility: () => {},
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} })
+  },
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   StyleSheet: { create: (x: unknown) => x, hairlineWidth: 1 },
   useColorScheme: () => 'light',
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => {} }) }
 }))
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
 vi.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
@@ -47,7 +63,8 @@ vi.mock('../../components/motion/page-motion', () => ({
   useMotionState: () => ({ ref: null, style: {} })
 }))
 vi.mock('../../components/motion/css-transition', () => ({
-  MotionView: 'View'
+  MotionView: 'View',
+  cssTransition: () => ({})
 }))
 vi.mock('../../components/list/ListGroup', () => ({
   LIST_LEADING_INSET: 44,

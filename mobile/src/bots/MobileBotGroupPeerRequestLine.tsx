@@ -1,4 +1,3 @@
-import { View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
 import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
 import {
@@ -7,13 +6,13 @@ import {
 } from '../../../src/shared/bots/bot-group-peer-line'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { Icon } from '../ui/icon'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../theme/themed-styles'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 // No default: a new peer-line kind must fail the typecheck instead of rendering the wrong text.
 function peerLineText(t: Translate, line: BotGroupPeerLine): string {
@@ -65,17 +64,16 @@ export function MobileBotGroupPeerRequestLine({
   message: BotGroupMessage
   fontScale: number
 }) {
-  const messageStyles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const line = botGroupPeerLine(message)
   const parts = peerLineText(t, marked(line)).split(MARK)
   const [before, first, between, second, after] = parts
-  const Icon = line.kind === 'paused' ? Pause : CornerDownRight
+  const glyph = line.kind === 'paused' ? Pause : CornerDownRight
   return (
-    <View style={messageStyles.row}>
+    <View className="px-4 py-2">
       <MobileNativeChatEventRow
-        icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+        icon={<Icon icon={glyph} size={16} color={colors.mutedForeground} />}
         label={parts.join('')}
         fontScale={fontScale}
         wordsLines={2}

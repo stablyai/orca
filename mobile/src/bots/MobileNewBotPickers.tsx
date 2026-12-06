@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../src/shared/bot-types'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../components/icons/HostKindIcon'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { ListGroup } from '../components/list/ListGroup'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
+import { ListRow } from '../ui/components/ListRow'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { MotionSurface, Pressable, View } from '../ui/primitives'
+import { pressScaleStyle } from '../ui/press'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import {
@@ -20,7 +24,7 @@ import {
 } from '../../../src/shared/bots/bot-proposal'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
   readNewBotAgentChoices,
@@ -30,20 +34,27 @@ import {
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: { avatar: MobileBotAvatarSource; onShuffle: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   return (
     <View>
-      <MobileBotAvatar avatar={props.avatar} size={72} />
+      <MobileBotAvatar avatar={props.avatar} size={BOT_HERO_FACE} />
       <Pressable
-        style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}
+        className="absolute -right-2 -bottom-2"
         onPress={props.onShuffle}
-        hitSlop={8}
+        hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel={t('bots.new.shuffle', 'Another picture')}
       >
-        <Shuffle size={14} color={colors.textSecondary} />
+        {({ pressed }) => (
+          <MotionSurface
+            className="rounded-full bg-card p-1"
+            style={pressScaleStyle(pressed, reduceMotion)}
+          >
+            <Icon icon={Shuffle} size={16} color={colors.mutedForeground} />
+          </MotionSurface>
+        )}
       </Pressable>
     </View>
   )
@@ -107,13 +118,18 @@ export function NewBotRunsOnRow(props: {
   onPick: () => void
 }) {
   const t = useMobileTranslation()
+  const title = t('bots.new.runsOn', 'Runs on')
   const label = props.computer?.label ?? ''
   return (
     <ListRow
-      title={t('bots.new.runsOn', 'Runs on')}
-      value={label}
-      valueIcon={<HostKindIcon hostId={props.computer?.hostId} size={14} />}
-      picker={!props.locked}
+      title={title}
+      trailing={
+        <PickedValue icon={<HostKindIcon hostId={props.computer?.hostId} size={16} />}>
+          {label}
+        </PickedValue>
+      }
+      navigates={!props.locked}
+      accessibilityLabel={`${title}, ${label}`}
       {...(props.locked ? {} : { onPress: props.onPick })}
     />
   )
@@ -126,21 +142,38 @@ export function NewBotAgentRow(props: {
   loading: boolean
   onPick: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { agent } = props
+  const title = t('bots.new.agent', 'Agent')
+  const value = agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
   return (
     <ListRow
-      title={t('bots.new.agent', 'Agent')}
-      value={agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')}
-      {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
-      accessory={
-        props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
+      title={title}
+      trailing={
+        <>
+          <PickedValue icon={agent ? <MobileAgentIcon agentId={agent} size={16} /> : null}>
+            {value}
+          </PickedValue>
+          {props.loading ? <Spinner /> : null}
+        </>
       }
-      picker={agent !== null}
-      busy={props.loading}
-      {...(agent ? { onPress: props.onPick } : {})}
+      navigates={agent !== null}
+      accessibilityLabel={`${title}, ${value}`}
+      // While the computer answers the row takes no taps, without dimming.
+      {...(agent && !props.loading ? { onPress: props.onPick } : {})}
     />
+  )
+}
+
+/** A picker row's value with its mark: body muted, as ListRow's own value. */
+function PickedValue(props: { icon: ReactNode; children: string }) {
+  return (
+    <View className="max-w-[60%] shrink flex-row items-center gap-2">
+      {props.icon}
+      <Text variant="body" tone="muted" numberOfLines={1} className="shrink">
+        {props.children}
+      </Text>
+    </View>
   )
 }
 
@@ -218,19 +251,6 @@ export function NewBotAgentSheet(props: {
     />
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  shuffle: {
-    position: 'absolute',
-    right: -spacing.sm,
-    bottom: -spacing.sm,
-    padding: spacing.xs,
-    borderRadius: radii.pill,
-    // bgRaised is the light sheet's own colour; the group fill lifts off the sheet in both themes.
-    backgroundColor: colors.sheetGroup
-  },
-  pressed: { opacity: 0.7 }
-}))
 
 /** The computer refused a purpose over 200 characters because its Orca is older. */
 export function NewBotPurposeUpdateNotice(props: {

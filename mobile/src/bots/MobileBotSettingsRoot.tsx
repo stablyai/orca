@@ -1,7 +1,6 @@
 // The bot's Settings list in the desktop's order: its name and picture, then Agent, Schedule, Items,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
 import { Fragment, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../src/shared/bots/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
@@ -10,7 +9,8 @@ import {
 } from '../../../src/shared/bot-types'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
 import { botStartingPermission } from '../../../src/shared/bots/bot-access-reach'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
+import { cn, View } from '../ui/primitives'
 import {
   ChoiceRows,
   DrillRow,
@@ -24,7 +24,6 @@ import type { ConnectorPage } from './connectors/connector-pages'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
 import { MobileBotAvatar } from './MobileBotAvatar'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 /** The pages the list opens. */
 export type SettingsRootPage =
@@ -123,7 +122,6 @@ export function MobileBotSettingsRoot(props: {
   /** The features' rows, each in its group. */
   rows: SettingsSlotRow[]
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { bot } = props
   const agent = botAgentLabel(bot.agent)
@@ -153,12 +151,15 @@ export function MobileBotSettingsRoot(props: {
     <>
       {props.header}
       {/* Offline, as on the desktop: everything dims; rows still open their pages to read. */}
-      <View style={!props.online && styles.offline}>
+      <View className={cn(!props.online && 'opacity-60')}>
         <Section first>
           <ListRow
-            leading={<MobileBotAvatar avatar={props.avatar} size={40} />}
+            leading={{
+              kind: 'custom',
+              node: <MobileBotAvatar avatar={props.avatar} size={40} />,
+              width: 40
+            }}
             title={bot.name}
-            strong
             subtitle={[agent, state, props.hostName].join(' · ')}
             subtitleLines={1}
             navigates
@@ -185,6 +186,7 @@ export function MobileBotSettingsRoot(props: {
             <ListRow
               title={t('bots.settings.permissions', 'Permissions')}
               subtitle={permissionCopy?.description}
+              subtitleLines={2}
               value={permissionCopy?.label}
             />
           ) : (
@@ -243,17 +245,12 @@ export function MobileBotSettingsRoot(props: {
         <Section>
           <ListRow
             title={t('bots.settings.deleteBot', 'Delete bot…')}
-            destructive
+            tone="destructive"
             disabled={props.locked}
             onPress={props.onDelete}
-            accessibilityRole="button"
           />
         </Section>
       </View>
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  offline: { opacity: 0.6 }
-}))

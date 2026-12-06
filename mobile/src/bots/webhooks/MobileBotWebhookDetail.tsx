@@ -1,13 +1,17 @@
 // One hook as a page: the desktop's HookDetail fields and Recent calls, with its action bar moved into ⋯.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Ellipsis, KeyRound, Pause, Play, RefreshCw, Send, Trash2 } from 'lucide-react-native'
 import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { ListGroup, ListRow as SettingsListRow } from '../../components/list/ListGroup'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -15,8 +19,6 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice, useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import { mobileWebhookStatus } from '../../session/native-chat/transcript/bot-cards/MobileBotWebhookCard'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import {
@@ -56,7 +58,6 @@ type DetailProps = {
 }
 
 export function MobileBotWebhookDetail(props: DetailProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const now = useNow(30_000)
@@ -111,12 +112,13 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         subtitle={mobileWebhookStatus(webhookStatusFact(hook), now, t)}
         onBack={{ label: t('bots.webhooks.back', 'Back to Webhooks'), onPress: props.onBack }}
         trailingButtons={
-          <NavBarButton
-            ref={menuAnchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('bots.webhooks.more', 'More actions')}
-            onPress={() => setMenuOpen(true)}
-          />
+          <View ref={menuAnchor} collapsable={false}>
+            <IconButton
+              icon={Ellipsis}
+              accessibilityLabel={t('bots.webhooks.more', 'More actions')}
+              onPress={() => setMenuOpen(true)}
+            />
+          </View>
         }
       />
       {props.banner}
@@ -140,7 +142,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         </SettingsNote>
       ) : null}
       <SettingsSection>
-        <ListRow
+        <SettingsListRow
           title={t('bots.webhooks.url', 'URL')}
           subtitle={`${hook.url}/${URL_KEY_MASK}`}
           subtitleMono
@@ -153,12 +155,15 @@ export function MobileBotWebhookDetail(props: DetailProps) {
             />
           }
         />
-        <ListRow
+        <SettingsListRow
           title={t('bots.webhooks.checksLabel', 'Checks')}
           subtitle={webhookChecks(hook.adapter, t)}
         />
-        <ListRow title={t('bots.webhooks.starts', 'Starts')} subtitle={webhookStarts(hook, t)} />
-        <ListRow
+        <SettingsListRow
+          title={t('bots.webhooks.starts', 'Starts')}
+          subtitle={webhookStarts(hook, t)}
+        />
+        <SettingsListRow
           title={t('bots.webhooks.onlyWhen', 'Only when')}
           subtitle={webhookOnlyWhen(hook.filters, t, intlLocale)}
           subtitleLines={4}
@@ -178,7 +183,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
           }
         />
         {pick && pick.length > 0 ? (
-          <ListRow
+          <SettingsListRow
             title={t('bots.webhooks.quotes', 'Quotes')}
             subtitle={pick.join(', ')}
             subtitleMono
@@ -186,12 +191,13 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         ) : null}
       </SettingsSection>
       {paused ? (
-        <View style={styles.primary}>
-          <SheetPrimaryButton
+        <View className="pt-6">
+          <Button
             label={pauseLabel}
             icon={Play}
+            size="lg"
             disabled={!ready}
-            busy={busy}
+            loading={busy}
             onPress={props.onPause}
           />
         </View>
@@ -202,7 +208,7 @@ export function MobileBotWebhookDetail(props: DetailProps) {
         botName={props.botName}
         version={props.version}
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}
@@ -274,21 +280,27 @@ function RecentCalls(props: {
   const shown = showAll ? calls : collapsed.visible
   return (
     <>
-      <SectionHeader
-        title={t('bots.webhooks.recentCalls', 'Recent calls')}
-        trailing={
-          collapsed.hiddenCount > 0 ? (
-            <MobileBotTextButton
-              label={
-                showAll
-                  ? t('bots.webhooks.showFewer', 'Show fewer')
-                  : t('bots.webhooks.showAll', 'Show all')
-              }
-              onPress={() => setShowAll((value) => !value)}
-            />
-          ) : undefined
-        }
-      />
+      <View className="flex-row items-center gap-2 px-4 pt-6 pb-2">
+        <Text
+          variant="footnote"
+          tone="muted"
+          accessibilityRole="header"
+          numberOfLines={1}
+          className="flex-1"
+        >
+          {t('bots.webhooks.recentCalls', 'Recent calls')}
+        </Text>
+        {collapsed.hiddenCount > 0 ? (
+          <MobileBotTextButton
+            label={
+              showAll
+                ? t('bots.webhooks.showFewer', 'Show fewer')
+                : t('bots.webhooks.showAll', 'Show all')
+            }
+            onPress={() => setShowAll((value) => !value)}
+          />
+        ) : null}
+      </View>
       {read.status === 'failed' ? (
         <SettingsNote>
           {webhookErrorMessage(read.error, props.botName, t, hostUpdate.message)}
@@ -296,7 +308,8 @@ function RecentCalls(props: {
       ) : read.status === 'ready' && calls.length === 0 ? (
         <SettingsNote>{t('bots.webhooks.noCalls', 'No calls yet.')}</SettingsNote>
       ) : shown.length > 0 ? (
-        <ListGroup>
+        // Its own header above: the section's pt-6 is taken back.
+        <ListSection className="-mx-4 -mt-6">
           {shown.map((row) => {
             const line = webhookCallLine(row, props.botName, props.hook.resultsTo, t)
             return (
@@ -309,12 +322,8 @@ function RecentCalls(props: {
               />
             )
           })}
-        </ListGroup>
+        </ListSection>
       ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  primary: { marginTop: spacing.lg }
-}))

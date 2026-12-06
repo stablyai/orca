@@ -1,19 +1,24 @@
 // The chips under a Needs you row, from the title's start to the trailing edge, plus the bound
 // consent context (reason, path, command/detail) rendered directly above approval chips.
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { FilterChip } from '../../components/nav-bar/FilterChip'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, Text as InlineText, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { NeedsYouAnswer } from './needs-you-held-answers'
+
+// Lines up with the Needs you row's text, after its leading glyph.
+export const UNDER_ROW_TEXT = { paddingLeft: LIST_LEADING_INSET }
 
 /** What a row's answers take: its title, for each chip's spoken label, and how an answer is held. */
 export type RowAnswers = { title: string; disabled: boolean; answer: NeedsYouAnswer }
@@ -36,8 +41,8 @@ export const somethingWrong = (t: Translate): string =>
 
 /** Request-bound approval context drawn directly above inline approval chips, matching the full card. */
 export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalConsent }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const shell = consent.detail
@@ -58,31 +63,37 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
     return null
   }
   return (
-    <View testID="needs-you-approval-context" style={styles.context}>
-      {consent.description ? <Text style={styles.line}>{consent.description}</Text> : null}
+    <View testID="needs-you-approval-context" className="gap-2 pr-4 pb-2" style={UNDER_ROW_TEXT}>
+      {consent.description ? (
+        <Text variant="subhead" tone="muted">
+          {consent.description}
+        </Text>
+      ) : null}
       {consent.decisionReason ? (
-        <Text style={styles.line}>
-          <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
+        <Text variant="subhead" tone="muted">
+          <InlineText className="font-semibold text-foreground">
+            {t('chat.permission.reason', 'Reason: ')}
+          </InlineText>
           {consent.decisionReason}
         </Text>
       ) : null}
       {neededPath ? (
-        <Text style={styles.line}>
-          <Text style={styles.lineLabel}>
+        <Text variant="subhead" tone="muted">
+          <InlineText className="font-semibold text-foreground">
             {t('chat.permission.needsAccessTo', 'Needs access to: ')}
-          </Text>
+          </InlineText>
           {neededPath}
         </Text>
       ) : null}
       {text ? (
-        <View style={styles.codeBox}>
-          <Text selectable style={styles.code}>
+        <View className="rounded-md bg-fill px-2 py-1">
+          <Text variant="mono" selectable>
             {expanded ? text : preview}
           </Text>
         </View>
       ) : null}
       {otherArguments ? (
-        <Text selectable style={styles.otherArguments}>
+        <Text variant="mono" tone="muted" selectable>
           {otherArguments}
         </Text>
       ) : null}
@@ -92,16 +103,23 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((open) => !open)}
           hitSlop={8}
-          style={({ pressed }) => [styles.detailsRow, pressed && pressedStyle]}
+          className="self-start"
         >
-          <Text style={styles.detailsText}>
-            {expanded ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
-          </Text>
-          <ChevronDown
-            size={14}
-            color={colors.textSecondary}
-            style={expanded ? styles.chevronOpen : undefined}
-          />
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-row items-center gap-1"
+              style={pressScaleStyle(pressed, reduceMotion)}
+            >
+              <Text variant="footnote" weight="semibold" tone="muted">
+                {expanded
+                  ? t('common.hideDetails', 'Hide details')
+                  : t('common.details', 'Details')}
+              </Text>
+              <View className={expanded ? 'rotate-180' : undefined}>
+                <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
+              </View>
+            </MotionSurface>
+          )}
         </Pressable>
       ) : null}
     </View>
@@ -116,7 +134,6 @@ export function NeedsYouChips({
   title,
   disabled
 }: Omit<RowAnswers, 'answer'> & { choices: readonly Choice[]; onOpen?: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const tagged = choices.map((choice, index) => ({
     ...choice,
@@ -129,7 +146,8 @@ export function NeedsYouChips({
     all.push({ chipKey: 'open', label, quiet: true, onPress: onOpen })
   }
   return (
-    <View style={styles.chips}>
+    // Each pill's 44 pt touch box already spaces it from the row's last line.
+    <View className="-mt-2 flex-row flex-wrap gap-x-2 pr-4 pb-1" style={UNDER_ROW_TEXT}>
       {all.map((choice) => (
         <FilterChip
           key={choice.chipKey}
@@ -146,40 +164,3 @@ export function NeedsYouChips({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  context: {
-    gap: spacing.xsm,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.sm
-  },
-  line: { ...type.rowSubtitle, color: colors.textSecondary },
-  lineLabel: { color: colors.textPrimary, fontWeight: '600' },
-  codeBox: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  code: { ...type.codeDense, color: colors.textPrimary },
-  otherArguments: { ...type.codeDense, color: colors.textMuted },
-  detailsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xxs,
-    alignSelf: 'flex-start'
-  },
-  detailsText: { ...type.buttonCompact, color: colors.textSecondary },
-  chevronOpen: { transform: [{ rotate: '180deg' }] },
-  // Each pill's 44 pt touch box already spaces it from the row's last line.
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.sm,
-    marginTop: -spacing.sm,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
-  }
-}))

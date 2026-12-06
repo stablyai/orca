@@ -14,7 +14,7 @@ import {
   Link2,
   X
 } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import type { ReactNode } from 'react'
 import {
   botItemWorkerRow,
   type BotItemGitHubRow,
@@ -22,18 +22,34 @@ import {
 } from '../../../../src/shared/bots/bot-item-link-rows'
 import { itemAutomationRowLabel } from '../../../../src/shared/automations/automation-wait-label'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow, type ListRowLeading } from '../../ui/components/ListRow'
+import { Icon, type UiIcon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
 import { botWorkerStateWord, MobileBotWorkerRow } from '../MobileBotWorkerRow'
 
-const ICON = 15
+const ICON = 20
+/** Every link row's leading slot, as the worker rows' among them, so all their titles share one edge. */
+export const BOT_ITEM_LINK_LEADING_WIDTH = 24
+
+function leading(node: ReactNode): ListRowLeading {
+  return {
+    kind: 'custom',
+    width: BOT_ITEM_LINK_LEADING_WIDTH,
+    node: <View className="items-center">{node}</View>
+  }
+}
+
+function MutedIcon({ icon }: { icon: UiIcon }) {
+  const colors = useUiColors()
+  return <Icon icon={icon} size={ICON} color={colors.mutedForeground} />
+}
 
 function stateWord(row: BotItemGitHubRow, t: Translate): string {
   if (!row.state) {
@@ -92,38 +108,35 @@ function automationStatusLine(t: Translate): string {
   return t('bots.items.link.automationOn', 'Will wake the agent for this item')
 }
 
+// PR and issue states keep the git colours (domain colours, not Paper tokens).
 function GitHubIcon({ row }: { row: BotItemGitHubRow }) {
   const colors = useMobileColors()
   if (!row.state) {
-    return row.type === 'pr' ? (
-      <GitPullRequest size={ICON} color={colors.textMuted} />
-    ) : (
-      <CircleDot size={ICON} color={colors.textMuted} />
-    )
+    return <MutedIcon icon={row.type === 'pr' ? GitPullRequest : CircleDot} />
   }
   if (row.type === 'issue') {
     return row.state === 'closed' ? (
-      <CircleCheck size={ICON} color={prStateColor('merged', colors)} />
+      <Icon icon={CircleCheck} size={ICON} color={prStateColor('merged', colors)} />
     ) : (
-      <CircleDot size={ICON} color={prStateColor('open', colors)} />
+      <Icon icon={CircleDot} size={ICON} color={prStateColor('open', colors)} />
     )
   }
   const color = prStateColor(row.state, colors)
   switch (row.state) {
     case 'merged':
-      return <GitMerge size={ICON} color={color} />
+      return <Icon icon={GitMerge} size={ICON} color={color} />
     case 'closed':
-      return <GitPullRequestClosed size={ICON} color={color} />
+      return <Icon icon={GitPullRequestClosed} size={ICON} color={color} />
     case 'draft':
-      return <GitPullRequestDraft size={ICON} color={color} />
+      return <Icon icon={GitPullRequestDraft} size={ICON} color={color} />
     case 'open':
-      return <GitPullRequest size={ICON} color={color} />
+      return <Icon icon={GitPullRequest} size={ICON} color={color} />
   }
 }
 
 /** CI only where it can still change: open and draft PRs with a finished result. */
 function CiMark({ row }: { row: BotItemGitHubRow }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   if (
     row.type !== 'pr' ||
     (row.state !== 'open' && row.state !== 'draft') ||
@@ -132,9 +145,9 @@ function CiMark({ row }: { row: BotItemGitHubRow }) {
     return null
   }
   return row.checks === 'success' ? (
-    <Check size={14} color={colors.statusGreen} strokeWidth={2.5} />
+    <Icon icon={Check} size={16} color={colors.successText} />
   ) : (
-    <X size={14} color={colors.statusRed} strokeWidth={2.5} />
+    <Icon icon={X} size={16} color={colors.dangerText} />
   )
 }
 
@@ -178,8 +191,6 @@ export function MobileBotItemLinkRow({
   onOpenFile: (path: string) => void
   onLongPress: (press: BotItemLinkPress) => void
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (entry.kind) {
     case 'worker': {
@@ -200,13 +211,9 @@ export function MobileBotItemLinkRow({
       return (
         <ListRow
           title={title}
-          leading={<GitHubIcon row={entry} />}
-          accessory={
-            <View style={styles.trail}>
-              {entry.title ? <Text style={styles.label}>{where}</Text> : null}
-              <CiMark row={entry} />
-            </View>
-          }
+          leading={leading(<GitHubIcon row={entry} />)}
+          {...(entry.title ? { value: where } : {})}
+          trailing={<CiMark row={entry} />}
           accessibilityLabel={`${title}, ${line}`}
           onPress={() => openExternalLink(entry.url)}
           onLongPress={() => onLongPress({ title, message: line, url: entry.url, copy: entry.url })}
@@ -217,7 +224,7 @@ export function MobileBotItemLinkRow({
       return (
         <ListRow
           title={serverPrTitle(t)}
-          leading={<GitPullRequest size={ICON} color={colors.textMuted} />}
+          leading={leading(<MutedIcon icon={GitPullRequest} />)}
           disabled
         />
       )
@@ -225,13 +232,13 @@ export function MobileBotItemLinkRow({
       return (
         <ListRow
           title={entry.title}
-          leading={
+          leading={leading(
             entry.brand ? (
-              <MobileConnectorLogo source={entry.brand} />
+              <MobileConnectorLogo source={entry.brand} size={ICON} />
             ) : (
-              <Link2 size={ICON} color={colors.textMuted} />
+              <MutedIcon icon={Link2} />
             )
-          }
+          )}
           accessibilityLabel={`${entry.title}, ${entry.tip}`}
           onPress={() => openExternalLink(entry.url)}
           onLongPress={() =>
@@ -248,7 +255,7 @@ export function MobileBotItemLinkRow({
       return (
         <ListRow
           title={entry.name}
-          leading={<FileText size={ICON} color={colors.textMuted} />}
+          leading={leading(<MutedIcon icon={FileText} />)}
           accessibilityLabel={`${entry.name}, ${entry.path}`}
           onPress={() => onOpenFile(entry.path)}
           onLongPress={() =>
@@ -260,17 +267,8 @@ export function MobileBotItemLinkRow({
       const title = automationTitle(entry, t)
       const line = automationStatusLine(t)
       return (
-        <ListRow
-          title={title}
-          subtitle={line}
-          leading={<Hourglass size={ICON} color={colors.textMuted} />}
-        />
+        <ListRow title={title} subtitle={line} leading={leading(<MutedIcon icon={Hourglass} />)} />
       )
     }
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  trail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  label: { ...type.meta, color: colors.textMuted }
-}))

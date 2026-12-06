@@ -3,7 +3,7 @@ import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Menu } from '../ui/components/Menu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostBotsKey, readHostBots } from './host-bots-read'
@@ -109,7 +109,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     <>
       {/* Tap-opened, so it drops from the "+" like the page's ⋯ menu, and stays silent. */}
       {newMenu ? (
-        <PullDownMenu
+        <Menu
           visible={newMenu.visible}
           anchorRef={newMenu.anchor}
           groups={[

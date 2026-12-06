@@ -1,15 +1,14 @@
 // A shared agent's page on a teammate's phone: New chat, then their own chats with it. It opens while
 // the owner's computer is away too, saying so; a message sent then waits for it.
 import { useCallback, useMemo } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { feedback, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { ScrollView, View } from '../../ui/primitives'
 import { botSessionStart } from '../bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, openBotHomeChat } from '../host-bots-read'
@@ -38,8 +37,6 @@ export function sharedAgentChatHref(
 
 export function MobileSharedAgentPage() {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
   const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
@@ -115,7 +112,7 @@ export function MobileSharedAgentPage() {
   const { view, bot } = page
   const name = bot?.name ?? view.botName
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
+    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
       <MobileSharedAgentNavBar
         name={name}
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
@@ -123,21 +120,21 @@ export function MobileSharedAgentPage() {
         onBack={back}
         labeledBack
       />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         {page.live ? null : <MobileSharedAgentOfflineLine view={view} />}
-        <Pressable
-          accessibilityRole="button"
-          // Away, a new chat can only wait for the host when its messages are held.
-          disabled={!page.live && !view.holds}
-          accessibilityState={{ disabled: !page.live && !view.holds }}
-          style={[styles.newChat, !page.live && !view.holds ? styles.newChatDisabled : null]}
-          onPress={() => void startChat().catch(() => {})}
-        >
-          <SquarePen size={18} color={colors.accentBlue} />
-          <Text style={styles.newChatText}>{t('bots.shared.newChat', 'New chat')}</Text>
-        </Pressable>
+        {/* Away, a new chat can only wait for the host when its messages are held. */}
+        <ListSection first>
+          <ListRow
+            leading={{ kind: 'icon', icon: SquarePen }}
+            title={t('bots.shared.newChat', 'New chat')}
+            tone="action"
+            disabled={!page.live && !view.holds}
+            accessibilityLabel={t('bots.shared.newChat', 'New chat')}
+            onPress={() => void startChat().catch(() => {})}
+          />
+        </ListSection>
         {chats.length > 0 ? (
-          <View style={styles.chats}>
+          <View className="mx-4">
             <MobileBotChatTree
               bot={{ id: view.botId, name }}
               hostKey={hostBotsKey(params.hostId, `runtime:${view.environmentId}`)}
@@ -158,21 +155,3 @@ export function MobileSharedAgentPage() {
 
 // Their list has no search field (see `heading`), so nothing asks it.
 const NO_SEARCH: BotChatSearchAsk = async () => ({ chats: [], matches: [], more: 0 })
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  newChat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: 12,
-    backgroundColor: colors.bgPanel
-  },
-  newChatText: { fontSize: 16, color: colors.accentBlue },
-  newChatDisabled: { opacity: feedback.disabledOpacity },
-  chats: { marginHorizontal: spacing.lg }
-}))

@@ -2,7 +2,7 @@
 // bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
 import { useRef, type ReactNode, type RefObject } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
 import {
   botItemActivityAt,
@@ -16,9 +16,12 @@ import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { feedback, radii, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
@@ -55,8 +58,7 @@ export function MobileBotItemRow({
   /** Under a Needs you row: its question's answers, given what opens the item. */
   answers?: (open: () => void) => ReactNode
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
@@ -68,7 +70,6 @@ export function MobileBotItemRow({
     : !snoozed && item.status === 'waiting'
       ? item.wait?.text
       : undefined
-  const Check = checked ? CircleCheck : Circle
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
@@ -87,7 +88,7 @@ export function MobileBotItemRow({
           checked === null ? (
             asking ? (
               // Needs you's own glyph, as its other asks draw theirs.
-              <CircleHelp size={17} strokeWidth={2.1} color={colors.agentQuestion} />
+              <Icon icon={CircleHelp} size={20} color={colors.warningText} />
             ) : (
               <MobileBotItemStatusIcon
                 status={item.status}
@@ -96,17 +97,17 @@ export function MobileBotItemRow({
               />
             )
           ) : (
-            <Check
-              size={18}
-              color={checked ? colors.textPrimary : colors.textMuted}
-              strokeWidth={2}
+            <Icon
+              icon={checked ? CircleCheck : Circle}
+              size={20}
+              color={checked ? colors.foreground : colors.mutedForeground}
             />
           )
         }
         accessory={
-          <View style={styles.trailing}>
-            {unseen ? <View style={styles.unseen} /> : null}
-            <Text style={styles.age}>
+          <View className="flex-row items-center gap-2">
+            {unseen ? <View className="size-1.5 rounded-full bg-foreground" /> : null}
+            <Text variant="footnote" tone="muted">
               {snoozed && item.snoozedUntil !== null
                 ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
                     when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
@@ -143,8 +144,11 @@ function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
 /** A row's age in an agent's lists (items, asks, chats): meta, muted, in the trailing slot. */
 export function MobileBotRowAge({ at, now }: { at: number; now: number }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  return <Text style={styles.age}>{formatTimeAgo(at, now, t)}</Text>
+  return (
+    <Text variant="footnote" tone="muted">
+      {formatTimeAgo(at, now, t)}
+    </Text>
+  )
 }
 
 /** In a group's list: the member a row is from, its face and name, then the row's own line. */
@@ -157,11 +161,10 @@ export function MobileBotItemOwnerLine({
   line?: string
   lines?: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.owner}>
-      <MobileBotAvatar avatar={owner.avatar} size={14} />
-      <Text style={styles.ownerText} numberOfLines={lines}>
+    <View className="flex-row items-center gap-1">
+      <MobileBotAvatar avatar={owner.avatar} size={16} />
+      <Text variant="subhead" tone="muted" className="shrink" numberOfLines={lines}>
         {line ? `${owner.name} · ${line}` : owner.name}
       </Text>
     </View>
@@ -178,70 +181,16 @@ export function MobileBotItemSelectionBar({
   onMove: () => void
   onClear: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <View style={styles.bar}>
-      <Text style={styles.barCount}>
-        {t('bots.items.selected', '{{count}} selected', { count })}
-      </Text>
-      <Pressable
-        onPress={onMove}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.barMove, pressed && styles.pressed]}
-      >
-        <Text style={styles.barMoveText}>{t('bots.items.pill.moveTo', 'Move to')}</Text>
-      </Pressable>
-      <Pressable
-        onPress={onClear}
-        accessibilityRole="button"
+    <View className="absolute right-3 bottom-0 left-3 flex-row items-center gap-2 rounded-xl bg-popover py-1 pr-1 pl-4 shadow-menu">
+      <Text className="flex-1">{t('bots.items.selected', '{{count}} selected', { count })}</Text>
+      <Button label={t('bots.items.pill.moveTo', 'Move to')} size="sm" onPress={onMove} />
+      <IconButton
+        icon={X}
         accessibilityLabel={t('bots.items.pill.clear', 'Clear selection')}
-        hitSlop={8}
-        style={({ pressed }) => [styles.barClear, pressed && styles.pressed]}
-      >
-        <X size={16} color={colors.textSecondary} strokeWidth={2.2} />
-      </Pressable>
+        onPress={onClear}
+      />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
-  ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
-  age: { ...type.meta, color: colors.textMuted },
-  bar: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.floating,
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  barCount: { flex: 1, fontSize: typography.bodySize, color: colors.textPrimary },
-  barMove: {
-    paddingHorizontal: spacing.md,
-    minHeight: 32,
-    justifyContent: 'center',
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  barMoveText: { fontSize: typography.bodySize, fontWeight: '600', color: colors.bgBase },
-  barClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: feedback.pressedOpacity },
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  }
-}))

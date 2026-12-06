@@ -1,7 +1,7 @@
 // Reorder the computer's bots and groups, one order shared with its sidebar, when it sorts them Manual.
 // The phone's host list is virtualized, so the drag happens here, on the drag list Terminal shortcuts use.
 import { useCallback, useState } from 'react'
-import { Alert, Text, View } from 'react-native'
+import { Alert } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
@@ -11,19 +11,14 @@ import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/b
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import {
-  LIST_FACE_INSET,
-  LIST_FACE_SLOT,
-  LIST_ROW_PADDING,
-  ListGroup
-} from '../components/list/ListGroup'
+import { ListGroup } from '../components/list/ListGroup'
 import { DragReorderList } from '../components/reorder/DragReorderList'
 import { setDragReorderScrollEnabled } from '../components/reorder/drag-reorder-scroll-lock'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
-import { spacing, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botUpdate } from './bot-sheet-operations'
 import { groupReorder } from './bot-group-operations'
@@ -32,8 +27,10 @@ import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 
-const ROW_HEIGHT = 60
-const FACE = LIST_FACE_SLOT
+// Paper's one-line row around a 40 leading: 12 + 40 + 12, hairline inset to the text (16 + 40 + 12).
+const ROW_HEIGHT = 64
+const FACE = 40
+const TEXT_INSET = 68
 
 type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
   key: string
@@ -117,8 +114,7 @@ function Content({
   listing: ListedHostBots
   onClose: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // The order a drop made, over the live listing until the host's catches up: rows made or deleted
   // meanwhile join or leave it.
@@ -182,15 +178,16 @@ function Content({
     })
   }
   return (
-    <View style={styles.root}>
+    <View className="flex-1">
       <SheetHeader
         title={t('bots.section.reorderTitle', 'Reorder bots')}
         trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
       />
       <Animated.ScrollView
         ref={scrollRef}
-        style={styles.root}
-        contentContainerStyle={styles.content}
+        // The drawer's own 16 pt side inset is the sheet's; the group sits on it.
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -203,26 +200,22 @@ function Content({
             items={entries}
             itemKey={(entry) => entry.key}
             rowHeight={ROW_HEIGHT}
-            separatorInset={LIST_FACE_INSET}
+            separatorInset={TEXT_INSET}
             scrollRef={scrollRef}
             scrollOffsetY={scrollOffsetY}
             scrollContentHeight={scrollContentHeight}
             onDragActiveChange={onDragActiveChange}
             onReorder={reorder}
             renderRow={(entry) => (
-              <View style={styles.row}>
+              <View className="flex-1 flex-row items-center gap-3 pl-4">
                 {entry.kind === 'group' ? (
-                  <MobileBotFaceStack
-                    faces={entry.faces}
-                    slot={FACE}
-                    ringColor={colors.sheetGroup}
-                  />
+                  <MobileBotFaceStack faces={entry.faces} slot={FACE} ringColor={colors.card} />
                 ) : entry.faces[0] ? (
                   <MobileBotAvatar avatar={entry.faces[0].avatar} size={FACE} />
                 ) : (
-                  <View style={styles.face} />
+                  <View className="w-10" />
                 )}
-                <Text style={styles.name} numberOfLines={1}>
+                <Text className="flex-1" numberOfLines={1}>
                   {entry.name}
                 </Text>
               </View>
@@ -233,18 +226,3 @@ function Content({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  root: { flex: 1 },
-  // The drawer's own 16 pt side inset is the sheet's; the group sits on it.
-  content: { paddingBottom: spacing.xl },
-  row: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingLeft: LIST_ROW_PADDING
-  },
-  face: { width: FACE },
-  name: { ...type.rowTitle, flex: 1, fontWeight: '500', color: colors.textPrimary }
-}))

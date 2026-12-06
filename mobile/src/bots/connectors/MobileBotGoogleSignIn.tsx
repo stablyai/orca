@@ -4,12 +4,15 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react-native'
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileGoogleMark } from '../MobileConnectorSourceIcon'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { HOST_OFFLINE } from './bot-slack-operations'
@@ -19,7 +22,6 @@ import type { PhoneBot } from '../host-bots-operations'
 import type { PhoneGoogle } from './phone-google-accounts'
 import { GOOGLE_SIGN_IN_FAILED } from './connect-host-trip'
 import { CONNECT_NOT_ROUTED, usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotToolSignInPage } from '../tools/MobileBotToolSignInPage'
 import { usePastedGoogleSignIn } from './connect-in-phone-browser'
 
@@ -47,7 +49,7 @@ export function MobileBotGoogleSignIn(props: {
   onClose: () => void
   onSignedIn: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { hostName, ask } = props
   const { trip, start, cancel, showSignIn, finish } = usePhoneConnectTrip(
@@ -119,8 +121,9 @@ export function MobileBotGoogleSignIn(props: {
         />
       ) : linked ? null : (
         <>
-          <SettingsSection
+          <ListSection
             first
+            className="-mx-4"
             footer={
               error
                 ? undefined
@@ -130,23 +133,26 @@ export function MobileBotGoogleSignIn(props: {
             }
           >
             <ListRow
-              leading={<MobileGoogleMark size={20} />}
+              leading={{ kind: 'custom', node: <MobileGoogleMark size={20} />, width: 24 }}
               title={BOT_CONNECTOR_NAMES.google}
               subtitle={ask.account}
             />
             <ListRow
-              leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-              accent
+              leading={{
+                kind: 'custom',
+                node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
+                width: 24
+              }}
+              tone="action"
               title={
                 error
                   ? t('bots.linear.setup.retry', 'Try again')
                   : t('bots.google.signIn', 'Sign in to Google')
               }
-              accessibilityRole="link"
               disabled={!props.online}
               onPress={() => start(ask)}
             />
-          </SettingsSection>
+          </ListSection>
           {error ? <SettingsNote error>{error}</SettingsNote> : null}
         </>
       )}

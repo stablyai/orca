@@ -1,15 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView } from 'react-native'
 import { Activity } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { SheetActivity } from './bot-sheet-operations'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileLoadErrorState, MobileOfflineState } from '../components/feedback/MobileStateView'
+import { EmptyState } from '../ui/components/EmptyState'
+import { Spinner } from '../ui/components/Progress'
+import { ScrollView, View } from '../ui/primitives'
 import { MobileBotUpNext, type UpNextActions } from './MobileBotUpNext'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import {
@@ -20,14 +16,12 @@ import {
 } from './MobileBotChatTree'
 import type { PhoneBotChatTree } from './use-phone-bot-chat-tree'
 import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 type ActivityTabProps = Omit<Parameters<typeof MobileBotActivityTab>[0], 'chatQuery' | 'ownChats'>
 
 /** The bot panel's Chats tab: the chats, with their search in the bottom bar. Holds the query, so
  *  typing redraws only this tab. */
 export function MobileBotChatsTab(props: ActivityTabProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
@@ -39,8 +33,8 @@ export function MobileBotChatsTab(props: ActivityTabProps) {
   return (
     <>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={{ paddingBottom: (searchable ? barHeight : 0) + spacing.lg }}
+        className="flex-1"
+        contentContainerStyle={{ paddingBottom: (searchable ? barHeight : 0) + 16 }}
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
@@ -96,8 +90,6 @@ export function MobileBotActivityTab({
   /** The bot panel shows Up next at the end of Items instead, as the desktop does. */
   withoutUpNext?: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const botName = bot.name
   const t = useMobileTranslation()
   if (!activity) {
@@ -110,12 +102,14 @@ export function MobileBotActivityTab({
         onRetry={onRetry}
       />
     ) : loading ? (
-      <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+      <View className="flex-1 items-center justify-center">
+        <Spinner label={t('bots.activity.loading', 'Loading activity…')} />
+      </View>
     ) : (
-      <MobileStateView
+      <EmptyState
         icon={Activity}
         title={t('bots.activity.unavailableTitle', 'Activity unavailable')}
-        message={t('bots.activity.unavailable', 'Activity is unavailable on this host.')}
+        body={t('bots.activity.unavailable', 'Activity is unavailable on this host.')}
       />
     )
   }
@@ -128,7 +122,9 @@ export function MobileBotActivityTab({
     return (
       <>
         {upNextSection}
-        <ActivityIndicator style={styles.loading} color={colors.textMuted} />
+        <View className="items-center pt-6">
+          <Spinner />
+        </View>
       </>
     )
   }
@@ -159,8 +155,3 @@ export function MobileBotActivityTab({
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  loading: { paddingTop: spacing.xl },
-  scroll: { flex: 1 }
-}))

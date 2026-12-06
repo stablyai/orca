@@ -2,24 +2,25 @@
 // quotes, its words at the body size with its images and files, a question's lines, and for a comment
 // sent from the box that didn't reach the host, Not sent · Retry · Discard.
 import { useEffect, useRef, type Ref } from 'react'
-import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
-import { CircleAlert, UserRound } from 'lucide-react-native'
+import { Animated, StyleSheet, type HostInstance } from 'react-native'
+import { CircleAlert } from 'lucide-react-native'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { botInitial } from '../../../../src/shared/bots/bot-avatar-fallback'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
-import { PrCommentAvatar } from '../../source-control/review/pull-request/comments/PrCommentAvatar'
 import { MobileBotAvatar } from '../MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Avatar } from '../../ui/components/Avatar'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { MobileBotTextButton } from '../MobileBotTextButton'
 import {
   mobileBotItemCommentWords,
   MobileBotItemCommentAttachments,
@@ -29,12 +30,8 @@ import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-const ICON = 13
 const FACE = 24
-// Two cards sit this far apart: half of it each side.
-const CARD_GAP = spacing.md
 
 /** Who wrote it, as the desktop's comment draws them: the item's bot its picture, you your mark, anyone
  *  else their initial. */
@@ -49,20 +46,12 @@ function CommentFace({
   name: string
   botAvatar: MobileBotAvatarSource
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const { actor } = event
   if (actor.kind === 'bot' && actor.botId === item.owner.botId) {
-    return <MobileBotAvatar avatar={botAvatar} size={FACE} circular />
+    return <MobileBotAvatar avatar={botAvatar} size={FACE} />
   }
-  if (actor.kind === 'owner') {
-    return (
-      <View style={styles.ownFace}>
-        <UserRound size={14} color={colors.textSecondary} strokeWidth={2.2} />
-      </View>
-    )
-  }
-  return <PrCommentAvatar login={name} label={botInitial(name)} size={FACE} />
+  // People are circles: you your mark, anyone else their initial.
+  return actor.kind === 'owner' ? <Avatar size={FACE} /> : <Avatar size={FACE} name={name} />
 }
 
 export function MobileBotItemCommentCard({
@@ -106,8 +95,7 @@ export function MobileBotItemCommentCard({
   /** The docked answer card asks this comment's open lines now. */
   asking?: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { event, replyTo, waiting } = entry
   const time = useMobileMessageTime()
@@ -116,10 +104,12 @@ export function MobileBotItemCommentCard({
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
   const name = botItemActorName(event, item, t, viewer)
   return (
-    <View ref={ref} style={styles.card}>
+    // As wide as the Status and Chat group, its words on the rows' inset, so they line up with the row
+    // titles and the Activity header. Event lines sit outside cards.
+    <View ref={ref} className="my-1.5 rounded-lg bg-card p-4">
       {flash ? <CommentFlash key={flash.at} still={flash.still} end={flash.end} /> : null}
-      <View style={styles.body}>
-        <View style={styles.head}>
+      <View className="min-w-0 flex-1 gap-2">
+        <View className="flex-row items-center gap-2">
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
@@ -128,15 +118,26 @@ export function MobileBotItemCommentCard({
             <CommentFace event={event} item={item} name={name} botAvatar={botAvatar} />
           </View>
           {/* The time right after the name, on its baseline; a long name gives way first. */}
-          <View style={styles.byline}>
-            <Text style={styles.author} numberOfLines={1}>
+          <View className="min-w-0 flex-1 flex-row items-baseline gap-1">
+            <Text variant="headline" className="shrink" numberOfLines={1}>
               {name}
             </Text>
             {/* Its own text, spaced by the row's gap: a space inside would land on the wrong side in RTL. */}
-            <Text style={styles.meta} accessibilityElementsHidden importantForAccessibility="no">
+            <Text
+              variant="footnote"
+              tone="muted"
+              className="shrink-0"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
               ·
             </Text>
-            <Text style={styles.meta} accessibilityLabel={time.full(event.at)}>
+            <Text
+              variant="footnote"
+              tone="muted"
+              className="shrink-0"
+              accessibilityLabel={time.full(event.at)}
+            >
               {time.label(event.at)}
             </Text>
           </View>
@@ -168,23 +169,24 @@ export function MobileBotItemCommentCard({
           />
         ) : null}
         {failed ? (
-          <View style={styles.failed}>
-            <CircleAlert size={ICON} color={colors.statusRed} />
-            <Text style={[styles.line, styles.notSent]}>
+          <View className="mt-1 flex-row items-center gap-2">
+            <Icon icon={CircleAlert} size={16} color={colors.dangerText} />
+            <Text variant="footnote" tone="danger" className="shrink">
               {failed.retry
                 ? t('bots.items.activity.notSent', 'Not sent.')
                 : t('bots.items.activity.mayHaveArrived', 'May have arrived.')}
             </Text>
             {failed.retry ? (
-              <Pressable onPress={failed.retry} accessibilityRole="button" hitSlop={8}>
-                <Text style={[styles.line, styles.retry]}>
-                  {t('bots.items.activity.retry', 'Retry')}
-                </Text>
-              </Pressable>
+              <MobileBotTextButton
+                label={t('bots.items.activity.retry', 'Retry')}
+                onPress={failed.retry}
+                accent
+              />
             ) : null}
-            <Pressable onPress={failed.discard} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.line}>{t('bots.items.activity.discard', 'Discard')}</Text>
-            </Pressable>
+            <MobileBotTextButton
+              label={t('bots.items.activity.discard', 'Discard')}
+              onPress={failed.discard}
+            />
           </View>
         ) : null}
       </View>
@@ -199,7 +201,7 @@ const FLASH_STILL_MS = 1600
 
 /** The desktop's ring and tint, under the card's content. */
 function CommentFlash({ still, end }: { still: boolean; end: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const opacity = useRef(new Animated.Value(1)).current
   useEffect(() => {
     const run = still
@@ -215,54 +217,9 @@ function CommentFlash({ still, end }: { still: boolean; end: () => void }) {
     })
     return () => run.stop()
   }, [opacity, still, end])
-  return <Animated.View pointerEvents="none" style={[styles.flash, { opacity }]} />
+  return (
+    <View pointerEvents="none" className="absolute inset-0 overflow-hidden rounded-lg">
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.fill, opacity }]} />
+    </View>
+  )
 }
-
-// A card as wide as the Status and Chat group, on its fill and curve; its words on the rows' inset, so they
-// line up with the row titles and the Activity header. Event lines sit outside cards.
-const stylesSheet = themedStyleSheet((colors) => ({
-  flash: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderRadius: radii.surface,
-    backgroundColor: colors.translucentFill
-  },
-  card: {
-    marginVertical: CARD_GAP / 2,
-    paddingVertical: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup
-  },
-  body: { flex: 1, minWidth: 0, gap: spacing.sm },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  byline: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xs
-  },
-  ownFace: {
-    width: FACE,
-    height: FACE,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  author: { ...type.rowTitle, flexShrink: 1, fontWeight: '600', color: colors.textPrimary },
-  failed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs
-  },
-  notSent: { color: colors.statusRed },
-  retry: { fontWeight: '600', color: colors.textPrimary },
-  line: { ...type.footnote, color: colors.textMuted },
-  meta: { ...type.meta, flexShrink: 0, color: colors.textMuted }
-}))

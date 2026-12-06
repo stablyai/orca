@@ -2,7 +2,6 @@
 // own card makes: an item's quick reply, a chat's approval or question response, an access decline, a
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
-import { Text, View } from 'react-native'
 import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -19,11 +18,10 @@ import {
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
@@ -51,6 +49,7 @@ import {
   NeedsYouChips,
   sent,
   somethingWrong,
+  UNDER_ROW_TEXT,
   type Choice,
   type RowAnswers
 } from './MobileBotNeedsYouChips'
@@ -201,7 +200,6 @@ export function ChatAskAnswers({
   answer,
   onOpen
 }: ChatProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
   const polledRequest = useWaitingChatRequest(
@@ -279,7 +277,13 @@ export function ChatAskAnswers({
     return (
       <View>
         {!summaryShownInRow && resolved.line ? (
-          <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
+          <Text
+            testID="needs-you-chat-prompt-line"
+            variant="subhead"
+            tone="muted"
+            className="pr-4 pb-1"
+            style={UNDER_ROW_TEXT}
+          >
             {resolved.line}
           </Text>
         ) : null}
@@ -296,7 +300,13 @@ export function ChatAskAnswers({
   return (
     <View>
       {!summaryShownInRow && resolved.line ? (
-        <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
+        <Text
+          testID="needs-you-chat-prompt-line"
+          variant="subhead"
+          tone="muted"
+          className="pr-4 pb-1"
+          style={UNDER_ROW_TEXT}
+        >
           {resolved.line}
         </Text>
       ) : null}
@@ -352,13 +362,3 @@ export function useNeedsYouAnswer(
     showToast({ message: toast, action: { label: t('bots.access.undo', 'Undo'), onPress } })
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  summary: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
-  }
-}))

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard } from 'react-native'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import {
   botItemLinkPreview,
@@ -9,18 +9,20 @@ import type { BotItemLinkRow } from '../../../../src/shared/bots/bot-item-link-r
 import type { BotItemLinkView } from '../../../../src/shared/bots/bot-items'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import {
-  ListGroup,
-  ListRow,
-  LIST_LEADING_INSET,
-  SectionHeader
-} from '../../components/list/ListGroup'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { MobileBotItemLinkRow, type BotItemLinkPress } from './MobileBotItemLinkRow'
+import {
+  BOT_ITEM_LINK_LEADING_WIDTH,
+  MobileBotItemLinkRow,
+  type BotItemLinkPress
+} from './MobileBotItemLinkRow'
 import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'
 
 type LinkTargets = {
@@ -62,7 +64,20 @@ export function useMobileBotItemLinks({
   const section =
     rows.length > 0 ? (
       <>
-        <SectionHeader title={t('bots.items.view.links', 'Links')} count={rows.length} />
+        <View className="flex-row items-baseline gap-1 px-4 pt-6 pb-2">
+          <Text
+            variant="footnote"
+            tone="muted"
+            accessibilityRole="header"
+            className="shrink"
+            numberOfLines={1}
+          >
+            {t('bots.items.view.links', 'Links')}
+          </Text>
+          <Text variant="footnote" tone="muted">
+            {rows.length}
+          </Text>
+        </View>
         <LinksPreview rows={rows} {...targets} onLongPress={setPressed} onAll={open} />
       </>
     ) : null
@@ -127,19 +142,20 @@ function LinksPreview({
   const t = useMobileTranslation()
   const preview = botItemLinkPreview(rows)
   return (
-    <ListGroup separatorInset={LIST_LEADING_INSET}>
+    // The grouped card without its section padding: the header above is the Links one with its count.
+    <ListSection variant="plain" className="overflow-hidden rounded-lg bg-card">
       {preview.map((entry) => (
         <MobileBotItemLinkRow key={entry.key} entry={entry} {...row} />
       ))}
       {rows.length > preview.length ? (
         <ListRow
           title={t('pullRequest.screens.allCount', 'All {{count}}', { count: rows.length })}
-          leading={<View />}
-          accent
+          leading={{ kind: 'custom', node: null, width: BOT_ITEM_LINK_LEADING_WIDTH }}
+          tone="action"
           navigates
           onPress={onAll}
         />
       ) : null}
-    </ListGroup>
+    </ListSection>
   )
 }

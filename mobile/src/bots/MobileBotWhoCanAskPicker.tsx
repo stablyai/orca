@@ -2,13 +2,16 @@
 // connector's workspace, then Add them together; whoever can already ask is left out.
 import { useEffect, useState } from 'react'
 import { BOT_MAX_MEMBERS, type BotMember } from '../../../src/shared/bot-types'
-import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Spinner } from '../ui/components/Progress'
+import { SearchField } from '../ui/components/SearchField'
+import { View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { MobileWhoCanAskMemberFace, WHO_FACE_INSET, whoCanAskName } from './MobileWhoCanAskRows'
+import { MobileWhoCanAskMemberFace, whoCanAskName } from './MobileWhoCanAskRows'
 import type { WhoCanAskConnector, WhoCanAskFound } from './who-can-ask-connectors'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -106,11 +109,10 @@ export function MobileBotWhoCanAskPicker(props: {
     return (
       <ListRow
         key={member.id}
-        leading={<MobileWhoCanAskMemberFace member={member} />}
+        leading={{ kind: 'custom', node: <MobileWhoCanAskMemberFace member={member} />, width: 40 }}
         title={whoCanAskName(member)}
         subtitle={handleLine(member.name, handle)}
         selected={on}
-        accessibilityRole="checkbox"
         disabled={full && !on}
         onPress={() => toggle(member)}
       />
@@ -127,16 +129,17 @@ export function MobileBotWhoCanAskPicker(props: {
       action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
     />
   ) : search.status === 'loading' ? (
-    <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
+    <View className="pt-6">
+      <Spinner label={t('bots.whoCanAsk.searching', 'Searching…')} />
+    </View>
   ) : addable.length > 0 ? (
-    <>
-      <SectionHeader title={connector.peopleHeading} />
-      <ListGroup separatorInset={WHO_FACE_INSET}>
+    <View className="-mx-4">
+      <ListSection header={connector.peopleHeading}>
         {addable.map((person) =>
           pickRow(asMember(person, connector), handleLine(person.name, person.handle))
         )}
-      </ListGroup>
-    </>
+      </ListSection>
+    </View>
   ) : found.length > 0 ? (
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
   ) : needle === '' ? null : (
@@ -163,19 +166,21 @@ export function MobileBotWhoCanAskPicker(props: {
           onPress: () => props.onPicked(picked)
         }}
       />
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={connector.searchPlaceholder}
-        autoFocus
-      />
+      <View className="py-2">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={connector.searchPlaceholder}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+          autoFocus
+        />
+      </View>
       {offScreen.length > 0 ? (
-        <>
-          <SectionHeader title={t('bots.whoCanAsk.selectedHeading', 'Selected')} />
-          <ListGroup separatorInset={WHO_FACE_INSET}>
+        <View className="-mx-4">
+          <ListSection header={t('bots.whoCanAsk.selectedHeading', 'Selected')}>
             {offScreen.map((member) => pickRow(member))}
-          </ListGroup>
-        </>
+          </ListSection>
+        </View>
       ) : null}
       {people}
       {note ? <SettingsNote>{note}</SettingsNote> : null}

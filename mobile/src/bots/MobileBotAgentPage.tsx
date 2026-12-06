@@ -10,7 +10,7 @@ import {
 } from '../../../src/shared/bots/bot-launch'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
 import {
   CheckRow,
   ChoiceRows,
@@ -19,7 +19,6 @@ import {
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SheetBot } from './bot-sheet-operations'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
@@ -39,7 +38,6 @@ export function MobileBotAgentPage(props: {
   /** Saves its model and options; null goes back to the chat defaults. */
   onLaunch: (launch: BotLaunch | null) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
   const choices = useNewBotAgentChoices(props.client)?.agents ?? null
@@ -198,7 +196,7 @@ export function MobileBotAgentPage(props: {
         {bot.launch ? (
           <SettingsSection>
             <ListRow
-              leading={<RotateCcw size={18} color={colors.textPrimary} />}
+              leading={{ kind: 'icon', icon: RotateCcw }}
               title={t('bots.settings.useChatDefaults', 'Use chat defaults')}
               disabled={props.disabled}
               onPress={() => props.onLaunch(null)}

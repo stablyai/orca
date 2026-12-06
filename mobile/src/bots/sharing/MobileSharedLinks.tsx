@@ -1,13 +1,16 @@
 // Shared links: every live bot link the computer's Orca account published, with each link's actions.
 // The desktop's Settings › Shared links (BotSharedLinksList).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Copy, Ellipsis, Link2Off, RefreshCw } from 'lucide-react-native'
 import { botPackageName, type BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
-import { ListRow } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { Spinner } from '../../ui/components/Progress'
+import { View } from '../../ui/primitives'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -16,10 +19,9 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { ListedBot } from '../host-bots-operations'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { BOT_INLINE_FACE, MobileBotAvatar } from '../MobileBotAvatar'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { listPhoneBotShares, stopPhoneBotShare } from './bot-share-operations'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** A link's row opens its bot's Share bot; Update link opens it too, as on the desktop. */
 export type SharedLinkOpen = { bot: ListedBot; share: BotOwnedShare }
@@ -40,9 +42,11 @@ function SharedLinkRow(props: {
   const name = bot?.name ?? share.displayName ?? share.name
   return (
     <>
-      <ListRow
+      <OldListRow
         leading={
-          bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={28} /> : undefined
+          bot ? (
+            <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={BOT_INLINE_FACE} />
+          ) : undefined
         }
         title={name}
         subtitle={share.url.replace(/^https:\/\//, '')}
@@ -52,15 +56,18 @@ function SharedLinkRow(props: {
         disabled={props.disabled}
         onPress={bot ? props.onOpen : undefined}
         accessory={
-          <NavBarButton
-            ref={anchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('bots.share.moreActions', 'More actions for {{name}}', { name })}
-            onPress={() => setMenu(true)}
-          />
+          <View ref={anchor} collapsable={false}>
+            <IconButton
+              icon={Ellipsis}
+              accessibilityLabel={t('bots.share.moreActions', 'More actions for {{name}}', {
+                name
+              })}
+              onPress={() => setMenu(true)}
+            />
+          </View>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menu}
         anchorRef={anchor}
         onClose={() => setMenu(false)}
@@ -109,7 +116,6 @@ export function MobileSharedLinks(props: {
   /** Above the list: the page's header. */
   header: ReactNode
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { client } = props
   const clipboard = useClipboardWriter()
@@ -161,12 +167,12 @@ export function MobileSharedLinks(props: {
   const body = error ? (
     <SettingsNote error>{error}</SettingsNote>
   ) : !shares ? (
-    <SettingsSection first>
+    <ListSection first className="-mx-4">
       <ListRow
-        leading={<LoadingSpinner size={18} color={colors.textMuted} />}
+        leading={{ kind: 'custom', node: <Spinner />, width: 24 }}
         title={t('bots.share.loadingLinks', 'Loading shared links…')}
       />
-    </SettingsSection>
+    </ListSection>
   ) : shares.length === 0 ? (
     <SettingsNote>
       {t('bots.share.noLinks', 'No bot links. Share a bot from its settings.')}

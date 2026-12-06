@@ -3,7 +3,6 @@
 // phone waits; GitHub's install page works in any browser, so it opens in the phone's, and the host
 // notices the install.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import {
   BOT_GITHUB_OFF,
@@ -13,12 +12,17 @@ import {
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
@@ -28,7 +32,6 @@ import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import type { ConnectorPage } from './connector-pages'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** The repositories as one line, as the desktop's gitHubInstallationLabel. */
 function gitHubRepositoriesLine(
@@ -57,7 +60,7 @@ export function MobileBotGitHubSetup(props: {
   /** On GitHub, after Try it: its page takes over. */
   onDone: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { bot, github, hostName } = props
   const [saving, setSaving] = useState(false)
@@ -145,7 +148,9 @@ export function MobileBotGitHubSetup(props: {
     switch (step) {
       case 'checking':
         return (
-          <MobileStateView loading title={t('bots.github.setup.checking', 'Checking GitHub…')} />
+          <View className="flex-1 items-center justify-center p-6">
+            <Spinner label={t('bots.github.setup.checking', 'Checking GitHub…')} />
+          </View>
         )
       case 'failed': {
         const code = github.view.status === 'failed' ? github.view.error : ''
@@ -168,8 +173,9 @@ export function MobileBotGitHubSetup(props: {
         const failed = trip.status === 'failed' ? trip.error : null
         return (
           <>
-            <SettingsSection
+            <ListSection
               first
+              className="-mx-4"
               footer={
                 failed
                   ? undefined
@@ -185,7 +191,11 @@ export function MobileBotGitHubSetup(props: {
               }
             >
               <ListRow
-                leading={<MobileConnectorLogo source="github" size={20} />}
+                leading={{
+                  kind: 'custom',
+                  node: <MobileConnectorLogo source="github" size={20} />,
+                  width: 24
+                }}
                 title={BOT_CONNECTOR_NAMES.github}
                 subtitle={t(
                   'bots.github.connect.pickSubtitle',
@@ -193,18 +203,21 @@ export function MobileBotGitHubSetup(props: {
                 )}
               />
               <ListRow
-                leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-                accent
+                leading={{
+                  kind: 'custom',
+                  node: <Icon icon={ArrowUpRight} size={20} color={colors.mutedForeground} />,
+                  width: 24
+                }}
+                tone="action"
                 title={
                   failed
                     ? t('bots.github.setup.retry', 'Try again')
                     : t('bots.github.connect.signIn', 'Sign in to GitHub')
                 }
-                accessibilityRole="link"
                 disabled={!props.online}
                 onPress={() => start(props.signIn)}
               />
-            </SettingsSection>
+            </ListSection>
             {failed ? <SettingsNote error>{error(failed)}</SettingsNote> : null}
           </>
         )
@@ -220,8 +233,9 @@ export function MobileBotGitHubSetup(props: {
         )
       case 'install':
         return (
-          <SettingsSection
+          <ListSection
             first
+            className="-mx-4"
             footer={
               opened
                 ? t(
@@ -232,8 +246,8 @@ export function MobileBotGitHubSetup(props: {
             }
           >
             <ListRow
-              leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-              accent
+              leading={{ kind: 'icon', icon: ArrowUpRight }}
+              tone="action"
               title={t('bots.github.setup.install', 'Install the Orca app')}
               subtitle={
                 trip.status === 'linked' && trip.link?.install === 'requested'
@@ -246,20 +260,18 @@ export function MobileBotGitHubSetup(props: {
                       'The Orca app is not on any of your repositories yet.'
                     )
               }
-              accessory={
-                opened ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
-              }
-              accessibilityRole="link"
+              trailing={opened ? <Spinner /> : undefined}
               disabled={!props.online}
               onPress={openInstall}
             />
-          </SettingsSection>
+          </ListSection>
         )
       case 'turn-on':
         return (
-          <SettingsSection
+          <ListSection
             first
-            title={t('bots.github.setup.repositories', 'Repositories')}
+            header={t('bots.github.setup.repositories', 'Repositories')}
+            className="-mx-4"
             footer={t('bots.connect.signedInAs', 'Signed in as {{who}}', {
               who: `@${state?.account?.login ?? ''}`
             })}
@@ -267,7 +279,11 @@ export function MobileBotGitHubSetup(props: {
             {(state?.installations ?? []).map((installation) => (
               <ListRow
                 key={installation.installationId}
-                leading={<MobileConnectorLogo source="github" size={20} />}
+                leading={{
+                  kind: 'custom',
+                  node: <MobileConnectorLogo source="github" size={20} />,
+                  width: 24
+                }}
                 title={installation.accountLogin}
                 subtitle={gitHubRepositoriesLine(installation, (account) =>
                   t('bots.github.allRepositories', 'All repositories of {{account}}', {
@@ -276,7 +292,7 @@ export function MobileBotGitHubSetup(props: {
                 )}
               />
             ))}
-          </SettingsSection>
+          </ListSection>
         )
     }
   })()

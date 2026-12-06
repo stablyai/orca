@@ -13,16 +13,15 @@ import {
   googleApiEnableUrl,
   type GoogleService
 } from '../../../../src/shared/google/google-scopes'
-import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { googleChoiceLabel } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-copy'
-import { MobileNativeChatNoticePill } from '../../session/native-chat/transcript/notices/MobileNativeChatNoticePill'
-import { SettingsSection } from '../../settings/settings-screen-frame'
+import { Button } from '../../ui/components/Button'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
 import { openGoogleConsoleLink } from './connector-link'
 import type { PhoneGoogle, PhoneGoogleStatus } from './phone-google-accounts'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type GoogleAccount = NonNullable<PhoneGoogleStatus['accounts']>[number]
 type Readiness = GoogleAccount['services'][number]
@@ -87,7 +86,6 @@ export function GoogleReadinessGroup(props: {
   /** Google's sign-in again, for what the person didn't allow; null where the host takes it only itself. */
   onAllowAgain: (() => void) | null
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { account, google } = props
@@ -156,10 +154,10 @@ export function GoogleReadinessGroup(props: {
   const { onAllowAgain } = props
   const allowAgain = onAllowAgain && rows.some((row) => row.readiness.state === 'needs-permission')
   return (
-    <SettingsSection
-      title={t('bots.google.bot.uses', 'What it can use')}
+    <ListSection
+      header={t('bots.google.bot.uses', 'What it can use')}
       first={props.first}
-      separatorInset={LIST_LEADING_INSET}
+      className="-mx-4"
       footer={
         props.botName === null
           ? undefined
@@ -172,18 +170,19 @@ export function GoogleReadinessGroup(props: {
     >
       {rows.map((row) => {
         const action = fix(account.email, row.readiness)
-        const Icon = SERVICE_ICONS[row.key] ?? Mail
         return (
           <ListRow
             key={row.key}
-            leading={<Icon size={18} color={colors.textSecondary} />}
+            leading={{ kind: 'icon', icon: SERVICE_ICONS[row.key] ?? Mail }}
             title={row.label}
             subtitle={row.readiness.state === 'ready' ? undefined : stateLabel(row.readiness)}
             value={row.readiness.state === 'ready' ? stateLabel(row.readiness) : undefined}
-            accessory={
+            trailing={
               action ? (
-                <MobileNativeChatNoticePill
+                <Button
                   label={action.label}
+                  variant="secondary"
+                  size="sm"
                   disabled={!props.online}
                   onPress={action.onPress}
                 />
@@ -194,14 +193,13 @@ export function GoogleReadinessGroup(props: {
       })}
       {allowAgain ? (
         <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-          accent
+          leading={{ kind: 'icon', icon: ArrowUpRight }}
+          tone="action"
           title={t('bots.google.fix.allowAgain', 'Allow again')}
-          accessibilityRole="link"
           disabled={!props.online}
           onPress={onAllowAgain}
         />
       ) : null}
-    </SettingsSection>
+    </ListSection>
   )
 }

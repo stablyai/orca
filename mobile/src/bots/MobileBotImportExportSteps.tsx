@@ -1,16 +1,16 @@
 // Import's "Another app…": copy the message that asks the old bot to copy its own files to Downloads, then give
 // the new bot the folder it made on the bot's computer; its reply goes with the name. The desktop's ImportBotExportFields.
 import { useState } from 'react'
-import { Pressable, Text } from 'react-native'
 import { ChevronDown, Copy, Folder, FolderPlus, MessageSquareText, X } from 'lucide-react-native'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { ListStepMark } from '../components/list/ListStepMark'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { IconButton } from '../ui/components/IconButton'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { BOT_IMPORT_EXPORT_PROMPT } from '../../../src/shared/bots/bot-import'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
@@ -25,8 +25,7 @@ export function MobileBotImportExportSteps(props: {
   /** Null while the computer can't be reached. */
   onChooseFolder: (() => void) | null
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [seeMessage, setSeeMessage] = useState(false)
   const { copied, folder } = props
@@ -49,7 +48,7 @@ export function MobileBotImportExportSteps(props: {
         />
         <ListRow
           key="copy"
-          leading={<Copy size={18} color={colors.textPrimary} />}
+          leading={<Icon icon={Copy} size={20} color={colors.mutedForeground} />}
           title={
             copied
               ? t('bots.import.copyAgain', 'Copy again')
@@ -59,17 +58,24 @@ export function MobileBotImportExportSteps(props: {
         />
         <ListRow
           key="see"
-          leading={<MessageSquareText size={18} color={colors.textPrimary} />}
+          leading={<Icon icon={MessageSquareText} size={20} color={colors.mutedForeground} />}
           title={t('bots.import.seeMessage', 'See the message')}
           accessory={
             <DisclosureChevron expanded={seeMessage} collapsedDeg={0} expandedDeg={180}>
-              <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />
+              <Icon icon={ChevronDown} size={20} color={colors.faintForeground} />
             </DisclosureChevron>
           }
           onPress={() => setSeeMessage(!seeMessage)}
         />
         {seeMessage ? (
-          <Text key="message" style={styles.prompt} selectable>
+          // Under its row's title, as a subtitle sits.
+          <Text
+            key="message"
+            variant="footnote"
+            tone="muted"
+            className="py-3 pr-4 pl-13"
+            selectable
+          >
             {BOT_IMPORT_EXPORT_PROMPT}
           </Text>
         ) : null}
@@ -82,7 +88,7 @@ export function MobileBotImportExportSteps(props: {
         {folder ? (
           <ListRow
             key="folder"
-            leading={<Folder size={18} color={colors.textSecondary} />}
+            leading={<Icon icon={Folder} size={20} color={colors.mutedForeground} />}
             title={folder.shown}
             subtitle={
               folder.count === 1
@@ -90,23 +96,19 @@ export function MobileBotImportExportSteps(props: {
                 : t('bots.import.folderItems_other', '{{count}} items', { count: folder.count })
             }
             accessory={
-              <Pressable
-                hitSlop={12}
-                accessibilityRole="button"
+              <IconButton
+                icon={X}
                 accessibilityLabel={t('bots.import.removePath', 'Remove {{name}}', {
                   name: getRuntimePathBasename(folder.path)
                 })}
                 onPress={props.onRemoveFolder}
-                style={({ pressed }) => pressed && styles.pressed}
-              >
-                <X size={16} color={colors.textMuted} />
-              </Pressable>
+              />
             }
           />
         ) : null}
         <ListRow
           key="choose"
-          leading={<FolderPlus size={18} color={colors.textPrimary} />}
+          leading={<Icon icon={FolderPlus} size={20} color={colors.mutedForeground} />}
           title={
             folder
               ? t('bots.import.chooseAnother', 'Choose another folder…')
@@ -120,16 +122,3 @@ export function MobileBotImportExportSteps(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Under its row's title, as a subtitle sits.
-  prompt: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingVertical: spacing.md
-  },
-  pressed: { opacity: 0.6 }
-}))

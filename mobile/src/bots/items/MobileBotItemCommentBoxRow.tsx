@@ -2,13 +2,12 @@
 // Send; in use, the field takes the box's full width above them, so a quote reads at full width. One tree
 // either way, so focus and a held mic survive the change.
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
-import { View, type TextInputInstance } from 'react-native'
+import type { TextInputInstance } from 'react-native'
 import {
   COMPOSER_CONTROL_SIZE,
   COMPOSER_LINE_HEIGHT
 } from '../../components/composer-input/composer-input-styles'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 import { MobileBotItemCompactTextMeasure } from './MobileBotItemCompactTextMeasure'
 import type { CompactTextMeasurement } from './bot-item-comment-box-expansion'
 
@@ -36,7 +35,6 @@ export function MobileBotItemCommentBoxRow({
   /** The mic, if any, and Send. */
   trail: ReactNode
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   // The controls' widths either side of the one-line field.
   const [leadWidth, setLeadWidth] = useState(0)
   const [trailWidth, setTrailWidth] = useState(0)
@@ -65,11 +63,14 @@ export function MobileBotItemCommentBoxRow({
         onMeasure={onCompactMeasure}
       />
       <View
+        // Open, filled like the answer card's field so the typing area stands out from the card and
+        // comment cards above; idle, over the action row, whose controls sit either side of it.
+        className={open ? 'w-full rounded-md bg-fill px-1 py-2' : 'absolute z-[1]'}
         style={
           open
-            ? [styles.field, styles.openField]
+            ? undefined
             : // Start and end, so the field stays between the controls in a right-to-left layout too.
-              [styles.field, styles.lineField, { start: leadWidth, end: trailWidth }]
+              { top: LINE_FIELD_TOP, start: leadWidth, end: trailWidth }
         }
         onLayout={open ? undefined : (event) => setIdleFieldHeight(event.nativeEvent.layout.height)}
       >
@@ -77,16 +78,20 @@ export function MobileBotItemCommentBoxRow({
       </View>
       {/* Its open middle passes taps to the one-line field above it. */}
       <View
-        style={[
-          styles.actions,
+        className={
           open
-            ? styles.actionsBelow
-            : { minHeight: Math.max(COMPOSER_CONTROL_SIZE, idleFieldHeight + 2 * LINE_FIELD_TOP) }
-        ]}
+            ? 'mt-2 flex-row items-center justify-between'
+            : 'flex-row items-center justify-between'
+        }
+        style={{
+          minHeight: open
+            ? COMPOSER_CONTROL_SIZE
+            : Math.max(COMPOSER_CONTROL_SIZE, idleFieldHeight + 2 * LINE_FIELD_TOP)
+        }}
         pointerEvents="box-none"
       >
         <View
-          style={lead ? styles.lead : null}
+          className={lead ? 'pe-2' : undefined}
           onLayout={(event) => {
             const width = event.nativeEvent.layout.width
             widthsRef.current.lead = width
@@ -97,7 +102,7 @@ export function MobileBotItemCommentBoxRow({
           {lead}
         </View>
         <View
-          style={styles.trail}
+          className="flex-row items-center gap-2 ps-2"
           onLayout={(event) => {
             const width = event.nativeEvent.layout.width
             widthsRef.current.trail = width
@@ -114,34 +119,9 @@ export function MobileBotItemCommentBoxRow({
 
 /** The controls' row height, so every round control sits level with the others and the line. */
 export function MobileBotItemCommentBoxSlot({ children }: { children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.slot}>{children}</View>
+  return (
+    <View className="justify-center" style={{ height: COMPOSER_CONTROL_SIZE }}>
+      {children}
+    </View>
+  )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  field: { width: '100%' },
-  // Filled like the answer card's field so the typing area stands out from the card and comment cards above.
-  openField: {
-    borderRadius: radii.control,
-    backgroundColor: colors.translucentFill,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.sm
-  },
-  // Over the action row, whose controls sit either side of it.
-  lineField: { position: 'absolute', top: LINE_FIELD_TOP, width: 'auto', zIndex: 1 },
-  actions: {
-    minHeight: COMPOSER_CONTROL_SIZE,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between'
-  },
-  actionsBelow: { marginTop: spacing.sm },
-  lead: { paddingEnd: spacing.sm },
-  slot: { height: COMPOSER_CONTROL_SIZE, justifyContent: 'center' },
-  trail: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingStart: spacing.sm
-  }
-}))

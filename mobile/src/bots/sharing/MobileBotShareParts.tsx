@@ -1,7 +1,6 @@
 // Share bot's part pages on the phone: each part's items, ticked by default, and each item's exact
 // text as it goes out. The desktop's BotShareLists, BotShareFlagPages and BotSharePartView.
 import type { ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
 import { Check, Eye } from 'lucide-react-native'
 import { BOT_SHARE_MAX_PICKS } from '../../../../src/shared/rpc-contract/bots-share-params'
 import { allMemory, pickedOf, toggled } from '../../../../src/shared/bots/bot-share-pick-lists'
@@ -10,14 +9,17 @@ import {
   toggledOutside,
   unpackableSkills
 } from '../../../../src/shared/bots/bot-share-skill-picks'
-import { TextField } from '../../components/composer-input/TextField'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow as OldListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { TextArea } from '../../ui/components/TextField'
+import { Icon } from '../../ui/icon'
+import { cn, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { botShareFlagLabel, botShareLines } from './bot-share-copy'
 import { FlagLine, FlagRow } from './MobileBotShareFiles'
 import {
@@ -32,11 +34,15 @@ import {
 
 /** The desktop's tick: a check square that is on, off, or can't be picked. */
 function ShareTick(props: { on: boolean }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
-    <View style={[styles.tick, props.on && styles.tickOn]}>
-      {props.on ? <Check size={13} color={colors.bgBase} strokeWidth={3} /> : null}
+    <View
+      className={cn(
+        'size-6 items-center justify-center rounded-sm border-[1.5px]',
+        props.on ? 'border-foreground bg-foreground' : 'border-muted-foreground'
+      )}
+    >
+      {props.on ? <Icon icon={Check} size={16} color={colors.background} /> : null}
     </View>
   )
 }
@@ -52,11 +58,10 @@ export function ShareTickRow(props: {
   onToggle?: (on: boolean) => void
   onPreview?: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const { onPreview } = props
   return (
-    <ListRow
+    <OldListRow
       leading={<ShareTick on={props.on} />}
       title={props.title}
       subtitle={props.subtitle}
@@ -68,18 +73,14 @@ export function ShareTickRow(props: {
       checked={props.on}
       onPress={props.onToggle ? () => props.onToggle?.(!props.on) : undefined}
       accessory={
-        props.onPreview ? (
-          <Pressable
-            hitSlop={10}
-            accessibilityRole="button"
+        onPreview ? (
+          <IconButton
+            icon={Eye}
             accessibilityLabel={t('bots.share.previewFile', 'Preview {{name}}', {
               name: props.title
             })}
-            onPress={props.onPreview}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <Eye size={18} color={colors.textMuted} />
-          </Pressable>
+            onPress={() => onPreview()}
+          />
         ) : undefined
       }
     />
@@ -327,7 +328,6 @@ function MemoryList({ ctx }: { ctx: ShareContext }) {
 }
 
 export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContext }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (list) {
     case 'skills':
@@ -340,7 +340,7 @@ export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContex
       return <MemoryList ctx={ctx} />
     case 'check':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {ctx.spots.map((spot) => {
             const page = shareFlagPage(spot, t)
             return (
@@ -351,11 +351,11 @@ export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContex
               />
             )
           })}
-        </SettingsSection>
+        </ListSection>
       )
     case 'notIncluded':
       return (
-        <SettingsSection first>
+        <ListSection first className="-mx-4">
           {ctx.candidate.notIncluded.map((entry) => (
             <ListRow
               key={entry}
@@ -363,35 +363,19 @@ export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContex
               subtitle={t('bots.share.review.notIncluded', 'Not included')}
             />
           ))}
-        </SettingsSection>
+        </ListSection>
       )
     case 'note':
       return (
-        <View style={styles.note}>
-          <TextField
+        <View className="pt-4">
+          <TextArea
+            label={t('bots.share.setupNote', 'Setup note')}
             value={ctx.note}
             onChangeText={ctx.setNote}
-            multiline
             maxLength={2000}
             autoFocus
-            accessibilityLabel={t('bots.share.setupNote', 'Setup note')}
           />
         </View>
       )
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  tick: {
-    width: 22,
-    height: 22,
-    borderRadius: radii.mark + 2,
-    borderWidth: 1.5,
-    borderColor: colors.textMuted,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  tickOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  pressed: { opacity: 0.6 },
-  note: { paddingTop: spacing.sm }
-}))

@@ -7,13 +7,11 @@ import {
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
 } from '../../../../src/shared/mcp-servers/mcp-servers'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow } from '../../ui/components/ListRow'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { mcpServersListRead } from '../../mcp-servers/mcp-server-operations'
 import { mcpServerTitle } from '../../mcp-servers/mcp-server-words'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botToolSetHostMcpServers } from './bot-tool-operations'
@@ -29,7 +27,6 @@ export function MobileBotHostMcpServersRow(props: {
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const colors = useMobileColors()
   const relayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const { client } = props
   const canonicalAgent = normalizeMcpAgentId(props.agent)
@@ -99,15 +96,14 @@ export function MobileBotHostMcpServersRow(props: {
             : new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
       }
       subtitleLines={1}
-      leading={<Server size={17} color={colors.textMuted} />}
-      accessory={
-        <MobileSwitch
-          value={pending ?? props.enabled}
-          disabled={!props.online || pending !== null}
-          accessibilityLabel={label}
-          onValueChange={set}
-        />
-      }
+      leading={{ kind: 'icon', icon: Server }}
+      disabled={!props.online}
+      toggle={{
+        value: pending ?? props.enabled,
+        pending: pending !== null,
+        accessibilityLabel: label,
+        onValueChange: set
+      }}
     />
   )
 }

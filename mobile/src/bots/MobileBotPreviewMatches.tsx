@@ -1,10 +1,9 @@
 // A bot row's preview with the words a search matched in bold.
-import { Text } from 'react-native'
 import {
   splitBotSearchText,
   type BotSearchRange
 } from '../../../src/shared/bots/bot-sidebar-search'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/primitives'
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
 // Scripts written without spaces, where any character can start a word.
@@ -14,7 +13,6 @@ const UNSPACED =
 /** A search's matches that start a word, drawn bold within the line, keyed by where each starts;
  *  a match inside a word stays plain, as half a word in bold reads as a typo. */
 export function BoldMatches({ text, ranges }: { text: string; ranges: readonly BotSearchRange[] }) {
-  const styles = useThemedStyles(stylesSheet)
   const parts = splitBotSearchText(
     text,
     ranges.filter(
@@ -31,7 +29,7 @@ export function BoldMatches({ text, ranges }: { text: string; ranges: readonly B
     <>
       {parts.map((part, at) =>
         part.marked ? (
-          <Text key={starts[at]} style={styles.previewMatch}>
+          <Text key={starts[at]} className="font-semibold text-foreground">
             {part.text}
           </Text>
         ) : (
@@ -41,7 +39,3 @@ export function BoldMatches({ text, ranges }: { text: string; ranges: readonly B
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  previewMatch: { fontWeight: '600', color: colors.textPrimary }
-}))

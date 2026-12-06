@@ -2,15 +2,13 @@
 // key, once for every bot on the host, then the app's sign-in at Composio in the phone's browser while the
 // host waits). Composio's pages are ordinary https pages.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Image, Text, View } from 'react-native'
 import { ArrowUpRight, ExternalLink } from 'lucide-react-native'
 import { COMPOSIO_PAGES, composioLogoUrl } from '../../../../src/shared/composio/composio-apps'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { TextField } from '../../components/composer-input/TextField'
-import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListRow } from '../../components/list/ListGroup'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { SheetHeader as OldSheetHeader } from '../../components/nav-bar/SheetHeader'
+import { useSheetPageTop } from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
@@ -25,12 +23,15 @@ import {
   rereadMobileComposio,
   type MobileComposio
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { Button } from '../../ui/components/Button'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { Text } from '../../ui/components/Text'
+import { Image, View } from '../../ui/primitives'
 import { MobileBotTextButton } from '../MobileBotTextButton'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type ComposioScope = {
   client: RpcClient | null
@@ -57,10 +58,10 @@ export function MobileBotComposioConnect(
     onDone: () => void
   }
 ) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, app, composio } = props
+  // The Paper header doesn't reset the sheet's scroll, as the old one did on each new page.
+  useSheetPageTop(app.name)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [own, setOwn] = useState(false)
@@ -130,15 +131,20 @@ export function MobileBotComposioConnect(
   })
 
   if (composio.status === null) {
-    return <MobileStateView loading title={t('bots.composio.reading', 'Reading Composio…')} />
+    return (
+      <View className="flex-1 items-center justify-center p-6">
+        <Spinner label={t('bots.composio.reading', 'Reading Composio…')} />
+      </View>
+    )
   }
   if (!keyReady) {
     return <MobileBotComposioKey {...props} />
   }
   const header = (
     <SheetHeader
+      kind="form"
       title={app.name}
-      leading={{ label: t('bots.apps.close', 'Close'), onPress: props.onClose }}
+      cancel={{ label: t('bots.apps.close', 'Close'), onPress: props.onClose }}
     />
   )
   if (own) {
@@ -159,16 +165,20 @@ export function MobileBotComposioConnect(
             { app: app.name }
           )}
         >
-          <SheetPrimaryButton
-            label={t('chat.botCards.composio.openAuthConfigs', 'Open Auth Configs')}
-            icon={ExternalLink}
-            onPress={() => openConnectorLink(COMPOSIO_PAGES.authConfigs)}
-          />
-          <MobileStateButton
-            label={t('chat.botCards.composio.checkAgain', 'Check again')}
-            disabled={busy}
-            onPress={() => void connect()}
-          />
+          <View className="items-center gap-3">
+            <Button
+              label={t('chat.botCards.composio.openAuthConfigs', 'Open Auth Configs')}
+              size="lg"
+              icon={ExternalLink}
+              onPress={() => openConnectorLink(COMPOSIO_PAGES.authConfigs)}
+            />
+            <Button
+              label={t('chat.botCards.composio.checkAgain', 'Check again')}
+              variant="secondary"
+              disabled={busy}
+              onPress={() => void connect()}
+            />
+          </View>
         </MobileStateView>
       </>
     )
@@ -206,16 +216,17 @@ export function MobileBotComposioConnect(
         }
       >
         {failure ? (
-          <SheetPrimaryButton
+          <Button
             label={t('bots.composio.tryAgain', 'Try again')}
+            size="lg"
             disabled={busy || !props.online}
             onPress={again}
           />
         ) : (
-          <>
-            <View style={styles.waiting}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={styles.waitingText}>
+          <View className="items-center gap-3">
+            <View className="flex-row items-center justify-center gap-2">
+              <Spinner />
+              <Text variant="footnote" tone="muted" className="shrink">
                 {t(
                   'chat.botCards.composio.connecting',
                   'Waiting for you to finish signing in, in your browser'
@@ -223,21 +234,22 @@ export function MobileBotComposioConnect(
               </Text>
             </View>
             {page ? (
-              <MobileStateButton
+              <Button
                 label={t('bots.apps.openPageAgain', 'Open page again')}
+                variant="secondary"
                 onPress={() => openConnectorLink(page)}
               />
             ) : null}
-          </>
+          </View>
         )}
       </MobileStateView>
       {failure ? null : (
-        <SettingsNote>
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
           {t(
             'bots.apps.closeKeepsSigningIn',
             'Sign-in continues in your browser if you close this.'
           )}
-        </SettingsNote>
+        </Text>
       )}
     </>
   )
@@ -261,8 +273,6 @@ export function MobileBotComposioFixKey(props: ComposioScope & { onClose: () => 
 
 /** The host's Composio key: asked before an app's sign-in, or alone (Fix key) to replace a refused one. */
 export function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client } = props
   const clipboard = useClipboardReader()
@@ -296,7 +306,7 @@ export function MobileBotComposioKey(props: ComposioScope & { onClose: () => voi
   }
   return (
     <>
-      <SheetHeader
+      <OldSheetHeader
         title={
           rejected
             ? t('chat.botCards.composio.replaceKey', 'Replace key')
@@ -313,68 +323,66 @@ export function MobileBotComposioKey(props: ComposioScope & { onClose: () => voi
       />
       {props.banner}
       {rejected ? (
-        <SettingsNote>
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
           {t(
             'chat.botCards.composio.keyRejectedNote',
             'Composio no longer accepts the saved key. Make a new one in Composio under Settings, API Keys.'
           )}
-        </SettingsNote>
+        </Text>
       ) : null}
-      <SettingsSection first={!rejected}>
-        <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-          accent
-          title={t('bots.composio.key.getKey', 'Get a key')}
-          accessibilityRole="link"
-          onPress={() => openConnectorLink(COMPOSIO_PAGES.apiKeys)}
-        />
-      </SettingsSection>
-      <TextField
-        style={styles.field}
-        label={t('bots.composio.key.label', 'Composio API key')}
-        placeholder={t('bots.composio.key.placeholder', 'Paste your key')}
-        value={key}
-        onChangeText={setKey}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        editable={!busy}
-        returnKeyType="done"
-        onSubmitEditing={save}
-        trailing={
-          <MobileBotTextButton
-            label={t('bots.slack.token.paste', 'Paste')}
-            onPress={() =>
-              void clipboard
-                .readText()
-                .then((text) => setKey(text.trim()))
-                .catch(() => {})
-            }
+      <View className="-mx-4">
+        <ListSection first={!rejected}>
+          <ListRow
+            leading={{ kind: 'icon', icon: ArrowUpRight }}
+            tone="action"
+            title={t('bots.composio.key.getKey', 'Get a key')}
+            onPress={() => openConnectorLink(COMPOSIO_PAGES.apiKeys)}
           />
-        }
-      />
+        </ListSection>
+      </View>
+      <View className="pt-6">
+        <TextField
+          label={t('bots.composio.key.label', 'Composio API key')}
+          placeholder={t('bots.composio.key.placeholder', 'Paste your key')}
+          value={key}
+          onChangeText={setKey}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          editable={!busy}
+          returnKeyType="done"
+          onSubmitEditing={save}
+          trailing={
+            <MobileBotTextButton
+              label={t('bots.slack.token.paste', 'Paste')}
+              onPress={() =>
+                void clipboard
+                  .readText()
+                  .then((text) => setKey(text.trim()))
+                  .catch(() => {})
+              }
+            />
+          }
+        />
+      </View>
       {error ? (
-        <SettingsNote error>{error}</SettingsNote>
+        <Text
+          variant="footnote"
+          tone="danger"
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          className="px-4 pt-2"
+        >
+          {error}
+        </Text>
       ) : (
-        <SettingsNote>
+        <Text variant="footnote" tone="muted" className="px-4 pt-2">
           {t('bots.apps.composio.keyOnHost', 'Stored on {{host}}; bots never see it.', {
             host: props.hostName
           })}
-        </SettingsNote>
+        </Text>
       )}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  field: { marginTop: spacing.lg },
-  waiting: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.md
-  },
-  waitingText: { flexShrink: 1, color: colors.textSecondary, fontSize: 13 }
-}))

@@ -3,8 +3,8 @@
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Back returns to the list; up and down step through it, "4 of 6".
 import { useRef } from 'react'
-import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
-import { House, MessageSquare } from 'lucide-react-native'
+import type { TextInputInstance } from 'react-native'
+import { CircleAlert, House, MessageSquare } from 'lucide-react-native'
 import type { Bot } from '../../../../src/shared/bot-types'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
@@ -19,16 +19,21 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
-import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListRow'
+import { ListGroup } from '../../components/list/ListGroup'
+import { ListRow as GroupRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { radii, spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, ScrollView, styled, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
@@ -59,6 +64,9 @@ import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
+
+// The host lays out by style; className reaches it as one.
+const MenuHost = styled(MobileNativeChatComposerMenuHost)
 
 export function MobileBotItemPage({
   client,
@@ -103,8 +111,7 @@ export function MobileBotItemPage({
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const view = usePhoneBotItemView({ client, uid, reads })
@@ -169,26 +176,27 @@ export function MobileBotItemPage({
   )
   if (!item) {
     return (
-      <View style={styles.page}>
+      <View className="flex-1 bg-popover">
         {back}
         {view.failed ? (
-          <View style={styles.missing}>
-            <Text style={styles.missingTitle}>
-              {t('bots.items.open.failed', 'Couldn’t open this item.')}
-            </Text>
-            <Text style={styles.missingBody}>
-              {view.notFound
+          <EmptyState
+            icon={CircleAlert}
+            title={t('bots.items.open.failed', 'Couldn’t open this item.')}
+            body={
+              view.notFound
                 ? t(
                     'bots.items.open.notFound',
                     '{{host}} didn’t find it. It may belong to a bot on another computer.',
                     { host: hostName }
                   )
-                : t('bots.items.open.noAnswer', '{{host}} didn’t answer.', { host: hostName })}
-            </Text>
-            <MobileBotTextButton label={t('bots.items.retry', 'Retry')} onPress={view.retry} />
-          </View>
+                : t('bots.items.open.noAnswer', '{{host}} didn’t answer.', { host: hostName })
+            }
+            action={{ label: t('bots.items.retry', 'Retry'), onPress: view.retry }}
+          />
         ) : (
-          <Text style={styles.missingBody}>{t('bots.items.loading', 'Loading items…')}</Text>
+          <View className="flex-1 items-center justify-center">
+            <Spinner label={t('bots.items.loading', 'Loading items…')} />
+          </View>
         )}
       </View>
     )
@@ -199,14 +207,14 @@ export function MobileBotItemPage({
   return links.around(
     // Paths in the item's text open as the item's file links do, as chat's do in chat.
     <MobileNativeChatOpenFileContext value={onOpenFile}>
-      <View style={styles.page}>
+      <View className="flex-1 bg-popover">
         {back}
-        <MobileNativeChatComposerMenuHost style={styles.scroll}>
-          <View style={styles.scroll}>
+        <MenuHost className="flex-1">
+          <View className="flex-1">
             <ScrollView
               ref={jump.ref}
-              style={styles.scroll}
-              contentContainerStyle={styles.content}
+              className="flex-1"
+              contentContainerClassName="pb-4"
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               onContentSizeChange={jump.onContentSizeChange}
@@ -219,94 +227,109 @@ export function MobileBotItemPage({
               onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
-              <View style={[styles.head, !item.description && styles.titleOnly]}>
-                <Text style={styles.title}>{item.title}</Text>
+              {/* Its text on the rows' text edge; a description brings its own bottom pad (or its Show
+                  more row, whose height is that space). */}
+              <View className={cn('gap-1 px-4 pt-4', !item.description && 'pb-2')}>
+                <Text variant="title">{item.title}</Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
               {view.failed ? (
-                <ListGroup>
-                  <ListRow
-                    title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
-                    subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
-                    accessory={
-                      <MobileBotTextButton
-                        label={t('bots.items.retry', 'Retry')}
-                        onPress={view.retry}
-                      />
-                    }
-                  />
-                </ListGroup>
+                <View className="-mx-4">
+                  <ListSection>
+                    <ListRow
+                      title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
+                      subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
+                      trailing={
+                        <MobileBotTextButton
+                          label={t('bots.items.retry', 'Retry')}
+                          onPress={view.retry}
+                        />
+                      }
+                    />
+                  </ListSection>
+                </View>
               ) : null}
               {closed && item.closeNote ? (
-                <View style={styles.note}>
-                  <Text style={styles.noteText}>
+                <View className="mt-6 rounded-lg bg-card px-4 py-3">
+                  <Text variant="footnote" tone="muted">
                     {item.status === 'canceled'
                       ? t('bots.items.view.canceledNote', 'Canceled:')
                       : t('bots.items.view.doneNote', 'Done:')}{' '}
-                    <Text style={styles.noteBody}>{item.closeNote}</Text>
+                    <Text variant="footnote">{item.closeNote}</Text>
                   </Text>
                 </View>
               ) : null}
-              <ListGroup>
-                <ListRow
-                  title={t('bots.items.field.status', 'Status')}
-                  {...(item.status === 'waiting' && item.wait
-                    ? { subtitle: item.wait.text, subtitleLines: 0 }
-                    : {})}
-                  accessory={
-                    <View style={styles.value}>
-                      <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
-                      <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
-                    </View>
-                  }
-                  picker
-                  disabled={!online || view.failed}
-                  onPress={() => setSheet({ kind: 'status', item })}
-                />
-                {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
-                  <ListRow
-                    title={t('bots.items.field.snoozed', 'Snoozed')}
+              {/* The old group: the wait under Status shows in full, which the Paper row cuts at two lines. */}
+              <View className="pt-6">
+                <ListGroup>
+                  <GroupRow
+                    title={t('bots.items.field.status', 'Status')}
+                    {...(item.status === 'waiting' && item.wait
+                      ? { subtitle: item.wait.text, subtitleLines: 0 }
+                      : {})}
                     accessory={
-                      <Text style={styles.valueText}>
-                        {t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                          when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
-                        })}
-                      </Text>
+                      <View className="max-w-[180px] flex-row items-center gap-2">
+                        <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+                        <Text tone="muted" className="shrink">
+                          {botItemStatusName(item.status, t)}
+                        </Text>
+                      </View>
                     }
                     picker
                     disabled={!online || view.failed}
-                    onPress={() => setSheet({ kind: 'snooze', items: [item] })}
+                    onPress={() => setSheet({ kind: 'status', item })}
                   />
-                ) : null}
-                <ListRow
-                  title={t('bots.items.field.chat', 'Chat')}
-                  accessory={
-                    <View style={styles.value}>
-                      <ChatIcon size={14} color={colors.textSecondary} />
-                      <Text style={styles.valueText} numberOfLines={1}>
-                        {chatTitle}
-                      </Text>
-                    </View>
-                  }
-                  navigates
-                  onPress={() => onOpenChat(item)}
-                />
-              </ListGroup>
+                  {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
+                    <GroupRow
+                      title={t('bots.items.field.snoozed', 'Snoozed')}
+                      accessory={
+                        <Text tone="muted" className="shrink">
+                          {t('bots.items.snooze.rowUntil', 'until {{when}}', {
+                            when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
+                          })}
+                        </Text>
+                      }
+                      picker
+                      disabled={!online || view.failed}
+                      onPress={() => setSheet({ kind: 'snooze', items: [item] })}
+                    />
+                  ) : null}
+                  <GroupRow
+                    title={t('bots.items.field.chat', 'Chat')}
+                    accessory={
+                      <View className="max-w-[180px] flex-row items-center gap-2">
+                        <Icon icon={ChatIcon} size={16} color={colors.mutedForeground} />
+                        <Text tone="muted" className="shrink" numberOfLines={1}>
+                          {chatTitle}
+                        </Text>
+                      </View>
+                    }
+                    navigates
+                    onPress={() => onOpenChat(item)}
+                  />
+                </ListGroup>
+              </View>
               {item.doneMeans ? (
-                <View style={styles.doneMeans}>
-                  <Text style={styles.doneMeansLabel}>
+                <View className="mt-6 gap-0.5 rounded-lg bg-card px-4 py-3">
+                  <Text variant="footnote" tone="muted">
                     {t('bots.items.field.doneMeans', 'Done means')}
                   </Text>
-                  <Text style={styles.doneMeansText}>{item.doneMeans}</Text>
+                  <Text>{item.doneMeans}</Text>
                 </View>
               ) : null}
               {links.section}
-              <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
+              <View className="px-4 pt-6 pb-2">
+                <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+                  {t('bots.items.view.activity', 'Activity')}
+                </Text>
+              </View>
               {view.hasEarlier ? (
-                <MobileBotTextButton
-                  label={t('bots.items.view.showEarlier', 'Show earlier')}
-                  onPress={view.loadEarlier}
-                />
+                <View className="items-start pb-2">
+                  <MobileBotTextButton
+                    label={t('bots.items.view.showEarlier', 'Show earlier')}
+                    onPress={view.loadEarlier}
+                  />
+                </View>
               ) : null}
               <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                 <MobileBotItemActivity
@@ -324,20 +347,23 @@ export function MobileBotItemPage({
               </ItemWaitChatOpener>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-            <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
+            <MobileEdgeFade edge="bottom" color={colors.popover} />
             <MobileNativeChatFloatingControls
               showJumpToTail={jump.tail.showJumpToTail}
               onJumpToTail={jump.jumpToTail}
             />
           </View>
           <View
-            style={askShown ? styles.askDock : undefined}
+            // As chat caps its card: the activity stays in view and a tall card scrolls inside.
+            className={askShown ? 'max-h-[60%] min-h-0 shrink' : undefined}
             onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
           >
-            <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
+            {/* The card's own inset is the chat's screen edge; the page already has one, so its edge
+                meets the groups'. */}
+            <View className={askShown ? '-mx-2 min-h-0 shrink' : 'hidden'}>{ask.card}</View>
             <MobileBotItemAskStrip prompt={ask.strip} />
             {/* Kept mounted under the card, so its draft and photos stay put. */}
-            <View style={askShown ? styles.hidden : undefined}>
+            <View className={askShown ? 'hidden' : undefined}>
               <MobileBotItemCommentBox
                 client={client}
                 item={item}
@@ -365,51 +391,8 @@ export function MobileBotItemPage({
               />
             </View>
           </View>
-        </MobileNativeChatComposerMenuHost>
+        </MenuHost>
       </View>
     </MobileNativeChatOpenFileContext>
   )
 }
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  hidden: { display: 'none' },
-  // As chat caps its card: the activity stays in view and a tall card scrolls inside.
-  askDock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  // The card's own inset is the chat's screen edge; here the page already has one, so its edge meets the groups'.
-  askSlot: { flexShrink: 1, minHeight: 0, marginHorizontal: -spacing.sm },
-  scroll: { flex: 1 },
-  content: { gap: spacing.sm, paddingBottom: spacing.lg },
-  // Two edges: the groups' at the page inset, every text line at the rows' text. 16 below the header and,
-  // with the content gap, 16 above the first group; a description brings its own bottom pad (or its Show
-  // more row, whose height is that space).
-  head: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.lg, gap: spacing.xs },
-  titleOnly: { paddingBottom: spacing.sm },
-  title: { ...type.detailTitle, color: colors.textPrimary },
-  note: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup
-  },
-  noteText: { ...type.footnote, color: colors.textMuted },
-  noteBody: { color: colors.textPrimary },
-  value: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, maxWidth: 180 },
-  valueText: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1 },
-  doneMeans: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md,
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    gap: 2
-  },
-  doneMeansLabel: { ...type.footnote, color: colors.textMuted },
-  doneMeansText: { ...type.body, color: colors.textPrimary },
-  missing: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
-  missingTitle: { ...type.emptyTitle, color: colors.textPrimary, textAlign: 'center' },
-  missingBody: {
-    ...type.emptyBody,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing.lg
-  }
-}))

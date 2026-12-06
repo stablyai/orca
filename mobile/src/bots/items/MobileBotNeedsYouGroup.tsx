@@ -3,7 +3,6 @@
 // is a glyph, a title, one line, its age and the answers the phone can give. Five rows, then Show N more;
 // approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
 import { useState, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
@@ -18,7 +17,9 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouUnanswered } from './needs-you-held-answers'
@@ -36,8 +37,6 @@ export type { PhoneAskOwner }
 
 type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
 
-const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
-
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
 function AccessAskRow({
   request,
@@ -51,7 +50,7 @@ function AccessAskRow({
   disabled: boolean
   onOpen: () => void
 } & Pick<Parameters<typeof AccessAnswers>[0], 'answer' | 'decline'>) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const title = t('bots.needs.access', '{{person}} asked for access', {
     person: accessRequestPerson(request)
@@ -64,7 +63,7 @@ function AccessAskRow({
         .filter(Boolean)
         .join(' · ')}
       subtitleLines={1}
-      leading={<UserPlus {...NEED_GLYPH} color={colors.agentQuestion} />}
+      leading={<Icon icon={UserPlus} size={20} color={colors.warningText} />}
       accessory={<MobileBotRowAge at={request.createdAt} now={now} />}
       disabled={disabled}
       accessibilityRole="button"
@@ -100,7 +99,7 @@ function PairedAskRow({
   disabled: boolean
   onOpen: (() => void) | null
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { title, subtitle } = pairedServerAskRowText(card, ask.title, botName, t)
   return (
@@ -109,7 +108,7 @@ function PairedAskRow({
       emphasis="content"
       subtitle={subtitle}
       subtitleLines={1}
-      leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
+      leading={<Icon icon={Shield} size={20} color={colors.warningText} />}
       accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
       disabled={disabled || !onOpen}
       accessibilityRole="button"
@@ -133,7 +132,7 @@ function ConnectorsAskRow({
   disabled: boolean
   onOpen: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [only] = needs
   const several = needs.length > 1
@@ -152,7 +151,7 @@ function ConnectorsAskRow({
           : only.need
       }
       subtitleLines={1}
-      leading={<KeyRound {...NEED_GLYPH} color={colors.agentQuestion} />}
+      leading={<Icon icon={KeyRound} size={20} color={colors.warningText} />}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={t('bots.needs.fixConnector', 'Open {{name}}', { name: title })}

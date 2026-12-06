@@ -4,23 +4,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
 import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostReadClient } from '../../query/host-read-client'
-import {
-  SettingsEmptyRow,
-  SettingsNote,
-  SettingsSection
-} from '../../settings/settings-screen-frame'
-import { spacing, type MobilePalette } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { SettingsEmptyRow, SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { SearchField } from '../../ui/components/SearchField'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
 import {
@@ -106,10 +102,6 @@ type SkillSource = {
   skills: readonly { id: string; name: string; description: string | null }[]
 }
 
-const folderIcon = (colors: MobilePalette, dim = false) => (
-  <Folder size={18} color={dim ? colors.textMuted : colors.textPrimary} strokeWidth={2} />
-)
-
 /** A linked project: its skills open on their own page; on another host or gone, one line says so. */
 function ProjectRow(props: {
   project: PhoneSkillProject
@@ -117,13 +109,12 @@ function ProjectRow(props: {
   guardPress: (onPress: () => void) => () => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const { project } = props
   const local = project.status === 'local'
   const count = local && project.skillsDir ? project.skills.length : 0
   return (
     <ListRow
-      leading={folderIcon(colors, !local)}
+      leading={{ kind: 'icon', icon: Folder }}
       title={project.name}
       subtitle={
         project.status === 'remote'
@@ -152,11 +143,16 @@ function SkillListPage(props: { source: SkillSource; banner: ReactNode; onBack: 
         onBack={{ label: t('bots.skills.back', 'Back to Skills'), onPress: props.onBack }}
       />
       {props.banner}
-      <SettingsSection first>
+      <ListSection className="-mx-4" first>
         {props.source.skills.map((skill) => (
-          <ListRow key={skill.id} title={skill.name} subtitle={skill.description ?? undefined} />
+          <ListRow
+            key={skill.id}
+            title={skill.name}
+            subtitle={skill.description ?? undefined}
+            subtitleLines={2}
+          />
         ))}
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }
@@ -171,7 +167,7 @@ export function MobileBotSkillsPage(
     onBack: () => void
   }
 ) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [linking, setLinking] = useState(false)
   // Which list is open, the bot's own or a project's id, so a re-read scan updates it.
@@ -235,11 +231,13 @@ export function MobileBotSkillsPage(
         <SettingsNote>{botSkillsListedNote(bot.agent, bot.name, t)}</SettingsNote>
       ) : null}
       {scan === null ? (
-        <MobileStateView loading title={t('bots.skills.reading', 'Reading its skills…')} />
+        <View className="pt-4">
+          <Spinner label={t('bots.skills.reading', 'Reading its skills…')} />
+        </View>
       ) : (
-        <SettingsSection
+        <ListSection
+          className="-mx-4"
           first
-          separatorInset={LIST_LEADING_INSET}
           footer={t('bots.skills.nextChat', 'Skills load in {{bot}}’s next chat.', {
             bot: bot.name
           })}
@@ -247,13 +245,14 @@ export function MobileBotSkillsPage(
           {own ? (
             <ListRow
               key="own"
-              leading={folderIcon(colors)}
+              leading={{ kind: 'icon', icon: Folder }}
               title={ownName}
               subtitle={
                 ownSkills.length > 0
                   ? skillCount(t, ownSkills.length)
                   : t('bots.skills.ownNone', 'No skills of its own yet.')
               }
+              subtitleLines={2}
               navigates={ownSkills.length > 0}
               onPress={ownSkills.length > 0 ? () => setOpened(OWN) : undefined}
             />
@@ -271,8 +270,8 @@ export function MobileBotSkillsPage(
                     project: project.name
                   }),
                   icon: Unlink,
-                  background: colors.statusRed,
-                  foreground: colors.onStatusRed,
+                  background: colors.danger,
+                  foreground: colors.brandForeground,
                   onPress: () => remove(repoId)
                 }}
               >
@@ -287,12 +286,13 @@ export function MobileBotSkillsPage(
             ) : null
           })}
           <ListRow
-            leading={<Plus size={18} color={colors.textPrimary} strokeWidth={2} />}
+            key="link"
+            leading={{ kind: 'icon', icon: Plus }}
             title={t('bots.skills.link', 'Link a project')}
             disabled={!props.online}
             onPress={() => setLinking(true)}
           />
-        </SettingsSection>
+        </ListSection>
       )}
     </>
   )
@@ -308,7 +308,6 @@ function LinkProjectPage(
     onBack: () => void
   }
 ) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { client, linked } = props
   const [query, setQuery] = useState('')
@@ -377,18 +376,22 @@ function LinkProjectPage(
         onBack={{ label: t('bots.skills.back', 'Back to Skills'), onPress: props.onBack }}
       />
       {props.banner}
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t('bots.skills.search', 'Search projects')}
-        style={styles.search}
-      />
+      <View className="pt-2">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('bots.skills.search', 'Search projects')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+        />
+      </View>
       {repos === null ? (
-        <MobileStateView loading title={t('bots.skills.reading', 'Reading its skills…')} />
+        <View className="pt-4">
+          <Spinner label={t('bots.skills.reading', 'Reading its skills…')} />
+        </View>
       ) : (
-        <ListGroup>
+        <ListSection className="-mx-4" first>
           {shown.length === 0 ? (
-            <SettingsEmptyRow>
+            <SettingsEmptyRow key="none">
               {t('bots.skills.noMatch', 'No projects match your search.')}
             </SettingsEmptyRow>
           ) : null}
@@ -401,19 +404,14 @@ function LinkProjectPage(
                 title={repo.displayName}
                 value={detail(view)}
                 selected={isLinked}
-                accessibilityRole="checkbox"
                 // A linked project on another host can still be unlinked.
                 disabled={!props.online || (view?.status === 'remote' && !isLinked)}
                 onPress={() => toggle(repo.id)}
               />
             )
           })}
-        </ListGroup>
+        </ListSection>
       )}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  search: { marginTop: spacing.sm, marginBottom: spacing.md }
-}))

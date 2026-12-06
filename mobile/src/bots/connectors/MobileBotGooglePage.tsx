@@ -9,14 +9,16 @@ import {
   GOOGLE_CHOICE_SERVICES,
   GOOGLE_SERVICE_CHOICES
 } from '../../../../src/shared/google/google-scopes'
-import { ListRow } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
@@ -33,7 +35,6 @@ import {
   useGoogleAccountCalls,
   type PhoneGoogle
 } from './phone-google-accounts'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 /** What a new account asks for: what this one has, as the desktop's Add another Google account. */
@@ -62,7 +63,6 @@ export function MobileBotGooglePage(props: {
   /** Google's sign-in; `account`: the account page to come back to. */
   onSignIn: (ask: GoogleSignInAsk, account?: string) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, google, hostName } = props
   // An older host signs Google in only itself, so its pages say so instead.
@@ -192,16 +192,15 @@ export function MobileBotGooglePage(props: {
     // An ended sign-in's one fix, in the slot its services had.
     const reconnectGroup = (account: GoogleAccount, back: string | undefined) =>
       signsIn ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
-            leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-            accent
+            leading={{ kind: 'icon', icon: ArrowUpRight }}
+            tone="action"
             title={t('bots.google.reconnect', 'Reconnect')}
-            accessibilityRole="link"
             disabled={!props.online}
             onPress={() => props.onSignIn({ account: account.email }, back)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null
     if (opened) {
       const canSetDefault =
@@ -226,21 +225,24 @@ export function MobileBotGooglePage(props: {
             servicesGroup(opened, true)
           )}
           {canSetDefault ? (
-            <SettingsSection first={opened === shown && opened.status !== 'reconnect'}>
+            <ListSection
+              first={opened === shown && opened.status !== 'reconnect'}
+              className="-mx-4"
+            >
               <ListRow
                 title={t('bots.google.setDefault', 'Set as default')}
-                accent
+                tone="action"
                 disabled={!props.online}
-                accessibilityRole="button"
                 onPress={() => {
                   makeDefault(opened.email)
                   setOpenAccount(null)
                 }}
               />
-            </SettingsSection>
+            </ListSection>
           ) : null}
-          <SettingsSection
+          <ListSection
             first={opened === shown && opened.status !== 'reconnect' && !canSetDefault}
+            className="-mx-4"
           >
             {[false, true].map((revoke) => (
               <ListRow
@@ -252,13 +254,12 @@ export function MobileBotGooglePage(props: {
                         host: hostName
                       })
                 }
-                destructive
+                tone="destructive"
                 disabled={!props.online}
-                accessibilityRole="button"
                 onPress={() => setDisconnecting({ email: opened.email, revoke })}
               />
             ))}
-          </SettingsSection>
+          </ListSection>
         </>
       )
     }
@@ -325,14 +326,15 @@ export function MobileBotGooglePage(props: {
           onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
           trailingButtons={
             menu.length > 0 ? (
-              <NavBarButton
-                ref={menuAnchor}
-                icon={Ellipsis}
-                accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-                  name: BOT_CONNECTOR_NAMES.google
-                })}
-                onPress={() => setMenuOpen(true)}
-              />
+              <View ref={menuAnchor} collapsable={false}>
+                <IconButton
+                  icon={Ellipsis}
+                  accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                    name: BOT_CONNECTOR_NAMES.google
+                  })}
+                  onPress={() => setMenuOpen(true)}
+                />
+              </View>
             ) : undefined
           }
         />
@@ -344,14 +346,14 @@ export function MobileBotGooglePage(props: {
                 host: hostName
               })}
             </SettingsNote>
-            <SettingsSection>
+            <ListSection className="-mx-4">
               <ListRow
                 title={t('bots.google.connect', 'Connect Google')}
                 navigates
                 disabled={!props.online}
                 onPress={props.onConnect}
               />
-            </SettingsSection>
+            </ListSection>
           </>
         ) : null}
         {status ? <SettingsNote>{status}</SettingsNote> : null}
@@ -361,10 +363,11 @@ export function MobileBotGooglePage(props: {
             : servicesGroup(shown, false)
           : null}
         {accounts.length > 0 ? (
-          <SettingsSection
-            title={
+          <ListSection
+            header={
               several ? t('bots.google.accounts', 'Accounts') : t('bots.connect.account', 'Account')
             }
+            className="-mx-4"
           >
             {accounts.map((account) => (
               <ListRow
@@ -380,20 +383,19 @@ export function MobileBotGooglePage(props: {
                 onPress={() => setOpenAccount(account.email)}
               />
             ))}
-          </SettingsSection>
+          </ListSection>
         ) : null}
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={t('bots.google.bot.removeFrom', 'Remove Google from {{name}}…', {
               name: bot.name
             })}
-            destructive
+            tone="destructive"
             disabled={!props.online || busy}
-            accessibilityRole="button"
             onPress={() => setConfirmRemove(true)}
           />
-        </SettingsSection>
-        <PullDownMenu
+        </ListSection>
+        <Menu
           visible={menuOpen}
           anchorRef={menuAnchor}
           onClose={() => setMenuOpen(false)}

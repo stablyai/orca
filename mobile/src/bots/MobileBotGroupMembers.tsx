@@ -1,13 +1,11 @@
 import { botFailureMessage, botFailureOutdatedPeer } from './bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
 import { Check, Users } from 'lucide-react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListGroup, ListRow } from '../components/list/ListGroup'
-import { SettingsNote } from '../settings/settings-screen-frame'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
@@ -17,7 +15,6 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
 import { useBotPurposes } from './use-bot-purposes'
-import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
@@ -26,8 +23,12 @@ import {
   botGroupUnchanged
 } from '../../../src/shared/bots/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../theme/themed-styles'
+import { ListRow as PaperListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { Pressable, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 /** New group and Edit group in one sheet: a live picture, the name, then the bots to pick. */
 export function MobileBotGroupMembers({
@@ -46,8 +47,7 @@ export function MobileBotGroupMembers({
   onClose: () => void
   onSaved: (group: BotGroup) => void
 }) {
-  const styles = useThemedStyles(groupStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   // In pick order: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(
@@ -146,11 +146,11 @@ export function MobileBotGroupMembers({
           busy
         }}
       />
-      <View style={styles.picture}>
+      <View className="items-center pt-3">
         {/* Mounted while empty too, so the first face picked pops in like the rest. */}
         <MobileBotFaceStack
           slot={96}
-          ringColor={colors.sheetSurface}
+          ringColor={colors.popover}
           pop
           faces={[
             ...picked.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })),
@@ -162,12 +162,12 @@ export function MobileBotGroupMembers({
         />
         {picked.length + remote.length === 0 ? (
           // The desktop dialog's empty picture, so the space reads as the group's picture to come.
-          <View style={[styles.emptyPicture, styles.emptyPictureOver]}>
-            <Users size={28} strokeWidth={1.5} color={colors.textMuted} />
+          <View className="absolute top-3 m-3.5 size-17 items-center justify-center rounded-full border border-dashed border-input">
+            <Icon icon={Users} size={24} color={colors.mutedForeground} />
           </View>
         ) : null}
       </View>
-      <View style={styles.nameField}>
+      <View className="py-3">
         <TextField
           value={name}
           onChangeText={setName}
@@ -176,7 +176,7 @@ export function MobileBotGroupMembers({
         />
         {suggestion ? (
           <Pressable accessibilityRole="button" onPress={() => setName(suggestion)}>
-            <Text style={[styles.label, styles.centered, styles.suggestion]}>
+            <Text variant="caption" tone="muted" className="pt-2 text-center">
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>
           </Pressable>
@@ -197,9 +197,9 @@ export function MobileBotGroupMembers({
               }
               accessory={
                 checked ? (
-                  <Check size={17} color={colors.textPrimary} strokeWidth={2.4} />
+                  <Icon icon={Check} size={20} color={colors.brandText} />
                 ) : (
-                  <View style={styles.checkSpace} />
+                  <View className="w-5" />
                 )
               }
               checked={checked}
@@ -212,39 +212,37 @@ export function MobileBotGroupMembers({
       </ListGroup>
       {remote.length > 0 ? (
         // Kept as they are, so in a group of their own with no checks: none can be picked or dropped here.
-        <View style={styles.remote}>
-          <ListGroup separatorInset={LIST_FACE_INSET}>
-            {remote.map((bot) => (
-              <ListRow
-                key={`${bot.environmentId}:${bot.botId}`}
-                title={bot.name}
-                emphasis="content"
-                leading={
-                  <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={LIST_FACE_SLOT} />
-                }
-                subtitle={bot.computer}
-                subtitleLines={1}
-              />
-            ))}
-          </ListGroup>
-          <SettingsNote>
-            {t(
-              'bots.groups.remoteOnComputer',
-              'Add or remove bots from other computers in Orca on {{host}}.',
-              { host: hostName }
-            )}
-          </SettingsNote>
-        </View>
+        <ListSection
+          className="-mx-4"
+          footer={t(
+            'bots.groups.remoteOnComputer',
+            'Add or remove bots from other computers in Orca on {{host}}.',
+            { host: hostName }
+          )}
+        >
+          {remote.map((bot) => (
+            <PaperListRow
+              key={`${bot.environmentId}:${bot.botId}`}
+              title={bot.name}
+              leading={{
+                kind: 'custom',
+                node: <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={40} />,
+                width: 40
+              }}
+              subtitle={bot.computer}
+            />
+          ))}
+        </ListSection>
       ) : null}
-      {missing ? <SettingsNote>{missing}</SettingsNote> : null}
+      {missing ? <GroupNote>{missing}</GroupNote> : null}
       {defaultId && !selected.includes(defaultId) ? (
-        <SettingsNote>
+        <GroupNote>
           {t(
             'bots.groups.removingDefault',
             'Removing {{name}} changes Replies to Only when mentioned.',
             { name: bots.find((bot) => bot.id === defaultId)?.name }
           )}
-        </SettingsNote>
+        </GroupNote>
       ) : null}
       {outdatedPeer ? (
         <ListGroup>
@@ -258,7 +256,7 @@ export function MobileBotGroupMembers({
           />
         </ListGroup>
       ) : error ? (
-        <SettingsNote error>{error}</SettingsNote>
+        <GroupNote error>{error}</GroupNote>
       ) : null}
     </BottomDrawer>
   )
@@ -280,4 +278,21 @@ function suggestName(
         ? t('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
         : t('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
   return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
+}
+
+// A section footer's line (footnote, 32 from the edge) under the group it explains; an error is read out.
+function GroupNote({ children, error = false }: { children: ReactNode; error?: boolean }) {
+  return (
+    <View className="px-4 pt-2">
+      <Text
+        variant="footnote"
+        tone={error ? 'danger' : 'muted'}
+        accessibilityRole={error ? 'alert' : undefined}
+        // Android announces newly shown text only through a live region.
+        accessibilityLiveRegion={error ? 'polite' : undefined}
+      >
+        {children}
+      </Text>
+    </View>
+  )
 }

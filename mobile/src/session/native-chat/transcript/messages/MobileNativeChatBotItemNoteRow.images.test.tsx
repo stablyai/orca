@@ -11,12 +11,38 @@ import { MobileBotItemCommentAttachments } from '../../../../bots/items/MobileBo
 import { MobileNativeChatBotItemNoteRow } from './MobileNativeChatBotItemNoteRow'
 
 vi.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} })
+  },
   Image: 'Image',
-  Pressable: 'Pressable',
+  // Image tiles draw their pressed look from a function child.
+  Pressable: ({ children, ...props }: { children?: unknown }) =>
+    createElement(
+      'Pressable',
+      props,
+      typeof children === 'function' ? children({ pressed: false }) : children
+    ),
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
   View: 'View',
   Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios }
+}))
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
+vi.mock('../../../../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
 }))
 vi.mock('lucide-react-native', () => ({
   CircleCheck: 'CircleCheck',

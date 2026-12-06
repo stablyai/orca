@@ -1,8 +1,7 @@
 // The lines under the phone's Chats search: nothing matched, the search failed, or more matched than shown.
-import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import {
   botChatMoreMatchesNote,
   type BotChatListView
@@ -16,42 +15,27 @@ export function MobileBotChatSearchNotes({
   view: BotChatListView
   retry: (() => void) | undefined
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <>
       {view.noMatch ? (
-        <Text style={styles.note}>{t('bots.chats.noMatch', 'No chats or workers match.')}</Text>
+        <Text variant="caption" tone="muted" className="px-4 pt-2">
+          {t('bots.chats.noMatch', 'No chats or workers match.')}
+        </Text>
       ) : null}
       {view.searchFailed && retry ? (
-        <View style={styles.failed}>
-          <Text style={styles.failedText}>
+        <View className="flex-row flex-wrap items-center gap-1 px-4 pt-2">
+          <Text variant="caption" tone="muted">
             {t('bots.chats.searchFailed', "Couldn't search this bot's chats.")}
           </Text>
           <MobileBotTextButton label={t('bots.chats.searchRetry', 'Try again')} onPress={retry} />
         </View>
       ) : null}
       {view.moreMatches > 0 ? (
-        <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
+        <Text variant="caption" tone="muted" className="px-4 pt-2">
+          {botChatMoreMatchesNote(t, view.moreMatches)}
+        </Text>
       ) : null}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  note: {
-    fontSize: 12,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  failed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
-  failedText: { fontSize: 12, color: colors.textMuted }
-}))

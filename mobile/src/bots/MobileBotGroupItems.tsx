@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
-import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
@@ -12,17 +11,17 @@ import { TransientToast, useTransientToast } from '../components/feedback/Transi
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
+  MobileOfflineState
 } from '../components/feedback/MobileStateView'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { EmptyState } from '../ui/components/EmptyState'
+import { Spinner } from '../ui/components/Progress'
+import { ScrollView, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
@@ -76,8 +75,7 @@ export function MobileBotGroupItems({
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
@@ -176,7 +174,9 @@ export function MobileBotGroupItems({
         onRetry={retry}
       />
     ) : (
-      <MobileStateView loading title={t('bots.items.loading', 'Loading items…')} />
+      <View className="flex-1 items-center justify-center">
+        <Spinner label={t('bots.items.loading', 'Loading items…')} />
+      </View>
     )
   } else if (
     asks.length === 0 &&
@@ -194,7 +194,7 @@ export function MobileBotGroupItems({
         clearLabel={t('bots.items.filter.clearAll', 'Clear filters')}
       />
     ) : (
-      <MobileStateView
+      <EmptyState
         icon={Inbox}
         title={t('bots.groups.items.emptyTitle', 'No items from this group yet')}
       />
@@ -300,12 +300,12 @@ export function MobileBotGroupItems({
     .join(' · ')
 
   const main = (
-    <View style={styles.root}>
+    <View className="flex-1">
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
           faces.length > 0 ? (
-            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.popover} />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}
@@ -319,8 +319,8 @@ export function MobileBotGroupItems({
         }
       />
       <ScrollView
-        style={styles.root}
-        contentContainerStyle={styles.scrollContent}
+        className="flex-1"
+        contentContainerClassName="pb-4"
         showsVerticalScrollIndicator={false}
       >
         {allRead && failed && online ? <ReadFailed onRetry={retry} /> : null}
@@ -387,12 +387,12 @@ export function MobileBotGroupItems({
           contentScrollable={false}
           dragContentToDismiss={false}
         >
-          <View style={styles.root}>
+          <View className="flex-1">
             <OptionPager pager={pager} main={main} page={pageNode} fill />
             <TransientToast
               message={message}
               action={action}
-              bottomInset={itemUid ? boxHeight : -spacing.lg}
+              bottomInset={itemUid ? boxHeight : -16}
             />
           </View>
         </BottomDrawer>
@@ -412,8 +412,3 @@ export function MobileBotGroupItems({
 }
 // The room's NavBar faces.
 const TITLE_FACES = 24
-
-const stylesSheet = themedStyleSheet(() => ({
-  root: { flex: 1 },
-  scrollContent: { paddingBottom: spacing.lg }
-}))

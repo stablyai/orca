@@ -1,32 +1,25 @@
 // Import from another app, from New bot: pick a bot OpenClaw, Hermes or OpenBot keeps on the bot's computer, or
 // the folder an old bot exported there; the new bot's first turn brings it over. The desktop's ImportBotDialog.
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { ScrollView, View, type HostInstance } from 'react-native'
+import type { HostInstance } from 'react-native'
 import { Ellipsis, Plus } from 'lucide-react-native'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { TextField } from '../components/composer-input/TextField'
-import {
-  LIST_FACE_INSET,
-  LIST_FACE_SLOT,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../components/list/ListGroup'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MessageBox } from '../components/composer-input/MessageBox'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Menu } from '../ui/components/Menu'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
+import { Button } from '../ui/components/Button'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Text } from '../ui/components/Text'
+import { TextArea, TextField } from '../ui/components/TextField'
+import { ScrollView, View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { triggerError } from '../platform/haptics/haptics'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { BOT_NAME_MAX_LENGTH } from '../../../src/shared/bot-types'
 import {
@@ -44,13 +37,8 @@ import type { ListedBot } from './host-bots-operations'
 import { MobileBotImportHero } from './MobileBotImportHero'
 import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { MobileBotImportExportSteps } from './MobileBotImportExportSteps'
-import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 
 export type BotImportFrom = NonNullable<BotCreateParams['importFrom']>
-
-// A 32 slot with the app's mark in it, so names sit on the sheet's face edge.
-const TILE = LIST_FACE_SLOT
-const APP_MARK = 24
 
 export function MobileBotImportSheet(props: {
   visible: boolean
@@ -78,9 +66,6 @@ export function MobileBotImportSheet(props: {
   onAfterClose?: () => void
   onCreate: (name: string, importFrom: BotImportFrom) => void
 }) {
-  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const pager = useOptionPager<'folder'>()
@@ -190,61 +175,72 @@ export function MobileBotImportSheet(props: {
 
   const pickList = (
     <>
-      <SectionHeader
-        title={t('bots.import.bringOver', 'Bring over')}
-        trailing={
-          read.status === 'loading'
+      <View className="flex-row items-center gap-2 px-4 pt-6 pb-2">
+        <Text
+          variant="footnote"
+          tone="muted"
+          accessibilityRole="header"
+          numberOfLines={1}
+          className="shrink"
+        >
+          {t('bots.import.bringOver', 'Bring over')}
+        </Text>
+        <View className="flex-1" />
+        <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
+          {read.status === 'loading'
             ? t('bots.import.lookingOn', 'Looking on {{host}}…', { host: props.hostLabel })
             : t('bots.import.foundOn', '{{count}} found on {{host}}', {
                 count: picks.length,
                 host: props.hostLabel
-              })
-        }
-      />
-      <ListGroup separatorInset={LIST_FACE_INSET}>
-        {picks.map((entry) => {
-          const key = pickKey(entry)
-          return (
-            <ListRow
-              key={key}
-              // The app it comes from, so OpenClaw and Hermes bots tell apart at a glance.
-              leading={
-                <View style={styles.tile}>
-                  <MobileAgentIcon agentId={entry.source.app} size={APP_MARK} />
-                </View>
-              }
-              title={entry.bot.name}
-              emphasis="content"
-              subtitle={botImportPickDetail(entry, t)}
-              selected={pick !== null && key === pickKey(pick)}
-              onPress={() => {
-                setPickedKey(key)
-                setTypedName(null)
-                setCopying(false)
-              }}
-            />
-          )
-        })}
-        <ListRow
-          key="other-app"
-          leading={
-            <View style={[styles.tile, styles.dashed]}>
-              <Plus size={14} color={colors.textMuted} />
-            </View>
-          }
-          title={t('bots.import.otherApp', 'Another app…')}
-          navigates
-          onPress={() => {
-            setTypedName(null)
-            setView('export')
-          }}
-        />
-      </ListGroup>
+              })}
+        </Text>
+      </View>
+      {/* Its own header above, with the count: the section's pt-6 is taken back. */}
+      <View className="-mx-4 -mt-6">
+        <ListSection>
+          {picks.map((entry) => {
+            const key = pickKey(entry)
+            return (
+              <ListRow
+                key={key}
+                // The app it comes from, so OpenClaw and Hermes bots tell apart at a glance.
+                leading={{
+                  kind: 'custom',
+                  node: (
+                    <View className="size-10 items-center justify-center rounded-md bg-fill">
+                      <MobileAgentIcon agentId={entry.source.app} size={24} />
+                    </View>
+                  ),
+                  width: 40
+                }}
+                title={entry.bot.name}
+                subtitle={botImportPickDetail(entry, t)}
+                selected={pick !== null && key === pickKey(pick)}
+                onPress={() => {
+                  setPickedKey(key)
+                  setTypedName(null)
+                  setCopying(false)
+                }}
+              />
+            )
+          })}
+          <ListRow
+            key="other-app"
+            leading={{ kind: 'tile', icon: Plus }}
+            title={t('bots.import.otherApp', 'Another app…')}
+            navigates
+            onPress={() => {
+              setTypedName(null)
+              setView('export')
+            }}
+          />
+        </ListSection>
+      </View>
     </>
   )
 
   const main = (
-    <View style={styles.page}>
+    <View className="flex-1">
       <SheetHeader
         title={t('bots.import.title', 'Import from another app')}
         onBack={{ label: t('common.back', 'Back'), onPress: back }}
@@ -269,7 +265,7 @@ export function MobileBotImportSheet(props: {
             })}
       />
       <ScrollView
-        style={styles.page}
+        className="flex-1"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -292,9 +288,9 @@ export function MobileBotImportSheet(props: {
           pickList
         )}
         {again ? null : (
-          <SettingsSection>
+          <View className="gap-6 pt-6">
             <TextField
-              key="name"
+              label={t('bots.picture.nameLabel', 'Bot name')}
               value={name}
               onChangeText={setTypedName}
               placeholder={
@@ -306,21 +302,22 @@ export function MobileBotImportSheet(props: {
               autoFocus={copying}
               autoCorrect={false}
               returnKeyType="done"
-              style={groupFieldStyles.line}
             />
             {exporting && folder ? (
-              <MessageBox
-                key="reply"
+              <TextArea
+                label={t('bots.import.replyLabel', 'Its reply')}
                 value={reply}
                 onChangeText={setReply}
                 maxLength={BOT_IMPORT_REPLY_MAX}
                 placeholder={t('bots.import.replyPlaceholder', 'Paste its reply, if it wrote one')}
-                accessibilityLabel={t('bots.import.replyLabel', 'Its reply')}
-                style={groupFieldStyles.lines}
               />
             ) : null}
-            {props.pickerRows}
-          </SettingsSection>
+          </View>
+        )}
+        {again ? null : (
+          <View className="-mx-4">
+            <ListSection>{props.pickerRows}</ListSection>
+          </View>
         )}
         {again ? null : props.pickerNote}
         {read.status === 'failed' ? props.updateNotice : null}
@@ -330,15 +327,16 @@ export function MobileBotImportSheet(props: {
         )}
       </ScrollView>
       {again ? (
-        <View style={styles.foot}>
-          <SheetPrimaryButton
+        <View className="pt-3">
+          <Button
+            size="lg"
             label={t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
             disabled={!update}
             onPress={() => update?.()}
           />
         </View>
       ) : null}
-      <PullDownMenu
+      <Menu
         visible={menuOpen && again !== null}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}
@@ -394,16 +392,3 @@ export function MobileBotImportSheet(props: {
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1 },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  dashed: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderSubtle },
-  foot: { paddingTop: spacing.md }
-}))

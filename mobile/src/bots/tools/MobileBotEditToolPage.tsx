@@ -12,7 +12,7 @@ import {
   type SecretDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
 import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow as SettingsListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -27,8 +27,10 @@ import {
 } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
 import { MobileBotToolValuePage } from './MobileBotToolValuePage'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { View } from '../../ui/primitives'
 
 type Loaded = { platform: NodeJS.Platform; saved: BotToolDetails }
 type Sub =
@@ -47,7 +49,6 @@ export function MobileBotEditToolPage(props: {
   onCancel: () => void
   onSaved: (tool: PhoneOwnTool) => Promise<void>
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { client, bot, name } = props
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -157,14 +158,18 @@ export function MobileBotEditToolPage(props: {
             title={t('bots.tools.serverType', 'Server type')}
             onBack={{ label: t('bots.tools.editTitle', 'Edit tool'), onPress: close }}
           />
-          <SettingsSection first radioGroup>
-            <ListRow title={urlLabel} selected={url} onPress={() => patch({ mode: 'url' })} />
-            <ListRow
-              title={commandLabel}
-              selected={!url}
-              onPress={() => patch({ mode: 'command' })}
-            />
-          </SettingsSection>
+          <View className="-mx-4" accessibilityRole="radiogroup">
+            <ListSection first>
+              {(['url', 'command'] as const).map((mode) => (
+                <ListRow
+                  key={mode}
+                  title={mode === 'url' ? urlLabel : commandLabel}
+                  selected={url === (mode === 'url')}
+                  onPress={() => patch({ mode })}
+                />
+              ))}
+            </ListSection>
+          </View>
         </>
       )
     }
@@ -296,12 +301,18 @@ export function MobileBotEditToolPage(props: {
       )
     }
     const editable = !saving && props.online
+    const secretsHeader = url
+      ? t('bots.tools.headers', 'Headers')
+      : t('bots.tools.env', 'Environment variables')
+    const addSecret = url
+      ? t('bots.tools.addHeader', 'Add header')
+      : t('bots.tools.addVariable', 'Add variable')
     const open = (next: Sub) => () => setSub(next)
     const add = (title: string, onPress: () => void) => (
       <ListRow
         key="add"
         title={title}
-        leading={<Plus size={18} color={colors.textMuted} />}
+        leading={{ kind: 'icon', icon: Plus }}
         disabled={!editable}
         onPress={onPress}
       />
@@ -311,7 +322,7 @@ export function MobileBotEditToolPage(props: {
         {header}
         {props.banner}
         <SettingsSection first>
-          <ListRow
+          <SettingsListRow
             key="type"
             title={t('bots.tools.serverType', 'Server type')}
             value={url ? urlLabel : commandLabel}
@@ -319,7 +330,7 @@ export function MobileBotEditToolPage(props: {
             disabled={!editable}
             onPress={open({ kind: 'type' })}
           />
-          <ListRow
+          <SettingsListRow
             key="name"
             title={t('bots.tools.serverName', 'Server name')}
             value={draft.name}
@@ -328,7 +339,7 @@ export function MobileBotEditToolPage(props: {
             onPress={open({ kind: 'name' })}
           />
           {url ? (
-            <ListRow
+            <SettingsListRow
               key="url"
               title={t('bots.tools.url', 'Server URL')}
               subtitle={draft.url}
@@ -338,7 +349,7 @@ export function MobileBotEditToolPage(props: {
               onPress={open({ kind: 'url' })}
             />
           ) : (
-            <ListRow
+            <SettingsListRow
               key="command"
               title={t('bots.tools.executable', 'Executable')}
               value={draft.command}
@@ -349,7 +360,7 @@ export function MobileBotEditToolPage(props: {
           )}
         </SettingsSection>
         {url ? null : (
-          <SettingsSection title={t('bots.tools.args', 'Arguments')}>
+          <ListSection className="-mx-4" header={t('bots.tools.args', 'Arguments')}>
             {draft.args.map((arg, index) => (
               <ListRow
                 key={arg.id}
@@ -360,13 +371,9 @@ export function MobileBotEditToolPage(props: {
               />
             ))}
             {add(t('bots.tools.addArg', 'Add argument'), open({ kind: 'arg', index: null }))}
-          </SettingsSection>
+          </ListSection>
         )}
-        <SettingsSection
-          title={
-            url ? t('bots.tools.headers', 'Headers') : t('bots.tools.env', 'Environment variables')
-          }
-        >
+        <ListSection className="-mx-4" header={secretsHeader}>
           {secrets.map((row, index) => (
             <ListRow
               key={row.id}
@@ -381,13 +388,8 @@ export function MobileBotEditToolPage(props: {
               onPress={open({ kind: 'secret', index })}
             />
           ))}
-          {add(
-            url
-              ? t('bots.tools.addHeader', 'Add header')
-              : t('bots.tools.addVariable', 'Add variable'),
-            open({ kind: 'secret', index: null })
-          )}
-        </SettingsSection>
+          {add(addSecret, open({ kind: 'secret', index: null }))}
+        </ListSection>
         {error || invalid ? (
           <SettingsNote error>{error ?? invalid}</SettingsNote>
         ) : url ? null : (

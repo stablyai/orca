@@ -2,15 +2,16 @@
 // tone, and what they would reach. As the Items page's own page, Decline answers here too; Back leaves the
 // request waiting.
 import { useEffect, useState, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { ConfirmContent } from '../components/sheets/ConfirmModal'
-import { radii, spacing, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { cn, ScrollView, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { BotPanelOpen } from './MobileBotPanel'
@@ -39,13 +40,16 @@ const ROW_ICONS: Partial<Record<AccessDecisionRow['kind'], LucideIcon>> = {
 }
 
 function RowIcon({ row }: { row: AccessDecisionRow }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   if (row.connector) {
-    return <MobileConnectorSourceIcon source={row.connector} size={16} />
+    return <MobileConnectorSourceIcon source={row.connector} size={20} />
   }
-  const Icon = ROW_ICONS[row.kind] ?? ShieldAlert
   return (
-    <Icon size={17} strokeWidth={2} color={row.warn ? colors.statusRed : colors.textSecondary} />
+    <Icon
+      icon={ROW_ICONS[row.kind] ?? ShieldAlert}
+      size={20}
+      color={row.warn ? colors.dangerText : colors.mutedForeground}
+    />
   )
 }
 
@@ -63,30 +67,52 @@ export function MobileBotAccessDecisionContent({
   onDecline?: () => void
   onClose: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const copy = accessDecisionCopy(grant, bot, t, intlLocaleFor(useMobileUiLocale()))
-  const tone = copy.tone === 'high' ? colors.statusRed : colors.statusAmber
+  const high = copy.tone === 'high'
   return (
     <ConfirmContent
       media={
-        <View style={styles.tile}>
-          <View style={[styles.tileWash, { backgroundColor: tone }]} />
-          <ShieldAlert size={24} strokeWidth={2} color={tone} />
+        <View
+          className={cn(
+            'size-12 items-center justify-center rounded-md',
+            high ? 'bg-danger-subtle' : 'bg-warning-subtle'
+          )}
+        >
+          <Icon
+            icon={ShieldAlert}
+            size={24}
+            color={high ? colors.dangerText : colors.warningText}
+          />
         </View>
       }
       title={copy.title}
       message={copy.who}
       details={
         <>
-          <Text style={styles.warning}>{copy.warning}</Text>
-          <SectionHeader title={copy.whatTheyCanDo} first />
-          <ListGroup separatorInset={LIST_LEADING_INSET}>
-            {copy.rows.map((row) => (
-              <ListRow key={row.kind} title={row.text} leading={<RowIcon row={row} />} />
-            ))}
-          </ListGroup>
+          <Text variant="subhead" tone="muted" className="mt-2 mb-3 text-center">
+            {copy.warning}
+          </Text>
+          <View className="-mx-4">
+            <ListSection header={copy.whatTheyCanDo} first>
+              {copy.rows.map((row) => (
+                <ListRow
+                  key={row.kind}
+                  title={row.text}
+                  leading={{
+                    kind: 'custom',
+                    node: (
+                      <View className="items-center">
+                        <RowIcon row={row} />
+                      </View>
+                    ),
+                    width: 24
+                  }}
+                />
+              ))}
+            </ListSection>
+          </View>
           <SettingsNote>{mobileBotAccessCopy(t, 'removeAnyTime')}</SettingsNote>
         </>
       }
@@ -119,7 +145,6 @@ export function useBotAccessDecisionPage(
   bot: Omit<PhoneAccessBot, 'accessHost'>,
   showToast: (message: string) => void
 ): { review: (request: ConnectorAccessRequest) => void; page: ReactNode } {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // Each review pushes the page, the same request again too.
   const [review, setReview] = useState<{ request: ConnectorAccessRequest; opens: number } | null>(
@@ -170,7 +195,7 @@ export function useBotAccessDecisionPage(
   }, [gone, pagerPage, closePage])
   const page =
     access && reviewing ? (
-      <View style={styles.page}>
+      <View className="flex-1 bg-popover">
         <SheetHeader title="" onBack={{ label: t('common.back', 'Back'), onPress: closePage }} />
         <ScrollView showsVerticalScrollIndicator={false}>
           <MobileBotAccessDecisionContent
@@ -188,23 +213,3 @@ export function useBotAccessDecisionPage(
     ) : null
   return { review: start, page }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  tile: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
-  },
-  tileWash: { ...StyleSheet.absoluteFill, opacity: 0.16 },
-  warning: {
-    ...type.emptyBody,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.md
-  }
-}))

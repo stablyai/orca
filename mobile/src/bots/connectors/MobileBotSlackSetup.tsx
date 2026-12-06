@@ -2,7 +2,6 @@
 // for a phone. No hand-off (it needs the desktop's own Orca account) and no clipboard read on return: Paste
 // stands in for it.
 import { useState, type ReactNode } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
@@ -12,7 +11,11 @@ import {
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
+import {
+  LIST_LEADING_INSET,
+  LIST_ROW_PADDING,
+  ListRow as OldListRow
+} from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { StepNumber } from '../tools/MobileBotToolSignInPage'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -20,8 +23,11 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotTextButton } from '../MobileBotTextButton'
@@ -35,6 +41,16 @@ import { usePhoneSlackSetup } from './use-phone-slack-setup'
 // Where Slack lists "Your App Configuration Tokens".
 const SLACK_APPS_URL = 'https://api.slack.com/apps'
 const TOKEN_PLACEHOLDER = `${SLACK_CONFIG_REFRESH_TOKEN_PREFIX}…`
+// The token is the steps' last row: no box of its own, its text under the steps' titles.
+const TOKEN_ROW_STYLE = {
+  borderWidth: 0,
+  borderRadius: 0,
+  backgroundColor: 'transparent',
+  outlineWidth: 0,
+  minHeight: 48,
+  paddingLeft: LIST_LEADING_INSET,
+  paddingRight: LIST_ROW_PADDING
+} as const
 
 export function MobileBotSlackSetup(props: {
   client: RpcClient | null
@@ -54,8 +70,7 @@ export function MobileBotSlackSetup(props: {
   /** Installed, after Try it: the workspace's page takes over. */
   onInstalled: (teamId: string) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const setup = usePhoneSlackSetup({ ...props, t })
   const { step } = setup
@@ -121,8 +136,8 @@ export function MobileBotSlackSetup(props: {
         }}
         more={
           installed ? (
-            <ListRow
-              leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+            <OldListRow
+              leading={<ArrowUpRight size={20} color={colors.brandText} strokeWidth={1.5} />}
               accent
               title={t('bots.slack.setup.openInSlack', 'Message it in Slack')}
               accessibilityRole="link"
@@ -166,13 +181,16 @@ export function MobileBotSlackSetup(props: {
   const body = (() => {
     switch (step.kind) {
       case 'checking':
-        return <MobileStateView loading title={t('bots.slack.setup.checking', 'Checking Slack…')} />
+        return (
+          <View className="flex-1 items-center justify-center p-6">
+            <Spinner label={t('bots.slack.setup.checking', 'Checking Slack…')} />
+          </View>
+        )
       case 'setting-up':
         return (
-          <MobileStateView
-            loading
-            title={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')}
-          />
+          <View className="flex-1 items-center justify-center p-6">
+            <Spinner label={t('bots.slack.setup.settingUp', 'Setting up your Slack app…')} />
+          </View>
         )
       case 'prepare':
         return (
@@ -183,18 +201,18 @@ export function MobileBotSlackSetup(props: {
                 'Continue to set up this bot’s Slack app, then approve it in Slack.'
               )}
             </SettingsNote>
-            <SettingsSection>
+            <ListSection className="-mx-4">
               <ListRow
                 title={
                   step.update
                     ? t('bots.slack.connection.update', 'Update in Slack')
                     : t('bots.slack.setup.continue', 'Continue setup')
                 }
-                accent
+                tone="action"
                 disabled={!props.online}
                 onPress={() => setup.setUp(step.teamId)}
               />
-            </SettingsSection>
+            </ListSection>
           </>
         )
       case 'token':
@@ -221,7 +239,7 @@ export function MobileBotSlackSetup(props: {
                     )
               }
             >
-              <ListRow
+              <OldListRow
                 leading={<StepNumber n={1} />}
                 title={t('bots.slack.token.open', 'Get config token')}
                 subtitle={t(
@@ -229,22 +247,24 @@ export function MobileBotSlackSetup(props: {
                   'In Slack app settings, find “Your App Configuration Tokens” and choose Generate Token.'
                 )}
                 subtitleLines={3}
-                accessory={<ArrowUpRight size={17} color={colors.textSecondary} />}
+                accessory={
+                  <ArrowUpRight size={20} color={colors.mutedForeground} strokeWidth={1.5} />
+                }
                 accessibilityRole="link"
                 onPress={() => openExternalLink(SLACK_APPS_URL)}
               />
-              <ListRow
+              <OldListRow
                 leading={<StepNumber n={2} />}
                 title={t('bots.slack.token.step2Title', 'Pick the workspace')}
                 subtitle={t('bots.slack.token.step2', 'Select the workspace for your bot.')}
               />
-              <ListRow
+              <OldListRow
                 leading={<StepNumber n={3} />}
                 title={t('bots.slack.token.step3Title', 'Paste the Refresh Token')}
                 subtitle={t('bots.slack.token.step3', 'Copy the Refresh Token and paste it below.')}
               />
               <TextField
-                style={styles.tokenRow}
+                style={TOKEN_ROW_STYLE}
                 accessibilityLabel={t('bots.slack.token.label', 'Configuration refresh token')}
                 value={token}
                 onChangeText={change}
@@ -282,9 +302,10 @@ export function MobileBotSlackSetup(props: {
         )
       case 'ready':
         return (
-          <SettingsSection
+          <ListSection
             first
-            title={t('bots.slack.setup.readyTitle', 'Your Slack app is ready')}
+            header={t('bots.slack.setup.readyTitle', 'Your Slack app is ready')}
+            className="-mx-4"
             footer={t(
               'bots.slack.setup.readyDetail',
               'Approve it in Slack to finish. If your workspace needs an admin to approve new apps, {{name}} joins once they do.',
@@ -292,22 +313,17 @@ export function MobileBotSlackSetup(props: {
             )}
           >
             <ListRow
-              leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-              accent
+              leading={{ kind: 'icon', icon: ArrowUpRight }}
+              tone="action"
               title={t('bots.slack.setup.approve', 'Approve in Slack')}
               subtitle={
                 step.opened ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined
               }
-              accessory={
-                step.opened ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : undefined
-              }
-              accessibilityRole="link"
+              trailing={step.opened ? <Spinner /> : undefined}
               disabled={!props.online}
               onPress={setup.approve}
             />
-          </SettingsSection>
+          </ListSection>
         )
       case 'pick':
         return (
@@ -345,7 +361,7 @@ export function MobileBotSlackSetup(props: {
               )}
             </SettingsNote>
             <SettingsSection>
-              <ListRow
+              <OldListRow
                 title={t(
                   'bots.slack.setup.uncertainChecked',
                   'I checked Slack: there is no such app, or I deleted it'
@@ -355,7 +371,7 @@ export function MobileBotSlackSetup(props: {
                 accessibilityRole="checkbox"
                 onPress={() => setChecked((value) => !value)}
               />
-              <ListRow
+              <OldListRow
                 title={t('bots.slack.setup.again', 'Set up again')}
                 accent
                 disabled={!checked || !props.online}
@@ -386,16 +402,3 @@ export function MobileBotSlackSetup(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  // The token is the steps' last row: no box of its own, its text under the steps' titles.
-  tokenRow: {
-    borderWidth: 0,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
-    outlineWidth: 0,
-    minHeight: 48,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING
-  }
-}))

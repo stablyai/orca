@@ -1,20 +1,19 @@
 // The phone's bot templates, from New bot's "Use template": search, category pills, then the
 // desktop page's rows; a tap opens the template's detail, whose Use template… prefills New bot.
 import { useState } from 'react'
-import { Keyboard, ScrollView, View } from 'react-native'
+import { Keyboard } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
-import { LIST_ROW_PADDING, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { FilterChip } from '../components/nav-bar/FilterChip'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { ListRow } from '../ui/components/ListRow'
+import { ListSection } from '../ui/components/ListSection'
+import { SearchField } from '../ui/components/SearchField'
+import { SheetHeader } from '../ui/components/sheet-header'
+import { ScrollView, View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { templateProposal, type BotProposal } from '../../../src/shared/bots/bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
@@ -28,11 +27,9 @@ import {
   botTemplateText,
   botTemplateWord
 } from '../../../src/shared/bots/bot-template-text'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_INLINE_FACE, MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotTemplateDetail } from './MobileBotTemplateDetail'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
-
-const AVATAR_SIZE = 32
 
 export type BotTemplatePick = { proposal: BotProposal; origin: string } | { blank: true }
 
@@ -43,8 +40,6 @@ export function MobileBotTemplatesSheet(props: {
   onClose: () => void
   onPick: (pick: BotTemplatePick) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const label = useBotTemplateCategoryLabel()
   const [query, setQuery] = useState('')
@@ -86,25 +81,33 @@ export function MobileBotTemplatesSheet(props: {
   )
 
   const main = (
-    <View style={styles.page}>
-      <SheetHeader title={t('bots.templates.title', 'Bot templates')} onClose={props.onClose} />
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t('bots.templates.search', 'Search templates')}
+    <View className="flex-1">
+      <SheetHeader
+        kind="picker"
+        title={t('bots.templates.title', 'Bot templates')}
+        onClose={props.onClose}
+        closeLabel={t('components.sheetHeader.close', 'Close')}
       />
+      <View className="pt-2">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('bots.templates.search', 'Search templates')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+        />
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        style={styles.pills}
-        contentContainerStyle={styles.pillRow}
+        className="mt-2 grow-0"
+        contentContainerClassName="gap-2"
       >
         {pill(null, t('bots.templates.allCategories', 'All'))}
         {BOT_TEMPLATE_CATEGORIES.map((entry) => pill(entry, label(entry)))}
       </ScrollView>
       <ScrollView
-        style={styles.page}
+        className="flex-1"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -117,21 +120,24 @@ export function MobileBotTemplatesSheet(props: {
           />
         ) : null}
         {groups.map((group, index) => (
-          <View key={group.category}>
-            <SectionHeader first={index === 0} title={label(group.category)} />
-            <ListGroup separatorInset={LIST_ROW_PADDING + AVATAR_SIZE + spacing.md}>
+          <View key={group.category} className="-mx-4">
+            <ListSection first={index === 0} header={label(group.category)}>
               {group.templates.map((template) => (
                 <ListRow
-                  emphasis="content"
                   key={template.id}
-                  leading={
-                    <MobileBotAvatar
-                      avatar={{ kind: 'mascot', id: template.mascot }}
-                      size={AVATAR_SIZE}
-                    />
-                  }
+                  leading={{
+                    kind: 'custom',
+                    node: (
+                      <MobileBotAvatar
+                        avatar={{ kind: 'mascot', id: template.mascot }}
+                        size={BOT_INLINE_FACE}
+                      />
+                    ),
+                    width: 40
+                  }}
                   title={botTemplateWord(template, 'name', t)}
                   subtitle={botTemplateWord(template, 'line', t)}
+                  subtitleLines={2}
                   navigates
                   onPress={() => {
                     // The search field stays mounted under the page, so its keyboard would cover the detail.
@@ -140,18 +146,20 @@ export function MobileBotTemplatesSheet(props: {
                   }}
                 />
               ))}
-            </ListGroup>
+            </ListSection>
           </View>
         ))}
-        <ListGroup style={styles.blank}>
-          <ListRow
-            emphasis="content"
-            title={t('bots.templates.blank', 'Blank bot')}
-            subtitle={t('bots.templates.blankLine', 'Tell it what it’s for in its first chat.')}
-            leading={<Plus size={18} color={colors.textMuted} />}
-            onPress={() => props.onPick({ blank: true })}
-          />
-        </ListGroup>
+        <View className="-mx-4">
+          <ListSection>
+            <ListRow
+              title={t('bots.templates.blank', 'Blank bot')}
+              subtitle={t('bots.templates.blankLine', 'Tell it what it’s for in its first chat.')}
+              subtitleLines={2}
+              leading={{ kind: 'tile', icon: Plus }}
+              onPress={() => props.onPick({ blank: true })}
+            />
+          </ListSection>
+        </View>
       </ScrollView>
     </View>
   )
@@ -183,10 +191,3 @@ export function MobileBotTemplatesSheet(props: {
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  page: { flex: 1 },
-  pills: { flexGrow: 0, marginTop: spacing.xs },
-  pillRow: { gap: spacing.sm },
-  blank: { marginTop: spacing.lg }
-}))

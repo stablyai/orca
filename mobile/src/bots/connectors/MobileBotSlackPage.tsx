@@ -8,16 +8,18 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Plus, RefreshCw } from 'lucide-react-native'
 import { botMembersFrom, slackMembersOf, type BotMember } from '../../../../src/shared/bot-types'
-import { ListRow } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
@@ -209,14 +211,15 @@ export function MobileBotSlackPage(props: {
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
         trailingButtons={
           menu.length > 0 ? (
-            <NavBarButton
-              ref={menuAnchor}
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-                name: BOT_CONNECTOR_NAMES.slack
-              })}
-              onPress={() => setMenuOpen(true)}
-            />
+            <View ref={menuAnchor} collapsable={false}>
+              <IconButton
+                icon={Ellipsis}
+                accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                  name: BOT_CONNECTOR_NAMES.slack
+                })}
+                onPress={() => setMenuOpen(true)}
+              />
+            </View>
           ) : undefined
         }
       />
@@ -231,7 +234,7 @@ export function MobileBotSlackPage(props: {
         <SettingsNote>{face.description}</SettingsNote>
       ) : null}
       {fixLabel && teamId !== undefined ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={fixLabel}
             value={face.status?.label}
@@ -239,11 +242,11 @@ export function MobileBotSlackPage(props: {
             disabled={!props.online}
             onPress={() => (face.next === 'retry' ? void slack.refresh() : props.onSetUp(teamId))}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {people.section}
       {posters && postAs ? (
-        <SettingsSection title={t('bots.slack.replies', 'Replies')}>
+        <ListSection header={t('bots.slack.replies', 'Replies')} className="-mx-4">
           <ListRow
             title={t('bots.slack.postAs.title', 'Post as')}
             subtitle={
@@ -257,22 +260,21 @@ export function MobileBotSlackPage(props: {
             navigates={canPostAs}
             onPress={canPostAs ? () => setPostAsOpen(true) : undefined}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {removable ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', {
               place: face.workspace ?? BOT_CONNECTOR_NAMES.slack
             })}
-            destructive
+            tone="destructive"
             disabled={!props.online || busy}
-            accessibilityRole="button"
             onPress={() => setConfirmRemove(true)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}

@@ -7,7 +7,8 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 export function MobileConnectorTryIt(props: {
   /** Titled as the connector's own page, which Done opens. */
@@ -25,7 +26,7 @@ export function MobileConnectorTryIt(props: {
   /** Also what Back does: the setup's own back claim calls it. */
   onDone: () => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { prompt, showToast } = props
@@ -38,11 +39,14 @@ export function MobileConnectorTryIt(props: {
         trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
       />
       {props.banner}
+      {/* Old rows: the prompt wraps, which the Paper row can't. */}
       <SettingsSection first title={props.heading} footer={props.footer}>
         <ListRow
           title={prompt.text}
           wrapTitle
-          accessory={copy ? <Copy size={17} color={colors.textSecondary} /> : undefined}
+          accessory={
+            copy ? <Icon icon={Copy} size={20} color={colors.mutedForeground} /> : undefined
+          }
           accessibilityLabel={
             copy ? t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: copy }) : undefined
           }

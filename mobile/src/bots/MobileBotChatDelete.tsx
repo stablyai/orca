@@ -10,7 +10,7 @@ import {
 } from '../../../src/shared/agent-session/chat-deletion/orca-chat-delete'
 import { botChatOffersDelete, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { PresentAutomationSheet } from '../automations/AutomationSheets'
-import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { Menu } from '../ui/components/Menu'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { callAgentSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -94,7 +94,7 @@ export function MobileBotChatMenu({
     <View ref={anchor} collapsable={false}>
       {/* ListRow buzzes on long-press. */}
       {children(() => setOpen(true))}
-      <PullDownMenu
+      <Menu
         visible={open}
         anchorRef={anchor}
         groups={[

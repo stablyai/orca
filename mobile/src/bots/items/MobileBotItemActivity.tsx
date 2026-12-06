@@ -2,8 +2,8 @@
 // agent's question with its question lines), and one muted line per other event between them; comments
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
-import { useCallback, useRef, useState } from 'react'
-import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { Platform, type HostInstance } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import {
   botItemActivity,
@@ -32,21 +32,38 @@ import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { fieldName, statusWord, str } from './bot-item-activity-words'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../theme/themed-styles'
-import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { Pressable, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
-const ICON = 14
+const ICON = 16
+
+/** One event's words: muted, the people and states in it a step stronger. */
+function Line({ children, numberOfLines }: { children: ReactNode; numberOfLines?: number }) {
+  return (
+    <Text variant="subhead" tone="muted" numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  )
+}
+
+function Actor({ children }: { children: ReactNode }) {
+  return (
+    <Text variant="subhead" tone="muted" weight="medium">
+      {children}
+    </Text>
+  )
+}
 
 /** "changed done means ⌄": the before and after open on tap, as on the desktop. */
 function FieldChange({ by, field, change }: { by: string; field: string; change: unknown }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
   const diff: { from?: unknown; to?: unknown } =
@@ -57,22 +74,24 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        style={styles.inline}
+        className="flex-row items-center gap-1"
       >
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
+        <Line>
+          <Actor>{by}</Actor>{' '}
           {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        </Text>
-        <ChevronDown
-          size={12}
-          color={colors.textMuted}
-          style={open ? undefined : styles.chevronClosed}
-        />
+        </Line>
+        <View className={open ? undefined : '-rotate-90'}>
+          <Icon icon={ChevronDown} size={16} color={colors.mutedForeground} />
+        </View>
       </Pressable>
       {open ? (
-        <View style={styles.diff}>
-          {str(diff.from) ? <Text style={styles.removed}>{str(diff.from)}</Text> : null}
-          {str(diff.to) ? <Text style={styles.added}>{str(diff.to)}</Text> : null}
+        <View className="mt-0.5 gap-0.5 border-l-2 border-separator pl-2">
+          {str(diff.from) ? (
+            <Text variant="subhead" tone="muted" className="line-through">
+              {str(diff.from)}
+            </Text>
+          ) : null}
+          {str(diff.to) ? <Text variant="subhead">{str(diff.to)}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -81,14 +100,13 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
 
 type EventLineProps = { event: BotItemEvent; item: BotItem; viewer?: Pick<Bot, 'shareViewer'> }
 function EventLine({ event, item, viewer }: EventLineProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const by = botItemActorName(event, item, t, viewer)
   const { data } = event
   switch (event.kind) {
     case 'commented':
-      return <Text style={styles.line}>{mobileBotItemCommentWords(data)}</Text>
+      return <Line>{mobileBotItemCommentWords(data)}</Line>
     case 'edited': {
       const fields = typeof data.fields === 'object' && data.fields !== null ? data.fields : {}
       return (
@@ -104,8 +122,8 @@ function EventLine({ event, item, viewer }: EventLineProps) {
       const closed = (value: unknown) => value === 'done' || value === 'canceled'
       const reopened = closed(data.from) && !closed(data.to)
       return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
+        <Line>
+          <Actor>{by}</Actor>{' '}
           {data.to === 'done'
             ? t('bots.items.activity.closed', 'marked this done')
             : data.to === 'canceled'
@@ -116,59 +134,56 @@ function EventLine({ event, item, viewer }: EventLineProps) {
           {closed(data.to) || reopened ? null : (
             <>
               {' '}
-              <Text style={styles.actor}>{statusWord(data.to, t)}</Text>
+              <Actor>{statusWord(data.to, t)}</Actor>
             </>
           )}
           {note ? `: ${note}` : null}
-        </Text>
+        </Line>
       )
     }
     case 'made':
       return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
+        <Line>
+          <Actor>{by}</Actor>{' '}
           {data.status === 'needs_you'
             ? t('bots.items.activity.madeNeedsYou', 'added this item as Needs you')
             : t('bots.items.activity.made', 'added this item')}
-        </Text>
+        </Line>
       )
     case 'linked': {
       const waits = linkedWaitsOnly(data)
       return waits ? (
         <MobileItemWaitSetLine by={by} automations={waits} />
       ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
+        <Line>
+          <Actor>{by}</Actor>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
             links: Array.isArray(data.links) ? data.links.join(', ') : ''
           })}
-        </Text>
+        </Line>
       )
     }
     case 'wait_ended':
       return <MobileItemWaitEndedLine data={data} />
     case 'snoozed':
       return (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
+        <Line>
+          <Actor>{by}</Actor>{' '}
           {typeof data.until === 'number'
             ? t('bots.items.activity.snoozed', 'snoozed this until {{when}}', {
                 when: formatPhoneSnoozeTime(data.until, event.at, intlLocale)
               })
             : t('bots.items.activity.snoozedBare', 'snoozed this')}
-        </Text>
+        </Line>
       )
     case 'unsnoozed':
       // Ended early by a new question, a close or the owner's own move: the next line says which.
       return data.early ? (
-        <Text style={styles.line}>
-          {t('bots.items.activity.snoozeEnded', 'Back from snooze early')}
-        </Text>
+        <Line>{t('bots.items.activity.snoozeEnded', 'Back from snooze early')}</Line>
       ) : (
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
-        </Text>
+        <Line>
+          <Actor>{by}</Actor> {t('bots.items.activity.unsnoozed', 'unsnoozed this')}
+        </Line>
       )
   }
 }
@@ -180,10 +195,9 @@ function WorkerLine({
   entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
   actor: string
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const name = entry.link.title ?? entry.link.ref
-  const title = <Text style={styles.actor}>{name}</Text>
+  const title = <Actor>{name}</Actor>
   const started =
     entry.phase === 'started'
       ? t(
@@ -204,12 +218,13 @@ function WorkerLine({
   if (started !== null) {
     return (
       <Text
+        variant="subhead"
+        tone="muted"
         numberOfLines={1}
         accessibilityLabel={label}
         ref={Platform.OS === 'web' ? setWebTitle : undefined}
-        style={styles.line}
       >
-        <Text style={styles.actor}>{actor}</Text> {started} {title}
+        <Actor>{actor}</Actor> {started} {title}
       </Text>
     )
   }
@@ -217,18 +232,14 @@ function WorkerLine({
   const reason = botItemWorkerStopReason(entry.link)
   return (
     <View>
-      <Text style={styles.line}>
+      <Line>
         {failed
           ? t('bots.items.activity.workerFailed', 'Worker stopped:')
           : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
         {title}
         {reason ? ` - ${reason}` : null}
-      </Text>
-      {entry.link.report ? (
-        <Text style={styles.line} numberOfLines={2}>
-          {entry.link.report.subject}
-        </Text>
-      ) : null}
+      </Line>
+      {entry.link.report ? <Line numberOfLines={2}>{entry.link.report.subject}</Line> : null}
     </View>
   )
 }
@@ -262,7 +273,6 @@ export function MobileBotItemActivity({
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const time = useMobileMessageTime()
   const still = useReducedMotionEnabled() === true
@@ -326,22 +336,24 @@ export function MobileBotItemActivity({
         ) : (
           <View
             key={entry.key}
-            style={[
-              styles.event,
-              entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
-            ]}
+            className={
+              entry.kind === 'worker' && entry.phase === 'started'
+                ? 'flex-row items-center gap-2 px-4 py-1'
+                : 'flex-row items-start gap-2 px-4 py-2'
+            }
           >
-            <View style={styles.eventIcon}>
+            {/* The glyph sits on the rows' text edge, centred on the first line; its words start 8 after it. */}
+            <View className="h-5 w-4 items-center justify-center">
               <MobileBotItemActivityIcon entry={entry} size={ICON} />
             </View>
-            <View style={styles.eventBody}>
+            <View className="min-w-0 flex-1">
               {entry.kind === 'worker' ? (
                 <WorkerLine entry={entry} actor={botName} />
               ) : (
                 <EventLine event={entry.event} item={item} viewer={viewer} />
               )}
             </View>
-            <Text style={styles.meta} accessibilityLabel={time.full(entry.at)}>
+            <Text variant="footnote" tone="muted" accessibilityLabel={time.full(entry.at)}>
               {time.label(entry.at)}
             </Text>
           </View>
@@ -371,9 +383,9 @@ export function MobileBotItemActivity({
         )
       })}
       {entries.length > 0 || pending.shown.length > 0 ? null : (
-        <Text style={[styles.line, styles.none]}>
-          {t('bots.items.activity.noComments', 'No comments yet.')}
-        </Text>
+        <View className="px-4 pt-1">
+          <Line>{t('bots.items.activity.noComments', 'No comments yet.')}</Line>
+        </View>
       )}
     </View>
   )

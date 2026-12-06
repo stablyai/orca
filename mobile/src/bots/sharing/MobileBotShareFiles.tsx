@@ -1,30 +1,36 @@
 // A shared bot's parts as text: each file exactly as it goes out, numbered, its flagged lines marked,
 // and the safety check's flag rows. The desktop's BotSharePartView and BotShareRows.
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
 import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
-import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { ListRow } from '../../ui/components/ListRow'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { cn, View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { botShareErrorMessage, botShareFlagLabel, botShareFlagWhere } from './bot-share-copy'
 import { botShareView, type PhoneSharePartFile } from './bot-share-operations'
 
 /** A flag's line under an item: red for a secret, amber otherwise. */
 export function FlagLine(props: { secret: boolean; children: string }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const color = props.secret ? colors.statusRed : colors.statusAmber
-  const Icon = props.secret ? ShieldAlert : TriangleAlert
+  const colors = useUiColors()
   return (
-    <View style={styles.flagLine}>
-      <Icon size={12} color={color} />
-      <Text style={[styles.flagText, { color }]} numberOfLines={1}>
+    <View className="mt-0.5 flex-row items-center gap-1">
+      <Icon
+        icon={props.secret ? ShieldAlert : TriangleAlert}
+        size={16}
+        color={props.secret ? colors.dangerText : colors.warningText}
+      />
+      <Text
+        variant="footnote"
+        tone={props.secret ? 'danger' : 'warning'}
+        numberOfLines={1}
+        className="shrink"
+      >
         {props.children}
       </Text>
     </View>
@@ -34,16 +40,27 @@ export function FlagLine(props: { secret: boolean; children: string }) {
 /** One flag of the safety check: what it is and where, opening its text when a page shows it. */
 export function FlagRow(props: { spot: BotShareFlagSpot; onOpen: (() => void) | null }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const secret = props.spot.flag.kind === 'secret'
-  const Icon = secret ? ShieldAlert : TriangleAlert
+  const { onOpen } = props
   return (
     <ListRow
-      leading={<Icon size={18} color={secret ? colors.statusRed : colors.statusAmber} />}
+      leading={{
+        kind: 'custom',
+        node: (
+          <Icon
+            icon={secret ? ShieldAlert : TriangleAlert}
+            size={20}
+            color={secret ? colors.dangerText : colors.warningText}
+          />
+        ),
+        width: 24
+      }}
       title={botShareFlagLabel(props.spot.flag.kind, t)}
       subtitle={botShareFlagWhere(props.spot, t)}
-      navigates={props.onOpen !== null}
-      onPress={props.onOpen ?? undefined}
+      subtitleLines={2}
+      navigates={onOpen !== null}
+      onPress={onOpen ? () => onOpen() : undefined}
     />
   )
 }
@@ -56,8 +73,6 @@ export function SharePartFiles(props: {
   part: string
   showNames: boolean
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const { client, botId, candidateId, part } = props
   const [files, setFiles] = useState<PhoneSharePartFile[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -84,8 +99,8 @@ export function SharePartFiles(props: {
   }
   if (!files) {
     return (
-      <View style={styles.loading}>
-        <LoadingSpinner size={18} color={colors.textMuted} />
+      <View className="items-center py-4">
+        <Spinner />
       </View>
     )
   }
@@ -106,32 +121,38 @@ export function ShareFileList(props: {
   showNames: boolean
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.files}>
+    <View className="gap-3 pt-2">
       {props.files.map((file) => {
         const flagged = new Map(file.flags.map((flag) => [flag.line, flag.kind]))
         const kinds = [...new Set(file.flags.map((flag) => flag.kind))]
         return (
-          <View key={file.path} style={styles.file}>
-            {props.showNames ? <Text style={styles.fileName}>{file.path}</Text> : null}
+          <View key={file.path} className="gap-1">
+            {props.showNames ? (
+              <Text variant="mono" tone="muted" className="px-1">
+                {file.path}
+              </Text>
+            ) : null}
             {file.text === null ? (
-              <Text style={styles.binary}>
+              <Text variant="footnote" tone="muted" className="px-1">
                 {t('bots.share.binaryFile', 'Not text, so it isn’t shown.')}
               </Text>
             ) : (
-              <View style={styles.box}>
+              <View className="rounded-lg border border-separator bg-card p-3">
                 {numberedLines(file.text).map(({ number, line }) => {
                   const kind = flagged.get(number)
                   return (
-                    <View key={number} style={styles.line}>
-                      <Text style={[styles.mono, styles.lineNumber]}>{number}</Text>
+                    <View key={number} className="flex-row gap-2">
+                      <Text variant="mono" tone="muted" className="w-6 text-right">
+                        {number}
+                      </Text>
                       <Text
-                        style={[
-                          styles.mono,
-                          styles.lineText,
-                          kind && (kind === 'secret' ? styles.secretLine : styles.warningLine)
-                        ]}
+                        variant="mono"
+                        className={cn(
+                          'flex-1',
+                          kind && 'rounded-sm border',
+                          kind && (kind === 'secret' ? 'border-danger' : 'border-warning')
+                        )}
                       >
                         {line || ' '}
                       </Text>
@@ -151,31 +172,3 @@ export function ShareFileList(props: {
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  flagLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 2 },
-  flagText: { fontSize: 13, flexShrink: 1 },
-  loading: { paddingVertical: spacing.lg, alignItems: 'center' },
-  files: { gap: spacing.md, paddingTop: spacing.sm },
-  file: { gap: spacing.xs },
-  fileName: {
-    fontSize: 12,
-    fontFamily: typography.monoFamily,
-    color: colors.textSecondary,
-    paddingHorizontal: spacing.xs
-  },
-  binary: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.xs },
-  box: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    padding: spacing.md
-  },
-  line: { flexDirection: 'row', gap: spacing.sm },
-  mono: { fontSize: 12, lineHeight: 18, fontFamily: typography.monoFamily },
-  lineNumber: { width: 22, textAlign: 'right', color: colors.textMuted },
-  lineText: { flex: 1, color: colors.textPrimary },
-  secretLine: { borderWidth: 1, borderColor: colors.statusRed, borderRadius: radii.mark },
-  warningLine: { borderWidth: 1, borderColor: colors.statusAmber, borderRadius: radii.mark }
-}))

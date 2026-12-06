@@ -1,7 +1,6 @@
 // One Needs you ask row: chats with live prompts and workers with live approvals bind both their
 // row copy and their inline chips strictly to the live request object; async questions offer Skip.
 import { useMemo, type ReactNode } from 'react'
-import { View } from 'react-native'
 import { CircleHelp, Shield } from 'lucide-react-native'
 import { formatBotItemNumber } from '../../../../src/shared/bots/bot-items'
 import { ListRow } from '../../components/list/ListGroup'
@@ -10,7 +9,9 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredAsyncQuestions } from '../../session/native-chat/agent-session/use-mobile-structured-async-questions'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Icon } from '../../ui/icon'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotTextButton } from '../MobileBotTextButton'
@@ -24,8 +25,6 @@ import { useWaitingChatRequest } from './waiting-chat-current-request'
 
 /** In a group's list: the member an ask is from. */
 export type PhoneAskOwner = { name: string; avatar: MobileBotAvatarSource }
-
-const NEED_GLYPH = { size: 17, strokeWidth: 2.1 } as const
 
 /** The row's title: Home Chat as the Chats tab names it, else the chat's, worker's or item's own. */
 function askRowTitle(ask: PhoneAsk, t: Translate): string {
@@ -86,7 +85,7 @@ function AskRowShell({
   accessory?: ReactNode
   answers: ReactNode
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const hasAnswers = answers !== null && answers !== undefined
   const row = (
@@ -103,9 +102,9 @@ function AskRowShell({
       }
       leading={
         approval ? (
-          <Shield {...NEED_GLYPH} color={colors.agentQuestion} />
+          <Icon icon={Shield} size={20} color={colors.warningText} />
         ) : (
-          <CircleHelp {...NEED_GLYPH} color={colors.agentQuestion} />
+          <Icon icon={CircleHelp} size={20} color={colors.warningText} />
         )
       }
       accessory={

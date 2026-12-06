@@ -1,25 +1,23 @@
 // New bot › From a link on the phone: paste a link, read its review, then make your copy. Nothing is
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Button } from '../../ui/components/Button'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ListedBot, PhoneBot } from '../host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from '../MobileBotAvatar'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { MobileBotSharePasteLink } from './MobileBotSharePasteLink'
@@ -63,8 +61,6 @@ export function MobileBotShareReceiveSheet(props: {
   onCreated: (bot: PhoneBot) => void
   onOpenBot: (bot: ListedBot) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { client } = props
@@ -186,8 +182,8 @@ export function MobileBotShareReceiveSheet(props: {
               onPress: () => setStep({ kind: 'paste' })
             }}
           />
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
+          <View className="items-center py-6">
+            <Spinner />
           </View>
         </>
       )
@@ -202,9 +198,9 @@ export function MobileBotShareReceiveSheet(props: {
               onPress: () => setStep({ kind: 'paste' })
             }}
           />
-          <View style={styles.hero}>
-            <MobileBotAvatar avatar={mobileBotAvatarSource(step.bot)} size={56} />
-            <Text style={styles.detail}>
+          <View className="items-center gap-2 py-3">
+            <MobileBotAvatar avatar={mobileBotAvatarSource(step.bot)} size={BOT_HERO_FACE} />
+            <Text variant="subhead" tone="muted" className="text-center">
               {t('bots.share.receive.haveDetail', '{{name}} · made {{date}}', {
                 name: step.bot.name,
                 date: step.bot.createdAt
@@ -213,9 +209,10 @@ export function MobileBotShareReceiveSheet(props: {
               })}
             </Text>
           </View>
-          <View style={styles.foot}>
-            <SheetPrimaryButton
+          <View className="items-center gap-2 py-3">
+            <Button
               label={t('bots.share.receive.open', 'Open')}
+              size="lg"
               onPress={() => props.onOpenBot(step.bot)}
             />
             <MobileBotTextButton
@@ -378,15 +375,3 @@ function ReviewSteps(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  loading: { paddingVertical: spacing.xl, alignItems: 'center' },
-  hero: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
-  detail: { fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
-  foot: {
-    gap: spacing.sm,
-    alignItems: 'stretch',
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md
-  }
-}))

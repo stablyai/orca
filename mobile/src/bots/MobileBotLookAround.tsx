@@ -9,7 +9,7 @@ import {
 import { lookAroundEveryLabel } from '../../../src/shared/bots/bot-look-around-every-label'
 import { ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { TextField } from '../components/composer-input/TextField'
+import { TextField } from '../ui/components/TextField'
 import {
   ChoiceRows,
   DrillRow,
@@ -20,7 +20,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { SheetBot } from './bot-sheet-operations'
 import { lookedWhen } from './bot-up-next-copy'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsSection } from '../settings/settings-screen-frame'
 
 export type LookAroundPage = 'every' | 'focus'
 
@@ -111,26 +111,23 @@ function FocusField(props: {
 }) {
   const t = useMobileTranslation()
   return (
-    <>
-      <TextField
-        value={props.focus}
-        onChangeText={props.onChange}
-        maxLength={LOOK_AROUND_FOCUS_MAX_LENGTH}
-        placeholder={t(
-          'bots.lookAround.focusPlaceholder',
-          'PRs waiting on me, questions in #eng, issues due this week'
-        )}
-        autoFocus
-        returnKeyType="done"
-        onSubmitEditing={props.onDone}
-      />
-      <SettingsNote>
-        {t(
-          'bots.lookAround.focusDetail',
-          'Optional. Leave it empty and it looks for anything waiting on you.'
-        )}
-      </SettingsNote>
-    </>
+    <TextField
+      label={t('bots.lookAround.focus', 'Look for')}
+      value={props.focus}
+      onChangeText={props.onChange}
+      maxLength={LOOK_AROUND_FOCUS_MAX_LENGTH}
+      placeholder={t(
+        'bots.lookAround.focusPlaceholder',
+        'PRs waiting on me, questions in #eng, issues due this week'
+      )}
+      autoFocus
+      returnKeyType="done"
+      onSubmitEditing={props.onDone}
+      helper={t(
+        'bots.lookAround.focusDetail',
+        'Optional. Leave it empty and it looks for anything waiting on you.'
+      )}
+    />
   )
 }
 

@@ -26,15 +26,17 @@ import {
   type ConnectorGitHubInstallation
 } from '../../../../src/shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
-import { ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import type { BotAccessRequests } from '../use-bot-access-requests'
@@ -48,7 +50,6 @@ import {
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
 import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export function MobileBotGitHubPage(props: {
   client: RpcClient | null
@@ -69,7 +70,6 @@ export function MobileBotGitHubPage(props: {
   /** `signIn`: the setup opens on GitHub's sign-in with the account picker. */
   onSetUp: (signIn?: boolean) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, installation, github, hostName } = props
   const [menuOpen, setMenuOpen] = useState(false)
@@ -284,14 +284,15 @@ export function MobileBotGitHubPage(props: {
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
         trailingButtons={
           menu.length + accountMenu.length > 0 ? (
-            <NavBarButton
-              ref={menuAnchor}
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-                name: BOT_CONNECTOR_NAMES.github
-              })}
-              onPress={() => setMenuOpen(true)}
-            />
+            <View ref={menuAnchor} collapsable={false}>
+              <IconButton
+                icon={Ellipsis}
+                accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                  name: BOT_CONNECTOR_NAMES.github
+                })}
+                onPress={() => setMenuOpen(true)}
+              />
+            </View>
           ) : undefined
         }
       />
@@ -310,7 +311,7 @@ export function MobileBotGitHubPage(props: {
         </SettingsNote>
       ) : null}
       {state && !ready ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={t('bots.github.connection.finishSetup', 'Finish setup')}
             value={
@@ -320,12 +321,12 @@ export function MobileBotGitHubPage(props: {
             }
             navigates
             disabled={!props.online}
-            onPress={props.onSetUp}
+            onPress={() => props.onSetUp()}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {account ? (
-        <SettingsSection title={t('bots.connect.account', 'Account')}>
+        <ListSection header={t('bots.connect.account', 'Account')} className="-mx-4">
           <ListRow title={t('bots.connect.linkedAs', 'Linked as')} value={`@${account.login}`} />
           <ListRow
             title={t('bots.connect.defaultBot', 'Default bot for my requests')}
@@ -334,29 +335,21 @@ export function MobileBotGitHubPage(props: {
             disabled={!props.online}
             onPress={() => setPickingDefault(true)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {installation ? (
-        <SettingsSection
-          title={t('bots.github.setup.repositories', 'Repositories')}
-          separatorInset={LIST_LEADING_INSET}
-        >
+        <ListSection header={t('bots.github.setup.repositories', 'Repositories')} className="-mx-4">
           {repositories.map((name) => (
-            <ListRow
-              key={name}
-              leading={<BookMarked size={18} color={colors.textSecondary} />}
-              title={name}
-            />
+            <ListRow key={name} leading={{ kind: 'icon', icon: BookMarked }} title={name} />
           ))}
           <ListRow
-            leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-            accent
+            leading={{ kind: 'icon', icon: ArrowUpRight }}
+            tone="action"
             title={t('bots.github.addMore', 'Add repositories or an organization')}
-            accessibilityRole="link"
             disabled={!props.online}
             onPress={addRepositories}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
       {followOn ? (
         <SettingsNote>
@@ -365,17 +358,16 @@ export function MobileBotGitHubPage(props: {
       ) : null}
       {people.section}
       {bot.github ? (
-        <SettingsSection>
+        <ListSection className="-mx-4">
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-            destructive
+            tone="destructive"
             disabled={!props.online || busy}
-            accessibilityRole="button"
             onPress={() => setConfirmRemove(true)}
           />
-        </SettingsSection>
+        </ListSection>
       ) : null}
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         onClose={() => setMenuOpen(false)}

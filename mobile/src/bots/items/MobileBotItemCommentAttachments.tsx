@@ -2,7 +2,7 @@
 // at its own shape, two side by side, more in rows of three; past six, five and a "+N"), read from the
 // bot's host, opening the image viewer over all of them; files as buttons that open like file links.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Image, Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
+import type { LayoutChangeEvent } from 'react-native'
 import {
   botItemCommentImages,
   type BotItemCommentImage
@@ -19,10 +19,14 @@ import {
 } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { cn, Image, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
+
 const SHOWN = 5
-const GAP = 6
+// The grid's gap-1.
+const GAP = 4
 const ONE_MAX_HEIGHT = 220
 const BLANK_IMAGE =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -89,8 +93,8 @@ function Tile({
   height: number | null
   onOpen: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
   const [aspect, setAspect] = useState<number | null>(null)
   const { read } = reads
   useEffect(() => read(image.path), [read, image.path])
@@ -106,9 +110,13 @@ function Tile({
         : { width: Math.min(width, 160), height: 120 }
   if (!uri) {
     return (
-      <View style={[styles.tile, size, styles.placeholder]} accessibilityLabel={image.label}>
+      <View
+        className="items-center justify-center overflow-hidden rounded-lg border border-separator bg-fill px-1"
+        style={size}
+        accessibilityLabel={image.label}
+      >
         {uri === null ? (
-          <Text style={styles.caption} numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {image.label}
           </Text>
         ) : null}
@@ -118,20 +126,27 @@ function Tile({
   return (
     <Pressable
       onPress={onOpen}
-      style={({ pressed }) => [styles.tile, size, pressed && { opacity: feedback.pressedOpacity }]}
+      style={size}
       accessibilityRole="imagebutton"
       accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image
-        source={{ uri }}
-        style={styles.image}
-        resizeMode="cover"
-        onLoad={({ nativeEvent }) =>
-          nativeEvent.source.height > 0 &&
-          setAspect(nativeEvent.source.width / nativeEvent.source.height)
-        }
-      />
+      {({ pressed }) => (
+        <MotionSurface
+          className="flex-1 overflow-hidden rounded-lg border border-separator bg-fill"
+          style={pressScaleStyle(pressed, reduceMotion)}
+        >
+          <Image
+            source={{ uri }}
+            className="size-full"
+            resizeMode="cover"
+            onLoad={({ nativeEvent }) =>
+              nativeEvent.source.height > 0 &&
+              setAspect(nativeEvent.source.width / nativeEvent.source.height)
+            }
+          />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
@@ -211,8 +226,8 @@ export function MobileBotItemCommentImages({
   source: MobileNativeChatImageSource | null
   inChat?: boolean
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
   const images = commentImages.map(({ path, name }): CommentImage => {
     const caption = isNativeChatPastedImagePath(name) ? null : name
     return {
@@ -236,14 +251,15 @@ export function MobileBotItemCommentImages({
   return (
     <>
       <View
-        style={[styles.grid, !inChat && styles.gridBelowText]}
+        className={cn('flex-row flex-wrap gap-1', !inChat && 'mt-1')}
         onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
       >
         {cell > 0
           ? shown.map((image, index) => (
               <View
                 key={image.path}
-                style={[{ width: cell }, inChat && columns === 1 && styles.tileEnd]}
+                className={inChat && columns === 1 ? 'items-end' : undefined}
+                style={{ width: cell }}
               >
                 <Tile
                   image={image}
@@ -253,7 +269,7 @@ export function MobileBotItemCommentImages({
                   onOpen={() => setViewing(index)}
                 />
                 {!inChat && columns < 3 && image.caption ? (
-                  <Text style={styles.caption} numberOfLines={1}>
+                  <Text variant="caption" tone="muted" className="mt-0.5" numberOfLines={1}>
                     {image.caption}
                   </Text>
                 ) : null}
@@ -264,16 +280,20 @@ export function MobileBotItemCommentImages({
           <Pressable
             onPress={() => setAll(folded)}
             accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.tile,
-              styles.placeholder,
-              { width: cell, height: cell },
-              pressed && { opacity: feedback.pressedOpacity }
-            ]}
+            style={{ width: cell, height: cell }}
           >
-            <Text style={styles.more}>
-              {folded ? `+${images.length - SHOWN}` : t('bots.items.comment.showLess', 'Show less')}
-            </Text>
+            {({ pressed }) => (
+              <MotionSurface
+                className="flex-1 items-center justify-center overflow-hidden rounded-lg border border-separator bg-fill px-1"
+                style={pressScaleStyle(pressed, reduceMotion)}
+              >
+                <Text variant="caption" tone="muted">
+                  {folded
+                    ? `+${images.length - SHOWN}`
+                    : t('bots.items.comment.showLess', 'Show less')}
+                </Text>
+              </MotionSurface>
+            )}
           </Pressable>
         ) : null}
       </View>
@@ -294,7 +314,6 @@ export function MobileBotItemCommentAttachments({
   data: Record<string, unknown>
   children?: ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const images = botItemCommentImages(data)
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
@@ -308,7 +327,7 @@ export function MobileBotItemCommentAttachments({
       {children}
       <MobileBotItemCommentImages images={images} source={imageSource} />
       {files.length > 0 ? (
-        <View style={styles.files}>
+        <View className="mt-1 flex-row flex-wrap gap-x-3 gap-y-1">
           {files.map((path) => {
             const name = chatTextAttachmentName(
               path,
@@ -320,7 +339,9 @@ export function MobileBotItemCommentAttachments({
                 onPress={onOpenFile ? () => onOpenFile(path) : undefined}
                 accessibilityRole="link"
                 accessibilityLabel={name}
-                style={styles.fileName}
+                variant="footnote"
+                tone="brand"
+                className="shrink underline"
                 numberOfLines={1}
               >
                 {name}
@@ -332,33 +353,3 @@ export function MobileBotItemCommentAttachments({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  gridBelowText: { marginTop: spacing.xs },
-  tileEnd: { alignItems: 'flex-end' },
-  tile: {
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
-  },
-  placeholder: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
-  image: { width: '100%', height: '100%' },
-  caption: { marginTop: 2, fontSize: typography.metaSize, color: colors.textMuted },
-  more: { fontSize: typography.metaSize, color: colors.textMuted },
-  files: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.md,
-    rowGap: 4,
-    marginTop: spacing.xs
-  },
-  fileName: {
-    flexShrink: 1,
-    fontSize: 13,
-    color: colors.accentBlue,
-    textDecorationLine: 'underline'
-  }
-}))

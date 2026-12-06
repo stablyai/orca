@@ -18,6 +18,24 @@ vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove() {} }) },
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
+// The design-system primitives wrap react-native through react-native-css; route them to the stubs above.
+vi.mock('react-native-css/components', async () => {
+  const reactNative: Record<string, unknown> = await import('react-native')
+  return {
+    Image: 'Image',
+    TextInput: 'TextInput',
+    ActivityIndicator: 'ActivityIndicator',
+    KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView',
+    Pressable: 'Pressable',
+    ...reactNative
+  }
+})
+vi.mock('react-native-css', () => ({ styled: (component: unknown) => component }))
+vi.mock('../components/motion/css-transition', () => ({
+  MotionView: 'MotionView',
+  cssTransition: () => ({})
+}))
 vi.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
@@ -76,20 +94,41 @@ vi.mock('../components/feedback/TransientToast', () => {
 })
 vi.mock('../components/feedback/MobileStateView', () => ({
   MobileNoMatchState: ({ message }: { message: string }) => createElement('Text', {}, message),
-  MobileStateView: ({ title }: { title: string }) => createElement('Text', {}, title),
   MobileLoadErrorState: () => null,
   MobileOfflineState: () => null
 }))
-vi.mock('../components/list/ListGroup', () => ({
-  ListGroup: ({ children }: { children: ReactNode }) => children,
-  ListRow: ({ title, accessory }: { title: string; accessory?: ReactNode }) =>
-    createElement('Row', {}, title, accessory),
-  SectionHeader: () => null,
-  LIST_ROW_PADDING: 12
+vi.mock('../ui/components/EmptyState', () => ({
+  EmptyState: ({ title }: { title: string }) => createElement('Text', {}, title)
 }))
-vi.mock('../components/controls/MobileSwitch', () => ({
-  MobileSwitch: ({ onValueChange }: { onValueChange: (value: boolean) => void }) =>
-    createElement('Switch', { onValueChange, accessibilityLabel: 'Needs you only' })
+vi.mock('../ui/components/Progress', () => ({
+  Spinner: ({ label }: { label?: string }) => createElement('Text', {}, label)
+}))
+vi.mock('../ui/components/sheet-header', () => ({
+  SheetHeader: ({ confirm }: { confirm?: { label: string; onPress: () => void } }) =>
+    createElement(
+      'Header',
+      {},
+      confirm && createElement('Button', { label: confirm.label, onPress: confirm.onPress })
+    )
+}))
+vi.mock('../ui/components/ListSection', () => ({
+  ListSection: ({ children }: { children: ReactNode }) => children
+}))
+vi.mock('../ui/components/ListRow', () => ({
+  ListRow: ({
+    title,
+    toggle
+  }: {
+    title: string
+    toggle?: { onValueChange: (value: boolean) => void }
+  }) =>
+    createElement(
+      'Row',
+      {},
+      title,
+      toggle &&
+        createElement('Switch', { onValueChange: toggle.onValueChange, accessibilityLabel: title })
+    )
 }))
 vi.mock('./MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))

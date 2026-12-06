@@ -1,7 +1,6 @@
 // A Needs you comment's question lines on the phone. An open line reads as the question, except while the
 // answer card docked at the bottom (MobileBotItemAskCard) asks it. Answered, a line reads
 // "Question → answer", muted, and the answer's own comment is not drawn again.
-import { Pressable, Text, View } from 'react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
@@ -16,8 +15,10 @@ import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-ite
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { Text } from '../../ui/components/Text'
+import { cn, MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressScaleStyle } from '../../ui/press'
 import { useBotItemProse } from './bot-item-prose-scale'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -51,7 +52,7 @@ export function MobileBotItemQuestionLines({
   /** The docked answer card asks its open lines now: they aren't repeated here. */
   asking?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const prose = useBotItemProse()
   const several = shape.decisions.length > 1
@@ -69,13 +70,12 @@ export function MobileBotItemQuestionLines({
     return null
   }
   return (
-    <View style={[several ? styles.several : styles.one, shape.body.trim() && styles.spaced]}>
+    <View className={cn(several ? 'gap-1' : 'gap-2', shape.body.trim() && 'mt-2')}>
       {shown.map(({ decision, index }) => {
         const words = answered[index]
         return words ? (
-          <Text key={decision.question} style={styles.answerLine}>
-            {botItemQuestionLine(decision.question)} →{' '}
-            <Text style={styles.answerWords}>{words}</Text>
+          <Text key={decision.question} tone="muted">
+            {botItemQuestionLine(decision.question)} → {words}
           </Text>
         ) : (
           // A decision's question is unique within its ask.
@@ -91,17 +91,21 @@ export function MobileBotItemQuestionLines({
       })}
       {shownEnd === 'replaced' && onShowLive ? (
         <Pressable
-          style={({ pressed }) => [styles.endedRow, pressed && pressedStyle]}
+          className="self-start"
           onPress={onShowLive}
           accessibilityRole="button"
           hitSlop={6}
         >
-          <Text style={styles.ended}>
-            {t('bots.items.ask.replacedByNewer', 'Replaced by a newer question')}
-          </Text>
+          {({ pressed }) => (
+            <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+              <Text variant="caption" tone="muted">
+                {t('bots.items.ask.replacedByNewer', 'Replaced by a newer question')}
+              </Text>
+            </MotionSurface>
+          )}
         </Pressable>
       ) : shownEnd ? (
-        <Text style={styles.ended}>
+        <Text variant="caption" tone="muted">
           {shownEnd === 'skipped'
             ? t('bots.items.ask.skipped', 'Skipped')
             : t('bots.items.ask.replacedByNewer', 'Replaced by a newer question')}
@@ -110,13 +114,3 @@ export function MobileBotItemQuestionLines({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  spaced: { marginTop: spacing.sm },
-  one: { gap: spacing.sm },
-  several: { gap: spacing.xs },
-  ended: { fontSize: 12, lineHeight: 16, color: colors.textMuted },
-  endedRow: { alignSelf: 'flex-start' },
-  answerLine: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
-  answerWords: { color: colors.textSecondary }
-}))

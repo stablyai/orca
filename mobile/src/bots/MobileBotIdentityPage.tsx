@@ -2,7 +2,6 @@
 // photo included, saves on Done, so Cancel keeps the picture: an upload overwrites the bot's only copy.
 // No Generate: it runs an image agent on the computer you look from, and a phone has none.
 import { useState, type ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
 import { ImageUp } from 'lucide-react-native'
 import {
   mascotAvatar,
@@ -21,21 +20,19 @@ import {
   type BotAvatarOutfit
 } from '../../../src/shared/bots/bot-avatar-outfit'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
-import { TextField } from '../components/composer-input/TextField'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import {
-  MobileSegmentedControl,
-  type MobileSegment
-} from '../components/controls/MobileSegmentedControl'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../platform/media-picking/media-picker-contract'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { SegmentedControl, type Segment } from '../ui/components/SegmentedControl'
+import { Text } from '../ui/components/Text'
+import { TextField } from '../ui/components/TextField'
+import { Icon } from '../ui/icon'
+import { cn, Pressable, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from './bot-avatar-photo'
 import type { SheetBot } from './bot-sheet-operations'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
@@ -48,6 +45,8 @@ type IdentityUpdates = Pick<
 
 // Seven to a row: the 19 mascots end on a row of five, not one.
 const COLUMNS = 7
+// The grid's gap-2, for the tile size.
+const GAP = 8
 
 export function MobileBotIdentityPage(props: {
   bot: SheetBot
@@ -65,8 +64,7 @@ export function MobileBotIdentityPage(props: {
   onUpload: (png: string) => Promise<boolean>
   showToast: (message: string) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const picker = useMediaPicker()
   const { bot } = props
@@ -155,8 +153,7 @@ export function MobileBotIdentityPage(props: {
     }
   }
 
-  const gap = spacing.sm
-  const tile = width > 0 ? Math.floor((width - gap * (COLUMNS - 1)) / COLUMNS) : 0
+  const tile = width > 0 ? Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS) : 0
   const current = color ?? DEFAULT_BOT_AVATAR_COLOR
   const swatches: readonly string[] = BOT_AVATAR_COLORS.some((swatch) => swatch === current)
     ? BOT_AVATAR_COLORS
@@ -187,7 +184,7 @@ export function MobileBotIdentityPage(props: {
     security: t('bots.picture.outfitSecurity', 'Security')
   }
   // Color and Outfit dress the picked mascot, so a photo shows the mascots alone.
-  const tabs: MobileSegment<'mascot' | 'color' | 'outfit'>[] = mascot
+  const tabs: Segment<'mascot' | 'color' | 'outfit'>[] = mascot
     ? [
         { value: 'mascot', label: t('bots.picture.mascot', 'Mascot') },
         ...(props.takesColor
@@ -212,33 +209,36 @@ export function MobileBotIdentityPage(props: {
         }}
       />
       {props.banner}
-      <View style={styles.hero}>
+      <View className="items-center pt-2 pb-4">
         <MobileBotAvatar avatar={preview} size={BOT_HERO_FACE} />
       </View>
       <TextField
+        label={t('bots.picture.nameLabel', 'Bot name')}
         value={name}
         onChangeText={setName}
         maxLength={BOT_NAME_MAX_LENGTH}
-        editable={!locked}
-        accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
+        disabled={locked}
         returnKeyType="done"
         onSubmitEditing={() => void done()}
       />
       {tabs.length > 1 ? (
-        <MobileSegmentedControl
+        <SegmentedControl
           segments={tabs}
           selected={shown}
           onSelect={setTab}
-          fill
-          onSheet
           tabs
-          style={styles.tabs}
+          className="mt-6 mb-2"
         />
       ) : (
-        <SectionHeader title={t('bots.picture.mascot', 'Mascot')} />
+        <View className="px-4 pt-6 pb-2">
+          <Text variant="footnote" tone="muted" accessibilityRole="header" numberOfLines={1}>
+            {t('bots.picture.mascot', 'Mascot')}
+          </Text>
+        </View>
       )}
       <View
-        style={[styles.grid, { gap, minHeight: tabs.length > 1 ? 3 * tile + 2 * gap : 0 }]}
+        className="flex-row flex-wrap content-start gap-2"
+        style={{ minHeight: tabs.length > 1 ? 3 * tile + 2 * GAP : 0 }}
         accessibilityRole="radiogroup"
         accessibilityLabel={
           tabs.find((entry) => entry.value === shown)?.label ?? t('bots.picture.mascot', 'Mascot')
@@ -286,15 +286,17 @@ export function MobileBotIdentityPage(props: {
                   />
                 ))}
       </View>
-      <ListGroup style={styles.photos}>
-        <ListRow
-          leading={<ImageUp size={18} color={colors.textSecondary} />}
-          title={t('bots.picture.choosePhoto', 'Choose from Photos')}
-          busy={busy}
-          disabled={locked}
-          onPress={() => void choosePhoto()}
-        />
-      </ListGroup>
+      <View className="pt-6">
+        <ListGroup>
+          <ListRow
+            leading={<Icon icon={ImageUp} size={20} color={colors.mutedForeground} />}
+            title={t('bots.picture.choosePhoto', 'Choose from Photos')}
+            busy={busy}
+            disabled={locked}
+            onPress={() => void choosePhoto()}
+          />
+        </ListGroup>
+      </View>
       {bot.slack ? (
         <SettingsNote>
           {t('bots.picture.slackToo', 'Changes your bot’s picture in Slack too.')}
@@ -312,7 +314,6 @@ function Tile(props: {
   avatar: MobileBotAvatarSource
   size: number
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="radio"
@@ -325,23 +326,12 @@ function Tile(props: {
         }
         props.onPress()
       }}
-      style={[styles.tile, props.checked && styles.tileOn]}
+      className={cn(
+        'rounded-md border-2 p-px',
+        props.checked ? 'border-foreground' : 'border-transparent'
+      )}
     >
       <MobileBotAvatar avatar={props.avatar} size={props.size - 6} />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  hero: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg },
-  tabs: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
-  tile: {
-    padding: 1,
-    borderRadius: radii.control,
-    borderWidth: 2,
-    borderColor: 'transparent'
-  },
-  tileOn: { borderColor: colors.textPrimary },
-  photos: { marginTop: spacing.lg }
-}))

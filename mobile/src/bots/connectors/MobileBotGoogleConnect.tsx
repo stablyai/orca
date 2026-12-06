@@ -11,13 +11,17 @@ import {
 } from '../../../../src/shared/google/google-who-can-ask-warning'
 import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ListRow } from '../../components/list/ListGroup'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { useSheetPageTop } from '../../components/nav-bar/sheet-page-scroll'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
-import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { SheetHeader } from '../../ui/components/sheet-header'
+import { View } from '../../ui/primitives'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
@@ -31,7 +35,6 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
@@ -48,9 +51,11 @@ export function MobileBotGoogleConnect(props: {
   /** An app but no sign-in: Google's sign-in, then this page again to turn Google on; null once back. */
   onSignIn: ((ask: GoogleSignInAsk) => void) | null
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, client } = props
+  const title = t('bots.google.connect', 'Connect Google')
+  // The new header doesn't reset the page's scroll as the old one did.
+  useSheetPageTop(title)
   const signsIn = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
   const [busy, setBusy] = useState(false)
   const picker = useMediaPicker()
@@ -193,8 +198,9 @@ export function MobileBotGoogleConnect(props: {
   }
   const cancelHeader = (
     <SheetHeader
-      title={t('bots.google.connect', 'Connect Google')}
-      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+      kind="form"
+      title={title}
+      cancel={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
     />
   )
   if (host !== 'no-app') {
@@ -219,7 +225,9 @@ export function MobileBotGoogleConnect(props: {
             }
           />
         ) : (
-          <MobileStateView loading title={t('bots.google.checking', 'Checking Google…')} />
+          <View className="flex-1 items-center justify-center p-6">
+            <Spinner label={t('bots.google.checking', 'Checking Google…')} />
+          </View>
         )}
       </>
     )
@@ -227,9 +235,10 @@ export function MobileBotGoogleConnect(props: {
   return (
     <>
       <SheetHeader
-        title={t('bots.google.connect', 'Connect Google')}
-        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
-        trailing={{
+        kind="form"
+        title={title}
+        cancel={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+        confirm={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,
           onPress: () => startInChat(false)
@@ -243,29 +252,27 @@ export function MobileBotGoogleConnect(props: {
           { bot: bot.name }
         )}
       </SettingsNote>
-      <SettingsSection>
+      <ListSection className="-mx-4">
         <ListRow
           title={t('bots.google.hostChoice.self', 'Self hosted')}
           subtitle={t('bots.google.hostChoice.selfNote', 'Your own Google app.')}
           selected
-          accessibilityRole="radio"
         />
         <ListRow
           title={t('bots.google.hostChoice.orca', 'Orca hosted')}
           subtitle={t('bots.google.hostChoice.orcaNote', 'Sign in with Google.')}
           value={t('bots.google.hostChoice.soon', 'Soon')}
           disabled
-          accessibilityRole="radio"
         />
-      </SettingsSection>
-      <SettingsSection>
+      </ListSection>
+      <ListSection className="-mx-4">
         <ListRow
-          leading={<FileUp size={18} color={colors.textPrimary} />}
+          leading={{ kind: 'icon', icon: FileUp }}
           title={t('bots.google.importFromTeam', 'Import a setup file from your team')}
           disabled={!props.online}
           onPress={importFile}
         />
-      </SettingsSection>
+      </ListSection>
     </>
   )
 }

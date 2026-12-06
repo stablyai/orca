@@ -19,7 +19,9 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ListSection } from '../../ui/components/ListSection'
+import { Icon } from '../../ui/icon'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
@@ -112,7 +114,7 @@ export function MobileBotToolsPage(props: {
   reads?: number
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const page = useBotToolsPage(props.client, props.bot.id, 'all', props.reads)
@@ -207,7 +209,7 @@ export function MobileBotToolsPage(props: {
         />
         {banner}
         {showHostMcp ? (
-          <SettingsSection first separatorInset={LIST_LEADING_INSET}>
+          <ListSection className="-mx-4" first>
             <MobileBotHostMcpServersRow
               client={props.client}
               botId={props.bot.id}
@@ -217,7 +219,7 @@ export function MobileBotToolsPage(props: {
               onChanged={() => page.reread()}
               showToast={props.showToast}
             />
-          </SettingsSection>
+          </ListSection>
         ) : null}
         {/* Offline, Add and the failed read only repeat what the banner says. */}
         {own.length > 0 || props.online ? (
@@ -244,7 +246,7 @@ export function MobileBotToolsPage(props: {
               <ListRow
                 key="add"
                 title={t('bots.tools.add', 'Add a tool')}
-                leading={<Plus size={18} color={colors.textMuted} />}
+                leading={<Icon icon={Plus} size={20} color={colors.mutedForeground} />}
                 onPress={() => setAdding(true)}
               />
             ) : null}
@@ -263,7 +265,7 @@ export function MobileBotToolsPage(props: {
               })}
               subtitle={inherited.map((entry) => botToolTitle(entry.name)).join(', ')}
               subtitleLines={3}
-              leading={<Wrench size={17} color={colors.textMuted} />}
+              leading={<Icon icon={Wrench} size={20} color={colors.mutedForeground} />}
             />
           </SettingsSection>
         ) : null}
@@ -298,7 +300,7 @@ export function ToolRow(props: {
   disabled: boolean
   onOpen: (signIn: boolean) => void
 }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { tool, problem } = props
   const face = botToolSignInFace(tool, problem, false, undefined)
@@ -319,13 +321,13 @@ export function ToolRow(props: {
       subtitle={keyMissingLine ?? signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
       subtitleColor={
         keyMissingLine || signInLine
-          ? colors.agentQuestion
+          ? colors.warningText
           : problem?.kind === 'failed'
-            ? colors.statusRed
+            ? colors.dangerText
             : undefined
       }
       subtitleLines={1}
-      leading={props.leading ?? <Wrench size={17} color={colors.textMuted} />}
+      leading={props.leading ?? <Icon icon={Wrench} size={20} color={colors.mutedForeground} />}
       navigates
       // A tool that needs a sign-in opens on it; Back from there is the tool's page.
       onPress={() => props.onOpen(signIn && !props.disabled)}

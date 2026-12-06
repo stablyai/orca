@@ -3,7 +3,6 @@
 // Closed open; Planned, Snoozed and Stale folded; a group with no rows not shown), five rows then Show N more. Long-press opens a row's actions;
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
 import { useMemo, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { Inbox } from 'lucide-react-native'
 import {
   BOT_ITEM_GROUP_IDS,
@@ -23,18 +22,21 @@ import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-na
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
+  MobileOfflineState
 } from '../../components/feedback/MobileStateView'
 import {
   ListGroup,
-  ListRow,
+  ListRow as GroupListRow,
   SectionHeader,
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { EmptyState } from '../../ui/components/EmptyState'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Spinner } from '../../ui/components/Progress'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
@@ -98,7 +100,6 @@ export function MobileBotItemsTab({
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(true, showToast)
@@ -150,7 +151,9 @@ export function MobileBotItemsTab({
             onRetry={items.retry}
           />
         ) : (
-          <MobileStateView loading title={t('bots.items.loading', 'Loading items…')} />
+          <View className="flex-1 items-center justify-center">
+            <Spinner label={t('bots.items.loading', 'Loading items…')} />
+          </View>
         )}
         {below}
       </>
@@ -178,10 +181,10 @@ export function MobileBotItemsTab({
     body = (
       <>
         {asks.length > 0 ? asksOnly : null}
-        <MobileStateView
+        <EmptyState
           icon={Inbox}
           title={t('bots.items.empty.title', 'No items yet')}
-          message={t(
+          body={t(
             'bots.items.empty.body',
             'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
             { bot: botName }
@@ -276,7 +279,7 @@ export function MobileBotItemsTab({
     <>
       {heldStreams}
       {failed ? <ReadFailed onRetry={items.retry} /> : null}
-      <View style={failed ? styles.dimmed : undefined}>{body}</View>
+      <View className={failed ? 'opacity-40' : undefined}>{body}</View>
       {below}
     </>
   )
@@ -284,16 +287,21 @@ export function MobileBotItemsTab({
 
 /** A re-read that failed, over the last good list it keeps up. */
 export function ReadFailed({ onRetry }: { onRetry: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
-    <ListGroup style={styles.failed}>
-      <ListRow
-        title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
-        subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
-        accessory={<MobileBotTextButton label={t('bots.items.retry', 'Retry')} onPress={onRetry} />}
-      />
-    </ListGroup>
+    // The panel and the drawer already inset 16; the grouped section adds its own.
+    <View className="-mx-4 mb-2">
+      <ListSection first>
+        <ListRow
+          key="failed"
+          title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
+          subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
+          trailing={
+            <MobileBotTextButton label={t('bots.items.retry', 'Retry')} onPress={onRetry} />
+          }
+        />
+      </ListSection>
+    </View>
   )
 }
 
@@ -316,7 +324,6 @@ export function ItemGroup({
   renderItem: (item: BotItem) => ReactNode
   onCancelAll: (() => void) | null
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id))
   const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
@@ -359,9 +366,9 @@ export function ItemGroup({
         }
         trailing={
           fresh.length > 0 && folded ? (
-            <View style={styles.fresh}>
-              <View style={styles.unseen} />
-              <Text style={styles.freshText}>
+            <View className="flex-row items-center gap-1">
+              <View className="size-1.5 rounded-full bg-foreground" />
+              <Text variant="caption">
                 {t('bots.items.group.new', '{{count}} new', { count: fresh.length })}
               </Text>
             </View>
@@ -374,7 +381,7 @@ export function ItemGroup({
             ...items.slice(0, listed).map(renderItem),
             ...(more > 0
               ? [
-                  <ListRow
+                  <GroupListRow
                     key="more"
                     title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
                     busy={reading}
@@ -389,16 +396,3 @@ export function ItemGroup({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  unseen: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary
-  },
-  fresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  freshText: { fontSize: typography.metaSize, color: colors.textPrimary },
-  dimmed: { opacity: feedback.disabledOpacity },
-  failed: { marginBottom: spacing.sm }
-}))

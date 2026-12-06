@@ -2,23 +2,22 @@
 // The list keeps one approvals stream per coordinator chat with a visible waiting worker (plus any
 // coordinator with an active held worker approval so a same-timestamp follow-up shows immediately).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Text, View } from 'react-native'
 import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   useMobileWorkerApprovals,
   type MobileWorkerApproval
 } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
-import { spacing, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { View } from '../../ui/primitives'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   NeedsYouApprovalContext,
   NeedsYouChips,
   sent,
   somethingWrong,
+  UNDER_ROW_TEXT,
   type InlineApprovalConsent,
   type RowAnswers
 } from './MobileBotNeedsYouChips'
@@ -154,7 +153,6 @@ export function WorkerApprovalAnswers({
   /** True when the enclosing row already renders `prompt.summaryLine` as its subtitle. */
   summaryShownInRow?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const livePrompt = useWorkerApprovalPrompt(
     coordinatorSessionId,
@@ -188,7 +186,13 @@ export function WorkerApprovalAnswers({
   return (
     <View>
       {!summaryShownInRow ? (
-        <Text testID="needs-you-worker-approval-summary" style={styles.summary}>
+        <Text
+          testID="needs-you-worker-approval-summary"
+          variant="subhead"
+          tone="muted"
+          className="pr-4 pb-1"
+          style={UNDER_ROW_TEXT}
+        >
           {summaryLine}
         </Text>
       ) : null}
@@ -197,13 +201,3 @@ export function WorkerApprovalAnswers({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  summary: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
-  }
-}))
