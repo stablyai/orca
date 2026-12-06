@@ -1,14 +1,31 @@
 import { withReconnectJitter } from '../../network/reconnect-jitter'
+import { unrefTimer } from '../../timers/unref-timer'
+import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
+import { unrefTimer } from '../../timers/unref-timer'
+import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
 
 const ACTIVE_RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000, 15_000, 30_000]
 const IDLE_RECONNECT_DELAYS_MS = [...ACTIVE_RECONNECT_DELAYS_MS, 60_000, 120_000, 300_000]
+/** About 27 minutes on the active ladder before the circuit opens. */
+export const RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES = 60
+export const RECONNECT_CIRCUIT_OPEN_DELAY_MS = 300_000
+/**
+ * Failed sockets in a row, with no stable ready between them, that open the circuit: about 27
+ * minutes on the active ladder, so an outage that ends recovers on the ladder, not the circuit.
+ */
+export const RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES = 60
+/** The open circuit's retry interval, until a stable ready, wake evidence or a reset closes it. */
+export const RECONNECT_CIRCUIT_OPEN_DELAY_MS = 300_000
 
 export class SharedControlReconnectScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** Failed sockets since the last stable ready, wake or reset; it indexes the ladder. */
   private attempt = 0
   private pendingOpen: (() => void) | null = null
   private preparing = false
   private skipsNextWait = false
+  /** The current failure's monotonic deadline, or 0 before it is counted. */
+  private retryAt = 0
 
   get isScheduled(): boolean {
     return this.timer !== null
@@ -16,6 +33,10 @@ export class SharedControlReconnectScheduler {
 
   get attemptCount(): number {
     return this.attempt
+  }
+
+  get circuitOpen(): boolean {
+    return this.attempt >= RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES
   }
 
   schedule(args: {
@@ -27,21 +48,28 @@ export class SharedControlReconnectScheduler {
     if (this.timer || args.intentionallyClosed) {
       return
     }
-    // Why: a passive subscription owns recovery until its caller closes it; roaming outages are unbounded.
-    this.pendingOpen = args.open
-    const scheduled = scheduleSharedControlReconnect({
-      ...args,
-      current: this.timer,
-      reconnectAttempt: this.attempt,
-      open: () => {
-        this.timer = null
-        this.pendingOpen = null
-        args.open()
-      }
-    })
-    this.timer = scheduled.timer
-    this.attempt = scheduled.reconnectAttempt
-    this.preparing = false
+    const failureAt = this.retryAt
+    if (failureAt) {
+      // noteFailure already counted this attempt; preserve both its and the host's deadline.
+      this.arm(args.open, Math.max(failureAt, monotonicNow() + (args.notBeforeMs ?? 0)))
+      this.retryAt = 0
+      this.preparing = false
+    } else {
+      this.pendingOpen = args.open
+      const scheduled = scheduleSharedControlReconnect({
+        ...args,
+        current: this.timer,
+        reconnectAttempt: this.attempt,
+        open: () => {
+          this.timer = null
+          this.pendingOpen = null
+          args.open()
+        }
+      })
+      this.timer = scheduled.timer
+      this.attempt = scheduled.reconnectAttempt
+      this.preparing = false
+    }
     // Not the wait a refusing host set.
     if (this.skipsNextWait && !args.notBeforeMs) {
       this.endWait()
@@ -63,6 +91,17 @@ export class SharedControlReconnectScheduler {
 
   scheduleWithIdleBackoff(intentionallyClosed: boolean, open: () => void, notBeforeMs = 0): void {
     this.schedule({ intentionallyClosed, delaysMs: IDLE_RECONNECT_DELAYS_MS, notBeforeMs, open })
+  }
+
+  /** Count a failure before the async hold so demand cannot bypass its backoff (#58440). */
+  noteFailure(subscriptionCount: number): boolean {
+    this.attempt += 1
+    const delays = subscriptionCount > 0 ? ACTIVE_RECONNECT_DELAYS_MS : IDLE_RECONNECT_DELAYS_MS
+    const delayMs = this.circuitOpen
+      ? RECONNECT_CIRCUIT_OPEN_DELAY_MS
+      : delays[Math.min(this.attempt - 1, delays.length - 1)]
+    this.retryAt = monotonicNow() + withReconnectJitter(delayMs)
+    return this.attempt === RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES
   }
 
   scheduleAfterSocketClose(args: {
@@ -87,10 +126,22 @@ export class SharedControlReconnectScheduler {
     this.scheduleWithIdleBackoff(args.intentionallyClosed, args.open, args.notBeforeMs)
   }
 
+  /** Demand waits for the current failure's retry instead of starting a parallel dial (#58440). */
+  deferDemandOpen(open: () => void): boolean {
+    if (this.timer) {
+      return true
+    }
+    if (this.retryAt <= monotonicNow()) {
+      return false
+    }
+    this.arm(open, this.retryAt)
+    return true
+  }
+
   // Why: OS resume / browser online should advance an already-scheduled reconnect, not start a new one.
   retryNow(): boolean {
     // Wake evidence resets backoff even with an open in flight, without starting a parallel retry (#9092).
-    this.attempt = 0
+    this.resetAttempt()
     return this.openWaiting()
   }
 
@@ -125,10 +176,25 @@ export class SharedControlReconnectScheduler {
       this.timer = null
     }
     this.pendingOpen = null
+    this.retryAt = 0
   }
 
   resetAttempt(): void {
     this.attempt = 0
+    this.retryAt = 0
+  }
+
+  private arm(open: () => void, at: number): void {
+    this.pendingOpen = open
+    this.timer = setTimeout(
+      () => {
+        this.timer = null
+        this.pendingOpen = null
+        open()
+      },
+      Math.max(0, at - monotonicNow())
+    )
+    unrefTimer(this.timer)
   }
 }
 
