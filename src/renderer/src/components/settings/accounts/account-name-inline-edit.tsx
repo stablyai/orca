@@ -12,6 +12,9 @@ function returnFocusToCard(input: HTMLInputElement): void {
     return
   }
   requestAnimationFrame(() => {
+    if (!card.isConnected) {
+      return
+    }
     const active = document.activeElement
     if (!active || active === document.body) {
       card.querySelector<HTMLElement>('[data-account-card-primary]')?.focus({ preventScroll: true })
@@ -56,7 +59,22 @@ export function AccountNameInlineEdit({
     onSave(next)
   }
 
-  useBlurSaveOnUnmount(() => !settledRef.current, commit)
+  // StrictMode simulates an unmount right after mount before any edit; skip unchanged drafts so
+  // editing does not immediately cancel itself in dev builds.
+  const commitDirtyOnUnmount = (): void => {
+    if (settledRef.current) {
+      return
+    }
+    const next = value.trim()
+    const current = (displayName ?? '').trim()
+    if (next === current) {
+      return
+    }
+    settledRef.current = true
+    onSave(next)
+  }
+
+  useBlurSaveOnUnmount(() => !settledRef.current, commitDirtyOnUnmount)
 
   const handleInputRef = (input: HTMLInputElement | null): void => {
     if (!input || focusedRef.current) {
