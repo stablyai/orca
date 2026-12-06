@@ -2501,7 +2501,9 @@
     "taskCreate": "Arbeitsbereich erstellen",
     "taskSearchLoading": "Aufgaben werden gesucht…",
     "taskSearchFailed": "Einige Aufgabenquellen konnten nicht durchsucht werden",
-    "taskSearchRetry": "Erneut versuchen"
+    "taskSearchRetry": "Erneut versuchen",
+    "noMatches": "Keine Treffer",
+    "loadingResults": "Suchergebnisse werden geladen"
   },
   "auto": {
     "App": {
@@ -2727,6 +2729,7 @@
           "removeProjectFailed": "Projekt konnte nicht entfernt werden",
           "wslFilesystemBoundaryTitle": "Dieses Projekt ist auf einem Windows-Laufwerk gespeichert",
           "wslFilesystemBoundaryDescription": "Git für dieses Projekt wird in {{distro}} ausgeführt, das über die WSL-Dateisystembrücke auf Windows-Laufwerke zugreift. Git ist dabei etwa 20-mal langsamer als bei einer in {{distro}} gespeicherten Kopie.",
+          "moveProjectFailed": "Projekt konnte nicht verschoben werden",
           "moveToGroupOtherHost": "Projekt konnte nicht in die Gruppe verschoben werden",
           "moveToGroupOtherHostDesc": "Auf dem Computer, auf dem dieses Projekt ausgeführt wird, gibt es diese Gruppe nicht. Ein Projekt kann nur Gruppen zugeordnet werden, die auf demselben Computer gespeichert sind.",
           "pendingRemovalRefused": "Der Server hat ein Projekt beibehalten, das entfernt wurde, während er offline war",
@@ -21659,6 +21662,8 @@
         "chooseInAgentPicker": "In der Agentenauswahl auswählen…",
         "searchModels": "Modelle suchen…",
         "noModelsMatch": "Keine Modelle entsprechen der Suche.",
+        "noEffortLevels": "Keine Stufen für den Denkaufwand",
+        "notSet": "Nicht festgelegt",
         "toggleOption": "{{value0}} umschalten",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "An den Agenten gesendet — nicht bestätigt",
@@ -21844,6 +21849,7 @@
         "responding": "Der Agent antwortet",
         "working": "Arbeitet…",
         "stopping": "Wird gestoppt…",
+        "waitingFor": "Warten auf {{agent}}…",
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
         "sendAfterStop": "Nachricht zur Bearbeitung nach dem Stopp senden",
         "thinking": "Denkt nach",
@@ -22229,6 +22235,7 @@
       },
       "contextUsage": {
         "label": "Kontext: {{used}} von {{window}} Token, {{percent}} % genutzt",
+        "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
         "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten."
@@ -30896,6 +30903,7 @@
     "noModels": "Keine Modelle entsprechen deiner Suche.",
     "argumentsTerminalHint": "Gilt nur für Terminalstarts (CLI)",
     "searchAgentModels": "{{agent}}-Modelle suchen…",
+    "searchAllModelsAndAgents": "Alle Modelle und Agenten durchsuchen",
     "moreModelsWithCount": "Weitere Modelle ({{total}})",
     "search": "Suchen, z. B. Opus 5.5…",
     "configure": "{{agent}} konfigurieren",

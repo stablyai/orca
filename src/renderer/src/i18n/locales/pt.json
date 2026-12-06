@@ -1206,7 +1206,9 @@
     "taskCreate": "Criar espaço de trabalho",
     "taskSearchLoading": "Buscando tarefas…",
     "taskSearchFailed": "Não foi possível buscar em algumas fontes de tarefas",
-    "taskSearchRetry": "Tentar novamente"
+    "taskSearchRetry": "Tentar novamente",
+    "noMatches": "Nenhum resultado",
+    "loadingResults": "Carregando resultados da pesquisa"
   },
   "dashboardPopout": {
     "recoverableError": {
@@ -3676,6 +3678,7 @@
           "removeProjectFailed": "Falha ao remover o projeto",
           "wslFilesystemBoundaryTitle": "Este projeto está armazenado em uma unidade Windows",
           "wslFilesystemBoundaryDescription": "O Git deste projeto é executado em {{distro}}, que acessa unidades Windows pela ponte de sistema de arquivos do WSL. Espere que o git seja cerca de 20x mais lento do que seria em uma cópia armazenada dentro de {{distro}}.",
+          "moveProjectFailed": "Não foi possível mover o projeto",
           "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
           "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
           "pendingRemovalRefused": "O servidor manteve um projeto que você removeu enquanto ele estava offline",
@@ -22480,6 +22483,8 @@
         "thinking": "Pensando",
         "sessionOptions": "Opções da sessão",
         "chooseInAgentPicker": "Escolha no seletor de agente…",
+        "noEffortLevels": "Nenhum nível de esforço disponível",
+        "notSet": "Não definido",
         "toggleOption": "Alternar {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado ao agente — não confirmado",
@@ -22723,6 +22728,7 @@
         "workedFor": "Trabalhou por {{value0}}",
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
+        "waitingFor": "Aguardando {{agent}}…",
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
@@ -23349,6 +23355,7 @@
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
+        "percentLabel": "Contexto: {{percent}}% usado",
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
         "deferredNote": "Carregado sob demanda. Não conta no total usado."
@@ -27739,6 +27746,7 @@
     "noModels": "Nenhum modelo corresponde à pesquisa.",
     "argumentsTerminalHint": "Aplica-se apenas a inicializações no terminal (CLI)",
     "searchAgentModels": "Pesquisar modelos de {{agent}}…",
+    "searchAllModelsAndAgents": "Pesquisar todos os modelos e agentes",
     "moreModelsWithCount": "Mais modelos ({{total}})",
     "select": "Selecionar agente",
     "promptPlaceholder": "Adicione um prompt (opcional): / para skills, @ para arquivos",
