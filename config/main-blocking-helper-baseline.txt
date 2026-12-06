@@ -77,7 +77,6 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/bots/bot-access-request-watch.ts
 1 src/main/bots/bot-group-store-tables.ts # indexRemoteAsks at store open (one-shot startup); its SQL is in main-blocking-sqlite-baseline
-1 src/main/bots/bot-items-link-join.ts
 1 src/main/bots/bot-look-around-store.ts
 1 src/main/bots/bot-memory-history.ts
 1 src/main/bots/bot-package-apply.ts
@@ -91,7 +90,6 @@
 4 src/main/bots/bot-tools-removal.ts
 4 src/main/bots/bot-tools-sign-in.ts
 1 src/main/bots/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
-2 src/main/bots/bot-work-runtime.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/sharing/bot-share-client.ts
 1 src/main/bots/sharing/bot-share-picks-store.ts
@@ -402,7 +400,7 @@
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-18 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+16 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 1 src/main/daemon/launch/daemon-protocol-cleanup.ts
 12 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
@@ -488,6 +486,7 @@
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 6 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts # +1: readOpenCodeGoCredential moves the OpenCode Go credential SQLite reads off main (opencode-go-api-key-source.ts was 4 sync SQLite uses); its only sync step is the entry stat at worker spawn
+6 src/main/gemini/hook-service.ts
 1 src/main/git/command-runner/git-exec-file-sync.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
@@ -630,6 +629,7 @@
 2 src/main/ipc/repos/repo-creation-handlers.ts
 1 src/main/ipc/repos/repo-update-handler.ts
 2 src/main/ipc/runtime-environments/catalog/runtime-environment-preference.ts
+1 src/main/ipc/runtime-environments/catalog/runtime-environment-removed-transports.ts # one statSync in watchRuntimeEnvironmentRegistry when headless serve installs its registry watch at startup
 2 src/main/ipc/runtime-environments/connections/paired-desktop-account-declaration.ts
 1 src/main/ipc/runtime-environments/managed-orcad/managed-orcad-actions.ts
 1 src/main/ipc/runtime-environments/managed-orcad/orcad-runtime-lifecycle-handlers.ts
@@ -1108,7 +1108,7 @@
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 2 src/main/runtime/mobile-cloud-relay/pairing/relay-revoke-outbox.ts
 4 src/main/runtime/mobile-cloud-relay/region-selection/relay-region-preference.ts
-3 src/main/runtime/orca-runtime-bots.ts
+2 src/main/runtime/orca-runtime-bots.ts
 1 src/main/runtime/orca-runtime.ts
 16 src/main/runtime/orchestration/db/attach-orchestration-db-methods.ts
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
@@ -1400,6 +1400,7 @@
 2 src/main/windows/windows-directory-acl.ts
 1 src/main/windows/windows-job-object.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
 12 src/main/windows/windows-process-table.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
+4 src/main/windows/windows-process-tree-identity.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); snapshot and verify around a relay close
 2 src/main/worker-threads/forked-child-entry-path.ts
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts

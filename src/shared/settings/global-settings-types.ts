@@ -122,10 +122,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalCursorBlink: boolean
   terminalThemeDark: string
   terminalCustomThemes?: TerminalCustomTheme[]
-  terminalDividerColorDark: string
   terminalUseSeparateLightTheme: boolean
   terminalThemeLight: string
-  terminalDividerColorLight: string
   /** Mirror the terminal palette into Claude Code's theme; off restores the theme Orca replaced. */
   claudeCodeThemeSync: boolean
   /** `pending` until the offer toast shows at the next Claude launch, then `settled`. */
@@ -133,7 +131,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalInactivePaneOpacity: number
   terminalActivePaneOpacity: number
   terminalPaneOpacityTransitionMs: number
-  terminalDividerThicknessPx: number
   terminalBackgroundOpacity?: number
   /** xterm minimumContrastRatio floor for terminal panes (#10754). Undefined keeps the automatic,
    *  background-luminance-gated floor (3 dark / 4.5 light); 1 disables contrast correction so TUIs
@@ -449,10 +446,14 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalActivity: boolean
   /** Experimental: pop-out Kanban dashboard for monitoring and opening agent terminals across worktrees. */
   experimentalAgentDashboardPopout?: boolean
+  /** Set the first time the Agent Dashboard is enabled, so its opt-in row stays findable after it is turned off. */
+  experimentalAgentDashboardEverEnabled?: boolean
   /** Experimental: panel beside chats and terminals listing the agents each agent works with; off mounts nothing. */
   experimentalOrchestrationPanel?: boolean
   /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default. */
   experimentalAppRail?: boolean
+  /** App rail slides off-screen and peeks back on left-edge hover or keyboard focus, like the macOS Dock's auto-hide. */
+  appRailAutoHide?: boolean
   /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
   experimentalActivityCenter?: boolean
   /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
@@ -477,8 +478,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalPluginIsolatedFrames?: boolean
   /** Experimental: per-workspace on-demand environment recipes and setup surface. */
   experimentalEphemeralVms?: boolean
-  /** Experimental (Windows): add WSL distros as hosts, each running its own Orca server. */
+  /** Windows: add WSL distros as hosts, each running its own Orca server. On by default; see wsl-hosts-setting.ts. */
   experimentalWslHosts?: boolean
+  /** One-shot guard: the pre-rollout false default flips on once; later explicit false sticks. */
+  experimentalWslHostsDefaultedOn?: boolean
   /** Declined the add-project offer to run a `\\wsl.localhost` project's distro as a host. */
   wslHostOfferDismissed?: boolean
   /** Compact worktree cards: hide the metadata row when title and branch say the same thing. */

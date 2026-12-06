@@ -5,6 +5,7 @@ import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/mainten
 import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
 import { probeRepoPackIndexDirectory, readRepoPackDirectoryStamp } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
 export const PACK_INDEX_THRESHOLD = 64
@@ -105,28 +106,33 @@ export async function maintainRepoPackIndex(
     const startedAt = Date.now()
     // Git 2.20+: writes lookup metadata atomically without rewriting or deleting packs.
     // Let the writer finish: force-killing it on Windows can strand its index lock.
-    let termination: Promise<void> | undefined
-    try {
-      await gitExecFileAsync(['multi-pack-index', 'write'], {
-        cwd: args.repoPath,
-        ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
-        admissionTier: 'background',
-        timeout: PACK_INDEX_TIMEOUT_MS,
-        admissionSignal: signal,
-        canStart: args.canWrite,
-        ...(process.platform === 'win32'
-          ? {
-              observeChildTermination: (ended: Promise<void>) => {
-                termination = ended
+    const runPackIndexWrite = async (): Promise<void> => {
+      let termination: Promise<void> | undefined
+      try {
+        await gitExecFileAsync(['multi-pack-index', 'write'], {
+          cwd: args.repoPath,
+          ...(args.wslDistro ? { wslDistro: args.wslDistro } : {}),
+          admissionTier: 'background',
+          timeout: PACK_INDEX_TIMEOUT_MS,
+          admissionSignal: signal,
+          canStart: args.canWrite,
+          ...(process.platform === 'win32'
+            ? {
+                observeChildTermination: (ended: Promise<void>) => {
+                  termination = ended
+                }
               }
-            }
-          : {})
-      })
-    } finally {
-      if (termination) {
-        await termination
+            : {})
+        })
+      } finally {
+        if (termination) {
+          await termination
+        }
       }
     }
+    await (process.platform === 'win32'
+      ? withGitCatFileBatchPoolSuspended(runPackIndexWrite)
+      : runPackIndexWrite())
     const writtenStamp = await readRepoPackDirectoryStamp(directory).catch(() => undefined)
     // A racing new pack remains readable; the forced refresh bounds a missed directory change.
     if (writtenStamp) {

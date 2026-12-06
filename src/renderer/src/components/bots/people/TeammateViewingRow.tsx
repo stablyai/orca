@@ -48,7 +48,7 @@ export function TeammateViewingRow({
     return null
   }
   return (
-    <div className="flex h-(--workspace-tab-row-height) shrink-0 items-center gap-2.5 border-b border-border bg-tab-bar pr-1.5 pl-3 text-xs [-webkit-app-region:drag]">
+    <div className="flex h-(--app-header-height) shrink-0 items-center gap-2.5 bg-app-canvas pr-1.5 pl-3 text-xs [-webkit-app-region:drag]">
       {/* Same spacers the top strip keeps: the floating sidebar toggles stay clickable. */}
       {sidebarOpen ? null : (
         <div className="-ml-3 w-(--collapsed-sidebar-header-width) shrink-0 [-webkit-app-region:no-drag]" />

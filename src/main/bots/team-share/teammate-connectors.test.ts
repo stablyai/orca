@@ -340,16 +340,28 @@ it('holds a teammate’s connector calls made as the owner’s to the shared age
   expect(await refusalOf('bots.googleSetup.read', { botToken: 'agent-token' })).toBe('refused')
   // Account-wide actions reach the owner's other agents too, so they stay his, even named for this one.
   for (const method of [
+    'bots.slack.saveGrant',
+    'bots.slack.forgetGrant',
+    'bots.connect.start',
+    'bots.connect.wait',
+    'bots.connect.cancel',
+    'bots.connect.redeem',
     'bots.linear.unlink',
     'bots.github.unlink',
     'bots.composio.removeKey',
     'bots.composio.setKey',
     'google.client.import',
+    'google.client.export',
     'bots.linear.setDefaultBot',
     'bots.github.setDefaultBot'
   ]) {
     expect([method, await refusalOf(method, { botId: AGENT.id })]).toEqual([method, 'refused'])
   }
+  // Linear member lookup stays bounded to the shared agent's own Linear workspaces.
+  expect(
+    await refusalOf('bots.linear.members', { workspaceId: 'owners-other-linear', query: 'a' })
+  ).toBe('refused')
+  expect(await refusalOf('bots.linear.members', { workspaceId: 'L1', query: 'a' })).toBeNull()
 })
 
 /** As a host restart does: the next read of the setup Homes is from their file. */

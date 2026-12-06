@@ -8,14 +8,38 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { isGitAutocrlfActive } from './git-checkpoint-capture-config'
+import { isGitAutocrlfActive, lastGitConfigValue } from './git-checkpoint-capture-config'
+import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
+import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { hasFlaggedIndexEntries } from './git-checkpoint-repo-probe'
 
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024
 
-/** HEAD commit when the working tree matches HEAD with zero modifications, untracked, or flagged entries. */
-export async function resolveCleanHead(target: CheckpointGitTarget): Promise<string | null> {
+export type CleanHeadCapture = {
+  head: string
+  lfsFilters: string[]
+}
+
+/** HEAD commit and configured LFS filters when the working tree matches HEAD with zero modifications, untracked, or flagged entries. */
+export async function resolveCleanHead(
+  target: CheckpointGitTarget
+): Promise<CleanHeadCapture | null> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  const config = await runCheckpointGit(
+    target,
+    [
+      'config',
+      '--null',
+      '--get-regexp',
+      '^(core\\.autocrlf|filter\\..*\\.(clean|process|smudge))$'
+    ],
+    { allowNonZeroExit: true }
+  )
+  // Under active core.autocrlf, HEAD stores LF while disk may hold CRLF; skip the HEAD^{tree} shortcut so raw bytes match restore.
+  if (isGitAutocrlfActive(lastGitConfigValue(config.stdout, 'core.autocrlf'))) {
+    return null
+  }
+  const lfsFilters = listLfsFilterNames(config.stdout)
   let head: string | null = null
   let dirty = false
   let buffer = ''
@@ -24,6 +48,7 @@ export async function resolveCleanHead(target: CheckpointGitTarget): Promise<str
       [
         '-c',
         'core.fsmonitor=false',
+        ...disableLfsFilterConfigArgs(lfsFilters),
         'status',
         '--porcelain=v2',
         '--branch',
@@ -71,30 +96,20 @@ export async function resolveCleanHead(target: CheckpointGitTarget): Promise<str
   if (!head || !/^[0-9a-f]{40,64}$/.test(head)) {
     return null
   }
-  // Under active core.autocrlf, HEAD stores LF while disk may hold CRLF; skip the HEAD^{tree} shortcut so raw bytes match restore.
-  const autocrlf = await runCheckpointGit(target, ['config', '--get', 'core.autocrlf'], {
-    allowNonZeroExit: true
-  })
-  if (
-    autocrlf.exitCode === 0 &&
-    isGitAutocrlfActive(autocrlf.stdout.trim() === '' ? null : autocrlf.stdout)
-  ) {
-    return null
-  }
-  return (await hasFlaggedIndexEntries(target)) ? null : head
+  return (await hasFlaggedIndexEntries(target)) ? null : { head, lfsFilters }
 }
 
 /** Snapshot a clean repository directly from HEAD^{tree} without staging any files. */
 export async function captureHeadCheckpoint(
   target: CheckpointGitTarget,
   checkpointRef: string,
-  head: string
+  head: string,
+  lfsFilters: readonly string[] = []
 ): Promise<string> {
-  const commit = await runCheckpointGit(
-    target,
-    ['commit-tree', `${head}^{tree}`, '-p', head, '-m', `orca checkpoint ref=${checkpointRef}`],
-    { env: buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV) }
-  )
+  const commit = await runCheckpointGit(target, ['commit-tree', `${head}^{tree}`, '-p', head], {
+    env: buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV),
+    stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
+  })
   const commitOid = commit.stdout.trim()
   if (!commitOid) {
     throw new Error('git commit-tree returned an empty commit oid')
@@ -109,6 +124,7 @@ export async function seedFromUserIndex(input: {
   indexPath: string | undefined
   tempIndexPath: string
   sparseCheckout: boolean
+  lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
 }): Promise<boolean> {
   try {
@@ -133,7 +149,13 @@ export async function seedFromUserIndex(input: {
     await copyFile(userIndexPath, input.tempIndexPath)
     await runCheckpointGit(
       input.target,
-      [...CHECKPOINT_INDEX_CONFIG, 'read-tree', '--reset', 'HEAD'],
+      [
+        ...CHECKPOINT_INDEX_CONFIG,
+        ...disableLfsFilterConfigArgs(input.lfsFilters),
+        'read-tree',
+        '--reset',
+        'HEAD'
+      ],
       { env: input.env }
     )
     await utimes(input.tempIndexPath, indexTime, indexTime)
