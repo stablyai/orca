@@ -16,19 +16,19 @@ export async function findRegisteredWorktreeReleasingDiedAddLock(
   worktrees: readonly GitWorktreeInfo[],
   home: WorktreeRemovalHomeAuthority,
   options: LocalProjectWorktreeGitOptions
-): Promise<GitWorktreeInfo | null> {
+): Promise<{ worktree: GitWorktreeInfo | null; unlocked: boolean }> {
   const worktree = findRegisteredDeletableWorktree(repoPath, worktreePath, worktrees, home)
   if (
     !worktree?.locked ||
     worktree.lockReason !== GIT_WORKTREE_ADD_LOCK_REASON ||
     !(await isAlreadyRemovedWorktreePath(worktree.path, options))
   ) {
-    return worktree
+    return { worktree, unlocked: false }
   }
   await gitExecFileAsync(
     ['worktree', 'unlock', '--', worktree.path],
     gitExecOptions(repoPath, options)
   )
   const { locked: _locked, lockReason: _lockReason, ...unlocked } = worktree
-  return unlocked
+  return { worktree: unlocked, unlocked: true }
 }

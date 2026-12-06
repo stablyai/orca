@@ -6,7 +6,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { listVisibleWorktreeGraphStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import {
   SshHostNotServedError,
   SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
@@ -62,17 +62,18 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   const registeredWorktrees = hasLocalWorktreeGitOptions
-    ? await listGitWorktreesStrict(repo.path, localWorktreeGitOptions)
-    : await listGitWorktreesStrict(repo.path)
+    ? await listVisibleWorktreeGraphStrict(repo.path, localWorktreeGitOptions)
+    : await listVisibleWorktreeGraphStrict(repo.path)
   const removedMeta = resolveWorktreeRemovalMetadata(store, repoId, args.worktreeId, removalHostId)
   const removedPushTarget = removedMeta?.pushTarget
-  const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
-    repo.path,
-    worktreePath,
-    registeredWorktrees,
-    resolveWorktreeRemovalHomeForHost(removalHostId),
-    localWorktreeGitOptions
-  )
+  const { worktree: registeredWorktree, unlocked: releasedDiedAddLock } =
+    await findRegisteredWorktreeReleasingDiedAddLock(
+      repo.path,
+      worktreePath,
+      registeredWorktrees,
+      resolveWorktreeRemovalHomeForHost(removalHostId),
+      localWorktreeGitOptions
+    )
   if (args.expectedCheckout) {
     assertNestedWorktreeRemovalApproval(registeredWorktree ? [registeredWorktree] : [], [
       args.expectedCheckout
@@ -176,6 +177,7 @@ export async function executeWorktreeRemoval(
   const archiveScript = hooks?.scripts.archive
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
+  let archiveHookRan = false
   let archiveHookOverride: ArchiveHookOverride | undefined
   if (
     archiveScript &&
@@ -183,6 +185,7 @@ export async function executeWorktreeRemoval(
     !(await nativeWindowsMarkerMissing(canonicalWorktreePath, localWorktreeGitOptions)) &&
     !(await isCheckoutMarkerAbsentForArchiveHook(canonicalWorktreePath, localWorktreeGitOptions))
   ) {
+    archiveHookRan = true
     await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
       const result = await runHook(
         'archive',
@@ -200,6 +203,9 @@ export async function executeWorktreeRemoval(
     })
   }
 
+  // Reuse the pre-hook listing only when neither an archive hook nor a died-add unlock touched Git.
+  const prelistedWorktrees =
+    !archiveHookRan && !releasedDiedAddLock ? registeredWorktrees : undefined
   const result = await removeRegisteredLocalWorktree(
     context,
     args,
@@ -210,7 +216,8 @@ export async function executeWorktreeRemoval(
     removedPushTarget,
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
-    deleteBranch
+    deleteBranch,
+    prelistedWorktrees
   )
   return archiveHookOverride ? { ...result, archiveHookOverride } : result
 }

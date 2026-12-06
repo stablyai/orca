@@ -53,7 +53,8 @@ export async function removeRegisteredLocalWorktree(
   removedPushTarget: GitPushTarget | undefined,
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
-  deleteBranch: boolean
+  deleteBranch: boolean,
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   await assertStoredWorktreeCompanionsClean(
@@ -71,6 +72,7 @@ export async function removeRegisteredLocalWorktree(
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
     linkedPaths,
+    prelistedWorktrees,
     beforeUnlockCheck: (refreshed) => {
       if (args.expectedCheckout) {
         assertNestedWorktreeRemovalApproval([refreshed], [args.expectedCheckout])

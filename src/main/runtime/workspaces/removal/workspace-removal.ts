@@ -63,12 +63,10 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
-    const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
-      await Promise.all([
-        import('./workspace-removal-modules'),
-        import('./workspace-registration-removal'),
-        import('./runtime-registered-local-worktree-removal')
-      ])
+    const [mods, { removeOrphanOrFolderWorktree }] = await Promise.all([
+      import('./workspace-removal-modules'),
+      import('./workspace-registration-removal')
+    ])
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
     const fenceOwner = mods.resolveWorktreeRemovalRepoOwner(
       store,
@@ -140,147 +138,155 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         // Use one host for list/prune/delete; executionHostId-only SSH rows must never fall back to this client. Missing/folder repos returned earlier.
         const route = mods.resolveWorktreeRemovalRoute(removalHostId!)
-        const { localWorktreeGitOptions, registeredWorktrees } =
-          await mods.listWorktreesOnRemovalRoute(route, repo!, this.requireStore())
-        const removedMeta = mods.resolveWorktreeRemovalMetadata(
-          store,
-          removalTarget.repoId,
+        const localRepo = repo!
+        return mods.runSerializedRuntimeRemovalAcceptance(
+          localRepo.path,
           removalTarget.id,
-          removalHostId!
-        )
-        const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
-        const registeredWorktree = await mods.findRegisteredWorktreeReleasingDiedAddLock(
-          repo!.path,
-          removalTarget.path,
-          registeredWorktrees,
-          mods.resolveWorktreeRemovalHome(route),
-          localWorktreeGitOptions
-        )
-        if (
-          await this.retryFailedRemoval(
-            route,
-            removalTarget,
-            registeredWorktrees,
-            options,
-            localWorktreeGitOptions
-          )
-        ) {
-          return { removing: true }
-        }
-        await mods.authorizeUnregisteredWindowsRemoval(
-          !!registeredWorktree,
-          repo!.path,
-          removalTarget.path,
-          force,
-          localWorktreeGitOptions,
-          Boolean(removedMeta)
-        )
-        if (!registeredWorktree) {
-          return mods.removeRuntimeUnregisteredWorktree({
-            repo: repo!,
-            target: removalTarget,
-            registeredWorktrees,
-            removedMeta,
-            removedPushTarget,
-            force,
-            allowUnverifiedPtyStop,
-            route,
-            localOptions: localWorktreeGitOptions,
-            store,
-            acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-            stopPtys: (worktreeId, allowUnverifiedPtyStop) =>
-              this.stopPtysForDestructiveWorktreeRemoval(worktreeId, {
-                allowUnverifiedStop: allowUnverifiedPtyStop
-              }),
-            finishRemoval: async () => {
-              this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
-              await purgeRemovedWorktree()
-              this.notifyWorktreesChanged(repo!.id)
+          options.deleteBranch,
+          async () => {
+            const { localWorktreeGitOptions: localOptions, registeredWorktrees } =
+              await mods.listWorktreesOnRemovalRoute(route, localRepo, store)
+            const removedMeta = mods.resolveWorktreeRemovalMetadata(
+              store,
+              removalTarget.repoId,
+              removalTarget.id,
+              removalHostId!
+            )
+            const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
+            const { worktree: registeredWorktree, unlocked: releasedDiedAddLock } =
+              await mods.findRegisteredWorktreeReleasingDiedAddLock(
+                localRepo.path,
+                removalTarget.path,
+                registeredWorktrees,
+                mods.resolveWorktreeRemovalHome(route),
+                localOptions
+              )
+            if (
+              await this.retryFailedRemoval(
+                route,
+                removalTarget,
+                registeredWorktrees,
+                options,
+                localOptions
+              )
+            ) {
+              return { removing: true }
             }
-          })
-        }
-        const canonicalWorktreePath = registeredWorktree.path
-        const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
-        if (
-          await mods.isStaleLocalWorktreeRegistration(
-            registeredWorktree,
-            force,
-            removedMeta,
-            localWorktreeGitOptions
-          )
-        ) {
-          const removalResult = await mods.removeStaleLocalWorktreeRegistration({
-            canonicalWorktreePath,
-            repoPath: repo!.path,
-            localWorktreeGitOptions,
-            registeredWorktree,
-            deleteBranch
-          })
-          await mods.cleanupUnusedWorktreePushTargetRemote(
-            repo!.path,
-            removalTarget.id,
-            removedPushTarget,
-            store,
-            localWorktreeGitOptions
-          )
-          this.preservedBranchCleanup.remember(
-            removalTarget.id,
-            cleanupHostId,
-            removalResult,
-            registeredWorktree.head,
-            removedPushTarget
-          )
-          mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
-          await purgeRemovedWorktree()
-          this.notifyWorktreesChanged(repo!.id)
-          return removalResult ?? {}
-        }
-        return removeRuntimeRegisteredLocalWorktree({
-          repo: repo!,
-          target: removalTarget,
-          registeredWorktree,
-          removedPushTarget,
-          store,
-          localOptions: localWorktreeGitOptions,
-          hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
-          force,
-          runHooks,
-          allowFailedArchiveHook,
-          allowUnverifiedPtyStop,
-          deleteBranch,
-          isArchive: Boolean(options.archive),
-          requestedDeleteBranch: options.deleteBranch,
-          acquireWatcherRemoval: this.acquireFileWatcherRemoval,
-          stopPtys: () =>
-            this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
-              allowUnverifiedStop: allowUnverifiedPtyStop
-            }),
-          beforeCheckoutDelete: mods.archiveMarkStep(
-            options,
-            store,
-            removalTarget.id,
-            removalHostId!
-          ),
-          closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
-          preserveBranchHead: (result, fallbackHead) =>
-            this.preservedBranchCleanup.preserveHead(result, fallbackHead),
-          finishRemoval: async (result, rememberBranch, fallbackHead) => {
-            if (rememberBranch) {
+            await mods.authorizeUnregisteredWindowsRemoval(
+              !!registeredWorktree,
+              localRepo.path,
+              removalTarget.path,
+              force,
+              localOptions,
+              Boolean(removedMeta)
+            )
+            if (!registeredWorktree) {
+              return mods.removeRuntimeUnregisteredWorktree({
+                repo: localRepo,
+                target: removalTarget,
+                registeredWorktrees,
+                removedMeta,
+                removedPushTarget,
+                force,
+                allowUnverifiedPtyStop,
+                route,
+                localOptions,
+                store,
+                acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+                stopPtys: (worktreeId, allowUnverifiedStop) =>
+                  this.stopPtysForDestructiveWorktreeRemoval(worktreeId, { allowUnverifiedStop }),
+                finishRemoval: async () => {
+                  this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+                  await purgeRemovedWorktree()
+                  this.notifyWorktreesChanged(localRepo.id)
+                }
+              })
+            }
+            const deleteBranch =
+              options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
+            if (
+              await mods.isStaleLocalWorktreeRegistration(
+                registeredWorktree,
+                force,
+                removedMeta,
+                localOptions
+              )
+            ) {
+              const removalResult = await mods.removeStaleLocalWorktreeRegistration({
+                canonicalWorktreePath: registeredWorktree.path,
+                repoPath: localRepo.path,
+                localWorktreeGitOptions: localOptions,
+                registeredWorktree,
+                deleteBranch
+              })
+              await mods.cleanupUnusedWorktreePushTargetRemote(
+                localRepo.path,
+                removalTarget.id,
+                removedPushTarget,
+                store,
+                localOptions
+              )
               this.preservedBranchCleanup.remember(
                 removalTarget.id,
                 cleanupHostId,
-                result,
-                fallbackHead,
+                removalResult,
+                registeredWorktree.head,
                 removedPushTarget
               )
-            } else {
-              this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+              mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
+              await purgeRemovedWorktree()
+              this.notifyWorktreesChanged(localRepo.id)
+              return removalResult ?? {}
             }
-            await purgeRemovedWorktree()
-          },
-          onRemoved: emitRemoved,
-          publish: () => this.publishWorktreeRemovalChange(repo!.id)
-        })
+            return mods.acceptRuntimeRegisteredLocalWorktreeRemoval({
+              repo: localRepo,
+              target: removalTarget,
+              registeredWorktree,
+              prelistedWorktrees: releasedDiedAddLock ? undefined : registeredWorktrees,
+              removedPushTarget,
+              store,
+              localOptions,
+              hasLocalOptions: Object.keys(localOptions).length > 0,
+              force,
+              runHooks,
+              allowFailedArchiveHook,
+              allowUnverifiedPtyStop,
+              deleteBranch,
+              isArchive: Boolean(options.archive),
+              requestedDeleteBranch: options.deleteBranch,
+              acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+              stopPtys: () =>
+                this.stopPtysForDestructiveWorktreeRemoval(removalTarget.id, {
+                  allowUnverifiedStop: allowUnverifiedPtyStop
+                }),
+              beforeCheckoutDelete: mods.archiveMarkStep(
+                options,
+                store,
+                removalTarget.id,
+                removalHostId!
+              ),
+              closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
+              preserveBranchHead: (result, fallbackHead) =>
+                this.preservedBranchCleanup.preserveHead(result, fallbackHead),
+              finishRemoval: async (result, rememberBranch, fallbackHead) => {
+                if (rememberBranch) {
+                  this.preservedBranchCleanup.remember(
+                    removalTarget.id,
+                    cleanupHostId,
+                    result,
+                    fallbackHead,
+                    removedPushTarget
+                  )
+                } else {
+                  this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+                }
+                await purgeRemovedWorktree()
+              },
+              onRemoved: emitRemoved,
+              publish: () => this.publishWorktreeRemovalChange(localRepo.id)
+            })
+          }
+        )
       })
     })()
     this.removeManagedWorktreeInFlight.track(cleanupScopeKey, optionsKey, removal)

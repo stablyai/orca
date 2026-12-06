@@ -292,3 +292,28 @@ export function matchingWorktreeBaseRepoIds(
 ): string[] {
   return classifyWorktreeBaseChange(target, event).structureRepoIds
 }
+
+/** True when a git-common event can change per-worktree sparse config (excludes shared `config` churn and deletion echoes). */
+export function isGitCommonSparseConfigEvent(
+  target: WorktreeBaseWatchTarget,
+  event: WorktreeBaseWatcherEvent
+): boolean {
+  if (target.kind !== 'git-common') {
+    return false
+  }
+  const parts = pathRelativeToWorktreeWatchRoot(target.path, event.path)
+  if (!parts) {
+    return false
+  }
+  if (parts.length === 1) {
+    // Routine add/remove emits `update` on `worktrees/`; only root creation/deletion replaces it.
+    return parts[0] === 'config.worktree' || (parts[0] === 'worktrees' && event.type !== 'update')
+  }
+  // Ignore `delete` of a linked `config.worktree`: `git worktree remove` unlinks the deleted entry's files.
+  return (
+    parts.length === 3 &&
+    parts[0] === 'worktrees' &&
+    parts[2] === 'config.worktree' &&
+    event.type !== 'delete'
+  )
+}
