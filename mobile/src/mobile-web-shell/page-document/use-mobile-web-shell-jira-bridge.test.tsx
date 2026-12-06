@@ -127,10 +127,10 @@ it('retires held Jira sends on a same-document rebuild and preserves the ordinar
     }, [setView])
     return null
   }
-  async function render(client: RpcClient, verified: boolean) {
+  async function render(client: RpcClient, hostStatus: MobileWebShellBridgeArgs['hostStatus']) {
     useHostClient.mockReturnValue({ client, clientId: 'fake-device', state: 'connected' })
     await act(async () => {
-      const element = <Probe {...args} hostStatus={verified ? facts : null} />
+      const element = <Probe {...args} hostStatus={hostStatus} />
       if (tree) {
         tree.update(element)
       } else {
@@ -143,7 +143,7 @@ it('retires held Jira sends on a same-document rebuild and preserves the ordinar
       await Promise.resolve()
     }
   }
-  await render(first.client, true)
+  await render(first.client, facts)
   const page = createBridgeRpcClient({
     send: input.push,
     onMessage: (handler) => {
@@ -172,7 +172,7 @@ it('retires held Jira sends on a same-document rebuild and preserves the ordinar
     await flush()
     expect(first.held()?.aborted).toBe(false)
     expect(sharedCall).not.toHaveBeenCalled()
-    await render(replacement.client, true)
+    await render(replacement.client, facts)
     await flush()
     expect(first.held()?.aborted).toBe(true)
     const next = page.getShellSession()?.jiraSetupStamp
@@ -183,7 +183,11 @@ it('retires held Jira sends on a same-document rebuild and preserves the ordinar
       error: { data: { jiraSetup: 'not-dispatched' } }
     })
     expect(replacement.landed).toEqual([])
-    await render(replacement.client, false)
+    await render(replacement.client, { ...facts, runtimeId: 'fake-stale-runtime' })
+    expect(page.getShellSession()?.jiraSetupStamp).toBeUndefined()
+    await expect(send(next)).resolves.toMatchObject({ ok: false })
+    expect(replacement.landed).toEqual([])
+    await render(replacement.client, null)
     const earlier = page.sendRequest('repo.list')
     const later = page.sendRequest('worktree.list')
     await expect(send(next)).resolves.toMatchObject({
@@ -191,7 +195,7 @@ it('retires held Jira sends on a same-document rebuild and preserves the ordinar
       error: { data: { jiraSetup: 'not-dispatched' } }
     })
     expect(replacement.landed).toEqual([])
-    await render(replacement.client, true)
+    await render(replacement.client, facts)
     await Promise.all([earlier, later])
     expect(replacement.landed).toEqual(['repo.list', 'worktree.list'])
     await expect(send(page.getShellSession()?.jiraSetupStamp)).resolves.toMatchObject({ ok: true })

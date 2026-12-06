@@ -14,6 +14,7 @@ import {
   fakeInput,
   setup,
   capturedRelaySockets,
+  fakeHost,
   topology
 } from './runtime-rpc-jira-setup.test-fixture'
 
@@ -33,11 +34,16 @@ it('saves only at the selected and verified local, relayed, and separately paire
     ok: true,
     result: { ok: true }
   })
-  const direct = await phone(host)
+  const third = await fakeHost('fake-separately-paired-installation', saves)
+  const direct = await phone(third)
   const separate = await setup(direct, 'separate')
-  expect(separate).toMatchObject({ executionHost: 'local', source: host.identity })
+  expect(separate).toMatchObject({ executionHost: 'local', source: third.identity })
   expect(await commit(direct, 'direct', separate)).toMatchObject({ ok: true, result: { ok: true } })
-  expect(saves).toEqual([desktop.identity.sourceId, host.identity.sourceId, host.identity.sourceId])
+  expect(saves).toEqual([
+    desktop.identity.sourceId,
+    host.identity.sourceId,
+    third.identity.sourceId
+  ])
 })
 
 it('keeps persistence untouched for legacy, selector epoch, and stale installation refusals', async () => {

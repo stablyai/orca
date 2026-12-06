@@ -128,7 +128,7 @@ function settingsFor(path: string) {
   return { ...preference, getRepos: () => [], getAllWorktreeMeta: () => ({}) }
 }
 
-async function fakeHost(installation: string, saves: string[]) {
+export async function fakeHost(installation: string, saves: string[]) {
   const path = profile()
   const store = settingsFor(path)
   // SAFETY: This fixture supplies settings and an empty workspace catalog. It never enters other storage domains.
