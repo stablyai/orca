@@ -6,6 +6,7 @@
 // older hosts are replies like any other.
 import { itemWaitEnded } from '../automations/item-wait-events'
 import { botItemWordsBesideAnswers } from './bot-item-answer-lines'
+import { botItemQuestionLine } from './bot-item-ask'
 import {
   botItemLinksOnePerChain,
   type BotItem,
@@ -100,16 +101,6 @@ function isSnoozeMark(event: BotItemEvent): boolean {
   return event.kind === 'snoozed' || event.kind === 'unsnoozed'
 }
 
-/** The question's first line, as a reply quotes it: Markdown marks dropped, one line. */
-export function botItemQuestionFirstLine(text: string): string {
-  const line = text.split('\n').find((part) => part.trim()) ?? ''
-  return line
-    .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_`~]+/g, '')
-    .trim()
-}
-
 /** What a reply quotes: the ask's line it answered, else its loaded question's first line, else the
  *  question an older host kept with a recorded answer (`asked`). */
 function replyQuote(
@@ -119,14 +110,14 @@ function replyQuote(
 ): { eventId: string; text: string } | undefined {
   const paired = pairing.replies.get(event.id)
   if (paired) {
-    return { eventId: paired.questionId, text: botItemQuestionFirstLine(paired.decision.question) }
+    return { eventId: paired.questionId, text: botItemQuestionLine(paired.decision.question) }
   }
   const eventId = answeredQuestion(event)
   if (eventId === null) {
     return undefined
   }
   const asked = comments.get(eventId)?.data.text ?? event.data.asked
-  const text = typeof asked === 'string' ? botItemQuestionFirstLine(asked) : ''
+  const text = typeof asked === 'string' ? botItemQuestionLine(asked) : ''
   return text ? { eventId, text } : undefined
 }
 

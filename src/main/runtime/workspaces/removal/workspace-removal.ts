@@ -132,6 +132,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
+          force,
           archive: { runHooks, allowFailedArchiveHook }
         })
         if (orphanOrFolderResult) {
@@ -171,7 +172,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           repo!.path,
           removalTarget.path,
           force,
-          localWorktreeGitOptions
+          localWorktreeGitOptions,
+          Boolean(removedMeta)
         )
         if (!registeredWorktree) {
           return mods.removeRuntimeUnregisteredWorktree({
@@ -228,6 +230,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             registeredWorktree.head,
             removedPushTarget
           )
+          mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
           await purgeRemovedWorktree()
           this.notifyWorktreesChanged(repo!.id)
           return removalResult ?? {}
@@ -245,6 +248,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,
+          isArchive: Boolean(options.archive),
           requestedDeleteBranch: options.deleteBranch,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           stopPtys: () =>
@@ -283,7 +287,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     try {
       const accepted = await removal
       // A background removal emits this when Git finishes instead.
-      if (!accepted.removing) {
+      if (!accepted.removing && !accepted.replacementCheckoutAtPath) {
         emitRemoved()
       }
       if (!options.waitForBackgroundRemoval) {

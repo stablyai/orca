@@ -1,5 +1,6 @@
 import { MobileMarkdownPreviewImage } from './MobileMarkdownPreviewImage'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
+import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { ScrollView } from 'react-native'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
@@ -45,18 +46,26 @@ export function MobileFileMarkdownPreview({
         documentImages={Boolean(worktreeId)}
         renderImage={
           worktreeId
-            ? (href, alt, width, onOpenLink) => (
-                <MobileMarkdownPreviewImage
-                  key={`${worktreeId}:${relativePath}:${href}`}
-                  client={client ?? null}
-                  worktreeId={worktreeId}
-                  documentPath={relativePath}
-                  href={href}
-                  alt={alt}
-                  width={width}
-                  onOpenLink={onOpenLink}
-                />
-              )
+            ? (href, alt, width, onOpenLink) => {
+                if (!/^https?:\/\//i.test(href)) {
+                  const kind = classifyMobileArtifact(href.split(/[?#]/, 1)[0] ?? '')
+                  if (kind !== 'image' && kind !== 'vector') {
+                    return null
+                  }
+                }
+                return (
+                  <MobileMarkdownPreviewImage
+                    key={`${worktreeId}:${relativePath}:${href}`}
+                    client={client ?? null}
+                    worktreeId={worktreeId}
+                    documentPath={relativePath}
+                    href={href}
+                    alt={alt}
+                    width={width}
+                    onOpenLink={onOpenLink}
+                  />
+                )
+              }
             : undefined
         }
       />

@@ -9,8 +9,10 @@ import {
 import type { RpcTransport } from '../transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { RuntimeClientConnectionLog } from './runtime-rpc-client-connection-log'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { RuntimeHostDescriptor } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import type { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import type { AuthenticatedMobileSocket, MobileSocketWiring } from '../mobile/mobile-socket-wiring'
@@ -23,6 +25,8 @@ import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-deskt
 import type { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { RelayRevokeOutbox } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
+import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
 import { eraseRpcMethods, isStreamingMethod, type RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
@@ -51,6 +55,7 @@ import {
   type PairingOfferUnavailable,
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
@@ -70,6 +75,7 @@ export class RuntimeRpcState {
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
   protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected readonly onRemoteRuntimeClientReady: OrcaRuntimeRpcServerOptions['onRemoteRuntimeClientReady']
   protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
@@ -89,7 +95,9 @@ export class RuntimeRpcState {
   protected readonly specializedLongPollCap: number
   protected readonly relayRevokeOutbox: RelayRevokeOutbox
   protected readonly pushUnregisterOutbox: PushUnregisterOutbox
+  protected readonly phoneCredentialOutbox: BotSharePhoneCredentialOutbox
   protected deviceRegistry: DeviceRegistry | null = null
+  protected botShareDevices: BotShareDeviceStore | null = null
   protected e2eeKeypair: E2EEKeypair | null = null
   protected hostDescriptor: RuntimeHostDescriptor | null = null
   protected pairingInitializationFailure: PairingOfferUnavailable | null = null
@@ -107,6 +115,7 @@ export class RuntimeRpcState {
   protected detachPairedServerRows: (() => void) | null = null
   protected detachRelayHostsChanges: (() => void) | null = null
   protected readonly declaredDesktopClients = new DeclaredDesktopClients()
+  protected readonly relayedRuntimeClients = new RelayedRuntimeClients()
   protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   // Why: lets an automatic mint install a provider whose launch-time construction failed.
   protected mobileRelayPairingProviderInstaller: (() => Promise<unknown>) | null = null
@@ -120,6 +129,17 @@ export class RuntimeRpcState {
   } | null = null
   protected mobilePairingOfferGeneration = 0
   protected onUnpairedDeviceAuthFailure: (() => void) | null = null
+  protected onDesktopPairingNotification:
+    | ((notification: DesktopPairingNotification) => void)
+    | null = null
+
+  protected emitDesktopPairingNotification(notification: DesktopPairingNotification): void {
+    try {
+      this.onDesktopPairingNotification?.(notification)
+    } catch (error) {
+      console.error('[runtime] Failed to report desktop pairing notification:', error)
+    }
+  }
   protected onPairedDevicesChanged: (() => void) | null = null
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
@@ -138,6 +158,8 @@ export class RuntimeRpcState {
   protected lastClientRequestAt = Date.now()
   // Set once an idle stop commits: from then on no client message is dispatched.
   protected idleStopFenced = false
+  /** An update candidate answers no client and names no runtime until its cutover commits. */
+  protected candidateFenced = false
 
   constructor({
     runtime,
@@ -151,10 +173,12 @@ export class RuntimeRpcState {
     exposeNetworkByDefault = false,
     pinnedBindHost,
     serveNetworkSources,
+    onRemoteRuntimeClientReady,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
     metadataOwnershipPollMs = RUNTIME_METADATA_OWNERSHIP_POLL_MS,
+    fenceUntilCommitted = false,
     methods
   }: OrcaRuntimeRpcServerOptions) {
     this.runtime = runtime
@@ -172,12 +196,14 @@ export class RuntimeRpcState {
     this.pid = pid
     this.platform = platform
     this.enableWebSocket = enableWebSocket
+    this.candidateFenced = fenceUntilCommitted
     this.wsPort = wsPort
     this.preferPinnedWsPort = preferPinnedWsPort
     this.requirePinnedWsPort = requirePinnedWsPort
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
     this.serveNetworkSources = serveNetworkSources ?? null
+    this.onRemoteRuntimeClientReady = onRemoteRuntimeClientReady
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap
@@ -193,8 +219,32 @@ export class RuntimeRpcState {
     this.specializedLongPollCap = Math.max(1, Math.floor(longPollCap * SPECIALIZED_LONG_POLL_SHARE))
     this.relayRevokeOutbox = new RelayRevokeOutbox(userDataPath)
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
+    this.phoneCredentialOutbox = new BotSharePhoneCredentialOutbox(
+      userDataPath,
+      () => this.runtime.getConnectorCloud(),
+      teamSharingOn
+    )
     this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.runtime.configureNotificationDismissalStore(userDataPath)
+  }
+
+  protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
+    const observer = this.onRemoteRuntimeClientReady
+    if (!observer) {
+      return
+    }
+    const {
+      device: { pairingReach },
+      transport
+    } = socket
+    if (
+      pairingReach !== 'this-computer' &&
+      (transport.transport === 'relay' ||
+        transport.offComputer ||
+        (pairingReach === 'network' && observer.includeForwardedPairings))
+    ) {
+      observer.notify()
+    }
   }
 
   /** A passive watcher's requests are not use either, or opening one would reset the idle clock.
@@ -205,7 +255,7 @@ export class RuntimeRpcState {
     reply: (response: string) => void,
     work: () => Promise<void>
   ): Promise<void> {
-    if (this.idleStopFenced) {
+    if (this.idleStopFenced || this.candidateFenced) {
       reply(JSON.stringify(this.idleStopRefusal(plaintext)))
       return Promise.resolve()
     }
@@ -219,7 +269,20 @@ export class RuntimeRpcState {
     return this.trackClientRequest(work)
   }
 
-  /** The answer to a message that arrived after an idle stop fenced admission; never dispatched. */
+  /** A fenced candidate accepts no connection: the handshake alone would start client-visible work. */
+  protected webSocketSourceGuardOption(): { sourceGuard?: WebSocketSourceGuard } {
+    const guard = this.webSocketSourceGuard
+    if (!this.candidateFenced) {
+      return guard ? { sourceGuard: guard } : {}
+    }
+    return {
+      sourceGuard: {
+        admit: (address) => !this.candidateFenced && (guard?.admit(address) ?? true)
+      }
+    }
+  }
+
+  /** The answer to a message that arrived while admission is fenced; never dispatched. */
   protected idleStopRefusal(rawMessage: string): RpcResponse {
     let id = 'unknown'
     try {
@@ -234,6 +297,15 @@ export class RuntimeRpcState {
         id = parsed.id
       }
     } catch {}
+    if (this.candidateFenced) {
+      // No runtime id: a client waiting on a restart must not read this build as the new server yet.
+      return errorResponse(
+        id,
+        { runtimeId: '' },
+        'runtime_unavailable',
+        'This server is still completing an update; retry shortly.'
+      )
+    }
     const meta = { runtimeId: this.runtime.getRuntimeId() }
     return errorResponse(id, meta, RUNTIME_IDLE_STOPPED_ERROR_CODE, RUNTIME_IDLE_STOPPED_MESSAGE)
   }

@@ -1,28 +1,21 @@
 import { Gauge, RefreshCw } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming
-} from 'react-native-reanimated'
-import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar'
-import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
-import {
-  getUsageBarState,
-  getWindowResetLabel,
-  type ProviderKey
-} from '../../accounts/usage/usage-selectors'
+import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
+import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
+import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
+import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
+import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { ClaudeIcon, OpenAIIcon } from '../../components/icons/AgentIcons'
+import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useNow } from '../../hooks/use-now'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -38,8 +31,8 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
-import { HOME_EASE_OUT } from './home-tabs'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
+import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
 import {
   MobileHomeTabHeader,
@@ -48,8 +41,22 @@ import {
 } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
+import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
-const PROVIDER_TITLES: Record<ProviderKey, string> = { claude: 'Claude Code', codex: 'Codex' }
+function formatUpdatedLabel(
+  updatedAt: number | null,
+  now: number,
+  t: Translate
+): string | undefined {
+  if (updatedAt == null) {
+    return undefined
+  }
+  return now - updatedAt < 60_000
+    ? t('home.usage.updatedJustNow', 'Updated just now')
+    : t('home.usage.updatedAgo', 'Updated {{time}} ago', {
+        time: formatTimeAgo(updatedAt, now, t)
+      })
+}
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
 export function MobileHomeUsageTab(props: {
@@ -70,6 +77,7 @@ export function MobileHomeUsageTab(props: {
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
   const refreshing = host != null && refreshingHostId === host.id
+  const snapshot = host ? (props.accountsByHost[host.id] ?? null) : null
 
   // Why: the host pushes the refreshed usage over accounts.subscribe too, so the reply goes unread.
   const refresh = useCallback(async () => {
@@ -78,13 +86,18 @@ export function MobileHomeUsageTab(props: {
     }
     setRefreshingHostId(host.id)
     try {
-      await client.sendRequest('accounts.list', { refreshUsage: true })
+      const displayedAccounts = snapshot
+        ? (['claude', 'codex'] as const).filter((provider) =>
+            hasRenderableUsage(snapshot, provider)
+          )
+        : []
+      await client.sendRequest('accounts.list', { refreshUsage: true, displayedAccounts })
     } catch {
       // A failed refresh leaves the streamed usage on screen.
     } finally {
       setRefreshingHostId((current) => (current === host.id ? null : current))
     }
-  }, [client, host, refreshing])
+  }, [client, host, refreshing, snapshot])
 
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
@@ -137,7 +150,7 @@ export function MobileHomeUsageTab(props: {
               active={props.active !== false}
               host={host}
               connected={connected}
-              snapshot={props.accountsByHost[host.id] ?? null}
+              snapshot={snapshot}
               first={!props.stats}
               onOpenAccounts={props.onOpenAccounts}
             />
@@ -220,25 +233,22 @@ function HostUsage(props: {
       entering={reducedMotion || props.host.id === initialHostId ? undefined : FadeIn.duration(180)}
     >
       {sections.map((section, index) => (
-        <View key={section.provider}>
+        <View key={section.id}>
           <MobileHomeSectionHeading
-            title={PROVIDER_TITLES[section.provider]}
-            first={props.first && index === 0}
-            aside={
-              section.updatedAt == null
-                ? undefined
-                : now - section.updatedAt < 60_000
-                  ? t('home.usage.updatedJustNow', 'Updated just now')
-                  : t('home.usage.updatedAgo', 'Updated {{time}} ago', {
-                      time: formatTimeAgo(section.updatedAt, now, t)
-                    })
+            title={
+              section.id === 'other'
+                ? sections.length === 1
+                  ? t('home.tabs.agents', 'Agents')
+                  : t('accounts.screen.otherAgents', 'Other agents')
+                : getProviderDisplayName(section.id)
             }
+            first={props.first && index === 0}
+            aside={formatUpdatedLabel(section.updatedAt, now, t)}
           />
           <View style={homeListStyles.group}>
             {section.cards.map((card, cardIndex) => (
               <UsageCard
-                key={card.accountId ?? 'default'}
-                provider={section.provider}
+                key={card.key}
                 card={card}
                 separated={cardIndex > 0}
                 now={now}
@@ -254,7 +264,6 @@ function HostUsage(props: {
 }
 
 function UsageCard(props: {
-  provider: ProviderKey
   card: HomeUsageCard
   separated: boolean
   now: number
@@ -266,21 +275,22 @@ function UsageCard(props: {
   const colors = useMobileColors()
   const [pressed, setPressed] = useState(false)
   const { card } = props
-  const title =
-    card.email == null
+  const title = !card.managedProvider
+    ? getProviderDisplayName(card.provider)
+    : card.email == null
       ? t('accounts.screen.default', 'System default')
       : getManagedAccountPrimaryLabel({ email: card.email, displayName: card.displayName })
-  // A named card keeps its email on the second line, as desktop rows do.
-  const subtitle =
-    card.email == null
+  // A named card keeps its email on the second line, as desktop rows do; other providers carry their own update time.
+  const subtitle = !card.managedProvider
+    ? (formatUpdatedLabel(card.updatedAt, props.now, t) ?? null)
+    : card.email == null
       ? t('accounts.screen.agentLogin', "Use the agent's own login")
       : title === card.email
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')
-  const windows: { key: 'session' | 'weekly'; label: string }[] = [
-    { key: 'session', label: t('accounts.screen.sessionWindow', '5h') },
-    { key: 'weekly', label: t('accounts.screen.weeklyWindow', '7d') }
-  ]
+  const windows = card.metered
+    ? resolveUsageWindowRows(card.limits, t, { showEmptyWindows: card.managedProvider })
+    : []
   return (
     <Pressable
       accessibilityRole="button"
@@ -304,11 +314,7 @@ function UsageCard(props: {
       >
         <View style={styles.head}>
           <View style={styles.tile}>
-            {props.provider === 'claude' ? (
-              <ClaudeIcon size={16} />
-            ) : (
-              <OpenAIIcon size={16} color={colors.textPrimary} />
-            )}
+            <MobileAgentIcon agentId={card.provider} size={16} />
           </View>
           <View style={styles.headText}>
             <Text style={styles.cardTitle} numberOfLines={1}>
@@ -326,72 +332,29 @@ function UsageCard(props: {
             </View>
           ) : null}
         </View>
-        {card.metered
-          ? windows.map((window) => (
-              <UsageMeter
-                key={window.key}
-                label={window.label}
-                card={card}
-                windowKey={window.key}
-                now={props.now}
-                reducedMotion={props.reducedMotion}
-              />
-            ))
-          : null}
+        {windows.map((windowRow) => (
+          <MobileHomeUsageMeter
+            key={windowRow.key}
+            label={windowRow.label}
+            limits={card.limits}
+            usageWindow={windowRow.window}
+            fetching={card.fetching}
+            wide={windowRow.wide}
+            now={props.now}
+            reducedMotion={props.reducedMotion}
+          />
+        ))}
+        {windows.length === 0 && card.limits?.prepaidBalance ? (
+          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+        ) : null}
+        {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
+        {card.limits?.error && (card.metered || !card.managedProvider) ? (
+          <View style={styles.statusNote}>
+            <UsageStatusNote limits={card.limits} />
+          </View>
+        ) : null}
       </Animated.View>
     </Pressable>
-  )
-}
-
-function UsageMeter(props: {
-  label: string
-  card: HomeUsageCard
-  windowKey: 'session' | 'weekly'
-  now: number
-  reducedMotion: boolean
-}) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  const usageWindow = props.card.limits?.[props.windowKey] ?? null
-  const bar = getUsageBarState(props.card.limits, usageWindow, props.card.fetching)
-  const display = useUsagePercentageDisplay()
-  const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
-  const reset = getWindowResetLabel(usageWindow, props.now)
-  const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
-
-  useEffect(() => {
-    width.value = props.reducedMotion
-      ? (shown ?? 0)
-      : withTiming(shown ?? 0, { duration: 450, easing: HOME_EASE_OUT })
-  }, [props.reducedMotion, shown, width])
-
-  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
-  const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
-
-  return (
-    <>
-      <View
-        style={styles.meter}
-        accessible
-        accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
-      >
-        <Text style={styles.meterLabel}>{props.label}</Text>
-        <View style={styles.track}>
-          <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
-        </View>
-        {bar.loading ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} style={styles.meterValue} />
-        ) : (
-          <Text style={styles.meterValue}>{value}</Text>
-        )}
-      </View>
-      {reset ? (
-        <Text style={styles.reset} numberOfLines={1}>
-          {reset}
-        </Text>
-      ) : null}
-    </>
   )
 }
 

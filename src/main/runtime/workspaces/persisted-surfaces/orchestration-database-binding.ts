@@ -40,16 +40,19 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       if (change === 'progress' && dispatchId !== null) {
         // Progress notes only touch active dispatches (never cached in the settled worker cache)
         // and never alter lineage or usage-limit facts.
-        this.botItems.workersWritten([dispatchId], false)
-        const botIds = this.botChatTreeIndex?.ownersOf([dispatchId]) ?? null
-        if (botIds?.length !== 0) {
-          this.botChangeNotices.changed({ ...(botIds ? { botIds } : {}), kinds: ['workers'] })
+        const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
+        if (owners?.size !== 0) {
+          this.botChangeNotices.changed({
+            ...(owners ? { botIds: [...owners] } : {}),
+            kinds: ['workers']
+          })
         }
         return
       }
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       this.botDispatchChanged(dispatchId, change)
       this.agentOrchestrationSnapshot.invalidate()
+      this.agentProjections.orchestrationReply.invalidate()
       this.noteAgentOrchestrationChanged()
     }
     db.workerTerminalAutoReleaseListener = () => {
@@ -64,6 +67,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {
       this.botFederatedWorkersChanged(dispatchIds)
+      this.agentProjections.orchestrationReply.invalidate()
       const sessions = new Set(
         dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
       )

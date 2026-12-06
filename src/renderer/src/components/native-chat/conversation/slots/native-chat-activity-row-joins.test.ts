@@ -95,3 +95,120 @@ describe('one-line rows across slots', () => {
     expect(joins(slots, 2)).toBe(true)
   })
 })
+
+describe('rows that continue a turn', () => {
+  const work = (id: string): NativeChatMessage => ({
+    ...row(id, 'assistant', ''),
+    blocks: [{ type: 'tool-call', name: 'Read', input: { file_path: 'src/dates.ts' } }]
+  })
+  const turn = [
+    row('ask', 'user', 'Check the date helpers.'),
+    work('read'),
+    work('grep'),
+    row('reply', 'assistant', 'They parse time zones correctly.')
+  ]
+  const slotsIn = (open: boolean) =>
+    buildNativeChatTranscriptSlots({
+      messages: turn,
+      turnKeys: turn.map(() => 'ask'),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: {
+        active: null,
+        completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
+      },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(open ? ['ask'] : []),
+      isWorking: false,
+      lifecycleWorking: false
+    })
+  const endsBlock = (slots: ReturnType<typeof slotsIn>) =>
+    slots.flatMap((slot) =>
+      slot.kind === 'message' && slot.drawsMessage
+        ? [[slot.message.id, slot.continuesTurn === true, slot.endsBlock === true]]
+        : []
+    )
+
+  it("keeps the block gap under the prompt's bar and between an open turn's work and its reply", () => {
+    // The two reads draw as one work run, headed by the first.
+    expect(endsBlock(slotsIn(true))).toEqual([
+      ['ask', true, true],
+      ['read', true, true],
+      ['reply', false, false]
+    ])
+  })
+
+  // The journal writes task and subagent rows as system rows.
+  const kept = (id: string, block: NativeChatMessage['blocks'][number]): NativeChatMessage => ({
+    ...row(id, 'system', ''),
+    blocks: [block]
+  })
+  const task = kept('task', {
+    type: 'background-task',
+    taskId: 'bg-1',
+    kind: 'command',
+    label: 'Run the parser tests',
+    state: 'done'
+  })
+  const roster = kept('task', {
+    type: 'subagent-group',
+    groupId: 'ask',
+    agents: [
+      { id: 'a1', label: 'Review the parser', state: 'completed' },
+      { id: 'a2', label: 'Check the layout', state: 'completed' }
+    ]
+  })
+
+  it("sits a closed turn's kept task or subagent row close above its answer, but not an open turn's", () => {
+    for (const keptRow of [task, roster]) {
+      const rows = [turn[0]!, keptRow, turn[3]!]
+      const flags = (open: boolean) =>
+        buildNativeChatTranscriptSlots({
+          messages: rows,
+          turnKeys: rows.map(() => 'ask'),
+          liveTurnKey: undefined,
+          receipts: new Map(),
+          turnStatuses: {
+            active: null,
+            completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
+          },
+          turnDiffs: new Map(),
+          expandedTurnKeys: new Set(open ? ['ask'] : []),
+          isWorking: false,
+          lifecycleWorking: false
+        }).flatMap((slot) =>
+          slot.kind === 'message' && slot.message.id === 'task'
+            ? [[slot.continuesTurn === true, slot.endsBlock === true]]
+            : []
+        )
+      expect(flags(false)).toEqual([[true, false]])
+      expect(flags(true)).toEqual([[true, true]])
+    }
+  })
+
+  it("keeps the block gap under the person's prompt when the agent answers in the same turn", () => {
+    const rows = [turn[0]!, turn[3]!]
+    const slots = buildNativeChatTranscriptSlots({
+      messages: rows,
+      turnKeys: rows.map(() => 'ask'),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: false,
+      lifecycleWorking: false
+    })
+    expect(endsBlock(slots)).toEqual([
+      ['ask', true, true],
+      ['reply', false, false]
+    ])
+  })
+
+  it("draws a closed turn's answer close under its bar's own gap", () => {
+    expect(endsBlock(slotsIn(false))).toEqual([
+      ['ask', true, true],
+      ['reply', false, false]
+    ])
+  })
+})

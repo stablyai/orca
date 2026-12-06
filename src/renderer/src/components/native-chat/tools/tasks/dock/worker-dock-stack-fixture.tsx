@@ -123,11 +123,11 @@ export function FindBar({
         open: undefined,
         onKeyDownCapture: () => {},
         takeOpenFocus: () => false,
-        isOpenedHere: () => false,
         rootRef,
         barRef,
         inputRef,
-        revealMatch: () => {}
+        revealMatch: () => {},
+        revealRow: () => {}
       }}
     />
   )

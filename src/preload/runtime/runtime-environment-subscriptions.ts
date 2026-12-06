@@ -22,6 +22,8 @@ type RuntimeEnvironmentSubscriptionCallbacks = {
 export type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
+  /** Sends a binary control frame and reports whether the transport accepted it. */
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
 type RuntimeEnvironmentSubscriptionEvent =
@@ -159,7 +161,12 @@ export async function subscribeRuntimeEnvironmentFromPreload(
     },
     sendBinary: (bytes) => {
       ipc.send('runtimeEnvironments:subscriptionBinary', { subscriptionId, bytes })
-    }
+    },
+    trySendBinary: (bytes) =>
+      ipc
+        .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
+        .then((sent) => sent === true)
+        .catch(() => false)
   }
 }
 

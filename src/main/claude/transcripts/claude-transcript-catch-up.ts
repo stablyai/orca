@@ -18,11 +18,12 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import { readVerifiedClaudeTranscriptTail } from './claude-through-anchor'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
   claudeTranscriptItemKeys,
+  claudeTranscriptPromptUuids,
   createClaudeTranscriptItemReader
 } from './claude-transcript-item-reader'
 
@@ -50,8 +51,7 @@ type ClaudeHistoryView = {
   origin: JournalHistoryOrigin | null
   covered?: ReadonlySet<string>
   hasRows: boolean
-  newest: { key: string; sequence: number; index: number } | null
-  /** Root turns the chat holds. */
+  /** Root turns the chat holds, bounded to 2 when only first-turn eligibility is needed. */
   turns: number
 }
 
@@ -96,40 +96,45 @@ export async function catchUpClaudeTranscript(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history): Promise<ClaudeHistoryView> =>
-      captureHistoryCatchUpView(history, async () => {
-        const hasRows = await history.reads.hasItems()
-        let newest: { key: string; sequence: number; index: number } | null = null
-        let turns = 0
-        await history.reads.visitItems(
-          { kinds: ['turn'] },
-          (key, sequence, _body, linkage, item) => {
-            if (!isRootAgentJournalItem(linkage)) {
-              return
-            }
-            turns += 1
-            const index = item.sequenceIndex ?? 0
-            if (
-              !newest ||
-              sequence > newest.sequence ||
-              (sequence === newest.sequence && index > newest.index)
-            ) {
-              newest = { key, sequence, index }
+    readView: (history, signal): Promise<ClaudeHistoryView> =>
+      captureHistoryCatchUpView(
+        history,
+        async () => {
+          const hasRows = await history.reads.hasItems(signal)
+          signal.throwIfAborted()
+          const origin = await history.reads.historyOrigin(signal)
+          const copy = usableJournalHistoryOrigin(origin)
+          const covered =
+            copy?.kind === 'native_copy' &&
+            copy.unit === 'claude-entry' &&
+            copy.agent === 'claude' &&
+            copy.providerHandle.kind === 'claude' &&
+            copy.providerHandle.sessionId === input.providerSessionId
+              ? nativeCopyIds(copy)
+              : undefined
+          let turns = 0
+          // Only first-turn catch-up without a saved leaf needs to know whether 1 or >1 root turn exists.
+          if (input.leafUuid === '' && !covered && input.fromFirstPrompt) {
+            const stop = new AbortController()
+            try {
+              await history.reads.visitItems(
+                { kinds: ['turn'], signal: AbortSignal.any([signal, stop.signal]) },
+                (_key, _sequence, _body, linkage) => {
+                  if (isRootAgentJournalItem(linkage) && ++turns > 1) {
+                    stop.abort()
+                  }
+                }
+              )
+            } catch (error) {
+              if (!stop.signal.aborted || signal.aborted) {
+                throw error
+              }
             }
           }
-        )
-        const origin = await history.reads.historyOrigin()
-        const copy = usableJournalHistoryOrigin(origin)
-        const covered =
-          copy?.kind === 'native_copy' &&
-          copy.unit === 'claude-entry' &&
-          copy.agent === 'claude' &&
-          copy.providerHandle.kind === 'claude' &&
-          copy.providerHandle.sessionId === input.providerSessionId
-            ? nativeCopyIds(copy)
-            : undefined
-        return { hasRows, newest, origin, covered, turns }
-      }),
+          return { hasRows, origin, covered, turns }
+        },
+        signal
+      ),
     // An import over the caps leaves nothing behind; settled, so an unchanged chat doesn't retry it.
     prepare: (context) =>
       prepare(context).catch((error: unknown) => {
@@ -193,22 +198,24 @@ export async function catchUpClaudeTranscript(input: {
     settle = settleHere
     // A first turn imported before reads on from its newest row, so a later open repeats nothing.
     const leaf = afterFirstPrompt
-      ? ((await newestClaudeRow(history.reads, input.providerSessionId)) ?? '')
+      ? ((await newestClaudeRow(history.reads, input.providerSessionId, signal)) ?? '')
       : input.leafUuid
     check()
-    let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
-    const tail = leafAbsent
-      ? null
-      : await readClaudeTranscriptTail({
-          filePath,
-          leafUuid: leaf,
-          ...claudeTranscriptLeaf(leaf),
-          check,
-          onLeafAbsent: () => {
-            leafAbsent = true
-          }
-        })
-    check()
+    const canRecoverFull = !!planned.covered || afterFirstPrompt
+    const { tail, leafAbsent, reusedThroughIds, afterSavedLeaf, throughMessage } =
+      await readVerifiedClaudeTranscriptTail({
+        filePath,
+        providerSessionId: input.providerSessionId,
+        leaf,
+        skip: leaf === '' && canRecoverFull,
+        canRecoverFull,
+        check,
+        readSaved: (keys, sig) =>
+          history.reads.historyItems(keys, sig ? { signal: sig } : undefined),
+        readPrompts: (uuids, sig) =>
+          history.reads.claudeHistoryPrompts(input.sessionId, uuids, sig),
+        signal
+      })
     if (!tail && !(leafAbsent && (planned.covered || afterFirstPrompt))) {
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
@@ -218,21 +225,15 @@ export async function catchUpClaudeTranscript(input: {
     const items = await createClaudeTranscriptItemReader(
       history.reads,
       input.sessionId,
-      (tail?.rows ?? []).flatMap((row) => {
-        const attachment = row.attachment
-        const source =
-          attachment && typeof attachment === 'object' && 'source_uuid' in attachment
-            ? attachment.source_uuid
-            : undefined
-        return [row.uuid, source].filter((uuid): uuid is string => typeof uuid === 'string')
-      }),
+      (tail?.rows ?? []).flatMap(claudeTranscriptPromptUuids),
       [
         ...(tail?.rows ?? []).flatMap((row) =>
           claudeTranscriptItemKeys(row, input.providerSessionId)
         ),
         ...(input.runningTurn ? [input.runningTurn.itemId] : [])
       ],
-      input.runningTurn?.itemId
+      input.runningTurn?.itemId,
+      signal
     )
     const staging = createClaudeTranscriptImportPlan({
       sessionId: input.sessionId,
@@ -241,6 +242,11 @@ export async function catchUpClaudeTranscript(input: {
       items,
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
+      fromConversationStart: tail === null && afterFirstPrompt,
+      afterSavedLeaf,
+      ...(throughMessage === undefined ? {} : { throughMessage }),
+      ...(reusedThroughIds.size > 0 ? { initialReusedIds: reusedThroughIds } : {}),
+      ...(tail?.leafRow ? { leafRow: tail.leafRow } : {}),
       ...(input.runningTurn
         ? {
             runningTurn: {
@@ -270,7 +276,19 @@ export async function catchUpClaudeTranscript(input: {
           await yieldTurn()
         }
       } else {
-        await recoverClaudeTranscript({ filePath, signal, restore, yieldTurn })
+        await recoverClaudeTranscript({
+          filePath,
+          signal,
+          beforeChunk: async (rows) => {
+            check()
+            const uncovered = rows.filter((row) => !planned.covered?.has(String(row.uuid)))
+            if (uncovered.length) {
+              await items.loadRows(uncovered, input.providerSessionId)
+            }
+          },
+          restore,
+          yieldTurn
+        })
       }
       complete = true
       const plans = await staging.finish()
@@ -285,33 +303,30 @@ export async function catchUpClaudeTranscript(input: {
 /** The newest saved root row Claude's transcript names, as the chat holds it: its uuid. */
 async function newestClaudeRow(
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'>,
-  providerSessionId: string
+  providerSessionId: string,
+  signal?: AbortSignal
 ): Promise<string | undefined> {
   let newest: { uuid: string; sequence: number; index: number } | undefined
-  await reads.visitItems({ kinds: ['message'] }, (key, sequence, _body, linkage, item) => {
-    const identity = parseAgentJournalItemKey(key)
-    if (
-      !isRootAgentJournalItem(linkage) ||
-      identity?.provider !== 'claude' ||
-      identity.sessionId !== providerSessionId
-    ) {
-      return
+  await reads.visitItems(
+    { kinds: ['message'], ...(signal ? { signal } : {}) },
+    (key, sequence, _body, linkage, item) => {
+      const identity = parseAgentJournalItemKey(key)
+      if (
+        !isRootAgentJournalItem(linkage) ||
+        identity?.provider !== 'claude' ||
+        identity.sessionId !== providerSessionId
+      ) {
+        return
+      }
+      const index = item.sequenceIndex ?? 0
+      if (
+        !newest ||
+        sequence > newest.sequence ||
+        (sequence === newest.sequence && index > newest.index)
+      ) {
+        newest = { uuid: identity.uuid, sequence, index }
+      }
     }
-    const index = item.sequenceIndex ?? 0
-    if (
-      !newest ||
-      sequence > newest.sequence ||
-      (sequence === newest.sequence && index > newest.index)
-    ) {
-      newest = { uuid: identity.uuid, sequence, index }
-    }
-  })
+  )
   return newest?.uuid
-}
-
-/** A saved streamed block's message may have been cut short: its rows are read again. */
-function claudeTranscriptLeaf(key: string): { throughMessage?: string } {
-  return key.startsWith('block:')
-    ? { throughMessage: key.slice('block:'.length, key.lastIndexOf(':')) }
-    : {}
 }

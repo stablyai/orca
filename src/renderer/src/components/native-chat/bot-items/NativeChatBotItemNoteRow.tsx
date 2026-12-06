@@ -16,6 +16,8 @@ import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImag
 import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -39,11 +41,13 @@ import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSend
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 
-/** The chat's bot is the one whose home it is in. */
+/** The Items panel of the chat's home, a bot's or a group's, opens the item. */
 function openChipItem(uid: string): void {
-  const bot = findBotByWorkspace(readBots(), useAppStore.getState().activeWorktreeId)
-  if (bot) {
-    openBotItem(bot, uid)
+  const workspaceId = useAppStore.getState().activeWorktreeId
+  const home =
+    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
+  if (home) {
+    openBotItem(home, uid)
   }
 }
 
@@ -311,8 +315,8 @@ function CommentRow({
   const t = useTranslate()
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
-    // A message, so a full row gap (gap-5) below what the note drew above it, not the lines' gap-1.5.
-    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-3.5')}>
+    // A message, so a full row gap (gap-4) below what the note drew above it, not the lines' gap-1.5.
+    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-2.5')}>
       {line.images ? <BotItemCommentImages images={line.images} inChat /> : null}
       {/* The item heads the bubble, as on the phone. */}
       <NativeChatUserBubble className="flex flex-col gap-1.5">

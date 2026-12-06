@@ -1,3 +1,5 @@
+import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+
 /** Optional desktop facilities for runtime hosts, addressed by window id with plain data so a host outside Electron main can supply them.
  * Node hosts legitimately lack these; terminal creation uses background spawn without a window (#10333), and notifications route to paired clients. */
 
@@ -14,13 +16,23 @@ export type RendererRequest = {
 
 export type RendererReply = { requestId: string }
 
+export type DesktopNotificationSound = {
+  id: NotificationSettings['customSoundId']
+  volume: number
+}
+
 export type RuntimeDesktopSurface = {
   /** Headless hosts retain the formatter's English defaults. */
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string
   /** This machine's own idle state; undefined is unknown. Absent on hosts with no desktop. */
   isAwayForMobileNotifications?(): boolean | undefined
-  /** Show a native notification. Returns false when the host cannot, so callers can say so. */
-  showNotification(input: { title: string; body: string }): boolean
+  /** Show a native notification. Returns false when the host cannot, so callers can say so.
+   *  `sound` is the one chosen in Settings; a host that can play it mutes the banner's OS tone. */
+  showNotification(input: {
+    title: string
+    body: string
+    sound?: DesktopNotificationSound
+  }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */
@@ -62,11 +74,27 @@ const inertDesktopSurface: RuntimeDesktopSurface = {
 }
 
 let current: RuntimeDesktopSurface = inertDesktopSurface
+let gate: ((surface: RuntimeDesktopSurface) => RuntimeDesktopSurface) | null = null
+let gated: { raw: RuntimeDesktopSurface; surface: RuntimeDesktopSurface } | null = null
 
 export function setRuntimeDesktopSurface(surface: RuntimeDesktopSurface | null): void {
   current = surface ?? inertDesktopSurface
 }
 
+/** The runtime holding the window puts its sends behind its window-relay guard. */
+export function setRuntimeDesktopSurfaceGate(
+  next: ((surface: RuntimeDesktopSurface) => RuntimeDesktopSurface) | null
+): void {
+  gate = next
+  gated = null
+}
+
 export function getRuntimeDesktopSurface(): RuntimeDesktopSurface {
-  return current
+  if (!gate) {
+    return current
+  }
+  if (gated?.raw !== current) {
+    gated = { raw: current, surface: gate(current) }
+  }
+  return gated.surface
 }

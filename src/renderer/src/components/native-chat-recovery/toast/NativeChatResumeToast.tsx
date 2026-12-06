@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import {
   resumeToastShowsDetails,
@@ -156,6 +157,7 @@ export function NativeChatResumeToast({
   onOpenSettings,
   onClose
 }: NativeChatResumeToastProps): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const [expanded, setExpanded] = useState(defaultExpanded)
   const titleId = useId()
@@ -204,10 +206,14 @@ export function NativeChatResumeToast({
   return (
     <section
       aria-labelledby={titleId}
-      className="w-full overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
+      className="relative w-full rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
     >
+      <NoticeCloseButton
+        label={t('auto.components.NativeChatResumeToast.close', 'Close')}
+        onClick={onClose}
+      />
       <div
-        className={`flex min-w-0 py-2 pr-1 pl-3 ${offering ? 'items-start gap-2' : 'items-center gap-1.5'}`}
+        className={`flex min-w-0 py-2 pr-3 pl-3 ${offering ? 'items-start gap-2' : 'items-center gap-1.5'}`}
       >
         <span className={`inline-flex shrink-0 ${offering ? 'mt-0.5' : 'mr-0.5'}`}>
           <HeadlineIcon view={view} />
@@ -282,18 +288,13 @@ export function NativeChatResumeToast({
           </Button>
         )}
         {!offering && detailsButton}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          data-close-button
-          onClick={onClose}
-          aria-label={t('auto.components.NativeChatResumeToast.close', 'Close')}
-        >
-          <X className="size-3.5" />
-        </Button>
       </div>
       {showDetails && (
-        <div id={listId} hidden={!expanded} className="border-t border-border">
+        <div
+          id={listId}
+          hidden={!expanded}
+          className="overflow-hidden rounded-b-lg border-t border-border"
+        >
           <div className="relative">
             <ul
               ref={listRef}
@@ -306,7 +307,7 @@ export function NativeChatResumeToast({
                   key={row.candidate.sessionId}
                   row={row}
                   name={rowName(row)}
-                  age={formatShortTimeAgo(row.candidate.recordedAt, listedAt)}
+                  age={formatUiShortTimeAgo(row.candidate.recordedAt, intlLocale, listedAt)}
                   busy={busy}
                   remote={machineName !== undefined}
                   onAction={onRowAction}

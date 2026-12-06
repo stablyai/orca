@@ -6,6 +6,7 @@ import {
   type AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
+import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
 import { generatedSessionTitle } from '../parsing/session-scanner-accumulator'
 
 import {
@@ -13,6 +14,11 @@ import {
   readCodexSessionIndexTitles,
   withCodexSessionIndexTitles
 } from '../scanners/codex/session-scanner-codex-title-index'
+import { antigravityMetadataCachePathFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  readAntigravityMetadataTitles,
+  withAntigravityMetadataTitles
+} from '../scanners/antigravity/session-scanner-antigravity-title-index'
 
 const TITLE_PARSE_CONCURRENCY = 4
 
@@ -64,11 +70,33 @@ async function readOneTitle(
         return resolved
       }
     }
+    const antigravityMetadataPath =
+      request.agent === 'antigravity'
+        ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
+        : null
+    if (antigravityMetadataPath) {
+      const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
+        request.sessionId
+      )
+      if (signal?.aborted) {
+        return null
+      }
+      if (title) {
+        const resolved: AiVaultSessionTitle = {
+          agent: request.agent,
+          sessionId: request.sessionId,
+          title,
+          kind: 'named'
+        }
+        cache?.set(resolved)
+        return resolved
+      }
+    }
     const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
     if (!stats.isFile() || signal?.aborted) {
       return null
     }
-    // Raw lstat matches scanner keys only for providers without content dependencies: Claude and Codex.
+    // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
     const candidate = {
       agent: request.agent,
       file: {
@@ -130,7 +158,11 @@ export function readAiVaultSessionTitlesFromFiles(
   requests: AiVaultSessionTitleRequest[],
   options: { cache?: AiVaultSessionTitleCache; signal?: AbortSignal } = {}
 ): Promise<AiVaultSessionTitlesResult> {
-  return withCodexSessionIndexTitles(() => readSessionTitles(requests, options))
+  return withCodexSessionIndexTitles(() =>
+    withAntigravityMetadataTitles(() =>
+      withSessionParseCacheTrace('titles', () => readSessionTitles(requests, options))
+    )
+  )
 }
 
 async function readSessionTitles(

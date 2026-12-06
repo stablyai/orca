@@ -1,5 +1,6 @@
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { supportsPosixFileModes } from '../endpoint/publication/daemon-private-file-modes'
 import type { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 
@@ -11,18 +12,25 @@ export type ProviderRelayDirectory = {
   reaper: typeof createClaudeChildTreeReaper
 }
 
+/** Where a daemon journals the agent process groups it owns. */
+export function providerRelayOwnershipJournal(runtimeDir: string): string {
+  return join(runtimeDir, 'chat-relay', 'provider-processes')
+}
+
 /** Spawn code loads on the first chat only, so a daemon that never relays starts as fast as before. */
 export async function prepareProviderRelayDirectory(
   runtimeDir: string
 ): Promise<ProviderRelayDirectory> {
   const directory = join(runtimeDir, 'chat-relay')
-  const journal = join(directory, 'provider-processes')
+  const journal = providerRelayOwnershipJournal(runtimeDir)
   await mkdir(journal, { recursive: true, mode: 0o700 })
+  // Windows has no mode bits; the app makes this folder owner-only before it relays there.
+  const modes = supportsPosixFileModes()
   for (const path of [directory, journal]) {
     const info = await lstat(path)
     if (
       !info.isDirectory() ||
-      (info.mode & 0o077) !== 0 ||
+      (modes && (info.mode & 0o077) !== 0) ||
       (process.getuid && info.uid !== process.getuid())
     ) {
       throw new Error('Relay directory is not private')

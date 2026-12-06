@@ -192,6 +192,13 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
       return t('host.updates.failedGeneric', 'The update stopped before it finished.')
     case 'remote_update_manual_required':
       return t('host.updates.failedManual', 'This computer has to be updated by hand.')
+    case 'remote_update_policy_blocked':
+      return t('host.updates.failedPolicy', 'This update is not allowed by your update policy.')
+    case 'remote_update_version_mismatch':
+      return t(
+        'host.updates.failedVersionMismatch',
+        'The downloaded update changed before installation. Check again before retrying.'
+      )
     case 'remote_update_not_available':
     case 'remote_update_status_unavailable':
     case 'remote_update_requested_version_unavailable':
