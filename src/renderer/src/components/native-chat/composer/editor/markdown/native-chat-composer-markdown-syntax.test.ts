@@ -32,12 +32,159 @@ describe('composer Markdown syntax', () => {
     })
   })
 
+  it('styles a table by its header, separator and rows', () => {
+    const table = styled('intro\n\n| a | **b** |\n| --- | --- |\n| 1 | 2 |')
+    expect(table.lines).toEqual(['2:table-header', '3:table-separator', '4:table'])
+    expect(table.marks).toEqual(['strong:**b**'])
+    expect(styled('a | b\n--- | ---\n1 | 2').lines).toEqual([
+      '0:table-header',
+      '1:table-separator',
+      '2:table'
+    ])
+    // Pipes without a separator are plain text.
+    expect(styled('| a | b |').lines).toEqual([])
+  })
+
+  it('resolves a reference in a block that ends in open HTML', () => {
+    expect(styled('[r]: /url\n\n[r]\n<!--').marks).toEqual(['link:[r]'])
+  })
+
+  it('matches a reference to a definition by the label as written', () => {
+    expect(styled('[a&amp;b]: /url\n\n[x][a&b]').marks).toEqual([])
+    expect(styled('[a&amp;b]: /url\n\n[x][a&amp;b]').marks).toEqual(['link:[x][a&amp;b]'])
+    // A line break encoded in the address stays encoded in the rebuilt definition.
+    expect(styled('[r]: <https://example.com/a&#10;b>\n\n[go][r]').marks).toEqual(['link:[go][r]'])
+  })
+
+  it('reads a fence four columns in as indented code or paragraph text', () => {
+    expect(styled('Run:\n    ```\nthen **bold** here').marks).toEqual(['strong:**bold**'])
+    for (const text of ['    ```js\nthen **bold** here', '\t```\nthen **bold** here']) {
+      expect(styled(text).code).toEqual([])
+      expect(styled(text).marks).toEqual(['strong:**bold**'])
+    }
+  })
+
+  it('reads a lone tag opening a later list item as HTML', () => {
+    expect(styled('- a\n- <x>\n  ```\n  ```\n    **x**').marks).toEqual([])
+  })
+
+  it('styles a link label, hiding its brackets and address, and a bare address whole', () => {
+    const text = 'see [**the** docs](https://x.dev/a) or <https://y.dev>'
+    const { syntax } = readMarkdownSyntax(text)
+    expect(
+      syntax.marks.map((mark) => [
+        mark.mark,
+        text.slice(mark.from, mark.from + mark.open),
+        text.slice(mark.from + mark.open, mark.to - mark.close),
+        text.slice(mark.to - mark.close, mark.to)
+      ])
+    ).toEqual([
+      ['link', '[', '**the** docs', '](https://x.dev/a)'],
+      ['strong', '**', 'the', '**'],
+      ['link', '<', 'https://y.dev', '>']
+    ])
+    expect(styled('go to https://z.dev now').marks).toEqual(['link:https://z.dev'])
+  })
+
+  it('hides an empty label link and a link over dedented list lines by their markers', () => {
+    const parts = (text: string) =>
+      readMarkdownSyntax(text).syntax.marks.map((mark) => [
+        text.slice(mark.from, mark.from + mark.open),
+        text.slice(mark.from + mark.open, mark.to - mark.close),
+        text.slice(mark.to - mark.close, mark.to)
+      ])
+    expect(parts('[](https://example.com)')).toEqual([['[', '', '](https://example.com)']])
+    expect(parts('- item\n\n  [a](\n    https://x.dev\n  )')).toEqual([
+      ['[', 'a', '](\n    https://x.dev\n  )']
+    ])
+  })
+
+  it('links a reference only to a definition the parser reads as one', () => {
+    // Inside HTML, the definition is HTML text.
+    expect(styled('[r]\n\n<!--\n[r]: https://example.com\n-->').marks).toEqual([])
+    // A definition may put its address on the next line.
+    expect(styled('[label][r]\n\n[r]:\n  https://example.com').marks).toEqual(['link:[label][r]'])
+    // A line that only looks like a definition styles nothing else in the message.
+    const prose =
+      '[r]\n\nother user prose here must stay plain\n\n[r]: https://example.com invalid title'
+    expect(styled(prose).marks).toEqual(['link:https://example.com'])
+  })
+
+  it('links a reference to a definition written in a quote over two lines', () => {
+    expect(styled('> [id]:\n> /url\n\n[x][id]').marks).toEqual(['link:[x][id]'])
+  })
+
+  it('styles a table in a list item after a blank line, not as indented code', () => {
+    expect(styled('10. item\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([
+      '2:table-header',
+      '3:table-separator',
+      '4:table'
+    ])
+  })
+
+  it('reads the text after a fence that HTML held as Markdown, and HTML after a list marker', () => {
+    expect(styled('<!--\n```\n-->\nafter').code).toEqual([])
+    expect(styled('- <!--\n\n  | a |\n  | --- |\n  | x |\n  -->').lines).toEqual([])
+    // HTML in a list item ends with the item, so a fence after it is code.
+    expect(styled('- <!--\n\n```js\nconst x=1\n```').code).toEqual([
+      { lines: [2, 4], language: 'js', body: 'const x=1' }
+    ])
+    // `2.` under a paragraph opens no item, so the rows below are indented code.
+    expect(styled('intro\n2. release\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([])
+  })
+
+  it('reads a list item chunk as the parser reads the item: its exit, tabs and indented code', () => {
+    expect(styled('10. item\n\n    <div>\n    literal\nout **bold**').marks).toEqual([
+      'strong:**bold**'
+    ])
+    expect(styled('1. item\n\n\t   **x**').marks).toEqual([])
+    expect(styled('    - literal\n\n      | a |\n      | --- |').lines).toEqual([])
+    expect(styled('| a |\n| --- |\n2. item\n\n    | b |\n    | --- |').lines).toEqual([
+      '0:table-header',
+      '1:table-separator',
+      '4:table-header',
+      '5:table-separator'
+    ])
+  })
+
+  it('finds the list item that holds a chunk past lazy lines and narrower nested items', () => {
+    expect(styled('- a\nlazy\n\n    - c').bullets).toEqual(['-', '-'])
+    expect(styled('1. a\n   - b\n\n    - c').bullets).toEqual(['-', '-'])
+    expect(styled('- a\nlazy\n\n  para\n===').lines).toEqual([])
+    const lazyFence = styled('- [x] d\n`c`\n   ```\n[r]\n[r]: http://x\n  - [ ] z')
+    // The fence in the item ends with it, at `[r]`, whose definition-like line is paragraph text.
+    expect(lazyFence.code.map((block) => block.lines)).toEqual([[2, null]])
+    expect(lazyFence.marks).toEqual(['code:`c`', 'link:http://x'])
+    expect(lazyFence.tasks).toEqual(['[x]', '[ ]'])
+  })
+
+  it('reads a fence right under an HTML line as HTML text', () => {
+    const html = styled('<div>\n```js\n\n[l](u) **b**')
+    expect(html.code).toEqual([])
+    expect(html.marks).toEqual(['link:[l](u)', 'strong:**b**'])
+    expect(styled('<custom>\n```\n\n**b**').marks).toEqual(['strong:**b**'])
+  })
+
+  it('keeps a fence inside an HTML comment as HTML', () => {
+    const commented = styled('<!--\n\n```\n```\n\n| a |\n| --- |\n-->')
+    expect(commented.lines).toEqual([])
+    expect(commented.code).toEqual([])
+  })
+
+  it('reads an HTML block across blank lines as one block', () => {
+    expect(styled('<!--\n\n| a |\n| --- |\n| x |\n-->').lines).toEqual([])
+    expect(styled('<!--\n\n| a |\n-->\n\n| b |\n| --- |').lines).toEqual([
+      '5:table-header',
+      '6:table-separator'
+    ])
+  })
+
   it('leaves delimiters inside paths and filenames as text', () => {
     expect(
       styled(
         'edit src/__init__.py, [__init__.py](x), __icon__.webmanifest, src/*.ts or lib/*.js, but (_src/app.ts_) is'
       ).marks
-    ).toEqual(['emphasis:_src/app.ts_'])
+    ).toEqual(['link:[__init__.py](x)', 'emphasis:_src/app.ts_'])
   })
 
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {

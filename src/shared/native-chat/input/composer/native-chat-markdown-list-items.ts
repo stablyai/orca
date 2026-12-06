@@ -5,6 +5,7 @@ import {
   leadingSpace,
   lineAt,
   parseListItem,
+  reindent,
   type Line,
   type ListItem,
   type MarkdownTextChange
@@ -92,33 +93,40 @@ function renumberFollowing(
     }
     const { digits } = sibling.ordered
     const from = below.start + sibling.indent.length
-    const number = String(next++).padStart(digits, '0')
+    // Only a number written with a leading zero keeps its width; 10 moving to 9 is not 09.
+    const number = String(next++).padStart(text[from] === '0' ? digits : 0, '0')
+    // A tenth digit would make the marker text; the parser counts a list from its first number
+    // anyway, so the rest keep theirs.
+    if (number.length > 9) {
+      break
+    }
     if (number !== text.slice(from, from + digits)) {
       changes.push({ from, to: from + digits, text: number })
       // 9 to 10 moves the item's text a column, and what is nested under it with it.
-      changes.push(...shiftChildren(text, below, sibling.width, number.length - digits))
+      changes.push(...shiftChildren(text, below, sibling, number.length - digits))
     }
   }
   return changes
 }
 
-/** Shifts the lines nested under an item at `width` by `delta` columns, so they move with it. */
+/** Shifts the lines nested under `item` by `delta` columns, so they move with it. Only the indent
+ *  that reaches the item's text moves; past it a line's whitespace, such as a code tab, is its own. */
 function shiftChildren(
   text: string,
   line: Line,
-  width: number,
+  item: ListItem,
   delta: number
 ): MarkdownTextChange[] {
   if (delta === 0) {
     return []
   }
   // An empty line in nested code has no indent to move.
-  const moved = [...linesUnder(text, line, width)].filter(([below]) => below.text !== '')
-  return moved.map(([below]) => {
-    const space = leadingSpace(below.text)
-    // Spaces from here on, so a tab can't swallow or hide part of the step.
-    const kept = Math.max(columns(space) + delta, 0)
-    return { from: below.start, to: below.start + space.length, text: ' '.repeat(kept) }
+  const moved = [...linesUnder(text, line, item.width)].filter(([below]) => below.text !== '')
+  return moved.map(([below, indent]) => {
+    const boundary = Math.min(indent, item.contentColumn)
+    // Spaces up to there, so a tab can't swallow or hide part of the step.
+    const { cut, indent: moved } = reindent(below.text, boundary, Math.max(boundary + delta, 0))
+    return { from: below.start, to: below.start + cut, text: moved }
   })
 }
 
@@ -130,7 +138,12 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
   if (!item || caret < line.start + item.contentStart) {
     return null
   }
-  if (line.text.slice(item.contentStart).trim() !== '') {
+  // Only spaces and tabs are blank; a no-break space is text.
+  if (!/^[ \t]*$/.test(line.text.slice(item.contentStart))) {
+    // A tenth digit would make the next marker text.
+    if (item.ordered && String(item.ordered.number + 1).length > 9) {
+      return null
+    }
     return [
       { from: caret, to: caret, text: `\n${nextMarker(item)}` },
       ...renumberFollowing(text, line, item)
@@ -166,7 +179,7 @@ export function indentListItem(
     ...shiftChildren(
       text,
       line,
-      item.width,
+      item,
       columns(move.indent) -
         item.width +
         (move.number ? move.number.length - item.ordered!.digits : 0)
