@@ -73,6 +73,8 @@ export type ProvisionalLaunchArgs = {
   targetGroupId?: string
   afterTabId?: string
   activate?: boolean
+  /** The Setup tab this launch's create opened while the chat waited for the host. */
+  setupTabId?: string
   /** Identity-only resumes publish on commit; unknown outcomes keep their recovery tab. */
   deferPublication?: true
   /** Allow workspace reveal before host acquisition, when the launch has no session ID or owned chat tab yet. */
@@ -237,6 +239,9 @@ function beginLocalProvisionalLaunch(
         handle.cancel()
         args.onTabOpenSettled?.(null, 'layout-refused')
       } else {
+        if (args.setupTabId) {
+          placeChatBeforeSetup(worktreeId, shown, args.setupTabId)
+        }
         args.onTabOpenSettled?.(shown)
       }
     })
@@ -246,6 +251,31 @@ function beginLocalProvisionalLaunch(
     // Why: a launch without its owning surface would strand a late publication.
     handle.cancel()
     throw error
+  }
+}
+
+/** Only while the new workspace holds just these two and nobody has pinned or looked at Setup. */
+function placeChatBeforeSetup(worktreeId: string, chatId: string, setupTabId: string): void {
+  const state = useAppStore.getState()
+  const setup = state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === setupTabId)
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const [first, second, ...others] = groups[0]?.tabOrder ?? []
+  if (
+    !setup ||
+    setup.isPinned ||
+    setup.lastFocusedAt !== undefined ||
+    groups.length !== 1 ||
+    first !== setupTabId ||
+    second !== chatId ||
+    others.length > 0
+  ) {
+    return
+  }
+  state.reorderUnifiedTabs(groups[0].id, [chatId, setupTabId], { recordInteraction: false })
+  // A background create leaves Setup selected; opening the workspace should show the chat.
+  if (state.activeWorktreeId !== worktreeId) {
+    state.activateTab(chatId, { worktreeId, recordFocus: false })
+    state.setActiveTabType('agent-session', worktreeId)
   }
 }
 

@@ -280,7 +280,9 @@ export async function executeWorktreeCreation(
         worktreeId: worktree.id,
         shouldActivateOnCompletion,
         activation,
-        primaryTabId
+        primaryTabId,
+        // Seeding above opens Setup last.
+        setupTabId: result.setup && useAppStore.getState().tabsByWorktree[worktree.id]?.at(-1)?.id
       })
     } catch (error) {
       // Guard plan.launch’s synchronous prologue too; treat escaped failure as accepted and still finish creation.
