@@ -29,6 +29,7 @@ import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+import { assertCursorTerminalFastModeApplied } from '../../../agent-launch/cursor-terminal-fast-mode'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
 export type WorktreeStartupFollowup = { agent: TuiAgent; prompt: string }
@@ -193,6 +194,8 @@ export async function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
+  const requestedOptions =
+    environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   const resolvedInputs = resolveAgentStartupPlanInputs({
     agent,
     settings,
@@ -202,8 +205,7 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
-    sessionOptions:
-      environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
+    sessionOptions: requestedOptions
   })
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
@@ -236,6 +238,12 @@ export async function buildWorktreeStartupForAgent(
   if (!startupPlan) {
     throw new Error(`Could not build launch command for ${agent}.`)
   }
+  assertCursorTerminalFastModeApplied(
+    agent,
+    environment.launchSource,
+    requestedOptions?.fastMode,
+    startupPlan.sessionOptions
+  )
   return {
     agent,
     startup: {
