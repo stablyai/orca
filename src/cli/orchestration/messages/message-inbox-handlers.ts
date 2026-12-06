@@ -22,6 +22,7 @@ import {
   LOCAL_ENVIRONMENT
 } from '../../hosts/local-environment-selector'
 import { describeRemoteServerSelection } from '../../hosts/remote-server-selection'
+import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
@@ -134,7 +135,13 @@ export function emptyInboxText(
   const remote = isLocalEnvironmentSelector(flags.get('environment'))
     ? `--environment ${LOCAL_ENVIRONMENT}`
     : describeRemoteServerSelection(flags)?.flag
-  const command = `${orchestrationCliName()} orchestration inbox --terminal ${otherMailboxes[0]}${remote ? ` ${remote}` : ''}`
+  const runValue = flags.get('run')
+  // Why: the mailbox list was filtered to this Run; dropping --run shows that mailbox's other Runs.
+  const runFlag =
+    typeof runValue === 'string' && runValue.length > 0
+      ? ` --run ${quoteCliCommandArgument(runValue)}`
+      : ''
+  const command = `${orchestrationCliName()} orchestration inbox --terminal ${otherMailboxes[0]}${remote ? ` ${remote}` : ''}${runFlag}`
   return `No messages. Mail for ${terminal} is in ${otherMailboxes.join(', ')}; read it with ${command}.`
 }
 

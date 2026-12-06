@@ -23,4 +23,15 @@ describe('emptyInboxText follow-up command', () => {
     expect(text).not.toContain('secret')
     expect(text).toContain('--pairing-code <same code>')
   })
+
+  it('repeats --run so the follow-up stays inside that Run', () => {
+    expect(
+      hint([
+        ['environment', 'local'],
+        ['run', 'run a']
+      ])
+    ).toMatch(
+      /orchestration inbox --terminal dispatch:ctx_1 --environment local --run ['"]run a['"]\.$/
+    )
+  })
 })
