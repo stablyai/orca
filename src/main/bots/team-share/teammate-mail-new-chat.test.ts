@@ -1,11 +1,22 @@
 // A teammate's agent mails the shared agent over the share: with `--chat new` the chat that opens is
-// the teammate's own, in their list, whoever else their sending turn was answering.
+// the teammate's own everywhere (their list, the Chats person, their work, their workers' tabs),
+// whoever else their sending turn was answering.
 import { afterEach, expect, it, vi } from 'vitest'
 import { deliverPeerMailToBot } from '../../runtime/rpc/methods/orchestration/federation/peer-mail-bot-delivery'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { teammateTabListKey } from './teammate-rules'
-import { bot } from './home-worker-start.test-support'
-import { O, rig, settleTeammateRig, stubUserData, TEAMMATE } from './teammate-tabs.test-support'
+import { bot, sessionCreator, stampedDispatch } from './home-worker-start.test-support'
+import {
+  O,
+  rig,
+  SCOPE,
+  settleTeammateRig,
+  stubUserData,
+  TEAMMATE
+} from './teammate-tabs.test-support'
+import { botShareChatIsTheirs } from './bot-share-chats'
+import { workerTabPerson } from './chat-tab-person'
+import { readWorkPeople } from './work-person'
 
 afterEach(settleTeammateRig)
 
@@ -81,4 +92,57 @@ it("lists a teammate's `--chat new` chat as theirs, whoever else their agent was
     GUEST
   ])
   expect(readBotConversationActsFor(r.runtime, owners)).toEqual({ actsFor: [{ kind: 'owner' }] })
+
+  // A mixed chat from before requests named their sender: as it was, the owner's.
+  const old = 'chat-old-mixed-0001'
+  r.runtime.getOrchestrationDb().recordBotConversationActsFor(old, {
+    actsFor: readBotConversationActsFor(r.runtime, mixed)!.actsFor
+  })
+  const MATE = { accountId: TEAMMATE.accountId }
+  const chats = [plain, mixed, owners, old]
+  /** Whose each chat is to every reader: the Chats person and the status row (`readWorkPeople`), the
+   *  teammate's "mine" filter and Activity, and the tab of a worker the chat starts. */
+  const whose = () => {
+    const people = readWorkPeople(r.runtime, { chats: chats.map((chatId) => ({ chatId })) }).chats
+    const mine = botShareChatIsTheirs(r.runtime, SCOPE)
+    return Object.fromEntries(
+      chats.map((chatId) => [
+        chatId,
+        {
+          person: people.get(chatId),
+          mine: mine(chatId),
+          workerTab:
+            chatId === old
+              ? undefined
+              : workerTabPerson(
+                  r.runtime.bots.list(),
+                  stampedDispatch(r, sessionCreator(chatId)),
+                  r.workspace
+                )
+        }
+      ])
+    )
+  }
+  const theirs = { person: MATE, mine: true, workerTab: MATE_LIST }
+  const ownerOwn = { person: 'owner', mine: false, workerTab: 'owner' }
+  expect(whose()).toEqual({
+    [plain]: theirs,
+    [mixed]: theirs,
+    [owners]: ownerOwn,
+    [old]: { person: 'owner', mine: false, workerTab: undefined }
+  })
+
+  // Their share removed: the mixed chat falls back as their plain one does.
+  r.profile.saveBot({
+    ...bot(r),
+    shares: bot(r).shares?.filter(
+      (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
+    )
+  })
+  const removed = { person: MATE, mine: true, workerTab: 'no-one' }
+  expect(whose()).toMatchObject({ [plain]: removed, [mixed]: removed, [owners]: ownerOwn })
+  expect({ plain: person(plain), mixed: person(mixed) }).toEqual({
+    plain: 'no-one',
+    mixed: 'no-one'
+  })
 })
