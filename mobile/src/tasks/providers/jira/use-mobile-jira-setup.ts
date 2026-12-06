@@ -157,7 +157,8 @@ export function useMobileJiraSetup(
   }
 
   function edit(field: keyof JiraSetupDraft, value: string) {
-    if (view.kind !== 'form' || work.current?.busy || !work.current?.route.current()) {
+    const pending = work.current
+    if (view.kind !== 'form' || !pending || pending.busy) {
       return
     }
     draftRef.current = { ...draftRef.current, [field]: value }

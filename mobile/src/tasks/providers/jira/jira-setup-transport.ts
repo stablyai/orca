@@ -30,6 +30,9 @@ const opened = z.object({
 const prepared = z.object({ lease: z.string().uuid() })
 const connected = z.object({ ok: z.literal(true) })
 const refused = z.object({ jiraSetup: z.literal('not-dispatched') })
+const shellStatus = hostStatusSchema
+  .pick({ runtimeId: true, hostDescriptor: true, capabilities: true })
+  .strip()
 
 export type JiraSetupDraft = { siteUrl: string; email: string; apiToken: string }
 export type JiraSetupOutcome =
@@ -46,7 +49,7 @@ export class JiraSetupUnavailable extends Error {
 
 function statusOf(client: RpcClient) {
   if (client.getShellHostStatus) {
-    return hostStatusSchema.safeParse(client.getShellHostStatus()).data
+    return shellStatus.safeParse(client.getShellHostStatus()).data
   }
   return readConnectionStatusProbe(client) ?? readRuntimeStatusProbe(client)
 }
