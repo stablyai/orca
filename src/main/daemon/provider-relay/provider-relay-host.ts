@@ -1,12 +1,11 @@
-import { ProviderRelayChatIndex } from './provider-relay-chat-index'
+import { listedProviderRelayInfo, ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import {
-  type ProviderRelayAttachResult,
-  type ProviderRelayListResult,
-  type ProviderRelaySpawnResult,
-  type ProviderRelaySpawnSpec,
-  TOOL_RELAY_FRONT_REQUIREMENT
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayListResult,
+  ProviderRelaySpawnResult,
+  ProviderRelaySpawnSpec
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { closeRelayForRemoval, countProviderRelayStates } from './provider-relay-close-state'
@@ -153,7 +152,8 @@ export class ProviderRelayHost {
       tree: reaper(managed.child, {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
+        supervised: managed.supervised,
+        windowsRootExit: managed.exitPromise
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
@@ -217,7 +217,10 @@ export class ProviderRelayHost {
       if (relay.attachedClientId !== null) {
         this.cap.forget(relay)
       }
-      return attached
+      // Echoed only by a daemon that stamped it on this attach's pieces.
+      return stream.attachmentId === undefined
+        ? attached
+        : { ...attached, attachmentId: stream.attachmentId }
     } finally {
       // An ended relay with nothing left to ack is done once a client has seen its outcome.
       this.removeIfFinished(relay)
@@ -264,18 +267,18 @@ export class ProviderRelayHost {
 
   /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
    *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
-  list(named?: readonly string[], chatKeys?: unknown, fenceProof = false): ProviderRelayListResult {
-    return {
-      ...(fenceProof &&
-        !this.disposed &&
-        this.daemonInstance && { spawnFencedThroughMs: this.spawnFence.advance() }),
-      relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
-        // Its tools answer only through this start's front, which an older app can't serve.
-        this.toolRelayFront?.kept.holds(relay.relayId)
-          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
-          : relay.info()
-      )
-    }
+  list(
+    named?: readonly string[],
+    chatKeys?: unknown,
+    fenceProof = false,
+    callerClientId?: string
+  ): ProviderRelayListResult {
+    const kept = this.toolRelayFront?.kept
+    const relays = this.byChat
+      .listed(this.relays, named, chatKeys)
+      .map((r) => listedProviderRelayInfo(r, callerClientId, kept?.holds(r.relayId) === true))
+    const fenced = fenceProof && !this.disposed && this.daemonInstance
+    return { ...(fenced && { spawnFencedThroughMs: this.spawnFence.advance() }), relays }
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */

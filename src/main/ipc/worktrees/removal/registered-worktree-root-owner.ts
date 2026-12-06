@@ -26,6 +26,31 @@ export function createRegisteredOwner(repoId: string, revision: number): Registe
   }
 }
 
+/**
+ * Record a rebuild's listing; returns whether it recorded new roots. A deferred listing (stopped distro,
+ * failed Git scan) keeps the last roots but marks the owner dirty, even when a full rebuild relisted
+ * a clean owner, so the next authorization miss lists it again instead of revoking its worktrees.
+ */
+export function applyOwnerListing(
+  owner: RegisteredOwner,
+  listing: {
+    roots: Set<string>
+    wslDistro: string | undefined
+    recovered: Set<string>
+    deferred?: true
+  }
+): boolean {
+  if (listing.deferred) {
+    owner.dirty = true
+    return false
+  }
+  owner.listed = listing.roots
+  owner.listedWslDistro = listing.wslDistro
+  owner.dirty = false
+  owner.recovered = listing.recovered
+  return true
+}
+
 export function getWorktreeRootOwnerKey(repo: Repo): string {
   return JSON.stringify([repo.id, resolve(repo.path), getRepoExecutionHostId(repo)])
 }
