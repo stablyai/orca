@@ -13,8 +13,9 @@ const BASELINE_PATH = 'config/vague-module-name-baseline.txt'
 const SOURCE_PATHSPECS = ['src', 'mobile/src', 'tests', 'config/scripts', 'cloud']
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|swift|kt|rs)$/
 const VAGUE_SEGMENT = /(?:^|[-_.])(?:helpers|utils?|misc)(?:[-_.]|$)/i
-// Also camelCase and PascalCase names such as `tabHelpers`, `parseHTMLUtils` or `StringUtils.swift`.
-const VAGUE_CAMEL_SEGMENT = /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)/
+// Also camelCase and PascalCase names such as `tabHelpers`, `utilsFoo`, `parseHTMLUtils` or `StringUtils.swift`.
+const VAGUE_CAMEL_SEGMENT =
+  /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)|^(?:helpers|utils?|misc)[A-Z]/
 
 export function vagueModuleEntry(file) {
   if (!SOURCE_FILE.test(file)) {
@@ -42,13 +43,23 @@ function listSourceFiles(root) {
     .filter(Boolean)
 }
 
+// A committed path missing from the working tree is a pending delete or rename, so --prune drops
+// it before staging. A staged addition missing from the working tree still ships, so it counts.
+function isInHead(root, file) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `HEAD:${file}`], { cwd: root, stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function collectVagueModuleEntries(root = process.cwd()) {
   const entries = new Set()
   for (const file of listSourceFiles(root)) {
     const entry = vagueModuleEntry(file)
-    // Skip paths deleted or renamed in the working tree, so --prune works before staging.
     // Stat only matches: statting every listed file costs seconds.
-    if (entry && existsSync(path.join(root, file))) {
+    if (entry && (existsSync(path.join(root, file)) || !isInHead(root, file))) {
       entries.add(entry)
     }
   }
