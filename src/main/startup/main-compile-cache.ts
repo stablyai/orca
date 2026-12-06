@@ -1,0 +1,123 @@
+import { app } from 'electron'
+import { readdir, writeFile } from 'node:fs/promises'
+import module, { createRequire } from 'node:module'
+import { isAbsolute, join, relative, resolve } from 'node:path'
+
+export const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
+export const MAIN_COMPILE_CACHE_GENERATE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
+export const MAIN_COMPILE_CACHE_READY_MARKER = '.ready'
+export const MAIN_COMPILE_CACHE_LAZY_PREFIX = 'main-lazy-'
+const MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS = 60_000
+
+type CompileCacheGenerateApi = {
+  getCompileCacheDir?: () => string | undefined
+  flushCompileCache?: () => void
+}
+
+export function resolvePackagedMainCompileCacheDir(mainDir: string): string {
+  return resolve(mainDir, '..', '..', '..', MAIN_COMPILE_CACHE_DIRNAME)
+}
+
+function isPathInside(
+  parentDir: string,
+  childPath: string,
+  ignoreCase = process.platform === 'win32'
+): boolean {
+  if (!childPath) {
+    return false
+  }
+  const parent = ignoreCase ? resolve(parentDir).toLowerCase() : resolve(parentDir)
+  const child = ignoreCase ? resolve(childPath).toLowerCase() : resolve(childPath)
+  const rel = relative(parent, child)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+export async function generateMainCompileCache(options: {
+  mainDir: string
+  api?: CompileCacheGenerateApi
+  readDir?: (dir: string) => Promise<string[]>
+  loadChunk?: (filePath: string) => unknown
+  writeReadyMarker?: (filePath: string) => Promise<void>
+}): Promise<number> {
+  const api = options.api ?? module
+  const cacheDir = resolvePackagedMainCompileCacheDir(options.mainDir)
+  const activeDir = api.getCompileCacheDir?.()
+  if (!isPathInside(cacheDir, activeDir ?? '')) {
+    throw new Error(
+      `Compile cache is not active under ${cacheDir} (active: ${activeDir ?? 'none'})`
+    )
+  }
+  const chunksDir = join(options.mainDir, 'chunks')
+  const entries = await (options.readDir ?? ((dir: string) => readdir(dir)))(chunksDir)
+  const lazyChunks = entries
+    .filter((name) => name.startsWith(MAIN_COMPILE_CACHE_LAZY_PREFIX) && name.endsWith('.js'))
+    .sort()
+  if (lazyChunks.length === 0) {
+    throw new Error(`No ${MAIN_COMPILE_CACHE_LAZY_PREFIX}*.js chunks found in ${chunksDir}`)
+  }
+  const loadChunk = options.loadChunk ?? createRequire(join(options.mainDir, 'index.js'))
+  for (const name of lazyChunks) {
+    loadChunk(join(chunksDir, name))
+  }
+  if (typeof api.flushCompileCache !== 'function') {
+    throw new Error('node:module.flushCompileCache is unavailable')
+  }
+  api.flushCompileCache()
+  const writeReadyMarker = options.writeReadyMarker ?? ((filePath) => writeFile(filePath, ''))
+  await writeReadyMarker(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER))
+  return lazyChunks.length
+}
+
+/** Build-time generation mode: warm every lazy main chunk, flush the cache, mark .ready, and exit without windows. */
+export function runMainCompileCacheGenerationPreflight(
+  mainDir: string,
+  options: {
+    env?: NodeJS.ProcessEnv
+    isPackaged?: boolean
+    whenReady?: () => Promise<void>
+    exit?: (code: number) => void
+    hideDock?: () => void
+    timeoutMs?: number
+    generate?: (dir: string) => Promise<number>
+  } = {}
+): boolean {
+  const env = options.env ?? process.env
+  const isPackaged = options.isPackaged ?? app.isPackaged
+  if (env[MAIN_COMPILE_CACHE_GENERATE_ENV] !== '1' || !isPackaged) {
+    return false
+  }
+  env.ORCA_BACKGROUND_LAUNCH = '1'
+  const hideDock = options.hideDock ?? (() => app.dock?.hide())
+  try {
+    hideDock()
+  } catch {
+    // Headless or non-macOS environments have no dock.
+  }
+  const exit = options.exit ?? ((code: number) => app.exit(code))
+  const timeoutMs = options.timeoutMs ?? MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS
+  let settled = false
+  const finish = (code: number): void => {
+    if (settled) {
+      return
+    }
+    settled = true
+    clearTimeout(timeout)
+    exit(code)
+  }
+  const timeout = setTimeout(() => {
+    console.error('[compile-cache] generation timed out before app ready/flush completed')
+    finish(1)
+  }, timeoutMs)
+  const whenReady = options.whenReady ?? (() => app.whenReady())
+  const generate = options.generate ?? ((dir) => generateMainCompileCache({ mainDir: dir }))
+  void whenReady()
+    .then(async () => {
+      await generate(mainDir)
+      finish(0)
+    })
+    .catch((error) => {
+      console.error('[compile-cache] generation failed:', error)
+      finish(1)
+    })
+  return true
+}

@@ -3,6 +3,39 @@ import { createInheritedOrcaIdentityDropBanner } from './inherited-orca-identity
 
 const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
 const MAIN_RUNTIME_MAP_FILE_NAME = `${MAIN_RUNTIME_FILE_NAME}.map`
+const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
+const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
+
+/** Enable the shipped portable compile cache beside app.asar before requiring main-runtime.js. */
+export function createMainCompileCacheEnableBanner(): string {
+  return `;(() => {
+  try {
+    const { app } = require('electron')
+    if (!app || !app.isPackaged) return
+    const mod = require('node:module')
+    if (typeof mod.enableCompileCache !== 'function') return
+    const path = require('node:path')
+    const dir = path.resolve(__dirname, '..', '..', '..', ${JSON.stringify(MAIN_COMPILE_CACHE_DIRNAME)})
+    const generating = process.env[${JSON.stringify(GENERATE_COMPILE_CACHE_ENV)}] === '1'
+    if (!generating) {
+      const fs = require('node:fs')
+      const prefix = process.version + '-' + process.arch + '-'
+      if (
+        !fs.existsSync(dir) ||
+        !fs.readdirSync(dir, { withFileTypes: true }).some((entry) => entry.isDirectory() && entry.name.startsWith(prefix))
+      ) {
+        return
+      }
+    }
+    mod.enableCompileCache(
+      generating
+        ? { directory: dir, portable: true, eager: true }
+        : { directory: dir, portable: true }
+    )
+  } catch {}
+})();
+`
+}
 
 /**
  * Moves the large CommonJS `index.js` bundle to `main-runtime.js` in the same `out/main/`
@@ -34,7 +67,7 @@ export function createMainCjsEntryShimPlugin(): Plugin {
         })
         delete bundle['index.js.map']
       }
-      entry.code = `${createInheritedOrcaIdentityDropBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\n`
+      entry.code = `${createInheritedOrcaIdentityDropBanner()}${createMainCompileCacheEnableBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\n`
     }
   }
 }
