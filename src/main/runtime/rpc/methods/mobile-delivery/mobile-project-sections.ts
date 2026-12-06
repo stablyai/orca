@@ -3,7 +3,10 @@ import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-li
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { readMobileProjectSections } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
-import { readSidebarProjectCatalog } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
+import {
+  readOwnSidebarProjectCatalog,
+  readSidebarProjectCatalog
+} from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
 
 export const MOBILE_PROJECT_SECTIONS_METHODS = [
   defineMethod({
@@ -22,10 +25,12 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         }
       }
       const snapshot = readMobileProjectSections()
+      if (snapshot.catalog !== null) {
+        return snapshot
+      }
       // Before a renderer publishes a snapshot (always on headless orca serve), serve this host's own store.
-      return snapshot.catalog !== null
-        ? snapshot
-        : { catalog: readSidebarProjectCatalog(runtime.requireStore(), []) }
+      const store = runtime.peekStore()
+      return store ? { catalog: readOwnSidebarProjectCatalog(store) } : snapshot
     }
   })
 ]
