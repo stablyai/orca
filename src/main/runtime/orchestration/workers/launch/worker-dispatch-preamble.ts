@@ -70,11 +70,15 @@ function windowsSandboxLine(
 }
 
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
-function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
+function antigravitySandboxLine(
+  cli: string,
+  runsInAntigravity: boolean | undefined,
+  canInspectTaskLocally: boolean
+): string {
   if (!runsInAntigravity) {
     return ''
   }
-  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
+  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`${canInspectTaskLocally ? ', `dispatch-show`' : ''})
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
 
 `
@@ -114,6 +118,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
+  const canInspectTaskLocally = !params.subWorkersInOwnRun
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
@@ -133,7 +138,7 @@ Terminals you open with \`${cli} terminal create\` or \`split\` close with this 
 
 === CLI COMMANDS ===
 
-${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
+${antigravitySandboxLine(cli, params.runsInAntigravity, canInspectTaskLocally)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.
@@ -151,7 +156,14 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
-\`\`\`
+${
+  canInspectTaskLocally
+    ? `
+  # Inspect the Dispatch for this Task:
+  ${cli} orchestration dispatch-show --task ${params.taskId}
+`
+    : ''
+}\`\`\`
 
 ${postDoneInstructions}`
 
