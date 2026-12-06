@@ -123,6 +123,10 @@ export const SendParams = lazyZodSchema(() =>
     .transform((params): typeof params => ({
       ...params,
       ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
+      // The bot path needs a type; an automation sender's only one is a status, so omitting it means that.
+      ...(isAutomationSender(params.from) && params.type === undefined
+        ? { type: 'status' as const }
+        : {}),
       ...(params.body === '' ? { body: undefined } : {})
     }))
 )

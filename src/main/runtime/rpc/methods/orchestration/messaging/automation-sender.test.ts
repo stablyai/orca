@@ -69,6 +69,13 @@ describe('a terminal-less automation sender', () => {
     ])
   })
 
+  it('takes an omitted type as a status, as a native RPC caller may send it', async () => {
+    await sendAsAutomation({ type: undefined })
+    expect(storedMessages()).toEqual([
+      expect.objectContaining({ from_handle: FROM, type: 'status' })
+    ])
+  })
+
   it.each([
     ['a handoff', { type: 'handoff' }],
     ['a worker_done', { type: 'worker_done', outcome: 'succeeded' }],
@@ -80,6 +87,7 @@ describe('a terminal-less automation sender', () => {
     ['an interrupt', { interrupt: true }],
     ['a paired server', { on: 'server-1' }],
     ['a paired computer', { onClient: 'laptop' }],
+    ['an empty --on-client', { onClient: '' }],
     ['a sender pane key', { senderPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }],
     ['an empty name', { from: 'automation:' }],
     ['a name with a space', { from: 'automation:a b' }],
