@@ -116,7 +116,7 @@ describe('ClaudeBackgroundTaskTracker', () => {
     expect(changed).toBe(true)
     expect(tracker.state?.tasks.map((task) => task.id)).toEqual(['task-2'])
     expect(tracker.state?.settledTasks).toEqual([
-      expect.objectContaining({ id: 'task-1', state: 'failed' })
+      expect.objectContaining({ id: 'task-1', state: 'blocked' })
     ])
   })
 
