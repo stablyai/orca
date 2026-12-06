@@ -175,7 +175,13 @@ function listedQuoteBreak(
 ): MarkdownTextEdit | null {
   const item = listItemAround(text, caret, structure)
   const inside = item && innerText(text, caret, item)
-  if (!inside || !QUOTE_MARKER.test(lineAt(inside.text, inside.caret).text)) {
+  const own = inside && lineAt(inside.text, inside.caret)
+  // The item's own lines leave out a lazy line below them, which the quote holds all the same.
+  if (
+    !own ||
+    !QUOTE_MARKER.test(own.text) ||
+    (own.end >= inside.text.length && lazyBelow(text, caret, Infinity))
+  ) {
     return null
   }
   const changes =

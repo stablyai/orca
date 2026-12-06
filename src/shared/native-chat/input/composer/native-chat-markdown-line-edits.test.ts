@@ -163,6 +163,12 @@ describe('markdown line edits', () => {
     expect(lineBreak('- |\n\ta')).toBeNull()
     // An empty quote line ends the quote only where nothing follows it.
     expect(lineBreak('10. z\n>|\n    ind')).toBeNull()
+    // A quote in an item holds a lazy line below the item too.
+    expect(lineBreak('- > m|\nx')).toBeNull()
+    expect(lineBreak('1. > m|\nx')).toBeNull()
+    expect(lineBreak('- a\n  > m|\nx')).toBeNull()
+    expect(lineBreak('- > m|\n- n')).toBe('- > m\n  > |\n- n')
+    expect(lineBreak('- a\n  - > m|\n    > n')).toBe('- a\n  - > m\n    > |\n    > n')
   })
 
   it('stops renumbering before a tenth digit', () => {

@@ -205,12 +205,14 @@ function insertBlock(
 
 function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit {
   if (start === end) {
-    const label = 'text'
-    // After a backslash, in a code span or a link's address, the brackets would be characters.
-    if (!pairTakesHold(text, start, ['[', `](${LINK_TARGET})`], 'link')) {
-      return edit(start, start, '', start, end)
-    }
-    return edit(start, end, `[${label}](${LINK_TARGET})`, start + 1, start + 1 + label.length)
+    const link = `[text](${LINK_TARGET})`
+    const next = markdownNodes(text.slice(0, start) + link + text.slice(start))
+    // After a backslash, in a code span or a link's address, the brackets would be characters;
+    // before an indented code line's text, the link would turn that code into a paragraph.
+    const kept = literalValues(next) === literalValues(markdownNodes(text))
+    return kept && pairTakesHold(text, start, ['[', `](${LINK_TARGET})`], 'link')
+      ? edit(start, end, link, start + 1, start + 5)
+      : edit(start, start, '', start, end)
   }
   // On one line the link goes after the heading, list or quote markers.
   const [from, to] = text.slice(start, end).includes('\n')

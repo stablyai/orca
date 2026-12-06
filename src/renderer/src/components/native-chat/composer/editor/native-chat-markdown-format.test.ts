@@ -305,6 +305,9 @@ describe('markdown formatting round trips', () => {
     expect(at('`al^pha`', 'inlineCode')).toBe('`alpha`')
     expect(at('# hi ###^', 'bold')).toBe('# hi ###')
     expect(at('abc\\^', 'link')).toBe('abc\\')
+    // Before an indented code line's text, a link would turn the code into a paragraph.
+    expect(at('^    x', 'link')).toBe('    x')
+    expect(at('a ^b', 'link')).toBe('a [text](https://)b')
     expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
     expect(at('ab^', 'bold')).toBe('ab****')
     expect(at('😀^', 'bold')).toBe('😀****')
