@@ -16,12 +16,12 @@ Like the Linux kernel security policy, an untriggerable or theoretical finding i
 
 - the affected component (desktop app, CLI, `orca serve`, SSH relay, mobile app/pairing, runtime RPC, browser pane, agent hooks, Orca Cloud relay)
 - the exact Orca version or commit hash on `main`, and the operating system
-- a **minimal, working reproducer** verified on the latest release or `main` (no source-only speculation or unverified chains)
+- a **complete, end-to-end working reproducer** verified on the latest release or `main` (no source-only speculation, partial chains, or unverified steps)
 - the **trust boundary crossed**: who the attacker is, what access they start with, and what new capability they gain that they did not already have
 
 ### AI-Assisted Reports
 
-Using AI tools during research is fine, provided **you** personally verify the bug against a current build, confirm it crosses a real trust boundary in our threat model below, and write a brief, direct report in your own words. Please do not paste long AI-generated walls of prose or split minor hardening suggestions into multiple separate advisories. Reports that lack a verified reproducer or ignore the threat model below will be closed quickly.
+Using AI tools during research is fine, provided **you** personally verify the full exploit end-to-end against a current build, confirm it crosses a real trust boundary in our threat model below, and write a brief, direct report in your own words. Please do not paste long AI-generated walls of prose, submit unverified batch scans, or split a single root cause or minor hardening suggestions across multiple advisories. Reports that lack a complete working reproducer or ignore the threat model below will be closed quickly without advisories or CVEs.
 
 ## Threat Model & Scope
 
@@ -47,5 +47,9 @@ Real trust-boundary crossings on a properly configured installation:
 
 - **Supported versions**: Fixes land on `main` and ship in the next release. Verify against the latest release or `main` before reporting.
 - **No bug bounty**: Orca does not currently run a paid bug bounty program.
-- **CVE & advisory policy**: We publish advisories and issue CVEs only for confirmed vulnerabilities that cross a real trust boundary in our threat model. We do not issue CVEs for defense-in-depth hardening, out-of-scope findings, or theoretical reports.
-- **Disclosure**: We prefer fast, practical fixes over long embargoes. Please give maintainers a reasonable window to ship a fix before sharing exploit details publicly; once a confirmed vulnerability fix ships, we will publish the advisory with reporter credit if requested.
+- **Credit**: We gladly credit valid security fixes in commit trailers (`Reported-by:`) and release notes (including named co-researchers when requested).
+- **Advisory & CVE policy**: We reserve published GitHub Security Advisories and CVE requests strictly for **High or Critical** confirmed vulnerabilities (such as untrusted-input code execution, authentication bypass, or remote credential theft) with a verified end-to-end reproducer against a shipped release or `main`.
+  - **Low and Medium issues, partial chains, defense-in-depth hardening, and out-of-scope findings** are fixed in normal commits and releases with `Reported-by:` credit — without publishing a security advisory or requesting a CVE.
+  - **One CVE per root cause**: Multiple entry points or gestures sharing an underlying sink are consolidated into a single issue.
+  - **Technical bar only**: Advisory publication and CVE assignment follow the verified technical impact of the bug alone, not reporter requests. We do not run private embargoes or negotiate CVEs for sub-High issues.
+- **Disclosure**: We prefer fast, practical fixes over long embargoes. For High/Critical issues, please give maintainers a reasonable window to ship a fix before sharing exploit details publicly; once the fix ships, we will publish the advisory with reporter credit.
