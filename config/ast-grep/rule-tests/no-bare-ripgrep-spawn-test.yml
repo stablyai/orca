@@ -5,6 +5,7 @@ valid:
   - "spawn(command, ['rg'])"
   - "runProcess({ program: rgPath, args: ['rg'] })"
   - "const option = { label: 'rg' }"
+  - "const entry = { file: 'rg' }"
 invalid:
   - "spawn('rg', ['--files'], { cwd })"
   - "execFileSync('rg.exe', args)"
@@ -13,6 +14,8 @@ invalid:
   - "runProcess({ program: 'rg', args })"
   - 'runProcessSync({ program: "RG.exe" })'
   - "const spec = { program: 'rg', args }"
+  - "runProcess({ 'program': 'rg', args: [] })"
+  - 'spawnLike({ command: "rg" })'
 ---
 id: no-bare-ripgrep-spawn-tsx
 valid:

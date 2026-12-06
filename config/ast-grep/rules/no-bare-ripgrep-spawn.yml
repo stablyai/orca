@@ -3,7 +3,7 @@
 id: no-bare-ripgrep-spawn
 language: typescript
 severity: error
-message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Spawn spawnBundledRipgrep (main) or resolveRelayRipgrepCommand (relay).
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Use spawnBundledRipgrep, or bundledRipgrepCommand() for the bundled binary path.
 files:
   - src/**
 ignores:
@@ -27,18 +27,18 @@ rule:
           has:
             field: function
             regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
-    # runProcess({ program: 'rg' }) and specs built ahead of the call
+    # runProcess({ program: 'rg' }), quoted keys, and specs built ahead of the call
     - inside:
         kind: pair
         field: value
         has:
           field: key
-          regex: '^(program|command|file)$'
+          regex: '^[''"]?(program|command)[''"]?$'
 ---
 id: no-bare-ripgrep-spawn-tsx
 language: tsx
 severity: error
-message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Spawn spawnBundledRipgrep (main) or resolveRelayRipgrepCommand (relay).
+message: A bare 'rg' is resolved from the spawn cwd before PATH on Windows, and the user may have no rg at all. Use spawnBundledRipgrep, or bundledRipgrepCommand() for the bundled binary path.
 files:
   - src/**
 ignores:
@@ -62,10 +62,10 @@ rule:
           has:
             field: function
             regex: '(^|\.)(spawn|spawnSync|execFile\w*|execa\w*)$'
-    # runProcess({ program: 'rg' }) and specs built ahead of the call
+    # runProcess({ program: 'rg' }), quoted keys, and specs built ahead of the call
     - inside:
         kind: pair
         field: value
         has:
           field: key
-          regex: '^(program|command|file)$'
+          regex: '^[''"]?(program|command)[''"]?$'

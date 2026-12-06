@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
@@ -11,8 +13,8 @@ const BASELINE_PATH = 'config/vague-module-name-baseline.txt'
 const SOURCE_PATHSPECS = ['src', 'mobile/src', 'tests', 'config/scripts', 'cloud']
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|swift|kt|rs)$/
 const VAGUE_SEGMENT = /(?:^|[-_.])(?:helpers|utils?|misc)(?:[-_.]|$)/i
-// Also camelCase and PascalCase names such as `tabHelpers` or `StringUtils.swift`.
-const VAGUE_CAMEL_SEGMENT = /(?:^|[a-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)/
+// Also camelCase and PascalCase names such as `tabHelpers`, `parseHTMLUtils` or `StringUtils.swift`.
+const VAGUE_CAMEL_SEGMENT = /(?:^|[A-Za-z0-9])(?:Helpers|Utils?|Misc)(?:[A-Z_.-]|$)/
 
 export function vagueModuleEntry(file) {
   if (!SOURCE_FILE.test(file)) {
@@ -30,6 +32,7 @@ export function vagueModuleEntry(file) {
 }
 
 // Untracked files count too: a new vague name is created, not committed, before the gate runs.
+// Files deleted or renamed in the working tree do not, so --prune drops their entries before staging.
 function listSourceFiles(root) {
   return execFileSync(
     'git',
@@ -37,7 +40,7 @@ function listSourceFiles(root) {
     { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
     .split('\0')
-    .filter(Boolean)
+    .filter((file) => file && existsSync(path.join(root, file)))
 }
 
 export function collectVagueModuleEntries(root = process.cwd()) {
