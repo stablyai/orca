@@ -1,23 +1,31 @@
 import { useEffect, useMemo, useState, type Ref } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, type HostInstance } from 'react-native'
 import { CircleAlert, Laptop, Mic, RotateCcw, Smartphone, Square, X } from 'lucide-react-native'
 import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
 import type { MobileDictationEngineShown } from '../hooks/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
-  COMPOSER_CONTROL_SIZE,
   composerInputStylesSheet
 } from '../components/composer-input/composer-input-styles'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
+import { Button } from '../ui/components/Button'
+import { Spinner } from '../ui/components/Progress'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import {
   MobileDictationGrapes,
   MobileDictationTimer,
   useMobileDictationElapsed
 } from './MobileDictationMeter'
 import { dictationControlsCopy, dictationMeterLabel } from './mobile-dictation-controls-copy'
+
+// The round controls keep the composer's own button look (composer-input-styles); their glyphs
+// and words are Paper's.
+// A compact cancel in the terminal's status line: Paper's 36 step.
+const COMPACT_CANCEL = { width: 36, height: 36 } as const
 
 // Automatic's move from the phone to the computer is named in words this long, then the icon returns.
 const MOVED_NOTE_MS = 3000
@@ -37,9 +45,8 @@ export function MobileDictationCancelButton({
   // After a failure, ✕ throws the kept recording away.
   discards?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -50,18 +57,15 @@ export function MobileDictationCancelButton({
       }
       style={({ pressed }) => [
         composerInputStyles.controlButton,
-        compact && styles.compactCancel,
+        compact && COMPACT_CANCEL,
         pressed && composerInputStyles.pressed
       ]}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       onPress={onCancel}
     >
-      <X
-        pointerEvents="none"
-        size={compact ? 16 : 18}
-        color={colors.textPrimary}
-        strokeWidth={2.4}
-      />
+      <View pointerEvents="none">
+        <Icon icon={X} size={compact ? 16 : 20} color={colors.foreground} />
+      </View>
     </Pressable>
   )
 }
@@ -69,28 +73,27 @@ export function MobileDictationCancelButton({
 // The mic's face: a spinner while finishing, a red Stop while live, else the mic. Icons ignore touches, so a swap mid-hold keeps the press.
 export function MobileDictationMicIcon({
   active,
-  processing,
-  micSize,
-  micStroke
+  processing
 }: {
   active: boolean
   processing: boolean
-  micSize: number
-  micStroke: number
+  // Unused: Paper draws every button glyph at 20 with the 1.5 stroke. Kept for callers outside dictation.
+  micSize?: number
+  micStroke?: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  return processing ? (
-    <ActivityIndicator pointerEvents="none" size="small" color={colors.textSecondary} />
-  ) : active ? (
-    <Square
-      pointerEvents="none"
-      size={16}
-      color={colors.statusRed}
-      strokeWidth={2.4}
-      fill={colors.statusRed}
-    />
-  ) : (
-    <Mic pointerEvents="none" size={micSize} color={colors.textSecondary} strokeWidth={micStroke} />
+  const colors = useUiColors()
+  return (
+    <View pointerEvents="none">
+      {processing ? (
+        <Spinner />
+      ) : (
+        <Icon
+          icon={active ? Square : Mic}
+          size={20}
+          color={active ? colors.dangerText : colors.mutedForeground}
+        />
+      )}
+    </View>
   )
 }
 
@@ -102,28 +105,24 @@ export function MobileDictationFailureNote({
   reason: string
   compact?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const kept = dictationControlsCopy.recordingKept(t)
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${reason}. ${kept}.`}>
-      <CircleAlert
-        pointerEvents="none"
-        size={compact ? 15 : 17}
-        color={colors.statusRed}
-        strokeWidth={2.2}
-      />
+    <View className={ROW_CLASS} accessible accessibilityLabel={`${reason}. ${kept}.`}>
+      <View pointerEvents="none">
+        <Icon icon={CircleAlert} size={compact ? 16 : 20} color={colors.dangerText} />
+      </View>
       {compact ? (
-        <Text style={styles.failureCompact} numberOfLines={1}>
+        <Text variant="caption" numberOfLines={1} className="shrink">
           {`${reason} · ${kept}`}
         </Text>
       ) : (
-        <View style={styles.failureLines}>
-          <Text style={styles.failureReason} numberOfLines={1}>
+        <View className="min-w-0 shrink">
+          <Text variant="footnote" weight="medium" numberOfLines={1}>
             {reason}
           </Text>
-          <Text style={styles.failureKept} numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             {kept}
           </Text>
         </View>
@@ -140,39 +139,44 @@ export function MobileDictationRetryButton({
   onRetry: () => void
   labelled: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
+  if (labelled) {
+    // Paper's compact primary button.
+    return (
+      <Button
+        label={dictationControlsCopy.retryShort(t)}
+        accessibilityLabel={dictationControlsCopy.retry(t)}
+        icon={RotateCcw}
+        size="sm"
+        onPress={onRetry}
+      />
+    )
+  }
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={dictationControlsCopy.retry(t)}
       style={({ pressed }) => [
-        labelled ? styles.retryPill : composerInputStyles.controlButton,
+        composerInputStyles.controlButton,
         pressed && composerInputStyles.pressed
       ]}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       onPress={onRetry}
     >
-      <RotateCcw
-        pointerEvents="none"
-        size={15}
-        color={labelled ? colors.bgBase : colors.textPrimary}
-        strokeWidth={2.4}
-      />
-      {labelled ? (
-        <Text style={styles.retryLabel}>{dictationControlsCopy.retryShort(t)}</Text>
-      ) : null}
+      <View pointerEvents="none">
+        <Icon icon={RotateCcw} size={20} color={colors.foreground} />
+      </View>
     </Pressable>
   )
 }
 
 function EngineIcon({ kind, color }: { kind: MobileDictationEngineShown['kind']; color: string }) {
-  return kind === 'phone' ? (
-    <Smartphone pointerEvents="none" size={15} color={color} strokeWidth={2} />
-  ) : (
-    <Laptop pointerEvents="none" size={16} color={color} strokeWidth={2} />
+  return (
+    <View pointerEvents="none">
+      <Icon icon={kind === 'phone' ? Smartphone : Laptop} size={16} color={color} />
+    </View>
   )
 }
 
@@ -188,8 +192,7 @@ export function MobileDictationRecordingMeter({
   computerName: string | null
   dotSize: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const { now, elapsedSeconds } = useMobileDictationElapsed(meter)
   const kind = engine?.kind ?? null
@@ -200,20 +203,20 @@ export function MobileDictationRecordingMeter({
   )
   if (engine?.movedAt != null && now - engine.movedAt < MOVED_NOTE_MS) {
     return (
-      <View style={styles.row}>
-        <EngineIcon kind="computer" color={colors.textPrimary} />
-        <Text style={styles.moved} numberOfLines={1}>
+      <View className={ROW_CLASS}>
+        <EngineIcon kind="computer" color={colors.foreground} />
+        <Text variant="footnote" weight="medium" numberOfLines={1} className="shrink">
           {dictationControlsCopy.movedTo(computerName, t)}
         </Text>
       </View>
     )
   }
   return (
-    <View style={styles.row} role="timer" aria-label={label}>
-      <View style={styles.row} importantForAccessibility="no-hide-descendants" aria-hidden>
+    <View className={ROW_CLASS} role="timer" aria-label={label}>
+      <View className={ROW_CLASS} importantForAccessibility="no-hide-descendants" aria-hidden>
         <MobileDictationGrapes meter={meter} dotSize={dotSize} />
         <MobileDictationTimer elapsedSeconds={elapsedSeconds} />
-        {engine ? <EngineIcon kind={engine.kind} color={colors.textMuted} /> : null}
+        {engine ? <EngineIcon kind={engine.kind} color={colors.mutedForeground} /> : null}
       </View>
     </View>
   )
@@ -227,8 +230,7 @@ export function MobileDictationFinishingNote({
   engine: MobileDictationEngineShown | null
   computerName: string | null
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const onComputer = engine?.kind === 'computer'
   const [slow, setSlow] = useState(false)
@@ -243,69 +245,13 @@ export function MobileDictationFinishingNote({
     return null
   }
   return (
-    <View style={styles.row}>
-      <EngineIcon kind="computer" color={colors.textSecondary} />
-      <Text style={styles.finishing} numberOfLines={1}>
+    <View className={ROW_CLASS}>
+      <EngineIcon kind="computer" color={colors.mutedForeground} />
+      <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
         {dictationControlsCopy.finishingOn(computerName, t)}
       </Text>
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minWidth: 0,
-    flexShrink: 1
-  },
-  compactCancel: {
-    width: 36,
-    height: 36
-  },
-  moved: {
-    flexShrink: 1,
-    color: colors.textPrimary,
-    fontSize: typography.metaSize + 1,
-    fontWeight: '500'
-  },
-  finishing: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize + 1
-  },
-  failureLines: {
-    flexShrink: 1,
-    minWidth: 0
-  },
-  failureReason: {
-    color: colors.textPrimary,
-    fontSize: typography.metaSize + 1,
-    fontWeight: '500'
-  },
-  failureKept: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  failureCompact: {
-    flexShrink: 1,
-    color: colors.textPrimary,
-    fontSize: typography.metaSize
-  },
-  retryPill: {
-    height: COMPOSER_CONTROL_SIZE,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceBright
-  },
-  retryLabel: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  }
-}))
+const ROW_CLASS = 'min-w-0 shrink flex-row items-center gap-2'

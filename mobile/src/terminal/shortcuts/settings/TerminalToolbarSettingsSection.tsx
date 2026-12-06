@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Text, View, useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { CircleMinus } from 'lucide-react-native'
-import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'
-import { PickerModal, type PickerOption } from '../../../components/sheets/PickerModal'
 import { SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { Text } from '../../../ui/components/Text'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { ListRow } from '../../../ui/components/ListRow'
+import { KeyPickerSheet, type KeyPickerOption } from './KeyPickerSheet'
 import type { CustomKey } from '../../key-input/terminal-custom-keys'
 import type { TerminalAccessoryLayout } from '../../key-input/terminal-accessory-layout'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from '../../key-input/terminal-key-definitions'
@@ -25,13 +26,15 @@ import {
 } from '../../key-input/terminal-toolbar-items'
 import { terminalToolbarItemName } from './terminal-toolbar-item-names'
 import { withVisibleOrder } from './terminal-key-row-entries'
-import { stylesSheet } from './terminal-shortcut-settings-styles'
 import { CustomKeyModal } from './CustomKeyModal'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
 import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
 
-const TOOLBAR_ROW_HEIGHT = 48
+// Paper's one-line row: 12 + 22 + 12.
+const TOOLBAR_ROW_HEIGHT = 46
 const NEW_TOOLBAR_KEY = '\u0000new'
+
+type PickerOption = KeyPickerOption
 
 type ToolbarChange = (ids: string[]) => string[]
 
@@ -65,8 +68,7 @@ function ToolbarSection({
   updateLayout,
   adoptStoredCustomKeys
 }: Props): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const customById = useMemo(() => new Map(customKeys.map((key) => [key.id, key])), [customKeys])
   const items = useMemo(
@@ -125,11 +127,12 @@ function ToolbarSection({
           renderRow={(item) => {
             const { title, detail } = name(item)
             return (
-              <View style={styles.reorderRowContent}>
-                <Text style={[styles.rowLabel, styles.rowContent]} numberOfLines={1}>
+              // Lines up with ListRow's text (16 in, 12 to its trailing value).
+              <View className="h-full flex-1 flex-row items-center gap-3 pl-4">
+                <Text numberOfLines={1} className="min-w-0 flex-1">
                   {title}
                 </Text>
-                {detail ? <Text style={styles.rowValue}>{detail}</Text> : null}
+                {detail ? <Text tone="muted">{detail}</Text> : null}
               </View>
             )
           }}
@@ -148,8 +151,8 @@ function ToolbarSection({
                   { label: title }
                 ),
                 icon: CircleMinus,
-                background: colors.textMuted,
-                foreground: colors.onAccent,
+                background: colors.mutedForeground,
+                foreground: colors.brandForeground,
                 onPress: () => onEdit((ids) => ids.filter((id) => id !== item.id))
               }}
             >
@@ -162,16 +165,15 @@ function ToolbarSection({
         <ListRow
           key="addToToolbar"
           title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
-          accent
+          tone="action"
           onPress={() => setPickerOpen(true)}
         />
       )}
-      <PickerModal
+      <KeyPickerSheet
         visible={pickerOpen}
         title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
         options={toolbarAddOptions(toolbarItemIds, customKeys, t)}
-        selected=""
-        onSelect={add}
+        onPick={add}
         onClose={() => setPickerOpen(false)}
         onAfterClose={() => {
           if (newKeyAfterPicker) {

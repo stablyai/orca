@@ -1,12 +1,16 @@
 import { useCallback, useMemo, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { TextField } from '../../../components/composer-input/TextField'
-import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
-import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
-import { MobileSwitch } from '../../../components/controls/MobileSwitch'
-import { ListGroup, ListRow, SectionHeader } from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { SheetHeader as BackSheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { SegmentedControl } from '../../../ui/components/SegmentedControl'
+import { Sheet } from '../../../ui/components/Sheet'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { SheetField, SheetForm } from '../../../ui/components/sheet-form'
+import { Text } from '../../../ui/components/Text'
+import { TextField } from '../../../ui/components/TextField'
+import { cn, MotionSurface, Pressable, TextInput, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import {
   buildTerminalShortcutKey,
   normalizeShortcutKeyInput,
@@ -17,11 +21,9 @@ import {
   TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS as TERMINAL_SHORTCUT_SPECIAL_KEYS,
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
-import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Kind = 'combo' | 'text'
 
@@ -72,7 +74,7 @@ type Props = {
 
 // Add a key to the terminal's row: a key combo built from switches, or text to type.
 export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
-  const styles = useThemedStyles(customKeyModalStylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [kind, setKind] = useState<Kind>('combo')
   const [pickingKey, setPickingKey] = useState(false)
@@ -148,109 +150,137 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      {pickingKey ? (
-        <>
-          <SheetHeader
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      detent="large"
+      header={
+        pickingKey ? (
+          // Not in Paper: a page pushed inside the sheet keeps the back chevron.
+          <BackSheetHeader
             title={t('components.customKeyModal.key', 'Key')}
             onBack={{ label: t('common.back', 'Back'), onPress: () => setPickingKey(false) }}
           />
-          <SectionHeader
-            title={t('components.customKeyModal.letterOrSymbol', 'Letter, number or symbol')}
-            first
-          />
-          <FieldTextInput
-            style={styles.keyInput}
-            // Empty, with the current key as its placeholder, so any typed character picks a new one.
-            value=""
-            onChangeText={(value) => {
-              const next = normalizeShortcutKeyInput(value)
-              if (next) {
-                pickKey(next)
-              }
-            }}
-            placeholder={shortcutKey.length === 1 ? keyLabel(shortcutKey) : 'C'}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            autoFocus
-            maxLength={1}
-          />
-          {specialKeyGroups(t).map((group) => (
-            <View key={group.id}>
-              <SectionHeader title={group.title} />
-              <View style={styles.keyGrid}>
-                {group.ids.map((id) => {
-                  const key = SPECIAL_KEY_BY_ID[id]
-                  if (!key) {
-                    return null
-                  }
-                  const selected = shortcutKey === id
-                  return (
-                    <View
-                      key={id}
-                      style={[styles.keyCellWrap, { flexBasis: `${100 / group.columns}%` }]}
-                    >
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.keyCell,
-                          selected && styles.keyCellSelected,
-                          pressed && !selected && styles.keyCellPressed
-                        ]}
-                        onPress={() => pickKey(id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={terminalSpecialKeyAccessibilityLabel(id, t)}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text style={[styles.keyCellText, selected && styles.keyCellTextSelected]}>
-                          {key.label}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )
-                })}
-              </View>
-            </View>
-          ))}
-          <View style={styles.bottomSpace} />
-        </>
-      ) : (
-        <>
+        ) : (
           <SheetHeader
+            kind="form"
             title={t('components.customKeyModal.title', 'Add a key')}
-            // What the new key will read, kept as a line even when empty so switching kinds doesn't move the title.
-            subtitle={kind === 'combo' ? (shortcut?.label ?? '') : macroName}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
-            trailing={{
+            cancel={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
+            confirm={{
               label: t('components.customKeyModal.add', 'Add'),
               onPress: add,
               disabled: !canAdd
             }}
           />
-          <MobileSegmentedControl
-            segments={[
-              { value: 'combo', label: t('components.customKeyModal.keyCombo', 'Key combo') },
-              { value: 'text', label: t('components.customKeyModal.text', 'Text') }
-            ]}
-            selected={kind}
-            onSelect={setKind}
-            fill
-            onSheet
-            style={styles.kinds}
-          />
+        )
+      }
+    >
+      {pickingKey ? (
+        <View className="pb-6">
+          <SheetForm>
+            <SheetField
+              label={t('components.customKeyModal.letterOrSymbol', 'Letter, number or symbol')}
+            >
+              <TextInput
+                // Paper's field fill; the key shows large so the capture reads at a glance.
+                className="h-14 rounded-md bg-fill px-3 text-center font-mono text-title font-semibold text-foreground"
+                placeholderTextColor={colors.faintForeground}
+                selectionColor={colors.brand}
+                // Empty, with the current key as its placeholder, so any typed character picks a new one.
+                value=""
+                onChangeText={(value) => {
+                  const next = normalizeShortcutKeyInput(value)
+                  if (next) {
+                    pickKey(next)
+                  }
+                }}
+                placeholder={shortcutKey.length === 1 ? keyLabel(shortcutKey) : 'C'}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoFocus
+                maxLength={1}
+              />
+            </SheetField>
+            {specialKeyGroups(t).map((group) => (
+              <SheetField key={group.id} label={group.title}>
+                {/* Each cell's own 2 inset makes the 4 gap, so the grid's edges line up with the field. */}
+                <View className="-m-0.5 flex-row flex-wrap">
+                  {group.ids.map((id) => {
+                    const key = SPECIAL_KEY_BY_ID[id]
+                    if (!key) {
+                      return null
+                    }
+                    const selected = shortcutKey === id
+                    return (
+                      <View
+                        key={id}
+                        className="p-0.5"
+                        style={{ flexBasis: `${100 / group.columns}%` }}
+                      >
+                        <Pressable
+                          onPress={() => pickKey(id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={terminalSpecialKeyAccessibilityLabel(id, t)}
+                          accessibilityState={{ selected }}
+                        >
+                          {({ pressed }) => (
+                            <MotionSurface
+                              className={cn(
+                                'h-11 items-center justify-center rounded-md',
+                                selected && 'bg-primary'
+                              )}
+                              style={
+                                selected
+                                  ? undefined
+                                  : pressFillStyle(pressed, colors.fillPressed, colors.fill)
+                              }
+                            >
+                              <Text
+                                variant="mono"
+                                weight="semibold"
+                                tone={selected ? 'onPrimary' : 'foreground'}
+                              >
+                                {key.label}
+                              </Text>
+                            </MotionSurface>
+                          )}
+                        </Pressable>
+                      </View>
+                    )
+                  })}
+                </View>
+              </SheetField>
+            ))}
+          </SheetForm>
+        </View>
+      ) : (
+        <View className="pb-6">
+          {/* What the new key will read, kept as a line even when empty so switching kinds doesn't move the form. */}
+          <Text variant="mono" tone="muted" numberOfLines={1} className="h-4.5 px-4 text-center">
+            {kind === 'combo' ? (shortcut?.label ?? '') : macroName}
+          </Text>
+          <View className="px-4 pt-3">
+            <SegmentedControl
+              segments={[
+                { value: 'combo', label: t('components.customKeyModal.keyCombo', 'Key combo') },
+                { value: 'text', label: t('components.customKeyModal.text', 'Text') }
+              ]}
+              selected={kind}
+              onSelect={setKind}
+            />
+          </View>
           {kind === 'combo' ? (
-            <ListGroup>
+            <ListSection variant="plain" className="pt-2">
               {[
                 ...SHORTCUT_MODIFIERS.map((modifier) => (
                   <ListRow
                     key={modifier.id}
                     title={modifier.label}
-                    accessory={
-                      <MobileSwitch
-                        accessibilityLabel={modifier.label}
-                        value={shortcutModifiers.includes(modifier.id)}
-                        onValueChange={(on) => toggleModifier(modifier.id, on)}
-                      />
-                    }
+                    toggle={{
+                      accessibilityLabel: modifier.label,
+                      value: shortcutModifiers.includes(modifier.id),
+                      onValueChange: (on) => toggleModifier(modifier.id, on)
+                    }}
                   />
                 )),
                 <ListRow
@@ -261,48 +291,44 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
                   onPress={() => setPickingKey(true)}
                 />
               ]}
-            </ListGroup>
+            </ListSection>
           ) : (
             <>
-              <SectionHeader title={t('components.customKeyModal.text', 'Text')} first />
-              <TextField
-                monospace
-                value={macroText}
-                onChangeText={setMacroText}
-                placeholder={t('components.customKeyModal.commandPlaceholder', 'e.g. pnpm build')}
-                accessibilityLabel={t('components.customKeyModal.text', 'Text')}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <SectionHeader title={t('components.customKeyModal.name', 'Name on the key')} />
-              <TextField
-                value={macroLabel}
-                onChangeText={setMacroLabel}
-                placeholder={
-                  macroText.trim().slice(0, 12) ||
-                  t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
-                }
-                accessibilityLabel={t('components.customKeyModal.name', 'Name on the key')}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <ListGroup style={styles.enterGroup}>
+              <SheetForm>
+                <TextField
+                  label={t('components.customKeyModal.text', 'Text')}
+                  value={macroText}
+                  onChangeText={setMacroText}
+                  placeholder={t('components.customKeyModal.commandPlaceholder', 'e.g. pnpm build')}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TextField
+                  label={t('components.customKeyModal.name', 'Name on the key')}
+                  value={macroLabel}
+                  onChangeText={setMacroLabel}
+                  placeholder={
+                    macroText.trim().slice(0, 12) ||
+                    t('components.customKeyModal.labelPlaceholder', 'e.g. Build')
+                  }
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </SheetForm>
+              <ListSection variant="plain" className="pt-4">
                 <ListRow
                   title={t('components.customKeyModal.pressEnter', 'Press Enter')}
-                  accessory={
-                    <MobileSwitch
-                      accessibilityLabel={t('components.customKeyModal.pressEnter', 'Press Enter')}
-                      value={macroEnter}
-                      onValueChange={setMacroEnter}
-                    />
-                  }
+                  toggle={{
+                    accessibilityLabel: t('components.customKeyModal.pressEnter', 'Press Enter'),
+                    value: macroEnter,
+                    onValueChange: setMacroEnter
+                  }}
                 />
-              </ListGroup>
+              </ListSection>
             </>
           )}
-          <View style={styles.bottomSpace} />
-        </>
+        </View>
       )}
-    </BottomDrawer>
+    </Sheet>
   )
 }

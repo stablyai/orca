@@ -3258,7 +3258,6 @@
       "moreKeys": "更多按鍵與操作",
       "latchOnce": "僅用於下一個按鍵",
       "latchLocked": "已鎖定",
-      "latchWithState": "{{key}}，{{state}}",
       "showKeyboard": "顯示鍵盤",
       "pasteFromClipboard": "從剪貼簿貼上"
     },

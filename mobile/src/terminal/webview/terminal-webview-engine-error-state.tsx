@@ -1,10 +1,9 @@
 import { useCallback, useState } from 'react'
 import { CircleAlert } from 'lucide-react-native'
-import { StyleSheet, View } from 'react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
 
 export type NativeWebViewEngineEvent = {
   readonly nativeEvent?: object
@@ -80,11 +79,11 @@ export function TerminalWebViewEngineErrorOverlay({
   message,
   onReload
 }: TerminalWebViewEngineErrorOverlayProps) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // The engine's own words stay one tap away for support, not in the sentence.
+  // The engine's own words stay one tap away for support, not in the sentence. MobileStateView
+  // stays: Paper's EmptyState has no details disclosure.
   return (
-    <View style={styles.errorOverlay}>
+    <View className="absolute inset-0 bg-background">
       <MobileStateView
         icon={CircleAlert}
         title={t('terminal.webviewEngineErrorState.title', 'Terminal failed to load')}
@@ -98,10 +97,3 @@ export function TerminalWebViewEngineErrorOverlay({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  errorOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.bgBase
-  }
-}))

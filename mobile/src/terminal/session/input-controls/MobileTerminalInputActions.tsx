@@ -1,23 +1,18 @@
 import { useContext, useState, type RefObject } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  View,
-  type HostInstance,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { Pressable, type HostInstance, type StyleProp, type ViewStyle } from 'react-native'
 import { ChevronDown, Keyboard as KeyboardIcon, Plus } from 'lucide-react-native'
 import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { mobileNativeChatAttachActions } from '../../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
-import { stylesSheet as sessionStylesSheet } from '../../../session/mobile-session-styles'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   composerInputStylesSheet
 } from '../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { Spinner } from '../../../ui/components/Progress'
+import { Icon } from '../../../ui/icon'
+import { View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { keepHeldPressThroughLongPress } from '../../../platform/held-press-long-press'
 import { dictationControlsCopy } from '../../../dictation/mobile-dictation-controls-copy'
 import { useMobileDictationCancelDrop } from '../../../dictation/use-mobile-dictation-cancel-drop'
@@ -86,9 +81,8 @@ export function MobileTerminalLeadingButton({
   onAttachFile,
   onDismissKeyboard
 }: MobileTerminalLeadingButtonProps) {
-  const sessionStyles = useThemedStyles(sessionStylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
   if (keyboardUp) {
@@ -100,15 +94,7 @@ export function MobileTerminalLeadingButton({
         accessibilityRole="button"
         accessibilityLabel={t('session.accessoryKeys.dismissKeyboard', 'Dismiss keyboard')}
       >
-        <View style={sessionStyles.keyboardDismissGlyph}>
-          <KeyboardIcon size={15} color={colors.textPrimary} strokeWidth={2} />
-          <ChevronDown
-            size={10}
-            color={colors.textPrimary}
-            strokeWidth={2.5}
-            style={sessionStyles.keyboardDismissChevron}
-          />
-        </View>
+        <KeyboardDismissGlyph color={colors.foreground} />
       </Pressable>
     )
   }
@@ -130,11 +116,7 @@ export function MobileTerminalLeadingButton({
             : t('session.terminalInputActions.attach', 'Attach a photo or file')
         }
       >
-        {isAttaching ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : (
-          <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-        )}
+        {isAttaching ? <Spinner /> : <Icon icon={Plus} size={20} color={colors.foreground} />}
       </Pressable>
       {/* Uploads go through host RPC, so remote and SSH terminals attach the same way as local ones. */}
       <ActionSheetModal
@@ -166,9 +148,8 @@ export function MobileTerminalKeyboardToggle({
   readonly onShowKeyboard: () => void
   readonly onDismissKeyboard: () => void
 }) {
-  const sessionStyles = useThemedStyles(sessionStylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const off = !keyboardUp && !canSend
   return (
@@ -188,17 +169,9 @@ export function MobileTerminalKeyboardToggle({
       }
     >
       {keyboardUp ? (
-        <View style={sessionStyles.keyboardDismissGlyph}>
-          <KeyboardIcon size={18} color={colors.textPrimary} strokeWidth={2} />
-          <ChevronDown
-            size={10}
-            color={colors.textPrimary}
-            strokeWidth={2.5}
-            style={sessionStyles.keyboardDismissChevron}
-          />
-        </View>
+        <KeyboardDismissGlyph color={colors.foreground} />
       ) : (
-        <KeyboardIcon size={20} color={colors.textPrimary} strokeWidth={2} />
+        <Icon icon={KeyboardIcon} size={20} color={colors.foreground} />
       )}
     </Pressable>
   )
@@ -262,12 +235,19 @@ function MobileTerminalDictationButton({
         t
       )}
     >
-      <MobileDictationMicIcon
-        active={dictationActive}
-        processing={dictation.isProcessing}
-        micSize={17}
-        micStroke={2.4}
-      />
+      <MobileDictationMicIcon active={dictationActive} processing={dictation.isProcessing} />
     </Pressable>
+  )
+}
+
+// Hide keyboard: a 16 keyboard over a 16 chevron, in one 20 slot (no single glyph in the set).
+function KeyboardDismissGlyph({ color }: { color: string }) {
+  return (
+    <View className="size-5 items-center">
+      <Icon icon={KeyboardIcon} size={16} color={color} />
+      <View className="absolute -bottom-2">
+        <Icon icon={ChevronDown} size={16} color={color} />
+      </View>
+    </View>
   )
 }

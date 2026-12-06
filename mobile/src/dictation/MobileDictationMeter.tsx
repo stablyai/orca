@@ -1,11 +1,10 @@
 import { memo, useSyncExternalStore } from 'react'
-import { Text, View } from 'react-native'
+import { View } from '../ui/primitives'
+import { Text } from '../ui/components/Text'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
 import { useNow } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
-import { typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { MobileDictationGrapeDots } from './MobileDictationGrapeDots'
 
 type MeterProps = { readonly meter: MobileDictationMeter }
@@ -16,13 +15,12 @@ export const MobileDictationGrapes = memo(function MobileDictationGrapes({
   meter,
   dotSize
 }: MeterProps & { dotSize: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const reduceMotion = useReduceMotion()
   const isClipping = useSyncExternalStore(meter.subscribe, () => meter.getSnapshot().isClipping)
   return (
     <View
-      style={styles.grapes}
+      className="h-6 flex-row items-center gap-0.5"
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -30,7 +28,7 @@ export const MobileDictationGrapes = memo(function MobileDictationGrapes({
       <MobileDictationGrapeDots
         meter={meter}
         dotSize={dotSize}
-        color={isClipping ? colors.statusRed : colors.textSecondary}
+        color={isClipping ? colors.danger : colors.mutedForeground}
         reduceMotion={reduceMotion}
       />
     </View>
@@ -49,23 +47,14 @@ export function useMobileDictationElapsed(meter: MobileDictationMeter): {
 }
 
 export function MobileDictationTimer({ elapsedSeconds }: { readonly elapsedSeconds: number }) {
-  const styles = useThemedStyles(stylesSheet)
   const minutes = Math.floor(elapsedSeconds / 60)
   const seconds = String(elapsedSeconds % 60).padStart(2, '0')
-  return <Text style={styles.timer}>{`${minutes}:${seconds}`}</Text>
+  return (
+    <Text variant="footnote" weight="medium" tone="muted" style={TABULAR}>
+      {`${minutes}:${seconds}`}
+    </Text>
+  )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  grapes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    height: 24
-  },
-  timer: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize + 1,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '500'
-  }
-}))
+// Digits keep their width, so the timer never jitters.
+const TABULAR = { fontVariant: ['tabular-nums'] } as const

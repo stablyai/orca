@@ -1,13 +1,10 @@
-import type { ComponentType } from 'react'
-import {
-  Pressable,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type PressableProps,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import type { ComponentType, ReactNode } from 'react'
+import { StyleSheet, type GestureResponderEvent, type PressableProps } from 'react-native'
+
+type KeyProps = Pick<
+  PressableProps,
+  'disabled' | 'hitSlop' | 'onPressIn' | 'onPress' | 'accessibilityRole' | 'accessibilityLabel'
+> & { children: (state: { pressed: boolean }) => ReactNode }
 import type {
   AgentSmartKey,
   AgentSmartKeyName,
@@ -16,8 +13,10 @@ import type {
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { Text } from '../../../ui/components/Text'
+import { Pressable, View } from '../../../ui/primitives'
+import { TERMINAL_KEY_HIT_SLOP } from './terminal-dock-styles'
+import { KeyCap } from './terminal-key-cap'
 
 export function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
   switch (name) {
@@ -57,46 +56,53 @@ export function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
 }
 
 /**
- * The agent's keys for its current state, in a capsule at the front of the key row, or at the top
- * of the phone dock's open keys, where they're full size and wrap (`keyStyle`, `groupStyle`).
+ * The agent's keys for its current state: in a capsule at the front of the key row (`row`), bare in
+ * the toolbar pill (`toolbar`), or at the top of the phone dock's open keys, wrapping (`dock`).
  */
+export type SmartKeysVariant = 'row' | 'toolbar' | 'dock'
+
+const GROUP_CLASS: Record<SmartKeysVariant, string> = {
+  // Paper's concentric step: a 16 capsule 6 around the 10-cornered keys.
+  row: 'h-11 flex-row items-center gap-1 rounded-lg border border-separator bg-card pr-1.5 pl-2',
+  toolbar: 'h-11 flex-row items-center gap-0.5',
+  dock: 'flex-row flex-wrap items-center gap-1 self-start'
+}
+
+const KEY_CLASS: Record<SmartKeysVariant, string> = {
+  row: 'h-8 min-w-9 gap-1 rounded-md px-2',
+  toolbar: 'h-11 min-w-11 rounded-full px-2',
+  dock: 'h-8 min-w-9 gap-1 rounded-md px-2'
+}
+
 export function MobileSessionSmartKeys({
   keySet,
   disabled,
   onPressIn,
   onPress,
-  keyStyle,
-  groupStyle,
+  variant = 'row',
   KeyComponent = Pressable
 }: {
   keySet: AgentSmartKeySet
   disabled: boolean
   onPressIn: (key: AgentSmartKey) => void
   onPress: (key: AgentSmartKey, event: GestureResponderEvent) => void
-  keyStyle?: StyleProp<ViewStyle>
-  groupStyle?: StyleProp<ViewStyle>
-  KeyComponent?: ComponentType<PressableProps>
+  variant?: SmartKeysVariant
+  /** The phone dock's key, which draws its own focus ring. */
+  KeyComponent?: ComponentType<KeyProps>
 }) {
-  const styles = useThemedStyles(terminalDockStylesSheet)
   const t = useMobileTranslation()
   return (
     <>
-      <View style={[styles.smartGroup, groupStyle]}>
-        <MobileAgentIcon agentId={keySet.agentId} size={13} />
+      <View className={GROUP_CLASS[variant]}>
+        <MobileAgentIcon agentId={keySet.agentId} size={16} />
         {keySet.keys.map((key) => {
           const word = key.name ? smartKeyWord(t, key.name) : null
+          const tone = key.primary ? 'onPrimary' : 'foreground'
           return (
             <KeyComponent
               key={key.id}
-              style={({ pressed }) => [
-                styles.key,
-                keyStyle,
-                key.primary && styles.smartKeyPrimary,
-                pressed && styles.keyPressed,
-                disabled && styles.disabled
-              ]}
               disabled={disabled}
-              hitSlop={keyStyle ? undefined : TERMINAL_KEY_HIT_SLOP}
+              hitSlop={variant === 'row' ? TERMINAL_KEY_HIT_SLOP : undefined}
               onPressIn={() => onPressIn(key)}
               onPress={(event) => onPress(key, event)}
               accessibilityRole="button"
@@ -109,23 +115,40 @@ export function MobileSessionSmartKeys({
                   : t('session.accessoryKeys.sendKey', 'Send {{label}}', { label: key.combo })
               }
             >
-              {word ? (
-                <View style={styles.smartKeyStack}>
-                  <Text style={[styles.smartKeyWord, key.primary && styles.smartKeyPrimaryText]}>
-                    {word}
-                  </Text>
-                  <Text style={[styles.smartKeyCombo, key.primary && styles.smartKeyPrimaryText]}>
-                    {key.combo}
-                  </Text>
-                </View>
-              ) : (
-                <Text style={styles.keyText}>{key.combo}</Text>
+              {({ pressed }) => (
+                <KeyCap
+                  pressed={pressed}
+                  tone={key.primary ? 'primary' : 'fill'}
+                  disabled={disabled}
+                  className={KEY_CLASS[variant]}
+                >
+                  {word ? (
+                    <View className="items-center">
+                      <Text variant="caption" weight="semibold" tone={tone}>
+                        {word}
+                      </Text>
+                      <Text
+                        variant="caption"
+                        tone={key.primary ? 'onPrimary' : 'muted'}
+                        className="font-mono"
+                      >
+                        {key.combo}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text variant="mono" weight="medium" tone={tone}>
+                      {key.combo}
+                    </Text>
+                  )}
+                </KeyCap>
               )}
             </KeyComponent>
           )
         })}
       </View>
-      {groupStyle ? null : <View style={styles.smartDivider} />}
+      {variant === 'row' ? (
+        <View className="h-6 bg-separator" style={{ width: StyleSheet.hairlineWidth }} />
+      ) : null}
     </>
   )
 }

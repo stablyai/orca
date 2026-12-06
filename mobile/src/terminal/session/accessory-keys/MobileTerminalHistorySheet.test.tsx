@@ -34,15 +34,14 @@ vi.mock('../../history/terminal-input-history', () => ({
   clearTerminalInputHistory: vi.fn(async () => {})
 }))
 
-vi.mock('../../../components/bottom-drawer/BottomDrawer', () => ({
-  BottomDrawer: (props: {
+vi.mock('../../../ui/components/Sheet', () => ({
+  Sheet: (props: {
     visible: boolean
     onClose: () => void
     onAfterClose?: () => void
-    dragContentToDismiss?: boolean
-    scrollResetKey?: string | null
+    header?: ReactNode
     children: ReactNode
-  }) => createElement('BottomDrawer', props, props.visible ? props.children : null)
+  }) => createElement('Sheet', props, props.visible ? props.children : null)
 }))
 
 vi.mock('../../../components/list/SwipeRowActions', () => ({
@@ -53,26 +52,39 @@ vi.mock('../../../components/list/SwipeRowActions', () => ({
   }) => children((fn) => fn)
 }))
 
-vi.mock('../../../components/list/ListGroup', () => ({
-  ListGroup: ({ children }: { children: ReactNode }) => createElement('ListGroup', null, children),
-  ListRow: (props: Record<string, unknown>) => createElement('ListRow', props)
+vi.mock('../../../ui/primitives', () => ({
+  MotionSurface: 'MotionSurface',
+  Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
+  View: 'View'
 }))
-
-vi.mock('../../../components/nav-bar/SheetHeader', () => ({
+vi.mock('../../../ui/press', () => ({ pressFillStyle: () => ({}) }))
+vi.mock('../../../ui/theme/use-ui-colors', () => ({ useUiColors: () => ({}) }))
+vi.mock('../../../ui/components/Text', () => ({
+  Text: (props: Record<string, unknown>) => createElement('Text', props)
+}))
+vi.mock('../../../ui/components/ListSection', () => ({
+  ListSection: ({ children }: { children: ReactNode }) =>
+    createElement('ListSection', null, children)
+}))
+vi.mock('../../../ui/components/ListRow', async () => {
+  const { createContext } = await vi.importActual<typeof import('react')>('react')
+  return {
+    ListRow: (props: Record<string, unknown>) => createElement('ListRow', props),
+    ListRowSeparatorContext: createContext(false)
+  }
+})
+vi.mock('../../../ui/components/sheet-header', () => ({
   SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
 }))
-
-vi.mock('../../../components/feedback/MobileStateView', () => ({
-  MobileStateView: (props: Record<string, unknown>) => createElement('MobileStateView', props)
+vi.mock('../../../components/nav-bar/SheetHeader', () => ({
+  SheetHeader: (props: Record<string, unknown>) => createElement('BackSheetHeader', props)
 }))
-
-vi.mock('../../../components/sheets/SheetPrimaryButton', () => ({
-  SheetPrimaryButton: (props: Record<string, unknown>) => createElement('SheetPrimaryButton', props)
+vi.mock('../../../ui/components/EmptyState', () => ({
+  EmptyState: (props: Record<string, unknown>) => createElement('EmptyState', props)
 }))
-
-vi.mock('../../../components/sheets/SheetSecondaryButton', () => ({
-  SheetSecondaryButton: (props: Record<string, unknown>) =>
-    createElement('SheetSecondaryButton', props)
+vi.mock('../../../ui/components/Button', () => ({
+  Button: (props: Record<string, unknown>) => createElement('Button', props)
 }))
 
 vi.mock('../../../platform/keyboard/keyboard-persisting-taps', () => ({
@@ -122,8 +134,20 @@ function makeController(bracketedPasteMode: boolean | 'unknown', activeHandle = 
   return { controller, modes, pasted, toasts }
 }
 
+// Each history entry's pressable row.
+function entryRows(renderer: ReactTestRenderer) {
+  return renderer.root.findAll((node) => String(node.type) === 'Pressable')
+}
+
 function drawerProps(renderer: ReactTestRenderer) {
-  return renderer.root.find((node) => String(node.type) === 'BottomDrawer').props
+  return renderer.root.find((node) => String(node.type) === 'Sheet').props
+}
+
+// The confirm view's Send anyway (primary) and Cancel (secondary) buttons.
+function button(renderer: ReactTestRenderer, variant: 'primary' | 'secondary') {
+  return renderer.root.findAll(
+    (node) => String(node.type) === 'Button' && (node.props.variant ?? 'primary') === variant
+  )
 }
 
 function textContent(renderer: ReactTestRenderer): string[] {
@@ -163,7 +187,7 @@ describe('MobileTerminalHistorySheet unbracketed multiline guard', () => {
       const { controller, pasted } = makeController(mode)
       const { renderer, onClose } = renderSheet(controller)
 
-      const firstRow = renderer.root.findAll((node) => String(node.type) === 'ListRow')[0]
+      const firstRow = entryRows(renderer)[0]
       act(() => firstRow.props.onPress())
 
       expect(onClose).not.toHaveBeenCalled()
@@ -171,16 +195,12 @@ describe('MobileTerminalHistorySheet unbracketed multiline guard', () => {
       expect(textContent(renderer)).toContain('echo line-1\necho line-2\necho unseen-line-3\n')
 
       // Cancel returns to the list without sending; re-tapping and confirming delivers the exact text.
-      act(() =>
-        renderer.root.find((node) => String(node.type) === 'SheetSecondaryButton').props.onPress()
-      )
+      act(() => button(renderer, 'secondary')[0].props.onPress())
       expect(pasted).toEqual([])
 
-      const rowAgain = renderer.root.findAll((node) => String(node.type) === 'ListRow')[0]
+      const rowAgain = entryRows(renderer)[0]
       act(() => rowAgain.props.onPress())
-      act(() =>
-        renderer.root.find((node) => String(node.type) === 'SheetPrimaryButton').props.onPress()
-      )
+      act(() => button(renderer, 'primary')[0].props.onPress())
       expect(onClose).toHaveBeenCalledTimes(1)
       expect(pasted).toEqual([])
 
@@ -194,12 +214,12 @@ describe('MobileTerminalHistorySheet unbracketed multiline guard', () => {
     const { controller, pasted } = makeController(false)
     const { renderer, rerender } = renderSheet(controller)
 
-    act(() => renderer.root.findAll((node) => String(node.type) === 'ListRow')[0].props.onPress())
+    act(() => entryRows(renderer)[0].props.onPress())
     act(() => drawerProps(renderer).onClose())
     // Reopen before onAfterClose runs -> must return to list, not stale confirm view.
     rerender(false)
     rerender(true)
-    expect(renderer.root.findAll((node) => String(node.type) === 'SheetPrimaryButton')).toEqual([])
+    expect(button(renderer, 'primary')).toEqual([])
 
     act(() => drawerProps(renderer).onAfterClose())
     expect(pasted).toEqual([])
@@ -214,14 +234,14 @@ describe('MobileTerminalHistorySheet unbracketed multiline guard', () => {
     const { renderer, onClose } = renderSheet(controller)
 
     // Single-line on unbracketed terminal sends immediately.
-    act(() => renderer.root.findAll((node) => String(node.type) === 'ListRow')[0].props.onPress())
+    act(() => entryRows(renderer)[0].props.onPress())
     expect(onClose).toHaveBeenCalledTimes(1)
     act(() => drawerProps(renderer).onAfterClose())
     expect(pasted).toEqual(['git status'])
 
     // Multiline on bracketed terminal sends in one tap, unless bracketed paste turns off mid-close.
     modes.set('term-1', makeModes(true))
-    act(() => renderer.root.findAll((node) => String(node.type) === 'ListRow')[1].props.onPress())
+    act(() => entryRows(renderer)[1].props.onPress())
     expect(onClose).toHaveBeenCalledTimes(2)
     modes.set('term-1', makeModes(false))
     act(() => drawerProps(renderer).onAfterClose())

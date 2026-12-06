@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Text, View } from 'react-native'
+import { Platform } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { Text } from '../../../ui/components/Text'
+import { View } from '../../../ui/primitives'
 import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
 import type { TerminalFontStyle } from '../terminal-font-style'
 import { terminalFontPreviewHtml, terminalFontPreviewLook } from './terminal-font-preview-html'
@@ -18,7 +18,6 @@ type Props = {
 
 // RN Text cannot draw bundled woff2 fonts, so the preview is a small WebView with the real font.
 export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height }: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const webViewRef = useRef<WebView>(null)
   const look = terminalFontPreviewLook(textScale, fontStyle, Platform.OS === 'ios')
@@ -58,8 +57,10 @@ export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height
         : t('app.terminalSettings.previewColumns_other', '{{count}} columns', { count: columns })
 
   return (
+    // The frame is always the dark terminal, in either app theme; Paper's card radius.
     <View
-      style={styles.frame}
+      className="overflow-hidden rounded-lg"
+      style={TERMINAL_GROUND}
       accessible
       accessibilityLabel={t('app.terminalSettings.previewLabel', 'Terminal preview')}
       accessibilityValue={columns === null ? undefined : { text: columnsLabel }}
@@ -69,7 +70,7 @@ export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height
         <WebView
           ref={webViewRef}
           source={source}
-          style={styles.webview}
+          style={TERMINAL_FILL}
           originWhitelist={['*']}
           javaScriptEnabled
           scrollEnabled={false}
@@ -81,25 +82,18 @@ export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height
           accessibilityElementsHidden
         />
       </View>
-      <Text style={styles.columns}>{columnsLabel}</Text>
+      <Text
+        variant="caption"
+        tone="inherit"
+        className="self-end px-3 pb-2 opacity-70"
+        style={{ color: DEFAULT_TERMINAL_THEME.white }}
+      >
+        {columnsLabel}
+      </Text>
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  frame: {
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: DEFAULT_TERMINAL_THEME.background
-  },
-  webview: { flex: 1, backgroundColor: DEFAULT_TERMINAL_THEME.background },
-  // The frame is always the dark terminal, in either app theme.
-  columns: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    fontSize: 11,
-    color: DEFAULT_TERMINAL_THEME.white,
-    opacity: 0.7
-  }
-}))
+const TERMINAL_GROUND = { backgroundColor: DEFAULT_TERMINAL_THEME.background }
+// WebView takes a style, not a className.
+const TERMINAL_FILL = { flex: 1, ...TERMINAL_GROUND }

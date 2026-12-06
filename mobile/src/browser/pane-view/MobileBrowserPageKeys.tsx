@@ -1,18 +1,20 @@
 import { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { KeyboardOff, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { KeyCap } from '../../terminal/session/accessory-keys/terminal-key-cap'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
-// The terminal key rail's sizes (terminal-dock-styles.ts); each key's Pressable is the row's full
-// height, since the page ignores hitSlop.
-const KEY_HEIGHT = 32
-const KEY_ROW_HEIGHT = 46
-const ARROW_SEGMENT_WIDTH = 28
+// The terminal key rail's look (terminal-key-cap.tsx): 32 keys in a 46 row. Each key's Pressable
+// is the row's full height, since the page ignores hitSlop.
+const KEY_CLASS = 'h-8 min-w-9 gap-1 rounded-md px-2'
+const TARGET_CLASS = 'h-[46px] justify-center'
 
 type PageKey = { key: string; label: string }
 
@@ -65,8 +67,7 @@ export function MobileBrowserPageKeys({
   onKey: (key: string) => void
   onDone: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const [held, setHeld] = useState<PageKey | null>(null)
@@ -80,7 +81,7 @@ export function MobileBrowserPageKeys({
   const keyButton = (pageKey: PageKey, label: string, onPress: () => void) => (
     <Pressable
       key={label}
-      style={styles.target}
+      className={TARGET_CLASS}
       onPressIn={() => {
         pressedSinceHoldRef.current = true
       }}
@@ -94,9 +95,11 @@ export function MobileBrowserPageKeys({
       accessibilityLabel={label}
     >
       {({ pressed }) => (
-        <View style={[styles.key, pressed && styles.pressed]}>
-          <Text style={styles.keyText}>{label}</Text>
-        </View>
+        <KeyCap pressed={pressed} className={KEY_CLASS}>
+          <Text variant="mono" weight="medium">
+            {label}
+          </Text>
+        </KeyCap>
       )}
     </Pressable>
   )
@@ -104,7 +107,12 @@ export function MobileBrowserPageKeys({
     // Rides the keyboard over the bar it covers, so the page's size never changes while typing.
     <View
       ref={keepsKeyboard}
-      style={[styles.row, { bottom: bottomInset, transform: [{ translateY: -keyboardLift }] }]}
+      className="absolute right-0 left-0 z-30 h-[46px] flex-row items-center gap-2 border-t-separator bg-background px-2"
+      style={{
+        borderTopWidth: StyleSheet.hairlineWidth,
+        bottom: bottomInset,
+        transform: [{ translateY: -keyboardLift }]
+      }}
     >
       {held ? (
         <>
@@ -123,40 +131,49 @@ export function MobileBrowserPageKeys({
                 }
               )
             )}
-          <View style={styles.spacer} />
+          <View className="flex-1" />
           <GhostKey
             label={t('common.cancel', 'Cancel')}
             onPress={() => setHeld(null)}
-            icon={<X size={18} color={colors.textPrimary} strokeWidth={2} />}
+            icon={<Icon icon={X} size={20} color={colors.foreground} />}
           />
         </>
       ) : (
         <>
           {KEYS.map((pageKey) => keyButton(pageKey, pageKey.label, () => onKey(pageKey.key)))}
-          <View style={styles.arrows}>
-            <View pointerEvents="none" style={styles.arrowsFill} />
+          {/* One key split four ways, so all four arrows fit beside Esc and Tab. */}
+          <View className="h-[46px] flex-row">
+            <View
+              pointerEvents="none"
+              className="absolute top-[7px] right-0 left-0 h-8 rounded-md bg-fill"
+            />
             {ARROWS.map((pageKey) => (
               <Pressable
                 key={pageKey.key}
-                style={styles.target}
+                className={TARGET_CLASS}
                 onPress={() => onKey(pageKey.key)}
                 onLongPress={() => hold(pageKey)}
                 accessibilityRole="button"
                 accessibilityLabel={pageKey.key}
               >
                 {({ pressed }) => (
-                  <View style={[styles.arrow, pressed && styles.pressed]}>
-                    <Text style={styles.keyText}>{pageKey.label}</Text>
-                  </View>
+                  <MotionSurface
+                    className="h-8 w-7 items-center justify-center rounded-md"
+                    style={pressFillStyle(pressed, colors.fillPressed)}
+                  >
+                    <Text variant="mono" weight="medium">
+                      {pageKey.label}
+                    </Text>
+                  </MotionSurface>
                 )}
               </Pressable>
             ))}
           </View>
-          <View style={styles.spacer} />
+          <View className="flex-1" />
           <GhostKey
             label={t('browser.pageKeys.hideKeyboard', 'Hide keyboard')}
             onPress={onDone}
-            icon={<KeyboardOff size={18} color={colors.textPrimary} strokeWidth={2} />}
+            icon={<Icon icon={KeyboardOff} size={20} color={colors.foreground} />}
           />
         </>
       )}
@@ -173,84 +190,18 @@ function GhostKey({
   icon: React.ReactNode
   onPress: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
-      style={styles.target}
+      className={TARGET_CLASS}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      {({ pressed }) => <View style={[styles.ghostKey, pressed && styles.pressed]}>{icon}</View>}
+      {({ pressed }) => (
+        <KeyCap pressed={pressed} tone="clear" className={KEY_CLASS}>
+          {icon}
+        </KeyCap>
+      )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 30,
-    height: KEY_ROW_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.chatCanvas
-  },
-  target: {
-    height: KEY_ROW_HEIGHT,
-    justifyContent: 'center'
-  },
-  key: {
-    height: KEY_HEIGHT,
-    minWidth: 34,
-    paddingHorizontal: 9,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised
-  },
-  // One key split four ways, so all four arrows fit beside Esc and Tab.
-  arrows: {
-    height: KEY_ROW_HEIGHT,
-    flexDirection: 'row'
-  },
-  arrowsFill: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
-    height: KEY_HEIGHT,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  arrow: {
-    width: ARROW_SEGMENT_WIDTH,
-    height: KEY_HEIGHT,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  ghostKey: {
-    height: KEY_HEIGHT,
-    minWidth: 34,
-    paddingHorizontal: 9,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  spacer: {
-    flex: 1
-  },
-  keyText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
-    fontFamily: typography.monoFamily
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  }
-}))

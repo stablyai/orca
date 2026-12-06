@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 
 export type MobileDictationStatusFlags = Pick<
   UseMobileDictationResult,
@@ -29,18 +30,12 @@ export function MobileDictationStatusAnnouncement({
   liveText: MobileDictationLiveText
 }): React.JSX.Element {
   return (
-    <View style={styles.hidden} pointerEvents="none" accessibilityLiveRegion="polite">
+    <View
+      className="absolute size-px overflow-hidden opacity-0"
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+    >
       <Text key={liveText.id}>{liveText.text}</Text>
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  hidden: {
-    position: 'absolute',
-    width: 1,
-    height: 1,
-    overflow: 'hidden',
-    opacity: 0
-  }
-})

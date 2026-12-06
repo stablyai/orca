@@ -2658,7 +2658,6 @@
       "moreKeys": "More keys and actions",
       "latchOnce": "For the next key",
       "latchLocked": "Locked",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Show keyboard",
       "pasteFromClipboard": "Paste from clipboard"
     },

@@ -1,12 +1,14 @@
 import type { TerminalFontStyle } from '../../preferences/terminal-font-style'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, StyleSheet, View, Pressable } from 'react-native'
+import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { terminalPaneKeyboardLayout } from './mobile-terminal-pane-layout'
-import { spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { cn, MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { fontWeights, textStyles } from '../../../ui/theme/tokens'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { TerminalFrame, TerminalHostSettings } from '../../webview/terminal-webview-messages'
 import { TerminalWebView } from '../../webview/TerminalWebView'
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -93,7 +95,7 @@ export function TerminalPaneView({
   onTextScaleChange,
   onCellBoxChange
 }: TerminalPaneViewProps) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
   const [routeFocused, setRouteFocused] = useState(false)
@@ -133,14 +135,13 @@ export function TerminalPaneView({
     <View
       // Hidden terminals the session keeps mounted preserve scrollback when the visible pair changes.
       pointerEvents={visible ? 'auto' : 'none'}
+      className={cn('absolute inset-0', !visible && 'opacity-0')}
       style={[
-        styles.terminalPane,
         splitIndex !== undefined &&
           (splitDirection === 'row'
             ? { width: '50%', left: splitIndex === 0 ? '0%' : '50%', right: undefined }
             : { height: '50%', top: splitIndex === 0 ? '0%' : '50%', bottom: undefined }),
-        splitLayout && { top: splitLayout.top, height: splitLayout.height, bottom: undefined },
-        !visible && styles.terminalPaneHidden
+        splitLayout && { top: splitLayout.top, height: splitLayout.height, bottom: undefined }
       ]}
     >
       {splitIndex !== undefined && (
@@ -157,43 +158,53 @@ export function TerminalPaneView({
           }
           accessibilityState={{ selected: active }}
           onPress={() => onTerminalTap(handle)}
-          style={({ pressed }) => [
-            styles.paneHeading,
-            active && styles.paneHeadingActive,
-            pressed && pressedStyle
-          ]}
           onLayout={(event) => setHeadingHeight(event.nativeEvent.layout.height)}
         >
-          <MobileSplitPaneHeadingContent
-            handle={handle}
-            fallbackTitle={title || t('session.terminalPaneView.terminal', 'Terminal')}
-            titleStyle={[styles.paneTitle, active && styles.paneTitleActive]}
-          />
+          {({ pressed }) => (
+            // A full touch target: tapping a heading is how the other pane takes the keys. The
+            // focused pane's edge is brand, as Paper marks a selection.
+            <MotionSurface
+              className={cn(
+                'min-h-11 flex-row items-center gap-1 border-b bg-card px-4',
+                active ? 'border-brand' : 'border-separator'
+              )}
+              style={pressFillStyle(pressed, colors.fillPressed, colors.card)}
+            >
+              <MobileSplitPaneHeadingContent
+                handle={handle}
+                fallbackTitle={title || t('session.terminalPaneView.terminal', 'Terminal')}
+                titleStyle={{
+                  ...textStyles.body,
+                  flexShrink: 1,
+                  color: active ? colors.foreground : colors.mutedForeground,
+                  fontWeight: active ? fontWeights.semibold.native : undefined
+                }}
+              />
+            </MotionSurface>
+          )}
         </Pressable>
       )}
       <View
-        style={[
-          styles.paneViewport,
-          // The gutter is the terminal's own ground, so the text keeps off the screen edges.
-          {
-            backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
-          }
-        ]}
+        className="flex-1 overflow-hidden"
+        // The gutter is the terminal's own ground, so the text keeps off the screen edges.
+        style={{
+          backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
+        }}
       >
         <View
-          style={[
+          // The gutter sits outside the measured frame, so the columns fit the width the text has.
+          className={cn('mx-2', !splitLayout && 'flex-1')}
+          style={
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
-              : styles.terminalWebView,
-            // Outside the measured frame, so the columns fit the width the text actually has.
-            styles.gutter
-          ]}
+              : undefined
+          }
           onLayout={(event) => onFrame?.(handle, event.nativeEvent.layout)}
         >
           <TerminalWebView
             ref={setRef}
             style={[
-              styles.terminalWebView,
+              TERMINAL_FILL,
               keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] }
             ]}
             terminalTheme={terminalTheme}
@@ -225,7 +236,8 @@ export function TerminalPaneView({
         <View
           ref={keepsKeyboard}
           pointerEvents="box-none"
-          style={[styles.jumpLayer, { bottom: splitLayout ? 0 : keyboardInset }]}
+          className="absolute top-0 right-0 left-0"
+          style={{ bottom: splitLayout ? 0 : keyboardInset }}
         >
           <MobileNativeChatFloatingControls
             showJumpToTail={visible && scrolledUp}
@@ -237,38 +249,5 @@ export function TerminalPaneView({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  terminalPane: {
-    ...StyleSheet.absoluteFill
-  },
-  paneViewport: { flex: 1, overflow: 'hidden' },
-  // A full touch target: tapping a heading is how the other pane takes the keys.
-  paneHeading: {
-    minHeight: PANE_HEADING_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
-  },
-  paneHeadingActive: { borderBottomColor: colors.textPrimary },
-  paneTitle: { flexShrink: 1, color: colors.textSecondary, fontSize: typography.bodySize },
-  paneTitleActive: { color: colors.textPrimary, fontWeight: '600' },
-  jumpLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0
-  },
-  terminalPaneHidden: {
-    opacity: 0
-  },
-  terminalWebView: {
-    flex: 1
-  },
-  gutter: {
-    marginHorizontal: spacing.sm
-  }
-}))
+// TerminalWebView takes a style, not a className.
+const TERMINAL_FILL = { flex: 1 } as const

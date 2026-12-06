@@ -5,19 +5,17 @@ import type {
   TerminalHostSettings,
   TerminalWebViewCommand
 } from './terminal-webview-messages'
-import { getMobilePalette, type MobilePalette } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { UiColors } from '../../ui/theme/tokens'
+import { getUiColors, useUiColors } from '../../ui/theme/use-ui-colors'
 
-/** The selection menu's colours from the app's current scheme. */
-export function terminalChromeColors(
-  palette: MobilePalette = getMobilePalette()
-): TerminalChromeColors {
+/** The selection menu's and handles' colours: Paper's menu surface and selection brand. */
+export function terminalChromeColors(colors: UiColors = getUiColors()): TerminalChromeColors {
   return {
-    surface: palette.bgRaised,
-    text: palette.textPrimary,
-    line: palette.borderSubtle,
-    pressed: palette.translucentFill,
-    accent: palette.accentBlue
+    surface: colors.popover,
+    text: colors.foreground,
+    line: colors.separator,
+    pressed: colors.fillPressed,
+    accent: colors.brand
   }
 }
 
@@ -28,10 +26,10 @@ export function useTerminalDocumentSettingsSync(
   terminalTheme: RuntimeMobileTerminalTheme | undefined,
   hostSettings: TerminalHostSettings | undefined
 ): RefObject<TerminalHostSettings | undefined> {
-  const palette = useMobileColors()
+  const colors = useUiColors()
   useEffect(() => {
-    postMessage({ type: 'set-chrome', chrome: terminalChromeColors(palette) })
-  }, [postMessage, palette])
+    postMessage({ type: 'set-chrome', chrome: terminalChromeColors(colors) })
+  }, [postMessage, colors])
   const hostSettingsRef = useRef(hostSettings)
   const terminalThemeKey = useMemo(() => JSON.stringify(terminalTheme ?? null), [terminalTheme])
   useEffect(() => {

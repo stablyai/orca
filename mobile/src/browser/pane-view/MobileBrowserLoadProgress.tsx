@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
+import { Animated, Easing, Platform } from 'react-native'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { View } from '../../ui/primitives'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 // Match desktop progress: delay fast loads, ease toward 90%, finish on real stop.
 const SHOW_DELAY_MS = 200
 const TRICKLE_STEPS: [atMs: number, scale: number][] = [
@@ -33,7 +33,7 @@ export function MobileBrowserLoadProgress({
   loading: boolean
   failed: boolean
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const scale = useRef(new Animated.Value(0)).current
   const opacity = useRef(new Animated.Value(0)).current
   const runningRef = useRef<{
@@ -107,28 +107,22 @@ export function MobileBrowserLoadProgress({
   )
 
   return (
-    <View pointerEvents="none" style={styles.clip}>
+    <View pointerEvents="none" className="absolute inset-0 overflow-hidden rounded-full">
+      {/* Paper's progress fill: brand, 2 pt along the capsule's foot. */}
       <Animated.View
         testID="mobile-browser-load-progress"
-        style={[styles.line, { opacity, transform: [{ scaleX: scale }] }]}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 2,
+          transformOrigin: 'left',
+          backgroundColor: colors.brand,
+          opacity,
+          transform: [{ scaleX: scale }]
+        }}
       />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  clip: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: radii.pill,
-    overflow: 'hidden'
-  },
-  line: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 2,
-    backgroundColor: colors.accentBlue,
-    transformOrigin: 'left'
-  }
-}))

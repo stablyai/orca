@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { View, Text, Pressable, StyleSheet } from 'react-native'
+import { use, useEffect, useRef, useState } from 'react'
+import { StyleSheet } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Check, Copy, Pencil, Play, Trash2, type LucideIcon } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import { getQuickCommandDisplayPreview } from './quick-commands'
@@ -12,12 +10,16 @@ import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand as isAgentQuickCommand
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { ListRowSeparatorContext } from '../../ui/components/ListRow'
+import { Text } from '../../ui/components/Text'
+import { Icon } from '../../ui/icon'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type QuickCommandRowProps = {
   command: TerminalQuickCommand
-  first: boolean
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
   onDelete: (command: TerminalQuickCommand) => void
@@ -31,14 +33,13 @@ type CopyFeedback = {
 
 export function QuickCommandRow({
   command,
-  first,
   onLaunch,
   onEdit,
   onDelete,
   disabled
 }: QuickCommandRowProps) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const separator = use(ListRowSeparatorContext)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const isAgent = isAgentQuickCommand(command)
@@ -110,106 +111,127 @@ export function QuickCommandRow({
           : t('session.quickCommandRow.nothingToCopy', 'Nothing to copy')
   const copyIconColor =
     copyStatus === 'copied'
-      ? colors.statusGreen
+      ? colors.successText
       : copyStatus === 'failed'
-        ? colors.statusRed
-        : colors.textSecondary
+        ? colors.dangerText
+        : copyDisabled
+          ? colors.faintForeground
+          : colors.mutedForeground
 
+  // Paper's list row (40 tile, headline over subhead) with its row actions trailing.
   return (
-    <View style={[styles.row, !first && styles.rowBorder, disabled && styles.disabled]}>
-      <Pressable
-        style={({ pressed }) => [styles.rowMain, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onLaunch(command)}
-        accessibilityRole="button"
-        accessibilityLabel={t('session.quickCommandRow.runCommand', 'Run {{label}}', {
-          label: command.label
-        })}
-      >
-        <View style={styles.rowIcon}>
-          {isAgent ? (
-            <MobileAgentIcon agentId={command.agent} size={16} />
-          ) : (
-            <Play size={14} color={colors.textPrimary} fill={colors.textPrimary} />
+    <View>
+      <View className="flex-row items-center pr-1">
+        <Pressable
+          className="min-w-0 flex-1"
+          disabled={disabled}
+          onPress={() => onLaunch(command)}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.quickCommandRow.runCommand', 'Run {{label}}', {
+            label: command.label
+          })}
+        >
+          {({ pressed }) => (
+            <MotionSurface
+              className="flex-row items-center gap-3 py-3 pl-4"
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              <View className="size-10 items-center justify-center rounded-md bg-fill">
+                {isAgent ? (
+                  <MobileAgentIcon agentId={command.agent} size={20} />
+                ) : (
+                  <Icon
+                    icon={Play}
+                    size={20}
+                    color={disabled ? colors.faintForeground : colors.foreground}
+                  />
+                )}
+              </View>
+              <View className="min-w-0 flex-1">
+                <Text variant="headline" tone={disabled ? 'faint' : 'foreground'} numberOfLines={1}>
+                  {command.label}
+                </Text>
+                <Text
+                  variant={isAgent ? 'subhead' : 'mono'}
+                  tone={disabled ? 'faint' : 'muted'}
+                  numberOfLines={1}
+                >
+                  {getQuickCommandDisplayPreview(command)}
+                </Text>
+              </View>
+            </MotionSurface>
           )}
+        </Pressable>
+        <RowAction
+          icon={copyStatus === 'copied' ? Check : Copy}
+          color={copyIconColor}
+          disabled={copyDisabled}
+          onPress={() => void handleCopy()}
+          accessibilityLabel={copyLabel}
+          accessibilityRole="button"
+        />
+        <RowAction
+          icon={Pencil}
+          color={disabled ? colors.faintForeground : colors.mutedForeground}
+          disabled={disabled}
+          onPress={() => onEdit(command)}
+          accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
+            label: command.label
+          })}
+        />
+        <RowAction
+          icon={Trash2}
+          color={disabled ? colors.faintForeground : colors.dangerText}
+          disabled={disabled}
+          onPress={() => onDelete(command)}
+          accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
+            label: command.label
+          })}
+        />
+      </View>
+      {/* Paper's hairline, inset to where the text starts after the 40 tile. */}
+      {separator ? (
+        <View className="pl-17">
+          <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
         </View>
-        <View style={styles.rowText}>
-          <Text style={styles.rowLabel} numberOfLines={1}>
-            {command.label}
-          </Text>
-          <Text style={[styles.rowPreview, !isAgent && styles.mono]} numberOfLines={1}>
-            {getQuickCommandDisplayPreview(command)}
-          </Text>
-        </View>
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [
-          styles.rowAction,
-          // Why: row already dims when `disabled`; only dim again for empty body.
-          !canCopy && styles.disabled,
-          pressed && !copyDisabled && styles.pressed
-        ]}
-        disabled={copyDisabled}
-        onPress={() => void handleCopy()}
-        accessibilityRole="button"
-        accessibilityLabel={copyLabel}
-        accessibilityState={{ disabled: copyDisabled }}
-      >
-        {copyStatus === 'copied' ? (
-          <Check size={15} color={copyIconColor} />
-        ) : (
-          <Copy size={15} color={copyIconColor} />
-        )}
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onEdit(command)}
-        accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
-          label: command.label
-        })}
-      >
-        <Pencil size={15} color={colors.textSecondary} />
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onDelete(command)}
-        accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
-          label: command.label
-        })}
-      >
-        <Trash2 size={15} color={colors.statusRed} />
-      </Pressable>
+      ) : null}
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  pressed: { backgroundColor: colors.translucentFill },
-  disabled: { opacity: 0.45 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
-  rowMain: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingLeft: spacing.md,
-    minWidth: 0
-  },
-  rowIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: radii.tile,
-    backgroundColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  rowText: { flex: 1, minWidth: 0 },
-  rowLabel: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-  rowPreview: { fontSize: 12, color: colors.textSecondary, marginTop: 1 },
-  mono: { fontFamily: typography.monoFamily },
-  rowAction: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }
-}))
+// A 44 plain icon button (IconButton's look) with a 20 icon in the row's colour for its state.
+function RowAction({
+  icon,
+  color,
+  disabled,
+  onPress,
+  accessibilityLabel,
+  accessibilityRole
+}: {
+  icon: LucideIcon
+  color: string
+  disabled: boolean
+  onPress: () => void
+  accessibilityLabel: string
+  accessibilityRole?: 'button'
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityRole ? { disabled } : undefined}
+    >
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-11 items-center justify-center rounded-full"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          <Icon icon={icon} size={20} color={color} />
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}

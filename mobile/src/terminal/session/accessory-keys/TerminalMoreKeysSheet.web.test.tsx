@@ -2,7 +2,7 @@
 import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import type { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import type { Sheet } from '../../../ui/components/Sheet'
 import { TerminalMoreKeysSheet } from './TerminalMoreKeysSheet'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
@@ -20,16 +20,28 @@ vi.mock('lucide-react-native', () => {
     Plus: Icon
   }
 })
-vi.mock('../../../components/controls/MobileSwitch', () => ({ MobileSwitch: () => null }))
-vi.mock('../../../components/nav-bar/SheetHeader', () => ({ SheetHeader: () => null }))
+// react-native-css doesn't load under vitest; its className primitives render as react-native-web's.
+vi.mock('../../../ui/primitives', async () => {
+  const web = await vi.importActual<Record<string, unknown>>('react-native-web')
+  return {
+    View: web.View,
+    Text: web.Text,
+    Pressable: web.Pressable,
+    ScrollView: web.ScrollView,
+    MotionSurface: web.View,
+    cn: () => ''
+  }
+})
+vi.mock('../../../components/motion/css-transition', () => ({ cssTransition: () => ({}) }))
+vi.mock('../../../ui/components/sheet-header', () => ({ SheetHeader: () => null }))
 vi.mock('../../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
 
 // Control the drawer's animation boundary so the same mounted sheet can reopen before it closes.
 const drawer = vi.hoisted<{ afterClose: (() => void) | undefined }>(() => ({
   afterClose: undefined
 }))
-vi.mock('../../../components/bottom-drawer/BottomDrawer', () => ({
-  BottomDrawer: ({ children, onAfterClose, visible }: ComponentProps<typeof BottomDrawer>) => {
+vi.mock('../../../ui/components/Sheet', () => ({
+  Sheet: ({ children, onAfterClose, visible }: ComponentProps<typeof Sheet>) => {
     drawer.afterClose = onAfterClose
     return visible ? children : null
   }

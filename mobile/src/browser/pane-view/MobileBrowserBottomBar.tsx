@@ -1,30 +1,26 @@
-import { useEffect, useRef, useState, type ComponentType, type Ref, type RefObject } from 'react'
+import { useEffect, useRef, useState, type Ref, type RefObject } from 'react'
 import {
   Keyboard as SoftKeyboard,
   Platform,
-  Pressable,
   StyleSheet,
-  Text,
-  View,
   type HostInstance,
   type TextInputInstance
 } from 'react-native'
 import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { TextField } from '../../components/composer-input/TextField'
-import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { Text } from '../../ui/components/Text'
+import { Icon, type UiIcon } from '../../ui/icon'
+import { cn, MotionSurface, Pressable, TextInput, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { mobileBrowserAddressLabel } from './browser-url'
 import { MobileBrowserLoadProgress } from './MobileBrowserLoadProgress'
 
-// BottomSearchBar's 44 pt round buttons and pill, docked under the page instead of floating over a list.
-const BAR_CONTROL_SIZE = 44
-
-type IconProps = { size?: number; color?: string; strokeWidth?: number }
+// Paper's bottom toolbar: 44 tonal buttons around a SearchField-style capsule, 8 apart, inset 16.
+const BAR_GAP = 8
 
 type Props = {
   /** The sign-in sheet's page: only the keyboard, no address or page buttons. */
@@ -54,7 +50,6 @@ type Props = {
 
 /** Safari's bottom bar in the app's controls: back, the site with the keyboard and reload inside it, and ⋯. */
 export function MobileBrowserBottomBar(props: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const menuAnchor = useRef<HostInstance>(null)
   const addressInputRef = useRef<TextInputInstance>(null)
@@ -74,21 +69,22 @@ export function MobileBrowserBottomBar(props: Props) {
   }
   return (
     <View
+      className="z-20 border-t-separator bg-background px-4 pt-2"
       style={[
-        styles.bar,
-        { paddingBottom: Math.max(props.bottomInset, spacing.sm) },
+        { borderTopWidth: StyleSheet.hairlineWidth },
+        { paddingBottom: Math.max(props.bottomInset, BAR_GAP) },
         // Editing the address rides the keyboard, as the session's other docks do.
         editing && props.keyboardLift > 0
-          ? { transform: [{ translateY: -props.keyboardLift - spacing.sm }] }
+          ? { transform: [{ translateY: -props.keyboardLift - BAR_GAP }] }
           : null
       ]}
     >
       {props.bare ? (
-        <View style={[styles.row, styles.rowEnd]}>
+        <View className="flex-row items-center justify-end gap-2">
           <BarButton button={keyboard} />
         </View>
       ) : (
-        <View style={styles.row}>
+        <View className="flex-row items-center gap-2">
           {!editing && props.canGoBack ? (
             <BarButton
               button={{
@@ -123,7 +119,7 @@ export function MobileBrowserBottomBar(props: Props) {
           )}
         </View>
       )}
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={menuAnchor}
         groups={props.menuGroups}
@@ -151,8 +147,7 @@ function AddressPill({
   focusWhenReady,
   inputRef
 }: Props & { inputRef: RefObject<TextInputInstance | null> }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const focusedOnceRef = useRef(false)
   useEffect(() => {
@@ -164,10 +159,17 @@ function AddressPill({
   const label = mobileBrowserAddressLabel(url)
   const ReloadIcon = showStop ? X : RotateCw
   return (
-    <View style={styles.pill}>
-      <TextField
-        inputRef={inputRef}
-        style={[styles.pillField, !addressFocused && styles.pillFieldReading]}
+    <View className="h-11 min-w-0 flex-1">
+      <TextInput
+        ref={inputRef}
+        // Reading, the field's own text hides under the centred site label.
+        className={cn(
+          'h-11 rounded-full bg-fill px-4 text-body',
+          addressFocused ? 'text-foreground' : 'text-transparent'
+        )}
+        placeholderTextColor={colors.faintForeground}
+        selectionColor={colors.brand}
+        cursorColor={colors.brand}
         value={addressValue}
         onChangeText={setAddressValue}
         onFocus={() => setAddressFocused(true)}
@@ -182,52 +184,42 @@ function AddressPill({
         inputMode={Platform.OS === 'web' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
-        placeholder={t('browser.addressField.urlPlaceholder', 'URL')}
+        placeholder={addressFocused ? t('browser.addressField.urlPlaceholder', 'URL') : undefined}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
         editable={!controlsDisabled}
       />
       {addressFocused ? null : (
         <>
-          <View pointerEvents="none" style={styles.pillLabel}>
-            {label?.secure ? <Lock size={12} color={colors.textMuted} strokeWidth={2.4} /> : null}
+          <View
+            pointerEvents="none"
+            className="absolute inset-0 flex-row items-center justify-center gap-1 px-11"
+          >
+            {label?.secure ? <Icon icon={Lock} size={16} color={colors.mutedForeground} /> : null}
             <Text
-              style={[styles.pillText, !label && styles.pillPlaceholder]}
+              tone={label ? 'foreground' : 'faint'}
               numberOfLines={1}
               ellipsizeMode={label?.file ? 'middle' : 'tail'}
+              className="shrink"
             >
               {label?.text ?? t('browser.bottomBar.addressPlaceholder', 'Search or enter address')}
             </Text>
           </View>
-          <Pressable
-            style={({ pressed }) => [
-              styles.pillSlot,
-              styles.pillSlotStart,
-              pressed && styles.pressed,
-              controlsDisabled && styles.disabled
-            ]}
+          <PillSlot
+            icon={Keyboard}
+            edge="start"
             disabled={controlsDisabled}
             onPress={onKeyboard}
-            accessibilityRole="button"
             accessibilityLabel={t('browser.bottomBar.typeOnPage', 'Type on page')}
-          >
-            <Keyboard size={18} color={colors.textSecondary} strokeWidth={2} />
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [
-              styles.pillSlot,
-              styles.pillSlotEnd,
-              pressed && styles.pressed,
-              controlsDisabled && styles.disabled
-            ]}
+          />
+          <PillSlot
+            icon={ReloadIcon}
+            edge="end"
             disabled={controlsDisabled}
             onPress={showStop ? stopPage : reloadPage}
-            accessibilityRole="button"
             accessibilityLabel={
               showStop ? t('browser.paneView.stop', 'Stop') : t('browser.paneView.reload', 'Reload')
             }
-          >
-            <ReloadIcon size={16} color={colors.textSecondary} strokeWidth={2.2} />
-          </Pressable>
+          />
         </>
       )}
       <MobileBrowserLoadProgress loading={loading} failed={loadFailed} />
@@ -235,117 +227,63 @@ function AddressPill({
   )
 }
 
+// A 44 slot at one end of the capsule: a plain icon button, 20 icon in muted.
+function PillSlot({
+  icon,
+  edge,
+  disabled,
+  onPress,
+  accessibilityLabel
+}: {
+  icon: UiIcon
+  edge: 'start' | 'end'
+  disabled: boolean
+  onPress: () => void
+  accessibilityLabel: string
+}) {
+  const colors = useUiColors()
+  return (
+    <Pressable
+      className={cn('absolute top-0', edge === 'start' ? 'left-0' : 'right-0')}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {({ pressed }) => (
+        <MotionSurface
+          className="size-11 items-center justify-center rounded-full"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          <Icon
+            icon={icon}
+            size={20}
+            color={disabled ? colors.faintForeground : colors.mutedForeground}
+          />
+        </MotionSurface>
+      )}
+    </Pressable>
+  )
+}
+
 type BarButtonSpec = {
-  icon: ComponentType<IconProps>
+  icon: UiIcon
   accessibilityLabel: string
   onPress: () => void
   disabled?: boolean
 }
 
+// Paper's tonal IconButton; the wrapper is the ⋯ menu's anchor.
 function BarButton({ button, ref }: { button: BarButtonSpec; ref?: Ref<HostInstance> }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const { icon: Icon } = button
   return (
-    <Pressable
-      ref={ref}
-      collapsable={false}
-      onPress={button.onPress}
-      disabled={button.disabled}
-      accessibilityRole="button"
-      accessibilityLabel={button.accessibilityLabel}
-      accessibilityState={{ disabled: button.disabled === true }}
-      style={({ pressed }) => [
-        styles.button,
-        pressed && styles.pressed,
-        button.disabled && styles.disabled
-      ]}
-    >
-      <Icon size={20} color={colors.textPrimary} strokeWidth={2.2} />
-    </Pressable>
+    <View ref={ref} collapsable={false}>
+      <IconButton
+        icon={button.icon}
+        variant="tonal"
+        accessibilityLabel={button.accessibilityLabel}
+        onPress={button.onPress}
+        disabled={button.disabled}
+      />
+    </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  bar: {
-    zIndex: 20,
-    paddingTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.chatCanvas
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  rowEnd: {
-    justifyContent: 'flex-end'
-  },
-  button: {
-    width: BAR_CONTROL_SIZE,
-    height: BAR_CONTROL_SIZE,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
-  },
-  pressed: {
-    opacity: feedback.pressedOpacity
-  },
-  disabled: {
-    opacity: feedback.disabledOpacity
-  },
-  pill: {
-    flex: 1,
-    minWidth: 0,
-    height: BAR_CONTROL_SIZE
-  },
-  pillField: {
-    height: BAR_CONTROL_SIZE,
-    minHeight: BAR_CONTROL_SIZE,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.lg
-  },
-  pillFieldReading: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder
-  },
-  // Covers the field's own text; the keyboard and reload slots sit over it at each end.
-  pillLabel: {
-    ...StyleSheet.absoluteFill,
-    margin: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: BAR_CONTROL_SIZE
-  },
-  pillText: {
-    flexShrink: 1,
-    color: colors.textPrimary,
-    fontSize: COMPOSER_TEXT_SIZE,
-    fontWeight: '500'
-  },
-  pillPlaceholder: {
-    color: colors.textMuted,
-    fontWeight: '400'
-  },
-  pillSlot: {
-    position: 'absolute',
-    top: 0,
-    width: BAR_CONTROL_SIZE,
-    height: BAR_CONTROL_SIZE,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  pillSlotStart: { left: 0 },
-  pillSlotEnd: { right: 0 }
-}))

@@ -10,12 +10,15 @@ import { createFakeRpcClient } from '../../mobile-web-shell/test-support/bridge-
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 
 vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }))
-vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
-  BottomDrawer: ({ children }: { children: ReactNode }) =>
-    createElement('BottomDrawer', null, children)
+vi.mock('../../ui/components/Sheet', () => ({
+  Sheet: ({ header, children }: { header: ReactNode; children: ReactNode }) =>
+    createElement('Sheet', null, header, children)
+}))
+vi.mock('../../ui/components/sheet-header', () => ({
+  SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
 }))
 vi.mock('../../components/nav-bar/SheetHeader', () => ({
-  SheetHeader: (props: Record<string, unknown>) => createElement('SheetHeader', props)
+  SheetHeader: (props: Record<string, unknown>) => createElement('BackSheetHeader', props)
 }))
 vi.mock('./QuickCommandsList', () => ({
   QuickCommandsList: (props: Record<string, unknown>) => createElement('List', props),
@@ -78,7 +81,7 @@ async function openNewCommandAfterFailedSave(client: RpcClient) {
   const renderer = tree!
   act(() => props(renderer, 'List').onAdd())
   act(() => props(renderer, 'Editor').onChange({ label: 'Build', command: 'npm run build' }))
-  await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
+  await act(async () => props(renderer, 'SheetHeader').confirm.onPress())
   return renderer
 }
 
@@ -88,8 +91,8 @@ it('retrying Save after a lost reply updates the saved command instead of adding
   expect(props(renderer, 'Editor').error).toBe('timed out')
   // The retry reuses the sent id, but the header stays Add until a save succeeds.
   expect(props(renderer, 'SheetHeader').title).toBe('Add Quick Command')
-  expect(props(renderer, 'SheetHeader').trailing.label).toBe('Add')
-  await act(async () => props(renderer, 'SheetHeader').trailing.onPress())
+  expect(props(renderer, 'SheetHeader').confirm.label).toBe('Add')
+  await act(async () => props(renderer, 'SheetHeader').confirm.onPress())
 
   expect(host.saved().map((command) => command.label)).toEqual(['Build'])
 })

@@ -1,6 +1,9 @@
 import { Columns2, LayoutGrid, Rows2, SquareTerminal } from 'lucide-react-native'
-import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { Sheet } from '../../../ui/components/Sheet'
+import { SheetHeader } from '../../../ui/components/sheet-header'
 import { useWindowDimensions } from 'react-native'
 import { windowFitsSideBySide } from './mobile-terminal-pane-layout'
 import type { TerminalSplitLayout } from '../../../storage/preferences'
@@ -52,47 +55,69 @@ export function MobileSessionTerminalLayoutSheet({
           icon: Rows2
         }
       ] as const)
+  // Paper's picker sheet: tap a row to pick and close; the current one has a brand check.
+  const pick = (action: () => void) => {
+    action()
+    onClose()
+  }
+  const splitBlocked = !canSplitTerminals && !terminalSplitActive
   return (
-    <ActionSheetModal
+    <Sheet
       visible={visible}
-      centeredTitle
-      title={t('session.terminalLayoutSheet.title', 'Terminal layout')}
       onClose={onClose}
-      actions={[
-        {
-          label: t('session.terminalLayoutSheet.oneTerminal', 'One terminal'),
-          icon: SquareTerminal,
-          checked: !terminalSplitActive,
-          onPress: () => {
-            if (terminalSplitActive) {
-              toggleTerminalSplit()
-            }
+      header={
+        <SheetHeader
+          kind="picker"
+          title={t('session.terminalLayoutSheet.title', 'Terminal layout')}
+          onClose={onClose}
+          closeLabel={t('common.close', 'Close')}
+        />
+      }
+    >
+      <ListSection variant="plain">
+        <ListRow
+          key="one"
+          title={t('session.terminalLayoutSheet.oneTerminal', 'One terminal')}
+          leading={{ kind: 'icon', icon: SquareTerminal }}
+          selected={!terminalSplitActive}
+          onPress={() =>
+            pick(() => {
+              if (terminalSplitActive) {
+                toggleTerminalSplit()
+              }
+            })
           }
-        },
-        ...splits.map(({ layout, label, icon }) => {
+        />
+        {splits.map(({ layout, label, icon }) => {
           // Narrow, every split draws as rows, so Stacked is the one that's on.
           const checked = terminalSplitActive && (!wide || terminalSplitLayout === layout)
-          return {
-            label,
-            icon,
-            checked,
-            disabled: !canSplitTerminals && !terminalSplitActive,
-            hint:
-              !canSplitTerminals && !terminalSplitActive
-                ? t(
-                    'session.terminalLayoutSheet.needsSecondTerminal',
-                    'Open a second terminal first'
-                  )
-                : undefined,
-            // Re-picking the checked row keeps the layout saved for a wider window.
-            onPress: () => {
-              if (!checked) {
-                chooseSplitLayout(layout)
+          return (
+            <ListRow
+              key={layout}
+              title={label}
+              subtitle={
+                splitBlocked
+                  ? t(
+                      'session.terminalLayoutSheet.needsSecondTerminal',
+                      'Open a second terminal first'
+                    )
+                  : undefined
               }
-            }
-          }
-        })
-      ]}
-    />
+              leading={{ kind: 'icon', icon }}
+              selected={checked}
+              disabled={splitBlocked}
+              // Re-picking the checked row keeps the layout saved for a wider window.
+              onPress={() =>
+                pick(() => {
+                  if (!checked) {
+                    chooseSplitLayout(layout)
+                  }
+                })
+              }
+            />
+          )
+        })}
+      </ListSection>
+    </Sheet>
   )
 }

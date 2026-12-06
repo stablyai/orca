@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
+  StyleSheet,
   type GestureResponderEvent,
   type HostInstance,
   type ScrollViewInstance
@@ -15,13 +12,13 @@ import {
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
   terminalAccessoryKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
-import {
-  TERMINAL_ARROW_HIT_SLOP,
-  TERMINAL_KEY_HIT_SLOP,
-  terminalDockStylesSheet
-} from './terminal-dock-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { TERMINAL_ARROW_HIT_SLOP, TERMINAL_KEY_HIT_SLOP } from './terminal-dock-styles'
+import { KeyCap } from './terminal-key-cap'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { cn, MotionSurface, Pressable, ScrollView, View } from '../../../ui/primitives'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
@@ -50,6 +47,8 @@ const LEADING_KEYS = [builtIn('escape'), builtIn('tab')]
 const ARROW_KEYS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'].map(builtIn)
 const BACKSPACE_KEY = builtIn('backspace')
 const SENT_AT_KEYDOWN: PreparedPress = { tap: async () => false, hold: () => {} }
+// A compact 32 control (Paper), hit slop to the 46 row.
+const KEY_CLASS = 'h-8 min-w-9 gap-1 rounded-md px-2'
 
 /**
  * `row`: the scrolling key row above the live input on tablets, then ⋯ for the rest.
@@ -82,8 +81,7 @@ export function MobileSessionAccessoryKeys({
     maxPadBottom: number
   }
 }) {
-  const styles = useThemedStyles(terminalDockStylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const {
     canPaste,
@@ -116,11 +114,6 @@ export function MobileSessionAccessoryKeys({
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // An unmounting Pressable never fires onPressOut, so a held key would outlive its row.
   useEffect(() => cancelAccessoryRepeat, [cancelAccessoryRepeat])
-  const keyStyle = ({ pressed }: { pressed: boolean }) => [
-    styles.key,
-    pressed && styles.keyPressed,
-    !canSend && styles.disabled
-  ]
   const sendKeyLabel = (label: string) =>
     t('session.accessoryKeys.sendKey', 'Send {{label}}', { label })
   // Held Shift, Ctrl or Alt turn a key into its combo and are used up when it sends; keys that take none send as they are.
@@ -193,13 +186,14 @@ export function MobileSessionAccessoryKeys({
     accessibilityLabel: terminalAccessoryKeyAccessibilityLabel(key, t) ?? sendKeyLabel(key.label)
   })
   const builtInKey = (key: TerminalAccessoryKey) => (
-    <Pressable
-      key={key.id}
-      style={keyStyle}
-      hitSlop={TERMINAL_KEY_HIT_SLOP}
-      {...builtInPressProps(key)}
-    >
-      <Text style={styles.keyText}>{key.label}</Text>
+    <Pressable key={key.id} hitSlop={TERMINAL_KEY_HIT_SLOP} {...builtInPressProps(key)}>
+      {({ pressed }) => (
+        <KeyCap pressed={pressed} disabled={!canSend} className={KEY_CLASS}>
+          <Text variant="mono" weight="medium">
+            {key.label}
+          </Text>
+        </KeyCap>
+      )}
     </Pressable>
   )
   if (variant === 'phoneBar') {
@@ -241,17 +235,20 @@ export function MobileSessionAccessoryKeys({
   return (
     <View
       ref={keepsKeyboard}
-      style={[styles.keyRow, variant === 'sheet' && styles.sheetKeyRow]}
+      className={cn(
+        'h-[46px] flex-row items-center gap-2',
+        variant === 'sheet' ? 'px-2' : 'mb-1 px-4'
+      )}
       {...touch.rowTouchHandlers}
     >
       {/* Why: default tap handling makes the first key tap dismiss the keyboard and get swallowed (#5106). */}
       <ScrollView
         ref={scrollRef}
-        style={styles.keyScroll}
+        className="min-w-0 flex-1"
         horizontal
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.keyScrollContent}
+        contentContainerClassName="items-center gap-2 py-[7px]"
         keyboardShouldPersistTaps="always"
         onScroll={touch.onScroll}
         scrollEventThrottle={16}
@@ -273,15 +270,15 @@ export function MobileSessionAccessoryKeys({
             touch.fire('latch', event, () => dockKeys.tapModifier(modifier))
           }
         />
-        <View style={[styles.arrowCluster, !canSend && styles.disabled]}>
+        <View
+          className={cn(
+            'h-8 flex-row overflow-hidden rounded-md bg-fill',
+            !canSend && 'opacity-50'
+          )}
+        >
           {ARROW_KEYS.map((key, index) => (
             <Pressable
               key={key.id}
-              style={({ pressed }) => [
-                styles.arrowKey,
-                index > 0 && styles.arrowKeyDivided,
-                pressed && styles.arrowKeyPressed
-              ]}
               hitSlop={{
                 ...TERMINAL_ARROW_HIT_SLOP,
                 left: index === 0 ? TERMINAL_KEY_HIT_SLOP.left : 0,
@@ -289,7 +286,22 @@ export function MobileSessionAccessoryKeys({
               }}
               {...builtInPressProps(key)}
             >
-              <Text style={styles.keyText}>{key.label}</Text>
+              {({ pressed }) => (
+                <MotionSurface
+                  className={cn(
+                    'h-8 w-7 items-center justify-center',
+                    index > 0 && 'border-l-separator'
+                  )}
+                  style={[
+                    pressFillStyle(pressed, colors.fillPressed),
+                    index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth }
+                  ]}
+                >
+                  <Text variant="mono" weight="medium">
+                    {key.label}
+                  </Text>
+                </MotionSurface>
+              )}
             </Pressable>
           ))}
         </View>
@@ -297,7 +309,6 @@ export function MobileSessionAccessoryKeys({
         {/* In the sheet, Paste and the user's own keys are its rows, which close it first. */}
         {variant === 'row' && canPaste && (
           <Pressable
-            style={keyStyle}
             disabled={!canSend}
             hitSlop={TERMINAL_KEY_HIT_SLOP}
             onPressIn={() => touch.arm('paste')}
@@ -308,23 +319,30 @@ export function MobileSessionAccessoryKeys({
               'Paste from clipboard'
             )}
           >
-            <ClipboardPaste size={15} color={colors.textPrimary} strokeWidth={2} />
+            {({ pressed }) => (
+              <KeyCap pressed={pressed} disabled={!canSend} className={KEY_CLASS}>
+                <Icon icon={ClipboardPaste} size={16} color={colors.foreground} />
+              </KeyCap>
+            )}
           </Pressable>
         )}
         {variant === 'row' ? (
-          <MobileSessionRowCustomKeys controller={controller} touch={touch} keyStyle={keyStyle} />
+          <MobileSessionRowCustomKeys controller={controller} touch={touch} />
         ) : null}
       </ScrollView>
       {/* Pinned outside the scroll, so the rest of the keys are always one tap away. */}
       {variant === 'row' ? (
         <Pressable
-          style={({ pressed }) => [styles.key, pressed && styles.keyPressed]}
           hitSlop={TERMINAL_KEY_HIT_SLOP}
           onPress={onMoreKeys}
           accessibilityRole="button"
           accessibilityLabel={t('session.accessoryKeys.moreKeys', 'More keys and actions')}
         >
-          <Ellipsis size={16} color={colors.textPrimary} strokeWidth={2.2} />
+          {({ pressed }) => (
+            <KeyCap pressed={pressed} className={KEY_CLASS}>
+              <Icon icon={Ellipsis} size={16} color={colors.foreground} />
+            </KeyCap>
+          )}
         </Pressable>
       ) : null}
     </View>

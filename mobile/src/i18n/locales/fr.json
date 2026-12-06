@@ -3362,7 +3362,6 @@
       "keysModeLabel": "Mode touches : la saisie va directement au terminal. Passer en mode message",
       "messageModeLabel": "Mode message : écrivez, puis envoyez. Passer en mode touches",
       "moreKeys": "Plus de touches et d’actions",
-      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Afficher le clavier",
       "pasteFromClipboard": "Coller depuis le presse-papiers"
     },
