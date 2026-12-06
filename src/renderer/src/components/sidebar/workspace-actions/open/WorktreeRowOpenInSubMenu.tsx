@@ -38,7 +38,7 @@ export function WorktreeRowOpenInSubMenu({
       leadingItems={
         <WorktreeRemoteRepoMenuItem
           // A new owner remounts the item so it never keeps the previous owner's link.
-          key={`${owner.runtimeEnvironmentId}\0${ownerConnectionId}`}
+          key={`${owner.runtimeEnvironmentId}\0${ownerConnectionId}\0${owner.ownerUnresolved}`}
           link={repoLink}
           worktreeId={worktree.id}
           disabled={disabled}
