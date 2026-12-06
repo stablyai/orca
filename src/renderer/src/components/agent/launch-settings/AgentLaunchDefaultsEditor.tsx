@@ -1,13 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  parseAgentDefaultEnvDraft,
-  stringifyAgentDefaultEnvDraft,
-  type AgentDefaultEnvDraftInvalidReason
-} from './agent-default-env-draft'
+import { AgentEnvironmentRows } from './AgentEnvironmentRows'
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
@@ -288,104 +284,37 @@ export function AgentDefaultEnvInput({
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
-  const defaultEnvText = stringifyAgentDefaultEnvDraft(defaultEnv)
-  const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
-  const [draft, setDraft] = useState<string | null>(null)
-  const envDraft = draft ?? draftSeed
   const { pending, write } = useAgentLaunchFieldWrite()
-  const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
-  const envDraftErrorId = useId()
-  const commitEnv = (): void => {
-    if (pending || draft === null) {
-      return
-    }
-    if (envDraft === draftSeed) {
-      setDraft(null)
-      return
-    }
-    const parsedDraft = parseAgentDefaultEnvDraft(envDraft)
-    setEnvDraftError(parsedDraft.invalidReason)
-    if (!parsedDraft.invalidReason) {
-      setDraft(envDraft)
-      write(
-        stringifyAgentDefaultEnvDraft(parsedDraft.env),
-        () => onSaveEnv(parsedDraft.env),
-        () => setDraft((current) => (current === envDraft ? null : current))
-      )
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
-      </span>
-      <div className="flex items-center gap-2">
-        <Input
-          value={envDraft}
-          readOnly={pending}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            if (envDraftError) {
-              setEnvDraftError(null)
-            }
-          }}
-          onBlur={commitEnv}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commitEnv()
-              event.currentTarget.blur()
-            }
-            if (event.key === 'Escape') {
-              setDraft(null)
-              setEnvDraftError(null)
-            }
-          }}
-          placeholder={
-            defaultEnvText ||
-            t('auto.components.settings.AgentsPane.2d133152fa', 'No default environment')
-          }
-          spellCheck={false}
-          aria-invalid={envDraftError ? true : undefined}
-          aria-describedby={envDraftError ? envDraftErrorId : undefined}
-          variant="code"
-          className="h-7 flex-1"
-        />
-        {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
+    <AgentEnvironmentRows
+      names={Object.keys(envOverride)}
+      values={envOverride}
+      save={(previous, name, value) => {
+        const next = { ...envOverride }
+        if (previous !== null) {
+          delete next[previous]
+        }
+        return onSaveEnv({ ...next, [name]: value })
+      }}
+      remove={(name) => {
+        const next = { ...envOverride }
+        delete next[name]
+        return onSaveEnv(next)
+      }}
+      disabled={pending}
+      reset={
+        JSON.stringify(envOverride) !== JSON.stringify(defaultEnv) && (
           <Button
             type="button"
-            variant="ghost"
             size="xs"
-            onClick={() => {
-              setDraft(envDraft)
-              write(
-                defaultEnvText,
-                () => onSaveEnv(defaultEnv),
-                () => {
-                  setDraft((current) => (current === envDraft ? null : current))
-                  setEnvDraftError(null)
-                }
-              )
-            }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => write('reset', () => onSaveEnv(defaultEnv))}
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
           </Button>
-        )}
-      </div>
-      {envDraftError && (
-        <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">
-          {envDraftError === 'too-large'
-            ? t(
-                'auto.components.settings.AgentsPane.3f1bdf3cb4',
-                'Environment text is too large to parse safely.'
-              )
-            : t(
-                'settings.agents.environmentUnclosedQuote',
-                'Close the quote to save the environment.'
-              )}
-        </p>
-      )}
-    </div>
+        )
+      }
+    />
   )
 }
