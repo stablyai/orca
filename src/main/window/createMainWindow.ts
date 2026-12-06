@@ -150,7 +150,13 @@ export function createMainWindow(
           ? 'hidden'
           : undefined,
     // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
+    // GTK still draws its own client-side-decoration shadow around a frameless window by default
+    // (Electron's hasShadow default is true); some tiling window managers don't suppress that the
+    // way a floating/stacking WM's own decorations would, so it can show as a light perimeter
+    // border around the tiled window (#8972). Disabling it removes that specific source; a
+    // window manager's own active-window border decoration, if any, is a separate, WM-side
+    // concern this cannot and should not try to suppress.
+    ...(process.platform === 'linux' ? { frame: false, hasShadow: false } : {}),
     // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
     ...(process.platform === 'darwin'
       ? {
