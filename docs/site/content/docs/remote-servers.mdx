@@ -217,6 +217,33 @@ To pin a release, replace `latest/download` with `download/v<version>`, and keep
 
 `orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
+### Connect to a headless server through SSH
+
+If you already have SSH access to the server, bind Orca to loopback and forward
+its port from your client. Start the server with a loopback pairing address:
+
+```bash
+/opt/orca-server/bin/orca-ide serve --no-pairing --bind 127.0.0.1 --port 6768 \
+  --pairing-address 127.0.0.1 --refuse-public
+```
+
+On the computer running the Orca client, keep this tunnel open:
+
+```bash
+ssh -N -L 127.0.0.1:6768:127.0.0.1:6768 user@server
+```
+
+On the server, as the user running Orca, create a pairing link:
+
+```bash
+/opt/orca-server/bin/orca-ide pair --address 127.0.0.1
+```
+
+Paste the link into **Settings → Remote Orca Servers → Add server**.
+Use the same port in both places so the client can reach the address in the
+link. See the [Weeny Cloud Ubuntu example](https://weeny.cloud/recipes/orca)
+for a way to run the same setup as a dedicated Linux user.
+
 ### Limit terminal memory on a Linux server
 
 By default, nothing caps how much memory a terminal's processes use, so one runaway job can push the whole server into the kernel's out-of-memory killer. On Linux you can cap each terminal by setting these variables in the environment that starts `orca serve` (or in its service unit):
