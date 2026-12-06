@@ -149,20 +149,34 @@ export async function parseDoubaoSessionFile(
   messages?: TranscriptMessageSink,
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
-  })
+  const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
+  const lines = createInterface({ input, crlfDelay: Infinity })
   const state = createDoubaoSessionParseState(file, messages)
+  // A bare `--export` array can span lines, so it is held until it parses; the JSONL export
+  // writes one turn per line and never starts with `[`.
+  let arrayLines: string[] | null = null
   try {
     for await (const line of lines) {
       throwIfAiVaultScanCancelled(signal)
+      if (arrayLines) {
+        arrayLines.push(line)
+        continue
+      }
+      if (line.trimStart().startsWith('[')) {
+        arrayLines = [line]
+        continue
+      }
       consumeDoubaoSessionLine(state, line)
       // Background indexing discards its byte budget, so bound the queue on every line.
       await (messages?.drain?.() ?? Promise.resolve())
     }
+    if (arrayLines) {
+      consumeDoubaoSessionLine(state, arrayLines.join('\n'))
+    }
   } finally {
     lines.close()
+    // `close()` stops the interface; the file handle is the stream's to release.
+    input.destroy()
   }
   throwIfAiVaultScanCancelled(signal)
   return finalizeDoubaoSessionParseState(state, platform)
