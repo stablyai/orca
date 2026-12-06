@@ -25,7 +25,7 @@ export function assertCursorTerminalFastModeApplied(
       requestedFastMode === true ||
       requestedFastMode === 'false' ||
       requestedFastMode === false) &&
-    Boolean(composeAgentLaunchModel(agent, appliedOptions ?? {})?.endsWith('-fast')) !==
+    composeAgentLaunchModel(agent, appliedOptions ?? {})?.endsWith('-fast') !==
       (requestedFastMode === 'true' || requestedFastMode === true)
   ) {
     throw new CursorTerminalFastModeUnavailableError(
