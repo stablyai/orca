@@ -2073,7 +2073,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI 中国版"
+          "qoder_cn_label": "Qoder CLI 中国版",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {

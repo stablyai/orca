@@ -46,6 +46,7 @@ function renderOffer() {
       true,
       {
         selectedHostId: LOCAL_EXECUTION_HOST_ID,
+        requestedHostId: LOCAL_EXECUTION_HOST_ID,
         handleSelectAddProjectHost: vi.fn(async () => true),
         handleConnectAddProjectHost: vi.fn(async () => true)
       },
@@ -156,6 +157,7 @@ describe('useAddRepoWslHostOffer', () => {
         true,
         {
           selectedHostId: LOCAL_EXECUTION_HOST_ID,
+          requestedHostId: LOCAL_EXECUTION_HOST_ID,
           handleSelectAddProjectHost: select,
           handleConnectAddProjectHost: vi.fn(async () => false)
         },
@@ -275,7 +277,7 @@ describe('useAddRepoWslHostOffer', () => {
     expect(isValidElement(notice) ? notice.key : null).toBe('W:\\home\\u\\new')
   })
 
-  it('shows no offer once the selected host changed mid-lookup', async () => {
+  it('shows no offer once the user chose another host mid-lookup', async () => {
     setOfferState()
     let finish: (share: string | null) => void = () => {}
     resolveMappedDrivePath.mockImplementationOnce(
@@ -290,6 +292,8 @@ describe('useAddRepoWslHostOffer', () => {
           true,
           {
             selectedHostId: hostId,
+            // The user chose another host: a new request, unlike the selected host settling.
+            requestedHostId: hostId,
             handleSelectAddProjectHost: vi.fn(async () => true),
             handleConnectAddProjectHost: vi.fn(async () => true)
           },

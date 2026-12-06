@@ -24,6 +24,7 @@ import {
 import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { TerminalCreateOptions } from './terminal-create-options'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
@@ -180,6 +181,20 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       ...(pty.incarnationId ? { incarnationId: pty.incarnationId } : {}),
       hostPlatform: pty.isWsl || pty.wslDistro ? 'linux' : process.platform
     }
+  }
+
+  protected deliverTerminalStartupFollowup(
+    terminal: RuntimeTerminalCreate,
+    opts: TerminalCreateOptions,
+    adoptedStablePane: boolean
+  ): RuntimeTerminalCreate {
+    if (opts.startupFollowup && !adoptedStablePane) {
+      void this.deliverStartupFollowup(terminal.handle, opts.startupFollowup, {
+        terminalCreation: terminal,
+        ...(opts.signal ? { signal: opts.signal } : {})
+      })
+    }
+    return terminal
   }
 
   async launchAgentTerminal(

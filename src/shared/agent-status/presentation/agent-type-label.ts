@@ -17,6 +17,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   'mimo-code': 'MiMo Code',
   kilo: 'Kilocode',
   cline: 'Cline',
+  'minimax-code': 'MiniMax Code',
   cursor: 'Cursor',
   aider: 'Aider',
   pi: 'Pi',
