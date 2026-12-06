@@ -26,6 +26,7 @@ import {
 } from './workspace-cleanup-preflight-failures'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
+import type { WorktreeRegistrationRemovalProof } from '../worktrees/teardown/worktree-registration-removal-proof'
 
 /** Distinct from every ExecutionHostId, so a hostless row cannot alias one. */
 const UNQUALIFIED_HOST_BUCKET = Symbol('unqualified-cleanup-host')
@@ -54,6 +55,7 @@ export type WorkspaceCleanupPreflightResult =
       target: WorkspaceCleanupRemovalTarget
       candidate: WorkspaceCleanupCandidate
       sameIdSurvivingHostId?: ExecutionHostId
+      registrationRemovalProof?: WorktreeRegistrationRemovalProof
     }
   | { ok: false; failure: WorkspaceCleanupFailure }
 
@@ -165,12 +167,16 @@ export async function preflightWorkspaceCleanupCandidates(
   const candidatesByIdentity = new Map<string, WorkspaceCleanupCandidate>()
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
+  const registrationProofs = new Map<string, WorktreeRegistrationRemovalProof>()
   const worktreeIds = targets.map((target) => target.worktreeId)
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
       { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
-      getState()
+      getState(),
+      undefined,
+      (candidate, proof) =>
+        registrationProofs.set(getWorkspaceCleanupCandidateIdentity(candidate), proof)
     )
     const enriched = await enrich(scan.candidates, getState())
     scanErrors.push(...scan.errors)
@@ -182,15 +188,20 @@ export async function preflightWorkspaceCleanupCandidates(
       identitiesByWorktreeId.set(candidate.worktreeId, identities)
     }
   }
-  return targets.map((target) =>
-    evaluateWorkspaceCleanupPreflight(
+  return targets.map((target) => {
+    const result = evaluateWorkspaceCleanupPreflight(
       target,
       candidatesByIdentity,
       identitiesByWorktreeId,
       scanErrors,
       options
     )
-  )
+    if (result.ok) {
+      const identity = getWorkspaceCleanupCandidateIdentity(result.candidate)
+      result.registrationRemovalProof = registrationProofs.get(identity)
+    }
+    return result
+  })
 }
 
 function resolvePreflightCandidate(

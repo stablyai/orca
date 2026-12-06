@@ -4,7 +4,13 @@ import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
-import { invalidateRuntimeWorktreeCaches } from '../../runtime/client/web-runtime-session'
+import {
+  invalidateRuntimeWorktreeCaches,
+  requireActiveEnvironment
+} from '../../runtime/client/web-runtime-session'
+import { scanOwnedWorkspaceCleanup } from '../../../store/slices/workspace-cleanup/workspace-cleanup-owned-scan'
+import { registrationRemovalRpcOwner } from '../../../store/slices/worktrees/teardown/worktree-registration-removal-proof'
+import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 
 type WebWorktreesApi = NonNullable<Partial<PreloadApi>['worktrees']>
 
@@ -28,22 +34,37 @@ export function createWebWorktreeRemovalCalls(): Pick<
       registrationOnly
     }) => {
       invalidateRuntimeWorktreeCaches()
-      return callRuntimeResult<RemoveWorktreeResult>(
-        'worktree.rm',
-        {
-          worktree: toRuntimeWorktreeSelector(worktreeId),
-          ...(hostId ? { hostId } : {}),
-          force,
-          // An older host strips registrationOnly; keeping the branch still holds there.
-          ...(registrationOnly ? { registrationOnly: true, deleteBranch: false } : {}),
-          ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),
-          // Forward Force Delete waiver or paired clients stay wedged (#11960).
-          allowUnverifiedPtyStop,
-          runHooks: skipArchive !== true
-        },
-        // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.
-        worktreeRemovalReplyTimeoutMs(skipArchive !== true, approvedNestedWorktrees?.length)
+      const params = {
+        worktree: toRuntimeWorktreeSelector(worktreeId),
+        ...(hostId ? { hostId } : {}),
+        force,
+        // An older host strips registrationOnly; keeping the branch still holds there.
+        ...(registrationOnly ? { registrationOnly: true, deleteBranch: false } : {}),
+        ...(approvedNestedWorktrees ? { approvedNestedWorktrees } : {}),
+        // Forward Force Delete waiver or paired clients stay wedged (#11960).
+        allowUnverifiedPtyStop,
+        runHooks: skipArchive !== true
+      }
+      const timeoutMs = worktreeRemovalReplyTimeoutMs(
+        skipArchive !== true,
+        approvedNestedWorktrees?.length
       )
+      if (registrationOnly) {
+        const target = {
+          kind: 'environment' as const,
+          environmentId: requireActiveEnvironment().id
+        }
+        const { proof } = await scanOwnedWorkspaceCleanup(
+          target,
+          { worktreeIds: [worktreeId], refreshActivity: true },
+          { timeoutMs }
+        )
+        return callRuntimeRpc<RemoveWorktreeResult>(target, 'worktree.rm', params, {
+          timeoutMs,
+          ...registrationRemovalRpcOwner(proof, target, worktreeId)
+        })
+      }
+      return callRuntimeResult<RemoveWorktreeResult>('worktree.rm', params, timeoutMs)
     }
   }
 }

@@ -22,6 +22,7 @@ import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-
 import { translate } from '@/i18n/i18n'
 import { invalidateWorkspaceCleanupScanProgress } from './workspace-cleanup-scan-progress'
 import { assertWorkspaceCleanupAgentStopApproved } from './workspace-cleanup-agent-evidence'
+import type { WorktreeRegistrationRemovalProof } from '../worktrees/teardown/worktree-registration-removal-proof'
 
 export type WorkspaceCleanupFailure = {
   worktreeId: string
@@ -88,6 +89,7 @@ export async function removeWorkspaceCleanupCandidates(
     target: WorkspaceCleanupRemovalTarget
     candidate: WorkspaceCleanupCandidate
     sameIdSurvivingHostId?: ExecutionHostId
+    registrationRemovalProof?: WorktreeRegistrationRemovalProof
     ignoreWorkspaceCleanupScanSurvivors?: boolean
   }[] = []
 
@@ -99,6 +101,7 @@ export async function removeWorkspaceCleanupCandidates(
     targetsToRemove.push({
       target: preflight.target,
       candidate: preflight.candidate,
+      registrationRemovalProof: preflight.registrationRemovalProof,
       ...(preflight.sameIdSurvivingHostId
         ? { sameIdSurvivingHostId: preflight.sameIdSurvivingHostId }
         : {})
@@ -124,9 +127,13 @@ export async function removeWorkspaceCleanupCandidates(
 
   // Why: nested workspaces can belong to different repos; parent removal must
   // not race child cleanup hooks, PTY teardown, or metadata deletion.
-  for (const { target, candidate, sameIdSurvivingHostId, ignoreWorkspaceCleanupScanSurvivors } of [
-    ...targetsToRemove
-  ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
+  for (const {
+    target,
+    candidate,
+    sameIdSurvivingHostId,
+    ignoreWorkspaceCleanupScanSurvivors,
+    registrationRemovalProof
+  } of [...targetsToRemove].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
       { id: candidate.worktreeId, executionHostId: target.executionHostId },
       shouldForceWorkspaceCleanupRemoval(candidate),
@@ -134,7 +141,9 @@ export async function removeWorkspaceCleanupCandidates(
       // preserved-branch warnings would stack one toast per removed row.
       {
         suppressPreservedBranchToast: true,
-        ...(candidate.git.checkoutMissing ? { registrationOnly: true } : {}),
+        ...(candidate.git.checkoutMissing
+          ? { registrationOnly: true, registrationRemovalProof }
+          : {}),
         assertBeforeDispatch: () =>
           assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),
         ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {}),

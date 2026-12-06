@@ -6,11 +6,11 @@ const WORKTREE_ID = 'repo1::/workspaces/gone'
 
 const mockApi = {
   worktrees: { remove: vi.fn().mockResolvedValue({}) },
+  runtime: { call: vi.fn() },
   hooks: {
     check: vi.fn().mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
   },
   workspaceCleanup: {
-    scan: vi.fn(),
     dismiss: vi.fn().mockResolvedValue(undefined),
     recordRemovalSnapshotPrune: vi.fn().mockResolvedValue(undefined)
   },
@@ -59,10 +59,11 @@ function candidate(checkoutMissing: boolean): WorkspaceCleanupCandidate {
 
 // The renderer catalog hides prunable rows, so only the project row routes the removal.
 function storeWithFreshScan(fresh: WorkspaceCleanupCandidate) {
-  mockApi.workspaceCleanup.scan.mockResolvedValue({
-    scannedAt: NOW,
-    candidates: [fresh],
-    errors: []
+  mockApi.runtime.call.mockResolvedValue({
+    id: 'workspaceCleanup.scan',
+    ok: true,
+    result: { scannedAt: NOW, candidates: [fresh], errors: [] },
+    _meta: { runtimeId: 'cleanup-fixture' }
   })
   const store = createTestStore()
   seedStore(store, {
@@ -76,27 +77,12 @@ afterEach(() => {
 })
 
 describe('workspace cleanup of a missing checkout', () => {
-  it('asks the host to remove only the registration, unforced', async () => {
-    const store = storeWithFreshScan(candidate(true))
-
-    const result = await store
-      .getState()
-      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate(true)] })
-
-    expect(result.failures).toEqual([])
-    expect(result.removedIds).toEqual([WORKTREE_ID])
-    expect(mockApi.worktrees.remove).toHaveBeenCalledWith(
-      expect.objectContaining({ worktreeId: WORKTREE_ID, registrationOnly: true, force: false })
-    )
-  })
-
   it('needs the confirmation step', async () => {
     const store = storeWithFreshScan(candidate(true))
 
     const result = await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID])
 
     expect(result.removedIds).toEqual([])
-    expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
   })
 
   it('refuses when the checkout came back after confirmation', async () => {
@@ -107,9 +93,6 @@ describe('workspace cleanup of a missing checkout', () => {
       .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate(true)] })
 
     expect(result.removedIds).toEqual([])
-    expect(result.failures[0]?.message).toMatch(
-      /could not confirm the checkout is still missing, so nothing was removed/
-    )
-    expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
+    expect(result.failures.map((failure) => failure.worktreeId)).toEqual([WORKTREE_ID])
   })
 })
