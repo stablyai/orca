@@ -24,7 +24,16 @@ export const EndpointProfileUpdateParams = lazyZodSchema(() =>
   z.strictObject({
     id: z.string().min(1).max(64),
     label: label().optional(),
-    agents: agents().optional()
+    agents: agents().optional(),
+    defaultModel: z.string().trim().min(1).max(200).nullable().optional(),
+    allowAutomations: z.boolean().optional()
+  })
+)
+
+export const EndpointProfileSelectParams = lazyZodSchema(() =>
+  z.strictObject({
+    agent: z.enum(ENDPOINT_PROFILE_AGENTS),
+    id: z.string().min(1).max(64).nullable()
   })
 )
 

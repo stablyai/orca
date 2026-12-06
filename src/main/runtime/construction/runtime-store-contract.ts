@@ -140,6 +140,7 @@ export type RuntimeStore = {
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+    activeEndpointProfileIds?: GlobalSettings['activeEndpointProfileIds']
     activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
     activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
     activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']

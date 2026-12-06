@@ -18,6 +18,18 @@ export type EndpointProfile = {
   models?: string[]
   presetId?: string
   agents: EndpointProfileAgent[]
+  /** Sent to the agent as its model; chosen from `models`. */
+  defaultModel?: string
+  /** Automations and bots may use the profile; off unless the person opts in. */
+  allowAutomations?: boolean
+}
+
+/** The profile each agent's new sessions use; an agent without one keeps its own configuration. */
+export type EndpointProfileActiveIds = Partial<Record<EndpointProfileAgent, string>>
+
+/** Persisted in GlobalSettings; absent means each agent's own configuration. */
+export type EndpointProfileGlobalSettings = {
+  activeEndpointProfileIds?: EndpointProfileActiveIds
 }
 
 /** What every client sees: the key is reduced to a hint. */
@@ -28,6 +40,8 @@ export type EndpointProfileSummary = Omit<EndpointProfile, 'apiKey'> & {
 
 export type EndpointProfilesState = {
   profiles: EndpointProfileSummary[]
+  /** Ids of profiles that still exist; hosts that predate selection omit it. */
+  active?: EndpointProfileActiveIds
   protection: SecretAtRestProtection | null
   /** Set when the saved file cannot be opened here; 'sealed-elsewhere' means desktop vs orcad mismatch. */
   unreadable?: 'sealed-elsewhere' | 'unreadable'
@@ -48,6 +62,15 @@ export type EndpointProfileUpdateInput = {
   id: string
   label?: string
   agents?: EndpointProfileAgent[]
+  /** null clears it. */
+  defaultModel?: string | null
+  allowAutomations?: boolean
+}
+
+/** `id: null` returns the agent to its own configuration. */
+export type EndpointProfileSelectInput = {
+  agent: EndpointProfileAgent
+  id: string | null
 }
 
 export type EndpointProfileTestResult =

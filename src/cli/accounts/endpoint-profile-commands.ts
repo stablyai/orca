@@ -13,7 +13,11 @@ import {
   type EndpointProfileAddInput,
   type EndpointProfileAgent,
   type EndpointProfileProtocol,
-  type EndpointProfilesState
+  type EndpointProfileSelectInput,
+  type EndpointProfilesState,
+  type EndpointProfileSummary,
+  type EndpointProfileTestResult,
+  type EndpointProfileUpdateInput
 } from '../../shared/endpoint-profiles/endpoint-profile-types'
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
@@ -94,7 +98,11 @@ function addInputFromFlags(ctx: HandlerContext): Omit<EndpointProfileAddInput, '
 async function callProfileMethod(
   ctx: HandlerContext,
   method: string,
-  params?: EndpointProfileAddInput | { id: string }
+  params?:
+    | EndpointProfileAddInput
+    | EndpointProfileSelectInput
+    | EndpointProfileUpdateInput
+    | { id: string }
 ): Promise<RuntimeRpcSuccess<EndpointProfilesState>> {
   rejectRemoteSelectionFlags(
     ctx.flags,
@@ -119,6 +127,11 @@ function agentsText(agents: readonly EndpointProfileAgent[]): string {
   return agents.length > 0 ? agents.join(', ') : 'no agents'
 }
 
+function usedByText(state: EndpointProfilesState, profile: EndpointProfileSummary): string {
+  const used = ENDPOINT_PROFILE_AGENTS.filter((agent) => state.active?.[agent] === profile.id)
+  return used.length > 0 ? `  [in use: ${used.join(', ')}]` : ''
+}
+
 function formatProfiles(state: EndpointProfilesState): string {
   if (state.unreadable) {
     return 'Orca cannot read the saved endpoint profiles on this host.'
@@ -129,9 +142,30 @@ function formatProfiles(state: EndpointProfilesState): string {
   return state.profiles
     .map(
       (profile) =>
-        `${profile.id}  ${profile.label}  [${profile.protocol}]  ${profile.baseUrl}  key ${profile.keyHint ?? 'saved'}  (${agentsText(profile.agents)})`
+        `${profile.id}  ${profile.label}  [${profile.protocol}]  ${profile.baseUrl}  key ${profile.keyHint ?? 'saved'}  (${agentsText(profile.agents)})${usedByText(state, profile)}`
     )
     .join('\n')
+}
+
+async function resolveProfileId(ctx: HandlerContext, reference: string): Promise<string> {
+  const { result } = await callProfileMethod(ctx, 'accounts.endpointProfilesState')
+  const matches = result.profiles.filter(
+    (profile) => profile.id === reference || profile.label === reference
+  )
+  if (matches.length !== 1) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      matches.length === 0
+        ? `No endpoint profile "${reference}". See \`orca account profile list\`.`
+        : `Several profiles are named "${reference}"; pass the id.`
+    )
+  }
+  return matches[0].id
+}
+
+function yesNoFlag(ctx: HandlerContext, name: string): boolean | undefined {
+  const value = stringFlag(ctx, name)
+  return value === undefined ? undefined : oneOf(name, value, ['yes', 'no'] as const) === 'yes'
 }
 
 export const ENDPOINT_PROFILE_HANDLERS: Record<string, CommandHandler> = {
@@ -168,6 +202,68 @@ export const ENDPOINT_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     }
     printResult(
       await callProfileMethod(ctx, 'accounts.endpointProfileRemove', { id }),
+      ctx.json,
+      formatProfiles
+    )
+  },
+  'account profile select': async (ctx) => {
+    const agent = oneOf('agent', stringFlag(ctx, 'agent') ?? '', ENDPOINT_PROFILE_AGENTS)
+    const reference = stringFlag(ctx, 'profile')
+    if (!reference) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --profile <id|label|system>; `system` returns the agent to its own configuration.'
+      )
+    }
+    const id = reference === 'system' ? null : await resolveProfileId(ctx, reference)
+    const input: EndpointProfileSelectInput = { agent, id }
+    printResult(
+      await callProfileMethod(ctx, 'accounts.endpointProfileSelect', input),
+      ctx.json,
+      formatProfiles
+    )
+  },
+  'account profile test': async (ctx) => {
+    const reference = stringFlag(ctx, 'id')
+    if (!reference) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass the profile id or label from `orca account profile list`.'
+      )
+    }
+    const result = await ctx.client.call<EndpointProfileTestResult>(
+      'accounts.endpointProfileTest',
+      {
+        id: await resolveProfileId(ctx, reference)
+      }
+    )
+    printResult(result, ctx.json, (outcome) =>
+      outcome.ok ? `Reachable. Models: ${outcome.models.join(', ')}` : `Failed: ${outcome.error}`
+    )
+  },
+  'account profile set': async (ctx) => {
+    const reference = stringFlag(ctx, 'id')
+    if (!reference) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass the profile id or label from `orca account profile list`.'
+      )
+    }
+    const model = stringFlag(ctx, 'default-model')
+    const allowAutomations = yesNoFlag(ctx, 'allow-automations')
+    if (model === undefined && allowAutomations === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass --default-model <model|none> and/or --allow-automations yes|no.'
+      )
+    }
+    const input: EndpointProfileUpdateInput = {
+      id: await resolveProfileId(ctx, reference),
+      ...(model === undefined ? {} : { defaultModel: model === 'none' ? null : model }),
+      ...(allowAutomations === undefined ? {} : { allowAutomations })
+    }
+    printResult(
+      await callProfileMethod(ctx, 'accounts.endpointProfileUpdate', input),
       ctx.json,
       formatProfiles
     )

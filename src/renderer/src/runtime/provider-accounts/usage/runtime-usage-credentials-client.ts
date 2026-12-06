@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type {
   EndpointProfileAddInput,
+  EndpointProfileSelectInput,
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
@@ -153,6 +154,7 @@ export type EndpointProfileCall =
   | { action: 'add'; input: EndpointProfileAddInput }
   | { action: 'update'; input: EndpointProfileUpdateInput }
   | { action: 'remove'; input: { id: string } }
+  | { action: 'select'; input: EndpointProfileSelectInput }
   | { action: 'test'; input: { id: string } }
 
 export function callEndpointProfiles(
@@ -178,6 +180,8 @@ export function callEndpointProfiles(
         return api.update(call.input)
       case 'remove':
         return api.remove(call.input)
+      case 'select':
+        return api.select(call.input)
       case 'test':
         return api.test(call.input)
     }
@@ -193,6 +197,8 @@ export function callEndpointProfiles(
       return callHost(environmentId, 'accounts.endpointProfileUpdate', call.input, capability)
     case 'remove':
       return callHost(environmentId, 'accounts.endpointProfileRemove', call.input, capability)
+    case 'select':
+      return callHost(environmentId, 'accounts.endpointProfileSelect', call.input, capability)
     case 'test':
       return callHost(environmentId, 'accounts.endpointProfileTest', call.input, capability)
   }

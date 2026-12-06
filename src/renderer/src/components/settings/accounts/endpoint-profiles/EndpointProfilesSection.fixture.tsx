@@ -15,7 +15,8 @@ const PROFILES: EndpointProfileSummary[] = [
     keyHint: 'sk-…a1b2',
     models: ['qwen3-coder-plus', 'qwen3-max', 'qwen3-coder-flash'],
     presetId: 'qwencloud-token-plan-intl-openai',
-    agents: ['qwen-code']
+    agents: ['qwen-code'],
+    defaultModel: 'qwen3-coder-plus'
   },
   {
     id: 'p2',
@@ -32,7 +33,8 @@ const PROFILES: EndpointProfileSummary[] = [
     protocol: 'openai',
     baseUrl: 'http://localhost:4000/v1',
     keyHint: null,
-    agents: []
+    agents: ['qwen-code'],
+    allowAutomations: true
   }
 ]
 
@@ -43,6 +45,7 @@ function seed(state: EndpointProfilesState): () => void {
       add: () => Promise.resolve(state),
       update: () => Promise.resolve(state),
       remove: () => Promise.resolve(state),
+      select: () => Promise.resolve(state),
       test: () => Promise.resolve({ ok: true, models: ['qwen3-coder-plus'] })
     }
   }
@@ -50,7 +53,7 @@ function seed(state: EndpointProfilesState): () => void {
 
 export const list = defineFixture({
   width: 720,
-  setup: seed({ profiles: PROFILES, protection: 'sealed' }),
+  setup: seed({ profiles: PROFILES, active: { 'qwen-code': 'p1' }, protection: 'sealed' }),
   render: () => (
     <div className="settings-view-shell bg-background p-8 text-foreground">
       <EndpointProfilesSection host={LOCAL_USAGE_CREDENTIAL_HOST} />
@@ -60,7 +63,7 @@ export const list = defineFixture({
 
 export const empty = defineFixture({
   ...list,
-  setup: seed({ profiles: [], protection: null })
+  setup: seed({ profiles: [], active: {}, protection: null })
 })
 
 export const adding = defineFixture({

@@ -111,5 +111,45 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id'],
     positionalArgs: ['id'],
     examples: ['orca account profile rm 3f2c1a9e-0000-4000-8000-000000000000']
+  },
+  {
+    path: ['account', 'profile', 'select'],
+    summary: 'Choose the endpoint profile an agent uses for new sessions on this Orca host',
+    usage:
+      'orca account profile select --agent claude|qwen-code --profile <id|label|system> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'profile'],
+    notes: [
+      '--profile takes an id or label from `orca account profile list`, or `system` to return the agent to its own configuration.',
+      'The profile must list the agent. New sessions use it; running ones keep what they started with. Qwen Code runs on OpenAI-compatible profiles only.',
+      'Automations and bots skip a profile unless it was opened to them with `orca account profile set --allow-automations yes`.'
+    ],
+    examples: [
+      'orca account profile select --agent qwen-code --profile qwencloud-token-plan-intl-openai',
+      'orca account profile select --agent qwen-code --profile system'
+    ]
+  },
+  {
+    path: ['account', 'profile', 'test'],
+    summary: 'Check that an endpoint profile answers and list its models',
+    usage: 'orca account profile test <id|label> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      'Asks the endpoint for its model list with the saved key; the list is kept for `orca account profile set --default-model`.'
+    ],
+    examples: ['orca account profile test Plan']
+  },
+  {
+    path: ['account', 'profile', 'set'],
+    summary: 'Set the default model or automation access of an endpoint profile',
+    usage:
+      'orca account profile set <id|label> [--default-model <model|none>] [--allow-automations yes|no] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id', 'default-model', 'allow-automations'],
+    positionalArgs: ['id'],
+    notes: [
+      '--default-model must be one of the models `orca account profile test` or Settings > AI Provider Accounts last listed; it is sent to the agent as its model. `none` clears it.',
+      'QwenCloud Token Plan is for interactive coding tools, so automations and bots skip a profile unless --allow-automations yes.'
+    ],
+    examples: ['orca account profile set Plan --default-model qwen3-coder-plus']
   }
 ]

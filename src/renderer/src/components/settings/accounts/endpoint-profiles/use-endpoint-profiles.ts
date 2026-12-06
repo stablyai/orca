@@ -4,6 +4,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   EndpointProfileAddInput,
+  EndpointProfileSelectInput,
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
@@ -139,6 +140,10 @@ export function useEndpointProfiles(owner: RuntimeClientTarget = LOCAL_OWNER) {
         : run(input.id, async () => {
             setState(await callEndpointProfiles(ownerTarget(), { action: 'update', input }))
           }),
+    select: (input: EndpointProfileSelectInput) =>
+      run(input.id ?? input.agent, async () => {
+        setState(await callEndpointProfiles(ownerTarget(), { action: 'select', input }))
+      }),
     remove: (id: string) =>
       run(id, async () => {
         setState(await callEndpointProfiles(ownerTarget(), { action: 'remove', input: { id } }))

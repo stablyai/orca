@@ -2,12 +2,14 @@ import { defineMethod } from '../../core'
 import {
   EndpointProfileAddParams,
   EndpointProfileIdParams,
+  EndpointProfileSelectParams,
   EndpointProfileUpdateParams
 } from '../../../../../shared/rpc-contract/accounts/endpoint-profile-params'
 import {
   addEndpointProfile,
   getEndpointProfilesState,
   removeEndpointProfile,
+  selectEndpointProfile,
   testEndpointProfile,
   updateEndpointProfile
 } from '../../../../endpoint-profiles/endpoint-profile-commands'
@@ -19,28 +21,35 @@ export const ENDPOINT_PROFILE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async () => getEndpointProfilesState()
+    handler: async (_, { runtime }) => getEndpointProfilesState(runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileAdd',
     permission: 'accounts-admin',
     share: 'not-shared',
     params: EndpointProfileAddParams,
-    handler: async (params) => addEndpointProfile(params)
+    handler: async (params, { runtime }) => addEndpointProfile(params, runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileUpdate',
     permission: 'accounts-admin',
     share: 'not-shared',
     params: EndpointProfileUpdateParams,
-    handler: async (params) => updateEndpointProfile(params)
+    handler: async (params, { runtime }) => updateEndpointProfile(params, runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileRemove',
     permission: 'accounts-admin',
     share: 'not-shared',
     params: EndpointProfileIdParams,
-    handler: async (params) => removeEndpointProfile(params)
+    handler: async (params, { runtime }) => removeEndpointProfile(params, runtime.requireStore())
+  }),
+  defineMethod({
+    name: 'accounts.endpointProfileSelect',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: EndpointProfileSelectParams,
+    handler: async (params, { runtime }) => selectEndpointProfile(params, runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.endpointProfileTest',
