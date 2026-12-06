@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type SetStateAction } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../src/shared/execution-host/execution-host-health'
@@ -18,6 +18,7 @@ import {
 } from '../worktree/execution-hosts/server-workspaces'
 import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
 import { cachedHostWorktrees } from './catalog/host-list-queries'
+import type { HostCatalogFailure, HostWorktreeDisplay } from './catalog/host-worktree-display'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
 
 export function useHostScreenState(
@@ -27,11 +28,20 @@ export function useHostScreenState(
   const queryClient = useQueryClient()
   // The rows this world last read for the host, so a reopened list paints them in its first frame.
   const [initialCache] = useState(() => cachedHostWorktrees(queryClient, hostId))
+  const [catalogHostId, setCatalogHostId] = useState(hostId)
   const clientRef = useRef<RpcClient | null>(null)
-  const [worktrees, setWorktrees] = useState<Worktree[]>(initialCache ?? [])
-  const [worktreesLoaded, setWorktreesLoaded] = useState(initialCache != null)
+  const [worktreeDisplay, setWorktreeDisplay] = useState<HostWorktreeDisplay>({
+    rows: initialCache ?? [],
+    source: 'restored'
+  })
+  const setWorktrees = useCallback((update: SetStateAction<Worktree[]>) => {
+    setWorktreeDisplay((current) => {
+      const rows = typeof update === 'function' ? update(current.rows) : update
+      return current.rows === rows ? current : { ...current, rows }
+    })
+  }, [])
   // Retain catalog failure codes so broken hosts do not render as empty; clear on success (STA-3123).
-  const [catalogError, setCatalogError] = useState<string | null>(null)
+  const [catalogError, setCatalogError] = useState<HostCatalogFailure | null>(null)
   // Highlight local navigation immediately instead of waiting for the next poll.
   const [optimisticActiveWorktreeIdentity, setOptimisticActiveWorktreeIdentity] = useState<
     string | null
@@ -76,6 +86,15 @@ export function useHostScreenState(
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set())
   const [showPinnedInGroups, setShowPinnedInGroups] = useState(false)
   const [hostProjectGroups, setHostProjectGroups] = useState<readonly ProjectGroup[]>([])
+
+  if (catalogHostId !== hostId) {
+    const rows = cachedHostWorktrees(queryClient, hostId) ?? []
+    setCatalogHostId(hostId)
+    setWorktreeDisplay({ rows, source: 'restored' })
+    setLastKnownWorktrees(rows)
+    setCatalogError(null)
+    setServerWorkspaces(NO_SERVER_WORKSPACES)
+  }
 
   return {
     actionTarget,
@@ -126,7 +145,7 @@ export function useHostScreenState(
     setShowPinnedInGroups,
     setSleptIds,
     setWorktrees,
-    setWorktreesLoaded,
+    setWorktreeDisplay,
     showNewWorktree,
     showWorkspaceOptions,
     showPinnedInGroups,
@@ -135,8 +154,8 @@ export function useHostScreenState(
     view,
     viewRef,
     sleptIds,
-    worktrees,
-    worktreesLoaded
+    worktrees: worktreeDisplay.rows,
+    worktreeDisplay
   }
 }
 

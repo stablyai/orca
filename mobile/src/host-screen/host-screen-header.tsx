@@ -36,6 +36,7 @@ import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { isBotsListRow } from '../bots/use-mobile-bots-list-parts'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
@@ -152,7 +153,12 @@ export function HostScreenHeader({
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
   )
-  const showRefreshLine = useRefreshHint(controller.catalog.revalidating)
+  const showRefreshLine = useRefreshHint(
+    controller.catalog.phase === 'loading' &&
+      controller.sectionsResult.sections.some((section) =>
+        section.data.some(({ view }) => !isBotsListRow(view))
+      )
+  )
   const disconnected = connState !== 'connected'
   // Only on a host that serves MCP servers; a host that hasn't answered yet lists nothing.
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)

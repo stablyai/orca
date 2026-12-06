@@ -2,6 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 import { contentSnapshotId } from './content-snapshot-id'
 // Any catalog of opaque rows: the desktop's own worktree.ps rows or a paired server's.
 type Catalog = { worktrees: unknown[] }
+type SerializeRow = (row: unknown, index: number) => string
+type CatalogSnapshotOptions = {
+  snapshotId?: (contentId: string) => string
+  serializeRow?: SerializeRow
+}
 
 export type WorktreeCatalogSnapshotReply<Result extends Catalog> =
   | (Result & { snapshotId: string })
@@ -17,6 +22,7 @@ const RECENT_SNAPSHOT_LIMIT = 16
 
 // Row hashes only, never row content: eviction costs one full reply, never correctness.
 const recentRowHashes = new Map<string, readonly string[]>()
+const recentPagedRowHashes = new Map<string, readonly string[]>()
 
 type CachedSnapshot = {
   snapshotId: string
@@ -83,12 +89,16 @@ export class WorktreeCatalogRowHashes {
     return rowHashes
   }
 
-  identify(result: Catalog): {
+  identify(
+    result: Catalog,
+    serializeRow?: SerializeRow
+  ): {
     snapshotId: string
     rowHashes: readonly string[]
   } {
     const { rowHashes, cachedRows, allRowsSamePosition, cacheableRows } = this.hashRows(
-      result.worktrees
+      result.worktrees,
+      serializeRow
     )
     if (
       allRowsSamePosition &&
@@ -108,7 +118,10 @@ export class WorktreeCatalogRowHashes {
     return { snapshotId, rowHashes }
   }
 
-  private hashRows(rows: readonly unknown[]): {
+  private hashRows(
+    rows: readonly unknown[],
+    serializeRow?: SerializeRow
+  ): {
     rowHashes: string[]
     cachedRows: unknown[]
     allRowsSamePosition: boolean
@@ -145,7 +158,7 @@ export class WorktreeCatalogRowHashes {
         }
         return last.hash
       }
-      const hash = contentSnapshotId(JSON.stringify(row))
+      const hash = contentSnapshotId(serializeRow ? serializeRow(row, index) : JSON.stringify(row))
       const cloned = cloneForCache(row)
       if (cloned.ok) {
         cachedRows[index] = cloned.value
@@ -167,22 +180,27 @@ const defaultCatalogRowHashes = new WorktreeCatalogRowHashes()
 
 function identify(
   result: Catalog,
-  memo: WorktreeCatalogRowHashes | undefined
+  memo: WorktreeCatalogRowHashes | undefined,
+  serializeRow?: SerializeRow
 ): {
   snapshotId: string
   rowHashes: readonly string[]
 } {
-  return (memo ?? defaultCatalogRowHashes).identify(result)
+  return (memo ?? defaultCatalogRowHashes).identify(result, serializeRow)
 }
 
-function remember(snapshotId: string, rowHashes: readonly string[]): void {
+function remember(
+  recent: Map<string, readonly string[]>,
+  snapshotId: string,
+  rowHashes: readonly string[]
+): void {
   // Delete before set so the entry moves to the newest LRU position.
-  recentRowHashes.delete(snapshotId)
-  recentRowHashes.set(snapshotId, rowHashes)
-  if (recentRowHashes.size > RECENT_SNAPSHOT_LIMIT) {
-    const oldest = recentRowHashes.keys().next().value
+  recent.delete(snapshotId)
+  recent.set(snapshotId, rowHashes)
+  if (recent.size > RECENT_SNAPSHOT_LIMIT) {
+    const oldest = recent.keys().next().value
     if (oldest !== undefined) {
-      recentRowHashes.delete(oldest)
+      recent.delete(oldest)
     }
   }
 }
@@ -211,28 +229,33 @@ export type WorktreeCatalogSnapshotParams = {
 export function resolveWorktreeCatalogSnapshot<Result extends Catalog>(
   result: Result,
   params: { afterSnapshotId: string | null; acceptRowDelta?: true },
-  rowHashes?: WorktreeCatalogRowHashes
+  rowHashes?: WorktreeCatalogRowHashes,
+  options?: CatalogSnapshotOptions
 ): WorktreeCatalogSnapshotReply<Result>
 export function resolveWorktreeCatalogSnapshot<Result extends Catalog>(
   result: Result,
   params: WorktreeCatalogSnapshotParams,
-  rowHashes?: WorktreeCatalogRowHashes
+  rowHashes?: WorktreeCatalogRowHashes,
+  options?: CatalogSnapshotOptions
 ): Result | WorktreeCatalogSnapshotReply<Result>
 export function resolveWorktreeCatalogSnapshot<Result extends Catalog>(
   result: Result,
   params: WorktreeCatalogSnapshotParams,
-  memo?: WorktreeCatalogRowHashes
+  memo?: WorktreeCatalogRowHashes,
+  options?: CatalogSnapshotOptions
 ): Result | WorktreeCatalogSnapshotReply<Result> {
   if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
     return result
   }
   const afterSnapshotId = params.afterSnapshotId ?? null
-  const { snapshotId, rowHashes } = identify(result, memo)
+  const { snapshotId: contentId, rowHashes } = identify(result, memo, options?.serializeRow)
+  const snapshotId = options?.snapshotId?.(contentId) ?? contentId
+  const history = options?.snapshotId ? recentPagedRowHashes : recentRowHashes
   const baseRowHashes =
     params.acceptRowDelta === true && afterSnapshotId !== null
-      ? recentRowHashes.get(afterSnapshotId)
+      ? history.get(afterSnapshotId)
       : undefined
-  remember(snapshotId, rowHashes)
+  remember(history, snapshotId, rowHashes)
   if (afterSnapshotId === snapshotId) {
     return { unchanged: true, snapshotId }
   }

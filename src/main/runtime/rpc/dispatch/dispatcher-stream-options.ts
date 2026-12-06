@@ -30,6 +30,8 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'sendBinary'
   | 'registerBinaryStreamHandler'
   | 'registerBinaryMessageHandler'
+  | 'worktreeCatalogPages'
+  | 'holdWorktreePageReply'
 > & {
   /** What the transport proved the caller may do; absent means this host's owner. */
   callerScope?: RpcCallerScope
@@ -53,6 +55,8 @@ export function rpcContextFromTransport(
     runtime,
     signal: options?.signal,
     requestId: request.id,
+    worktreeCatalogPages: options?.worktreeCatalogPages,
+    holdWorktreePageReply: options?.holdWorktreePageReply,
     connectionId: options?.connectionId,
     // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
     // Capture before middleware yields to a replacement subscribe on the same connection.

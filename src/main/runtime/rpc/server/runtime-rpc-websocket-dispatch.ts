@@ -21,6 +21,7 @@ import {
   runtimeClientRelayCapabilities
 } from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
+import { admitWorktreePageWire } from './runtime-rpc-worktree-page-wire'
 import {
   routeOwnerDeviceViewRequest,
   routePeerViewRequest
@@ -121,6 +122,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       reply(JSON.stringify(this.buildError(request.id, 'bad_request', 'Missing RPC method')))
       return
     }
+
+    const guardedReply = admitWorktreePageWire(request, reply, this.buildError.bind(this))
+    if (!guardedReply) {
+      return
+    }
+    reply = guardedReply
 
     const requestToken =
       typeof (request as Record<string, unknown>).deviceToken === 'string'

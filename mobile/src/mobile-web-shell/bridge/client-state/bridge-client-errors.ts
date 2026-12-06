@@ -33,8 +33,8 @@ export class BridgeClientCapExceededError extends Error {
 
 // Unreadable replies are delivery-unknown: desktop execution already happened, so definite failure would invite replay.
 export class BridgeReplyRefusedError extends Error {
-  constructor(refusal: BridgeRefusal) {
-    super(`the reply could not be read (${refusal})`)
+  constructor(readonly code: BridgeRefusal) {
+    super(`the reply could not be read (${code})`)
     this.name = 'BridgeReplyRefusedError'
     markRpcDeliveryUnknown(this)
   }

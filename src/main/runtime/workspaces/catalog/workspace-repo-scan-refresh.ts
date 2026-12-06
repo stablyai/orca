@@ -24,7 +24,10 @@ import {
   peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
+import {
+  runtimeResultForObservation,
+  withRuntimeWorktreeInventory
+} from './runtime-worktree-catalog-read'
 import {
   needsWorktreeCatalogHygieneClaim,
   worktreeCatalogHygienePlan
@@ -48,9 +51,12 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     ) {
       // Known rows only while nothing has invalidated them; otherwise last stored rows, as non-authoritative.
       const known = peekWorktreeCatalog(repo, runtimeKey)
-      return known?.current
-        ? runtimeResultForObservation(known.observation)
-        : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return withRuntimeWorktreeInventory(
+        known?.current
+          ? runtimeResultForObservation(known.observation)
+          : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) },
+        'unobserved'
+      )
     }
     // Admission and the owner route must agree: a route replaced while the distro check ran is not read.
     const live = this.store
@@ -76,7 +82,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       : createLocalAdminFingerprintVerifier(repo)
     const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
-    const { observation, superseded } = await readWorktreeCatalog(
+    const { observation, superseded, unverifiedReuse } = await readWorktreeCatalog(
       repo,
       runtimeKey,
       {
@@ -120,13 +126,22 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       const fallback = peekWorktreeCatalog(repo, runtimeKey)
       if (fallback?.current) {
         const lastGood = runtimeResultForObservation(fallback.observation)
-        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+        return withRuntimeWorktreeInventory(
+          lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood,
+          'failed'
+        )
       }
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return withRuntimeWorktreeInventory(
+        { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) },
+        'failed'
+      )
     }
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.
-    return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
+    return withRuntimeWorktreeInventory(
+      superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result,
+      superseded ? 'unobserved' : unverifiedReuse ? 'timed-out-cached' : 'current'
+    )
   }
 
   protected listStoredWorktreesForResolution(repo: Repo): GitWorktreeInfo[] {

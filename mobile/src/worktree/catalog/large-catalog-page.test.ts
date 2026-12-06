@@ -15,6 +15,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/pairing'
+import { setAppEnvironment } from '@orca/test-host/shared/app-lifecycle/app-environment'
 import { MOBILE_BRIDGE_MAX_REPLY_BYTES } from '@orca/test-host/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/runtime-rpc'
@@ -26,6 +27,21 @@ import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
 import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '@orca/test-mobile/transport/rpc/rpc-wire-types'
 import { readWorktreeCatalogSnapshot } from '@orca/test-mobile/worktree/catalog/worktree-catalog-snapshot-client'
+import { readHostedWorktreeCatalogSnapshot } from '@orca/test-mobile/worktree/catalog/worktree-catalog-page-read'
+import { WORKTREE_PS_PAGE_MAX_BYTES } from '@orca/test-host/shared/worktree/catalog/worktree-catalog-pages'
+import { worktreeInventoryCoverage } from '@orca/test-host/main/runtime/workspaces/catalog/runtime-worktree-inventory-coverage'
+import { getRepoExecutionHostId } from '@orca/test-host/shared/execution-host/execution-host'
+import { getRepoHostIdentity } from '@orca/test-host/shared/repository/repo-host-identity'
+import { NO_WORKSPACE_ROW_FILTERS } from '@orca/test-host/shared/workspace-view/workspace-row-filters'
+import type { Repo } from '@orca/test-host/shared/repository/repo-types'
+import { getWorktreeRowIdentity } from '@orca/test-mobile/worktree/row-presentation/worktree-host-row-identity'
+import {
+  buildSections,
+  NO_PROJECT_SECTION_CATALOG
+} from '@orca/test-mobile/worktree/workspace-list/workspace-list-sections'
+import { hostCatalogDependencies } from '@orca/test-mobile/host-screen/workspace-list/host-catalog-dependencies'
+import { hostSectionCounts } from '@orca/test-mobile/host-screen/workspace-list/host-section-counts'
+import type { Worktree } from '@orca/test-mobile/worktree/workspace-list/workspace-list-types'
 import {
   createBridgePortPair,
   disposeBridgePortPair
@@ -38,12 +54,12 @@ afterEach(async () => {
   }
 })
 
-// Invented rows at the size of a busy desktop: a third of the workspaces live on paired servers,
+// Invented rows at the size of a busy desktop: a third of the workspaces are stored SSH rows,
 // and one long-lived workspace carries hundreds of agents.
 function inventedRows(count: number): Record<string, unknown>[] {
   return Array.from({ length: count }, (_, index) => {
     const repo = `repo-${index % 40}`
-    const server = index % 3 === 0 ? `server-${index % 4}` : null
+    const server = index % 3 === 0 ? `ssh:box-${index % 4}` : null
     const path = `/work/${repo}/workspace-${index}`
     return {
       worktreeId: `${repo}::${path}`,
@@ -53,7 +69,7 @@ function inventedRows(count: number): Record<string, unknown>[] {
       branch: `feature/branch-name-${index}`,
       displayName: `Workspace number ${index}`,
       path,
-      hostId: server ? `runtime:${server}` : 'local',
+      hostId: server ?? 'local',
       liveTerminalCount: index % 5,
       hasAttachedPty: index % 5 > 0,
       unread: index % 9 === 0,
@@ -64,7 +80,7 @@ function inventedRows(count: number): Record<string, unknown>[] {
       preview: '',
       parent: { kind: 'none', detail: 'd'.repeat(150) },
       workspaceLineage: { parent: null, origin: 'o'.repeat(90) },
-      notes: 'f'.repeat(1400),
+      notes: 'f'.repeat(2100),
       agents: Array.from({ length: index === 7 ? 940 : index % 2 }, (_agent, pane) => ({
         paneKey: `tab-${index}:${pane}:${'k'.repeat(60)}`,
         state: 'working',
@@ -78,15 +94,45 @@ function inventedRows(count: number): Record<string, unknown>[] {
   })
 }
 
-async function startDesktop(list: { rows: Record<string, unknown>[] }) {
+async function startDesktop(list: { rows: Record<string, unknown>[]; repos?: Repo[] }) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-page-catalog-'))
+  setAppEnvironment({
+    getPath: () => userDataPath,
+    getAppPath: () => userDataPath,
+    getVersion: () => '0.0.0',
+    isPackaged: () => false,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200) => ({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rows are opaque to every hop under test; only their size and ids matter here.
-    worktrees: list.rows.slice(0, limit) as never,
-    totalCount: list.rows.length,
-    truncated: list.rows.length > limit
-  }))
+  vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200, ...options) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies synthetic wire rows rather than PTY/backend records.
+    const worktrees = list.rows.slice(0, limit) as never[]
+    const repos = list.repos ?? []
+    const inventory = new Map(
+      repos.map((repo) => [
+        getRepoHostIdentity(repo),
+        {
+          path: repo.path,
+          outcome:
+            repo.id === 'cold-local'
+              ? ('failed' as const)
+              : getRepoExecutionHostId(repo).startsWith('ssh:')
+                ? ('last-stored' as const)
+                : ('current' as const)
+        }
+      ])
+    )
+    return {
+      worktrees,
+      totalCount: list.rows.length,
+      truncated: list.rows.length > limit,
+      ...(options[3]?.includeCoverage
+        ? { coverage: worktreeInventoryCoverage(inventory, repos, worktrees) }
+        : {})
+    }
+  })
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,
@@ -147,58 +193,90 @@ async function openPage(app: RpcClient): Promise<RpcClient> {
 
 const WORKSPACES = 4_030
 
-// Each test starts a real desktop server, pairs a phone over an encrypted socket and moves a 10 MB list.
+function catalogPage(method: string, params: unknown): unknown {
+  return method === 'worktree.ps' && params && typeof params === 'object' && 'page' in params
+    ? params.page
+    : null
+}
+
+// Each test pairs a phone over a real encrypted socket and reads through the page bridge.
 describe('a phone page listing a desktop with thousands of workspaces', { timeout: 60_000 }, () => {
-  it('lists every workspace, and keeps reading changes on top of that list', async () => {
+  it('keeps the legacy read and delta for a desktop without paging', async () => {
     const list = { rows: inventedRows(WORKSPACES) }
     // The whole list is larger than the app can hand its page in one reply.
-    expect(Buffer.byteLength(JSON.stringify(list.rows))).toBeGreaterThan(
-      MOBILE_BRIDGE_MAX_REPLY_BYTES
+    const bytes = Buffer.byteLength(JSON.stringify(list.rows))
+    expect(bytes).toBeGreaterThan(12_000_000)
+    expect(bytes).toBeGreaterThan(MOBILE_BRIDGE_MAX_REPLY_BYTES)
+    const app = await connectApp(await startDesktop(list))
+    const page = await openPage(
+      appClientWith(app, (send) => async (...args) => {
+        expect(catalogPage(args[0], args[1])).toBeNull()
+        const reply = await send(...args)
+        if (args[0] === 'status.get' && reply.ok) {
+          return { ...reply, result: { capabilities: [] } }
+        }
+        return reply
+      })
     )
-    const page = await openPage(await connectApp(await startDesktop(list)))
 
-    const catalog = await readWorktreeCatalogSnapshot(page, undefined)
+    const catalog = await readHostedWorktreeCatalogSnapshot(page, undefined)
+    expect(catalog.paged).toBeUndefined()
     expect(catalog.worktrees).toHaveLength(WORKSPACES)
     // The desktop orders pinned and unread rows first, so the busiest workspace is found by id.
     const busiest = catalog.worktrees.find((row) => row.worktreeId === list.rows[7]!.worktreeId)
     expect(busiest?.agents).toHaveLength(940)
 
     list.rows = [...list.rows, ...inventedRows(WORKSPACES + 1).slice(-1)]
-    const next = await readWorktreeCatalogSnapshot(page, catalog)
+    const next = await readHostedWorktreeCatalogSnapshot(page, catalog)
     expect(next.worktrees).toHaveLength(WORKSPACES + 1)
   })
 
   it('reads one consistent list when the list changes during the read', async () => {
     const list = { rows: inventedRows(WORKSPACES) }
     const app = await connectApp(await startDesktop(list))
-    let partReads = 0
+    let pageReads = 0
+    let scans = 0
     const page = await openPage(
-      appClientWith(app, (send) => (...args) => {
-        if (args[0] === 'rpc.readStagedReply' && (partReads += 1) === 1) {
+      appClientWith(app, (send) => async (...args) => {
+        const page = catalogPage(args[0], args[1])
+        if (page && typeof page === 'object' && 'cursor' in page && ++pageReads === 1) {
           list.rows = inventedRows(12)
         }
-        return send(...args)
+        if (page && typeof page === 'object' && 'reader' in page) {
+          scans += 1
+        }
+        const reply = await send(...args)
+        if (page) {
+          expect(Buffer.byteLength(JSON.stringify(reply))).toBeLessThanOrEqual(
+            WORKTREE_PS_PAGE_MAX_BYTES
+          )
+        }
+        return reply
       })
     )
 
-    const catalog = await readWorktreeCatalogSnapshot(page, undefined)
-    expect(partReads).toBeGreaterThan(1)
-    expect(catalog.worktrees).toHaveLength(WORKSPACES)
+    const expected = list.rows.map((row) => row.worktreeId).sort()
+    const catalog = await readHostedWorktreeCatalogSnapshot(page, undefined)
+    expect(pageReads).toBeGreaterThan(1)
+    expect(scans).toBe(1)
+    expect(catalog.worktrees.map((row) => row.worktreeId).sort()).toEqual(expected)
 
-    expect((await readWorktreeCatalogSnapshot(page, catalog)).worktrees).toHaveLength(12)
+    expect((await readHostedWorktreeCatalogSnapshot(page, catalog)).worktrees).toHaveLength(12)
   })
 
   it('fails a read whose connection drops part-way, and reads the list after reconnecting', async () => {
     const list = { rows: inventedRows(WORKSPACES) }
     const app = await connectApp(await startDesktop(list))
     let listRequests = 0
-    let partReads = 0
+    let pageReads = 0
     const page = await openPage(
       appClientWith(app, (send) => (...args) => {
-        listRequests += args[0] === 'rpc.callInParts' ? 1 : 0
+        const page = catalogPage(args[0], args[1])
+        if (page && typeof page === 'object' && 'reader' in page) {
+          listRequests += 1
+        }
         const sent = send(...args)
-        if (args[0] === 'rpc.readStagedReply' && (partReads += 1) === 2) {
-          // The network drops under the part requests: they fail, and the desktop frees the kept reply.
+        if (page && typeof page === 'object' && 'cursor' in page && ++pageReads === 2) {
           appSockets.at(-1)!.close()
         }
         return sent
@@ -206,17 +284,46 @@ describe('a phone page listing a desktop with thousands of workspaces', { timeou
     )
 
     // The page does not ask again by itself: the list screen reads again once the app reconnects.
-    await expect(readWorktreeCatalogSnapshot(page, undefined)).rejects.toThrow()
+    await expect(readHostedWorktreeCatalogSnapshot(page, undefined)).rejects.toThrow()
     expect(listRequests).toBe(1)
     await vi.waitFor(
       () => expect([appSockets.length > 1, app.getState()]).toEqual([true, 'connected']),
       { timeout: 20_000 }
     )
-    expect((await readWorktreeCatalogSnapshot(page, undefined)).worktrees).toHaveLength(WORKSPACES)
+    expect((await readHostedWorktreeCatalogSnapshot(page, undefined)).worktrees).toHaveLength(
+      WORKSPACES
+    )
   })
 
-  it('falls back to the single request on a desktop that predates reading in parts', async () => {
-    const list = { rows: inventedRows(40) }
+  it('loads all identities when the legacy bridge refuses the 12 MB catalog', async () => {
+    const rows = inventedRows(WORKSPACES)
+    rows[1] = { ...rows[0], hostId: 'local' }
+    const reposByKey = new Map<string, Repo>()
+    for (const { repoId, repo, hostId } of rows) {
+      if (typeof repoId !== 'string' || typeof repo !== 'string' || typeof hostId !== 'string') {
+        throw new Error('incomplete seeded workspace')
+      }
+      const registration: Repo = {
+        id: repoId,
+        path: `/work/${repo}`,
+        displayName: repo,
+        addedAt: 1,
+        badgeColor: 'blue',
+        connectionId: hostId === 'local' ? undefined : hostId.slice('ssh:'.length)
+      }
+      reposByKey.set(getRepoHostIdentity(registration), registration)
+    }
+    const repos = [
+      ...reposByKey.values(),
+      {
+        id: 'cold-local',
+        path: '/work/cold-local',
+        displayName: 'Cold local',
+        addedAt: 1,
+        badgeColor: 'blue'
+      }
+    ]
+    const list = { rows: rows.slice(0, 40), repos }
     const app = await connectApp(await startDesktop(list))
     const message = "Method 'rpc.callInParts' is not available to mobile clients"
     const refusal: RpcResponse = { id: 'older', ok: false, error: { code: 'forbidden', message } }
@@ -232,9 +339,44 @@ describe('a phone page listing a desktop with thousands of workspaces', { timeou
     expect((await readWorktreeCatalogSnapshot(page, undefined)).worktrees).toHaveLength(40)
 
     // The same desktop with the large list fails as before: the app joins the reply and cannot hand it over.
-    list.rows = inventedRows(WORKSPACES)
+    list.rows = rows
     await expect(readWorktreeCatalogSnapshot(page, undefined)).rejects.toMatchObject({
       code: 'reply-too-large'
     })
+    const catalog = await readHostedWorktreeCatalogSnapshot(page, undefined)
+    expect(catalog.listing?.coverage?.unknown).toEqual([['local\0cold-local', 'failed']])
+    expect(catalog.listing?.coverage?.lastStored).toEqual(
+      repos
+        .filter((repo) => repo.connectionId)
+        .map(getRepoHostIdentity)
+        .sort()
+    )
+    const sections = buildSections(
+      (_key, fallback) => fallback,
+      catalog.worktrees,
+      'name',
+      NO_WORKSPACE_ROW_FILTERS,
+      '',
+      'none',
+      new Set(),
+      { ...NO_PROJECT_SECTION_CATALOG, repos }
+    )
+    const rendered = sections.flatMap((section) =>
+      section.data.map(({ row }) => getWorktreeRowIdentity(row))
+    )
+    expect(rendered).toHaveLength(WORKSPACES)
+    expect(new Set(rendered).size).toBe(WORKSPACES)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expects the synthetic rows’ original identities independently of wire admission.
+    expect(rendered.sort()).toEqual((rows as Worktree[]).map(getWorktreeRowIdentity).sort())
+    const display = { rows: catalog.worktrees, source: 'live' as const, listing: catalog.listing }
+    const dependencies = hostCatalogDependencies(display, repos)
+    expect(
+      hostSectionCounts({ sections, display, repos, groups: [], feed: false, dependencies })
+    ).toEqual(
+      new Map([
+        ['pinned', null],
+        ['all', null]
+      ])
+    )
   })
 })

@@ -33,6 +33,7 @@ import {
 } from './runtime-worktree-filesystem'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { resolvedRepoInventory } from './runtime-worktree-inventory-coverage'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import {
@@ -53,7 +54,8 @@ import {
   claimRuntimeLineagePrune,
   rememberRuntimeWorktreeListing,
   runtimeResultForObservation,
-  runtimeWorktreeListingFor
+  runtimeWorktreeListingFor,
+  withRuntimeWorktreeInventory
 } from './runtime-worktree-catalog-read'
 import * as ScanCache from './runtime-worktree-scan-cache'
 import {
@@ -178,9 +180,15 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     this.worktreeRowMemo.retainRepos(
       new Set(this.requireStore().getRepos().map(worktreeRowMemoRepoKey))
     )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
-    const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
-    return { worktrees, platformByRepoId }
+    const worktrees = projectResolvedWorktreeLineage(
+      perRepoWorktrees.flatMap(({ rows }) => rows),
+      this.store?.getAllWorktreeLineage?.() ?? {}
+    )
+    return {
+      worktrees,
+      platformByRepoId,
+      inventory: resolvedRepoInventory(repos, perRepoWorktrees)
+    }
   }
 
   protected scanResolvedWorktreeRepos(): Promise<ResolvedWorktreeRepoScans> {
@@ -306,7 +314,11 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     )
     // Why: this process serves no SSH git, so an SSH repo answers from its stored rows.
     if (sshConnectionId) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      const worktrees = this.listStoredWorktreesForResolution(repo)
+      return withRuntimeWorktreeInventory(
+        { ok: false, worktrees },
+        worktrees.length ? 'last-stored' : 'unobserved'
+      )
     }
     return await this.readRepoWorktreeCatalog(
       repo,

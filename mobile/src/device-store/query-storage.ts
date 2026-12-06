@@ -77,6 +77,14 @@ function isPersistedRecord(value: unknown): value is PersistedQuery {
   return typeof value === 'object' && value !== null && 'queryHash' in value && 'state' in value
 }
 
+export function decodeStoredQuery(value: string): PersistedQuery {
+  const record = decodeDeviceStoreValue(value)
+  if (!isPersistedRecord(record)) {
+    throw new Error('[query-storage] unreadable stored record')
+  }
+  return record
+}
+
 function encodeForStore(query: PersistedQuery): string | null {
   try {
     const value = encodeDeviceStoreValue(query)
@@ -181,11 +189,7 @@ export function createOrcaQueryStorage(backend: OrcaQueryStoreBackend): OrcaQuer
         return null
       }
       // A throw makes TanStack remove the row; it checks the rest of the record's shape itself.
-      const record = decodeDeviceStoreValue(value)
-      if (!isPersistedRecord(record)) {
-        throw new Error('[query-storage] unreadable stored record')
-      }
-      return record
+      return decodeStoredQuery(value)
     },
     setItem(key, query) {
       if (!keyNamesHost(key, backend.hostId)) {

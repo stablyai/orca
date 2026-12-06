@@ -2,13 +2,38 @@ import type {
   WorktreeAdminProbeResult,
   WorktreeCatalogFlightPlan,
   WorktreeCatalogObservation,
+  WorktreeCatalogRead,
   WorktreeCatalogRequirement,
   WorktreeCatalogVerifier
 } from './repo-worktree-catalog-observation'
 
 type Verification =
-  | { reuse: true }
+  | { reuse: true; unverified?: true }
   | { reuse: false; probe: Promise<WorktreeAdminProbeResult> | null }
+
+const unverifiedCatalogReuse = new WeakSet<WorktreeCatalogObservation>()
+
+export function reuseCatalogObservation(
+  observation: WorktreeCatalogObservation
+): WorktreeCatalogRead {
+  return {
+    observation,
+    superseded: false,
+    ...(unverifiedCatalogReuse.has(observation) ? { unverifiedReuse: true } : {})
+  }
+}
+
+export function recordCatalogVerification(
+  observation: WorktreeCatalogObservation,
+  unverified?: true
+): WorktreeCatalogRead {
+  if (unverified) {
+    unverifiedCatalogReuse.add(observation)
+  } else {
+    unverifiedCatalogReuse.delete(observation)
+  }
+  return reuseCatalogObservation(observation)
+}
 
 /** Whether a reader may take these rows as-is, without probing or scanning. */
 export function acceptable(
@@ -51,7 +76,7 @@ export async function verify(
   if (current === 'timeout') {
     // Unknown is not proof, but rescanning slow mounts on every read amplifies load (#19312).
     verifier.onUnknown?.('probe expired')
-    return { reuse: true }
+    return { reuse: true, unverified: true }
   }
   // A mismatching probe settled before the rescan, so it becomes that scan's fingerprint.
   return current.fingerprint !== null && observation.adminFingerprint === current.fingerprint

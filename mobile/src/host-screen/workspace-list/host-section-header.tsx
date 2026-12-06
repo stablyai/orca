@@ -18,7 +18,7 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
   pendingCreations: Section['pendingCreations']
   collapseKey: string
   collapsed: boolean
-  count: number
+  count: number | null
   pending: boolean
   groupByRepo: boolean
   repoLook: RepoLook | null | undefined
@@ -49,8 +49,8 @@ export const HostSectionHeader = memo(function HostSectionHeader(props: {
       <View style={indent > 0 ? { paddingLeft: indent } : undefined}>
         <SectionHeader
           title={props.title}
-          count={props.count}
-          accessibilityLabel={`${props.title}, ${props.count}`}
+          count={props.count ?? undefined}
+          accessibilityLabel={props.count === null ? props.title : `${props.title}, ${props.count}`}
           icon={icon}
           trailing={
             props.pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined

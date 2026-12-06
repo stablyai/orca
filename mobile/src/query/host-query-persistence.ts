@@ -10,6 +10,11 @@ import {
   type OrcaQueryStoreBackend
 } from '../device-store/query-storage'
 import type { HostQueryKey } from './host-query-key'
+import { primedHostQueryBackend } from './primed-host-query-backend'
+import {
+  createFencedHostQueryPersistence,
+  type FencedQueryDecision
+} from './fenced-host-query-persistence'
 
 /** How a family's data is kept on the phone between launches. A family without it stays in memory. */
 export type HostQueryPersist<TData> = {
@@ -19,6 +24,8 @@ export type HostQueryPersist<TData> = {
   dataSchema: z.ZodType<TData, unknown>
   // Drops what must never paint from disk, such as live agent attention (K1), before the write.
   strip?: (data: TData) => TData
+  fenced?: (data: TData) => FencedQueryDecision<TData>
+  supersedesVersion?: number
 }
 
 /** A family as persistence sees it: its name and storage rules. */
@@ -112,48 +119,15 @@ export type HostQueryPersistence = {
   stop(): void
 }
 
-// The boot read fetches every first-paint key in one store call; each key's later getItem takes its value once.
-function primedBackend(backend: OrcaQueryStoreBackend) {
-  const primed = new Map<string, string | null>()
-  return {
-    async prime(keys: readonly string[]): Promise<void> {
-      if (keys.length === 0) {
-        return
-      }
-      const read = await backend.read(keys)
-      if (read.status === 'ok') {
-        keys.forEach((key, at) => primed.set(key, read.values[at] ?? null))
-      }
-    },
-    backend: {
-      hostId: backend.hostId,
-      read: async (keys: readonly string[]) => {
-        const [key] = keys
-        if (keys.length === 1 && key !== undefined && primed.has(key)) {
-          const value = primed.get(key) ?? null
-          primed.delete(key)
-          return { status: 'ok' as const, values: [value] }
-        }
-        return backend.read(keys)
-      },
-      write: (ops: readonly { readonly key: string; readonly value: string | null }[]) => {
-        for (const op of ops) {
-          primed.delete(op.key)
-        }
-        return backend.write(ops)
-      }
-    } satisfies OrcaQueryStoreBackend
-  }
-}
-
 export function createHostQueryPersistence(
   queryClient: QueryClient,
   store: OrcaQueryStoreBackend
 ): HostQueryPersistence {
   const byHost = persistences.get(queryClient) ?? new Map<string, HostQueryPersistence>()
   persistences.set(queryClient, byHost)
-  const primer = primedBackend(store)
+  const primer = primedHostQueryBackend(store)
   const storage = createOrcaQueryStorage(primer.backend)
+  const fenced = createFencedHostQueryPersistence(primer.backend, STORED_FOR_MS)
   const persisters = new Map<string, ReturnType<typeof createFamilyPersister>>()
   // The newest dataUpdatedAt each key was persisted or restored with: a restore never writes itself back.
   const settledAt = new Map<string, number>()
@@ -233,35 +207,51 @@ export function createHostQueryPersistence(
     if (pending) {
       return pending
     }
-    const restore = new Promise<void>((settle) => {
-      void after
-        .then(() =>
-          persisterFor(family, persist).retrieveQuery(queryHash, (record) => {
-            if (queryClient.getQueryData(queryKey) === undefined) {
-              const { data, dataUpdatedAt } = record.state
-              settledAt.set(queryHash, dataUpdatedAt)
-              // Marked first: listeners told of this write must already see it as an earlier launch's.
-              restored.add(queryHash)
-              applyingRestore = queryHash
-              try {
-                queryClient.setQueryData(queryKey, data, { updatedAt: dataUpdatedAt })
-              } finally {
-                applyingRestore = null
-              }
-            }
-            settle()
+    if (persist.supersedesVersion !== undefined) {
+      fenced.retire(`q1|${family}@${persist.supersedesVersion}-${queryHash}`)
+    }
+    const install = (record: PersistedQuery) => {
+      if (queryClient.getQueryData(queryKey) === undefined) {
+        const { data, dataUpdatedAt } = record.state
+        settledAt.set(queryHash, dataUpdatedAt)
+        // A restore's success must be visible to listeners as belonging to an earlier launch.
+        restored.add(queryHash)
+        applyingRestore = queryHash
+        try {
+          queryClient.setQueryData(queryKey, data, { updatedAt: dataUpdatedAt })
+        } finally {
+          applyingRestore = null
+        }
+      }
+    }
+    const restore = (
+      persist.fenced
+        ? fenced.restore({
+            key: `${familyPrefix(family, persist)}-${queryHash}`,
+            hash: queryHash,
+            schema: persist.dataSchema,
+            after,
+            install
           })
-        )
-        .then(
-          (data) => {
-            // A restored record settles in the scheduled callback above.
-            if (data === undefined) {
-              settle()
-            }
-          },
-          () => settle()
-        )
-    }).finally(() => restoring.delete(queryHash))
+        : new Promise<void>((settle) => {
+            void after
+              .then(() =>
+                persisterFor(family, persist).retrieveQuery(queryHash, (record) => {
+                  install(record)
+                  settle()
+                })
+              )
+              .then(
+                (data) => {
+                  // A restored record settles in the scheduled callback above.
+                  if (data === undefined) {
+                    settle()
+                  }
+                },
+                () => settle()
+              )
+          })
+    ).finally(() => restoring.delete(queryHash))
     restoring.set(queryHash, restore)
     return restore
   }
@@ -298,11 +288,21 @@ export function createHostQueryPersistence(
     // Any write but the restore's own is this launch's, whatever its clock says; a listener's write during it included.
     if (query.queryHash === applyingRestore) {
       applyingRestore = null
+      if (persist.fenced) {
+        return
+      }
     } else {
       restored.delete(query.queryHash)
     }
     const family = familyOf(query.queryKey)
     const at = query.state.dataUpdatedAt
+    if (family !== null && persist.fenced) {
+      if (persist.supersedesVersion !== undefined) {
+        fenced.retire(`q1|${family}@${persist.supersedesVersion}-${query.queryHash}`)
+      }
+      fenced.persist(`${familyPrefix(family, persist)}-${query.queryHash}`, query, persist.fenced)
+      return
+    }
     if (family === null || at <= (settledAt.get(query.queryHash) ?? 0)) {
       return
     }
@@ -338,9 +338,10 @@ export function createHostQueryPersistence(
         })
       )
     },
-    flush: () => storage.flush(),
+    flush: () => Promise.all([storage.flush(), fenced.flush()]).then(() => undefined),
     stop() {
       unsubscribe()
+      fenced.stop()
       if (byHost.get(store.hostId) === persistence) {
         byHost.delete(store.hostId)
       }
