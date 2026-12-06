@@ -34,6 +34,7 @@ import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-
 import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */
 export type BotShareSelection = {
@@ -83,7 +84,7 @@ export function botPackageFor(
 
 /** The note as a link carries it. */
 function cleanNote(note: string): string {
-  return withoutHiddenCharacters(note.trim()).slice(0, BOT_PACKAGE_SETUP_NOTE_MAX)
+  return sliceAtCodeUnitLimit(withoutHiddenCharacters(note.trim()), BOT_PACKAGE_SETUP_NOTE_MAX)
 }
 
 const CANDIDATE_TTL_MS = 30 * 60 * 1000

@@ -241,9 +241,8 @@ export function MobileBotGroupTurn({
       }),
     [messages, turn.operationId, settled, expanded]
   )
-  // The answer a member asked for closes what shows, unless the shown words already said it: folding
-  // may hide the prose that held it.
-  const answer = turn.answer ?? (items.length === 0 ? (turn.reply ?? undefined) : undefined)
+  // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
+  // journal, so prose that folding hid is not drawn again.
   const shown = useMemo(
     () =>
       withBotGroupTurnAnswer(
@@ -253,9 +252,10 @@ export function MobileBotGroupTurn({
             !undrawn.has(index) &&
             !isAgentSessionReplyBoundary(message)
         ),
-        { operationId: turn.operationId, answer }
+        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
+        messages
       ),
-    [messages, fold, undrawn, turn.operationId, answer]
+    [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
   )
   if (quiet) {
     return null

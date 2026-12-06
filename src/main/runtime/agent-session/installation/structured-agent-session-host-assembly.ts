@@ -75,11 +75,21 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const nameProvider = (record: AgentSessionRecord): void => void providerNaming.push(record)
+  const isToolFree = (sessionId: string): boolean =>
+    toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
+  const nameProvider = (record: AgentSessionRecord): void => {
+    if (!isToolFree(record.sessionId)) {
+      void providerNaming.push(record)
+    }
+  }
   host = new StructuredAgentSessionHost({
     store,
     adapter,
-    nameProviderConversation: (record) => void providerNaming.push(record, true),
+    nameProviderConversation: (record) => {
+      if (!isToolFree(record.sessionId)) {
+        void providerNaming.push(record, true)
+      }
+    },
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
@@ -115,6 +125,8 @@ export async function installOnJournal(
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
+    ...(deps.autoFallsBackToAsk ? { autoFallsBackToAsk: deps.autoFallsBackToAsk } : {}),
+    ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
     ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
     ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
     ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
@@ -124,7 +136,7 @@ export async function installOnJournal(
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
-    toolFreeSession: (sessionId) => toolFreeSession(deps.readOnlySession?.(sessionId) ?? null),
+    toolFreeSession: isToolFree,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
@@ -138,7 +150,9 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
+    markRestartByProof: (sessionId, relayId) =>
+      store.updateRecord(sessionId, { kind: 'restart-by-proof', relayId })
   })
   if (deps.attentionDelivery) {
     const installed = host

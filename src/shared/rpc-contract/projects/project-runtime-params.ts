@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -64,10 +65,98 @@ export const LocalWindowsRuntimePreference = lazyZodSchema(() =>
   ])
 )
 
+const ProjectMemberRpc = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing member ID'),
+    displayName: requiredString('Missing member display name'),
+    kind: z.enum(['git', 'folder']),
+    repoId: OptionalString,
+    sourcePath: OptionalString,
+    sourceHostId: OptionalExecutionHostId,
+    gitRemoteIdentity: z
+      .object({
+        canonicalKey: requiredString('Missing remote canonical key'),
+        remoteName: requiredString('Missing remote name'),
+        remoteUrl: requiredString('Missing remote URL')
+      })
+      .optional(),
+    defaultRemote: OptionalString,
+    defaultBaseBranch: OptionalString,
+    relativePath: OptionalString,
+    description: OptionalString
+  })
+)
+
+const ProjectSecretDeclarationRpc = lazyZodSchema(() =>
+  z.object({
+    name: requiredString('Missing secret name'),
+    description: OptionalString,
+    required: z.boolean().optional(),
+    stage: z.enum(['build', 'runtime', 'both']).optional()
+  })
+)
+
+const ProjectConfigRpc = lazyZodSchema(() =>
+  z.object({
+    instructionsPath: OptionalString,
+    envVars: z.record(z.string(), z.string()).optional(),
+    secretDeclarations: z.array(ProjectSecretDeclarationRpc).max(100).optional(),
+    secretConnectors: z
+      .object({
+        awsSecretsManager: z
+          .object({
+            enabled: z.boolean(),
+            roleArn: OptionalString,
+            region: requiredString('Missing AWS region'),
+            localProfile: OptionalString
+          })
+          .optional(),
+        onepassword: z
+          .object({
+            enabled: z.boolean(),
+            vault: OptionalString,
+            connectHost: OptionalString,
+            account: OptionalString
+          })
+          .optional()
+      })
+      .optional(),
+    agentDefaults: z
+      .object({
+        agent: OptionalString,
+        model: OptionalString,
+        effort: OptionalString,
+        permissionMode: OptionalString
+      })
+      .optional(),
+    mcpServers: z
+      .record(
+        z.string(),
+        z.union([
+          z.boolean(),
+          z.object({
+            enabled: z.boolean().optional(),
+            url: OptionalString,
+            command: OptionalString,
+            args: z.array(z.string()).optional(),
+            envVarNames: z.array(z.string()).optional()
+          })
+        ])
+      )
+      .optional(),
+    disabledSkills: z.record(z.string(), z.boolean()).optional()
+  })
+)
+
 export const ProjectUpdate = lazyZodSchema(() =>
   z.object({
     projectId: requiredString('Missing project ID'),
     updates: z.object({
+      displayName: OptionalString,
+      badgeColor: OptionalString,
+      shortCode: OptionalString,
+      members: z.array(ProjectMemberRpc).max(128).optional(),
+      config: ProjectConfigRpc.optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })
   })
@@ -112,5 +201,66 @@ export const ProjectHostSetupDelete = lazyZodSchema(() =>
     setupId: requiredString('Missing setup ID'),
     hostId: RequestedHostId.optional(),
     force: z.boolean().optional()
+  })
+)
+
+export const ProjectSecretBindingsList = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID')
+  })
+)
+
+export const ProjectSecretBindingSet = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('host-vault'),
+      literalValue: requiredString('Missing secret value')
+    }),
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('aws-secrets-manager'),
+      secretId: requiredString('Missing AWS secret ID'),
+      jsonKey: OptionalString,
+      region: OptionalString,
+      profile: OptionalString
+    }),
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('onepassword'),
+      reference: requiredString('Missing 1Password reference'),
+      account: OptionalString
+    }),
+    z.object({
+      projectId: requiredString('Missing project ID'),
+      name: requiredString('Missing secret name'),
+      kind: z.literal('host-env'),
+      envVarName: requiredString('Missing host environment variable name')
+    })
+  ])
+)
+
+export const ProjectSecretBindingDelete = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID'),
+    name: requiredString('Missing secret name')
+  })
+)
+
+export const ProjectSecretsReadinessCheck = lazyZodSchema(() =>
+  z.object({
+    projectId: requiredString('Missing project ID'),
+    declarations: z.array(
+      z.object({
+        name: requiredString('Missing secret name'),
+        description: OptionalString,
+        required: z.boolean().optional(),
+        stage: z.enum(['build', 'runtime', 'both']).optional()
+      })
+    ),
+    fresh: z.boolean().optional()
   })
 )
