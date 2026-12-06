@@ -77,8 +77,9 @@ export const DOUBAO_LAUNCH_GATE = new AcpLaunchGate('Doubao Work')
 // gone on the first prompt, one written after the open was answered, and a value changed between two
 // turns was picked up by the next). A folder several chats share would therefore hand one chat
 // another's text whatever orders the writes, so Orca writes only where every chat in the folder
-// carries the same text: a bot's own home, whose preamble is that bot's for all of its chats. A home
-// shared by a group of bots has no bot.json, a worktree has none either, and both are left alone.
+// carries the same text: a bot's own home, whose preamble is that bot's for all of its chats, and a
+// tool-free run's empty folder, which nothing else reads. A home shared by a group of bots has no
+// bot.json and a worktree has none either, so both are left alone.
 async function isBotOwnHome(cwd: string): Promise<boolean> {
   const record = await readFile(join(cwd, 'bot.json'), 'utf8').catch(() => null)
   if (record === null) {
@@ -103,10 +104,13 @@ export const deliverDoubaoInstructions: AcpInstructionsDelivery = {
   // Nothing is kept with the session: the file is what every later turn reads, so each start
   // rewrites it with the current text.
   eachStart: true,
-  launch: async ({ text, cwd }) => {
-    if (await isBotOwnHome(cwd)) {
-      await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
+  launch: async ({ text, cwd, ownRunFolder }) => {
+    // Anywhere else the file would carry one chat's text into another's turns, and the file is the
+    // only channel there is, so a chat with standing instructions does not start there.
+    if (!ownRunFolder && !(await isBotOwnHome(cwd))) {
+      return null
     }
+    await writeFolderContextFile(cwd, 'AGENTS.md', 'Doubao', text)
     return {}
   }
 }
