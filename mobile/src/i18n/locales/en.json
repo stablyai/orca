@@ -968,6 +968,15 @@
     }
   },
   "hostScreen": {
+    "defaultBranchNotice": {
+      "hidden": "{{branch}} hidden",
+      "hiddenDefault": "Default branch hidden",
+      "showing": "Showing {{branch}}",
+      "showingDefault": "Showing default branch",
+      "show": "Show",
+      "undo": "Undo",
+      "dismiss": "Dismiss"
+    },
     "hostListActionSheetActions": {
       "reconnect": "Reconnect",
       "connect": "Connect",

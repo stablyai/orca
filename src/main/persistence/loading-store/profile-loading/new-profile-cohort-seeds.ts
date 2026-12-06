@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY } from '../../../../shared/workspace-view/default-branch-visibility'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
@@ -94,6 +95,7 @@ export function newProfileSeededState(): PersistedState {
     ui: {
       ...defaults.ui,
       ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+      ...NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY,
       ...ONE_SHOT_MIGRATION_MARKERS.ui
     }
   }
@@ -113,7 +115,7 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    ui: { ...NEW_OFFLINE_PROFILE_NOTICES, ...NEW_PROFILE_DEFAULT_BRANCH_VISIBILITY },
     chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
 }

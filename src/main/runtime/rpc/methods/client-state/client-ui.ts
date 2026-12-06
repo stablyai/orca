@@ -37,16 +37,38 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
+import { DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { resolveHideDefaultBranchWorkspace } from '../../../../../shared/workspace-view/default-branch-visibility'
 
-function uiForCaller(
+export function uiForCaller(
   state: PersistedUIState,
-  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId'>
+  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId' | 'clientCapabilities'>
 ): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
   const ui = omitPairingLocalUiFields(state)
+  const effectiveHide = resolveHideDefaultBranchWorkspace(state)
+  // Older paired clients lack the per-project sibling floor and would hide single-checkout default projects.
+  const isLegacyClient =
+    context.clientKind !== undefined &&
+    !context.clientCapabilities?.includes(DEFAULT_BRANCH_HIDE_SIBLING_FLOOR_CLIENT_CAPABILITY)
+  let projected: PairedUiState
+  if (isLegacyClient) {
+    const { defaultBranchHidden: _omitted, ...legacyUi } = ui
+    projected = { ...legacyUi, hideDefaultBranchWorkspace: false }
+  } else {
+    projected = {
+      ...ui,
+      hideDefaultBranchWorkspace: effectiveHide,
+      // Always present, read as the desktop reads it, so a phone tells this host from one that cannot save it.
+      defaultBranchHiddenNoticeSeen: state.defaultBranchHiddenNoticeSeen === true
+    }
+  }
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
   return isHostOwnPhone(context)
-    ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
-    : ui
+    ? {
+        ...projected,
+        hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true
+      }
+    : projected
 }
 
 export const CLIENT_UI_METHODS = [
