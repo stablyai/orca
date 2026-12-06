@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   mkdir,
   mkdtemp,
@@ -627,7 +628,7 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     }
   })
 
-  it('guards sparse skip-worktree pointer entries when lfsFilters is empty and restores non-LFS repos normally', async () => {
+  it('restores absent sparse skip-worktree pointer entries only when no LFS filter is configured and restores non-LFS repos normally', async () => {
     isolateProcessGitConfig()
     const sparseRepo = await createTempRepo()
     await installMockLfsFilter(sparseRepo)
@@ -645,18 +646,21 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     await rm(path.join(sparseRepo, 'code.ts'))
     await git(sparseRepo, ['update-index', '--skip-worktree', 'model.bin', 'code.ts'])
 
-    const selected = await selectNonLfsRestoreCandidates({
+    // Absent paths hold no payload; without a configured filter Git itself checks pointers out as text
+    const unconfigured = await selectNonLfsRestoreCandidates({
       target: { cwd: sparseRepo },
       topTarget: { cwd: sparseRepo },
       rawEntries: [],
       sparseCheckout: true,
       wslDistro: undefined,
-      lfsFilters: [],
+      configuredLfsFilters: [],
       scratchEnv: buildCheckpointEnv(),
       checkpointCoreAttrs: { gitArgs: [], exemptPaths: new Set() }
     })
-    expect(selected.manualEntries.map((entry) => entry.relFromTop)).toEqual(['code.ts'])
-    expect(selected.detectedPointerPaths).toEqual(['model.bin'])
+    expect(unconfigured.manualEntries.map((entry) => entry.relFromTop).sort()).toEqual([
+      'code.ts',
+      'model.bin'
+    ])
 
     // Plain non-LFS repo (no filter.lfs.*, no .git/lfs, no pointer blobs) restores tracked files and cleans untracked files normally
     const plainRepo = await createTempRepo()
@@ -683,6 +687,88 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     expect(await readFile(path.join(plainRepo, 'code.ts'), 'utf8')).toBe('plain-v1\n')
     await expect(readFile(path.join(plainRepo, 'drop.txt'), 'utf8')).rejects.toThrow()
     expect(await listTempRestoreFiles(path.join(plainRepo, '.git'))).toEqual([])
+  })
+
+  it('rewinds deleted or rewritten pointer-text files when no LFS filter is configured (with and without .git/lfs)', async () => {
+    isolateProcessGitConfig()
+    const pointerFor = (seed: string) =>
+      `version https://git-lfs.github.com/spec/v1\noid sha256:${createHash('sha256').update(seed).digest('hex')}\nsize ${seed.length}\n`
+    const deletedCount = 150
+    for (const withGitLfsDir of [false, true]) {
+      const repo = await createTempRepo()
+      if (withGitLfsDir) {
+        await mkdir(path.join(repo, '.git', 'lfs'), { recursive: true })
+      }
+      await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+      await mkdir(path.join(repo, 'assets'))
+      for (let i = 0; i < deletedCount; i++) {
+        await writeFile(path.join(repo, 'assets', `p${i}.bin`), pointerFor(`asset-${i}`), 'utf8')
+      }
+      await writeFile(path.join(repo, 'swapped.bin'), pointerFor('original'), 'utf8')
+      await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'init'])
+
+      const ref = `refs/orca/checkpoints/sta23544/pointer-text-${withGitLfsDir ? 'with' : 'without'}`
+      await captureGitCheckpoint({ cwd: repo }, ref)
+
+      await rm(path.join(repo, 'assets'), { recursive: true })
+      await writeFile(path.join(repo, 'swapped.bin'), pointerFor('replacement'), 'utf8')
+      await writeFile(path.join(repo, 'code.ts'), 'v2\n', 'utf8')
+      await writeFile(path.join(repo, 'drop.bin'), 'untracked-after-checkpoint', 'utf8')
+
+      const backup = await RawWorkspaceBackup.create(
+        path.join(repo, '.git'),
+        `ptr-${withGitLfsDir}`
+      )
+      expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+      await backup.cleanup()
+
+      for (let i = 0; i < deletedCount; i++) {
+        expect(await readFile(path.join(repo, 'assets', `p${i}.bin`), 'utf8')).toBe(
+          pointerFor(`asset-${i}`)
+        )
+      }
+      expect(await readFile(path.join(repo, 'swapped.bin'), 'utf8')).toBe(pointerFor('original'))
+      expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v1\n')
+      if (!withGitLfsDir) {
+        await expect(readFile(path.join(repo, 'drop.bin'), 'utf8')).rejects.toThrow()
+      }
+      expect(await listTempRestoreFiles(path.join(repo, '.git'))).toEqual([])
+    }
+  })
+
+  it('rewinds raw filter=lfs payloads captured while no LFS filter was configured even when .git/lfs exists', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await mkdir(path.join(repo, '.git', 'lfs'), { recursive: true })
+    const largePayload = 'y'.repeat(64 * 1024)
+    await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
+    await writeFile(path.join(repo, 'model.bin'), 'raw-payload-v1\n', 'utf8')
+    await writeFile(path.join(repo, 'large.bin'), largePayload, 'utf8')
+    await writeFile(path.join(repo, 'code.ts'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    const ctx = await prepareSeededRestoreContext({ cwd: repo })
+    await ctx.scratch.cleanup()
+    expect(ctx.lfsFilters).toEqual(['lfs'])
+    expect(ctx.lfsFilterConfig.lfsFilters).toEqual([])
+
+    const ref = 'refs/orca/checkpoints/sta23544/raw-capture-git-lfs-dir'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    await writeFile(path.join(repo, 'model.bin'), 'raw-payload-v2', 'utf8')
+    await rm(path.join(repo, 'large.bin'))
+    await writeFile(path.join(repo, 'code.ts'), 'v2\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23544-raw-capture')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, 'model.bin'), 'utf8')).toBe('raw-payload-v1\n')
+    expect(await readFile(path.join(repo, 'large.bin'), 'utf8')).toBe(largePayload)
+    expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v1\n')
+    expect(await listTempRestoreFiles(path.join(repo, '.git'))).toEqual([])
   })
 
   it('rejects unsafe filter names inferred from .gitattributes, partitions non-LFS filters, and handles mixed configured/uninstalled filters', async () => {
@@ -745,6 +831,9 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     await git(injectRepo, ['add', '.'])
     await git(injectRepo, ['commit', '-m', 'init'])
     await git(injectRepo, ['config', 'filter.rot13.clean', 'cat'])
+    // Smudged payloads on disk make the pointer blobs evidence of an uninstalled LFS filter
+    await writeFile(path.join(injectRepo, 'model.bin'), 'smudged-model-payload', 'utf8')
+    await writeFile(path.join(injectRepo, 'doc.rot'), 'smudged-rot-payload', 'utf8')
     const commitOid = await git(injectRepo, ['rev-parse', 'HEAD'])
     const modelOid = await git(injectRepo, ['rev-parse', 'HEAD:model.bin'])
     const rotOid = await git(injectRepo, ['rev-parse', 'HEAD:doc.rot'])
@@ -765,7 +854,7 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
         sparseCheckout: false,
         wslDistro: undefined,
         lfsFilters: ctx.lfsFilters,
-        configuredNonLfsFilters: ctx.configuredNonLfsFilters,
+        lfsFilterConfig: ctx.lfsFilterConfig,
         scratchEnv: ctx.scratchEnv,
         liveAttrsTracker: ctx.liveAttrsTracker,
         checkpointCoreAttrs: { gitArgs: [], exemptPaths: new Set() }
