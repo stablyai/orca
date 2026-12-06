@@ -43,8 +43,8 @@ export type NativeChatComposerInput = Pick<
   insertFileReferences?: (paths: string[]) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
-  /** Applies text edits and the resulting selection as one undo step. */
-  applyTextChange?: (change: NativeChatTextChange) => void
+  /** Applies text edits and the resulting selection as one undo step. False when a range would cut a pill. */
+  applyTextChange?: (change: NativeChatTextChange) => boolean
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
   /** True only for collapsed carets at the first/last visual line, including wraps. */

@@ -40,10 +40,9 @@ export function handleNativeChatListKey(
     return false
   }
   const change = changeFor(event, input.value, from, to)
-  if (!change) {
+  if (!change || !input.applyTextChange(change)) {
     return false
   }
   event.preventDefault()
-  input.applyTextChange(change)
   return true
 }
