@@ -21,14 +21,21 @@ import { normalizeWorkspace, type LinearWorkspaceFile } from './linear-workspace
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 
 const MIGRATION_MARKER_FILENAME = '.legacy-shared-migrated'
+const WORKSPACES_MIGRATION_MARKER_FILENAME = '.legacy-shared-workspaces-migrated'
+const SINGLE_TOKEN_MIGRATION_MARKER_FILENAME = '.legacy-shared-single-token-migrated'
 const migrationByRoot = new Map<string, Promise<void>>()
 
 export function resetLegacySharedLinearMigrationForTests(): void {
   migrationByRoot.clear()
 }
 
-function getMigrationMarkerPath(): string {
-  return join(getLinearCredentialRootDir(), MIGRATION_MARKER_FILENAME)
+function getMigrationMarkerPath(filename = MIGRATION_MARKER_FILENAME): string {
+  return join(getLinearCredentialRootDir(), filename)
+}
+
+async function writeMigrationMarker(markerPath: string): Promise<void> {
+  await ensureOrcaDir()
+  await writeCredentialFileAtomic(markerPath, Buffer.from('1\n', 'utf-8'))
 }
 
 type LegacyReadResult =
@@ -91,6 +98,8 @@ async function migrateFromLegacySharedDir(): Promise<boolean> {
     return true
   }
 
+  const workspacesMarkerPath = getMigrationMarkerPath(WORKSPACES_MIGRATION_MARKER_FILENAME)
+  const singleTokenMarkerPath = getMigrationMarkerPath(SINGLE_TOKEN_MIGRATION_MARKER_FILENAME)
   const targetWorkspaceFilePath = getWorkspaceFilePath()
   const targetLegacyTokenPath = getWorkspaceTokenPath(LEGACY_WORKSPACE_ID)
   const sharedDir = getLegacySharedOrcaDir()
@@ -106,30 +115,39 @@ async function migrateFromLegacySharedDir(): Promise<boolean> {
     return true
   }
 
-  let complete = true
-  if (!(await credentialFileExists(targetWorkspaceFilePath))) {
-    const workspacesComplete = await migrateWorkspacesRegistry(
-      legacyWorkspacesPath,
-      legacyTokensDir,
-      targetWorkspaceFilePath
-    )
-    complete = complete && workspacesComplete
-  }
-  if (!(await credentialFileExists(targetLegacyTokenPath))) {
-    const singleTokenComplete = await migrateLegacySingleToken(
-      legacySingleTokenPath,
-      legacyViewerPath,
-      targetLegacyTokenPath
-    )
-    complete = complete && singleTokenComplete
+  let workspacesComplete = await credentialFileExists(workspacesMarkerPath)
+  if (!workspacesComplete) {
+    workspacesComplete = (await credentialFileExists(targetWorkspaceFilePath))
+      ? true
+      : await migrateWorkspacesRegistry(
+          legacyWorkspacesPath,
+          legacyTokensDir,
+          targetWorkspaceFilePath
+        )
+    if (workspacesComplete) {
+      await writeMigrationMarker(workspacesMarkerPath)
+    }
   }
 
-  if (!complete) {
+  let singleTokenComplete = await credentialFileExists(singleTokenMarkerPath)
+  if (!singleTokenComplete) {
+    singleTokenComplete = (await credentialFileExists(targetLegacyTokenPath))
+      ? true
+      : await migrateLegacySingleToken(
+          legacySingleTokenPath,
+          legacyViewerPath,
+          targetLegacyTokenPath
+        )
+    if (singleTokenComplete) {
+      await writeMigrationMarker(singleTokenMarkerPath)
+    }
+  }
+
+  if (!workspacesComplete || !singleTokenComplete) {
     return false
   }
 
-  await ensureOrcaDir()
-  await writeCredentialFileAtomic(markerPath, Buffer.from('1\n', 'utf-8'))
+  await writeMigrationMarker(markerPath)
   return true
 }
 
@@ -170,32 +188,45 @@ async function migrateWorkspacesRegistry(
   let hadTransientError = false
   const migratedWorkspaces: LinearWorkspace[] = []
   for (const workspace of candidates) {
+    const targetTokenPath = getWorkspaceTokenPath(workspace.id)
+    const targetLoginPath = getWorkspaceLoginPath(workspace.id)
+    const targetTokenExists = await credentialFileExists(targetTokenPath)
+    const targetLoginExists = await credentialFileExists(targetLoginPath)
     const encodedId = Buffer.from(workspace.id).toString('base64url')
-    const tokenResult = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.enc`))
-    const loginResult = await readDecryptableFile(join(legacyTokensDir, `${encodedId}.login.enc`))
+    const tokenResult = targetTokenExists
+      ? ({ status: 'skip' } as const)
+      : await readDecryptableFile(join(legacyTokensDir, `${encodedId}.enc`))
+    const loginResult = targetLoginExists
+      ? ({ status: 'skip' } as const)
+      : await readDecryptableFile(join(legacyTokensDir, `${encodedId}.login.enc`))
     if (tokenResult.status === 'transient-error' || loginResult.status === 'transient-error') {
       hadTransientError = true
     }
     const tokenRaw = tokenResult.status === 'ok' ? tokenResult.raw : null
     const loginRaw = loginResult.status === 'ok' ? loginResult.raw : null
-    if (!tokenRaw && !loginRaw) {
+    if (!targetTokenExists && !targetLoginExists && !tokenRaw && !loginRaw) {
       continue
     }
-    await ensureOrcaDir()
-    await ensureWorkspaceTokenDir()
-    const targetTokenPath = getWorkspaceTokenPath(workspace.id)
-    if (tokenRaw && !(await credentialFileExists(targetTokenPath))) {
+    if (tokenRaw || loginRaw) {
+      await ensureOrcaDir()
+      await ensureWorkspaceTokenDir()
+    }
+    if (tokenRaw && !targetTokenExists) {
       await writeCredentialFileAtomic(targetTokenPath, tokenRaw)
     }
-    const targetLoginPath = getWorkspaceLoginPath(workspace.id)
-    if (loginRaw && !(await credentialFileExists(targetLoginPath))) {
+    if (loginRaw && !targetLoginExists) {
       await writeCredentialFileAtomic(targetLoginPath, loginRaw)
     }
     migratedWorkspaces.push(workspace)
   }
 
+  // Keep registry unpublished on transient read failure so retries can finish remaining workspaces.
+  if (hadTransientError) {
+    return false
+  }
+
   if (migratedWorkspaces.length === 0) {
-    return !hadTransientError
+    return true
   }
 
   const activeWorkspaceId =

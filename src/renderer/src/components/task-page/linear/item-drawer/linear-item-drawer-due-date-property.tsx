@@ -82,7 +82,16 @@ export function LinearItemDrawerDueDateProperty({
             <LinearEditChipAdornment pending={dueDatePending} />
           </button>
         </PopoverTrigger>
-        <PopoverContent className="w-56" align="start">
+        <PopoverContent
+          className="w-56"
+          align="start"
+          onEscapeKeyDown={(event) => {
+            event.preventDefault()
+            canceledRef.current = true
+            resetDraft()
+            setDueDateOpen(false)
+          }}
+        >
           <div className="space-y-2 p-3">
             <label
               htmlFor={dueDateInputId}
