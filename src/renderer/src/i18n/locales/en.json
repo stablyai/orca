@@ -27218,6 +27218,7 @@
       "protocol": "Protocol",
       "useFor": "Use for new {{agent}} sessions",
       "needsOpenai": "Needs an OpenAI-compatible profile",
+      "needsAnthropic": "Needs an Anthropic-compatible profile",
       "defaultModel": "Default model",
       "agentDefaultModel": "First tested model",
       "allowAutomations": "Also use for automations and bots",

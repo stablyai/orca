@@ -208,8 +208,7 @@ export const ENDPOINT_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'account profile select': async (ctx) => {
-    // Claude launches do not read endpoint profiles yet, so only Qwen Code can be selected.
-    const agent = oneOf('agent', stringFlag(ctx, 'agent') ?? '', ['qwen-code'] as const)
+    const agent = oneOf('agent', stringFlag(ctx, 'agent') ?? '', ENDPOINT_PROFILE_AGENTS)
     const reference = stringFlag(ctx, 'profile')
     if (!reference) {
       throw new RuntimeClientError(

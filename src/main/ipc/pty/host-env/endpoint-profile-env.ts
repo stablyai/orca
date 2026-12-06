@@ -6,7 +6,7 @@ import {
   type EndpointProfileLaunchSettings
 } from '../../../endpoint-profiles/endpoint-profile-launch-env'
 
-/** Points a terminal launch of Qwen Code at the selected endpoint profile's managed config folder. */
+/** Points a terminal launch of Qwen Code or Claude Code at the selected endpoint profile. */
 export async function applyEndpointProfileEnvironment(
   env: Record<string, string>,
   options: {
@@ -17,12 +17,14 @@ export async function applyEndpointProfileEnvironment(
   }
 ): Promise<void> {
   const agent = options.launchAgent ?? getAgentLaunchExecutableName(options.launchCommand)
+  const profileAgent =
+    agent === 'qwen-code' || agent === 'qwen' ? 'qwen-code' : agent === 'claude' ? 'claude' : null
   // A WSL guest cannot read this host's managed folder path.
-  if (options.isWsl || (agent !== 'qwen-code' && agent !== 'qwen')) {
+  if (options.isWsl || !profileAgent) {
     return
   }
   const { env: profileEnv, notice } = await endpointProfileLaunchEnv(
-    'qwen-code',
+    profileAgent,
     options.settings,
     { env }
   )

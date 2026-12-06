@@ -9,8 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../../ui/switch'
 import { useEndpointProfileAgentLabel } from './endpoint-profile-labels'
 
-// Claude Code joins once its launches read a profile.
-const SELECTABLE_AGENTS: readonly EndpointProfileAgent[] = ['qwen-code']
+const SELECTABLE_AGENTS: readonly EndpointProfileAgent[] = ['claude', 'qwen-code']
 const NO_MODEL = '__agent-default__'
 
 export function EndpointProfileUseControls({
@@ -36,7 +35,8 @@ export function EndpointProfileUseControls({
   return (
     <div className="space-y-2">
       {agents.map((agent) => {
-        const compatible = agent !== 'qwen-code' || profile.protocol === 'openai'
+        const needed = agent === 'claude' ? 'anthropic' : 'openai'
+        const compatible = profile.protocol === needed
         return (
           <label key={agent} className="flex items-center gap-2 text-sm">
             <Switch
@@ -49,7 +49,15 @@ export function EndpointProfileUseControls({
             })}
             {compatible ? null : (
               <span className="text-xs text-muted-foreground">
-                {t('accounts.endpointProfiles.needsOpenai', 'Needs an OpenAI-compatible profile')}
+                {needed === 'anthropic'
+                  ? t(
+                      'accounts.endpointProfiles.needsAnthropic',
+                      'Needs an Anthropic-compatible profile'
+                    )
+                  : t(
+                      'accounts.endpointProfiles.needsOpenai',
+                      'Needs an OpenAI-compatible profile'
+                    )}
               </span>
             )}
           </label>

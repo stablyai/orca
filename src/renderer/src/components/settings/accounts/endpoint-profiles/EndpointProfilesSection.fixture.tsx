@@ -24,8 +24,10 @@ const PROFILES: EndpointProfileSummary[] = [
     protocol: 'anthropic',
     baseUrl: 'https://token-plan.maas.qwencloudapi.com/apps/anthropic',
     keyHint: 'sk-…a1b2',
+    models: ['qwen3-max', 'qwen3-coder-plus'],
     presetId: 'qwencloud-token-plan-intl-anthropic',
-    agents: ['claude']
+    agents: ['claude'],
+    defaultModel: 'qwen3-max'
   },
   {
     id: 'p3',
@@ -53,7 +55,11 @@ function seed(state: EndpointProfilesState): () => void {
 
 export const list = defineFixture({
   width: 720,
-  setup: seed({ profiles: PROFILES, active: { 'qwen-code': 'p1' }, protection: 'sealed' }),
+  setup: seed({
+    profiles: PROFILES,
+    active: { claude: 'p2', 'qwen-code': 'p1' },
+    protection: 'sealed'
+  }),
   render: () => (
     <div className="settings-view-shell bg-background p-8 text-foreground">
       <EndpointProfilesSection host={LOCAL_USAGE_CREDENTIAL_HOST} />
