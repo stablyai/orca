@@ -180,7 +180,13 @@ async function codexLogin(
   const link = Promise.withResolvers<string>()
   const launch = await cliWithLaunchTools(cli, servers)
   const login = codexSession(launch.cli, SIGN_IN_TIMEOUT_MS, async (rpc) => {
-    const threadId = await codexThread(rpc, launch.cli, launch.tools, ownerStdioNames)
+    const { threadId } = await codexThread(rpc, launch.cli, launch.tools, ownerStdioNames, {
+      onRefused: (refused) => {
+        if (refused === name) {
+          throw new BotFailureError('toolNameTakenByCodexStdio', { name })
+        }
+      }
+    })
     const started = await rpc.request('mcpServer/oauth/login', { name, threadId })
     const url = LoginStarted.safeParse(started).data?.authorizationUrl
     if (!url) {

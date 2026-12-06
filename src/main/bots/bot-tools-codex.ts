@@ -5,9 +5,15 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
+import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
+import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
+import {
+  openWithoutRefusedCodexServers,
+  withoutCodexMcpConflicts,
+  withoutCodexServers
+} from './bot-tools-codex-conflicts'
 
 /** A bot url server that Codex would merge into the owner's stdio server of the same name. */
 export function isTakenByCodexStdio(
@@ -48,6 +54,39 @@ export function codexBotToolsThreadConfig(
   )
 }
 
+const StartedThread = lazyZodSchema(() => z.object({ thread: z.object({ id: z.string() }) }))
+
+/** A tool check or sign-in leaves out the same loaded-config conflicts as a chat. */
+export async function codexThread(
+  rpc: Pick<CodexAppServerRpc, 'request'>,
+  cli: { folder: string },
+  tools: SessionMcpTools,
+  ownerStdioNames: ReadonlySet<string>,
+  fit: { refused?: readonly string[]; onRefused?: (name: string) => void } = {}
+): Promise<{ threadId: string; leftOut: string[] }> {
+  const accountRefused = tools.servers
+    .filter((server) => isTakenByCodexStdio(server, ownerStdioNames))
+    .map(({ name }) => name)
+  const all = codexBotToolsThreadConfig(tools, ownerStdioNames)
+  const fitted = fit.refused
+    ? { threadConfig: withoutCodexServers(all, fit.refused), leftOut: [...fit.refused] }
+    : await withoutCodexMcpConflicts(rpc, cli.folder, all)
+  const refusedBeforeOpen = [...new Set([...accountRefused, ...fitted.leftOut])]
+  for (const name of refusedBeforeOpen) {
+    fit.onRefused?.(name)
+  }
+  const { opened, leftOut } = await openWithoutRefusedCodexServers(
+    fitted.threadConfig,
+    (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
+    fit.onRefused
+  )
+  const id = StartedThread.safeParse(opened).data?.thread.id
+  if (!id) {
+    throw new BotFailureError('toolCodexNoThread')
+  }
+  return { threadId: id, leftOut: [...refusedBeforeOpen, ...leftOut] }
+}
+
 async function readCodexOwnerServers(
   codexHome: string
 ): Promise<ReturnType<typeof readMcpServerTomlOwnership>> {
@@ -76,15 +115,14 @@ export function codexTakenToolProblems(
   return Object.fromEntries(
     servers
       .filter((server) => isTakenByCodexStdio(server, ownerStdioNames))
-      .map(({ name }): [string, BotToolProblem] => [
-        name,
-        {
-          kind: 'failed',
-          detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
-        }
-      ])
+      .map(({ name }): [string, BotToolProblem] => [name, codexTakenToolProblem(name)])
   )
 }
+
+export const codexTakenToolProblem = (name: string): BotToolProblem => ({
+  kind: 'failed',
+  detail: botFailureEnglish(botFailure('toolNameTakenByCodexStdio', { name }))
+})
 
 const StatusList = lazyZodSchema(() =>
   z.object({
