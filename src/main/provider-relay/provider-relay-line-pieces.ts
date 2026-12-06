@@ -5,18 +5,21 @@ type CurrentAttach = {
   id: string
   /** This attach's pieces are known to carry its ID: its reply echoed it, or a piece arrived tagged. */
   tagged: boolean
-  /** Untagged pieces routed while `tagged`: a daemon that should stamp them did not. */
+  /** Untagged events routed while `tagged`: a daemon that should stamp them did not. */
   untagged: number
+  /** Events of a superseded attach dropped while this one is current. */
+  dropped: number
 }
 
-type LinePiece = { seq: number; line: string; more?: true; attachmentId?: string }
+type LinePiece = { seq: number; line: string; more?: true }
 
 /**
  * Each relay's long lines, joined from their pieces (`more: true`) until the piece without it, and
- * the attach those pieces belong to (STA-19116). A daemon that echoes `attachmentId` stamps it on
- * every piece, so a superseded attach's stray remainder is dropped instead of joining (or being read
- * as) the current attach's record; that attach replays the record whole. Pieces without an ID (an
- * older daemon) join exactly as before and are never dropped.
+ * the attach its events belong to (STA-19116). A daemon that echoes `attachmentId` stamps it on every
+ * event of the attach (line pieces, `relayAckWanted`, `relayExit`), so a superseded attach's stray
+ * remainder or stale exit is dropped instead of reaching the current attach, which replays the record
+ * whole and is sent the exit again. Events without an ID (an older daemon) route exactly as before
+ * and are never dropped.
  */
 export class ProviderRelayLinePieces {
   private readonly partial = new Map<string, { seq: number; pieces: string[] }>()
@@ -29,7 +32,7 @@ export class ProviderRelayLinePieces {
   ): Promise<ProviderRelayAttachResult> {
     this.partial.delete(relayId)
     const id = randomUUID()
-    const current: CurrentAttach = { id, tagged: false, untagged: 0 }
+    const current: CurrentAttach = { id, tagged: false, untagged: 0, dropped: 0 }
     this.current.set(relayId, current)
     const result = await send(id)
     current.tagged ||= result.attachmentId === id
@@ -46,16 +49,18 @@ export class ProviderRelayLinePieces {
     this.partial.clear()
   }
 
-  /** How many untagged pieces arrived for this relay's tagged attach; they were joined anyway. */
+  /** How many untagged events arrived for this relay's tagged attach; they were routed anyway. */
   untaggedOnTaggedAttach(relayId: string): number {
     return this.current.get(relayId)?.untagged ?? 0
   }
 
-  /** The whole line this piece completes, or null while it is still joining or was dropped. */
-  take(relayId: string, { seq, line, more, attachmentId }: LinePiece): string | null {
-    if (!this.admit(relayId, attachmentId)) {
-      return null
-    }
+  /** How many of a superseded attach's events were dropped while this relay's attach is current. */
+  droppedFromSupersededAttach(relayId: string): number {
+    return this.current.get(relayId)?.dropped ?? 0
+  }
+
+  /** The whole line this piece completes, or null while it is still joining. */
+  take(relayId: string, { seq, line, more }: LinePiece): string | null {
     const held = this.partial.get(relayId)
     if (more) {
       if (held && held.seq === seq) {
@@ -70,13 +75,18 @@ export class ProviderRelayLinePieces {
   }
 
   /**
-   * False only for a piece tagged with another attach's ID. An untagged piece is never dropped: once
-   * the current attach is known tagged it is counted and logged, so a missing tag cannot lose data.
+   * False only for an event tagged with another attach's ID; each drop is counted and logged. An
+   * untagged event is never dropped: once the current attach is known tagged it is counted and
+   * logged, so a missing tag cannot lose data.
    */
-  private admit(relayId: string, attachmentId: unknown): boolean {
+  admit(relayId: string, attachmentId: unknown): boolean {
     const current = this.current.get(relayId)
     if (typeof attachmentId === 'string') {
       if (current && attachmentId !== current.id) {
+        current.dropped += 1
+        if (current.dropped === 1) {
+          console.warn('[provider-relay] dropped an event of a superseded attach')
+        }
         return false
       }
       if (current) {
@@ -87,7 +97,7 @@ export class ProviderRelayLinePieces {
     if (current?.tagged) {
       current.untagged += 1
       if (current.untagged === 1) {
-        console.warn('[provider-relay] untagged line piece on a tagged attach; joined as before')
+        console.warn('[provider-relay] untagged event on a tagged attach; routed as before')
       }
     }
     return true

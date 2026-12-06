@@ -299,6 +299,10 @@ export class ProviderRelayChannel {
   }
 
   private route(event: ChannelEvent): void {
+    // A superseded attach's event: the current one replays its lines and is sent the exit again.
+    if (!this.linePieces.admit(event.sessionId, jsonProperty(event.payload, 'attachmentId'))) {
+      return
+    }
     const sink = this.sinks.get(event.sessionId)
     if (sink && event.event === 'relayExit') {
       this.completion.exit(event.sessionId)

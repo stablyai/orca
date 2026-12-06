@@ -1,4 +1,7 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import {
+  isRelayAttachmentId,
+  type ProviderRelayRecord
+} from '../protocol/daemon-provider-relay-protocol'
 import { streamFramesFor } from '../transport/framing/daemon-stream-data-split'
 import {
   BINARY_STREAM_FRAMING,
@@ -14,16 +17,15 @@ export const RELAY_ACK_NUDGE_MS = 2_000
 const RELAY_ACK_NUDGE_MAX_MS = 30_000
 /** A client that leaves one seq unanswered this many times stops being asked until progress or resume. */
 const RELAY_ACK_UNCHANGED_ASKS = 6
-/** Longest client attach ID honored; a longer or non-string one is ignored, as an older daemon would. */
-const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
-
-/** The client's attach ID when usable; anything else attaches untagged, exactly as before. */
-export function relayAttachmentTag(value: unknown): { attachmentId?: string } {
-  return typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= RELAY_ATTACHMENT_ID_MAX_CHARS
-    ? { attachmentId: value }
-    : {}
+/**
+ * The attach's tag for its stream: none when the client sent no ID (an older app). Null for a
+ * malformed ID, which the attach refuses, as a flow-controlled attach's is.
+ */
+export function relayAttachmentTag(value: unknown): { attachmentId?: string } | null {
+  if (value === undefined) {
+    return {}
+  }
+  return isRelayAttachmentId(value) ? { attachmentId: value } : null
 }
 
 /** A piece never ends between the halves of a surrogate pair, so each piece encodes as UTF-8. */
@@ -87,12 +89,14 @@ export class ProviderRelayAttachment {
   }
 
   /** True when the event was handed to the client's socket. */
-  send(event: unknown): boolean {
-    const { socket, framing } = this.stream
+  /** An event of this attach (`relayAckWanted`, `relayExit`), carrying its ID when it has one. */
+  send(event: { type: 'event'; event: string; sessionId: string; payload: object }): boolean {
+    const { socket, framing, attachmentId } = this.stream
     if (this.released || socket.destroyed) {
       return false
     }
-    socket.write(streamFramesFor(framing).control(event))
+    const payload = attachmentId === undefined ? event.payload : { ...event.payload, attachmentId }
+    socket.write(streamFramesFor(framing).control({ ...event, payload }))
     return true
   }
 
