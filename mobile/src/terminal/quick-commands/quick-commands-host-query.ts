@@ -8,6 +8,7 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import { defineHostQuery } from '../../query/host-query'
+import { markHostQueryStale } from '../../query/host-event-router'
 import { hostQueryKey, type HostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import { readViewBase } from '../../query/host-read-client'
 import { settingsSignal } from '../../query/settings-query-signal'
@@ -179,7 +180,12 @@ function showOnEntry(
   if (queryClient.getQueryCache().find({ queryKey: entry.queryKey, exact: true }) !== entry) {
     return
   }
+  // setQueryData clears a settings change's stale mark, and this list may predate that change.
+  const stale = entry.state.isInvalidated
   queryClient.setQueryData(entry.queryKey, commands)
+  if (stale) {
+    void markHostQueryStale(queryClient, entry)
+  }
 }
 
 export type QuickCommandSaveOutcome = {
