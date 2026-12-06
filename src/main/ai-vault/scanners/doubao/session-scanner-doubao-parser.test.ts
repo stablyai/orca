@@ -12,6 +12,7 @@ import {
   finalizeDoubaoSessionParseState
 } from './session-scanner-doubao-parser'
 import { DOUBAO_EXPORT_FILE, doubaoSessionsRootDirs } from './session-scanner-doubao-paths'
+import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 
 const FILE = {
   path: '/tmp/.sessions/38458604753672194/orca-export.jsonl',
@@ -89,6 +90,35 @@ it('reads an export array that is pretty-printed across lines', async () => {
   })
 
   expect(session?.messageCount).toBe(4)
+})
+
+it('drains the sink between the turns of a bare export array', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-doubao-array-drain-'))
+  const filePath = join(dir, 'orca-export.jsonl')
+  writeFileSync(
+    filePath,
+    JSON.stringify([
+      { query: '一', response: '二' },
+      { query: '三', response: '四' },
+      { query: '五', response: '六' }
+    ])
+  )
+  let drains = 0
+  const messages: TranscriptMessageSink = {
+    active: true,
+    push: () => undefined,
+    drain: async () => {
+      drains += 1
+    }
+  }
+
+  await parseDoubaoSessionFile(
+    { path: filePath, mtimeMs: 1, modifiedAt: '2026-12-06T09:47:19.000Z' },
+    'darwin',
+    messages
+  )
+
+  expect(drains).toBe(3)
 })
 
 it('falls back to the first question when the export has no title', () => {
