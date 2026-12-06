@@ -5,6 +5,7 @@ import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 
@@ -26,8 +27,11 @@ export function useIntegrationProviderStatusRefresh(): void {
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
+  )
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
+  const linearStatusCurrent = linearStatusContextKey === linearRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
 
   useEffect(() => {
@@ -49,6 +53,7 @@ export function useIntegrationProviderStatusRefresh(): void {
     linearStatusChecked,
     linearStatusCurrent,
     linearStatusContextKey,
+    linearRuntimeContextKey,
     expectedPreflightContextKey,
     preflightStatusChecked,
     preflightStatusContextKey,

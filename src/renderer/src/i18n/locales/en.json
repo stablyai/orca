@@ -27657,7 +27657,11 @@
         "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
         "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
-      }
+      },
+      "remoteHostScopeDescription": "Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.",
+      "localHostScopePickerDescription": "Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.",
+      "localHostScopeDescription": "Credentials and issue requests for Linear run on this desktop client.",
+      "hostScopeSelectLabel": "Linear host"
     },
     "jira": {
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",

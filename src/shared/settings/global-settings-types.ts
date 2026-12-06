@@ -354,6 +354,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   defaultRepoSelection: string[] | null
   /** Linear team selection: null includes all; arrays freeze selected team IDs, matching defaultRepoSelection. */
   defaultLinearTeamSelection: string[] | null
+  /** Host that owns Linear credentials and API calls; null/absent keeps Linear on the local client. */
+  linearHostId?: ExecutionHostId | null
   /** Session cookie for OpenCode Go rate-limit fetching. Stored encrypted. */
   opencodeSessionCookie: string
   /** Optional OpenCode Go workspace ID override; when set, skips the workspaces lookup and fetches usage directly. */

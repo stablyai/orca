@@ -9,7 +9,7 @@ import {
   buildLinearPersonalApiKeySettingsUrl,
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { getLinearHostTarget } from '@/runtime/linear/linear-host-scope'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
@@ -62,8 +62,8 @@ export function LinearApiKeyDialog({
   const apiKeyErrorId = useId()
   const [dialogState, setDialogState] = useState(createLinearApiKeyDialogState)
 
-  // Why: connectLinear stores the key on the default scope host, so the copy names that host.
-  const runtimeTarget = useMemo(() => defaultScopeHost(settings), [settings])
+  // Why: connectLinear stores the key on Linear's configured host, so the copy names that host.
+  const runtimeTarget = useMemo(() => getLinearHostTarget(settings), [settings])
   const personalKeyUrl = buildLinearPersonalApiKeySettingsUrl(workspace?.organizationUrlKey)
   const workspaceApiUrl = buildLinearWorkspaceApiSettingsUrl(workspace?.organizationUrlKey)
   const submitLabel =

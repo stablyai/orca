@@ -72,6 +72,7 @@ export function useWorktreeJumpPaletteTaskSearch({
     query.trim(),
     effectiveFilter,
     defaultHostId,
+    settings?.linearHostId ?? null,
     settings?.visibleTaskProviders,
     repos.map((repo) => [
       repo.id,

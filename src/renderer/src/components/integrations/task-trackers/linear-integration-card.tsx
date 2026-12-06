@@ -1,17 +1,25 @@
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import { useState } from 'react'
-import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
+import { AlertCircle, CheckCircle2, LoaderCircle, ServerCog, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
+import { getLinearHostTarget, getLinearRuntimeContextKey } from '@/runtime/linear/linear-host-scope'
 import { recomputeOn } from '@/lib/recompute-on'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import {
+  getLocalExecutionHostLabel,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import {
+  SettingsSearchableSelect,
+  type SettingsSearchableSelectOption
+} from '@/components/settings/form-controls/SettingsSearchableSelect'
 import { useAppStore } from '@/store/index'
 import {
   IntegrationCardDetails,
@@ -19,9 +27,6 @@ import {
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
-import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
-import { useProviderAccountScope } from '../../provider-accounts/use-provider-host-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -37,6 +42,8 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
   const testLinearConnection = useAppStore((s) => s.testLinearConnection)
   const settings = useAppStore((s) => s.settings)
+  const updateSettings = useAppStore((s) => s.updateSettings)
+  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const mountedRef = useMountedRef()
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -46,15 +53,20 @@ export function LinearIntegrationCard(): React.JSX.Element {
   >({})
 
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const linearRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
+    getLinearRuntimeContextKey(settings)
   )
-  const contextMatches = linearStatusContextKey === providerRuntimeContextKey
+  const contextMatches = linearStatusContextKey === linearRuntimeContextKey
   const checking = !contextMatches || !linearStatusChecked
   const connected = contextMatches && linearStatus.connected
   const workspaces = linearStatus.workspaces ?? []
-  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
+  const linearHostTarget = getLinearHostTarget(settings)
   const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+
+  const handleHostChange = (nextHostId: ExecutionHostId | null): void => {
+    setTestResultByWorkspace({})
+    void updateSettings({ linearHostId: nextHostId })
+  }
 
   const handleDisconnect = async (workspaceId?: string): Promise<void> => {
     await (workspaceId ? disconnectLinearWorkspace(workspaceId) : disconnectLinear())
@@ -144,7 +156,11 @@ export function LinearIntegrationCard(): React.JSX.Element {
       }
     >
       <IntegrationCardDetails>
-        <ProviderAccountScopeRow scope={accountScope} />
+        <LinearHostScopeRow
+          target={linearHostTarget}
+          environments={runtimeEnvironments}
+          onChangeHost={handleHostChange}
+        />
         <UnsealedCredentialNotice
           protection={linearStatus.credentialProtection ?? null}
           credentialName={t(
@@ -253,18 +269,135 @@ export function LinearIntegrationCard(): React.JSX.Element {
   )
 }
 
-function ProviderAccountScopeRow({ scope }: { scope: ProviderHostScope }) {
+function LinearHostScopeRow({
+  target,
+  environments,
+  onChangeHost
+}: {
+  target: ReturnType<typeof getLinearHostTarget>
+  environments: readonly { id: string; name: string }[]
+  onChangeHost: (nextHostId: ExecutionHostId | null) => void
+}) {
   const t = useTranslate()
+  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
+  const localLabel = translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+  const selectedEnvironmentId = target.kind === 'environment' ? target.environmentId : null
+  const selectedEnvironment = selectedEnvironmentId
+    ? environments.find((env) => env.id === selectedEnvironmentId)
+    : undefined
+  const scopeLabel = selectedEnvironmentId
+    ? selectedEnvironment?.name?.trim()
+      ? t(
+          'auto.components.settings.providerAccountScope.remoteServer',
+          'Remote server: {{value0}}',
+          {
+            value0: selectedEnvironment.name.trim()
+          }
+        )
+      : t('auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed', 'Remote server')
+    : localLabel
+
+  const showPicker = environments.length > 0 || selectedEnvironmentId !== null
+  const selectedValue = selectedEnvironmentId
+    ? toRuntimeExecutionHostId(selectedEnvironmentId)
+    : 'local'
+
+  const options: SettingsSearchableSelectOption[] = [
+    { value: 'local', label: localLabel },
+    ...environments.map((env) => ({
+      value: toRuntimeExecutionHostId(env.id),
+      label: env.name,
+      keywords: [env.id]
+    }))
+  ]
+  if (selectedEnvironmentId && !selectedEnvironment) {
+    options.push({
+      value: selectedValue,
+      label: t(
+        'auto.components.settings.SettingsHostScopePicker.unavailable',
+        '{{value0}} (unavailable)',
+        { value0: selectedEnvironmentId }
+      ),
+      keywords: [selectedEnvironmentId],
+      disabled: true
+    })
+  }
+
+  const description = selectedEnvironmentId
+    ? t(
+        'taskProviders.linear.remoteHostScopeDescription',
+        'Credentials and issue requests for Linear run on this remote server. Choose this desktop client to keep Linear local.'
+      )
+    : showPicker
+      ? t(
+          'taskProviders.linear.localHostScopePickerDescription',
+          'Credentials and issue requests for Linear run on this desktop client. Choose a remote server to run Linear there instead.'
+        )
+      : t(
+          'taskProviders.linear.localHostScopeDescription',
+          'Credentials and issue requests for Linear run on this desktop client.'
+        )
+
+  const openHostsSettings = (): void => {
+    openSettingsPage()
+    openSettingsTarget({ pane: 'servers', repoId: null, sectionId: 'default-runtime' })
+  }
+
   return (
-    <ProviderHostScopeControl
-      labelPrefix={t(
-        'auto.components.settings.task.tracker.integration.cards.account_scope_prefix',
-        'Account scope'
-      )}
-      scope={scope}
-      className={subordinateRowClass}
-    />
+    <div className={subordinateRowClass}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-[min(14rem,100%)] flex-1">
+          <span className="font-medium text-foreground">
+            {t(
+              'auto.components.settings.ProviderHostScopeControl.scope_label',
+              '{{value0}}: {{value1}}',
+              {
+                value0: t(
+                  'auto.components.settings.task.tracker.integration.cards.account_scope_prefix',
+                  'Account scope'
+                ),
+                value1: scopeLabel
+              }
+            )}
+          </span>
+          <div className="mt-0.5 text-muted-foreground">{description}</div>
+        </div>
+        {showPicker ? (
+          <div className="shrink-0">
+            <SettingsSearchableSelect
+              compact
+              ariaLabel={t('taskProviders.linear.hostScopeSelectLabel', 'Linear host')}
+              value={selectedValue}
+              groups={[{ key: 'linear-hosts', options }]}
+              searchPlaceholder={t(
+                'auto.components.settings.SettingsSearchableSelect.searchHosts',
+                'Search hosts…'
+              )}
+              onValueChange={(next) => {
+                const parsed = parseExecutionHostId(next)
+                onChangeHost(parsed?.kind === 'runtime' ? parsed.id : null)
+              }}
+            />
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={openHostsSettings}
+          >
+            <ServerCog className="size-3.5" />
+            {t(
+              'auto.components.settings.ProviderHostScopeControl.change_host',
+              'Open Remote Servers'
+            )}
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }

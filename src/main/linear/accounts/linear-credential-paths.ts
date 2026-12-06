@@ -5,24 +5,33 @@ import { join } from 'node:path'
 
 export const LEGACY_WORKSPACE_ID = 'legacy'
 
-function getOrcaDir(): string {
+export function getLegacySharedOrcaDir(): string {
   return join(homedir(), '.orca')
 }
 
+// Isolate per userData so prod, dev, worktree instances, and orcad never overwrite each other's sealed keys.
+export function getLinearCredentialRootDir(): string {
+  const userDataPath = process.env.ORCA_USER_DATA_PATH?.trim()
+  if (userDataPath) {
+    return join(userDataPath, 'linear')
+  }
+  return join(getLegacySharedOrcaDir(), 'linear')
+}
+
 function getLegacyTokenPath(): string {
-  return join(getOrcaDir(), 'linear-token.enc')
+  return join(getLinearCredentialRootDir(), 'linear-token.enc')
 }
 
 export function getLegacyViewerPath(): string {
-  return join(getOrcaDir(), 'linear-viewer.json')
+  return join(getLinearCredentialRootDir(), 'linear-viewer.json')
 }
 
 export function getWorkspaceFilePath(): string {
-  return join(getOrcaDir(), 'linear-workspaces.json')
+  return join(getLinearCredentialRootDir(), 'linear-workspaces.json')
 }
 
 export function getWorkspaceTokenDir(): string {
-  return join(getOrcaDir(), 'linear-tokens')
+  return join(getLinearCredentialRootDir(), 'linear-tokens')
 }
 
 export function getWorkspaceTokenPath(workspaceId: string): string {
@@ -38,7 +47,7 @@ export function getWorkspaceLoginPath(workspaceId: string): string {
 }
 
 export async function ensureOrcaDir(): Promise<void> {
-  const dir = getOrcaDir()
+  const dir = getLinearCredentialRootDir()
   if (!(await credentialFileExists(dir))) {
     await mkdir(dir, { recursive: true })
   }
