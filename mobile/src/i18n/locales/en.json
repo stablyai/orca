@@ -1597,7 +1597,18 @@
       "project": "Project",
       "runOn": "Run on",
       "agent": "Agent",
+      "noMatches": "No matches",
+      "searchProjects": "Search projects",
+      "searchHosts": "Search hosts",
       "addProject": "Add project…"
+    },
+    "hostPicker": {
+      "search": "Search computers"
+    },
+    "newWorktreeQuickPick": {
+      "placeholder": "Search projects",
+      "noMatches": "No matches",
+      "filterByHost": "Filter by {{host}}"
     },
     "newWorktreeProjectTargetFields": {
       "project": "Project",

@@ -14,6 +14,11 @@ import type {
   NewWorkspaceRunTargetOption
 } from '../../source-selection/presentation/new-workspace-project-targets'
 import { getMobileWorkspaceRepoBadgeColor } from '../forms/new-worktree-modal-types'
+import {
+  newWorkspaceProjectHostRowId,
+  searchNewWorkspaceProjectOptions,
+  searchNewWorkspaceRunTargetOptions
+} from '../../source-selection/presentation/new-workspace-project-search'
 import { PickerListDrawer } from '../../../components/sheets/PickerListDrawer'
 import {
   OrcaHookTrustDrawer,
@@ -43,6 +48,9 @@ export function NewWorktreeModalDrawers(props: {
   jiraSites: readonly JiraSite[]
   sshReady: boolean
   projectPickerItems: NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  /** Every host's repos, so a search can name the host a project runs on. */
+  projectSearchRepos: MobileWorkspaceRepo[]
+  hostLabelFor: (repo: MobileWorkspaceRepo) => string
   /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
   groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
@@ -64,6 +72,7 @@ export function NewWorktreeModalDrawers(props: {
 }) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const emptyLabel = t('components.newWorktreeModalDrawers.noMatches', 'No matches')
   const colors = useMobileColors()
   return (
     <>
@@ -91,6 +100,34 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
         items={[...props.projectPickerItems, ...props.groupPickerItems]}
         selectedId={props.selectedProjectId ?? ''}
+        isSelected={(item) =>
+          item.id === props.selectedProjectId ||
+          (props.selectedRepo !== null &&
+            item.id ===
+              newWorkspaceProjectHostRowId(
+                props.selectedProjectId ?? '',
+                getRepoExecutionHostId(props.selectedRepo)
+              ))
+        }
+        search={{
+          placeholder: t('components.newWorktreeModalDrawers.searchProjects', 'Search projects'),
+          emptyLabel,
+          filter: (items, query) => {
+            const words = query.trim().toLowerCase()
+            return [
+              ...searchNewWorkspaceProjectOptions(
+                items.filter(
+                  (item): item is NewWorkspaceProjectOption<MobileWorkspaceRepo> =>
+                    !('group' in item)
+                ),
+                props.projectSearchRepos,
+                query,
+                props.hostLabelFor
+              ),
+              ...items.filter((item) => 'group' in item && item.label.toLowerCase().includes(words))
+            ]
+          }
+        }}
         onSelect={(item) =>
           'group' in item ? props.onGroupChange(item.group) : props.onRepoChange(item.repo)
         }
@@ -124,6 +161,11 @@ export function NewWorktreeModalDrawers(props: {
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
         onSelect={(item) => props.onRepoChange(item.repo)}
         onClose={props.onTransitionToForm}
+        search={{
+          placeholder: t('components.newWorktreeModalDrawers.searchHosts', 'Search hosts'),
+          emptyLabel,
+          filter: searchNewWorkspaceRunTargetOptions
+        }}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />
 

@@ -25,6 +25,7 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     paddingLeft: LIST_ROW_PADDING
   },
+  search: { marginBottom: spacing.sm },
   // A translucent wash: bgRaised matches sheetGroup in dark, so it would not show.
   rowPressed: { backgroundColor: colors.translucentFill },
   rowDisabled: { opacity: 0.45 },
