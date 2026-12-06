@@ -38,17 +38,28 @@ function getInjectedStyles(container: HTMLElement): string {
 
 describe('xterm DOM cursor blink state machine', () => {
   const disposables: (() => void)[] = []
+  let originalGetContextDescriptor: PropertyDescriptor | undefined
 
   beforeEach(() => {
     vi.useFakeTimers()
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      measureText: () => ({ width: 10 })
-    } as unknown as CanvasRenderingContext2D)
+    originalGetContextDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      'getContext'
+    )
+    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+      configurable: true,
+      value: () => ({ measureText: () => ({ width: 10 }) })
+    })
   })
 
   afterEach(() => {
     while (disposables.length > 0) {
       disposables.pop()?.()
+    }
+    if (originalGetContextDescriptor) {
+      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', originalGetContextDescriptor)
+    } else {
+      Reflect.deleteProperty(HTMLCanvasElement.prototype, 'getContext')
     }
     vi.restoreAllMocks()
     document.body.replaceChildren()
