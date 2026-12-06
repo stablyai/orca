@@ -10,7 +10,6 @@ import {
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
-  type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -27,7 +26,9 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
-import { hostSelectionId } from './host-account-mutation-queue'
+import { sameAutomaticSwitchSettings } from './host-account-mutation-queue'
+
+export { sameAutomaticSwitchSettings }
 
 export type AutomaticAccountSwitchCut = {
   id: string
@@ -76,42 +77,6 @@ export const automaticSwitchCutIdentity = (
   id: string,
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
-
-export function sameAutomaticSwitchSettings(
-  provider: AutomaticAccountSwitchProvider,
-  before: AccountSwitchSettings,
-  latest: AccountSwitchSettings
-): boolean {
-  if (before === latest) {
-    return true
-  }
-  const shared =
-    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
-    automaticAccountSwitchAfter(latest, provider) ===
-      automaticAccountSwitchAfter(before, provider) &&
-    latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
-    latest.automaticAccountSwitchHandledCuts?.[provider] ===
-      before.automaticAccountSwitchHandledCuts?.[provider] &&
-    latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
-    latest.httpProxyUrl === before.httpProxyUrl &&
-    latest.httpProxyBypassRules === before.httpProxyBypassRules
-  if (!shared) {
-    return false
-  }
-  if (provider === 'antigravity') {
-    return (
-      latest.antigravityChatAuth === before.antigravityChatAuth &&
-      latest.nativeChatInheritShellEnvironment === before.nativeChatInheritShellEnvironment &&
-      latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
-    )
-  }
-  return (
-    hostSelectionId(provider, latest) === hostSelectionId(provider, before) &&
-    (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
-      (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
-    latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
-  )
-}
 
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,

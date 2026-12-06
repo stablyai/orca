@@ -2,7 +2,9 @@ import type { OrderedAccountProvider } from '../../../shared/agent-accounts/prov
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
+  automaticAccountSwitchAfter,
   dismissAutomaticAccountSwitchCuts,
+  type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 
@@ -17,6 +19,23 @@ type HostSelectionSettings = Partial<
   >
 >
 
+export type AccountSwitchComparableSettings = Partial<
+  Pick<
+    GlobalSettings,
+    | 'agentDefaultEnv'
+    | 'httpProxyUrl'
+    | 'httpProxyBypassRules'
+    | 'antigravityChatAuth'
+    | 'nativeChatInheritShellEnvironment'
+    | 'nativeChatShellEnvironmentVariables'
+    | 'claudeManagedAccounts'
+    | 'codexManagedAccounts'
+    | 'providerAccountOrder'
+  >
+> &
+  HostSelectionSettings &
+  AutomaticAccountSwitchSettings
+
 export function hostSelectionId(
   provider: OrderedAccountProvider,
   settings: HostSelectionSettings
@@ -28,6 +47,42 @@ export function hostSelectionId(
     : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
         settings.activeCodexManagedAccountId ??
         null)
+}
+
+export function sameAutomaticSwitchSettings(
+  provider: AutomaticAccountSwitchProvider,
+  before: AccountSwitchComparableSettings,
+  latest: AccountSwitchComparableSettings
+): boolean {
+  if (before === latest) {
+    return true
+  }
+  const shared =
+    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
+    automaticAccountSwitchAfter(latest, provider) ===
+      automaticAccountSwitchAfter(before, provider) &&
+    latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.automaticAccountSwitchHandledCuts?.[provider] ===
+      before.automaticAccountSwitchHandledCuts?.[provider] &&
+    latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
+    latest.httpProxyUrl === before.httpProxyUrl &&
+    latest.httpProxyBypassRules === before.httpProxyBypassRules
+  if (!shared) {
+    return false
+  }
+  if (provider === 'antigravity') {
+    return (
+      latest.antigravityChatAuth === before.antigravityChatAuth &&
+      latest.nativeChatInheritShellEnvironment === before.nativeChatInheritShellEnvironment &&
+      latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
+    )
+  }
+  return (
+    hostSelectionId(provider, latest) === hostSelectionId(provider, before) &&
+    (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
+      (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
+    latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
+  )
 }
 
 const KEY = 'accounts'

@@ -14,6 +14,7 @@ import {
   automaticSwitchCutIdentity,
   switchAccountAfterLimit
 } from '../../../../providers/accounts/automatic-account-switch'
+import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import {
   HOST_TEST_NOW as NOW,
@@ -77,6 +78,14 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
       }
     }
     installClaudeProfileRouter(router)
+    const accountSources = usageLimitAccountSources({
+      rateLimits: () => null,
+      settings: () => settings,
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({}),
+      processEnvironment: {}
+    })
     rig = await createQueuedMessageTestRig({
       agent: 'claude',
       attach: { accountHome: home },
@@ -87,6 +96,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
+        accountWitness: accountSources.accountWitness,
         automaticSwitchAfter: () => automaticAccountSwitchAfter(settings, 'claude'),
         switchAccountAfterLimit: ({ provider, ...request }) => {
           switchPlannerCalls += 1
@@ -163,7 +173,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
 
-    // Non-subscription ANTHROPIC_API_KEY env is skipped, and unchanged ticks do not re-probe.
+    // Non-subscription ANTHROPIC_API_KEY env is skipped, and unchanged ticks or unrelated settings writes do not re-probe.
     settings = { ...settings, automaticAccountSwitchFloors: undefined }
     launchEnv = { ANTHROPIC_API_KEY: 'sk-ant-test' }
     switchPlannerCalls = 0
@@ -171,6 +181,25 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
     expect(switchPlannerCalls).toBe(1)
+    settings = {
+      ...settings,
+      terminalFontSize: (settings.terminalFontSize ?? 13) + 1,
+      agentDefaultEnv: { ...settings.agentDefaultEnv, codex: { CODEX_ONLY: '1' } }
+    }
+    now += 10_000
+    await host.usageLimitContinue.tick()
+    expect(switchPlannerCalls).toBe(1)
+    // A provider-relevant settings change invalidates the witness without waiting 5 minutes.
+    settings = {
+      ...settings,
+      providerAccountOrder: { claude: ['current', 'later', 'next'] }
+    }
+    await host.usageLimitContinue.tick()
+    expect(switchPlannerCalls).toBe(2)
+    settings = {
+      ...settings,
+      providerAccountOrder: { claude: ['current', 'next', 'later'] }
+    }
     launchEnv = {}
     now += 300_001
 
@@ -271,6 +300,14 @@ it('switches on the first live-session sweep across concurrent lease renewal and
       }
     }
     installClaudeProfileRouter(router)
+    const accountSources = usageLimitAccountSources({
+      rateLimits: () => null,
+      settings: () => settings,
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 1,
+      claudeLaunchEnv: () => ({}),
+      processEnvironment: {}
+    })
     rig = await createQueuedMessageTestRig({
       agent: 'claude',
       attach: { accountHome: home },
@@ -281,6 +318,7 @@ it('switches on the first live-session sweep across concurrent lease renewal and
         isEnabled: () => false,
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {},
+        accountWitness: accountSources.accountWitness,
         automaticSwitchAfter: () => automaticAccountSwitchAfter(settings, 'claude'),
         switchAccountAfterLimit: ({ provider, ...request }) =>
           provider === 'antigravity'

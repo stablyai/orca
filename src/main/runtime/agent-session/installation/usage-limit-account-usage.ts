@@ -4,9 +4,14 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  sameAutomaticSwitchSettings,
+  type AccountSwitchComparableSettings
+} from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
@@ -46,30 +51,17 @@ async function canonicalHome(raw: string): Promise<string> {
   return normalizeRuntimePathForComparison((await realpath(absolute).catch(() => null)) ?? absolute)
 }
 
-type AccountSettings = Partial<
-  Pick<
-    GlobalSettings,
-    | 'claudeManagedAccounts'
-    | 'codexManagedAccounts'
-    | 'nativeChatInheritShellEnvironment'
-    | 'nativeChatShellEnvironmentVariables'
-    | 'agentDefaultEnv'
-    | 'httpProxyUrl'
-    | 'httpProxyBypassRules'
-  >
->
+type AccountSettings = AccountSwitchComparableSettings
 
-/** A source replaced, never mutated, when it changes; its identity is its version. */
-type WitnessedSource =
-  | AccountSettings
-  | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
+/** A reading source replaced, never mutated, when it changes; its identity is its version. */
+type WitnessedReadingSource = NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
 
 export type UsageLimitAccountSourceDeps = {
   rateLimits: () => Pick<
     RateLimitService,
     'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
   > | null
-  /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
+  /** Replaced, never mutated, on every write; witnessed by provider-relevant fields only. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
   shellEnvironment: () => Promise<NodeJS.ProcessEnv>
@@ -80,25 +72,56 @@ export type UsageLimitAccountSourceDeps = {
   processEnvironment?: NodeJS.ProcessEnv
 }
 
+function sameProviderAccountSettings(
+  provider: AutomaticAccountSwitchProvider,
+  before: AccountSettings,
+  latest: AccountSettings
+): boolean {
+  return (
+    sameAutomaticSwitchSettings(provider, before, latest) &&
+    (provider !== 'claude' ||
+      (before.nativeChatInheritShellEnvironment === latest.nativeChatInheritShellEnvironment &&
+        before.nativeChatShellEnvironmentVariables === latest.nativeChatShellEnvironmentVariables))
+  )
+}
+
 /** The account a chat would launch on and its polled usage, with a synchronous witness of every
- *  source that decides it: the settings snapshot, the cached shell capture, and the reading's
- *  source. An attribution counts only while the witness it was computed under still holds. */
+ *  source that decides it: the provider-relevant settings, the cached shell capture, and the
+ *  reading's source. An attribution counts only while the witness it was computed under still holds. */
 export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   accountWitness: (provider: string) => string
   accountUsage: AccountUsageReader
 } {
-  const ids = new WeakMap<WitnessedSource, number>()
-  let nextId = 0
-  const idOf = (source: WitnessedSource | null | undefined): number => {
+  const readingIds = new WeakMap<WitnessedReadingSource, number>()
+  let nextReadingId = 0
+  const readingIdOf = (source: WitnessedReadingSource | null | undefined): number => {
     if (!source) {
       return 0
     }
-    let id = ids.get(source)
+    let id = readingIds.get(source)
     if (id === undefined) {
-      id = ++nextId
-      ids.set(source, id)
+      id = ++nextReadingId
+      readingIds.set(source, id)
     }
     return id
+  }
+  const settingsVersions = new Map<
+    AutomaticAccountSwitchProvider,
+    { settings: AccountSettings; version: number }
+  >()
+  const settingsVersion = (provider: string): number => {
+    if (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity') {
+      return 0
+    }
+    const current = deps.settings()
+    const prior = settingsVersions.get(provider)
+    if (prior && sameProviderAccountSettings(provider, prior.settings, current)) {
+      prior.settings = current
+      return prior.version
+    }
+    const version = (prior?.version ?? 0) + 1
+    settingsVersions.set(provider, { settings: current, version })
+    return version
   }
   const readingSource = (provider: string) =>
     provider === 'claude' || provider === 'codex'
@@ -106,7 +129,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
       : null
   return {
     accountWitness: (provider) =>
-      `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
+      `${settingsVersion(provider)}:${deps.shellEnvironmentRevision()}:${readingIdOf(readingSource(provider))}`,
     accountUsage: async (provider, accountHome) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
