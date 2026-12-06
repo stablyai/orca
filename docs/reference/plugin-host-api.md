@@ -379,8 +379,10 @@ Deletes an automation. Orca first asks the person about an automation this plugi
 
 Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id.
 
+When Orca can verify a link, `orcaSessionId` is its own ID, as shown by `orca agent list --json`. Use that field to correlate history with live agents. It is omitted when the link is unknown or ambiguous. `sessionId` still names the provider session for `agent.resume`.
+
 ```ts
-(params?: { workspaceId?: string; limit?: number }) => { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
+(params?: { workspaceId?: string; limit?: number }) => { sessions: { sessionId: string; orcaSessionId?: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
 ```
 
 ### `editor.readTypography`
