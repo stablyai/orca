@@ -159,3 +159,10 @@ export const shortPaneLongChat = defineFixture({
     await pause(300)
   }
 })
+
+// More prompts than the short pane has ticks for: hovering lists them all.
+export const shortPaneListOpen = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} height={236} composer />,
+  interact: hoverRail
+})

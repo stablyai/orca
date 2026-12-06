@@ -32,7 +32,7 @@ export type NativeChatMessageRailState = {
   items: readonly NativeChatRailItem[]
   /** Prompts with a transcript slot, which the list shows. */
   loadedItems: readonly NativeChatRailItem[]
-  /** More loaded prompts than ticks: hovering the rail lists them instead of previewing one. */
+  /** More loaded prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
   listMode: boolean
   /** Ticks the list pane's height allows; longer threads are sampled down to this. */
   maxTicks: number
@@ -207,7 +207,7 @@ export function useNativeChatMessageRail({
     () => ({
       items,
       loadedItems,
-      listMode: loadedItems.length > NATIVE_CHAT_RAIL_MAX_TICKS,
+      listMode: loadedItems.length > maxTicks,
       maxTicks,
       activeId,
       onActivate,

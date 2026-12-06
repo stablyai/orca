@@ -36,6 +36,17 @@ describe('selectNativeChatRailTicks in a 140px pane', () => {
     expect(selectNativeChatRailTicks({ items: one, maxTicks })).toBe(one)
   })
 
+  it('draws exactly capacity for 9..64 prompts with active, focused and previewed ticks kept', () => {
+    for (let count = 9; count <= 64; count += 1) {
+      const ticks = selectNativeChatRailTicks({
+        items: itemsOf(count),
+        keepIds: [`m${count - 3}`, 'm4', `m${count >> 1}`],
+        maxTicks
+      })
+      expect(ticks).toHaveLength(maxTicks)
+    }
+  })
+
   it('samples 64 prompts to capacity, keeping both ends and the active, focused and previewed ticks', () => {
     const items = itemsOf(64)
     const ticks = selectNativeChatRailTicks({
