@@ -1,16 +1,23 @@
 import { createElement, StrictMode } from 'react'
+import type { AccessibilityInfo } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { MobileFilePreviewShareStatus } from './MobileFilePreviewShareStatus'
 
 const native = vi.hoisted(() => {
-  const announcements: string[] = []
+  const announcements: Parameters<typeof AccessibilityInfo.announceForAccessibilityWithOptions>[] =
+    []
   return { platform: { OS: 'ios' }, announcements }
 })
 
 vi.mock('react-native', () => ({
   AccessibilityInfo: {
-    announceForAccessibility: (message: string) => native.announcements.push(message)
+    announceForAccessibility: (message: string) => native.announcements.push([message, {}]),
+    announceForAccessibilityWithOptions: (
+      ...announcement: (typeof native.announcements)[number]
+    ) => {
+      native.announcements.push(announcement)
+    }
   },
   ActivityIndicator: 'ActivityIndicator',
   Platform: native.platform,
@@ -21,7 +28,7 @@ vi.mock('react-native', () => ({
 
 vi.mock('../../components/feedback/MobileStateView', () => ({ MobileStateButton: () => null }))
 
-it('announces each nonempty status transition once on iOS and defers to Android’s live region', () => {
+it('queues each nonempty status transition once on iOS and defers to Android’s live region', () => {
   let renderer: ReactTestRenderer | undefined
   const render = (busy: boolean, message?: string) => {
     const status = createElement(
@@ -59,9 +66,9 @@ it('announces each nonempty status transition once on iOS and defers to Android�
     render(false, 'Share failed')
 
     expect(native.announcements).toEqual([
-      'Preparing file to share…',
-      'Share failed',
-      'Share failed'
+      ['Preparing file to share…', { queue: true }],
+      ['Share failed', { queue: true }],
+      ['Share failed', { queue: true }]
     ])
   } finally {
     act(() => renderer?.unmount())

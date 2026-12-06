@@ -26,7 +26,7 @@ export function MobileFilePreviewShareStatus({
   const previousMessage = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (Platform.OS === 'ios' && message && message !== previousMessage.current) {
-      AccessibilityInfo.announceForAccessibility(message)
+      AccessibilityInfo.announceForAccessibilityWithOptions(message, { queue: true })
     }
     previousMessage.current = message
   }, [message])
