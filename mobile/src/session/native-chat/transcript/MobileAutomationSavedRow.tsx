@@ -98,6 +98,26 @@ export function MobileAutomationSavedMessage({
       </View>
     )
   }
+  const then =
+    waitState?.kind === 'waiting' ? waitRowThen(automation, waitState.once, wording) : null
+  // The frame needs null to omit its disclosure when all details are absent.
+  const details =
+    when || then ? (
+      <>
+        {when ? (
+          <>
+            {waitState ? <Text style={[styles.heading, meta]}>{say('waitsFor')}</Text> : null}
+            <Text style={[styles.quoteText, meta]}>{when}</Text>
+          </>
+        ) : null}
+        {then ? (
+          <>
+            <Text style={[styles.heading, meta]}>{say('thenLine')}</Text>
+            <Text style={[styles.meta, meta]}>{then}</Text>
+          </>
+        ) : null}
+      </>
+    ) : null
   return (
     <View style={chat.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
       <MobileAutomationRowFrame
@@ -110,20 +130,7 @@ export function MobileAutomationSavedMessage({
         disclosureKey={`automation-row:${message.id}`}
         fontScale={fontScale}
       >
-        {when ? (
-          <>
-            {waitState ? <Text style={[styles.heading, meta]}>{say('waitsFor')}</Text> : null}
-            <Text style={[styles.quoteText, meta]}>{when}</Text>
-          </>
-        ) : null}
-        {waitState?.kind === 'waiting' ? (
-          <>
-            <Text style={[styles.heading, meta]}>{say('thenLine')}</Text>
-            <Text style={[styles.meta, meta]}>
-              {waitRowThen(automation, waitState.once, wording)}
-            </Text>
-          </>
-        ) : null}
+        {details}
       </MobileAutomationRowFrame>
     </View>
   )

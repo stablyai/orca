@@ -32,20 +32,18 @@ import { NativeChatAutomationRowFrame, ROW_HEADING, ROW_NOTE } from './NativeCha
 function WaitActions({
   bot,
   automationId,
+  exists,
+  waiting,
   label
 }: {
   bot: Bot
   automationId: string
+  exists: boolean
+  waiting: boolean
   label: { open: string; cancel: string }
-}): React.JSX.Element | null {
-  const activity = useBotActivity(bot)
-  const exists = activity.automations.some((row) => row.automation.id === automationId)
-  const waiting = activity.waits?.some((row) => row.automation.id === automationId)
+}): React.JSX.Element {
   // Kept with the chat tab: a row released mid-cancel returns still cancelling.
   const [busy, setBusy] = useNativeChatViewGuard(`wait-cancel:${automationId}`, false)
-  if (!exists && !waiting) {
-    return null
-  }
   return (
     <div className="mt-2 flex flex-wrap gap-3.5">
       {exists ? (
@@ -98,6 +96,38 @@ function WaitRow({
   const status = waitRowStatus(automation, state, wording)
   const timestamp = waitRowTime(state, madeAt)
   const when = botAutomationWhen(automation)
+  const then = once && state.kind === 'waiting' ? waitRowThen(automation, once, wording) : null
+  const activity = useBotActivity(bot)
+  const exists = activity.automations.some((row) => row.automation.id === automation.id)
+  const waiting = Boolean(activity.waits?.some((row) => row.automation.id === automation.id))
+  const actions = bot !== null && (exists || waiting)
+  // The frame needs null to omit its disclosure when all details are absent.
+  const details =
+    when || then || actions ? (
+      <>
+        {when ? (
+          <>
+            <h4 className={ROW_HEADING}>{say('waitsFor')}</h4>
+            <div className="text-card-foreground">{when}</div>
+          </>
+        ) : null}
+        {then ? (
+          <>
+            <h4 className={ROW_HEADING}>{say('thenLine')}</h4>
+            <div className={ROW_NOTE}>{then}</div>
+          </>
+        ) : null}
+        {actions ? (
+          <WaitActions
+            bot={bot}
+            automationId={automation.id}
+            exists={exists}
+            waiting={waiting}
+            label={{ open: say('openAutomation'), cancel: say('cancel') }}
+          />
+        ) : null}
+      </>
+    ) : null
   return (
     <NativeChatAutomationRowFrame
       mark={automationRowMark(automation)}
@@ -108,27 +138,7 @@ function WaitRow({
       open={open}
       onToggle={() => setOpen(!open)}
     >
-      <>
-        {when ? (
-          <>
-            <h4 className={ROW_HEADING}>{say('waitsFor')}</h4>
-            <div className="text-card-foreground">{when}</div>
-          </>
-        ) : null}
-        {once && state.kind === 'waiting' ? (
-          <>
-            <h4 className={ROW_HEADING}>{say('thenLine')}</h4>
-            <div className={ROW_NOTE}>{waitRowThen(automation, once, wording)}</div>
-          </>
-        ) : null}
-        {bot ? (
-          <WaitActions
-            bot={bot}
-            automationId={automation.id}
-            label={{ open: say('openAutomation'), cancel: say('cancel') }}
-          />
-        ) : null}
-      </>
+      {details}
     </NativeChatAutomationRowFrame>
   )
 }

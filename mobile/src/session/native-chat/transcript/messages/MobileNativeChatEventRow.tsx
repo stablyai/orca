@@ -173,6 +173,7 @@ export function MobileNativeChatEventRow({
         {time ? (
           <Text
             pointerEvents="none"
+            accessibilityLabel={toggles ? undefined : time.full}
             style={[styles.time, scaledType(typography.metaSize, fontScale, ROW_LEADING + 1)]}
           >
             {time.short}
