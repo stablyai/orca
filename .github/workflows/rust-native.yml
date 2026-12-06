@@ -9,6 +9,10 @@ on:
       - 'native/**/.cargo/**'
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
+      - 'config/scripts/native-build/rustup-target.mjs'
+      - 'src/main/pty/rust-pty-host/**'
       - '.github/workflows/rust-native.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -19,6 +23,10 @@ on:
       - 'native/**/.cargo/**'
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
+      - 'config/scripts/native-build/rustup-target.mjs'
+      - 'src/main/pty/rust-pty-host/**'
       - '.github/workflows/rust-native.yml'
   workflow_dispatch:
 permissions:
@@ -30,6 +38,8 @@ jobs:
   rust:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
     strategy:
       fail-fast: false
       matrix:
@@ -58,3 +68,5 @@ jobs:
         run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
       - name: Build release orca-sidecar binary
         run: node config/scripts/native-build/build-orca-sidecar.mjs
+      - name: Build release orca-terminal-host binary
+        run: node config/scripts/native-build/build-orca-terminal-host.mjs

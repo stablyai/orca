@@ -43,6 +43,7 @@ export function NativeChatTerminalQuestionCard({
                     {question.question ? (
                       <NativeChatQuestionText
                         content={question.question}
+                        renderImages={false}
                         className="text-sm font-semibold break-words [overflow-wrap:anywhere] text-foreground [&_p]:my-0 [&_p+p]:mt-2"
                       />
                     ) : null}

@@ -4,6 +4,7 @@ import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/workt
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../../../../shared/worktree/creation/worktree-create-timeout'
 import { mapDispatcherError } from '../../rpc/responses/dispatcher-error-response'
 import {
+  WORKTREE_CREATE_MIN_RETENTION_MS,
   WORKTREE_CREATE_RESULT_TTL_MS,
   WorktreeCreateIdempotencyLedger,
   worktreeCreateDedupeOptions
@@ -257,8 +258,9 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     ledger.dispose()
   })
 
-  it('evicts oldest settled entries at capacity, never evicts in-flight entries, and refuses evicted replayOnly retries', async () => {
-    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 2)
+  it('evicts oldest settled entries past the retention floor, never evicts in-flight entries, and refuses evicted replayOnly retries', async () => {
+    vi.useFakeTimers()
+    const ledger = new WorktreeCreateIdempotencyLedger(120_000, 2, WORKTREE_CREATE_MIN_RETENTION_MS)
     const inflightGate = deferred<{ id: string }>()
 
     const inflight = ledger.run(
@@ -271,7 +273,24 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     )
     expect(ledger.size).toBe(2)
 
-    // Third entry evicts k-settled while preserving k-inflight.
+    // Before the 60s retention floor elapses, k-settled cannot be evicted and unguarded mobile retries replay safely.
+    await expect(
+      ledger.run(
+        worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-too-early' }),
+        async () => ({ id: 'too-early' })
+      )
+    ).rejects.toMatchObject({
+      code: 'mutation_ledger_full',
+      data: { effectsApplied: false }
+    })
+    const mobileReplay = await ledger.run(
+      worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-settled' }),
+      async () => ({ id: 'duplicate-should-not-run' })
+    )
+    expect(mobileReplay).toEqual({ id: 'settled-1' })
+
+    // Once past the retention floor (but before TTL), k-settled is evictable while k-inflight stays protected.
+    vi.advanceTimersByTime(WORKTREE_CREATE_MIN_RETENTION_MS)
     const secondInflightGate = deferred<{ id: string }>()
     const secondInflight = ledger.run(
       worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-inflight-2' }),
@@ -320,6 +339,52 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     expect(await inflight).toEqual({ id: 'inflight-1' })
     expect(await joined).toEqual({ id: 'inflight-1' })
     expect(await secondInflight).toEqual({ id: 'inflight-2' })
+    ledger.dispose()
+  })
+
+  it('evicts in settlement order so a slow create that settled recently is not evicted before an older settled create', async () => {
+    vi.useFakeTimers()
+    const ledger = new WorktreeCreateIdempotencyLedger(
+      WORKTREE_CREATE_RESULT_TTL_MS,
+      2,
+      WORKTREE_CREATE_MIN_RETENTION_MS
+    )
+    const slowGate = deferred<{ id: string }>()
+
+    const slow = ledger.run(
+      worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-slow' }),
+      () => slowGate.promise
+    )
+    await ledger.run(
+      worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-fast' }),
+      async () => ({ id: 'fast-1' })
+    )
+
+    // Advance past k-fast's retention floor, then settle k-slow so k-slow is freshly settled.
+    vi.advanceTimersByTime(WORKTREE_CREATE_MIN_RETENTION_MS + 1_000)
+    slowGate.resolve({ id: 'slow-1' })
+    expect(await slow).toEqual({ id: 'slow-1' })
+
+    // New entry must evict k-fast (oldest settled), keeping k-slow replayable for unguarded mobile retries.
+    await ledger.run(
+      worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-new' }),
+      async () => ({ id: 'new-1' })
+    )
+    const slowReplay = await ledger.run(
+      worktreeCreateDedupeOptions({ ...baseParams, clientMutationId: 'k-slow' }),
+      async () => ({ id: 'duplicate-should-not-run' })
+    )
+    expect(slowReplay).toEqual({ id: 'slow-1' })
+    await expect(
+      ledger.run(
+        worktreeCreateDedupeOptions({
+          ...baseParams,
+          clientMutationId: 'k-fast',
+          clientMutationReplayOnly: true
+        }),
+        async () => ({ id: 'duplicate-should-not-run' })
+      )
+    ).rejects.toMatchObject({ code: RETRY_NOT_REPLAYABLE_CODE })
     ledger.dispose()
   })
 

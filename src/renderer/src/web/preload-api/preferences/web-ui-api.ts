@@ -33,6 +33,7 @@ import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
+import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
@@ -70,7 +71,8 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (incoming: PairedUiState) => {
+  const persistHostState = (hostUI: PairedUiState) => {
+    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
     const local = readLocalWebUIState()
     const next = {
       ...mergeHostWebUIState(local, incoming),
@@ -259,6 +261,7 @@ export function createWebUiApi(): WebUiApi {
     replyTerminalCreate: () => {},
     onPublishAgentLaunchTab: () => noopUnsubscribe,
     onAgentLaunchPaneVerdict: () => noopUnsubscribe,
+    onStartupDraftNotPasted: () => noopUnsubscribe,
     onLaunchRecipe: () => noopUnsubscribe,
     replyAgentLaunchTabPublish: () => {},
     onRevealTerminalPane: () => noopUnsubscribe,

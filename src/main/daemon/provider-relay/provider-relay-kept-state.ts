@@ -193,9 +193,13 @@ export class ProviderRelayKeptState {
     if (awaited.keep && succeeded) {
       this.keepLine(`a:${awaited.method}`, record)
     }
-    // Kept at its answer's seq, so it orders after the session start it changed.
+    // Kept at its answer's seq, so it orders after the session start it changed; when the answer
+    // itself is also kept, negate seq so single-line-per-seq readers never see the request overwrite it.
     if (awaited.request !== undefined && succeeded) {
-      this.keepLine(`q:${awaited.method}`, { seq: record.seq, line: awaited.request })
+      this.keepLine(`q:${awaited.method}`, {
+        seq: awaited.keep ? -record.seq : record.seq,
+        line: awaited.request
+      })
     }
   }
 

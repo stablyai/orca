@@ -2,6 +2,7 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '@/store/record-transitions/keyed-record-transitions'
+import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
@@ -249,8 +250,10 @@ export function createTerminalPaneHibernationActions(
                 numericPaneId
               ) ?? s.runtimePaneTitleAuthoritativeRevisionByTabId
           }
-          const nextLastTerminalInputAtByPaneKey = { ...s.lastTerminalInputAtByPaneKey }
-          delete nextLastTerminalInputAtByPaneKey[opts.paneKey]
+          const nextLastTerminalInputAtByPaneKey =
+            opts.paneKey in s.lastTerminalInputAtByPaneKey
+              ? replaceRecordEntries<number>(s.lastTerminalInputAtByPaneKey, [[opts.paneKey, null]])
+              : s.lastTerminalInputAtByPaneKey
           return {
             tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, replacements),
             ptyIdsByTabId: replaceRecordEntries(s.ptyIdsByTabId, [[opts.tabId, remainingPtyIds]]),
@@ -276,6 +279,7 @@ export function createTerminalPaneHibernationActions(
         })
       )
       get().dropHibernatedAgentStatusPane(worktreeId, opts.paneKey)
+      terminalInputActivityStoreFor({ getState: get }).delete(opts.paneKey)
     }
   }
 }

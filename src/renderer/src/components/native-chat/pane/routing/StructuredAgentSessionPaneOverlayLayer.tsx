@@ -1,24 +1,16 @@
-import {
-  Activity,
-  memo,
-  Suspense,
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useState
-} from 'react'
+import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
+import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
+import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
 import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-outage-owner'
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
@@ -38,14 +30,13 @@ type StructuredAgentSessionTab = Tab & {
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
-const NO_SHOWN_TAB_IDS: ReadonlySet<string> = new Set()
+const EMPTY_STRUCTURED_TABS: readonly StructuredAgentSessionTab[] = []
 
 const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOverlaySlot({
   tab,
   groupId,
   isActive,
   isFocusedGroup,
-  isFocusedSplit,
   preparingHandoff,
   hasSplitGroups,
   onFocusOwningGroup
@@ -54,8 +45,6 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
   groupId: string | undefined
   isActive: boolean
   isFocusedGroup: boolean
-  /** The workspace's own focused split, regardless of which grid view cell holds the keyboard. */
-  isFocusedSplit: boolean
   preparingHandoff: boolean
   hasSplitGroups: boolean
   onFocusOwningGroup: ((groupId: string) => void) | undefined
@@ -68,43 +57,49 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `${owner}:${tab.entityId}` }),
     [tab.id, tab.worktreeId, owner, tab.entityId]
   )
-  const backdropActive = useWindowBackdropActive()
+  const takeChatPaneFlash = useCallback(
+    (pane: HTMLElement) => takePendingChatPaneFlash(tab.id, pane),
+    [tab.id]
+  )
   if (!target) {
     return null
   }
   return (
     <RetainedPaneHost
+      worktreeId={tab.worktreeId}
       groupId={groupId}
       isVisible={isActive}
-      // Why not over a backdrop: dimming the translucent chat also dims its text.
-      dimmed={hasSplitGroups && !isFocusedSplit && !backdropActive}
+      unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
+      onShown={takeChatPaneFlash}
     >
-      <NativeChatViewTabContext value={viewTab}>
-        <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>
-          <NativeChatHostOutageOwner target={target}>
-            <NativeChatComposerEditorOwner>
-              <ActivityPortalContainer visible={isActive}>
-                <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
-                  <Suspense fallback={null}>
-                    <NativeChatView
-                      mode="structured"
-                      tabId={tab.id}
-                      groupId={groupId}
-                      sessionId={tab.entityId}
-                      agent={tab.agentSessionAgent}
-                      isVisible={isActive}
-                      isFocusedGroup={isFocusedGroup}
-                      target={target}
-                    />
-                  </Suspense>
-                </Activity>
-              </ActivityPortalContainer>
-            </NativeChatComposerEditorOwner>
-          </NativeChatHostOutageOwner>
-        </NativeChatPaneLifetime>
-      </NativeChatViewTabContext>
+      <PaneCard>
+        <NativeChatViewTabContext value={viewTab}>
+          <NativeChatPaneLifetime key={`${owner}:${tab.entityId}`} isVisible={effectsConnected}>
+            <NativeChatHostOutageOwner target={target}>
+              <NativeChatComposerEditorOwner>
+                <ActivityPortalContainer visible={isActive}>
+                  <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
+                    <Suspense fallback={null}>
+                      <NativeChatView
+                        mode="structured"
+                        tabId={tab.id}
+                        groupId={groupId}
+                        sessionId={tab.entityId}
+                        agent={tab.agentSessionAgent}
+                        isVisible={isActive}
+                        isFocusedGroup={isFocusedGroup}
+                        target={target}
+                      />
+                    </Suspense>
+                  </Activity>
+                </ActivityPortalContainer>
+              </NativeChatComposerEditorOwner>
+            </NativeChatHostOutageOwner>
+          </NativeChatPaneLifetime>
+        </NativeChatViewTabContext>
+      </PaneCard>
     </RetainedPaneHost>
   )
 })
@@ -126,23 +121,25 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
-  const backdropActive = useWindowBackdropActive()
   return (
     <RetainedPaneHost
+      worktreeId={tab.worktreeId}
       groupId={tab.groupId}
       isVisible={isActive}
-      dimmed={hasSplitGroups && !isFocusedSplit && !backdropActive}
+      unfocusedSplitGroup={hasSplitGroups && !isFocusedSplit}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
     >
-      <Suspense fallback={null}>
-        <BotGroupChat
-          roomId={tab.entityId}
-          tabId={tab.id}
-          isVisible={isActive}
-          isFocusedGroup={isFocusedGroup}
-        />
-      </Suspense>
+      <PaneCard>
+        <Suspense fallback={null}>
+          <BotGroupChat
+            roomId={tab.entityId}
+            tabId={tab.id}
+            isVisible={isActive}
+            isFocusedGroup={isFocusedGroup}
+          />
+        </Suspense>
+      </PaneCard>
     </RetainedPaneHost>
   )
 })
@@ -151,10 +148,13 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
   function StructuredAgentSessionPaneOverlayLayer({
     worktreeId,
     isWorktreeActive,
+    useWindowChatSurface = false,
     isWorktreeFocused = isWorktreeActive
   }: {
     worktreeId: string
     isWorktreeActive: boolean
+    /** When true, window-level NativeChatSurfaceHost mounts structured chats; this layer only tracks closed tabs and rooms. */
+    useWindowChatSurface?: boolean
     isWorktreeFocused?: boolean
   }): React.JSX.Element {
     const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStore(
@@ -199,45 +199,32 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     }, [layerId, ownedTabIds, worktreeId])
     // A removed workspace unmounts its layer without a tab-set change.
     useLayoutEffect(() => () => forgetChatLayer(layerId, worktreeId), [layerId, worktreeId])
-    // As in v1.4.281: a chat stays mounted from its first show until its tab closes, and each group's active chat
-    // mounts hidden in a background workspace, so returning to either shows no rebuild.
-    const [shownTabIds, setShownTabIds] = useState(NO_SHOWN_TAB_IDS)
-    const mountedTabs = useMemo(
+    const visibleStructuredTabs = useMemo(
       () =>
-        structuredTabs.filter(
-          (tab) => shownTabIds.has(tab.id) || groupActiveTabById.get(tab.groupId) === tab.id
-        ),
-      [structuredTabs, shownTabIds, groupActiveTabById]
+        useWindowChatSurface || (!isWorktreeActive && !preparingHandoff)
+          ? EMPTY_STRUCTURED_TABS
+          : structuredTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
+      [useWindowChatSurface, isWorktreeActive, preparingHandoff, structuredTabs, groupActiveTabById]
     )
-    let newlyShownCount = 0
-    for (const tab of mountedTabs) {
-      if (!shownTabIds.has(tab.id)) {
-        newlyShownCount++
-      }
-    }
-    // Recording exactly the mounted chats also drops closed ones, so a reopened tab waits to be shown.
-    if (newlyShownCount > 0 || mountedTabs.length - newlyShownCount < shownTabIds.size) {
-      setShownTabIds(new Set(mountedTabs.map((tab) => tab.id)))
-    }
 
     return (
       <>
-        {mountedTabs.map((tab) => {
-          const isFocusedSplit = isActive(tab) && tab.groupId === activeGroupId
-          return (
-            <StructuredAgentSessionOverlaySlot
-              key={tab.id}
-              tab={tab}
-              groupId={tab.groupId}
-              isActive={isActive(tab)}
-              preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
-              isFocusedGroup={isFocusedSplit && isWorktreeFocused}
-              isFocusedSplit={isFocusedSplit}
-              hasSplitGroups={groups.length > 1}
-              onFocusOwningGroup={focusOwningGroup}
-            />
-          )
-        })}
+        {visibleStructuredTabs.map((tab) => (
+          <StructuredAgentSessionOverlaySlot
+            key={tab.id}
+            tab={tab}
+            groupId={tab.groupId}
+            isActive={Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)}
+            preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
+            isFocusedGroup={Boolean(
+              isWorktreeActive &&
+              groupActiveTabById.get(tab.groupId) === tab.id &&
+              tab.groupId === activeGroupId
+            )}
+            hasSplitGroups={groups.length > 1}
+            onFocusOwningGroup={focusOwningGroup}
+          />
+        ))}
         {roomTabs.map((tab) => {
           const isFocusedSplit = isActive(tab) && tab.groupId === activeGroupId
           return (

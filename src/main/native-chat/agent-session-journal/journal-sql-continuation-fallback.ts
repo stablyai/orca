@@ -1,0 +1,231 @@
+import type Database from '../../sqlite/sync-database'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
+import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
+import { readLatestDeliveredPrompt } from './journal-sql-history-existence'
+import {
+  EXPORT_BOUNDED_PAYLOAD,
+  fitOversizedItemToBudget,
+  ITEM_CLIPPED_SQL
+} from './journal-sql-continuation-payload'
+import { hasJournalStoredOutput } from './journal-stored-output'
+import {
+  EXPORT_STORED_BLOB,
+  resolveInlineContinuationItem,
+  resolveStoredContinuationItem
+} from './journal-stored-output-continuation'
+import {
+  excerptLargeHandoffProse,
+  fitHandoffMessage,
+  readLargeHandoffMessage
+} from './journal-sql-continuation-message'
+
+type Role = 'user' | 'assistant'
+type Candidate = {
+  item: AgentJournalRenderItem
+  taken: Pick<JournalContinuedPayload, 'field' | 'bytes'> | null
+  bytes: number
+  clipped: boolean
+  role?: Role
+  ordinal: number
+}
+
+const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
+const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
+const ASSISTANT_PROSE =
+  "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"
+const HANDOFF_COLUMNS = `item_id, ordinal, kind, message_role, item_owner_json,
+  CASE WHEN prompt=1 AND EXISTS (
+    SELECT 1 FROM journal_delivered_prompts AS prompt
+    WHERE prompt.session_id=items.session_id AND prompt.epoch=items.epoch AND prompt.item_id=items.item_id
+  ) THEN 'user'
+    WHEN ${ASSISTANT_PROSE} THEN 'assistant' END AS priority_role,
+  CASE WHEN kind='status' OR message_role='reasoning' THEN NULL
+    WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
+    ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,
+  CASE WHEN kind NOT IN ('status','message') THEN ${ITEM_CLIPPED_SQL} ELSE 0 END AS clipped,
+  CASE WHEN kind IN ('tool-call','diff') THEN ${EXPORT_STORED_BLOB} END AS output_blob`
+
+export function readHandoffContinuation(
+  db: Database.Database,
+  target: { sessionId: string; epoch: string },
+  clear: number,
+  boundary: JournalContinuationBoundary
+): { items: AgentJournalRenderItem[]; continued: JournalContinuedPayload[]; truncated: boolean } {
+  const prefix = [target.sessionId, target.epoch] as const
+  const bounds = [
+    ...prefix,
+    clear,
+    boundary.beforeFence,
+    agentJournalSubmissionKey(boundary.excludeSubmission)
+  ] as const
+  const budget = boundary.maxReplyBytes ?? Number.MAX_SAFE_INTEGER
+  const scanLimit = boundary.maxScanRows ?? 256
+  const hydrated = new Map<string, Candidate | null>()
+
+  const hydrate = (row: SqliteRow): Candidate | null => {
+    const id = String(row.item_id)
+    const json = typeof row.payload_json === 'string' ? row.payload_json : null
+    const parsed: AgentJournalRenderItem | null =
+      json === null ? readLargeHandoffMessage(db, prefix, id, budget) : JSON.parse(json)
+    if (!parsed) {
+      hydrated.set(id, null)
+      return null
+    }
+    const jsonSize = json === null ? 0 : Buffer.byteLength(json)
+    const clipped = excerptLargeHandoffProse(parsed, jsonSize)
+    const stored = json !== null && hasJournalStoredOutput(parsed)
+    const { item, taken } = stored
+      ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
+      : resolveInlineContinuationItem(db, prefix, parsed, row)
+    const bytes =
+      json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
+    const candidate: Candidate = {
+      item,
+      taken,
+      bytes: bytes + 1,
+      clipped: clipped || row.clipped === 1,
+      role:
+        row.priority_role === 'user' || row.priority_role === 'assistant'
+          ? row.priority_role
+          : undefined,
+      ordinal: Number(row.ordinal)
+    }
+    hydrated.set(id, candidate)
+    return candidate
+  }
+
+  const tail: Candidate[] = []
+  const latest = new Map<Role, Candidate | null>()
+  let remaining = budget - 1
+  let scanned = 0
+  let truncated = scanLimit <= 0
+  if (!truncated) {
+    const rows = db
+      .prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
+      INDEXED BY journal_items_visible_position WHERE hidden=0 AND ${FENCED_ROWS}
+      ${NEWEST_FIRST} LIMIT ?`)
+      .iterate(budget, ...bounds, scanLimit)
+    for (const row of rows) {
+      scanned++
+      if (row.kind === 'status' || row.message_role === 'reasoning') {
+        continue
+      }
+      const role = row.priority_role
+      if (row.payload_json === null) {
+        truncated = true
+        // Seek the newest large row for each role after collecting the bounded tail.
+        if (role === 'user' || role === 'assistant') {
+          if (!latest.has(role)) {
+            latest.set(role, null)
+          }
+          continue
+        }
+        if (tail.length > 0) {
+          continue
+        }
+      }
+      const candidate = hydrate(row)
+      if (
+        candidate &&
+        candidate.bytes > remaining &&
+        tail.length === 0 &&
+        candidate.item.body.kind !== 'message' &&
+        fitOversizedItemToBudget(candidate.item, remaining - 1)
+      ) {
+        candidate.bytes = jsonBytes(candidate.item) + 1
+        candidate.clipped = true
+      }
+      if (!candidate || candidate.bytes > remaining) {
+        truncated = true
+        break
+      }
+      remaining -= candidate.bytes
+      tail.push(candidate)
+      if (candidate.role && !latest.has(candidate.role)) {
+        latest.set(candidate.role, candidate)
+      }
+      truncated ||= candidate.clipped
+    }
+    truncated ||= scanned >= scanLimit
+  }
+
+  const newest = (role: Role): Candidate | null => {
+    const inTail = latest.get(role)
+    if (inTail) {
+      return inTail
+    }
+    const id =
+      role === 'user'
+        ? readLatestDeliveredPrompt(db, bounds)
+        : db
+            .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prose
+        WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} ${NEWEST_FIRST} LIMIT 1`)
+            .get(...bounds)?.item_id
+    if (typeof id !== 'string') {
+      return null
+    }
+    if (hydrated.has(id)) {
+      return hydrated.get(id) ?? null
+    }
+    const row = db
+      .prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
+      WHERE session_id=? AND epoch=? AND item_id=?`)
+      .get(budget, ...prefix, id)
+    return row ? hydrate(row) : null
+  }
+
+  const selected = truncated
+    ? selectHandoffTail(tail, newest('user'), newest('assistant'), budget)
+    : tail.toReversed()
+  return {
+    items: selected.map(({ item }) => item),
+    continued: selected.flatMap(({ item, taken }, index) =>
+      taken ? [{ index, itemId: item.itemId, revision: item.revision, ...taken }] : []
+    ),
+    truncated
+  }
+}
+
+function selectHandoffTail(
+  tail: Candidate[],
+  user: Candidate | null,
+  assistant: Candidate | null,
+  budget: number
+): Candidate[] {
+  const selected = new Map<string, Candidate>()
+  let remaining = budget - 1
+  const add = (candidate: Candidate | null, allowance: number, trim = false): void => {
+    if (!candidate || selected.has(candidate.item.itemId)) {
+      return
+    }
+    const item =
+      candidate.bytes <= allowance
+        ? candidate.item
+        : trim
+          ? fitHandoffMessage(candidate.item, allowance - 1)
+          : null
+    if (item) {
+      const bytes = item === candidate.item ? candidate.bytes : jsonBytes(item) + 1
+      selected.set(item.itemId, { ...candidate, item, bytes })
+      remaining -= bytes
+    }
+  }
+  // Each role gets room if both are large, and may use what the other role doesn't need.
+  const userAllowance = assistant
+    ? Math.max(remaining - assistant.bytes, Math.floor(remaining / 2))
+    : remaining
+  add(user, userAllowance, true)
+  add(assistant, remaining, true)
+  for (const row of tail) {
+    add(row, remaining)
+  }
+  return [...selected.values()].sort(
+    (a, b) =>
+      a.item.sequence - b.item.sequence ||
+      (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
+      a.ordinal - b.ordinal
+  )
+}

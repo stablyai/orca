@@ -5,6 +5,7 @@ import { Folder } from 'lucide-react-native'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
@@ -47,8 +48,11 @@ export function MobileMcpWorkspacesPage(props: {
     [props.workspaces]
   )
   const knownNames = useMemo(
-    () => new Map(props.workspaces.map((workspace) => [workspace.key, workspace.name])),
-    [props.workspaces]
+    () =>
+      props.workspacesLoaded
+        ? new Map(props.workspaces.map((workspace) => [workspace.key, workspace.name]))
+        : null,
+    [props.workspaces, props.workspacesLoaded]
   )
   const all = isAllMcpWorkspaces(chosen, knownNames)
   const laterLabel = t('mcpServers.workspacesAddedLater', 'Workspaces added later')
@@ -81,9 +85,13 @@ export function MobileMcpWorkspacesPage(props: {
                 selected={on}
                 accessibilityRole="checkbox"
                 disabled={!props.online}
-                onPress={() =>
+                onPress={() => {
+                  // ListRow ticks a pick; unticking a checkbox is a toggle too.
+                  if (on) {
+                    triggerSelection()
+                  }
                   choose(toggleMcpWorkspace(chosen, workspace.key), all ? undefined : chosen)
-                }
+                }}
               />
             )
           })}

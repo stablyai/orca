@@ -6,6 +6,11 @@ import {
   type AgentMessageSource
 } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { agentMessageSenderCanOpen } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  botItemMailOwner,
+  isBotItemMailSource,
+  resolveBotItemOwnerName
+} from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { stylesSheet } from './mobile-agent-message-card-styles'
@@ -32,6 +37,33 @@ export function MobileAgentMessageSenders({
   const styles = useThemedStyles(stylesSheet)
   const open = useContext(MobileAgentMessageOpenContext)
   const t = useMobileTranslation()
+  if (isBotItemMailSource(from)) {
+    const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
+    return (
+      <View pointerEvents="box-none" style={[styles.senders, queued && styles.queuedSenders]}>
+        {itemOwnerName ? (
+          <>
+            <Text style={[styles.meta, queued && styles.queuedLead]}>
+              {t('bots.items.chat.forBotLead', 'For')}
+            </Text>
+            <Text
+              numberOfLines={queued ? 1 : undefined}
+              style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
+            >
+              {itemOwnerName}
+            </Text>
+          </>
+        ) : (
+          <Text
+            numberOfLines={queued ? 1 : undefined}
+            style={queued ? [styles.meta, styles.queuedMeta] : styles.name}
+          >
+            {t('bots.items.chat.itemUpdate', 'Item update')}
+          </Text>
+        )}
+      </View>
+    )
+  }
   const { shown, more } = agentMessageSendersShown(from)
   const occurrences = new Map<string, number>()
   const unnamed = t('session.agentMessageAttribution.unnamedSender', 'an agent')

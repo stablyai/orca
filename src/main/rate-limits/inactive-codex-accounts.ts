@@ -11,6 +11,7 @@ import type { InactiveCodexAccountInfo } from './service/service-types'
 
 const codexHostSystemDefaultUsage: InactiveCodexAccountInfo = {
   id: HOST_SYSTEM_DEFAULT_USAGE_IDS.codex,
+  readingAccount: { accountId: null, runtime: 'host', wslDistro: null },
   resolveHome: () => ({
     kind: 'ready',
     managedHomePath: getSystemCodexHomePath(),

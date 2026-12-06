@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import type { ServerResponse } from 'node:http'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { botFailure, botFailureEnglish } from '../../../shared/bots/bot-failure-copy'
 import {
@@ -21,6 +22,7 @@ import {
 } from '../bot-tool-credentials-async'
 import { readBotToolDetails } from '../bot-tool-details'
 import { botToolsPath } from '../bot-tools-path'
+import { onBotToolSignInChanged } from '../bot-tool-sign-in-changed'
 import { botToolProblems, listBotTools, updateBotTool, type BotToolsHome } from '../bot-tools-host'
 import { BotToolRelay } from '../tool-relay/bot-tool-relay'
 import {
@@ -34,6 +36,7 @@ import {
 } from '../tool-relay/bot-tool-relay.test-fixtures'
 import {
   _resetLostBotToolLoginsForTests,
+  _setLostBotToolLoginProbeDeadlineForTests,
   BOT_TOOL_LOST_LOGIN,
   lostBotToolLoginFix
 } from './bot-tool-lost-login'
@@ -62,10 +65,29 @@ const home = (folder: string): BotToolsHome => ({
 
 const INITIALIZE = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 
-/** A server that is its own authorization server, as Context7 is. */
-async function signInServer(mcpStatus = 401): Promise<{ url: string; seen: Seen[] }> {
+/** A server that is its own authorization server, as Context7 is; `held` holds its answers. */
+type ServerMode = 'sign-in' | 'key' | 'down' | 'silent'
+
+async function signInServer(
+  mcpStatus = 401,
+  held: Promise<void> = Promise.resolve(),
+  mode: () => ServerMode = () => 'sign-in'
+): Promise<{ url: string; seen: Seen[] }> {
   let base = ''
   const server = await upstream((seen, res) => {
+    const now = mode()
+    if (now === 'silent') {
+      return
+    }
+    if (now !== 'sign-in') {
+      // Down: a 5xx. Key: a 401 with no sign-in metadata anywhere.
+      res.writeHead(now === 'down' ? 503 : seen.path === '/mcp' ? 401 : 404, json)
+      res.end('{"error":"no"}')
+      return
+    }
+    void held.then(() => answerSignIn(seen, res))
+  })
+  const answerSignIn = (seen: Seen, res: ServerResponse) => {
     const answer = (status: number, body: unknown, headers: Record<string, string> = {}) => {
       res.writeHead(status, { 'content-type': 'application/json', ...headers })
       res.end(JSON.stringify(body))
@@ -92,9 +114,21 @@ async function signInServer(mcpStatus = 401): Promise<{ url: string; seen: Seen[
           : {}
       )
     }
-  })
+  }
   base = new URL(server.url).origin
   return server
+}
+
+/** The list once its servers have answered: a problems check waits for them, a list doesn't. */
+async function probedList(folder: string) {
+  await botToolProblems(home(folder))
+  return (await listBotTools(home(folder))).own
+}
+
+function releasable(): { held: Promise<void>; release: () => void } {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  return { held, release }
 }
 
 /** A server that takes only its key, in X-Api-Key. */
@@ -143,10 +177,10 @@ it('a missing saved login at a server with sign-in reads as a lost sign-in, whic
   // The tools file names a credential the store has no entry for (a deleted or older-layout file).
   writeToolsFile(folder, { 'cred-lost-0001': app.url })
 
+  expect(await botToolProblems(home(folder))).toEqual({ 'tool-0': { kind: 'sign-in' } })
   expect((await listBotTools(home(folder))).own).toEqual([
     { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
   ])
-  expect(await botToolProblems(home(folder))).toEqual({ 'tool-0': { kind: 'sign-in' } })
   // An agent calling it is told why, not that the endpoint doesn't exist.
   const answer = await callThroughRelay(folder, 'cred-lost-0001')
   expect(answer.status).toBe(200)
@@ -162,6 +196,120 @@ it('a missing saved login at a server with sign-in reads as a lost sign-in, whic
   })
   expect(readBotToolOAuth(folder, 'cred-lost-0001')).toMatchObject({ url: app.url, grant: 0 })
   expect((await listBotTools(home(folder))).own[0]!.signIn).toEqual({ state: 'signed-out' })
+})
+
+it("lists at once while a lost login's server is silent, and its clients read again once it answers", async () => {
+  const { held, release } = releasable()
+  const app = await signInServer(401, held)
+  const folder = tempDir('lost-login-silent-')
+  writeToolsFile(folder, { 'cred-lost-0003': app.url })
+  const changed: string[] = []
+  const stop = onBotToolSignInChanged((at) => changed.push(at))
+
+  const started = performance.now()
+  const first = (await listBotTools(home(folder))).own
+  const second = (await listBotTools(home(folder))).own
+  expect(performance.now() - started).toBeLessThan(1_000)
+  expect(first).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
+  expect(second).toEqual(first)
+
+  release()
+  await expect.poll(() => changed).toEqual([resolve(folder)])
+  stop()
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
+  ])
+  // Two lists shared one probe.
+  expect(app.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(1)
+})
+
+it('a cancelled problems check stops at once without stopping the probe another check shares', async () => {
+  const { held, release } = releasable()
+  const app = await signInServer(401, held)
+  const folder = tempDir('lost-login-cancel-')
+  writeToolsFile(folder, { 'cred-lost-0004': app.url })
+
+  const cancelled = new AbortController()
+  const leaving = botToolProblems(home(folder), { signal: cancelled.signal })
+  const staying = botToolProblems(home(folder))
+  await expect.poll(() => app.seen.length).toBe(1)
+  const abortedAt = performance.now()
+  cancelled.abort()
+  await expect(leaving).rejects.toThrow()
+  expect(performance.now() - abortedAt).toBeLessThan(500)
+
+  release()
+  expect(await staying).toEqual({ 'tool-0': { kind: 'sign-in' } })
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
+  ])
+  expect(app.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(1)
+})
+
+it('a probe queued behind four busy ones still gives up its deadline after it was asked for', async () => {
+  _setLostBotToolLoginProbeDeadlineForTests(400)
+  const silent = await Promise.all(
+    Array.from({ length: 5 }, () => signInServer(401, undefined, () => 'silent'))
+  )
+  const folder = tempDir('lost-login-queued-')
+  writeToolsFile(
+    folder,
+    Object.fromEntries(silent.map((server, i) => [`cred-queued-${i}`, server.url]))
+  )
+
+  const started = performance.now()
+  await botToolProblems(home(folder))
+  // The fifth waits for a slot; counted from the ask it gives up at 400 ms, not 800.
+  expect(performance.now() - started).toBeLessThan(700)
+})
+
+it('a settled "server can\'t say" stays shown while the next probe runs, not the answer before it', async () => {
+  let mode: ServerMode = 'sign-in'
+  let clock = 1_000_000
+  setBotToolOAuthDeps({ now: () => clock })
+  const app = await signInServer(401, undefined, () => mode)
+  const folder = tempDir('lost-login-null-')
+  writeToolsFile(folder, { 'cred-null-0001': app.url })
+
+  expect(await probedList(folder)).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
+  ])
+  mode = 'down'
+  clock += 10 * 60_000 + 1
+  expect(await probedList(folder)).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
+  // Its failure kept 30 s; the next probe hangs, and the list shows the last answer meanwhile.
+  mode = 'silent'
+  clock += 31_000
+  expect((await listBotTools(home(folder))).own).toEqual([
+    { name: 'tool-0', detail: app.url, remote: false }
+  ])
+})
+
+it('a refreshed answer re-reads every folder that listed it, including one that read it settled', async () => {
+  let mode: ServerMode = 'sign-in'
+  let clock = 1_000_000
+  setBotToolOAuthDeps({ now: () => clock })
+  const app = await signInServer(401, undefined, () => mode)
+  const first = tempDir('lost-login-first-')
+  const second = tempDir('lost-login-second-')
+  writeToolsFile(first, { 'cred-shared-001': app.url })
+  writeToolsFile(second, { 'cred-shared-002': app.url })
+
+  expect((await probedList(first))[0]!.signIn).toEqual({ state: 'lost' })
+  // Read after the answer settled.
+  expect((await listBotTools(home(second))).own[0]!.signIn).toEqual({ state: 'lost' })
+  const changed: string[] = []
+  const stop = onBotToolSignInChanged((at) => changed.push(at))
+
+  // Only the first folder's list starts the refresh, and the server now takes a key.
+  mode = 'key'
+  clock += 10 * 60_000 + 1
+  await probedList(first)
+  await expect
+    .poll(() => [...new Set(changed)].sort())
+    .toEqual([resolve(first), resolve(second)].sort())
+  stop()
+  expect((await listBotTools(home(second))).own[0]).toMatchObject({ keyMissing: true })
 })
 
 it('an unreadable saved key at a key-only server asks for the key, and saving it makes the tool work', async () => {
@@ -180,7 +328,7 @@ it('an unreadable saved key at a key-only server asks for the key, and saving it
     describeProtectionGap: () => null
   })
 
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await probedList(folder)).toEqual([
     { name: 'tool-0', detail: app.url, remote: false, keyMissing: true }
   ])
   expect(await botToolProblems(home(folder))).toEqual({
@@ -293,7 +441,7 @@ it('treats 403 and 400 refusals without OAuth metadata as key-only without alter
   const folder = tempDir('lost-login-refused-')
   writeToolsFile(folder, { 'cred-403-0001': forbidden.url, 'cred-400-0001': badRequest.url })
 
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await probedList(folder)).toEqual([
     { name: 'tool-0', detail: forbidden.url, remote: false, keyMissing: true },
     { name: 'tool-1', detail: badRequest.url, remote: false, keyMissing: true }
   ])
@@ -329,7 +477,7 @@ it('caches failed discovery across back-to-back list and problems checks, recove
   // After the failure cooldown expires and the server returns, the next list recovers.
   failing = false
   clock += 31_000
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await probedList(folder)).toEqual([
     { name: 'tool-0', detail: server.url, remote: false, keyMissing: true }
   ])
   expect(server.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(2)
@@ -344,7 +492,7 @@ it('adopts a lost sign-in on 403 and 400 servers that publish OAuth metadata', a
   const folder = tempDir('lost-login-refused-oauth-')
   writeToolsFile(folder, { 'cred-403-oauth': forbidden.url, 'cred-400-oauth': badRequest.url })
 
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await probedList(folder)).toEqual([
     { name: 'tool-0', detail: forbidden.url, remote: false, signIn: { state: 'lost' } },
     { name: 'tool-1', detail: badRequest.url, remote: false, signIn: { state: 'lost' } }
   ])

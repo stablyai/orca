@@ -123,7 +123,7 @@ export function slackRowFace(
     case 'installed':
       return {
         workspace: slack.teamName ?? slack.teamId,
-        description: t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
+        description: t('bots.slack.connection.installedBy', 'Installed by {{installer}}', {
           installer: slack.installerName ?? slack.installerUserId
         }),
         status: slack.updateNeeded

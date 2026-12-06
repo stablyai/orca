@@ -10,6 +10,7 @@ import { shownRowCount } from '../list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 import type { BotChatSearchResult } from './bot-chat-search'
 import { isBotGroupMemberSession } from './bot-group'
+import { botChatOfPick, type BotChatPersonPick } from './bot-chat-people'
 
 /** A chat a search found; `matches` lists only the workers that hit when the chat itself didn't. */
 export type BotChatSearchHit = { chat: BotChatTreeChat; matches: ReadonlySet<string> | null }
@@ -60,9 +61,10 @@ export function botChatTreeSlice(
   }
 }
 
-/** More than a step remains, so the link reads "Show 8 more · N …" rather than "Show N …". */
+/** A step shows fewer than remain, so the link reads "Show 8 more · N …" rather than "Show N …"; with
+ *  one past a step left, the step shows that row too. */
 export function botChatTreeStepIsPartial(remaining: number): boolean {
-  return remaining > CHAT_TREE_CAPS.step
+  return shownRowCount(remaining, CHAT_TREE_CAPS.step) < remaining
 }
 
 /** The next step of finished workers, and whether the host must be asked for them first. */
@@ -97,6 +99,8 @@ export type BotChatListView = {
   searchFailed: boolean
   /** Chats a search matched past the ones it lists. */
   moreMatches: number
+  /** A person is picked who has no chats. */
+  noneFromPick: boolean
 }
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
@@ -172,18 +176,28 @@ export function botChatListView(
     steps,
     query,
     search,
-    first = CHAT_TREE_CAPS.step
+    first = CHAT_TREE_CAPS.step,
+    pick = { kind: 'everyone' }
   }: {
     steps: number
     query: string
     search: BotChatSearchState | null
     /** Chats shown before the first step; each step adds `CHAT_TREE_CAPS.step`. */
     first?: number
+    /** Whose chats show; everyone's by default. */
+    pick?: BotChatPersonPick
   }
 ): BotChatListView {
   const searching = query.trim() !== ''
+  const picked = pick.kind !== 'everyone'
+  if (picked) {
+    chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
+  }
   const found = searching
-    ? (search?.hits ?? [])
+    ? (search?.hits ?? []).flatMap((hit) => {
+        const chat = botChatOfPick(pick, hit.chat)
+        return chat ? [chat === hit.chat ? hit : { ...hit, chat }] : []
+      })
     : chats
         .slice(0, shownRowCount(chats.length, first + CHAT_TREE_CAPS.step * steps))
         .map((chat) => ({ chat, matches: null }))
@@ -194,7 +208,8 @@ export function botChatListView(
     noMatch:
       searching && search !== null && !search.pending && !search.failed && found.length === 0,
     searchFailed: searching && search?.failed === true,
-    moreMatches: searching ? (search?.more ?? 0) : 0
+    moreMatches: searching ? (search?.more ?? 0) : 0,
+    noneFromPick: picked && !searching && chats.length === 0
   }
 }
 

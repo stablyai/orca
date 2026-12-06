@@ -1,8 +1,9 @@
 // A server page's Workspaces: one checklist of the host's repos and folders, then the ones added
 // later. Everything checked reads "All workspaces", one unchecked "All but …", later off "Only …".
 import React, { useRef, useState } from 'react'
-import { Folder, FolderGit2 } from 'lucide-react'
+import { Folder, FolderGit2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
@@ -55,13 +56,17 @@ export function McpServerWorkspacesGroup({
   target,
   server,
   workspaces,
-  loading = false
+  loading = false,
+  retrying = false,
+  onRetry
 }: {
   target: RuntimeClientTarget
   server: McpServerView
   workspaces: readonly McpHostWorkspace[]
   /** True only while the host's workspace list is still loading. */
   loading?: boolean
+  retrying?: boolean
+  onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Clicks made before the host answers build on each other, then save one after another; each
@@ -106,7 +111,18 @@ export function McpServerWorkspacesGroup({
   }
   const title = t('settings.mcpServers.workspaces.title', 'Workspaces')
   return (
-    <SettingsGroup title={title} description={summary}>
+    <SettingsGroup
+      title={title}
+      description={summary}
+      action={
+        loading && onRetry ? (
+          <Button variant="ghost" size="xs" disabled={retrying} onClick={onRetry}>
+            <RefreshCw className={retrying ? 'size-3.5 animate-spin' : 'size-3.5'} />
+            {t('settings.mcpServers.retry', 'Retry')}
+          </Button>
+        ) : undefined
+      }
+    >
       {workspaces.length > 0 ? (
         <SettingsGroupScrollRows rowCount={workspaces.length} label={title}>
           {workspaces.map((workspace) => (

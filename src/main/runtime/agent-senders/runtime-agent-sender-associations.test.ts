@@ -8,8 +8,10 @@ import type { AgentSenderPublication } from '../../../shared/orchestration/mailb
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
+import { OrcaRuntimeService } from '../orca-runtime'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { projectSessionTabsForClient } from '../rpc/methods/session-tabs/session-tabs-client-projection'
+import { createSessionTabsSenderDelta } from '../rpc/methods/session-tabs/session-tabs-sender-delta'
 import { createMobileSessionTabsDelivery } from '../session-tabs/publication/mobile-session-tabs-delivery'
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -548,7 +550,9 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     const desktopFrames: RuntimeMobileSessionTabsResult[] = []
     const phoneSub = { listener: () => {}, clientKind: 'mobile' as const }
     const desktopSub = { listener: () => {}, clientKind: 'runtime' as const }
-    const subscriptions = [phoneSub, desktopSub]
+    const phoneStreamDelta = createSessionTabsSenderDelta().applyFrame
+    const phoneWireFrames: RuntimeMobileSessionTabsResult[] = []
+    let subscriptions: (typeof phoneSub | typeof desktopSub)[] = [phoneSub, desktopSub]
     const emptyHosts = {
       hasHost: () => false,
       defaultHostId: () => null,
@@ -570,6 +574,7 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
         )
         if (subscription.clientKind === 'mobile') {
           phoneFrames.push(projected)
+          phoneWireFrames.push(phoneStreamDelta(projected))
         } else {
           desktopFrames.push(projected)
         }
@@ -615,34 +620,43 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
       await deliver(frame, version)
     }
 
-    // Status storm frames + mid-storm chat addition.
+    // Status storm frames + mid-storm chat addition, plus a phone-only delivery after desktop disconnects.
     await emitStatusFrame(1, 'working', '⠋ Claude Code')
     await emitStatusFrame(2, 'working', '⠙ Claude Code')
     h.chats.upsert({ sessionId: 'chat-live', workspaceId: WORKTREE_A, visible: true })
     await emitStatusFrame(3, 'done', 'Claude Code')
+    subscriptions = [phoneSub]
+    h.chats.upsert({ sessionId: 'chat-phone-only', workspaceId: WORKTREE_A, visible: true })
+    await emitStatusFrame(4, 'done', 'Claude Code')
 
-    expect(phoneFrames).toHaveLength(3)
+    expect(phoneFrames).toHaveLength(4)
     expect(desktopFrames).toHaveLength(3)
-
-    // Phones keep identical agentStatus and title, with sender associations stripped.
-    expect(phoneFrames.map((f) => f.agentSenderAssociations)).toEqual([
+    expect(phoneFrames.map((f) => f.agentSenderAssociations).slice(0, 3)).toEqual(
+      desktopFrames.map((f) => f.agentSenderAssociations)
+    )
+    // Status-only ticks at the same sender revision omit the publication on the phone wire stream.
+    const rev = (f: RuntimeMobileSessionTabsResult | undefined) =>
+      f?.agentSenderAssociations?.revision
+    expect(phoneWireFrames.map(rev)).toEqual([
+      rev(phoneFrames[0]),
       undefined,
-      undefined,
-      undefined
+      rev(phoneFrames[2]),
+      rev(phoneFrames[3])
     ])
-    expect(
-      phoneFrames.map((f) =>
-        f.tabs[0]?.type === 'terminal'
-          ? { title: f.tabs[0].title, state: f.tabs[0].agentStatus?.state }
-          : null
-      )
-    ).toEqual([
-      { title: '⠋ Claude Code', state: 'working' },
-      { title: '⠙ Claude Code', state: 'working' },
-      { title: 'Claude Code', state: 'done' }
+    expect(phoneWireFrames[3]?.agentSenderAssociations?.associations).toContainEqual({
+      identity: 'orca_session_id:chat-phone-only',
+      paneKey: 'structured-agent-session-chat-phone-only:d9baebe1-b1c3-4537-a968-4a95c98442fb',
+      worktreeId: WORKTREE_A,
+      sessionId: 'chat-phone-only'
+    })
+    const statusOf = (f: RuntimeMobileSessionTabsResult) =>
+      f.tabs[0]?.type === 'terminal' ? [f.tabs[0].title, f.tabs[0].agentStatus?.state] : null
+    expect(phoneFrames.slice(0, 3).map(statusOf)).toEqual([
+      ['⠋ Claude Code', 'working'],
+      ['⠙ Claude Code', 'working'],
+      ['Claude Code', 'done']
     ])
 
-    // Paired desktop clients keep identical agentStatus/title AND up-to-date sender attribution.
     const freshFinal = await h.recomputeFresh([WORKTREE_A])
     expect(desktopFrames[0]?.agentSenderAssociations?.associations).toContainEqual({
       identity: `dispatch:${dispatch.id}`,
@@ -650,10 +664,8 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
       worktreeId: WORKTREE_A,
       dispatchActor: true
     })
-    expect(desktopFrames[1]?.agentSenderAssociations?.revision).toEqual(
-      desktopFrames[0]?.agentSenderAssociations?.revision
-    )
-    expect(normalizePublication(desktopFrames[2]!.agentSenderAssociations!)).toEqual(
+    expect(rev(desktopFrames[1])).toEqual(rev(desktopFrames[0]))
+    expect(normalizePublication(phoneFrames[3]!.agentSenderAssociations!)).toEqual(
       freshFinal.byWorktree[WORKTREE_A]
     )
     expect(desktopFrames[2]?.agentSenderAssociations?.associations).toContainEqual({
@@ -745,5 +757,115 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     expect(afterPrincipalWrite.current.principals).toEqual([
       { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }
     ])
+  })
+
+  it('publishes live terminal sender associations through a real OrcaRuntimeService across title updates', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const runtime = new OrcaRuntimeService(null)
+    const deliveredFrames: RuntimeMobileSessionTabsResult[] = []
+    const unsubscribe = runtime.onMobileSessionTabsChanged(
+      (frame) => {
+        deliveredFrames.push(frame)
+      },
+      undefined,
+      'runtime'
+    )
+    try {
+      const rowId = `${TAB_A}::${LEAF_A}`
+      runtime.registerPty(PTY_ID_A, WORKTREE_A, null, {
+        tabId: TAB_A,
+        leafId: LEAF_A,
+        incarnationId: INCARNATION_ID_A
+      })
+      const syncGraph = (snapshotVersion: number, title: string) =>
+        runtime.syncWindowGraph(
+          1,
+          {
+            tabs: [
+              {
+                tabId: TAB_A,
+                worktreeId: WORKTREE_A,
+                title,
+                activeLeafId: LEAF_A,
+                layout: { type: 'leaf', leafId: LEAF_A }
+              }
+            ],
+            leaves: [
+              {
+                tabId: TAB_A,
+                worktreeId: WORKTREE_A,
+                leafId: LEAF_A,
+                paneRuntimeId: 1,
+                ptyId: PTY_ID_A,
+                paneTitle: title,
+                title
+              }
+            ],
+            mobileSessionTabs: [
+              {
+                worktree: WORKTREE_A,
+                publicationEpoch: 'real-runtime-test',
+                snapshotVersion,
+                activeGroupId: null,
+                activeTabId: rowId,
+                activeTabType: 'terminal',
+                tabs: [
+                  {
+                    type: 'terminal',
+                    id: rowId,
+                    parentTabId: TAB_A,
+                    leafId: LEAF_A,
+                    ptyId: PTY_ID_A,
+                    title,
+                    isActive: true
+                  }
+                ]
+              }
+            ]
+          },
+          { includeAgentSenders: true }
+        )
+
+      await syncGraph(1, 'Terminal 1')
+      const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY_A)
+      expect(handle).toBeTruthy()
+      const expectedAssociation = {
+        identity: handle!,
+        paneKey: PANE_KEY_A,
+        worktreeId: WORKTREE_A
+      }
+
+      const reply = await syncGraph(2, 'Terminal 1')
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(reply.agentSenderAssociations?.associations).toContainEqual(expectedAssociation)
+
+      // Trigger real-app title-only frames without changing terminal identity.
+      const beforeFrames = deliveredFrames.length
+      const baseTime = 1_700_000_000_000
+      runtime.onPtyData(PTY_ID_A, '\x1b]0;Build step 1\x07', baseTime)
+      await vi.waitFor(() => {
+        expect(deliveredFrames.length).toBeGreaterThan(beforeFrames)
+      })
+      const afterFirstTitle = deliveredFrames.length
+      runtime.onPtyData(PTY_ID_A, '\x1b]0;Build step 2\x07', baseTime + 100)
+      await vi.waitFor(() => {
+        expect(deliveredFrames.length).toBeGreaterThan(afterFirstTitle)
+      })
+
+      expect(warnSpy).not.toHaveBeenCalled()
+      const firstTitleFrame = deliveredFrames[afterFirstTitle - 1]!
+      const secondTitleFrame = deliveredFrames.at(-1)!
+      expect(firstTitleFrame.agentSenderAssociations?.associations).toContainEqual(
+        expectedAssociation
+      )
+      expect(secondTitleFrame.agentSenderAssociations?.associations).toContainEqual(
+        expectedAssociation
+      )
+      expect(secondTitleFrame.agentSenderAssociations?.revision).toEqual(
+        firstTitleFrame.agentSenderAssociations?.revision
+      )
+    } finally {
+      unsubscribe()
+    }
   })
 })

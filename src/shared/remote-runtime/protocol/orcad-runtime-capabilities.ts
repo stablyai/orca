@@ -1,5 +1,6 @@
 // Older hosts lack terminalCensus; absent capability means unverifiable, never zero terminals.
 export const ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY = 'orcad.terminal-census.v1' as const
+export const ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY = 'orcad.managed-stop-fence.v1' as const
 
 // Absent capability refuses migration operations instead of calling missing methods on older hosts.
 export const ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'orcad.migration-catalog.v1' as const
@@ -33,9 +34,6 @@ export const ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY = 'orcad.stale-lock-rec
 // A WSL host's Remove asks host.peerDesktops before ending a server other desktops may share.
 export const ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY = 'orcad.peer-desktops.v1' as const
 
-// A WSL host's Remove ends the host's chats (agentSession.endHostChats) as it ends its terminals.
-export const ORCAD_END_HOST_CHATS_RUNTIME_CAPABILITY = 'orcad.end-host-chats.v1' as const
-
 // A socket whose handshake carries the passive client capability only watches: idle exit ignores it.
 // Advertised so a client can tell whether its passive socket will be ignored; sending it is always safe.
 export const ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY =
@@ -52,13 +50,13 @@ export const IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY = 'client.idle-passive-contr
 export const ORCAD_RUNTIME_CAPABILITIES = [
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
+  ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
   ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY,
-  ORCAD_END_HOST_CHATS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY
 ] as const

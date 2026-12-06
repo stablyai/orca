@@ -13,6 +13,7 @@ export type TeamUpdatePolicy = Pick<
   | 'updateChannel'
   | 'updateDelayDays'
   | 'minimumVersion'
+  | 'disableUpdates'
   | 'forceUpdates'
   | 'forceUpdateDelayDays'
   | 'forceUsesMemberDelay'
@@ -27,11 +28,23 @@ export type TeamUpdateApproval = {
   tags: readonly string[]
 }
 
+export function isTeamUpdatesDisabled(
+  policy: TeamUpdatePolicy | undefined,
+  currentVersion?: string
+): boolean {
+  return (
+    policy?.disableUpdates === true &&
+    !policy.emergency &&
+    !(currentVersion !== undefined && requiredMinimumVersion(policy, currentVersion) !== undefined)
+  )
+}
+
 export function managesUpdates(policy: TeamUpdatePolicy | undefined): boolean {
   return (
     policy?.updateChannel !== undefined ||
     policy?.updateDelayDays !== undefined ||
     policy?.minimumVersion !== undefined ||
+    policy?.disableUpdates === true ||
     policy?.forceUpdates === true
   )
 }
@@ -45,6 +58,7 @@ export function sameTeamUpdatePolicy(
     left?.updateChannel === right?.updateChannel &&
     left?.updateDelayDays === right?.updateDelayDays &&
     left?.minimumVersion === right?.minimumVersion &&
+    left?.disableUpdates === right?.disableUpdates &&
     left?.forceUpdates === right?.forceUpdates &&
     left?.forceUpdateDelayDays === right?.forceUpdateDelayDays &&
     left?.forceUsesMemberDelay === right?.forceUsesMemberDelay &&
@@ -89,6 +103,9 @@ export function requiresTeamRelease(
   currentVersion: string,
   version: string
 ): boolean {
+  if (isTeamUpdatesDisabled(policy, currentVersion)) {
+    return false
+  }
   const minimum = requiredMinimumVersion(policy, currentVersion)
   return (minimum || policy?.forceUpdates === true) && compareVersions(version, currentVersion) > 0
     ? !minimum || compareVersions(version, minimum) >= 0
@@ -98,9 +115,18 @@ export function requiresTeamRelease(
 export function teamAllowsUpdate(
   policy: TeamUpdatePolicy | undefined,
   approval: TeamUpdateApproval | null,
+  currentVersion: string,
   version: string,
   routineRelease: boolean
 ): boolean {
+  if (policy?.disableUpdates === true && !policy.emergency) {
+    // A required minimumVersion outranks disableUpdates, matching isTeamUpdatesDisabled;
+    // only releases that satisfy the minimum may pass the veto.
+    const minimum = requiredMinimumVersion(policy, currentVersion)
+    if (minimum === undefined || compareVersions(version, minimum) < 0) {
+      return false
+    }
+  }
   return (
     !managesUpdates(policy) ||
     (routineRelease &&

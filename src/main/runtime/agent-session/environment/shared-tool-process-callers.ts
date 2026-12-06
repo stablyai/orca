@@ -151,10 +151,6 @@ export class SharedToolProcessSession {
     if (!pending || this.ended) {
       return
     }
-    const earlier = keptCallers.get(pending.chatKey)
-    if (earlier && earlier.token !== pending.kept.token) {
-      callers.delete(hashToken(earlier.token))
-    }
     keptCallers.set(pending.chatKey, pending.kept)
     this.keptFor = pending.chatKey
   }

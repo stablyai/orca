@@ -1,11 +1,25 @@
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
+import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { claudeEnvelopeStopHookFeedbackRow } from '../structured/journal/claude-stop-hook-feedback'
 import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
 import {
   claudeOutputEnvelope,
+  claudeRecord,
   type ClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+
+/** What a local command printed (/compact's "Compacted", its hook output), as Claude saves it under
+ *  the command's row: output, not a prompt; the command's own row says where the command came from. */
+function isCommandOutput(row: Record<string, unknown>): boolean {
+  const content = claudeRecord(row.message)?.content
+  return (
+    row.type === 'user' &&
+    typeof row.parentUuid === 'string' &&
+    typeof content === 'string' &&
+    isLocalCommandOutputText(content)
+  )
+}
 
 export function claudeTranscriptPrompt(
   row: Record<string, unknown>,
@@ -29,7 +43,7 @@ export function claudeTranscriptPrompt(
   // A stop marker restates the chat's own interrupted turn, which its turn row already reads.
   return {
     decoded,
-    ignored: prompt && (!decoded || decoded.role === 'system'),
+    ignored: prompt && (!decoded || decoded.role === 'system' || isCommandOutput(row)),
     internalTurnStart: candidate && isClaudeTaskNotificationTurnStart(row),
     hasWork: Boolean(envelope && (claudeOutputEnvelope(envelope).content.length || feedback))
   }

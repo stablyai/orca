@@ -5,6 +5,7 @@
 // comment box below still types: its Enter holds the words, with their images, files and skills, as
 // the answer of the line its "Replying to" names, like a pick.
 import { LoaderCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +20,7 @@ import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import {
@@ -150,8 +152,13 @@ export function BotItemQuestionStep({
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
     setChecks((previous) => ({ ...previous, [index]: next }))
   // The line's pick again keeps it and folds the line, as a new pick does.
+  // Refused, the words stay on the line, saying why.
   const hold = (index: number, words: string): void => {
-    steps.pick(index, words)
+    const over = steps.pick(index, words)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return
+    }
     setDraft(index, '')
     setCheck(index, undefined)
     moveFocus.current = true
@@ -211,7 +218,10 @@ export function BotItemQuestionStep({
       shown !== undefined && (shownWords || (shown === reopened && shownMulti))
         ? { index: shown, words: shownWords || null }
         : undefined
-    if (steps.send(override) === 'sent' && shown !== undefined) {
+    const outcome = steps.send(override)
+    if (typeof outcome === 'object') {
+      toast.error(botItemHeldAnswersLimitNotice(t, outcome))
+    } else if (outcome === 'sent' && shown !== undefined) {
       setDraft(shown, '')
       setCheck(shown, undefined)
     }
@@ -275,38 +285,40 @@ export function BotItemQuestionStep({
         )
       })}
       {shown !== undefined && shownDecision ? (
-        <div className={cn('mt-1.5', BOT_ITEM_OPEN_QUESTION_BLOCK)}>
+        <div className="mt-1.5">
           <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
             <BotItemMarkdown text={shownDecision.question} />
           </div>
-          <BotItemQuickReplyRows
-            key={shown}
-            rowsRef={rows}
-            question={shownDecision.question}
-            quickReplies={shownDecision.replies}
-            multi={shownMulti}
-            multiAction={hasOtherOpen ? 'next' : 'none'}
-            checked={shownMulti ? shownChecked : undefined}
-            onCheckedChange={(update) =>
-              setChecks((previous) => ({
-                ...previous,
-                [shown]: update(checkedOf(previous, shown))
-              }))
-            }
-            onPick={(reply, edit) =>
-              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
-            }
-            onOther={(words) => hold(shown, words)}
-            onAnswerInBox={(words) => {
-              steps.bind(shown)
-              setDraft(shown, '')
-              setCheck(shown, undefined)
-              actions.type(words)
-            }}
-            current={picks[shown]?.words}
-            other={drafts[shown] ?? ''}
-            onOtherChange={(words) => setDraft(shown, words)}
-          />
+          <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+            <BotItemQuickReplyRows
+              key={shown}
+              rowsRef={rows}
+              question={shownDecision.question}
+              quickReplies={shownDecision.replies}
+              multi={shownMulti}
+              multiAction={hasOtherOpen ? 'next' : 'none'}
+              checked={shownMulti ? shownChecked : undefined}
+              onCheckedChange={(update) =>
+                setChecks((previous) => ({
+                  ...previous,
+                  [shown]: update(checkedOf(previous, shown))
+                }))
+              }
+              onPick={(reply, edit) =>
+                edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+              }
+              onOther={(words) => hold(shown, words)}
+              onAnswerInBox={(words) => {
+                steps.bind(shown)
+                setDraft(shown, '')
+                setCheck(shown, undefined)
+                actions.type(words)
+              }}
+              current={picks[shown]?.words}
+              other={drafts[shown] ?? ''}
+              onOtherChange={(words) => setDraft(shown, words)}
+            />
+          </div>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">

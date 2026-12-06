@@ -1,4 +1,6 @@
+import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
+import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
 import {
   onboardingLanguagePickerOpenedSchema,
   onboardingLanguageChangedSchema,
@@ -46,6 +48,10 @@ import {
   runtimeRpcStartFailedSchema,
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
+import {
+  codexServerLaunchedSchema,
+  rustNativeDaemonLaunchSchema
+} from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -127,6 +133,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -173,6 +180,7 @@ export const eventSchemas = {
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
 
   daemon_start_failed: daemonStartFailedSchema,
+  rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -187,10 +195,12 @@ export const eventSchemas = {
   profile_state_authority_selected: profileStateAuthoritySelectedSchema,
 
   codex_trust_grant: codexTrustGrantSchema,
+  codex_server_launched: codexServerLaunchedSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
+  app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -260,6 +270,7 @@ export const eventSchemas = {
   ssh_host_server_decided: sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServerDeployFailedSchema,
+  agent_share_failed: agentShareFailedSchema,
   ssh_host_server_move: sshHostServerMoveSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
@@ -277,6 +288,7 @@ export const eventSchemas = {
   plugin_installed: pluginInstalledSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
+  codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   ...browserExtensionsEventSchemas
 } as const

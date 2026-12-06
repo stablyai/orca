@@ -38,6 +38,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   ref?: string
   expectedRefHead?: string
   orcaVersion?: string
+  extraEnv?: Record<string, string>
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -109,6 +110,9 @@ export async function provisionEphemeralVmRuntime(
         orcaVersion: args.orcaVersion,
         instanceId: writeAhead.instanceId
       },
+      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0
+        ? { env: { ...process.env, ...args.extraEnv } }
+        : {}),
       signal: args.signal,
       onSpawn: () => {
         writeAhead.launched = true

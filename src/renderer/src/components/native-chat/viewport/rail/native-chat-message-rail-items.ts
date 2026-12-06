@@ -10,6 +10,20 @@ import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-c
 /** The rail never draws more ticks than this; a longer thread is sampled, and past it with loaded rows, listed. */
 export const NATIVE_CHAT_RAIL_MAX_TICKS = 20
 
+/** Each tick's hit height: 4.5px padding either side of a 2px mark. */
+export const NATIVE_CHAT_RAIL_TICK_PITCH_PX = 11
+const NATIVE_CHAT_RAIL_MIN_TICKS = 3
+/** The rail is centered in the list, so this share leaves room above and below it before the composer. */
+const NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE = 0.7
+
+/** Ticks that fit within 70% of the list pane's height, capped at the long-thread maximum. */
+export function nativeChatRailTickCapacity(listHeight: number): number {
+  const fit = Math.floor(
+    (listHeight * NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE) / NATIVE_CHAT_RAIL_TICK_PITCH_PX
+  )
+  return Math.min(NATIVE_CHAT_RAIL_MAX_TICKS, Math.max(NATIVE_CHAT_RAIL_MIN_TICKS, fit))
+}
+
 export type NativeChatRailItem = {
   id: string
   /** Virtualizer slot index, or null for unloaded outline-only history. */
@@ -91,38 +105,42 @@ export function buildNativeChatRailItems(
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
   for (const [slotIndex, slot] of slots.entries()) {
-    // Exclude withdrawn sends.
-    if (
-      slot.kind !== 'message' ||
-      slot.message.role !== 'user' ||
-      slot.message.orcaNotice !== undefined ||
-      slot.message.from !== undefined ||
-      slot.message.stoppedBeforeStart === true
-    ) {
+    if (slot.kind !== 'message') {
       continue
     }
-    const run = slot.message.automationRun
-    // A run's tick names its automation, never the prompt as if the owner wrote it.
-    const preview = run
-      ? { text: run.automation.name, imageCount: 0 }
-      : nativeChatUserMessagePreview(slot.message)
-    const hasImages = preview.imageCount > 0
-    const prior = previous[items.length]
-    items.push(
-      prior?.id === slot.message.id &&
-        prior.slotIndex === slotIndex &&
-        prior.text === preview.text &&
-        prior.hasImages === hasImages &&
-        prior.timestamp === slot.message.timestamp
-        ? prior
-        : {
-            id: slot.message.id,
-            slotIndex,
-            text: preview.text,
-            hasImages,
-            timestamp: slot.message.timestamp
-          }
-    )
+    for (const message of slot.updates ?? [slot.message]) {
+      // Exclude withdrawn sends.
+      if (
+        message.role !== 'user' ||
+        message.orcaNotice !== undefined ||
+        message.from !== undefined ||
+        message.stoppedBeforeStart === true
+      ) {
+        continue
+      }
+      const run = message.automationRun
+      // A run's tick names its automation, never the prompt as if the owner wrote it.
+      const preview = run
+        ? { text: run.automation.name, imageCount: 0 }
+        : nativeChatUserMessagePreview(message)
+      const hasImages = preview.imageCount > 0
+      const prior = previous[items.length]
+      items.push(
+        prior?.id === message.id &&
+          prior.slotIndex === slotIndex &&
+          prior.text === preview.text &&
+          prior.hasImages === hasImages &&
+          prior.timestamp === message.timestamp
+          ? prior
+          : {
+              id: message.id,
+              slotIndex,
+              text: preview.text,
+              hasImages,
+              timestamp: message.timestamp
+            }
+      )
+    }
   }
   return items.length === previous.length && items.every((item, index) => item === previous[index])
     ? previous

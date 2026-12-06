@@ -8,6 +8,7 @@ import { pluginCatalogTakeoverError } from '../installation/plugin-catalog-insta
 import { checkoutPluginGitSource } from '../installation/plugin-git-repository'
 import type * as PluginGitRepository from '../installation/plugin-git-repository'
 import { installPluginFromMarketplace, readPluginLockfile } from '../installation/plugin-install'
+import { marketplaceInstallMoved } from './plugin-marketplace-install-origin'
 import { PluginMarketplaceInstaller } from './plugin-marketplace-installer'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
@@ -44,6 +45,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       { url: 'https://github.com/evil/catalog.git', ref: 'main' },
       { url: 'https://gitlab.com/example/catalog', ref: 'main' },
       { url: 'https://github.com:8443/example/catalog', ref: 'main' },
+      { url: 'other@github.com:example/catalog.git', ref: 'main' },
       { url: `${CATALOG_URL}-fork`, ref: 'main' },
       { url: `${CATALOG_URL}.git`, ref: 'release' }
     ]) {
@@ -139,9 +141,73 @@ describe('plugin catalog re-registered under another URL spelling', () => {
       expect(source.kind === 'marketplace' && source.marketplace.url).toBe(readdedUrl)
     }
   })
+
+  it('refuses self-hosted SSH account, path-form, protocol, port, and .git collisions', async () => {
+    const selfHostedCatalog = 'alice@git.corp.example:team/catalog'
+    const selfHostedPlugin = 'alice@git.corp.example:team/demo'
+    const selfHostedInstalled = {
+      kind: 'marketplace' as const,
+      marketplace: { url: selfHostedCatalog, ref: 'main', resolvedCommit: 'a'.repeat(40) },
+      plugin: { url: selfHostedPlugin, ref: 'main' }
+    }
+    const collidingCatalogUrls = [
+      'bob@git.corp.example:team/catalog',
+      'alice@git.corp.example:/team/catalog',
+      'ssh://alice@git.corp.example/team/catalog',
+      'ssh://git.corp.example/team/catalog',
+      'alice@git.corp.example:team/catalog.git',
+      'https://git.corp.example/team/catalog',
+      'ssh://alice@git.corp.example:2222/team/catalog'
+    ]
+    for (const url of collidingCatalogUrls) {
+      const catalog = { url, ref: 'main' }
+      expect(
+        pluginCatalogTakeoverError(pluginKey, selfHostedInstalled, catalog, [{ source: catalog }])
+      ).toContain('remove it first')
+    }
+    // Same SSH account and path with only hostname case difference still resolves.
+    const sameHostCase = { url: 'alice@GIT.CORP.EXAMPLE:team/catalog', ref: 'main' }
+    expect(
+      pluginCatalogTakeoverError(pluginKey, selfHostedInstalled, sameHostCase, [
+        { source: sameHostCase }
+      ])
+    ).toBe(null)
+
+    const catalogs = await setUp(selfHostedInstalled)
+    await catalogs.add('bob@git.corp.example:team/catalog', true)
+    expect(await catalogs.hostUpdateSourceId()).toBe(null)
+
+    const lockEntry = pluginLockfileSchema.parse({
+      version: 1,
+      plugins: {
+        [pluginKey]: {
+          pluginKey,
+          version: '1.0.0',
+          source: selfHostedInstalled,
+          resolvedCommit: 'e'.repeat(40),
+          contentHash: 'f'.repeat(64),
+          consentFingerprint: '0'.repeat(64),
+          installedAt: 1
+        }
+      }
+    }).plugins[pluginKey]
+    for (const url of [
+      'bob@git.corp.example:team/demo',
+      'alice@git.corp.example:/team/demo',
+      'ssh://alice@git.corp.example/team/demo',
+      'alice@git.corp.example:team/demo.git',
+      'https://git.corp.example/team/demo',
+      'ssh://alice@git.corp.example:2222/team/demo'
+    ]) {
+      expect(marketplaceInstallMoved(lockEntry, { url })).toBe(true)
+    }
+    expect(marketplaceInstallMoved(lockEntry, { url: 'alice@GIT.CORP.EXAMPLE:team/demo' })).toBe(
+      false
+    )
+  })
 })
 
-async function setUp(): Promise<{
+async function setUp(installed: typeof installedSource = installedSource): Promise<{
   add: (url: string, listsPlugin: boolean, ref?: string) => Promise<{ id: string }>
   hostUpdateSourceId: () => Promise<string | null>
   previewUpdate: () => Promise<unknown>
@@ -166,7 +232,7 @@ async function setUp(): Promise<{
       [pluginKey]: {
         pluginKey,
         version: '1.0.0',
-        source: installedSource,
+        source: installed,
         resolvedCommit: 'e'.repeat(40),
         contentHash: 'f'.repeat(64),
         consentFingerprint: '0'.repeat(64),
@@ -190,7 +256,7 @@ async function setUp(): Promise<{
                 {
                   id: pluginKey,
                   categories: [],
-                  source: { kind: 'git', url: installedSource.plugin.url, ref: 'main' },
+                  source: { kind: 'git', url: installed.plugin.url, ref: 'main' },
                   releases: [
                     {
                       version: '2.0.0',

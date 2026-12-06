@@ -33,9 +33,6 @@ export function MobileNativeChatNoticeDisclosure({
       onLongPress={onLongPress}
       style={({ pressed }) => [styles.disclosure, pressed && pressedStyle]}
     >
-      <View style={expanded ? toolStyles.caretOpen : undefined}>
-        <ChevronRight size={16 * fontScale} color={colors.textMuted} />
-      </View>
       <Text
         selectable={INLINE_TEXT_SELECTION}
         numberOfLines={1}
@@ -43,6 +40,9 @@ export function MobileNativeChatNoticeDisclosure({
       >
         {summary}
       </Text>
+      <View style={expanded ? toolStyles.caretOpen : undefined}>
+        <ChevronRight size={16 * fontScale} color={colors.textMuted} />
+      </View>
     </Pressable>
   )
 }

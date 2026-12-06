@@ -1,6 +1,8 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { GitMerge, GitPullRequest, Sparkles, type LucideIcon } from 'lucide-react-native'
-import { feedback, pressedStyle } from '../../../../theme/mobile-theme'
+import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -25,7 +27,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   const t = useMobileTranslation()
   const { state, actions } = tab
   const canMarkReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
-  const footerStyle = [styles.footer, { paddingBottom: Math.max(bottomInset, 12) }]
+  const footerStyle = [styles.footer, { paddingBottom: Math.max(bottomInset, spacing.md) }]
   const conflicting =
     state.kind === 'ready' && resolveGitHubPRMergeState(state.data.pr).kind === 'conflicts'
   const { hostCapabilities } = useHostProtocolGates()
@@ -215,42 +217,30 @@ function ActionButton({
 }) {
   const styles = useThemedStyles(prTabStylesSheet)
   const colors = useMobileColors()
-  const foreground =
-    tone === 'primary' ? colors.bgBase : tone === 'merge' ? colors.onMergeGreen : colors.textPrimary
+  if (tone !== 'secondary') {
+    return (
+      <SheetPrimaryButton
+        tone={tone === 'merge' ? 'merge' : 'default'}
+        icon={Icon}
+        label={label}
+        onPress={onPress ?? noop}
+        busy={busy}
+        disabled={disabled || !onPress}
+      />
+    )
+  }
   return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.actionButton,
-        tone === 'primary'
-          ? styles.actionPrimary
-          : tone === 'merge'
-            ? styles.actionMerge
-            : styles.actionSecondary,
-        grow && styles.actionGrow,
-        disabled && { opacity: feedback.disabledOpacity },
-        pressed && pressedStyle
-      ]}
-      onPress={onPress}
-      disabled={disabled || busy || !onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, busy }}
-    >
-      {busy ? (
-        <ActivityIndicator color={foreground} />
-      ) : Icon ? (
-        <Icon size={17} color={foreground} strokeWidth={2.2} />
-      ) : null}
-      <Text
-        style={[
-          styles.actionLabel,
-          tone === 'primary' && styles.actionLabelPrimary,
-          tone === 'merge' && styles.actionLabelMerge
-        ]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
+    <MobilePendingButton
+      label={label}
+      icon={Icon ? <Icon size={17} color={colors.textPrimary} strokeWidth={2.2} /> : undefined}
+      style={[styles.actionSecondary, grow && styles.actionGrow]}
+      labelStyle={styles.actionLabel}
+      spinnerColor={colors.textPrimary}
+      pending={busy}
+      disabled={disabled || !onPress}
+      onPress={onPress ?? noop}
+    />
   )
 }
+
+function noop(): void {}

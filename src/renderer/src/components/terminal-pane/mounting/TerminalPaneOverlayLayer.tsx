@@ -3,7 +3,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -79,7 +78,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId]
   )
 
-  const backdropActive = useWindowBackdropActive()
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -147,18 +145,19 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           return isVisible ? (
             <RetainedPaneHost
               key={terminalTab.id}
+              worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
+              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
             </RetainedPaneHost>
           ) : null
         }
-        const isFocusedSplit = Boolean(isVisible && assignment?.groupId === activeGroupId)
-        // Why split from isFocusedSplit: a grid view cell keeps its own split dimming while
-        // another cell holds focus, but only the focused cell's pane may take the keyboard.
-        const isActive = isFocusedSplit && isWorktreeFocused
+        // Why the worktree gate: only the focused grid view cell's pane may take the keyboard.
+        const isActive =
+          isWorktreeFocused && Boolean(isVisible && assignment?.groupId === activeGroupId)
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
           worktreeId,
           tabId: terminalTab.id
@@ -179,8 +178,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            // Why not over a backdrop: group dimming also fades terminal and chat text.
-            dimmed={groups.length > 1 && isVisible && !isFocusedSplit && !backdropActive}
+            unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

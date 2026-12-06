@@ -40,6 +40,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onEphemeralVmRecipeChange'
   | 'selectedEphemeralVmRecipeId'
   | 'ephemeralVmRecipeError'
+  | 'onManageProjects'
+  | 'onManageHosts'
 > & {
   disabled?: boolean
   projectDescriptionId: string
@@ -97,7 +99,9 @@ export function NewWorkspaceComposerProjectSection({
   onConnectSelectedRepo,
   sshStatusLabel,
   connectButtonLabel,
-  selectedProjectName
+  selectedProjectName,
+  onManageProjects = openManageProjectsSettings,
+  onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
   const t = useTranslate()
   const addProjectLabel = t('auto.components.NewWorkspaceComposerCard.d6b0a96f32', 'Add project')
@@ -202,8 +206,8 @@ export function NewWorkspaceComposerProjectSection({
                       selectedRepoExecutionHostId
                     )
                 )
-                openManageProjectsSettings(
-                  selectedOption?.kind === 'project' ? selectedOption.repo?.id : null
+                onManageProjects(
+                  selectedOption?.kind === 'project' ? (selectedOption.repo?.id ?? null) : null
                 )
               }}
               addProjectMenu={comboboxAddProjectMenu}
@@ -248,7 +252,7 @@ export function NewWorkspaceComposerProjectSection({
               onAddWslDistro={
                 handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
               }
-              onManageHosts={openManageHostsSettings}
+              onManageHosts={onManageHosts}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />

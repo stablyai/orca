@@ -19,7 +19,7 @@ type IssuedHandleSource = {
 }
 
 export function readIssuedTerminalHandlesFromIdentity(
-  identity: {
+  getIdentity: () => {
     readonly leafHandles: ReadonlyMap<string, string>
     readonly reverse: ReadonlyMap<string, string>
     readonly incarnations: ReadonlyMap<string, PtyIncarnationHandleRecord>
@@ -33,14 +33,14 @@ export function readIssuedTerminalHandlesFromIdentity(
   mainSurfacesRevision?: () => unknown
 ): AgentSenderHandleReads {
   return readIssuedTerminalHandles({
-    leafHandle: (leaf) => identity.leafHandles.get(getLeafKey(leaf.tabId, leaf.leafId)),
-    ptyHandles: () => identity.reverse,
-    incarnations: () => identity.incarnations,
-    ptys: () => identity.ptys,
-    handles: () => identity.handles,
+    leafHandle: (leaf) => getIdentity().leafHandles.get(getLeafKey(leaf.tabId, leaf.leafId)),
+    ptyHandles: () => getIdentity().reverse,
+    incarnations: () => getIdentity().incarnations,
+    ptys: () => getIdentity().ptys,
+    handles: () => getIdentity().handles,
     runtimeId,
-    rendererGraphEpoch: () => identity.rendererGraphEpoch,
-    revision: () => identity.revision,
+    rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
+    revision: () => getIdentity().revision,
     mainSurfacesRevision
   })
 }

@@ -60,7 +60,12 @@ export function latestNativeChatTurnSinceRequest(
   bodyOf?: AgentJournalBodyLookup,
   /** Each row the scan passes before it reaches the turn, newest first. */
   onPassed?: (item: AgentJournalRenderItem) => void,
-  options?: { ignoreUnconfirmedPending?: boolean }
+  options?: {
+    ignoreUnconfirmedPending?: boolean
+    /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
+     *  turn; only steers are skipped. */
+    countCommandTurns?: boolean
+  }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
   if (
@@ -69,7 +74,7 @@ export function latestNativeChatTurnSinceRequest(
   ) {
     return null
   }
-  const commandTurns = commandTurnsOf(items, bodyOf)
+  const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
   if (ignoreUnconfirmedPending) {
     for (const submission of submissions) {
@@ -83,7 +88,9 @@ export function latestNativeChatTurnSinceRequest(
     onPassed?.(item)
     if (
       !isRootAgentJournalItem(item) ||
-      isStructuredAgentSessionNonRequestRow(item, commandTurns) ||
+      (commandTurns === null
+        ? isSteerRow(item)
+        : isStructuredAgentSessionNonRequestRow(item, commandTurns)) ||
       ignoredSubmissionIds.has(item.itemId)
     ) {
       continue
@@ -100,6 +107,12 @@ export function latestNativeChatTurnSinceRequest(
     }
   }
   return null
+}
+
+function isSteerRow(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' && item.body.role === 'user' && item.turnScope?.kind === 'turn'
+  )
 }
 
 export function findInNativeChatTurn<T>(

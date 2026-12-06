@@ -90,7 +90,7 @@ export async function acquireOwner(
             sessionId: record.sessionId,
             fence,
             process,
-            placement: takeProviderRelayRunPlacement(record.sessionId),
+            placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
             now: input.now()
           })
         }
@@ -102,7 +102,7 @@ export async function acquireOwner(
         sessionId: record.sessionId,
         fence,
         process: acquired.process,
-        placement: takeProviderRelayRunPlacement(record.sessionId),
+        placement: takeProviderRelayRunPlacement(record.sessionId, spawnToken),
         now: input.now()
       })
     } else if (!sameOwnerProcess(record.lease.ownerProcess, acquired.process)) {

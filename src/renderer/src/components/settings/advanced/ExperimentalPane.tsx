@@ -11,26 +11,34 @@ import {
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
-import { NumberField, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
-import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
-import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
   MAX_AGENT_HIBERNATION_IDLE_MS,
   MIN_AGENT_HIBERNATION_IDLE_MS,
   getEffectiveAgentHibernationIdleMs
 } from '@/lib/agent-session/hibernation/agent-hibernation-planner'
-import { trackWorktreeCardStyleChanged } from '@/components/sidebar/workspace-card/template/worktree-card-style-telemetry'
 
 const MS_PER_MINUTE = 60 * 1000
 
 type ExperimentalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope?: SettingsHostScope
+  updateSettingsOrThrow?: ExperimentalPaneProps['updateSettings']
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
   /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
@@ -40,11 +48,22 @@ type ExperimentalPaneProps = {
 export function ExperimentalPane({
   settings,
   updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
+  updateSettingsOrThrow = updateSettings,
   hiddenExperimentalUnlocked = false,
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const rustTerminalHostEntry = getExperimentalSearchEntry().rustTerminalHost
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const rustTerminalHost = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'experimentalRustTerminalHost',
+    localSettings: settings,
+    updateLocalSettings: updateSettingsOrThrow,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
@@ -59,9 +78,6 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
-  const showNewWorktreeCardStyle = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().newWorktreeCardStyle
-  ])
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
@@ -75,6 +91,25 @@ export function ExperimentalPane({
   return (
     <div className="space-y-8">
       <SettingsGroup>
+        {matchesSettingsSearch(searchQuery, [rustTerminalHostEntry]) ? (
+          <SearchableSetting
+            {...rustTerminalHostEntry}
+            id="experimental-rust-terminal-host"
+            className="py-3"
+          >
+            <SettingsSwitchRow
+              label={rustTerminalHostEntry.title}
+              description={rustTerminalHostEntry.description}
+              checked={rustTerminalHost.setting.state === 'ready' && rustTerminalHost.setting.value}
+              disabled={!hostScope.available || rustTerminalHost.setting.state !== 'ready'}
+              onChange={() => {
+                if (rustTerminalHost.setting.state === 'ready') {
+                  void rustTerminalHost.update(!rustTerminalHost.setting.value)
+                }
+              }}
+            />
+          </SearchableSetting>
+        ) : null}
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
@@ -257,88 +292,12 @@ export function ExperimentalPane({
                   'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
                   'Toggle shared Codex servers'
                 )}
-                onCheckedChange={() =>
+                onCheckedChange={(checked) =>
                   updateSettings({
-                    experimentalSharedCodexServers: !sharedCodexServersEnabled
+                    experimentalSharedCodexServers: checked,
+                    experimentalSharedCodexServersUserSet: true
                   })
                 }
-              />
-            </div>
-          </SearchableSetting>
-        ) : null}
-
-        {showNewWorktreeCardStyle ? (
-          <SearchableSetting
-            title={t(
-              'auto.components.settings.ExperimentalPane.worktreeCardStyle.title',
-              'Card style'
-            )}
-            description={t(
-              'auto.components.settings.ExperimentalPane.worktreeCardStyle.copy',
-              'Choose how workspace cards look in the sidebar.'
-            )}
-            keywords={getExperimentalSearchEntry().newWorktreeCardStyle.keywords}
-            className="space-y-3 py-3"
-            id="experimental-new-worktree-card-style"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 shrink space-y-0.5">
-                <Label>
-                  {t(
-                    'auto.components.settings.ExperimentalPane.worktreeCardStyle.title',
-                    'Card style'
-                  )}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.ExperimentalPane.worktreeCardStyle.copy',
-                    'Choose how workspace cards look in the sidebar.'
-                  )}
-                </p>
-              </div>
-              <SettingsSegmentedControl<'classic' | 'experimental'>
-                size="sm"
-                value={
-                  settings.experimentalNewWorktreeCardStyle === true ? 'experimental' : 'classic'
-                }
-                onChange={(style) => {
-                  const experimental = style === 'experimental'
-                  void Promise.resolve(
-                    updateSettings({ experimentalNewWorktreeCardStyle: experimental })
-                  ).then(() => {
-                    const state = useAppStore.getState()
-                    if (
-                      (state.settings?.experimentalNewWorktreeCardStyle === true) !==
-                      experimental
-                    ) {
-                      return
-                    }
-                    state.setWorktreeCardsIntroChoice(null)
-                    if (experimental !== (settings.experimentalNewWorktreeCardStyle === true)) {
-                      trackWorktreeCardStyleChanged(experimental, 'settings')
-                    }
-                  })
-                }}
-                ariaLabel={t(
-                  'auto.components.settings.ExperimentalPane.worktreeCardStyle.ariaLabel',
-                  'Card style'
-                )}
-                options={[
-                  {
-                    value: 'classic',
-                    label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
-                      'Classic'
-                    )
-                  },
-                  {
-                    value: 'experimental',
-                    label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-                      'Experimental'
-                    )
-                  }
-                ]}
               />
             </div>
           </SearchableSetting>
@@ -353,10 +312,6 @@ export function ExperimentalPane({
         ) : null}
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-
-        {wslHostsAvailable() ? (
-          <WslHostsExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

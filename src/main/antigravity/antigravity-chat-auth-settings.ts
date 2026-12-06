@@ -64,10 +64,12 @@ export function applyAntigravityChatAuthConfig(
         }
         throw error
       }
+      // Clear stale catalog failures before publishing so subscribers re-read the new method cleanly.
+      agentModelCatalogStore.expireAgent('antigravity')
+      agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
       // agy's login and any sign-in under way are agy's, not the method's; surfaces just re-read.
       antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
       notifyAntigravityChatAuthChanged()
-      agentModelCatalogStore.expireAgent('antigravity')
       return next
     })
   })

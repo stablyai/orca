@@ -105,6 +105,8 @@ type WorkerListRow = {
   state: string
   outcome?: string
   liveness?: string
+  /** Set only for a working worker whose model has gone silent. */
+  stalled?: string
   agent?: string
   terminal?: string
   terminalState?: string
@@ -139,6 +141,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
             ? projection.outcome
             : undefined,
         liveness: projection?.liveness.verdict,
+        stalled: modelWaitText(projection),
         agent: projection?.provider
           ? `${projection.provider.id}${projection.provider.model ? `/${projection.provider.model}` : ''}`
           : undefined,
@@ -227,14 +230,29 @@ function knownActivity(projection: WorkerProjection | null | undefined): string 
     const [command, ...more] = wait.commands
     return `waiting on its background task${command ? ` \`${command}\`` : ''}${more.length ? ` (and ${more.length} more)` : ''}${sinceIso(wait.since)}`
   }
+  const stalled = modelWaitText(projection)
+  if (stalled) {
+    return `working, but ${stalled}`
+  }
   if (projection?.liveness.verdict !== 'live' || projection.stage.activity === 'unknown') {
     return undefined
   }
   return projection.stage.activity === 'done' ? 'idle' : projection.stage.activity
 }
 
+/** A non-exited working worker whose model has sent nothing past the model-wait limit. */
+export function modelWaitText(projection: WorkerProjection | null | undefined): string | undefined {
+  const wait = projection?.liveness.verdict !== 'exited' ? projection?.stage.modelWait : undefined
+  if (!wait) {
+    return undefined
+  }
+  const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
+  return `no model output${sinceIso(wait.since)}${after} (likely stuck waiting on the model provider)`
+}
+
 function lastActivity(projection: WorkerProjection | null | undefined): string | undefined {
-  const at = projection?.evidence?.lastObservedAt
+  // A stalled worker's last activity is the start of its silence, not its last status change.
+  const at = projection?.stage.modelWait?.since ?? projection?.evidence?.lastObservedAt
   return knownActivity(projection) && typeof at === 'number'
     ? formatPrCommentRelativeTime(new Date(at).toISOString(), Date.now())
     : undefined

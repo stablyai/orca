@@ -108,7 +108,7 @@ export function useMobileFileExplorerActions(args: {
     ...(upload
       ? [
           {
-            label: t('files.fileExplorerRowActions.uploadFiles', 'Upload Files'),
+            label: t('files.fileExplorerRowActions.uploadFiles', 'Upload files'),
             icon: Upload,
             closeBeforePress: true,
             onPress: () => upload('')
@@ -118,13 +118,13 @@ export function useMobileFileExplorerActions(args: {
     ...(openCreate
       ? [
           {
-            label: t('files.fileExplorerRowActions.newFile', 'New File'),
+            label: t('files.fileExplorerRowActions.newFile', 'New file'),
             icon: FilePlus2,
             closeBeforePress: true,
             onPress: () => openCreate('file', '')
           },
           {
-            label: t('files.fileExplorerRowActions.newFolder', 'New Folder'),
+            label: t('files.fileExplorerRowActions.newFolder', 'New folder'),
             icon: FolderPlus,
             closeBeforePress: true,
             onPress: () => openCreate('folder', '')
