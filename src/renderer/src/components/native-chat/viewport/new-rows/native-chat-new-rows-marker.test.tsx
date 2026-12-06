@@ -14,10 +14,10 @@ import {
 } from '../../pane/ownership/native-chat-view-memory'
 import { useNativeChatNewRowsMarker } from './native-chat-new-rows-marker'
 
-// The window holds focus unless a test takes it away, so a shown transcript is being watched.
-const focus = vi.hoisted(() => ({ windowFocused: true }))
-vi.mock('@/attention/use-orca-window-foreground-focused', () => ({
-  useOrcaWindowForegroundFocused: (shown: boolean) => shown && focus.windowFocused
+// Main reports the window active unless a test takes that away, so a shown transcript is being watched.
+const focus = vi.hoisted(() => ({ windowActive: true }))
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (shown: boolean) => shown && focus.windowActive
 }))
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
@@ -37,7 +37,7 @@ const inTab = ({ children }: { children: ReactNode }) => (
 )
 
 beforeEach(() => {
-  focus.windowFocused = true
+  focus.windowActive = true
   setTabs([TAB.tabId])
 })
 afterEach(() => {
@@ -188,12 +188,12 @@ function watchedTurn() {
 
 function returnWithNewRow(pressedWhileAway: boolean) {
   const view = watchedTurn()
-  focus.windowFocused = false
+  focus.windowActive = false
   view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
   if (pressedWhileAway) {
     act(() => view.result.current.readerActed())
   }
-  focus.windowFocused = true
+  focus.windowActive = true
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
   return view
 }
@@ -216,7 +216,7 @@ it('ends the arrival when the press lands just after the window gets focus back'
 
 it('drops a pending arrival when the reader leaves again before it reveals', () => {
   const view = returnWithNewRow(false)
-  focus.windowFocused = false
+  focus.windowActive = false
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
   expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: false })
 })
@@ -227,9 +227,44 @@ it('lets a press while the chat is not current leave a later plain return reveal
   const view = watchedTurn()
   view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
   act(() => view.result.current.readerActed())
-  focus.windowFocused = false
+  focus.windowActive = false
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
-  focus.windowFocused = true
+  focus.windowActive = true
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+})
+
+// Why: a browser pane's webview takes document focus without a blur while the window stays active,
+// so a reader working beside the chat in Orca is still watching it.
+it('keeps watching while focus sits in a browser pane in the same window, as rows stream', () => {
+  const view = watchedTurn()
+  const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  try {
+    view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
+    view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+  } finally {
+    hasFocus.mockRestore()
+  }
+  // Focus comes back from the pane: the rows were watched arriving, so none is marked as missed.
+  view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toBeUndefined()
+})
+
+it('marks and reveals what came while the OS window was inactive', () => {
+  const view = watchedTurn()
+  focus.windowActive = false
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: true })
+  view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toBeUndefined()
+  focus.windowActive = true
+  view.rerender({ slots: turnSlots(4, { settled: false, expanded: false }), shown: true })
+  expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
+})
+
+it('counts a hidden chat as away while the window stays active', () => {
+  const view = watchedTurn()
+  view.rerender({ slots: turnSlots(2, { settled: false, expanded: false }), shown: false })
+  view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: false })
   view.rerender({ slots: turnSlots(3, { settled: false, expanded: false }), shown: true })
   expect(view.result.current.marker).toMatchObject({ key: 'step-2', arriving: true })
 })

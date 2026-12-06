@@ -25,9 +25,9 @@ import { useNativeChatReaderActs } from './use-native-chat-reader-acts'
 // Why: the window takes the click that brings it back, so a reader who returns by pressing in a visual
 // (to select its text) must keep their place: the reveal would move the content under the pointer.
 
-const focus = vi.hoisted(() => ({ windowFocused: true }))
-vi.mock('@/attention/use-orca-window-foreground-focused', () => ({
-  useOrcaWindowForegroundFocused: (shown: boolean) => shown && focus.windowFocused
+const focus = vi.hoisted(() => ({ windowActive: true }))
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (shown: boolean) => shown && focus.windowActive
 }))
 
 const TAB = { tabId: 'tab-press', worktreeId: 'wt-press' }
@@ -141,10 +141,10 @@ function returnAfterReply() {
   const view = render(<Conversation slots={slotsWith(1)} onReveal={onReveal} />, {
     wrapper: inTab
   })
-  focus.windowFocused = false
+  focus.windowActive = false
   view.rerender(<Conversation slots={slotsWith(1)} onReveal={onReveal} />)
   view.rerender(<Conversation slots={slotsWith(2)} onReveal={onReveal} />)
-  focus.windowFocused = true
+  focus.windowActive = true
   view.rerender(<Conversation slots={slotsWith(2)} onReveal={onReveal} />)
   const frame = view.container.querySelector('iframe')
   if (!frame) {
@@ -176,7 +176,7 @@ function pressInside(frame: HTMLIFrameElement, trusted: boolean): void {
 }
 
 beforeEach(() => {
-  focus.windowFocused = true
+  focus.windowActive = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker reads only this setting.
   useAppStore.setState({ settings: { nativeChatMarkNewMessages: true } as never })
   useAppStore.setState({

@@ -6,7 +6,7 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
-import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
+import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
 import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { useAppStore } from '@/store'
@@ -238,8 +238,10 @@ export function useNativeChatNewRowsMarker(
 } {
   // Off tracks nothing, so nothing is ever marked.
   const enabled = useAppStore((state) => nativeChatMarksNewMessages(state.settings))
-  const focused = useOrcaWindowForegroundFocused(enabled && isShowingLatest)
-  const watching = !enabled || focused
+  // Why main's report: focus inside a browser pane's webview leaves the document without focus and
+  // fires no blur, so the document's own focus would count a reader still in Orca as away.
+  const active = useWindowActive(enabled && isShowingLatest)
+  const watching = !enabled || active
   const kept = useNativeChatViewMemory<Seen>(
     memoryKey === undefined ? undefined : `new-rows:${memoryKey}`,
     KEPT_TRANSCRIPTS_PER_TAB
@@ -317,7 +319,7 @@ export function useNativeChatNewRowsMarker(
       if (held.watching) {
         return held.arriving ? { ...held, arriving: false } : held
       }
-      // Only window focus is missing while the chat shows the latest, so this press brings the window back.
+      // Only the window is inactive while the chat shows the latest, so this press brings the window back.
       return held.pressedAway || !latest.current.isShowingLatest
         ? held
         : { ...held, pressedAway: true }
