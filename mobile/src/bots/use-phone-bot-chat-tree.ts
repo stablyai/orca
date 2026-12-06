@@ -50,6 +50,11 @@ export type PhoneBotChatTree = {
     | {
         kind: 'tree'
         chats: BotChatTreeChat[]
+        /** Every workspace under the bot, by the chat it sits under: a chat's workspaces come
+         *  from here, so the phone can say which one a chat runs in. */
+        workspaceChats: Readonly<Record<string, string>>
+        /** The host that answered the read, for reading a workspace's own record. */
+        client: RpcClient | null
         loadMore: (chatId: string) => void
         /** Asks the host to search every chat and worker. */
         search: BotChatSearchAsk
@@ -210,7 +215,15 @@ export function usePhoneBotChatTree({
       : null
   const status = { currentReads, refreshFailed: read.botId === botId && read.failed, retry }
   if (chats) {
-    return { kind: 'tree', chats, loadMore, search, ...status }
+    return {
+      kind: 'tree',
+      chats,
+      workspaceChats: tree?.workspaceChats ?? {},
+      client,
+      loadMore,
+      search,
+      ...status
+    }
   }
   return tree === undefined ? { kind: 'loading', ...status } : { kind: 'failed', ...status }
 }

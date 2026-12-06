@@ -219,6 +219,21 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
           current: () => true,
           showToast: cur.showToast
         })
+      },
+      // A chat's workspace line opens that workspace over the page, like its worker's does.
+      openWorktree: (worktreeId) => {
+        const cur = actionsRef.current
+        if (!cur.hostId) {
+          return
+        }
+        leaveBotItemsPage(cur.pageKey)
+        cur.openMobileSession({
+          hostId: cur.hostId,
+          worktreeId,
+          ...(cur.executionHost && cur.executionHost !== LOCAL_EXECUTION_HOST_ID
+            ? { executionHost: cur.executionHost }
+            : {})
+        })
       }
     }),
     []
