@@ -32,13 +32,16 @@ export async function deleteBranchAfterWorktreeRemoval(
     }
     return {}
   } catch (error) {
-    if (!options.forceBranchDelete && branchHead) {
+    // Re-read the live branch tip so preserved-branch compare-and-delete guards never lag behind concurrent commits.
+    const preservedHead =
+      (await readLiveLocalBranchHead(repoPath, branchName, options)) ?? branchHead
+    if (!options.forceBranchDelete && preservedHead) {
       try {
         if (
           await deleteAlreadyMergedBranchAfterSafeDeleteFailure(
             repoPath,
             branchName,
-            branchHead,
+            preservedHead,
             options
           )
         ) {
@@ -57,7 +60,25 @@ export async function deleteBranchAfterWorktreeRemoval(
       `[git] Preserved local branch "${branchName}" after removing worktree (not fully merged)`,
       error
     )
-    return { preservedBranch: { branchName, ...(branchHead ? { head: branchHead } : {}) } }
+    return { preservedBranch: { branchName, ...(preservedHead ? { head: preservedHead } : {}) } }
+  }
+}
+
+async function readLiveLocalBranchHead(
+  repoPath: string,
+  branchName: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<string | undefined> {
+  try {
+    // `refs/heads/` prevents branch names from looking like flags; `--` would start a pathspec in rev-parse.
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`],
+      gitExecOptions(repoPath, options)
+    )
+    const head = stdout.trim()
+    return head.length > 0 ? head : undefined
+  } catch {
+    return undefined
   }
 }
 

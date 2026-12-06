@@ -235,10 +235,17 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           this.notifyWorktreesChanged(repo!.id)
           return removalResult ?? {}
         }
+        // Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance.
+        const canReusePrelisted =
+          registeredWorktrees.includes(registeredWorktree) &&
+          registeredWorktree.prunable !== true &&
+          !(force && process.platform === 'win32') &&
+          !(!force && removedMeta?.taskFolderMembers)
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,
           target: removalTarget,
           registeredWorktree,
+          prelistedWorktrees: canReusePrelisted ? registeredWorktrees : undefined,
           removedPushTarget,
           store,
           localOptions: localWorktreeGitOptions,
