@@ -9,7 +9,6 @@ import {
 import {
   type AdminRefReadResult,
   COMMIT_ID_PATTERN,
-  decodeStrictUtf8,
   isAbortedError,
   isBranchReservedInGitDirEntries,
   isSafeRelativeRefPath,
@@ -75,9 +74,8 @@ async function listGitAdminDirs(
   signal?: AbortSignal
 ): Promise<{ gitDir: string; isMain: boolean }[] | null> {
   try {
-    // Enumerate raw bytes so non-UTF-8 admin directory names fall back instead of producing U+FFFD paths.
     const entries = await waitForPromiseWithSignal(
-      readdir(path.join(commonDir, 'worktrees'), { withFileTypes: true, encoding: 'buffer' }),
+      readdir(path.join(commonDir, 'worktrees'), { withFileTypes: true }),
       signal
     )
     const dirs: { gitDir: string; isMain: boolean }[] = [{ gitDir: commonDir, isMain: true }]
@@ -88,11 +86,11 @@ async function listGitAdminDirs(
       if (!entry.isDirectory()) {
         continue
       }
-      const name = decodeStrictUtf8(entry.name)
-      if (name === null) {
+      // Invalid UTF-8 directory names decode with U+FFFD; fall back so raw-byte names are never misresolved.
+      if (entry.name.includes('\uFFFD')) {
         return null
       }
-      dirs.push({ gitDir: path.join(commonDir, 'worktrees', name), isMain: false })
+      dirs.push({ gitDir: path.join(commonDir, 'worktrees', entry.name), isMain: false })
     }
     return dirs
   } catch (error) {

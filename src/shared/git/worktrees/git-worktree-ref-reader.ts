@@ -16,7 +16,7 @@ export type AdminRefReadResult =
   | { kind: 'value'; value: string }
   | { kind: 'unresolved' }
 
-export function decodeStrictUtf8(bytes: Uint8Array): string | null {
+function decodeStrictUtf8(bytes: Uint8Array): string | null {
   try {
     return STRICT_UTF8_DECODER.decode(bytes)
   } catch {
