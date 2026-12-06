@@ -183,6 +183,31 @@ it('leaves an outside path as text when the host cannot guarantee a metadata-onl
   expect(localStat).not.toHaveBeenCalled()
 })
 
+it('asks the host again when a recheck follows an absent outside path', async () => {
+  armHost()
+  let exists = false
+  hostCalls.mockImplementation(
+    async (_route, _method, params: { pathText: string; statOnly?: boolean }) => {
+      const answer = hostAnswer(params.pathText, params.statOnly)
+      return { ...answer, exists }
+    }
+  )
+  const pathExists = vi.fn(async () => false)
+  const existence = createNativeChatFileLinkExistence(useHost(true), pathExists)
+  const watcher = existence.watch()
+  watcher.subscribe(() => {})
+  const read = (): boolean => watcher.getSnapshot().check(link(HOST_FILE))
+  read()
+  await vi.waitFor(() => expect(hostCalls).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => expect(read()).toBe(false))
+  exists = true
+  existence.recheck()
+  await vi.waitFor(() => expect(hostCalls).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(read()).toBe(true))
+  expect(pathExists).not.toHaveBeenCalled()
+  expect(localStat).not.toHaveBeenCalled()
+})
+
 it('does not link a same-path file that exists only on this computer', async () => {
   armHost()
   const pathExists = vi.fn(async () => true)

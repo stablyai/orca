@@ -2,6 +2,7 @@ import type { RuntimeNativeChatFileContext } from '../../../shared/native-chat/f
 import type { RuntimeTerminalPathResolution } from '../../../shared/terminal/runtime-terminal-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
+  isWindowsAbsolutePathLike,
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../shared/file-access/cross-platform-path'
@@ -114,12 +115,14 @@ export class RuntimeTerminalPathResolver {
     const ownedRoute = runtimeFileRouteForTarget(knownWorkspaceTarget ?? target)
     const ownedRelativePath = knownWorkspaceTarget?.relativePath ?? relativePath
     // An unowned Windows drive letter can name a network share. Only a click may access it.
+    // A drive spelling on a POSIX host is not a local path; Node would stat it under the working directory.
     const checkLocalReadability =
       statOnly &&
       route.kind === 'local' &&
       ownedRoute.kind === 'local' &&
       process.platform !== 'win32' &&
-      !/^[\\/]{2}/.test(absolutePath)
+      !/^[\\/]{2}/.test(absolutePath) &&
+      !isWindowsAbsolutePathLike(absolutePath)
 
     try {
       if (

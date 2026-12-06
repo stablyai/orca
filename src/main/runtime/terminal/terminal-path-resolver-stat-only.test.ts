@@ -125,6 +125,32 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   }
 )
 
+it.skipIf(process.platform === 'win32')(
+  'does not stat a Windows drive spelling during a passive check on a POSIX host',
+  async () => {
+    const file = 'D:/notes/document.txt'
+    const resolver = resolverForWorkspace('/Users/me/proj')
+    vi.mocked(stat).mockClear()
+    vi.mocked(stat).mockRejectedValueOnce(new Error('Unexpected filesystem lookup'))
+    try {
+      const passive = await resolver.resolveTerminalPath(
+        'wt',
+        file,
+        null,
+        'client',
+        null,
+        true,
+        null,
+        true
+      )
+      expect(passive.exists).toBe(false)
+      expect(stat).not.toHaveBeenCalled()
+    } finally {
+      vi.mocked(stat).mockReset()
+    }
+  }
+)
+
 it('leaves an outside Windows drive-letter path unprobed without a workspace owner', async () => {
   const platform = process.platform
   const file = 'D:/notes/document.txt'
