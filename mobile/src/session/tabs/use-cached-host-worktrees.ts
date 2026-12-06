@@ -6,6 +6,7 @@ import {
 import { useHostQuery } from '../../query/host-query'
 import { useRouteShown } from '../../navigation/route-shown'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { catalogDisplayRows } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 
 /**
  * The host list's workspace catalog as cached, never fetched: a session's first paint must not wait
@@ -21,5 +22,5 @@ export function useCachedHostWorktrees(hostId: string): readonly Worktree[] | un
     NO_HOST_LIST_INPUT,
     { enabled: false, subscribed: shown }
   )
-  return data?.worktrees
+  return catalogDisplayRows(data)
 }

@@ -12,7 +12,12 @@ const DECLARED_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write', 'native.clipboard.read'],
+    optionalGrants: [
+      DEVICE_STORE_GRANT,
+      'native.clipboard.write',
+      'native.clipboard.read',
+      'native.a11y.announce'
+    ],
     canOwnHostArea: true,
     canOwnHostAreaAcrossLayouts: true
   },

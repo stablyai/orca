@@ -175,20 +175,24 @@ function identify(
   return (memo ?? defaultCatalogRowHashes).identify(result)
 }
 
-function remember(snapshotId: string, rowHashes: readonly string[]): void {
+function remember(
+  recent: Map<string, readonly string[]>,
+  snapshotId: string,
+  rowHashes: readonly string[]
+): void {
   // Delete before set so the entry moves to the newest LRU position.
-  recentRowHashes.delete(snapshotId)
-  recentRowHashes.set(snapshotId, rowHashes)
-  if (recentRowHashes.size > RECENT_SNAPSHOT_LIMIT) {
-    const oldest = recentRowHashes.keys().next().value
+  recent.delete(snapshotId)
+  recent.set(snapshotId, rowHashes)
+  if (recent.size > RECENT_SNAPSHOT_LIMIT) {
+    const oldest = recent.keys().next().value
     if (oldest !== undefined) {
-      recentRowHashes.delete(oldest)
+      recent.delete(oldest)
     }
   }
 }
 
-function rowsFromBase<Row>(
-  result: { worktrees: Row[] },
+export function worktreeRowsFromBase<Row>(
+  rows: readonly Row[],
   rowHashes: readonly string[],
   baseRowHashes: readonly string[]
 ): (number | Row)[] {
@@ -198,7 +202,7 @@ function rowsFromBase<Row>(
       baseIndexByHash.set(hash, index)
     }
   })
-  return result.worktrees.map((row, index) => baseIndexByHash.get(rowHashes[index]!) ?? row)
+  return rows.map((row, index) => baseIndexByHash.get(rowHashes[index]!) ?? row)
 }
 
 export type WorktreeCatalogSnapshotParams = {
@@ -232,7 +236,7 @@ export function resolveWorktreeCatalogSnapshot<Result extends Catalog>(
     params.acceptRowDelta === true && afterSnapshotId !== null
       ? recentRowHashes.get(afterSnapshotId)
       : undefined
-  remember(snapshotId, rowHashes)
+  remember(recentRowHashes, snapshotId, rowHashes)
   if (afterSnapshotId === snapshotId) {
     return { unchanged: true, snapshotId }
   }
@@ -242,7 +246,7 @@ export function resolveWorktreeCatalogSnapshot<Result extends Catalog>(
       ...envelope,
       snapshotId,
       baseSnapshotId: afterSnapshotId,
-      rowsFromBase: rowsFromBase(result, rowHashes, baseRowHashes)
+      rowsFromBase: worktreeRowsFromBase(result.worktrees, rowHashes, baseRowHashes)
     }
   }
   return { ...result, snapshotId }

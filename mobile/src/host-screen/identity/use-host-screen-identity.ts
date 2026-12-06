@@ -11,7 +11,6 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { storedHostDescriptor } from './host-stored-identity'
 import { INITIAL_MOBILE_VIEW } from '../../worktree/workspace-list/workspace-view-settings'
 import { cachedHostView } from '../view-settings/host-view-memory'
-import { cachedHostWorktrees } from '../catalog/host-list-queries'
 
 // The host as last read this launch, so the title's first frame shows its name, not "Host".
 export function peekStoredHost(hostId: string | undefined): HostProfile | null {
@@ -27,24 +26,19 @@ export function useHostScreenIdentity(args: {
   const queryClient = useQueryClient()
   const {
     clientRef,
-    setCatalogError,
     setError,
     setHostLabelById,
     setServedProjectSections,
-    setDesktopRepos,
     setHostProjectGroups,
     setHostHealthById,
     setHostName,
     setHostPlatform,
     setHostStoredDescriptor,
-    setLastKnownWorktrees,
     setPinnedIds,
     setRepoHostIdByRepoId,
     setView,
     viewRef,
-    setShowPinnedInGroups,
-    setWorktrees,
-    setWorktreesLoaded
+    setShowPinnedInGroups
   } = state
 
   // Cache pins locally only without the feed; view settings come from ui.get.
@@ -82,23 +76,10 @@ export function useHostScreenIdentity(args: {
     setView(seedView)
     setHostLabelById(new Map())
     setServedProjectSections(null)
-    setDesktopRepos([])
     setHostProjectGroups([])
     setHostHealthById(new Map())
     setHostPlatform(null)
     setShowPinnedInGroups(false)
-    // Expo Router can reuse the screen for a new hostId; reseed because the state initializer runs only once.
-    const freshCache = cachedHostWorktrees(queryClient, hostId)
-    setCatalogError(null)
-    if (freshCache) {
-      setWorktrees(freshCache)
-      setLastKnownWorktrees(freshCache)
-      setWorktreesLoaded(true)
-    } else {
-      setWorktreesLoaded(false)
-      setWorktrees([])
-      setLastKnownWorktrees([])
-    }
     if (!hostId) {
       return
     }

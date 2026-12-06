@@ -3,6 +3,7 @@ import { normalizeExecutionHostId } from '../../../src/shared/execution-host/exe
 import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/accounts-snapshot-stream'
 import {
   HOST_LIST_TARGET,
+  hostRepoCatalogKey,
   hostRepoCatalogQuery,
   hostRepoLabelsQuery,
   hostServerWorkspacesInput,
@@ -74,10 +75,7 @@ export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQu
               hostServerWorkspacesInput(null)
             )
           ),
-          persistedHostQueryKey(
-            hostRepoCatalogQuery,
-            hostQueryKey(hostId, hostRepoCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-          ),
+          persistedHostQueryKey(hostRepoCatalogQuery, hostRepoCatalogKey(hostId)),
           persistedHostQueryKey(
             hostRepoLabelsQuery,
             hostQueryKey(hostId, hostRepoLabelsQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)

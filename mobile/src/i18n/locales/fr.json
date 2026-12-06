@@ -5838,6 +5838,10 @@
       "working": "En activité"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "Chargement des espaces incomplet",
+      "workspaceTooLarge": "Espace de travail trop grand à charger",
+      "loadedOfTotal": "{{enumerated}} sur {{totalCount}} chargés",
+      "moreAffected": "et {{count}} de plus",
       "checkHost": "Vérifiez que votre ordinateur n'est pas en veille et qu'Orca est en cours d'exécution",
       "empty": "Aucun espace de travail",
       "tapPlusToStart": "Appuyez sur + pour en créer un",

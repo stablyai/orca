@@ -8,7 +8,9 @@ import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../.
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { defineHostQuery } from '../../query/host-query'
-import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey } from '../../query/host-query-key'
+import { readViewBase } from '../../query/host-read-client'
+import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   applyServerWorkspaces,
@@ -18,10 +20,24 @@ import {
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
 import {
-  readWorktreeCatalogSnapshot,
-  type WorktreeCatalogSnapshot
-} from '../../worktree/catalog/worktree-catalog-snapshot-client'
-import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+  HOST_LIST_TARGET,
+  HOST_LIST_POLL_MS,
+  NO_HOST_LIST_INPUT,
+  hostWorktreeCatalogQuery,
+  storedWorktreeRow,
+  withoutAgentState
+} from './host-worktree-catalog-query'
+export {
+  HOST_LIST_TARGET,
+  HOST_LIST_POLL_MS,
+  HOST_LIST_BACKSTOP_POLL_MS,
+  NO_HOST_LIST_INPUT,
+  cachedHostWorktrees,
+  homeWorktreeCountsKey,
+  HOME_WORKTREE_COUNTS_FAMILY,
+  hostWorktreeCatalogKey,
+  hostWorktreeCatalogQuery
+} from './host-worktree-catalog-query'
 import {
   hostRepoCatalogRepos,
   hostRepoIconIdsSchema,
@@ -36,101 +52,12 @@ import {
   settledMetadataReply
 } from './host-ssh-target-labels-read'
 
-// The host-wide lists: one per paired host, read on the desktop itself.
-export const HOST_LIST_TARGET: HostQueryTarget = { exec: 'local' }
-export const NO_HOST_LIST_INPUT = {}
-
-// A visible list polls rows the host sends no notice for: all of them on older hosts (host-worktree-catalog).
-export const HOST_LIST_POLL_MS = 3000
-// With worktreeRowsChanged, the poll only catches what agent row notices miss (terminal counts, unread, PR badge).
-export const HOST_LIST_BACKSTOP_POLL_MS = 10_000
-
-// The fields every row the list draws carries; the rest are checked where they are read.
-const storedWorktreeRowSchema = z.looseObject({
-  worktreeId: z.string(),
-  repoId: z.string(),
-  repo: z.string(),
-  branch: z.string(),
-  displayName: z.string(),
-  path: z.string(),
-  liveTerminalCount: z.number(),
-  hasAttachedPty: z.boolean(),
-  unread: z.boolean(),
-  isPinned: z.boolean(),
-  linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable()
-})
-const storedWorktreeRow = z.custom<Worktree>(
-  (row) => storedWorktreeRowSchema.safeParse(row).success
-)
 const storedRelayHostSchema = z.looseObject({
   hostId: z.string().startsWith('runtime:'),
   label: z.string(),
   health: z.string(),
   relay: z.string()
 })
-
-/** Agent attention (running, needs input) is only ever shown from a live read (K1), so rows keep none on disk. */
-function withoutAgentState(row: Worktree): Worktree {
-  const {
-    status: _status,
-    workingMode: _workingMode,
-    sidebarStatus: _sidebarStatus,
-    hasHostSidebarActivity: _hasHostSidebarActivity,
-    agents: _agents,
-    // Terminal output: never stored, and nothing on the page draws it.
-    preview: _preview,
-    lastOutputAt: _lastOutputAt,
-    ...rest
-  } = row
-  return rest
-}
-
-export const hostWorktreeCatalogQuery = defineHostQuery<
-  typeof NO_HOST_LIST_INPUT,
-  WorktreeCatalogSnapshot
->({
-  family: 'worktree.ps',
-  fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
-  staleTime: HOST_LIST_POLL_MS,
-  gcTime: 30 * 60_000,
-  // A hidden page reads nothing on change events; coming back reads what it missed.
-  refetchOnWindowFocus: true,
-  // Folder workspace changes publish reposChanged, and worktree.ps carries their rows.
-  signal: {
-    events: ['worktreesChanged', 'reposChanged', 'worktreeRowsChanged'],
-    floorMs: HOST_LIST_POLL_MS
-  },
-  persist: {
-    version: 1,
-    dataSchema: z.object({ snapshotId: z.null(), worktrees: z.array(storedWorktreeRow) }),
-    // The snapshot id names rows with their agent state, so stored rows are never a delta base.
-    strip: (data) => ({ snapshotId: null, worktrees: data.worktrees.map(withoutAgentState) })
-  }
-})
-
-// Native Home's per-desktop counts (home-host-worktree-fetch.ts); keyed here so the page never loads Home's module.
-export const HOME_WORKTREE_COUNTS_FAMILY = 'worktree.homeCounts'
-export const homeWorktreeCountsKey = (hostId: string) =>
-  hostQueryKey(hostId, HOME_WORKTREE_COUNTS_FAMILY, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-
-export const hostWorktreeCatalogKey = (hostId: string) =>
-  hostQueryKey(hostId, hostWorktreeCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-
-/** The host's catalog as this JS world last read it, or null; a copy, since screens may sort it in place. */
-export function cachedHostWorktrees(
-  queryClient: QueryClient,
-  hostId: string | undefined
-): Worktree[] | null {
-  if (!hostId) {
-    return null
-  }
-  const cached =
-    queryClient.getQueryData<WorktreeCatalogSnapshot>(hostWorktreeCatalogKey(hostId)) ??
-    // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
-    queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-      ?.catalog
-  return cached ? [...cached.worktrees] : null
-}
 
 const serverRowSnapshots = {
   deltas: new ServerRowSnapshots(true),
@@ -181,28 +108,48 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
 
 export type HostRepoCatalog = {
   snapshotId: string | null
+  authority?: string
   catalog: HostRepoCatalogRow[]
   repoIconIds: Readonly<Record<string, string>>
+}
+
+export function hostRepoCatalogAuthority(client: RpcClient): string | undefined {
+  return readViewBase(client).getShellHostStatus
+    ? pageConnectionStamp(client, { afterSnapshotId: null })
+    : undefined
 }
 
 async function readHostRepoCatalog(
   client: RpcClient,
   previous: HostRepoCatalog | undefined
 ): Promise<HostRepoCatalog> {
-  const held = previous?.snapshotId ? previous : undefined
+  const authority = hostRepoCatalogAuthority(client)
+  const held = previous?.snapshotId && previous.authority === authority ? previous : undefined
+  const params = { afterSnapshotId: held?.snapshotId ?? null }
   const reply = await settledMetadataReply(() =>
-    hostRepoCatalogSnapshotRead.request(client, { afterSnapshotId: held?.snapshotId ?? null })
+    hostRepoCatalogSnapshotRead.request(client, params)
   )
+  if (authority && pageConnectionStamp(client, params) !== authority) {
+    throw new Error('repo.list connection changed')
+  }
   const repos = reply && hostRepoCatalogSnapshotRead.interpret(reply)
   if (!repos?.accepted) {
     throw new Error('repo.list unavailable')
   }
   const { value } = repos
   if (value.kind === 'catalog') {
-    return { snapshotId: value.snapshotId, catalog: value.repos, repoIconIds: value.repoIconIds }
+    return {
+      snapshotId: value.snapshotId,
+      ...(authority ? { authority } : {}),
+      catalog: value.repos,
+      repoIconIds: value.repoIconIds
+    }
   }
   // An unchanged reply for a token the cache no longer holds asks again in full.
-  return value.snapshotId === held?.snapshotId ? held : readHostRepoCatalog(client, undefined)
+  if (!held) {
+    throw new Error('repo.list baseline unavailable')
+  }
+  return value.snapshotId === held.snapshotId ? held : readHostRepoCatalog(client, undefined)
 }
 
 export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HostRepoCatalog>({
@@ -220,7 +167,8 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
       snapshotId: z.string().nullable(),
       catalog: hostRepoCatalogRepos,
       repoIconIds: hostRepoIconIdsSchema
-    })
+    }),
+    strip: ({ snapshotId, catalog, repoIconIds }) => ({ snapshotId, catalog, repoIconIds })
   }
 })
 
@@ -286,15 +234,16 @@ const HOST_LIST_FAMILIES: readonly unknown[] = [
 export const isHostListQuery = (query: Query): boolean =>
   HOST_LIST_FAMILIES.includes(query.queryKey[2])
 
+export const hostRepoCatalogKey = (hostId: string) =>
+  hostQueryKey(hostId, hostRepoCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
+
 /** The host's repo.list rows as this JS world last read them, or null. */
 export function cachedHostRepos<Repo>(
   queryClient: QueryClient,
   hostId: string | undefined
 ): Repo[] | null {
   const cached = hostId
-    ? queryClient.getQueryData<HostRepoCatalog>(
-        hostQueryKey(hostId, hostRepoCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
-      )
+    ? queryClient.getQueryData<HostRepoCatalog>(hostRepoCatalogKey(hostId))
     : undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: repo.list rows are the host's Repo records, and the form's repo type is a view of their fields, as listHostRepos reads them.
   return cached ? (cached.catalog as unknown as Repo[]) : null

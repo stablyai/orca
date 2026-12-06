@@ -5,6 +5,11 @@ import { CLIENT_PROVENANCE_SNAPSHOT_MAX } from '../../automations/ownership/auto
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { OptionalBoolean, OptionalFiniteNumber, OptionalString } from '../rpc-param-primitives'
+import {
+  pagedWorktreePsIssue,
+  WorktreePsPageContinue,
+  WorktreePsPageStart
+} from '../../worktree/catalog/worktree-catalog-pages'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import type { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
 import type { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
@@ -95,15 +100,33 @@ export const WorktreeTeardownMissingTerminalsParams = lazyZodSchema(() =>
 )
 
 export const WorktreePsParams = lazyZodSchema(() =>
-  z.object({
-    limit: OptionalFiniteNumber,
-    afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
-    // Opt-in: the caller holds afterSnapshotId's rows and can rebuild a catalog from rowsFromBase; older hosts ignore it.
-    acceptRowDelta: z.literal(true).optional(),
-    supportsWorktreeVisibilitySourceDefaults: z.literal(true).optional(),
-    // Opt-in: wait lookups read screens and probe PTYs, too costly for pollers; older hosts omit agentWait.
-    includeAgentWait: z.literal(true).optional()
-  })
+  z
+    .unknown()
+    // A paged request is checked raw, before the legacy coercion and key stripping below, and
+    // fails with one fixed message that never echoes what was sent.
+    .transform((raw, ctx) => {
+      const issue = pagedWorktreePsIssue(raw)
+      if (issue !== null) {
+        ctx.addIssue({ code: 'custom', message: issue })
+        return z.NEVER
+      }
+      return typeof raw === 'object' && raw !== null && 'page' in raw && !Object.hasOwn(raw, 'page')
+        ? { ...raw }
+        : raw
+    })
+    .pipe(
+      z.object({
+        limit: OptionalFiniteNumber,
+        afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
+        // Opt-in: the caller holds afterSnapshotId's rows and can rebuild a catalog from rowsFromBase; older hosts ignore it.
+        acceptRowDelta: z.literal(true).optional(),
+        supportsWorktreeVisibilitySourceDefaults: z.literal(true).optional(),
+        // Opt-in: wait lookups read screens and probe PTYs, too costly for pollers; older hosts omit agentWait.
+        includeAgentWait: z.literal(true).optional(),
+        // Opt-in byte-bounded pages of one frozen snapshot (worktree.ps.pages.v1); already checked above.
+        page: z.union([WorktreePsPageStart, WorktreePsPageContinue]).optional()
+      })
+    )
 )
 
 export const WorktreeSortOrder = lazyZodSchema(() =>

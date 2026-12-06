@@ -5996,6 +5996,10 @@
       "permission": "Требует внимания"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "Загружены не все рабочие пространства",
+      "workspaceTooLarge": "Рабочее пространство слишком велико",
+      "loadedOfTotal": "Загружено {{enumerated}} из {{totalCount}}",
+      "moreAffected": "и ещё {{count}}",
       "checkHost": "Убедитесь, что компьютер не спит и Orca запущена",
       "empty": "Нет рабочих пространств",
       "tapPlusToStart": "Нажмите +, чтобы создать",

@@ -7,6 +7,8 @@ import {
   useQueries,
   useQuery,
   type QueryClient,
+  type Query,
+  type QueryState,
   type StaleTimeFunction,
   type UseQueryOptions,
   type UseQueryResult
@@ -33,9 +35,14 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
-  refetchOnWindowFocus?: boolean
+  refetchOnWindowFocus?: UseQueryOptions<TData, Error, TData, HostQueryKey>['refetchOnWindowFocus']
+  // A family may stop automatic reads against one authority until explicit recovery.
+  canAutomaticallyRefetch?: (client: RpcClient, hostId: string) => boolean
   // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
-  retry?: false
+  retry?: false | ((client: RpcClient) => false | undefined)
+  structuralSharing?: false
+  /** Multi-request reads own a cancellable request budget. */
+  abortable?: boolean
   // Kept fresh by a subscription, so the connected edge leaves it alone.
   streamBacked?: boolean
   // Desktop change events that make this family stale (host-event-router), and the least time between reads they cause.
@@ -49,6 +56,7 @@ export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: '
 export type HostQuerySignal = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
+  canRefetch?: () => boolean
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
   matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
 }
@@ -64,7 +72,15 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
-export type HostQueryRead = { live: boolean; previousFromStore: boolean; hostId: string }
+export type HostQueryFetchMeta = NonNullable<QueryState['fetchMeta']>
+
+export type HostQueryRead = {
+  live: boolean
+  previousFromStore: boolean
+  hostId: string
+  signal?: AbortSignal
+  fetchMeta?: HostQueryFetchMeta
+}
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData> & { fetch: HostQueryFetch<TInput, TData> }
@@ -78,6 +94,10 @@ export function defineHostQuery<TInput extends HostQueryParams, TData>(
   return query
 }
 
+export function hostObserverOwnsClient(observer: Query['observers'][number], client: RpcClient) {
+  return observer.getCurrentResult().isEnabled && observer.options.meta?.hostClient === client
+}
+
 function hostQueryOptions<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData>,
   client: RpcClient,
@@ -85,21 +105,61 @@ function hostQueryOptions<TInput extends HostQueryParams, TData>(
   target: HostQueryTarget,
   input: TInput
 ) {
-  const { family, fetch, streamBacked, signal, persist, ...freshness } = query
+  const {
+    abortable,
+    canAutomaticallyRefetch,
+    family,
+    fetch,
+    streamBacked,
+    signal,
+    persist,
+    retry,
+    ...freshness
+  } = query
   const queryKey = hostQueryKey(hostId, family, target, input)
+  const queryHash = hashKey(queryKey)
+  const canRefetch = canAutomaticallyRefetch && (() => canAutomaticallyRefetch(client, hostId))
+  const retryOverride = typeof retry === 'function' ? retry(client) : retry
   return queryOptions({
     ...freshness,
+    ...(retryOverride === undefined ? {} : { retry: retryOverride }),
+    ...(canRefetch ? { refetchOnWindowFocus: canRefetch } : {}),
     queryKey,
-    // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
-      ? ({ client: queryClient }) =>
-          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
-            live: false,
-            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
-            hostId
-          })
+      ? (context) => {
+          if (canRefetch) {
+            const observed = context.client.getQueryCache().get(queryHash)
+            if (
+              observed?.isActive() &&
+              !observed.observers.some((observer) => hostObserverOwnsClient(observer, client))
+            ) {
+              throw new Error('Not connected: catalog query client changed')
+            }
+          }
+          return fetch(
+            hostReadClient(client),
+            target,
+            input,
+            context.client.getQueryData<TData>(queryKey),
+            {
+              live: false,
+              previousFromStore: holdsRestoredHostQueryData(context.client, queryHash),
+              hostId,
+              signal: abortable ? context.signal : undefined,
+              fetchMeta: canRefetch
+                ? (context.client.getQueryState(queryKey)?.fetchMeta ?? undefined)
+                : undefined
+            }
+          )
+        }
       : skipToken,
-    meta: { streamBacked, signal, persist }
+    meta: {
+      abortable,
+      streamBacked,
+      signal: signal && canRefetch ? { ...signal, canRefetch } : signal,
+      persist,
+      hostClient: client
+    }
   })
 }
 
@@ -123,11 +183,12 @@ export async function readHostQueryLive<TInput extends HostQueryParams, TData>(
   const { read } = options
   const live =
     fetch &&
-    (() =>
+    ((context: { signal: AbortSignal }) =>
       fetch(hostReadClient(client), target, input, undefined, {
         live: true,
         previousFromStore: false,
-        hostId
+        hostId,
+        signal: query.abortable ? context.signal : undefined
       }))
   if (!read && !live) {
     throw new Error(`${query.family} is read by its screen`)
@@ -215,7 +276,13 @@ export function hostObserverOptions<TInput extends HostQueryParams, TData>(
         queryFn: skipToken,
         // A family that keeps its answer longer keeps it while no client reads it, too.
         ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
-        meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
+        structuralSharing: query.structuralSharing,
+        meta: {
+          abortable: query.abortable,
+          streamBacked: query.streamBacked,
+          signal: query.signal,
+          persist: query.persist
+        }
       }
 }
 

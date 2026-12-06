@@ -12,6 +12,8 @@ export type HostWorkspaceListStateInput = {
   displayCount: number
   sectionCount: number
   catalogError: string | null
+  fetching?: boolean
+  allowEmpty?: boolean
 }
 
 // A failed catalog must not appear as a healthy empty host (STA-3123).
@@ -44,8 +46,11 @@ export function selectHostWorkspaceListState(
     connState === 'reconnecting' ||
     connState === 'disconnected'
   if (
-    (pending && displayCount === 0) ||
-    (connState === 'connected' && !worktreesLoaded && displayCount === 0 && !catalogError)
+    input.fetching === undefined
+      ? (pending && displayCount === 0) ||
+        (connState === 'connected' && !worktreesLoaded && displayCount === 0 && !catalogError)
+      : (input.fetching || (pending && isConnectionDialing(connectionVerdict))) &&
+        displayCount === 0
   ) {
     return 'loading'
   }
@@ -55,7 +60,7 @@ export function selectHostWorkspaceListState(
   if (catalogError && displayCount === 0) {
     return 'catalog-error'
   }
-  if (worktreesLoaded && sectionCount === 0) {
+  if (worktreesLoaded && sectionCount === 0 && input.allowEmpty !== false) {
     return 'empty'
   }
   return null

@@ -1,4 +1,5 @@
-import { useContext, useMemo, useState } from 'react'
+import { useCallback, useContext, useMemo, useState } from 'react'
+import { catalogDisplayRows } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -9,6 +10,8 @@ import {
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../../host-screen/catalog/host-list-queries'
+import { useHostWorktreeCatalogLoad } from '../../host-screen/catalog/host-worktree-catalog-load'
+import { useHostCatalogRecovery } from '../../host-screen/catalog/host-worktree-catalog-recovery'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useHostQuery } from '../../query/host-query'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
@@ -58,6 +61,8 @@ export type MobileFolderAttachedWorktrees = {
   /** The first catalog read's failure, while nothing is shown. */
   loadError: Error | null
   refetch: () => void
+  retry: () => void
+  retrying: boolean
 }
 
 /** The folder's attached worktrees from the host list's own reads, so the list and this screen agree. */
@@ -92,7 +97,7 @@ export function useMobileFolderAttachedWorktrees(
     // Execution hosts' notices are not relayed, so server rows keep the host list's poll.
     { enabled: relays, subscribed, refetchInterval: HOST_LIST_POLL_MS }
   )
-  const ownRows = catalog.data?.worktrees
+  const ownRows = catalogDisplayRows(catalog.data)
   const serverRows = servers.data?.worktrees
   const serverHosts = servers.data?.hosts
   const allRows = useMemo(
@@ -165,17 +170,32 @@ export function useMobileFolderAttachedWorktrees(
         : { folder: null, worktrees: NO_ROWS }
   const refetchCatalog = catalog.refetch
   const refetchServers = servers.refetch
+  const recover = useHostCatalogRecovery(hostId, host.client, subscribed)
+  const load = useHostWorktreeCatalogLoad(host.client, hostId)
+  const refetch = useCallback(() => {
+    void refetchCatalog()
+    if (relays) {
+      void refetchServers()
+    }
+  }, [refetchCatalog, refetchServers, relays])
+  const retry = useCallback(() => {
+    if (!host.client?.getShellHostStatus) {
+      refetch()
+      return
+    }
+    void recover({ intent: 'retry', fresh: true })
+    if (relays) {
+      void refetchServers()
+    }
+  }, [host.client, recover, refetch, refetchServers, relays])
   return {
     ...resolved,
     desktopCapabilities,
     serverHosts: serverHosts ?? NO_SERVER_HOSTS,
     connState: state,
     loadError: ownRows ? null : catalog.error,
-    refetch: () => {
-      void refetchCatalog()
-      if (relays) {
-        void refetchServers()
-      }
-    }
+    refetch,
+    retry,
+    retrying: load.phase === 'loading' && load.intent === 'retry'
   }
 }

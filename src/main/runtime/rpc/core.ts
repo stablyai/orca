@@ -1,3 +1,4 @@
+import type { WorktreeCatalogPageStore } from './workspace-client-views/worktree-catalog-pages'
 import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
@@ -143,6 +144,9 @@ export type LegacyCoordinatorAuthorityProof = Readonly<{
 }>
 
 export type RpcContext = {
+  /** Set only for an authenticated paired phone's own socket: the cursors its paged worktree.ps reads hold. */
+  worktreeCatalogPages?: WorktreeCatalogPageStore
+  holdWorktreePageReply?: (release: () => void) => void
   runtime: OrcaRuntimeService
   // Release long-poll handlers immediately when the client disconnects.
   signal?: AbortSignal

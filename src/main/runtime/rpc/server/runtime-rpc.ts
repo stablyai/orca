@@ -4,6 +4,7 @@ import { publishHostDescriptor } from '../../hosts/platform-probe/host-descripto
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
+import { WorktreeCatalogPageStore } from '../workspace-client-views/worktree-catalog-pages'
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON
@@ -105,6 +106,8 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       publishHostDescriptor(this.runtime.getRuntimeId(), null)
     }
     this.mobileSocketWiring?.dispose()
+    this.worktreeCatalogPages.dispose()
+    this.worktreeCatalogPages = new WorktreeCatalogPageStore()
     this.mobileSocketWiring = null
     this.detachPairedServerRows?.()
     this.detachPairedServerRows = null

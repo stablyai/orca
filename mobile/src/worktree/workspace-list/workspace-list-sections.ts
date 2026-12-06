@@ -208,12 +208,13 @@ export function buildMobileWorkspacePlan(
         })
         const projectSection = ([
           key,
-          { label, items, repo }
+          { label, items, repo, repoIds }
         ]: (typeof projectSections)[number]) => {
           const shown = items.filter((w) => !folderLane.bound.has(w))
           return {
             ...makeSection(key, label, orderMainWorktreeFirst(shown, sortMode), { repo }),
-            ...(shown.length < items.length ? { count: items.length } : {})
+            countRepoIds: [...repoIds],
+            ...(shown.length < items.length ? { count: items.length, countRows: items } : {})
           }
         }
         const tree = planProjectGroupTree({

@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { retiredWorktreeNamesSchema, worktreeCatalogSchema } from './worktree-catalog-reply-schema'
@@ -12,6 +13,16 @@ export const worktreeCatalogRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worktree-catalog', worktreeCatalogSchema)
+  })
+)
+
+export const worktreeCatalogPageRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.catalog-page',
+    method: 'worktree.ps',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('worktree-catalog-page', z.unknown())
   })
 )
 

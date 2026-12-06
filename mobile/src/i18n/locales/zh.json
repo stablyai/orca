@@ -5653,6 +5653,10 @@
       "working": "工作中"
     },
     "hostWorkspaceListStates": {
+      "loadIncomplete": "无法加载所有工作区",
+      "workspaceTooLarge": "有一个工作区太大，无法加载。",
+      "loadedOfTotal": "已加载 {{enumerated}} 个，共 {{totalCount}} 个",
+      "moreAffected": "还有 {{count}} 个",
       "checkHost": "请确认电脑已唤醒且 Orca 正在运行",
       "empty": "暂无工作区",
       "tapPlusToStart": "点按 + 新建一个",

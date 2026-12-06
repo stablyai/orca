@@ -61,6 +61,8 @@ export const hostRepoCatalogRepos = salvagingArray(
     displayName: z.string(),
     path: salvagedOptional('path', z.string()),
     badgeColor: salvagedOptional('badgeColor', z.string()),
+    projectGroupId: salvagedOptional('projectGroupId', z.string().nullable()),
+    hiddenAt: salvagedOptional('hiddenAt', z.number()),
     repoIcon: salvagedOptional('repoIcon', mobileRepoIconSchema),
     connectionId: salvagedOptional('connectionId', z.string().nullable()),
     executionHostId: salvagedOptional('executionHostId', z.string().nullable())

@@ -64,8 +64,17 @@ export function MobileFolderSourceControlPanel({
     }, [])
   )
   const observing = focused && !pageOpen
-  const { folder, worktrees, desktopCapabilities, serverHosts, connState, loadError, refetch } =
-    useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
+  const {
+    folder,
+    worktrees,
+    desktopCapabilities,
+    serverHosts,
+    connState,
+    loadError,
+    refetch,
+    retry,
+    retrying
+  } = useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
   // In a server's scope these are the server's own; otherwise the desktop's.
   const folderHostGates = useOptionalHostProtocolGates()
   const forceReconnect = useForceReconnect()
@@ -83,7 +92,7 @@ export function MobileFolderSourceControlPanel({
   // Rows and repositories under a create form wait; the folder's members stay live so creates still reconcile.
   const statusObserving = observing && !createFlow.covered
   const refresh = () => {
-    refetch()
+    retry()
     for (const refreshNow of refreshers) {
       refreshNow()
     }
@@ -111,24 +120,24 @@ export function MobileFolderSourceControlPanel({
       embedded={embedded}
       worktreeLabel={folder?.displayName || name}
       ioBusy={false}
-      refreshing={false}
+      refreshing={folder != null && retrying}
       onBack={() => router.back()}
       onClose={onClose}
       onRefresh={refresh}
     />
   )
-  const retry = connectionRetryAction({
+  const onRetry = connectionRetryAction({
     hostId,
     needsReconnect: connState !== 'connected',
     forceReconnect,
-    reload: refetch
+    reload: retry
   })
   const body =
     // A connection still coming up shows loading; offline is for one that dropped or was refused.
     folder === undefined && (connState === 'disconnected' || connState === 'auth-failed') ? (
-      <MobileOfflineState onReconnect={retry} />
+      <MobileOfflineState onReconnect={onRetry} />
     ) : folder === undefined && loadError ? (
-      <MobileLoadErrorState error={loadError} onRetry={retry} />
+      <MobileLoadErrorState error={loadError} onRetry={onRetry} />
     ) : folder === undefined ? (
       <MobileStateView loading title={t('sourceControl.panel.loading', 'Loading changes…')} />
     ) : folder === null ? (

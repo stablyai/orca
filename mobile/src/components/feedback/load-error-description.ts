@@ -1,4 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
+import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-read-error'
 
 export type LoadErrorDescription = {
   message: string
@@ -18,6 +19,9 @@ export function describeLoadError(error: unknown, t: Translate): LoadErrorDescri
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   ).trim()
   const generic = t('common.loadError.generic', 'Something went wrong. Try again.')
+  if (error instanceof WorktreeCatalogReadError) {
+    return { message: generic, details: error.code }
+  }
   if (!raw) {
     return { message: generic, details: null }
   }

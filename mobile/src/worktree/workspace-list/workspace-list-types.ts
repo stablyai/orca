@@ -105,6 +105,9 @@ export type Section = {
   title: string
   icon?: 'pin'
   repo?: SectionRepo
+  countRepoIds?: readonly string[]
+  countRows?: readonly Worktree[]
+  projectGroupAncestors?: readonly string[]
   isProjectGroup?: boolean
   projectGroupDepth?: number
   /** The header's own count from a feed-built list, which a collapsed section still shows. */

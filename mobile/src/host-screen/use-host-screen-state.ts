@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type SetStateAction } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../src/shared/execution-host/execution-host-health'
@@ -18,20 +18,34 @@ import {
 } from '../worktree/execution-hosts/server-workspaces'
 import type { ProjectGroup } from '../../../src/shared/project/groups/project-group-types'
 import { cachedHostWorktrees } from './catalog/host-list-queries'
+import type { HostWorktreeDisplay } from './catalog/host-worktree-display'
+import { useHostCatalogDependencies } from './workspace-list/use-host-catalog-dependencies'
 import { cachedHostView, useHostViewMemory } from './view-settings/host-view-memory'
+
+const UNANSWERED_DESKTOP_REPOS: { rows: readonly SectionRepo[]; authority?: string } = {
+  rows: []
+}
 
 export function useHostScreenState(
   hostId: string | undefined,
-  storedHost: HostProfile | null = null
+  storedHost: HostProfile | null = null,
+  repoAuthority?: string
 ) {
   const queryClient = useQueryClient()
   // The rows this world last read for the host, so a reopened list paints them in its first frame.
   const [initialCache] = useState(() => cachedHostWorktrees(queryClient, hostId))
+  const [catalogHostId, setCatalogHostId] = useState(hostId)
   const clientRef = useRef<RpcClient | null>(null)
-  const [worktrees, setWorktrees] = useState<Worktree[]>(initialCache ?? [])
-  const [worktreesLoaded, setWorktreesLoaded] = useState(initialCache != null)
-  // Retain catalog failure codes so broken hosts do not render as empty; clear on success (STA-3123).
-  const [catalogError, setCatalogError] = useState<string | null>(null)
+  const [worktreeDisplay, setWorktreeDisplay] = useState<HostWorktreeDisplay>({
+    rows: initialCache ?? [],
+    source: 'restored'
+  })
+  const setWorktrees = useCallback((update: SetStateAction<Worktree[]>) => {
+    setWorktreeDisplay((current) => {
+      const rows = typeof update === 'function' ? update(current.rows) : update
+      return current.rows === rows ? current : { ...current, rows }
+    })
+  }, [])
   // Highlight local navigation immediately instead of waiting for the next poll.
   const [optimisticActiveWorktreeIdentity, setOptimisticActiveWorktreeIdentity] = useState<
     string | null
@@ -55,7 +69,7 @@ export function useHostScreenState(
   const [servedProjectSections, setServedProjectSections] = useState<ServedProjectSections | null>(
     null
   )
-  const [desktopRepos, setDesktopRepos] = useState<readonly SectionRepo[]>([])
+  const [desktopRepoCatalog, setDesktopRepoCatalog] = useState(UNANSWERED_DESKTOP_REPOS)
   const [repoHostIdByRepoId, setRepoHostIdByRepoId] = useState<Map<string, ExecutionHostId>>(
     new Map()
   )
@@ -77,9 +91,29 @@ export function useHostScreenState(
   const [showPinnedInGroups, setShowPinnedInGroups] = useState(false)
   const [hostProjectGroups, setHostProjectGroups] = useState<readonly ProjectGroup[]>([])
 
+  if (catalogHostId !== hostId) {
+    const rows = cachedHostWorktrees(queryClient, hostId) ?? []
+    setCatalogHostId(hostId)
+    setWorktreeDisplay({ rows, source: 'restored' })
+    setLastKnownWorktrees(rows)
+    setDesktopRepoCatalog(UNANSWERED_DESKTOP_REPOS)
+    setServerWorkspaces(NO_SERVER_WORKSPACES)
+  }
+
+  const answeredDesktopRepos =
+    catalogHostId === hostId && repoAuthority && desktopRepoCatalog.authority === repoAuthority
+      ? desktopRepoCatalog.rows
+      : undefined
+  const catalogDependencies = useHostCatalogDependencies(
+    hostId,
+    repoAuthority,
+    worktreeDisplay,
+    answeredDesktopRepos
+  )
+
   return {
     actionTarget,
-    catalogError,
+    catalogDependencies,
     clientRef,
     confirmDelete,
     confirmRemoveHost,
@@ -96,12 +130,12 @@ export function useHostScreenState(
     pinnedIds,
     repoHostIdByRepoId,
     servedProjectSections,
-    desktopRepos,
+    desktopRepos: desktopRepoCatalog.rows,
+    answeredDesktopRepos,
     search,
     serverNotice,
     serverWorkspaces,
     setActionTarget,
-    setCatalogError,
     setConfirmDelete,
     setConfirmRemoveHost,
     setHostProjectGroups,
@@ -117,7 +151,7 @@ export function useHostScreenState(
     setPinnedIds,
     setRepoHostIdByRepoId,
     setServedProjectSections,
-    setDesktopRepos,
+    setDesktopRepoCatalog,
     setNewWorktreeVisible,
     setSearch,
     setServerNotice,
@@ -126,7 +160,7 @@ export function useHostScreenState(
     setShowPinnedInGroups,
     setSleptIds,
     setWorktrees,
-    setWorktreesLoaded,
+    setWorktreeDisplay,
     showNewWorktree,
     showWorkspaceOptions,
     showPinnedInGroups,
@@ -135,8 +169,8 @@ export function useHostScreenState(
     view,
     viewRef,
     sleptIds,
-    worktrees,
-    worktreesLoaded
+    worktrees: worktreeDisplay.rows,
+    worktreeDisplay
   }
 }
 

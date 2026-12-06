@@ -39,7 +39,10 @@ export function useHostDisplayWorktrees(
   )
   return useMemo(() => {
     // Use live rows only while connected; connecting/handshaking must preserve the cached list too.
-    const base = connState === 'connected' ? state.worktrees : state.lastKnownWorktrees
+    const base =
+      connState === 'connected' || state.worktreeDisplay.source === 'transient'
+        ? state.worktrees
+        : state.lastKnownWorktrees
     const worktrees = applyWorktreeRowDisplayState(
       [...base, ...serverWorkspaces.worktrees],
       state.sleptIds,
@@ -56,6 +59,7 @@ export function useHostDisplayWorktrees(
   }, [
     connState,
     state.worktrees,
+    state.worktreeDisplay.source,
     state.lastKnownWorktrees,
     serverWorkspaces.worktrees,
     state.sleptIds,

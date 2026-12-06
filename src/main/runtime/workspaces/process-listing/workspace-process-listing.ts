@@ -13,6 +13,7 @@ import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspa
 import { openAgentSessionRecordStoreOnce } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
+import { worktreeInventoryCoverage } from '../catalog/runtime-worktree-inventory-coverage'
 import {
   runtimeHiddenHostIds,
   runtimeHiddenRepos,
@@ -39,22 +40,31 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     worktreeId?: string,
     {
       viewer = 'owner',
-      includeSidebarHidden = false
+      includeSidebarHidden = false,
+      includeCoverage = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
       /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
       includeSidebarHidden?: boolean
+      /** Only hosted catalog paging attaches the inventory outcomes. */
+      includeCoverage?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
+    const inventoryGeneration = includeCoverage ? this.resolvedWorktrees.generation : undefined
+    const {
+      worktrees: resolvedWorktrees,
+      platformByRepoId,
+      inventory
+    } = this.visibleResolvedWorktreeSnapshot(
       await this.listResolvedWorktreeSnapshot(),
       sourceDefaultsSupported,
       includeSidebarHidden
     )
+    const coverageRepos = includeCoverage ? this.listVisibleRepos() : undefined
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const [
       { collectRuntimeWorktreeAgentSources },
@@ -137,6 +147,16 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
+    if (coverageRepos) {
+      return {
+        ...page,
+        coverage: worktreeInventoryCoverage(
+          inventoryGeneration === this.resolvedWorktrees.generation ? inventory : undefined,
+          coverageRepos,
+          page.worktrees
+        )
+      }
+    }
     return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 

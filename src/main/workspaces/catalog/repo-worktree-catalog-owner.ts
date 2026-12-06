@@ -21,7 +21,13 @@ import {
   onWorktreeRouteInputsChanged
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
-import { acceptable, recertify, verify } from './repo-worktree-catalog-verification'
+import {
+  acceptable,
+  recertify,
+  recordCatalogVerification,
+  reuseCatalogObservation,
+  verify
+} from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 import { isUnavailableWorktreeCatalogRoot } from './worktree-catalog-scan-availability'
 
@@ -206,6 +212,7 @@ function publish(
 }
 
 /** The sole owner of a repo's raw worktree rows: readers state what they accept and share its one flight. */
+// A timeout extends the listing reuse window without certifying inventory.
 export async function readWorktreeCatalog(
   repo: Repo,
   runtimeKey: string,
@@ -237,7 +244,7 @@ export async function readWorktreeCatalog(
     let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
     if (success && isCurrent(entry, success)) {
       if (acceptable(success, requirement, now)) {
-        return { observation: success, superseded: false }
+        return reuseCatalogObservation(success)
       }
       const hygiene = requirement.needsHygieneClaim?.()
       // A hygiene reader joins a running flight; recertifying beside it could trail it with a second scan.
@@ -249,7 +256,7 @@ export async function readWorktreeCatalog(
           : await verify(success, requirement.verifier, now)
         if (verification.reuse && stillCurrent()) {
           success.confirmedAt = Math.max(success.confirmedAt, Date.now())
-          return { observation: success, superseded: false }
+          return recordCatalogVerification(success, verification.unverified)
         }
         pendingProbe = verification.reuse ? null : verification.probe
       }

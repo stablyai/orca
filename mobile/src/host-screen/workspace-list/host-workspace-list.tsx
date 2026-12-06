@@ -38,6 +38,12 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
+import {
+  HostCatalogAnnouncement,
+  HostCatalogNotice,
+  useHostCatalogNotice
+} from './host-catalog-notice'
+import { useHostListCatalogDisplay } from './use-host-list-catalog-display'
 
 export function HostWorkspaceList({
   controller,
@@ -60,7 +66,6 @@ export function HostWorkspaceList({
     catalog,
     connState,
     contentMaxWidth,
-    displayWorktrees,
     embedded,
     forceReconnectHost,
     hostId,
@@ -75,7 +80,7 @@ export function HostWorkspaceList({
     settings,
     state
   } = controller
-  const { rawSections, sections, repoById } = sectionsResult
+  const { sections, repoById } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const bots = useMobileBotsListParts(controller)
   const { pending } = settings.pendingViewChanges
@@ -134,10 +139,16 @@ export function HostWorkspaceList({
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
     [worktreeCardProperties, compactWorktreeCards, newCardStyle]
   )
-  const sectionCounts = useMemo(
-    () => new Map(rawSections.map((section) => [section.key, section.data.length])),
-    [rawSections]
-  )
+  const { display, dependencies, sectionCounts, listStateInput, loadingAboveRows } =
+    useHostListCatalogDisplay(controller)
+  const catalogNotice = useHostCatalogNotice({
+    owner: catalog.hosted && !refused && !controller.feed ? hostId : undefined,
+    display,
+    failure: display.failure ?? null,
+    dependencies,
+    hostLabelById: state.hostLabelById,
+    hostName: state.hostName
+  })
   const { collapsedGroups } = controller
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
@@ -179,7 +190,7 @@ export function HostWorkspaceList({
             pendingCreations={section.pendingCreations}
             collapseKey={collapseKey}
             collapsed={collapsedGroups.has(collapseKey)}
-            count={section.count ?? sectionCounts.get(section.key) ?? 0}
+            count={sectionCounts.get(section.key) ?? null}
             pending={pendingCollapseKeys.has(collapseKey)}
             groupByRepo={groupBy === 'repo'}
             repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
@@ -270,18 +281,11 @@ export function HostWorkspaceList({
     ]
   )
 
-  // Group headers can exist before any row loads; the state then sits under them, not above the title.
   const listState =
     controller.feed?.kind === 'reopen' ? null : (
       <HostWorkspaceListStates
-        connState={connState}
-        connectionVerdict={controller.connectionVerdict}
-        // A feed-built list is loaded once the feed installs; rows draw before worktree.ps answers.
-        worktreesLoaded={controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded}
-        // A feed-built list counts its sections, so collapsed ones and a failing worktree.ps never blank it.
-        displayCount={controller.feed ? sections.length : displayWorktrees.length}
-        sectionCount={sections.length}
-        catalogError={state.catalogError}
+        {...listStateInput}
+        inlineCatalogFeedback={catalog.hosted}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
         pausedBotMatches={sectionsResult.pausedBotMatches}
@@ -293,7 +297,7 @@ export function HostWorkspaceList({
         onRetryPairing={hostId && forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         canCreate={canCreate}
         onClearFilters={settings.clearFilters}
-        onRetryLoad={() => void catalog.onRefresh()}
+        onRetryLoad={() => void catalog.onRetry()}
         onRepair={() => router.push('/pair-scan')}
       />
     )
@@ -303,22 +307,32 @@ export function HostWorkspaceList({
     chatsHidden && connState === 'connected' ? (
       <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
     ) : null
-  const listHeader = desktopLinkBanner ? (
+  const listHeader = (
     <>
       {pageTitle?.element}
       {desktopLinkBanner}
+      {catalogNotice.shown && (
+        <HostCatalogNotice
+          notice={catalogNotice.shown}
+          expanded={catalogNotice.expanded}
+          setExpanded={catalogNotice.setExpanded}
+          retry={() => void catalog.onRetry(dependencies.mismatched.size > 0)}
+        />
+      )}
+      {loadingAboveRows ? listState : null}
     </>
-  ) : (
-    pageTitle?.element
   )
 
   return (
     <>
+      {catalogNotice.shown && (
+        <HostCatalogAnnouncement key={hostId} title={catalogNotice.shown.title} />
+      )}
       {hasRows ? null : listHeader}
 
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen aboveRows={sections.length > 0} />
-      ) : hasRows ? null : (
+      ) : hasRows || loadingAboveRows ? null : (
         listState
       )}
 
@@ -326,7 +340,7 @@ export function HostWorkspaceList({
         <Animated.SectionList
           ref={activeWorktreeScroll.sectionListRef}
           ListHeaderComponent={listHeader}
-          ListFooterComponent={listState ?? undefined}
+          ListFooterComponent={loadingAboveRows ? undefined : (listState ?? undefined)}
           onScroll={pageTitle?.collapsing.onScroll}
           {...pageTitle?.collapsing.touchHandlers}
           scrollEventThrottle={16}
