@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   Project,
+  ProjectConfig,
   ProjectSecretDeclaration
 } from '../../../../../../shared/project/project-types'
 import type {
@@ -18,7 +19,8 @@ import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
   listProjectSecretBindings,
-  setProjectSecretBinding
+  setProjectSecretBinding,
+  syncProjectConfigToRemoteHost
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
@@ -188,16 +190,24 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     return failedHosts
   }
 
-  const saveBinding = async (input: SecretBindingSaveInput): Promise<void> => {
-    // Ensure a newly paired remote host has the project's portable secretConnectors before binding an external provider.
+  const saveBinding = async (
+    input: SecretBindingSaveInput,
+    configOverride?: ProjectConfig
+  ): Promise<void> => {
+    const latestConfig =
+      configOverride ??
+      (project
+        ? useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config
+        : undefined) ??
+      project?.config
+    // Push the latest config only to the target host so external-provider binding sees connectors without clobbering sibling hosts.
     if (
-      project?.config &&
+      project &&
+      latestConfig &&
       activeTarget?.isRemote &&
       (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
     ) {
-      await useAppStore
-        .getState()
-        .updateProject(project.id, { config: project.config }, activeHostId)
+      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
     }
     await setProjectSecretBinding(input, activeHostId)
     clearReadinessFor(input.name)

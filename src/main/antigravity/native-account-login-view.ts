@@ -86,6 +86,7 @@ export function refreshSavedAntigravityLogin(
     owner.email = current.identity?.email ?? owner.email
     owner.updatedAt = now
     owner.usage ??= account.usage
+    owner.displayName ??= account.displayName
     vault.accounts = vault.accounts.filter((entry) => entry !== account)
     if (vault.selectedAccountId === account.id) {
       vault.selectedAccountId = owner.id

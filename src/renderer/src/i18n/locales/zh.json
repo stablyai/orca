@@ -8707,9 +8707,6 @@
           "515baa0f5c": "屏幕录制"
         },
         "ExperimentalPane": {
-          "a20d5ea365": "在终端响铃或代理完成事件后保持窗格级突出显示可见，直到你与该窗格交互，我们在调整信号时进行实验",
-          "ec897e8d89": "终端关注",
-          "88b7613afb": "终端响铃和代理完成事件的持久窗格突出显示",
           "ca2219fe5e": "右下角显示小动画宠物，可在状态栏菜单选择角色或上传图片，也可随时隐藏",
           "dd6f0a1d45": "宠物",
           "0e89a574ae": "右下角漂浮的动画宠物",
@@ -9951,7 +9948,9 @@
           "bb4ac88514": "字体粗细",
           "5ae74b7796": "终端排版",
           "a157b95a08": "字体家族",
-          "kitty_import": "从 Kitty 导入"
+          "kitty_import": "从 Kitty 导入",
+          "a14a427ae4": "窗格分隔线的厚度",
+          "835aad4f9d": "分隔线粗细"
         },
         "TerminalFontSizeSetting": {
           "9b5252c85a": "像素",
@@ -10082,7 +10081,12 @@
           "44a006ab99": "深色主题",
           "deleted_imported_theme": "已删除“{{value0}}”",
           "undo": "撤销",
-          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题"
+          "5e0c24b5c8": "控制浅色模式下窗格之间的分割分隔线",
+          "cbe56a0f79": "控制深色模式下窗格之间的分割分隔线",
+          "match_dark_mode_description": "在浅色模式中共享深色终端主题和分隔线颜色",
+          "match_dark_mode_theme_description": "在浅色模式中共享深色终端主题",
+          "43afde3df7": "浅色模式分隔线颜色",
+          "3a05b51211": "深色分隔线颜色"
         },
         "TerminalWindowSection": {
           "1705318506": "ANSI 洋红色",
@@ -10869,17 +10873,6 @@
         "experimental": {
           "search": {
             "0d24759f14": "实验性",
-            "7b79081695": "未读",
-            "f10d307468": "完成",
-            "5f067ba0f9": "代理",
-            "7695fd30e9": "通知",
-            "8facf10138": "钟",
-            "edc49480a1": "窗格",
-            "268e99d957": "强调",
-            "01567f19ca": "注意力",
-            "9bb3bd5098": "终端",
-            "11877246fc": "终端响铃和代理完成事件的持久窗格突出显示",
-            "9e4ddf776d": "终端关注",
             "9af7a518db": "特点",
             "791fefc0b0": "角落",
             "65df471ab2": "动画",
@@ -11987,7 +11980,15 @@
             "651c993c32": "字体家族",
             "64f6b4fdf6": "焦点跟随鼠标",
             "kitty_import": "从 Kitty 导入",
-            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置"
+            "kitty_import_description": "一次性从 kitty.conf 导入支持的设置",
+            "781f49d942": "分隔线",
+            "77d9f9cd55": "控制浅色模式下窗格之间的分割分隔线",
+            "9c32726f47": "控制深色模式下窗格之间的分割分隔线",
+            "f637a7dee9": "厚度",
+            "e58d4040d0": "窗格分隔线的厚度",
+            "9ae234eae2": "分隔线粗细",
+            "88f3d1cec0": "深色分隔线颜色",
+            "18a9f63aff": "浅色模式分隔线颜色"
           },
           "windows": {
             "search": {
@@ -14189,7 +14190,6 @@
           "noOtherAccess": "无其他访问权限",
           "replacesShortcut": "{{value0}}（{{value1}}）将替换你为 {{value2}} 设置的快捷键",
           "updatesKeepApproval": "仅在需要新访问权限时更新才会再次询问",
-          "fullAccessUpdates": "更新可能会在不询问的情况下更改其代码",
           "editsFileTypes": "在 Orca 中打开并编辑 {{value0}} 文件，且可读取它所打开的文件",
           "install": "安装并启用",
           "keepOff": "保持关闭",
@@ -16189,7 +16189,8 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>"
+          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>",
+          "8ca01945f2": "分隔线"
         },
         "use": {
           "onboarding": {
@@ -22113,7 +22114,10 @@
         "gcloudProject": "项目 {{project}}",
         "otherWaysMenu": "其他登录方式…",
         "useGcloudLogin": "使用你的 gcloud 登录",
-        "otherWaysLabel": "其他登录方式"
+        "otherWaysLabel": "其他登录方式",
+        "useGateway": "使用已配置的网关",
+        "gatewayFound": "已为此主机上的 Antigravity 配置",
+        "askGateway": "改用已配置的 Antigravity 网关？"
       },
       "pairedServerAsk": {
         "always": "始终允许 {{server}}",
@@ -25512,7 +25516,9 @@
       "openSwitcherAria": "打开 Antigravity 详情和账号切换器",
       "lastReadAgo": "上次读取 {{time}}",
       "notReadYet": "尚未读取",
-      "notReadYetHint": "此账号处于活跃状态时更新"
+      "notReadYetHint": "此账号处于活跃状态时更新",
+      "gateway": "已配置的网关",
+      "gatewayOption": "已配置的 Antigravity 网关"
     },
     "claude": {
       "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",

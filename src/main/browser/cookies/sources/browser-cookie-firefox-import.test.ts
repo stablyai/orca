@@ -52,24 +52,17 @@ vi.mock('node:sqlite', async (importOriginal) => {
   return { ...actual, DatabaseSync: TrackedDatabaseSync }
 })
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  return {
-    ...actual,
-    copyFileSync: (...args: Parameters<typeof actual.copyFileSync>) => {
-      if (fsFailures.copy) {
-        throw busy()
-      }
-      actual.copyFileSync(...args)
-    }
-  }
-})
-
 // Windows refuses to delete a directory while SQLite still holds a file inside it open.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   return {
     ...actual,
+    copyFile: async (...args: Parameters<typeof actual.copyFile>) => {
+      if (fsFailures.copy) {
+        throw busy()
+      }
+      await actual.copyFile(...args)
+    },
     rm: async (...args: Parameters<typeof actual.rm>) => {
       cleanupOrder.push('rm')
       removedPaths.push(String(args[0]))
