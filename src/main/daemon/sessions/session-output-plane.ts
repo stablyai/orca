@@ -23,6 +23,7 @@ import {
   type OutputPlaneHandoverState
 } from './session-handover-state'
 import { SessionPendingOutputBuffer } from './session-pending-output'
+import { repaintAfterScrollbackClear } from './session-repaint-nudge'
 import type { EmulatorSuspendDiagnostics } from './suspended-emulator-checkpoint'
 
 export type AttachedClient = {
@@ -45,6 +46,8 @@ export type SessionOutputPlaneOptions = {
   canSuspend?: (() => boolean) | undefined
   idleSuspendMs?: number | null | undefined
   handoverState?: OutputPlaneHandoverHydration | undefined
+  /** Asks the PTY's program to redraw after a clear, or leaves that to a lone plane with no program. */
+  repaintAfterClear?: { requestRepaint(): void } | undefined
 }
 
 export class SessionOutputPlane {
@@ -53,6 +56,8 @@ export class SessionOutputPlane {
   private readonly emulatorSlot: SessionEmulatorSlot
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
+  /** Redraws the PTY's program after a clear; none on a lone plane, as in history replay. */
+  private readonly repaintAfterClear: { requestRepaint(): void } | undefined
   private attachedClients: AttachedClient[] = []
   private readonly pendingOutput = new SessionPendingOutputBuffer()
   private _outputSequence = 0
@@ -71,6 +76,7 @@ export class SessionOutputPlane {
     }
     this.canSuspendExternal = opts.canSuspend
     this.readTerminalOwner = opts.getTerminalOwner
+    this.repaintAfterClear = opts.repaintAfterClear
     if (opts.handoverState) {
       const h = opts.handoverState
       this.historySeeded = h.historySeeded
@@ -178,11 +184,12 @@ export class SessionOutputPlane {
     this.emulatorSlot.clearScrollback()
     this.record({ kind: 'clear' })
     subprocess.clear?.()
-    nudgePowerShellPromptRepaint({
+    const powerShellRepaintSent = nudgePowerShellPromptRepaint({
       subprocess,
       isGatingWrites,
       isCursorOnEmptyPromptLine: () => this.isCursorOnEmptyPromptLine()
     })
+    repaintAfterScrollbackClear(this.repaintAfterClear, powerShellRepaintSent)
   }
 
   /** Ground emulator and recovery records only; attached renderers perform their own reset. */

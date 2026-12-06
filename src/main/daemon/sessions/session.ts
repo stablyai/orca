@@ -65,7 +65,7 @@ export class Session extends SessionProcessInspection {
     const canSuspend = () =>
       this._state === 'exited' ||
       (this.shellReady !== undefined && this.shellReady.state !== 'pending')
-    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend)
+    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend, this)
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
     this.startupIngress = pipeline.startupIngress

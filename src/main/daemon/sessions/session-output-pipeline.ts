@@ -13,8 +13,13 @@ import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-star
 export function createSessionOutputPipeline(
   opts: SessionOptions,
   isAlive: () => boolean,
-  canSuspend?: () => boolean
-) {
+  canSuspend?: () => boolean,
+  repaintAfterClear?: { requestRepaint(): void }
+): {
+  output: SessionOutputPlane
+  recoveryBarrier: TerminalShellRecoveryBarrier
+  startupIngress: PtyStartupIngress
+} {
   const { subprocess } = opts
   let barrier: TerminalShellRecoveryBarrier | null = null
   const output = new SessionOutputPlane({
@@ -28,7 +33,8 @@ export function createSessionOutputPipeline(
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
     getTerminalOwner: () => barrier?.getOwner(),
     canSuspend,
-    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {}),
+    repaintAfterClear
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
