@@ -207,6 +207,16 @@ export function mergeAutomationUpdate(
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
   }
+  // A save that changes only the deadline keeps what the wait was made knowing.
+  if (current.once?.heard && merged.once && !Object.hasOwn(merged.once, 'heard')) {
+    merged.once = { ...merged.once, heard: current.once.heard }
+  }
+  // Paused, a wait stopped following its pull request, whose state may since have been sent anew
+  // under a key it had: resumed, it hears everything.
+  if (merged.once?.heard && current.enabled === false && merged.enabled) {
+    const { heard: _heard, ...once } = merged.once
+    merged.once = once
+  }
   applyAutomationSetupTrust(merged, definedUpdates, current)
   delete merged.launchSetup
   for (const key of ['surface', 'launchPreferences', 'agentArgs', 'extraAgentArgs'] as const) {

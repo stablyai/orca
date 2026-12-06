@@ -5,6 +5,7 @@ import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { isHeardEntry, MAX_HEARD } from '../automation-wait-heard'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -138,5 +139,11 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
 
 // Strict, so a host that can't read a deadline refuses it rather than waiting forever.
 export const AutomationOnceParam = lazyZodSchema(() =>
-  z.object({ by: z.number().finite().positive().optional() }).strict().optional()
+  z
+    .object({
+      by: z.number().finite().positive().optional(),
+      heard: z.array(z.string().refine(isHeardEntry)).min(1).max(MAX_HEARD).optional()
+    })
+    .strict()
+    .optional()
 )

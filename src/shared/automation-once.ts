@@ -7,7 +7,12 @@ import type { Automation } from './automations/automation-definition'
 import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
-export type AutomationOnce = { by?: number }
+export type AutomationOnce = {
+  by?: number
+  /** Pull request state its maker already had (`watch-pr --heard`): an event matching one starts
+   *  nothing. */
+  heard?: string[]
+}
 
 export const WAIT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
 /** The furthest a wait's deadline may be from when it was made. */

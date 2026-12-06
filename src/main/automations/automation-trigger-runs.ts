@@ -10,6 +10,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
+import { alreadyHeard } from '../../shared/automation-wait-heard'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -222,7 +223,8 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
+/** The automation, while it takes the event; one from before it existed (a source's late resend),
+ *  or pull request state its maker declared it already had, starts nothing. */
 export function takingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
@@ -231,6 +233,7 @@ export function takingAutomation(
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
     event.occurredAt >= automation.createdAt &&
+    !alreadyHeard(automation, event) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
