@@ -26120,6 +26120,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "目前尚無可用更新"
+    },
     "installOnQuit": {
       "title": "更新已可安裝",
       "summary": "結束 Orca。安裝完成後再重新開啟。",

@@ -27010,6 +27010,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Aún sin novedades"
+    },
     "installOnQuit": {
       "title": "Actualización lista para instalar",
       "summary": "Sal de Orca. Vuelve a abrirlo tras la instalación.",

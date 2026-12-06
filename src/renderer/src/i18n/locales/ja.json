@@ -26218,6 +26218,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "更新はまだありません"
+    },
     "installOnQuit": {
       "title": "アップデートのインストール準備完了",
       "summary": "Orca を終了し、インストール後に再度開いてください。",
