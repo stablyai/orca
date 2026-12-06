@@ -19,6 +19,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { worktreeRetentionIdComparisonKey } from './worktree-retention-path-comparison'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
@@ -115,7 +116,9 @@ export function adoptWindowsSeparatorWorktreeMeta(
   if (checked.has(repo.id)) {
     return false
   }
-  const adopted = adoptListedSpellings(store, repo, gitWorktrees)
+  const adopted = adoptListedSpellings(store, repo, gitWorktrees, (id) =>
+    worktreeRetentionIdComparisonKey(id, 'win32')
+  )
   checked.add(repo.id)
   return adopted
 }
@@ -150,7 +153,9 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
     })
     if (listed.length > 0) {
       const before = moved.size
-      adoptListedSpellings(store, repo, listed, moved, sessionIds)
+      // No Git listing backs these ids, so only the separator may differ: a case-sensitive folder
+      // can hold two checkouts whose paths differ only by case or Unicode form.
+      adoptListedSpellings(store, repo, listed, windowsDriveSeparatorKey, moved, sessionIds)
       // One line per repo with old ids, so a support log shows whether the re-key ran at all.
       console.info(
         `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} C:\\ id(s)`
@@ -179,6 +184,8 @@ function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  /** Which spellings name one checkout; null for an id that names none. */
+  comparisonKey: (worktreeId: string) => string | null,
   /** Startup only, before any renderer holds sessions: a live renderer's next write would drop merged tabs. */
   moved?: Map<string, string>,
   /** Ids holding tabs but no metadata row (#57602 QA); they move like any other old id. */
@@ -191,12 +198,15 @@ function adoptListedSpellings(
   const listedByKey = new Map<string, string | null>()
   for (const { path } of gitWorktrees) {
     const id = composeWorktreeId(repo.id, path)
-    const key = worktreeRetentionIdComparisonKey(id, 'win32')
+    const key = comparisonKey(id)
     if (key) {
-      listedByKey.set(key, listedByKey.has(key) ? null : id)
+      listedByKey.set(key, listedByKey.has(key) && listedByKey.get(key) !== id ? null : id)
     }
   }
   const allMeta = readAllWorktreeMetaForRepo(store, repo)
+  // Rows as they are now: an earlier move in this pass may have written a listed id's row.
+  let rows = allMeta
+  let rowsChanged = false
   const candidates: [string, WorktreeMeta | undefined][] = [
     ...Object.entries(allMeta),
     ...sessionOnlyIds
@@ -207,15 +217,17 @@ function adoptListedSpellings(
   for (const [staleId, staleRow] of candidates) {
     const staleMeta: Partial<WorktreeMeta> = staleRow ?? {}
     const path = splitWorktreeId(staleId)?.worktreePath ?? ''
-    const key = WINDOWS_DRIVE_PATH.test(path)
-      ? worktreeRetentionIdComparisonKey(staleId, 'win32')
-      : null
+    const key = WINDOWS_DRIVE_PATH.test(path) ? comparisonKey(staleId) : null
     const listedId = key ? listedByKey.get(key) : null
     if (!listedId || listedId === staleId) {
       continue
     }
     const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
-    const kept = allMeta[listedId]
+    if (rowsChanged) {
+      rows = readAllWorktreeMetaForRepo(store, repo)
+      rowsChanged = false
+    }
+    const kept = rows[listedId]
     // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work.
     const keptWins =
       !!kept &&
@@ -240,6 +252,7 @@ function adoptListedSpellings(
       const mergeOptions = { replaceDestinationMeta: true, mergeDestination: true, onRefused }
       if (store.adoptWorktreeIdentity(staleTarget, listedId, mergeOptions)) {
         adopted = true
+        rowsChanged = true
         moved.set(staleId, listedId)
       }
       continue
@@ -250,6 +263,7 @@ function adoptListedSpellings(
       if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
         store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fill)
         adopted = true
+        rowsChanged = true
       }
       continue
     }
@@ -276,6 +290,7 @@ function adoptListedSpellings(
       })
     ) {
       adopted = true
+      rowsChanged = true
       moved?.set(staleId, listedId)
       continue
     }
@@ -284,6 +299,7 @@ function adoptListedSpellings(
     if (store.setWorktreeMeta && Object.keys(newer).length > 0) {
       store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), newer)
       adopted = true
+      rowsChanged = true
     }
   }
   return adopted
