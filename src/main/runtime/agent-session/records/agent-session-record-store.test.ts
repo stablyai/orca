@@ -477,3 +477,16 @@ describe('chat delete', () => {
     expect(reopened.getRecord('session-alpha')).toBeNull()
   })
 })
+
+describe('provider conversation title', () => {
+  it('keeps the title the agent reported across a real writer restart', async () => {
+    const store = await open()
+    await establishOwner(store)
+    await store.setProviderConversationTitle('session-alpha', 'Provider Title')
+
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBe('Provider Title')
+  })
+})

@@ -280,6 +280,26 @@ describe('ACP session_info_update title sync', () => {
     })
   })
 
+  it('propagates a rename that is the first title update after a cold relaunch', async () => {
+    const { relaunch, observedTitles, notifyTitle, sendAndAccept } = await openAcpChat()
+
+    notifyTitle({ title: 'Original Title' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([{ sessionId: HOST_TEST_SESSION, name: 'Original Title' }])
+    })
+
+    await relaunch()
+    await sendAndAccept('after cold relaunch')
+
+    notifyTitle({ title: 'Renamed First After Relaunch' })
+    await vi.waitFor(() => {
+      expect(observedTitles).toEqual([
+        { sessionId: HOST_TEST_SESSION, name: 'Original Title' },
+        { sessionId: HOST_TEST_SESSION, name: 'Renamed First After Relaunch' }
+      ])
+    })
+  })
+
   it('keeps an active session title baseline even after the shared reattach cache evicts it', () => {
     const shared = new Map<string, string>()
     const tracker = new AcpSessionTitleTracker(shared)
