@@ -116,7 +116,9 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     if (entry !== focusEntry) {
       focusEntry = entry
       if (typeof api.focusHost === 'function') {
-        void api.focusHost({ environmentId: focusedHost ?? null }).catch((error) => {
+        // A click or key behind the switch is the user's; a launch restoring it has none.
+        const userInitiated = navigator.userActivation?.isActive === true
+        void api.focusHost({ environmentId: focusedHost ?? null, userInitiated }).catch((error) => {
           console.error('Failed to report the focused WSL host:', error)
         })
       }

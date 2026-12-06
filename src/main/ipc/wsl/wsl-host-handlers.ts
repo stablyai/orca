@@ -291,9 +291,14 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     wsl.setVisibleWork(visibleWork.report(windowId, ids))
   })
   // The user switched to a workspace on this host: connects a running distro, never boots it (E9).
-  handle('wslHosts:focusHost', async (_event, request: { environmentId: string | null }) => {
-    // null: the user is on a workspace that isn't on a WSL host.
-    await wsl.focusHost(typeof request?.environmentId === 'string' ? request.environmentId : null)
-  })
+  handle(
+    'wslHosts:focusHost',
+    async (_event, request: { environmentId: string | null; userInitiated?: boolean }) => {
+      // null: the user is on a workspace that isn't on a WSL host.
+      const environmentId =
+        typeof request?.environmentId === 'string' ? request.environmentId : null
+      await wsl.focusHost(environmentId, request?.userInitiated === true)
+    }
+  )
   await ready
 }

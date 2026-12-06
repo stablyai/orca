@@ -7,6 +7,7 @@ import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-co
 import { wslHostConnectByHandMessage, wslHostNotConnectedMessage } from './wsl-host-add-admission'
 import { wslHostStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
+import { wslHostAutoConnectRefused } from './wsl-host-switch-off-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import {
   isWslHostIdleStopped,
@@ -70,9 +71,12 @@ export async function ensureWslHostForRuntimeCall(
   if (parked.has(environmentId)) {
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
-  // Switch off: Orca never makes the first connect itself (a launch's catalog read); the user's
-  // call (`wake`) or Connect does. A host connected this session reconnects after a drop, as before.
-  const byHand = !deps.isEnabled() && !port.wake && port.readyGeneration() === 0
+  // Switch off: a background call never makes a host's first connect this session.
+  const byHand = wslHostAutoConnectRefused(
+    deps,
+    port.readyGeneration() > 0,
+    port.background === true
+  )
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
   if (byHand || reachability !== 'unreachable' || !port.isVisible()) {

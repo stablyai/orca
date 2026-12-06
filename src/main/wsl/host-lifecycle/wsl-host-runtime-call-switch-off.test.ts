@@ -1,4 +1,5 @@
-// With "WSL distros as hosts" off, Orca never connects a saved host itself; the user's Connect does.
+// With "WSL distros as hosts" off, a background call never makes a saved host's first connect;
+// the user's own calls still connect a running distro without booting it.
 import { expect, it, vi } from 'vitest'
 import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
 
@@ -6,47 +7,56 @@ const ENVIRONMENT_ID = 'wsl:ubuntu-58300'
 
 function port(
   enabled: boolean,
-  reachability: 'available' | 'unreachable' = 'unreachable',
-  wake = false
+  call: { reachability?: 'available' | 'unreachable'; background?: boolean; ready?: number } = {}
 ) {
   const connect = vi.fn(async () => ({}))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a reconnect reads
   const value = {
     record: { environmentId: ENVIRONMENT_ID, distro: 'Ubuntu' },
-    connector: { reachability: async () => reachability, isSettling: () => false, connect },
+    connector: {
+      reachability: async () => call.reachability ?? 'unreachable',
+      isSettling: () => false,
+      connect
+    },
     deps: { isEnabled: () => enabled, hasServerFiles: () => true, userDataPath: () => '/tmp' },
     removing: new Set<string>(),
     parked: new Set<string>(),
-    // A launch's catalog read for a restored pane: the host's work is on screen.
+    // The restored workspace's host: its work is on screen.
     isVisible: () => true,
-    readyGeneration: () => 0,
-    wake
+    readyGeneration: () => call.ready ?? 0,
+    background: call.background
   } as unknown as WslHostRuntimeCallPort
   return { value, connect }
 }
 
-it('never connects a saved host for a call Orca makes on its own while the switch is off', async () => {
-  const { value, connect } = port(false)
+it('never makes a first connect for a background call while the switch is off', async () => {
+  const { value, connect } = port(false, { background: true })
   await expect(ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)).rejects.toThrow(
     'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Orca Servers.'
   )
   expect(connect).not.toHaveBeenCalled()
 })
 
-it('still serves a host the user already connected while the switch is off', async () => {
-  const { value, connect } = port(false, 'available')
-  await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
-  expect(connect).not.toHaveBeenCalled()
-})
-
-it('connects a running host without booting it while the switch is on', async () => {
-  const { value, connect } = port(true)
+it('connects for the user’s own call, such as New Terminal, while the switch is off', async () => {
+  const { value, connect } = port(false)
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
   expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
 })
 
-it('connects for a call the user made while the switch is off, as Connect would', async () => {
-  const { value, connect } = port(false, 'unreachable', true)
+it('reconnects a host connected this session for a background call, as before', async () => {
+  const { value, connect } = port(false, { background: true, ready: 1 })
+  await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+})
+
+it('still serves a host that is already connected while the switch is off', async () => {
+  const { value, connect } = port(false, { reachability: 'available', background: true })
+  await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('connects a running host for a background call while the switch is on', async () => {
+  const { value, connect } = port(true, { background: true })
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
   expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
 })

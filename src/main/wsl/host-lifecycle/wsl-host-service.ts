@@ -7,6 +7,7 @@ import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { wakeWslHost } from './wsl-host-focus-reachability'
 import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
+import { wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
@@ -229,11 +230,10 @@ export class WslHostService {
    * is navigation, never a start (E9): it re-checks a park and connects only to a running distro; a
    * stopped one is published stopped, so its panes show Start. Start and a new terminal boot it.
    */
-  async focusHost(environmentId: string | null): Promise<void> {
+  async focusHost(environmentId: string | null, userInitiated = false): Promise<void> {
     const record = environmentId ? await this.recordForEnvironment(environmentId) : null
-    // Switch off: only a host connected this session reconnects on focus; Connect makes the first.
-    const wasReady = record && this.readyGenerations.has(wslDistroHolderKey(record.distro))
-    if (!record || !this.mayWake(record) || !(this.deps.isEnabled() || wasReady)) {
+    const gate = { deps: this.deps, ready: this.readyGenerations }
+    if (!record || !this.mayWake(record) || wslHostFocusRefused(gate, record, userInitiated)) {
       return
     }
     this.parked.delete(record.environmentId)
@@ -270,12 +270,10 @@ export class WslHostService {
   }
 
   /** Re-saves the live connection's pairing and ports, which the deployment link overlays onto. */
-  readonly resaveConnection = async (environmentId: string): Promise<void> =>
-    await saveWslHostConnection(
-      this.deps,
-      await this.recordForEnvironment(environmentId),
-      this.connector
-    )
+  readonly resaveConnection = async (environmentId: string): Promise<void> => {
+    const record = await this.recordForEnvironment(environmentId)
+    await saveWslHostConnection(this.deps, record, this.connector)
+  }
 
   /** Whether anything may still be started for this distro (spawn guard). */
   async isKnownDistro(distro: string): Promise<boolean> {
