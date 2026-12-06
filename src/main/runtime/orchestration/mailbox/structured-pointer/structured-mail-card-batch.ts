@@ -5,7 +5,6 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import { isFyi } from '../structured-mail/structured-mail-coalesce'
-import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import {
   admitStructuredMailCard,
@@ -36,9 +35,8 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   owned: () => boolean
 ): Promise<StructuredMailAdmitStep> {
   const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
-  const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const admit = (members: MessageRow[]) =>
-    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot, admissionCache)
+    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot)
   try {
     // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -81,19 +79,10 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       first = false
       at += card.length
       let step = await admit(card)
-      if (step === 'split') {
-        try {
-          for (const message of card) {
-            if (!owned()) {
-              return 'next'
-            }
-            step = await admit([message])
-            if (step === 'park') {
-              break
-            }
-          }
-        } finally {
-          admissionCache.split = undefined
+      for (const message of step === 'split' ? card : []) {
+        step = await admit([message])
+        if (step === 'park') {
+          break
         }
       }
       if (step === 'park') {

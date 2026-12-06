@@ -6,10 +6,12 @@ import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-poi
 import type { StructuredPointerDeliveryDependencies } from './structured-mailbox-pointer-host-contract'
 import { completionReportFollowUp } from '../../workers/reports/report-follow-up-action'
 import { StructuredMailBurstWait } from '../structured-mail/structured-mail-coalesce'
-import type { StructuredMailCardAdmission } from './structured-mail-card-admission'
+import {
+  resendStructuredMailCards,
+  type StructuredMailCardAdmission
+} from './structured-mail-card-admission'
 import { admitStructuredMailBatch } from './structured-mail-card-batch'
 import { retryStructuredEscalation } from './structured-mail-escalation-retry'
-import { resendStructuredMailCards } from './structured-mail-card-resend'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
   orchestrationMailNotice,
