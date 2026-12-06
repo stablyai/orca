@@ -3,6 +3,7 @@ import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
+  bumpPreparationWorktreeScanGeneration,
   clearNonRepoWorktreeScanMemo,
   onWorktreeScanGenerationBump
 } from '../../git/worktrees/catalog/worktree-scan-cache'
@@ -297,7 +298,10 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      // Fence scans already in flight so they cannot write a stale non-repo answer after this clear.
+      // The preparation bump (not bumpWorktreeScanGeneration) avoids re-entering this owner's listener.
       clearNonRepoWorktreeScanMemo(entry.repoPath)
+      bumpPreparationWorktreeScanGeneration(entry.repoPath)
     }
   }
 }

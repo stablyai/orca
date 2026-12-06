@@ -15,6 +15,11 @@ import {
   listWorktreeGraph,
   listWorktreesSharedStrict
 } from './worktree-scan-cache'
+import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
+import {
+  invalidateWorktreeCatalogForRepo,
+  readWorktreeCatalog
+} from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 
 // Regression for #58441: a plain folder must not respawn `git worktree list` on every catalog poll.
 const notARepo = (): Error =>
@@ -28,6 +33,7 @@ describe('non-repo worktree scan memo', () => {
 
   beforeEach(async () => {
     _resetWorktreeScanCacheForTests()
+    setWorktreeCatalogRouteResolver(null)
     readTranslatedWorktreeGraph.mockReset()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     dir = await mkdtemp(join(tmpdir(), 'orca-non-repo-'))
@@ -91,6 +97,52 @@ describe('non-repo worktree scan memo', () => {
     )
     const pending = listWorktreeGraph(dir)
     bumpWorktreeScanGeneration(dir)
+    fail(notARepo())
+    await pending
+    readTranslatedWorktreeGraph.mockResolvedValue([])
+    await listWorktreeGraph(dir)
+    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(2)
+  })
+
+  it('never memoizes WSL-routed scans', async () => {
+    readTranslatedWorktreeGraph.mockRejectedValue(notARepo())
+    await listWorktreeGraph(dir, { wslDistro: 'Ubuntu' })
+    await listWorktreeGraph(dir, { wslDistro: 'Ubuntu' })
+    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(2)
+  })
+
+  it('honors the caller signal while the memo checks for .git', async () => {
+    readTranslatedWorktreeGraph.mockRejectedValue(notARepo())
+    await listWorktreeGraph(dir)
+    const controller = new AbortController()
+    const pending = listWorktreesSharedStrict(dir, { signal: controller.signal })
+    controller.abort(new Error('caller cancelled'))
+    await expect(pending).rejects.toThrow('caller cancelled')
+    expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not memoize a failure when catalog invalidation lands mid-scan', async () => {
+    let fail!: (error: Error) => void
+    readTranslatedWorktreeGraph.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = reject))
+    )
+    const pending = listWorktreeGraph(dir)
+    await vi.waitFor(() => expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1))
+    // The owner must hold an entry for the repo for its invalidation to reach the scan cache.
+    await readWorktreeCatalog(
+      {
+        id: 'memo-repo',
+        path: dir,
+        displayName: 'memo',
+        badgeColor: 'blue',
+        addedAt: 0,
+        kind: 'git'
+      },
+      'local:default',
+      { kind: 'desktop', maxAgeMs: 5_000 },
+      { scan: async () => ({ kind: 'rows', worktrees: [] }) }
+    )
+    invalidateWorktreeCatalogForRepo('memo-repo')
     fail(notARepo())
     await pending
     readTranslatedWorktreeGraph.mockResolvedValue([])

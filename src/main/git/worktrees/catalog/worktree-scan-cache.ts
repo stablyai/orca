@@ -46,7 +46,10 @@ export function clearNonRepoWorktreeScanMemo(repoPath: string): void {
 }
 
 /** The remembered error while it is fresh and no `.git` entry has appeared since; otherwise null. */
-async function readFreshNonRepoError(key: string): Promise<{ error: unknown } | null> {
+async function readFreshNonRepoError(
+  key: string,
+  signal: AbortSignal | undefined
+): Promise<{ error: unknown } | null> {
   const entry = nonRepoWorktreeScans.get(key)
   if (!entry) {
     return null
@@ -57,8 +60,11 @@ async function readFreshNonRepoError(key: string): Promise<{ error: unknown } | 
   }
   try {
     // A later `git init` (outside Orca) creates `.git` here; re-probe instead of waiting out the TTL.
-    await stat(join(entry.repoPath, '.git'))
+    await waitForPromiseWithSignal(stat(join(entry.repoPath, '.git')), signal)
   } catch (err) {
+    if (signal?.aborted) {
+      throw err
+    }
     if (
       (err as NodeJS.ErrnoException)?.code === 'ENOENT' &&
       nonRepoWorktreeScans.get(key) === entry
@@ -141,12 +147,11 @@ async function readSharedRawWorktreeGraph(
     throw abortSignalReason(options.signal)
   }
   const canonicalRepo = canonicalWorktreePath(repoPath)
-  const negativeKey = nonRepoKey(canonicalRepo, repoPath, options)
-  if (nonRepoWorktreeScans.has(negativeKey)) {
-    const cached = await readFreshNonRepoError(negativeKey)
-    if (options.signal?.aborted) {
-      throw abortSignalReason(options.signal)
-    }
+  // Why: a WSL-native path is not reliably stat-able from the host, so a stale `.git` check could
+  // reuse an old answer after `git init` inside the distro. Those scans are never memoized.
+  const negativeKey = options.wslDistro ? null : nonRepoKey(canonicalRepo, repoPath, options)
+  if (negativeKey && nonRepoWorktreeScans.has(negativeKey)) {
+    const cached = await readFreshNonRepoError(negativeKey, options.signal)
     if (cached) {
       throw cached.error
     }
@@ -158,7 +163,7 @@ function readSharedRawWorktreeGraphUncached(
   repoPath: string,
   options: GitWorktreeExecOptions,
   canonicalRepo: string,
-  negativeKey: string
+  negativeKey: string | null
 ): Promise<GitWorktreeInfo[]> {
   const generation = worktreeScanGenerations.get(canonicalRepo) ?? 0
   const admissionTier = resolveGitAdmissionTier(options.admissionTier)
@@ -185,6 +190,7 @@ function readSharedRawWorktreeGraphUncached(
       .catch((error: unknown) => {
         // A mutation that bumped the generation mid-scan may have changed the answer; skip memoizing.
         if (
+          negativeKey &&
           isNotGitRepositoryError(error) &&
           (worktreeScanGenerations.get(canonicalRepo) ?? 0) === generation
         ) {
