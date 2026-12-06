@@ -91,7 +91,7 @@ export function useWorkspaceCleanupRulesDraft(options: {
   const finish = (work: Operation): void => {
     if (active.current === work) {
       active.current = null
-      if (mounted.current && owner.current === work.ownerKey) {
+      if (mounted.current) {
         setOperation(null)
       }
     }
@@ -105,6 +105,9 @@ export function useWorkspaceCleanupRulesDraft(options: {
       return
     }
     revision.current += 1
+    if (active.current?.phase === 'checking') {
+      finish(active.current)
+    }
     setReview(null)
     const baseline = options.rules
     setDraft((previous) => {
@@ -122,6 +125,9 @@ export function useWorkspaceCleanupRulesDraft(options: {
       return
     }
     revision.current += 1
+    if (active.current?.phase === 'checking') {
+      finish(active.current)
+    }
     setDraft(null)
     setReview(null)
   }

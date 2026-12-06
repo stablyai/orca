@@ -88,7 +88,7 @@ export function createWorkspaceCleanupDiscardGuard(args: {
       const branch = currentWorkspace ? discardHead(currentWorkspace) : undefined
       if (
         index === -1 ||
-        decisions.some((row) => row.action === 'keep') ||
+        decisions.some((row) => row.action === 'keep' && row.cause !== 'removing') ||
         decision?.action !== 'delete' ||
         decision.discardLocalChanges !== true ||
         branch?.ref !== expected.ref ||
