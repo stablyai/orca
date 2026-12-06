@@ -22,7 +22,8 @@ it('leaves a caller-keyed send unsent when a replacement runtime cannot honor it
     : join(profile, 'runtime.sock')
   const metadataPath = getRuntimeMetadataPath(profile)
   let runtimeId = 'original'
-  let sends = 0
+  const statusRuntimes: string[] = []
+  const sendRuntimes: string[] = []
   const writeMetadata = () => {
     writeFileSync(
       metadataPath,
@@ -30,7 +31,7 @@ it('leaves a caller-keyed send unsent when a replacement runtime cannot honor it
         runtimeId,
         pid: process.pid,
         authToken: 'fixture',
-        startedAt: Date.now(),
+        startedAt: 1_796_169_600_000,
         transports: [{ kind: windows ? 'named-pipe' : 'unix', endpoint }]
       }),
       { mode: 0o600 }
@@ -50,29 +51,18 @@ it('leaves a caller-keyed send unsent when a replacement runtime cannot honor it
       input = input.slice(newline + 1)
       const meta = { id: request.id, _meta: { runtimeId: connectedRuntime } }
       if (request.method === 'agent.send') {
-        if (connectedRuntime === 'original') {
-          return
-        }
-        sends++
+        sendRuntimes.push(connectedRuntime)
         socket.end(
           `${JSON.stringify({ ...meta, ok: false, error: { code: 'unexpected_send', message: 'Unexpected send' } })}\n`
         )
         return
       }
-      const capabilities = [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY]
+      statusRuntimes.push(connectedRuntime)
+      const capabilities: string[] = [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY]
       if (connectedRuntime === 'original') {
+        capabilities.push(ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY)
         runtimeId = 'replacement'
         writeMetadata()
-        socket.end(
-          `${JSON.stringify({
-            ...meta,
-            ok: true,
-            result: {
-              capabilities: [...capabilities, ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY]
-            }
-          })}\n`
-        )
-        return
       }
       socket.write(`${JSON.stringify({ ...meta, ok: true, result: { capabilities } })}\n`)
     })
@@ -83,6 +73,7 @@ it('leaves a caller-keyed send unsent when a replacement runtime cannot honor it
     await once(server, 'listening')
     writeMetadata()
     const client = new RuntimeClient(profile, 2_000, null, null)
+    await client.call('status.get')
     const flags = new Map<string, string | boolean>([
       ['id', 'orca_session_id:5807a696-04c0-4f11-82e6-8ade28793ee6'],
       ['text', 'Pause here'],
@@ -90,8 +81,12 @@ it('leaves a caller-keyed send unsent when a replacement runtime cannot honor it
     ])
     await expect(
       AGENT_SEND_WAIT_HANDLERS['agent send']({ flags, client, cwd: profile, json: true })
-    ).rejects.toMatchObject({ code: 'runtime_unavailable' })
-    expect(sends).toBe(0)
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      data: { requestSent: false, effectsApplied: false }
+    })
+    expect(statusRuntimes).toEqual(['original', 'replacement'])
+    expect(sendRuntimes).toEqual([])
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rm(metadataPath, { force: true })
