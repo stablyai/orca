@@ -5,6 +5,7 @@ import {
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
+  SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES
 } from './main-chunk-groups'
@@ -59,9 +60,11 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     return
   }
   const inputNames = new Set(Object.keys(input))
-  const missing = [...UNPACKED_MAIN_ENTRY_NAMES, ...LIGHTWEIGHT_WORKER_ENTRY_NAMES].filter(
-    (name) => !inputNames.has(name)
-  )
+  const missing = [
+    ...UNPACKED_MAIN_ENTRY_NAMES,
+    ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...SESSION_SCANNER_WORKER_ENTRY_NAMES
+  ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
       `[main-chunk-budget-guard] guarded entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
@@ -84,6 +87,13 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'warp-theme-parser-worker': 256 * 1024
+}
+
+const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof SESSION_SCANNER_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'session-scanner-service-entry': 1024 * 1024,
+  'session-search-worker-entry': 1024 * 1024
 }
 
 /**
@@ -187,20 +197,41 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
+      // Session scanner and search workers must stay Zod-free to avoid ~12 MB V8/RSS bloat per isolate.
+      for (const scannerEntryName of SESSION_SCANNER_WORKER_ENTRY_NAMES) {
+        const scannerEntry = entryByName.get(scannerEntryName)
+        if (!scannerEntry) {
+          continue
+        }
+        for (const chunk of collectChunkClosure(scannerEntry, byFileName, true)) {
+          const zodModule = Object.keys(chunk.modules).find((id) =>
+            id.replaceAll('\\', '/').includes('/node_modules/zod/')
+          )
+          if (zodModule) {
+            throw new Error(
+              `[main-chunk-budget-guard] "${scannerEntryName}" reaches Zod via "${chunk.fileName}" ` +
+                `(${zodModule}). Keep session scanner/search worker graphs Zod-free.`
+            )
+          }
+        }
+      }
+
       if (options.minify !== 'dce-only') {
-        for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
+        for (const [workerName, budgetBytes] of [
+          ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS)
+        ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {
             continue
           }
-          const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
           const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
             (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
             0
           )
           if (workerBytes > budgetBytes) {
             throw new Error(
-              `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
+              `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +
                 `${workerBytes} bytes (budget ${budgetBytes})`
             )
           }
