@@ -68,6 +68,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { resolveAntigravitySharedServerArgs } from './antigravity-process-per-session'
 import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
@@ -194,8 +195,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
   // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
   // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
-  // enforces full-access per lease, and publish per-session tool caller identity on disk.
-  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
+  // enforces full-access per lease, isolate each session's workspace via `--process-per-session`
+  // + an empty server cwd so unrelated workspaces/$HOME AGENTS.md never leak, and publish
+  // per-session tool caller identity on disk.
+  sharedServer: {
+    stripArgs: [AGY_SKIP_PERMISSIONS_FLAG],
+    resolveArgs: resolveAntigravitySharedServerArgs,
+    isolatedCwd: true
+  },
   sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
