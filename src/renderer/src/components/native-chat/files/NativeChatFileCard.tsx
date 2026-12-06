@@ -46,8 +46,12 @@ export function NativeChatFileCard({
   const label = row ? (
     <>
       {/* The directory gives way first, then the name; meta always stays whole. */}
-      <span className="min-w-0 truncate font-mono text-chat-foreground">{name}</span>
-      <span className="min-w-0 flex-1 truncate text-right font-mono">{detail}</span>
+      <span className="pointer-events-auto min-w-0 truncate font-mono text-chat-foreground">
+        {name}
+      </span>
+      <span className="pointer-events-none min-w-0 flex-1 truncate text-right font-mono">
+        <span className="pointer-events-auto">{detail}</span>
+      </span>
     </>
   ) : (
     <span className="flex min-w-0 flex-1 flex-col">
@@ -77,11 +81,11 @@ export function NativeChatFileCard({
   const actionLabel = <span className="sr-only">{`${action.label}: `}</span>
   if (row && actionTarget === 'label') {
     return (
-      <div className={className} title={action.tooltip}>
+      <div className={className}>
         {icon}
         <button
           type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="pointer-events-none flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           title={action.tooltip}
           onClick={(event) => {
             event.stopPropagation()
