@@ -191,7 +191,11 @@ export async function registerCoreHandlers(
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
-      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
+      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume,
+      resolveChatForkTerminalLaunchRuntime: ({ workspaceId, agent }) =>
+        runtime.resolveStructuredChatCliForkLaunchRuntime(workspaceId, agent, {
+          desktopPlainFolderSpawn: true
+        })
     })
     registerLazyNativeChatHandlers()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {

@@ -5,6 +5,7 @@ import {
   type AgentLaunchRuntime,
   agentLaunchQuotingShell
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { agentForksByTranscriptReference } from '../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -39,7 +40,8 @@ export function buildMobileTerminalChatFork(args: {
     runtime.platform !== process.platform ||
     isWslUncPath(source.cwd ?? '') ||
     isWslUncPath(source.filePath) ||
-    runtime.pty.terminalWindowsWslDistro ||
+    (Boolean(runtime.pty.terminalWindowsWslDistro) &&
+      !agentForksByTranscriptReference(source.agent)) ||
     isWslShellName(runtime.pty.shellOverride)
   ) {
     throw new Error('chat_fork_runtime_incompatible')

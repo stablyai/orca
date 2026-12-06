@@ -13,10 +13,21 @@ import {
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  executionRuntimePlatform,
+  type AgentLaunchRuntime
+} from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '../../../../shared/execution-host/project-runtime-repair-message'
+import {
+  agentLaunchRepairRefusal,
+  PROJECT_RUNTIME_REPAIR_REQUIRED_CODE
+} from '../../../../shared/execution-host/project-runtime-repair-message'
+import {
+  resolvePlainTerminalProjectRuntime,
+  resolvePlainTerminalPtyOptions
+} from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -53,6 +64,47 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
     opts?: OwnedMobileTerminalCreateOptions
   ): Promise<RuntimeMobileSessionCreateTerminalResult>
 
+  async resolveStructuredChatCliForkLaunchRuntime(
+    workspaceId: string,
+    agent: string,
+    options?: { desktopPlainFolderSpawn?: boolean }
+  ): Promise<(AgentLaunchRuntime & { workspacePath: string }) | undefined> {
+    if (!isTuiAgent(agent)) {
+      return undefined
+    }
+    const scope = await this.resolveTerminalWorkspaceLaunchScope(`id:${workspaceId}`, undefined, {
+      readOnly: true
+    })
+    const store = this.store
+    if (
+      !options?.desktopPlainFolderSpawn ||
+      !scope.folderWorkspace ||
+      scope.connectionId ||
+      !store
+    ) {
+      return { ...this.resolveAgentLaunchRuntime(scope, agent), workspacePath: scope.path }
+    }
+    const runtime = resolvePlainTerminalProjectRuntime(store, scope.id, scope)
+    if (process.platform === 'win32' && runtime?.status === 'repair-required') {
+      throw new OrchestrationError(
+        PROJECT_RUNTIME_REPAIR_REQUIRED_CODE,
+        agentLaunchRepairRefusal(runtime.repair)
+      )
+    }
+    const pty = resolvePlainTerminalPtyOptions(
+      store,
+      store.getSettings(),
+      scope.id,
+      undefined,
+      scope
+    )
+    return {
+      platform: executionRuntimePlatform(runtime, scope.path, process.platform),
+      pty,
+      workspacePath: scope.path
+    }
+  }
+
   protected async createMobileChatForkTerminal(args: {
     workspace: TerminalWorkspaceLaunchScope
     worktreeId: string
@@ -78,9 +130,18 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
     const preflight = await (async () => {
       try {
         await this.ensureStructuredAgentSessionHost()
+        let preflightRuntime: AgentLaunchRuntime | undefined
         const prepared = await prepareStructuredChatCliFork(
           { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
-          (prepareArgs) => this.aiVault.prepare(prepareArgs)
+          (prepareArgs) => this.aiVault.prepare(prepareArgs),
+          {
+            resolveTerminalLaunchRuntime: ({ agent }) => {
+              preflightRuntime = isTuiAgent(agent)
+                ? this.resolveAgentLaunchRuntime(workspace, agent)
+                : undefined
+              return preflightRuntime && { ...preflightRuntime, workspacePath: workspace.path }
+            }
+          }
         )
         this.assertStableReadyGraph(graphEpoch)
         if (
@@ -99,7 +160,8 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           throw new Error('chat_fork_source_unavailable')
         }
         const settings = store.getSettings()
-        const launchRuntime = this.resolveAgentLaunchRuntime(workspace, sourceAgent)
+        const launchRuntime =
+          preflightRuntime ?? this.resolveAgentLaunchRuntime(workspace, sourceAgent)
         const startup = applyRemoteViewerLaunchEnv(
           buildMobileTerminalChatFork({
             prepared,
@@ -134,6 +196,9 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
             : error instanceof Error
               ? error.message
               : ''
+        if (code === 'This session cannot be opened in the CLI.') {
+          throw new Error('chat_fork_runtime_incompatible')
+        }
         if (
           code === 'chat_fork_source_unavailable' ||
           code === 'chat_fork_runtime_incompatible' ||
