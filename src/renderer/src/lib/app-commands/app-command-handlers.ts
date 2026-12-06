@@ -18,10 +18,11 @@ import {
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPageToggleHandlers } from './page-toggle-handlers'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
@@ -59,7 +60,8 @@ export type AppShortcutState = {
   activeWorktreeId: AppStoreState['activeWorktreeId']
   actions: AppShortcutActions
   creationLayoutActive: boolean
-  floatingTerminalEnabled: boolean
+  /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
+  floatingWorkspaceShortcutsActive: boolean
   floatingTerminalOpen: boolean
   floatingVisibleTabCount: number
   keybindings: AppStoreState['keybindings']
@@ -88,7 +90,7 @@ export function createAppCommandHandlers(
     activeWorktreeId,
     actions,
     creationLayoutActive,
-    floatingTerminalEnabled,
+    floatingWorkspaceShortcutsActive,
     floatingTerminalOpen,
     keybindings,
     openFloatingWorkspaceMaximized,
@@ -204,7 +206,7 @@ export function createAppCommandHandlers(
     [
       'floatingWorkspace.maximize',
       () => {
-        if (floatingTerminalOpen || !floatingTerminalEnabled) {
+        if (floatingTerminalOpen || !floatingWorkspaceShortcutsActive) {
           return false
         }
         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
@@ -246,7 +248,11 @@ export function createAppCommandHandlers(
     [
       'workspace.openBoard',
       () => {
-        if (activeView === 'settings') {
+        // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
+        if (
+          activeView === 'settings' ||
+          !isWorkspaceBoardAvailable(useAppStore.getState().settings)
+        ) {
           return false
         }
         return claim('workspace.openBoard', () => {
@@ -275,7 +281,7 @@ export function createAppCommandHandlers(
     [
       'view.plugins',
       createPluginsSettingsShortcutHandler(input?.target, () =>
-        claim('view.plugins', openPluginsSettings)
+        claim('view.plugins', openPluginsFromShortcut)
       )
     ],
     [

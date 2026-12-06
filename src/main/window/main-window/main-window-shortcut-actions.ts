@@ -5,7 +5,8 @@ import { reloadWithRendererCheckpoint } from '../renderer-relays/native-unload-c
 export function sendResolvedWindowShortcutAction(
   mainWindow: BrowserWindow,
   action: WindowShortcutAction,
-  onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
+  onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void,
+  options?: { preferBrowserAddressBar?: boolean }
 ): void {
   switch (action.type) {
     // The renderer's DictationController re-checks enabled and ignores hold mode, so this path needs no voice guards.
@@ -27,7 +28,11 @@ export function sendResolvedWindowShortcutAction(
       mainWindow.webContents.send('ui:toggleLeftSidebar')
       return
     case 'toggleRightSidebar':
-      mainWindow.webContents.send('ui:toggleRightSidebar')
+      if (options?.preferBrowserAddressBar) {
+        mainWindow.webContents.send('ui:toggleRightSidebar', { preferBrowserAddressBar: true })
+      } else {
+        mainWindow.webContents.send('ui:toggleRightSidebar')
+      }
       return
     case 'toggleWorktreePalette':
       mainWindow.webContents.send('ui:toggleWorktreePalette')

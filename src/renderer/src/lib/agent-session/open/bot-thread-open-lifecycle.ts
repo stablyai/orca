@@ -10,15 +10,23 @@ let pending:
       chat?: ThreadChat
       currentHost?: () => boolean
       hoveredPane?: { tabId: string; leafId: string }
-      focusingByHover?: boolean
     }
   | undefined
+let paneHoverFocusDepth = 0
 
 /** A newer navigation in this window takes precedence over a pending external bot thread link. */
 export function cancelPendingBotThreadOpen(): void {
   const previous = pending
   pending = undefined
   previous?.controller.abort()
+}
+
+let started = 0
+
+/** How many external bot thread links began opening in this window. It only grows, so an older open
+ *  still sees a newer link after that link settled or was cancelled by its own navigation. */
+export function botThreadOpenRevision(): number {
+  return started
 }
 
 export function noteBotThreadPaneActivation(
@@ -45,21 +53,16 @@ export function noteBotThreadPaneActivation(
 }
 
 export function withBotThreadPaneHover(focus: () => void): void {
-  const open = pending
-  if (!open || open.focusingByHover) {
-    focus()
-    return
-  }
-  open.focusingByHover = true
+  paneHoverFocusDepth++
   try {
     focus()
   } finally {
-    open.focusingByHover = false
+    paneHoverFocusDepth--
   }
 }
 
 export function botThreadPaneHoverIsFocusing(): boolean {
-  return pending?.focusingByHover === true
+  return paneHoverFocusDepth > 0
 }
 
 export function bindPendingBotThreadChat(signal: AbortSignal, chat: ThreadChat): void {
@@ -92,6 +95,7 @@ export function runBotThreadOpen(
     return pending.result
   }
   cancelPendingBotThreadOpen()
+  started += 1
   const controller = new AbortController()
   const result = open(controller.signal).finally(() => {
     if (pending?.controller === controller) {

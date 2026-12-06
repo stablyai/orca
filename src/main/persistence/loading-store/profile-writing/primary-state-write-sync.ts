@@ -27,19 +27,29 @@ export function writeToDiskSync(
     opts.expectedGeneration === undefined
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
-  const selective = writeSelectiveProfileState(
-    authority,
-    serialization,
-    runtime.dirtyProfileStateDomains,
-    runtime.pendingAutomationRunsAfter,
-    isCurrent
-  )
+  const currentRuns = runtime.state.automationRuns
+  let selective: ReturnType<typeof writeSelectiveProfileState>
+  try {
+    selective = writeSelectiveProfileState(
+      authority,
+      serialization,
+      runtime.dirtyProfileStateDomains,
+      { kind: 'replace', runs: currentRuns },
+      isCurrent
+    )
+  } catch (error) {
+    runtime.automationRunsChanges.markReplace()
+    throw error
+  }
   if (selective.handled) {
     if (selective.aborted) {
       return false
     }
-    if (selective.consumedAutomationRuns) {
-      runtime.pendingAutomationRunsAfter = undefined
+    if (selective.replacedAutomationRuns !== undefined) {
+      runtime.automationRunsChanges.acknowledgeReplace(
+        selective.replacedAutomationRuns,
+        runtime.state.automationRuns
+      )
     }
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
@@ -57,17 +67,22 @@ export function writeToDiskSync(
   // The authority fences the revision even when the complete state is unchanged.
   if (canReuseDurableProfileState(runtime, stateHash)) {
     runtime.dirtyProfileStateDomains = new Set()
-    runtime.pendingAutomationRunsAfter = undefined
+    runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
     return true
   }
-  if (built.domains && authority.writeCompleteSerializedDomains) {
-    authority.writeCompleteSerializedDomains(built.domains)
-  } else {
-    authority.writeSerializedState(built.payload)
+  try {
+    if (built.domains && authority.writeCompleteSerializedDomains) {
+      authority.writeCompleteSerializedDomains(built.domains)
+    } else {
+      authority.writeSerializedState(built.payload)
+    }
+  } catch (error) {
+    runtime.automationRunsChanges.markReplace()
+    throw error
   }
   runtime.dirtyProfileStateDomains = new Set()
-  runtime.pendingAutomationRunsAfter = undefined
+  runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)

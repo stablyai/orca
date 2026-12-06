@@ -4,45 +4,33 @@ import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-s
 import {
   AGENT_CLI_UPDATE_AGENTS,
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
-  type AgentCliUpdate,
   type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import {
+  AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
+  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
+  AGENT_CLI_UPDATES_AT_ONCE,
+  agentCliUpdateRunAfter,
+  agentCliUpdateRunsAfterCheck,
+  callAgentCliUpdateRun,
+  sameAgentCliUpdates,
+  type AgentCliUpdateHost,
+  type AgentCliUpdateRun
+} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 
-// Above the host's ten-minute updater limit plus its waits before and after; a later answer still settles the row.
-const RUN_TIMEOUT_MS = 12 * 60_000
 // Chat starts come in bursts; one ask per host in this window is enough.
 const CHECK_INTERVAL_MS = 10 * 60_000
 // Opening the update list checks sooner; a CLI updated in a terminal sends no finish event.
 const OPEN_CHECK_INTERVAL_MS = 10_000
-// The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
-// release lookups can approach a minute.
-const CHECK_TIMEOUT_MS = 2 * 60_000
 
-export type AgentCliUpdateRun =
-  /** Waiting for one of the host's few update slots. */
-  | { phase: 'queued' }
-  | { phase: 'running' }
-  | {
-      phase: 'failed'
-      /** Capped by the host, so the failure dialog can show all of it. */
-      output: string
-      /** What Orca ran; absent when nothing ran. */
-      command?: string
-      finishedAt: number
-    }
-
-/** One host's answer about the user's own agent CLIs, and the updates run there from this window. */
-export type AgentCliUpdateHost = {
-  updates: readonly AgentCliUpdate[]
-  runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
-}
+export type { AgentCliUpdateHost, AgentCliUpdateRun }
 
 /** '' is this computer; otherwise the paired server's environment id. */
 export function agentCliUpdateHostKey(target: RuntimeClientTarget): string {
@@ -57,29 +45,10 @@ const EMPTY_HOST: AgentCliUpdateHost = { updates: [], runs: {} }
 const LOCAL_TARGET = { kind: 'local' } as const
 const checks = new Map<string, Promise<void>>()
 const checkedAt = new Map<string, number>()
-// Each update installs a whole CLI (often through npm); dozens at once would swamp the host.
-const UPDATES_AT_ONCE = 3
 // Whether this window follows this computer's finished updates; paired hosts announce them as client events.
 let followsLocal = false
 // Hosts with a re-check already waiting on an answer in flight; more finished updates join it.
 const rechecking = new Set<string>()
-
-function sameUpdates(a: readonly AgentCliUpdate[], b: readonly AgentCliUpdate[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every((update, index) => {
-      const other = b[index]
-      return (
-        other?.agent === update.agent &&
-        other.installedVersion === update.installedVersion &&
-        other.latestVersion === update.latestVersion &&
-        other.command === update.command &&
-        other.runnable === update.runnable &&
-        JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
-      )
-    })
-  )
-}
 
 export type AgentCliUpdatesSlice = {
   agentCliUpdates: ReadonlyMap<string, AgentCliUpdateHost>
@@ -91,6 +60,8 @@ export type AgentCliUpdatesSlice = {
   checkAgentCliUpdatesOnOpen: (target: RuntimeClientTarget) => Promise<void>
   /** Drops the answers of paired hosts that were removed or re-paired; a disconnected host keeps its own. */
   forgetAgentCliUpdateHosts: (environmentIds: readonly string[]) => void
+  /** Clears cached CLI update state when background agent CLI update checks are turned off. */
+  clearAgentCliUpdates: () => void
   /** Resolves true once the host reports the CLI current. */
   runAgentCliUpdate: (target: RuntimeClientTarget, agent: AgentCliUpdateAgent) => Promise<boolean>
 }
@@ -114,7 +85,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const updateSlots = (key: string): PrioritySemaphore => {
     let slots = updateSlotsByHost.get(key)
     if (!slots) {
-      slots = new PrioritySemaphore(UPDATES_AT_ONCE)
+      slots = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
       updateSlotsByHost.set(key, slots)
     }
     return slots
@@ -127,20 +98,19 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     agent: AgentCliUpdateAgent,
     result: AgentCliUpdateRunResult
   ): AgentCliUpdateRun | null => {
-    if (!result.ok) {
-      const failed: AgentCliUpdateRun = {
-        phase: 'failed',
-        output: result.output,
-        ...(result.command ? { command: result.command } : {}),
-        finishedAt: Date.now()
-      }
+    const failed = agentCliUpdateRunAfter(result, Date.now())
+    if (failed) {
       writeRun(key, agent, failed)
       return failed
     }
     writeHost(key, (host) => {
       const runs = { ...host.runs }
       delete runs[agent]
-      return { updates: host.updates.filter((update) => update.agent !== agent), runs }
+      return {
+        updates: host.updates.filter((update) => update.agent !== agent),
+        runs,
+        updated: { ...host.updated, [agent]: true }
+      }
     })
     return null
   }
@@ -155,20 +125,45 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       return
     }
     followsLocal = true
+    let lost = false
+    let unsubscribe: (() => void) | undefined
+    // Why: an error frame leaves the stream's listener registered, and the next check subscribes again.
     const lose = (): void => {
+      if (lost) {
+        return
+      }
+      lost = true
       followsLocal = false
+      unsubscribe?.()
     }
     subscribeRuntimeRpc(LOCAL_TARGET, 'agentCliUpdate.subscribe', null, {
       onEvent: (result) => {
-        if (typeof result === 'object' && result !== null && 'agent' in result && result.agent) {
+        if (
+          !lost &&
+          typeof result === 'object' &&
+          result !== null &&
+          'agent' in result &&
+          result.agent
+        ) {
           get().recheckAgentCliUpdates(LOCAL_TARGET)
         }
       },
       onError: lose,
       onClose: lose
-    }).catch(lose)
+    })
+      .then((subscription) => {
+        if (lost) {
+          subscription.unsubscribe()
+        } else {
+          unsubscribe = subscription.unsubscribe
+        }
+      })
+      .catch(lose)
   }
   const checkPastInterval = (target: RuntimeClientTarget, interval: number): Promise<void> => {
+    if (get().settings?.checkAgentCliUpdates === false) {
+      return Promise.resolve()
+    }
     const key = agentCliUpdateHostKey(target)
     const last = checkedAt.get(key)
     if (!hostAnswers(target)) {
@@ -182,19 +177,41 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     }
     let check = checks.get(key)
     if (!check) {
-      checkedAt.set(key, Date.now())
+      const sentAt = Date.now()
+      checkedAt.set(key, sentAt)
       // A host forgotten meanwhile (removed or re-paired) must not get this answer or its failure.
       const current = (): boolean => checks.get(key) === check
-      check = callRuntimeRpc<{ updates: AgentCliUpdate[] }>(
+      check = callRuntimeRpc<AgentCliUpdateCheckResult>(
         target,
         'agentCliUpdate.check',
         { agents: AGENT_CLI_UPDATE_AGENTS },
-        { timeoutMs: CHECK_TIMEOUT_MS }
+        { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
-        .then(({ updates }) => {
+        .then(({ updates, current: atLatest }) => {
+          const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
+          const runs = agentCliUpdateRunsAfterCheck(host.runs, atLatest, sentAt)
+          const staleUpdated =
+            host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
           // An unchanged answer leaves the store alone, so the status bar doesn't re-render.
-          if (current() && !sameUpdates(get().agentCliUpdates.get(key)?.updates ?? [], updates)) {
-            writeHost(key, (host) => ({ ...host, updates }))
+          if (
+            current() &&
+            (runs !== host.runs || staleUpdated || !sameAgentCliUpdates(host.updates, updates))
+          ) {
+            writeHost(key, (fresh) => {
+              const nextUpdated = fresh.updated ? { ...fresh.updated } : undefined
+              if (nextUpdated) {
+                for (const update of updates) {
+                  delete nextUpdated[update.agent]
+                }
+              }
+              return {
+                updates,
+                runs,
+                ...(nextUpdated && Object.keys(nextUpdated).length > 0
+                  ? { updated: nextUpdated }
+                  : {})
+              }
+            })
           }
         })
         .catch((error: unknown) => {
@@ -233,6 +250,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       })
     },
 
+    clearAgentCliUpdates: () => {
+      checkedAt.clear()
+      checks.clear()
+      rechecking.clear()
+      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
+    },
+
     recheckAgentCliUpdates: (target) => {
       const key = agentCliUpdateHostKey(target)
       // Only a host this window has asked before; an answer still on its way may predate the update.
@@ -257,27 +281,21 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
-      const timedOut: AgentCliUpdateRunResult = {
-        ok: false,
-        output: `The update did not finish within ${RUN_TIMEOUT_MS / 60_000} minutes.`
-      }
-      const call = callRuntimeRpc<AgentCliUpdateRunResult>(
-        target,
-        'agentCliUpdate.run',
-        { agent },
-        { timeoutMs: RUN_TIMEOUT_MS }
-      ).catch((error: unknown): AgentCliUpdateRunResult => ({
-        ok: false,
-        output: error instanceof Error ? error.message : String(error)
-      }))
-      // Local calls ignore timeoutMs, so an updater that never exits would leave the row running for good.
-      const result = await withTimeout(call, RUN_TIMEOUT_MS, timedOut).finally(release)
+      const { result, late } = await callAgentCliUpdateRun(() =>
+        callRuntimeRpc<AgentCliUpdateRunResult>(
+          target,
+          'agentCliUpdate.run',
+          { agent },
+          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+        )
+      ).finally(release)
       const settled = settleRun(key, agent, result)
-      if (result === timedOut && settled) {
-        // A late answer still decides the row, unless a newer run has replaced it.
-        void call.then((late) => {
-          if (get().agentCliUpdates.get(key)?.runs[agent] === settled) {
-            settleRun(key, agent, late)
+      if (late && settled) {
+        // A late answer from the host still decides the row, unless a newer run has replaced it; a
+        // drop after the ceiling says nothing new, and the host's finish event re-checks the CLI.
+        void late.then(({ result: answer, answered }) => {
+          if (answered && get().agentCliUpdates.get(key)?.runs[agent] === settled) {
+            settleRun(key, agent, answer)
           }
         })
       }

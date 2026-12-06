@@ -49,6 +49,8 @@ export type NativeChatDeliveryNotice =
       onDismiss?: never
       onEdit?: never
       onSend?: never
+      onSendAgain?: never
+      waiting?: never
       detail?: never
       failureKind?: never
       signIn?: never
@@ -63,11 +65,15 @@ export type NativeChatDeliveryNotice =
       onDismiss?: () => void
       onEdit?: () => void
       onSend?: () => void
+      onSendAgain?: () => void
+      /** Not a failure: the message waits for its host, so the line reads quiet. */
+      waiting?: true
     }
 
 export type MessageRowProps = {
   message: NativeChatMessage
   agentName?: string
+  hostAgentName?: string
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
@@ -127,6 +133,7 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   const {
     message,
     agentName,
+    hostAgentName,
     activeTurnIsWorking,
     onScrollMessageToTop,
     deliveryNotice,
@@ -329,6 +336,8 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
             messageId={message.id}
             timestamp={message.timestamp}
             agentName={agentName}
+            hostAgentName={hostAgentName}
+            suppressUsageLimitRow={blocks.length === 1}
           />
         )}
       </div>

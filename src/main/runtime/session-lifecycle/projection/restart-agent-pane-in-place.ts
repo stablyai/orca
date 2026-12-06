@@ -8,6 +8,8 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type AgentPaneRestartRefusal =
@@ -37,11 +39,12 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
    *  applies whatever account is selected now. Refusals other than `stop_failed` and
    *  `create_failed` stop nothing. `stillCurrent` confirms, last before the stop, that the pane still
-   *  runs `session` and should move. */
+   *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata },
-    stillCurrent: () => boolean | Promise<boolean> = () => true
+    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    stillCurrent: () => boolean | Promise<boolean> = () => true,
+    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const pty = this.ptysById.get(ptyId)
     const recorded = this.paneOfPty(pty)
@@ -68,21 +71,30 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     let dispatched = false
     try {
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
-      const resume = await this.resolveTerminalWorkspaceLaunchScope(`id:${pty.worktreeId}`)
+      const { providerSession } = session
+      const resume = await this.resolveTerminalWorkspaceLaunchScope(
+        `id:${physicalWorkspaceOf(pty.worktreeId)}`
+      )
         .then((workspace) =>
-          this.resolveMobileSessionResumeCommand(workspace, {
-            ...session,
-            launchConfig: pty.launchConfig ?? undefined
-          })
+          providerSession
+            ? this.resolveMobileSessionResumeCommand(workspace, {
+                ...session,
+                providerSession,
+                launchConfig: pty.launchConfig ?? undefined
+              })
+            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
         .catch(() => null)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
       const ownPaneKey = makePaneKey(tabId, pane.leafId)
+      const resumed = providerSession ? { agent: session.agent, providerSession } : null
       // Held from before the live-pane check, so no other resume can start this conversation
-      // while it runs or in the gap after the stop.
-      const claim = this.agentSessionResumeClaims.claim(session, ownPaneKey)
+      // while it runs or in the gap after the stop. A fresh start has no conversation to hold.
+      const claim = resumed
+        ? this.agentSessionResumeClaims.claim(resumed, ownPaneKey)
+        : { bind: () => {}, settleFailure: () => {} }
       if (!claim) {
         return { ok: false, reason: 'busy' }
       }
@@ -91,7 +103,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         claim.settleFailure(false)
         return { ok: false, reason }
       }
-      if (await this.isProviderSessionLiveInAnotherPane(session, ownPaneKey).catch(() => true)) {
+      const liveElsewhere = (): Promise<boolean> =>
+        resumed
+          ? this.isProviderSessionLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
+          : Promise.resolve(false)
+      if (await liveElsewhere()) {
         return refuse('busy')
       }
       const wasActive =
@@ -117,7 +133,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return refuse('busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
-      if (await this.isProviderSessionLiveInAnotherPane(session, ownPaneKey).catch(() => true)) {
+      if (await liveElsewhere()) {
         return refuse('busy')
       }
       // The awaits above let the pane move, change process or gain a viewer: checked again with no
@@ -133,6 +149,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       const refusalBeforeStop = this.restartRefusalBeforeStop(current)
       if (refusalBeforeStop) {
         return refuse(refusalBeforeStop)
+      }
+      if (!beforeStop(current)) {
+        return refuse('busy')
       }
       let stopped = false
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
@@ -170,7 +189,13 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
           ptyId,
-          pane: { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId, hostId: undefined }
+          pane: {
+            worktreeId: pty.worktreeId,
+            tabId,
+            leafId: pane.leafId,
+            // A teammate's pane is saved in their lists' partition.
+            hostId: personWorkspacePartition(pty.worktreeId) ?? undefined
+          }
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
@@ -187,7 +212,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,
-            resumeProviderSession: resume.resumeProviderSession,
+            ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
             // A desktop window that didn't hold the pane isn't shown or focused to the new terminal.
             presentation: 'background',

@@ -32,8 +32,17 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
-import { retirePairedRuntimeBrowserClientHostEnvironment } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
+import { keptSharedHostEnvironmentIds } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import {
+  clientHostRouteIdentities,
+  hasLoadedPairedRuntimeBrowserClientHosts
+} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  createRemovedRuntimeEnvironmentReconciler,
+  type RemovedRuntimeEnvironmentReconciler
+} from './catalog/runtime-environment-removed-transports'
+import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
 import {
   forgetPortForwardsOfRemovedEnvironments,
   registerRuntimeEnvironmentPortForwardHandlers
@@ -93,6 +102,20 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
   }
 })
 
+/** Servers anything on this desktop holds open: sockets, status owners, streams, browser routes.
+ *  Setups still pending are not listed: their key is the renderer's selector until they resolve,
+ *  and each re-checks its server's pairing before it registers. */
+function listHeldEnvironmentIds(): Set<string> {
+  const held = listRuntimeEnvironmentTransportIds()
+  for (const subscription of remoteRuntimeSubscriptions.values()) {
+    held.add(subscription.environmentId)
+  }
+  for (const environmentId of clientHostRouteIdentities.keys()) {
+    held.add(environmentId)
+  }
+  return held
+}
+
 /** Returns once the environment's client-hosted browser pages have been released. */
 export async function invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> {
   // Same-ID re-pairing must retire every transport authenticated as the former peer.
@@ -103,6 +126,11 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
   retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
+  if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
+    return
+  }
+  const { retirePairedRuntimeBrowserClientHostEnvironment } =
+    await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
   return retirePairedRuntimeBrowserClientHostEnvironment(
     environmentId,
     new Error('Runtime environment transport was invalidated')
@@ -128,9 +156,9 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** One registry read proves which servers are gone; their sessions and port forwards go with them. */
+/** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readSavedRuntimeEnvironmentIds(getUserDataPath())
+  const known = await readKnownRuntimeHostIds(getUserDataPath())
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {
@@ -141,13 +169,35 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
+let retireRemovedHosts: (() => Promise<void>) | null = null
+let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
+
+/** A share ended or was removed: its host's saved session goes now, not at a later restart. */
+export function retireStateOfEndedSharedHosts(): Promise<void> {
+  return retireRemovedHosts?.() ?? Promise.resolve()
+}
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
+  readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
+  removedServers?.stop()
+  // Settings' Remove invalidates its own server; a CLI or script removal only rewrites the
+  // registry, and the server's sockets would otherwise redial until restart (#20995).
+  const reconciler = createRemovedRuntimeEnvironmentReconciler({
+    // The kept shares load first, so the saved list is the read's last step: a same-id re-add
+    // written while they load is then in it, not in a gap between the read and the retirement.
+    load: async () => void (await keptSharedHostEnvironmentIds()),
+    readKnown: () => readKnownRuntimeHostIds(getUserDataPath()),
+    listHeldIds: listHeldEnvironmentIds,
+    retire: invalidateRuntimeEnvironmentTransport
+  })
+  removedServers = reconciler
+  retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
+    reconciler.request()
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
     await retireStateOfRemovedEnvironments(store)
     publishRuntimeEnvironmentCatalogChanged()
@@ -168,8 +218,12 @@ export async function registerRuntimeEnvironmentHandlers(
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
-  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, (environment, method, response) =>
-    recordHostRepoCatalogAnswer(store, environment, method, response)
+  registerRuntimeEnvironmentPassiveHandlers(
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    (environment, method, response) =>
+      recordHostRepoCatalogAnswer(store, environment, method, response),
+    store
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
@@ -202,6 +256,7 @@ export async function registerRuntimeEnvironmentHandlers(
   })
   await hostInitialization
   await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
+  reconciler.request()
   await retireStateOfRemovedEnvironments(store)
   await Promise.all(
     (await listEnvironments(getUserDataPath())).map(async (environment) => {

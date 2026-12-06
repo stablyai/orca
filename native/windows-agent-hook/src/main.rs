@@ -9,8 +9,10 @@
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 
+mod agent_process;
 mod bounded_stdin;
 
+use agent_process::AgentImages;
 use bounded_stdin::{read_json_payload, Limits};
 use std::env;
 use std::fs::File;
@@ -50,6 +52,8 @@ struct Agent {
     event_var: Option<&'static str>,
     /// Seen only by the calling script; agent hosts that run the exe directly get 0.
     exit_code: i32,
+    /// How the agent's own process is recognized; anything else first above the shells yields no identity.
+    images: AgentImages,
 }
 
 // Why first: Claude-compatible permission hooks fail closed on empty stdout (#14818).
@@ -66,6 +70,12 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: None,
             event_var: None,
             exit_code: 0,
+            // Native installs run claude.exe; npm and bun installs run Claude Code's package script.
+            images: AgentImages {
+                native: &["claude.exe"],
+                runtimes: &["node.exe", "bun.exe"],
+                entrypoints: &["\\@anthropic-ai\\claude-code"],
+            },
         }),
         "antigravity" => Some(Agent {
             source: "antigravity",
@@ -74,6 +84,11 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
+            images: AgentImages {
+                native: &["agy.exe"],
+                runtimes: &[],
+                entrypoints: &[],
+            },
         }),
         _ => None,
     }
@@ -135,7 +150,9 @@ fn run(agent: &Agent) {
     if let Some(event_var) = agent.event_var {
         form.push(("hook_event_name", var(event_var)));
     }
-    post(agent.source, &port, &token, &form, &payload);
+    // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
+    let identity = agent_process::capture(&agent.images);
+    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
 }
 
 fn var(name: &str) -> String {
@@ -169,7 +186,14 @@ fn endpoint_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload: &[u8]) {
+fn post(
+    source: &str,
+    port: &str,
+    token: &str,
+    form: &[(&str, String)],
+    payload: &[u8],
+    identity: Option<&str>,
+) {
     let Ok(port) = port.parse::<u16>() else {
         return;
     };
@@ -183,6 +207,16 @@ fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload:
         body.push(b'&');
     }
     append_form_field(&mut body, "payload", payload);
+    // Not `agentProcess`: an older Orca that can't check a Windows identity must not record one.
+    // Optional, so an event near the size cap still reports without it.
+    if let Some(identity) = identity {
+        let mut field = Vec::with_capacity(160);
+        field.push(b'&');
+        append_form_field(&mut field, "windowsAgentProcess", identity.as_bytes());
+        if body.len() + field.len() <= REQUEST_BYTE_LIMIT {
+            body.extend_from_slice(&field);
+        }
+    }
     // The listener rejects a larger body, so skip the connection and the wait.
     if body.len() > REQUEST_BYTE_LIMIT {
         return;
@@ -216,13 +250,15 @@ fn arm(stream: &TcpStream, deadline: Instant) -> bool {
         && stream.set_write_timeout(Some(remaining)).is_ok()
 }
 
-/// `name=value` with the value percent-encoded exactly as curl's `--data-urlencode` does.
+/// `name=value` using `application/x-www-form-urlencoded` (`+` for space, matching `URLSearchParams`).
 fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     body.extend_from_slice(name.as_bytes());
     body.push(b'=');
     for &byte in value {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+        if byte == b' ' {
+            body.push(b'+');
+        } else if byte.is_ascii_alphanumeric() || matches!(byte, b'*' | b'-' | b'.' | b'_' | b'~') {
             body.push(byte);
         } else {
             body.extend_from_slice(&[
@@ -231,5 +267,28 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
                 HEX[usize::from(byte & 15)],
             ]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{append_form_field, REQUEST_BYTE_LIMIT};
+
+    #[test]
+    fn encodes_spaces_as_plus_and_percent_encodes_plus() {
+        let mut body = Vec::new();
+        append_form_field(&mut body, "payload", b"{\"a\": \"hello world + *\"}");
+        assert_eq!(
+            String::from_utf8(body).unwrap(),
+            "payload=%7B%22a%22%3A+%22hello+world+%2B+*%22%7D"
+        );
+    }
+
+    #[test]
+    fn spaced_large_payload_stays_within_request_limit() {
+        let payload = "a ".repeat(400_000);
+        let mut body = Vec::new();
+        append_form_field(&mut body, "payload", payload.as_bytes());
+        assert!(body.len() <= REQUEST_BYTE_LIMIT);
     }
 }

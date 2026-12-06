@@ -6,16 +6,24 @@ import { markStructuredAgentSessionLaunchesPublished } from '../../lib/agent-ses
 import type { WorktreeRuntimeOwnerState } from '../../lib/workspace/ownership/worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from '../../lib/workspace/ownership/worktree-runtime-owner'
 import { applyWebSessionTabsSnapshot } from '../web-session-tabs-sync/snapshots/snapshot-api'
+import { applyWebSessionTabsSnapshotWithContext } from '../web-session-tabs-sync/snapshots/apply-snapshot'
+import { publishPresentationRecords } from '../web-session-tabs-sync/snapshots/presentation-record-drafts'
 import { applyWebSessionTabsStorePatch } from '../web-session-tabs-sync/snapshots/store-patch'
 import { receivedAgentSenderPublications } from '../web-session-tabs-sync/tracking/received-agent-sender-publications'
-import type { WebSessionTabsSyncState } from '../web-session-tabs-sync/state'
+import type {
+  WebSessionTabsBatchContext,
+  WebSessionTabsSyncState
+} from '../web-session-tabs-sync/state'
 import {
   admitRetiredValueUnderAuthority,
   noteRetiredValue,
   sameSessionTabsPublicationLineage
 } from '../web-session-tabs-sync/tracking/publisher-identity-fences'
-import { isKnownStructuredSessionWorktree } from '../native-chat/local-sessions/local-structured-session-tab-retirement'
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
+import {
+  hasMissingAgentSessionTab,
+  isKnownStructuredSessionWorktree,
+  isVersionOnlyStructuredSessionRepeat
+} from '../native-chat/local-sessions/local-structured-session-tab-retirement'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -69,18 +77,6 @@ export type StructuredSessionSnapshotApplyOptions = {
   onDrawnChatLabel?: (change: DrawnChatLabel) => void
   /** Stream frames: one that repeats the last applied frame at a newer version only advances the cursor. */
   skipVersionOnlyRepeats?: boolean
-}
-
-function differsOnlyInVersion(
-  applied: RuntimeMobileSessionTabsResult | undefined,
-  next: RuntimeMobileSessionTabsResult
-): boolean {
-  if (!applied) {
-    return false
-  }
-  const { snapshotVersion: _applied, ...appliedContent } = applied
-  const { snapshotVersion: _next, ...nextContent } = next
-  return structuralValuesEqual(appliedContent, nextContent)
 }
 
 export function applyStructuredSessionTabSnapshots(
@@ -150,6 +146,10 @@ export function applyLocalStructuredSessionTabSnapshots<
   changedAgentPaneKeys?: Set<string>
 ): State {
   let next = state
+  let working: State | null = null
+  let batchContext: WebSessionTabsBatchContext | undefined
+  let mergedPatch: Partial<WebSessionTabsSyncState> = {}
+  let patchApplied = false
   let registriesGrew = false
   // Received sender scopes apply before any tab check below can drop their frame.
   const received = next.agentSenderPublicationsByHost ?? {}
@@ -158,8 +158,9 @@ export function applyLocalStructuredSessionTabSnapshots<
     next = { ...next, agentSenderPublicationsByHost: publications }
   }
   for (const snapshot of snapshots) {
+    const current = working ?? next
     // Local inventory must not rewrite paired/SSH panes; execution hosts own their tabs.
-    if (getExecutionHostIdForWorktree(next, snapshot.worktree) !== 'local') {
+    if (getExecutionHostIdForWorktree(current, snapshot.worktree) !== 'local') {
       continue
     }
     // Forced none-epoch placeholders prove no absence: neither apply nor record, which would retire the renderer epoch. Retain cursor to fence genuinely stale frames.
@@ -184,16 +185,26 @@ export function applyLocalStructuredSessionTabSnapshots<
       registriesGrew = true
       continue
     }
+    const sameVersion =
+      prior !== undefined && sharesLineage && snapshot.snapshotVersion === prior.snapshotVersion
     if (
       prior &&
       sharesLineage &&
-      (options.reacceptCurrentVersion
-        ? snapshot.snapshotVersion < prior.snapshotVersion
-        : snapshot.snapshotVersion <= prior.snapshotVersion)
+      (snapshot.snapshotVersion < prior.snapshotVersion ||
+        (sameVersion && !options.reacceptCurrentVersion && options.authoritative !== true))
     ) {
       continue
     }
     const effectiveSnapshot = suppressCancelledStructuredSessionTabs(snapshot, { kind: 'local' })
+    const drawn = options.framesDraw?.(snapshot.worktree) === true
+    const existingTabs = current.unifiedTabsByWorktree[snapshot.worktree]
+    if (
+      sameVersion &&
+      !options.reacceptCurrentVersion &&
+      (drawn || !hasMissingAgentSessionTab(existingTabs, effectiveSnapshot.tabs))
+    ) {
+      continue
+    }
     for (const tab of effectiveSnapshot.tabs) {
       if (tab.type === 'agent-session') {
         options.onAcceptedAgentSession?.(snapshot.worktree, tab.sessionId)
@@ -201,33 +212,47 @@ export function applyLocalStructuredSessionTabSnapshots<
     }
     const versionOnlyRepeat =
       options.skipVersionOnlyRepeats === true &&
-      prior?.publicationEpoch === snapshot.publicationEpoch &&
-      differsOnlyInVersion(prior.applied, effectiveSnapshot)
-    const drawn = !versionOnlyRepeat && options.framesDraw?.(snapshot.worktree) === true
+      isVersionOnlyStructuredSessionRepeat(prior, effectiveSnapshot, existingTabs, drawn)
     if (!versionOnlyRepeat) {
-      // Runs for a drawn workspace too: its tab-id, focus and close-intent ledgers still follow the host.
-      const patch = applyWebSessionTabsSnapshot(
-        next,
-        projectLocalStructuredSessionTabs(effectiveSnapshot),
-        owner,
-        now,
-        {
-          contentScope: 'agent-session',
-          preserveLocalLayout: true,
-          terminalPtyMode: 'local'
-        },
-        changedAgentPaneKeys
-      )
+      const projected = projectLocalStructuredSessionTabs(effectiveSnapshot)
+      const applyOptions = {
+        contentScope: 'agent-session' as const,
+        preserveLocalLayout: true,
+        terminalPtyMode: 'local' as const
+      }
       if (drawn) {
+        // Runs for a drawn workspace too: its tab-id, focus and close-intent ledgers still follow the host.
+        applyWebSessionTabsSnapshot(
+          current,
+          projected,
+          owner,
+          now,
+          applyOptions,
+          changedAgentPaneKeys
+        )
         // Main's frames own this workspace's tabs, so the patch (tab structure only here) is dropped.
         for (const change of drawnChatLabelChanges(
-          next.unifiedTabsByWorktree[snapshot.worktree] ?? [],
+          current.unifiedTabsByWorktree[snapshot.worktree] ?? [],
           effectiveSnapshot
         )) {
           options.onDrawnChatLabel?.(change)
         }
       } else {
-        next = patch === next ? next : ({ ...next, ...patch } as State)
+        working ??= { ...next }
+        batchContext ??= { changedAgentPaneKeys, changedRecords: new Set(), openFilesIndex: null }
+        const patch = applyWebSessionTabsSnapshotWithContext(
+          working,
+          projected,
+          owner,
+          now,
+          batchContext,
+          applyOptions
+        )
+        if (patch !== working) {
+          patchApplied = true
+          mergedPatch = { ...mergedPatch, ...patch }
+          Object.assign(working, patch)
+        }
       }
     }
     if (isWorktreeRetraction(effectiveSnapshot)) {
@@ -257,6 +282,10 @@ export function applyLocalStructuredSessionTabSnapshots<
       snapshot.worktree,
       noteRetiredValue(epochHistory, snapshot.publicationEpoch, 8)
     )
+  }
+  if (working && batchContext && (patchApplied || batchContext.changedRecords.size > 0)) {
+    publishPresentationRecords(batchContext, mergedPatch)
+    next = { ...working, ...mergedPatch }
   }
   releaseCursorsOfRemovedWorktrees(next, registriesGrew)
   return next

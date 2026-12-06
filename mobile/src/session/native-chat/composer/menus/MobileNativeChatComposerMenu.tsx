@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type HostInstance } from
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import { isFolderPath } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
@@ -47,8 +47,8 @@ const HEADINGS: Partial<Record<ComposerMenuRow['kind'], string>> = {
   command: 'Commands',
   skill: 'Skills',
   file: 'Files',
-  member: 'Bots',
-  bot: 'Bots'
+  member: 'Agents',
+  bot: 'Agents'
 }
 
 export function MobileNativeChatComposerSuggestions({
@@ -193,12 +193,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: {
     maxHeight: COMPOSER_MENU_MAX_HEIGHT
   },
+  // A list's section header: sentence case, at the rows' edge.
   heading: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    ...type.sectionHeader,
+    color: colors.textSecondary,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs
@@ -215,7 +213,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center'
   },
   rowPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   icon: {
     marginTop: 2
@@ -239,7 +237,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 13.5
   },
   memberName: {
-    fontSize: 14
+    ...type.rowTitle
   },
   hint: {
     flexShrink: 1,

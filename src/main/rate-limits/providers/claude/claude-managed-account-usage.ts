@@ -9,6 +9,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runt
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { claudeUsageUnavailable, makeClaudeUsageResult } from './claude-usage-result'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 
 /** Derive host account folders from account ids, never stored paths. */
 export type InactiveClaudeAccount = {
@@ -21,6 +22,36 @@ export type InactiveClaudeAccount = {
 export async function fetchInactiveClaudeAccountUsage(
   account: InactiveClaudeAccount,
   options: ClaudeManagedAccountUsageOptions = {}
+): Promise<ProviderRateLimits> {
+  const limits = await readInactiveClaudeAccountUsage(account, options)
+  // A failure before any login was read still belongs to the account it was for.
+  return limits.usageMetadata?.attemptedAccount || limits.status === 'ok'
+    ? limits
+    : withAttemptedAccount(limits, account)
+}
+
+function withAttemptedAccount(
+  limits: ProviderRateLimits,
+  account: InactiveClaudeAccount
+): ProviderRateLimits {
+  if (account.managedAuthRuntime === 'wsl' && !account.wslDistro) {
+    return limits
+  }
+  const attemptedAccount =
+    account.managedAuthRuntime === 'wsl'
+      ? { accountId: account.id, runtime: 'wsl' as const, wslDistro: account.wslDistro ?? null }
+      : {
+          // The reserved key is System default's, which has no saved id.
+          accountId: account.id === HOST_SYSTEM_DEFAULT_USAGE_IDS.claude ? null : account.id,
+          runtime: 'host' as const,
+          wslDistro: null
+        }
+  return { ...limits, usageMetadata: { ...limits.usageMetadata, attemptedAccount } }
+}
+
+async function readInactiveClaudeAccountUsage(
+  account: InactiveClaudeAccount,
+  options: ClaudeManagedAccountUsageOptions
 ): Promise<ProviderRateLimits> {
   if (account.managedAuthRuntime !== 'wsl') {
     // Covered accounts share System Default usage and launch routing.
@@ -63,7 +94,8 @@ function readLogin(
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
-    networkProxySettings: options.networkProxySettings
+    networkProxySettings: options.networkProxySettings,
+    rejectedTokensByHome: options.rejectedTokensByHome
   })
   options.readsByHome?.set(authPreparation.configDir, read)
   return read

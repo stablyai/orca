@@ -12,7 +12,6 @@ import type {
   WorkspaceSleepHost,
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
-  WorkspaceSleepRequest,
   WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
@@ -182,7 +181,7 @@ async function stopChats(
 }
 
 /** Hide panes/browsers, stop host-owned terminals and chats, then await all batch chats before suspending VMs; reopening keeps the VM alive. */
-async function sleepWorkspace(
+export async function sleepWorkspace(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
@@ -250,58 +249,4 @@ async function sleepWorkspace(
     receipts: chats.receipts,
     unverifiable: unverifiable || chats.lostContact
   }
-}
-
-/** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait. */
-export async function sleepWorkspaces(
-  deps: WorkspaceSleepDeps,
-  queue: WorkspaceSleepQueue,
-  request: WorkspaceSleepRequest,
-  admit?: WorkspaceChatStopAdmission
-): Promise<WorkspaceSleepOutcome[]> {
-  // Why unique: both copies of a twin share one id, and sleeping it sleeps the whole workspace.
-  const targets = [
-    ...new Map(request.targets.map((target) => [target.worktreeId, target])).values()
-  ]
-  const releases: (() => void)[] = []
-  const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
-  const batchChatsSettled = Promise.all(settled)
-  return Promise.all(
-    targets.map(async (target, index) => {
-      const chatsSettled = releases[index]
-      // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
-      const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
-        chatsSettled()
-      }
-      try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
-          kind: 'sleep',
-          run: () =>
-            sleepWorkspace(
-              deps,
-              target,
-              request.markChatsAsleep === true,
-              {
-                chatsSettled,
-                batchChatsSettled
-              },
-              reopened,
-              request.projectMovePauseId,
-              admit
-            ),
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
-        })
-        return outcome
-      } catch (error) {
-        chatsSettled()
-        return {
-          worktreeId: target.worktreeId,
-          failure: messageOf(error),
-          chatFailed: false,
-          receipts: []
-        }
-      }
-    })
-  )
 }

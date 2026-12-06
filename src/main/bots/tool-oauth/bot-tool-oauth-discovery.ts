@@ -34,6 +34,8 @@ export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
   lookup?: AddressLookup
   fetch?: OAuthFetch
+  /** An already-saved tool's server: a 400/403 refusal without OAuth metadata is key-only (`unsupported`), not `unavailable`. */
+  clientRefusalIsUnsupported?: boolean
 }
 
 const PROBE_DEADLINE_MS = 15_000
@@ -194,12 +196,20 @@ export async function discoverBotToolAuth(
       return { kind: 'unavailable' }
     }
     const open = answer.status >= 200 && answer.status < 300 && answer.mcp
-    if (!open && answer.status !== 401) {
+    const clientRefusal =
+      options.clientRefusalIsUnsupported === true &&
+      (answer.status === 400 || answer.status === 403)
+    if (!open && answer.status !== 401 && !clientRefusal) {
       // A 404, a refusal or a web page is not an MCP server answering without a sign-in.
       return { kind: 'unavailable' }
     }
     // Some apps list tools to anyone and ask for a sign-in only when one runs: metadata decides.
-    const server = await findAuthServer(url, answer.challenge, options, answer.status === 401)
+    const server = await findAuthServer(
+      url,
+      answer.challenge,
+      options,
+      answer.status === 401 || clientRefusal
+    )
     if (server === 'none') {
       return open ? { kind: 'none' } : { kind: 'unsupported' }
     }

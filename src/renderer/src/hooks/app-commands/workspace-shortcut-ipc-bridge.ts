@@ -9,6 +9,7 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { createPageToggleHandlers } from '../../lib/app-commands/page-toggle-handlers'
+import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
@@ -40,7 +41,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(
       window.api.ui.onOpenWorkspaceBoard(() => {
         const store = useAppStore.getState()
-        if (store.activeView === 'settings') {
+        if (store.activeView === 'settings' || !isWorkspaceBoardAvailable(store.settings)) {
           return
         }
         runBuiltInOrReplacement('workspace.openBoard', () => {

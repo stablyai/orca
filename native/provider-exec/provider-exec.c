@@ -485,12 +485,20 @@ static struct proc_row *read_table(size_t *count) {
     return NULL;
 }
 
-// 1 tagged, 0 read in full without the tag, -1 unreadable right now.
+// launchd names the job a process runs in, and LaunchServices runs every app as a job of its own,
+// so an app a tool opened (open -a) inherits the tag yet names an app job. The watcher's own job is
+// excluded so a tool that inherited Orca's app job name is still reaped.
+#define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
+#define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
+
+// 1 tagged, 0 read in full without the tag or as another app's job, -1 unreadable right now.
 // Reads the environment the process was exec'd with; unreadable means not provably ours.
 static int carries_tree_tag(pid_t pid, const char *tag) {
     static char *args;
     static size_t args_max;
+    static const char *own_service;
     if (args == NULL) {
+        own_service = getenv("XPC_SERVICE_NAME");
         int max_mib[] = {CTL_KERN, KERN_ARGMAX};
         int max = 0;
         size_t max_size = sizeof max;
@@ -515,17 +523,24 @@ static int carries_tree_tag(pid_t pid, const char *tag) {
         p++;
     }
     size_t tag_length = strlen(tag);
+    int tagged = 0;
     for (int i = 0; p != NULL && p < end && (i < argc || *p != '\0'); i++) {
         const char *z = memchr(p, '\0', (size_t)(end - p));
         if (z == NULL) {
             return -1;
         }
-        if (i >= argc && (size_t)(z - p) == tag_length && memcmp(p, tag, tag_length) == 0) {
-            return 1;
+        size_t length = (size_t)(z - p);
+        if (i >= argc && length == tag_length && memcmp(p, tag, tag_length) == 0) {
+            tagged = 1;
+        } else if (i >= argc && length >= sizeof XPC_APP_SERVICE_ENTRY - 1 &&
+                   memcmp(p, XPC_APP_SERVICE_ENTRY, sizeof XPC_APP_SERVICE_ENTRY - 1) == 0 &&
+                   (own_service == NULL ||
+                    strcmp(p + sizeof XPC_SERVICE_ENTRY - 1, own_service) != 0)) {
+            return 0;
         }
         p = z + 1;
     }
-    return 0;
+    return tagged;
 }
 #elif defined(__linux__)
 static int read_row(pid_t pid, struct proc_row *row) {

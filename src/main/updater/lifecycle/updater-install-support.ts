@@ -1,4 +1,4 @@
-import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
+import { hasAutomaticInstallBlockingWork } from './automatic-install-blocking-work'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 import { app } from 'electron'
@@ -30,6 +30,7 @@ import {
   teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
@@ -49,16 +50,13 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
-    this.getAutoUpdater().setFeedURL({ provider: 'generic', url })
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
   protected allowsCurrentTeamUpdate(version: string): boolean {
-    return teamAllowsUpdate(
-      this.getTeamUpdatePolicy?.(),
-      this.teamUpdateApproval,
-      version,
-      this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
-    )
+    const routine = this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
+    const policy = this.getTeamUpdatePolicy?.()
+    return teamAllowsUpdate(policy, this.teamUpdateApproval, app.getVersion(), version, routine)
   }
 
   protected holdUpdateForTeamPolicy(version: string, scheduleRetry = true): boolean {
@@ -159,42 +157,40 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && this.getAutomaticUpdates?.() !== true) {
+    if (automatic && !this.isAutomaticDownloadAndInstallEnabled()) {
       this.cancelAutomaticInstall(version)
       return false
     }
 
     const wslHold = wslMoveInstallHold()
-    const hold = wslHold
-      ? { message: wslHold.message }
-      : automatic && hasInProcessTerminalSessions()
-        ? { ...updaterCodedMessage('automaticInstallTerminalBusy'), retryable: false }
-        : null
-    if (!hold) {
+    if (!wslHold && !(automatic && hasAutomaticInstallBlockingWork())) {
       return true
     }
 
-    if (wslHold) {
-      recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
-    }
     this.resetQuitForUpdateState()
     this.sendToMainWindow('updater:quitAndInstallAborted')
+    if (!wslHold) {
+      // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
+      this.sendStatus({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+      return false
+    }
+    recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
     this.sendInstallFailureStatus({
       state: 'error',
       version,
       retryAction: 'install',
-      ...hold
+      message: wslHold.message
     })
     return false
   }
 
   protected abstract isRequiredTeamUpdate(version: string): boolean
 
-  protected async prepareAutomaticInstall(version: string): Promise<boolean> {
+  protected async prepareRendererForInstall(version: string): Promise<boolean> {
     const window = this.getMainWindow()
     if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-      this.cancelAutomaticInstallPreparation = await prepareRendererForUpdate(window.webContents)
-      if (!this.cancelAutomaticInstallPreparation) {
+      this.cancelRendererInstallPreparation = await prepareRendererForUpdate(window.webContents)
+      if (!this.cancelRendererInstallPreparation) {
         this.resetQuitForUpdateState()
         this.sendInstallFailureStatus({
           state: 'error',
@@ -215,8 +211,8 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   }
 
   protected resetQuitForUpdateState(): void {
-    this.cancelAutomaticInstallPreparation?.()
-    this.cancelAutomaticInstallPreparation = null
+    this.cancelRendererInstallPreparation?.()
+    this.cancelRendererInstallPreparation = null
     this.quitAndInstallInProgress = false
     this.quittingForUpdate = false
     this.updateInstallCommitted = false

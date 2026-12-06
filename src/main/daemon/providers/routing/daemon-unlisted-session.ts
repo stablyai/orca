@@ -95,12 +95,12 @@ export async function readDaemonSessionListing(
 /** A close found no session: true when its history is unended and no daemon may still run it. */
 export async function isUnlistedLostSession(
   id: string,
-  historyReader: Pick<HistoryReader, 'probeRestorableHistory'> | null,
+  historyReader: Pick<HistoryReader, 'probeRestorableHistoryAsync'> | null,
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
 ): Promise<boolean> {
   return (
-    historyReader?.probeRestorableHistory(id).status === 'restorable' &&
+    (await historyReader?.probeRestorableHistoryAsync(id))?.status === 'restorable' &&
     !(await mayAnyDaemonRunSession(id, runtimeDir, daemons))
   )
 }

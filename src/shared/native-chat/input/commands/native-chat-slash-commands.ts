@@ -143,6 +143,7 @@ const OPENCODE_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'models', description: 'Open the model selector in Terminal', opensInTerminal: true },
   { name: 'agents', description: 'Choose the agent in Terminal', opensInTerminal: true },
   { name: 'sessions', description: 'Switch sessions in Terminal', opensInTerminal: true },
+  { name: 'resume', description: 'Resume a saved chat', opensInTerminal: true },
   { name: 'skills', description: 'Browse skills in Terminal', opensInTerminal: true },
   { name: 'mcps', description: 'Manage MCP servers in Terminal', opensInTerminal: true },
   { name: 'connect', description: 'Connect a provider in Terminal', opensInTerminal: true },
@@ -163,7 +164,10 @@ const OPENCODE_COMMANDS: readonly SlashCommandSuggestion[] = [
 ]
 
 const COMMANDS_BY_AGENT: Partial<Record<AgentType, readonly SlashCommandSuggestion[]>> = {
-  claude: CLAUDE_COMMANDS,
+  claude: [
+    ...CLAUDE_COMMANDS,
+    { name: 'resume', description: 'Resume a saved chat', opensInTerminal: true }
+  ],
   openclaude: OPENCLAUDE_COMMANDS,
   codex: CODEX_COMMANDS,
   omp: OMP_COMMANDS,

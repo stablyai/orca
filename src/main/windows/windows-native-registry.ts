@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module'
+import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 
 export type WindowsNativeRegistryValue = {
   name?: unknown
@@ -16,8 +16,10 @@ export type WindowsNativeRegistryModule = {
 
 export const WINDOWS_REG_SZ = 1
 export const WINDOWS_REG_EXPAND_SZ = 2
+export const WINDOWS_REG_DWORD = 4
+export const WINDOWS_REG_MULTI_SZ = 7
 
-const requireFromMain = createRequire(__filename)
+const requireFromMain = installSiblingRequire(__filename)
 
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   // Non-Windows installs omit this optional dependency; resolve it only when called.

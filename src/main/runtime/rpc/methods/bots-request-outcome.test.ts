@@ -5,8 +5,8 @@ import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { BOT_REQUEST_OUTCOME_METHOD } from './bots-request-outcome'
 
 // A handoff the receiving bot has answered, as the host's orchestration record holds it.
-const db = {
-  getBotRequest: () => ({}),
+const dbFor = (fromBotId: string | null) => ({
+  getBotRequest: () => ({ from_bot_id: fromBotId }),
   getMessageById: () => ({
     id: 'msg_1',
     thread_id: null,
@@ -17,12 +17,16 @@ const db = {
     { id: 'msg_2', body: 'Done.', payload: JSON.stringify({ botAnswer: true, requestId: 'msg_1' }) }
   ],
   getBotRequestOutcome: () => 'answered'
-}
+})
 
-function readAs(caller: RpcCallerIdentity, callerScope?: RpcCallerScope) {
+function readAs(
+  caller: RpcCallerIdentity,
+  callerScope?: RpcCallerScope,
+  fromBotId: string | null = 'bot-asks'
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
   const context = {
-    runtime: { getOrchestrationDb: () => db },
+    runtime: { getOrchestrationDb: () => dbFor(fromBotId) },
     caller,
     callerScope,
     pairedDeviceId: caller.kind === 'paired-device' ? caller.deviceId : undefined
@@ -45,6 +49,13 @@ describe('bots.request.outcome', () => {
     )
     expect(readAs({ kind: 'desktop' })).toEqual(desktop)
     expect(readAs({ kind: 'local-cli' })).toEqual(desktop)
+  })
+
+  it("leaves a project chat's reply mail as its own rows", () => {
+    expect(readAs({ kind: 'desktop' }, undefined, null)).toMatchObject({
+      answer: 'Done.',
+      mailIds: []
+    })
   })
 
   it('refuses an agent over a paired device', () => {
