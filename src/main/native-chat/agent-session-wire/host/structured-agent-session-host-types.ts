@@ -161,8 +161,6 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
-  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
-  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
