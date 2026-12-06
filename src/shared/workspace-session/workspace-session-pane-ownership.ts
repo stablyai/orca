@@ -67,6 +67,21 @@ export function parseOwnedEditorFileId(
   }
 }
 
+export function moveEditorFileId(
+  fileId: string,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  movePath: (filePath: string, runtimeKey: string) => string
+): string {
+  const owned = parseOwnedEditorFileId(fileId)
+  if (!owned) {
+    return movePath(fileId, 'local')
+  }
+  return owned.worktreeId === oldWorktreeId
+    ? ownedEditorFileId(movePath(owned.filePath, owned.runtimeKey), newWorktreeId, owned.runtimeKey)
+    : fileId
+}
+
 /** A diff tab's ID; a window and main mint the same one so either open reuses the tab. */
 export function diffEditorFileId(
   worktreeId: string,

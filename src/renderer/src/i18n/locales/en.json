@@ -1758,7 +1758,8 @@
       "iconPickErrors": {
         "notPng": "Repo icons must be PNG files.",
         "tooLarge": "Repo icon image must be 256KB or smaller."
-      }
+      },
+      "locateFolder": "Locate folder…"
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",

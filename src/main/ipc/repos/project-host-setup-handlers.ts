@@ -22,7 +22,8 @@ import {
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
-import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/folder-repo-git-conversion'
+import { updateProjectHostSetup } from '../../workspaces/catalog/folder-repo-git-conversion'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
@@ -54,6 +55,7 @@ export function registerProjectHostSetupHandlers(
   mainWindow: BrowserWindow,
   store: Store,
   metadata: RepositoryMetadataOwner,
+  notifyRename: OrcaRuntimeService['notifyWorktreeFolderRenamed'],
   ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
   ipc.handle(
@@ -83,19 +85,22 @@ export function registerProjectHostSetupHandlers(
         'project_host_setup_update_invalid_args'
       )
       assertWslMoveHostSetupIdWritable(store, args)
-      const result = await updateProjectHostSetupWithProvenKind(
+      const result = await updateProjectHostSetup(
         store,
         (setupArgs) => {
           assertWslMoveHostSetupIdWritable(store, setupArgs)
           return store.updateProjectHostSetup(setupArgs)
         },
-        args
+        args,
+        notifyRename
       )
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)
       }
       if ('worktreeBasePath' in args.updates && result.repo) {
         void prepareLocalWorktreeRootForRepo(store, result.repo)
+      }
+      if (result.repo && ('worktreeBasePath' in args.updates || 'path' in args.updates)) {
         invalidateAuthorizedRootsCache()
       }
       notifyReposChanged(mainWindow)

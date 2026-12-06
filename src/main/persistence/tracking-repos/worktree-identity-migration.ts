@@ -14,18 +14,27 @@ import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-ses
 import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 
 /** True when migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId) would overwrite state keyed by newWorktreeId (metadata aside). */
 export function hasWorktreeIdentityMigrationCollision(
   state: PersistedState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  moveFolderPaths = false
 ): boolean {
   const newWorkspaceKey = worktreeWorkspaceKey(newWorktreeId)
   // The reverse move edits a session only when the session already references the destination.
   const sessionCollides = (session: WorkspaceSessionState | undefined): boolean =>
     !!session &&
-    migrateWorkspaceSessionWorktreeIdentity(session, newWorktreeId, oldWorktreeId) !== null
+    migrateWorkspaceSessionWorktreeIdentity(
+      session,
+      newWorktreeId,
+      oldWorktreeId,
+      moveFolderPaths
+    ) !== null
   // Children keep the parent's instance id, which the move would replace with the old id's.
   return (
     newWorktreeId in state.worktreeLineageById ||
@@ -52,7 +61,8 @@ export function worktreeIdentityMigrationTouchesOtherHostSessions(
   newWorktreeId: string,
   hostId: ExecutionHostId,
   /** Two spellings of one checkout: another host's "last active workspace" pointer may follow. */
-  allowActivePointers = false
+  allowActivePointers = false,
+  moveFolderPaths = false
 ): boolean {
   const owned = new Set<ExecutionHostId>(workspaceSessionPartitionIdsForHost(hostId))
   return Object.entries(state.workspaceSessionsByHostId ?? {}).some(
@@ -62,7 +72,8 @@ export function worktreeIdentityMigrationTouchesOtherHostSessions(
       migrateWorkspaceSessionWorktreeIdentity(
         allowActivePointers ? withoutActivePointers(session) : session,
         oldWorktreeId,
-        newWorktreeId
+        newWorktreeId,
+        moveFolderPaths
       ) !== null
   )
 }
@@ -108,13 +119,45 @@ function worktreeKeyedRecords(state: WorktreeIdentityMigrationState): Record<str
   return records.filter((record) => record !== undefined)
 }
 
+function movedTaskFolderPaths(
+  meta: WorktreeMeta,
+  oldWorktreeId: string,
+  newWorktreeId: string
+): Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | null {
+  const oldPath = splitWorktreeIdForFilesystem(oldWorktreeId)?.worktreePath
+  const newPath = splitWorktreeIdForFilesystem(newWorktreeId)?.worktreePath
+  if (!oldPath || !newPath || (!meta.taskFolderRoot && !meta.taskFolderMembers)) {
+    return null
+  }
+  const moved = (path: string): string => rebasePathInsideRoot(path, oldPath, newPath) ?? path
+  return {
+    ...(meta.taskFolderRoot ? { taskFolderRoot: moved(meta.taskFolderRoot) } : {}),
+    ...(meta.taskFolderMembers
+      ? {
+          taskFolderMembers: meta.taskFolderMembers.map((member) => ({
+            ...member,
+            sourcePath: moved(member.sourcePath),
+            checkoutPath: moved(member.checkoutPath),
+            ...(member.gitdirPath ? { gitdirPath: moved(member.gitdirPath) } : {})
+          }))
+        }
+      : {})
+  }
+}
+
 /** Mutate worktree references in place (sessions are replaced); return whether anything changed so callers can gate persistence. */
 export function migrateWorktreeIdentity(
   state: WorktreeIdentityMigrationState,
   oldWorktreeId: string,
   newWorktreeId: string,
-  /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
-  mergeDestination = false
+  {
+    mergeDestination = false,
+    moveFolderPaths = false
+  }: {
+    /** Two spellings of one checkout: fold the destination's session rows in rather than overwrite. */
+    mergeDestination?: boolean
+    moveFolderPaths?: boolean
+  } = {}
 ): boolean {
   if (oldWorktreeId === newWorktreeId) {
     return false
@@ -139,9 +182,16 @@ export function migrateWorktreeIdentity(
   const newMeta = state.worktreeMeta[newWorktreeId]
   if (newMeta) {
     const prior = newMeta.priorWorktreeIds ?? []
-    if (!prior.includes(oldWorktreeId)) {
+    const movedPaths = moveFolderPaths
+      ? movedTaskFolderPaths(newMeta, oldWorktreeId, newWorktreeId)
+      : null
+    if (!prior.includes(oldWorktreeId) || movedPaths) {
       // Replace the row: saves memoize each row's JSON by reference, so an in-place edit is never written.
-      const withPrior = { ...newMeta, priorWorktreeIds: [...prior, oldWorktreeId] }
+      const withPrior = {
+        ...newMeta,
+        ...movedPaths,
+        priorWorktreeIds: prior.includes(oldWorktreeId) ? prior : [...prior, oldWorktreeId]
+      }
       state.worktreeMeta[newWorktreeId] = withPrior
       const byIdentity = state.worktreeMetaByIdentity ?? {}
       for (const identityKey of Object.keys(byIdentity)) {
@@ -208,8 +258,12 @@ export function migrateWorktreeIdentity(
       ? foldWorktreeSessionDestination(session, oldWorktreeId, newWorktreeId)
       : null
     return (
-      migrateWorkspaceSessionWorktreeIdentity(folded ?? session, oldWorktreeId, newWorktreeId) ??
-      folded
+      migrateWorkspaceSessionWorktreeIdentity(
+        folded ?? session,
+        oldWorktreeId,
+        newWorktreeId,
+        moveFolderPaths
+      ) ?? folded
     )
   }
   const localSession = state.workspaceSession && migrateSession(state.workspaceSession)

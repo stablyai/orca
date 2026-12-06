@@ -65,6 +65,10 @@ export function launchSleepingAgentSession(
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
   const resumeTarget = getResumeLaunchTarget(record.worktreeId)
+  const worktree = state.getKnownWorktreeById(
+    record.worktreeId,
+    getExecutionHostIdForWorktree(state, record.worktreeId)
+  )
   const startupPlan = buildAgentResumeStartupPlan({
     agent: record.agent,
     providerSession: record.providerSession,
@@ -73,7 +77,8 @@ export function launchSleepingAgentSession(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
-    launchCwd: state.getKnownWorktreeById(record.worktreeId)?.path
+    launchCwd: worktree?.path,
+    priorWorktreeIds: worktree?.priorWorktreeIds
   })
   if (!startupPlan) {
     toast.error(

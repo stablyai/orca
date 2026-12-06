@@ -12,10 +12,22 @@ import { isIdentityStampWorktreeMeta } from '../worktree-metadata/worktree-meta-
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { type MetadataLineageOperations, ownsRawIdBucket } from './metadata-lineage-operations'
 
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoMainWorktreeId } from '../../../../shared/worktree/id'
+import { hostWorktreeTargetForRepo } from '../../host-qualified-worktree-meta'
+import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
+
 const worktreeIdentityAdoptionContext = Symbol('WorktreeIdentityAdoption')
 type WorktreeIdentityAdoptionContext = {
   runtime: Pick<StoreRuntimeState, 'state'>
   metadata: MetadataLineageOperations
+}
+type WorktreeIdentityAdoptionOptions = {
+  replaceDestinationMeta?: boolean
+  mergeDestination?: boolean
+  moveFolderPaths?: boolean
+  /** Names the check that refused, for callers that log a one-time migration. */
+  onRefused?: (reason: string) => void
 }
 
 /** Moves a worktree's saved state to another id of the same checkout, never over saved state. */
@@ -34,49 +46,98 @@ export class WorktreeIdentityAdoption {
   adoptWorktreeIdentity(
     target: HostWorktreeTarget,
     newWorktreeId: string,
-    options: {
-      replaceDestinationMeta?: boolean
-      mergeDestination?: boolean
-      /** Names the check that refused, for callers that log a one-time migration. */
-      onRefused?: (reason: string) => void
-    } = {}
+    options: WorktreeIdentityAdoptionOptions = {}
   ): boolean {
-    const { runtime, metadata } = this[worktreeIdentityAdoptionContext]
-    const state = runtime.state
-    const destination = hostWorktreeTarget({ id: newWorktreeId, hostId: target.hostId })
-    const destinationAlias = composeWorktreeHostIdentity(target.hostId, newWorktreeId)
-    const stampKeys = state.worktreeIdentityAliases?.[destinationAlias] ?? []
-    const destinationMeta = [
-      state.worktreeMeta[newWorktreeId],
-      ...stampKeys.map((identityKey) => state.worktreeMetaByIdentity?.[identityKey])
-    ]
-    const refusal =
-      target.id === newWorktreeId
-        ? 'same id'
-        : !ownsRawIdBucket(state, target)
-          ? `source row belongs to host ${state.worktreeMeta[target.id]?.hostId}`
-          : !ownsRawIdBucket(state, destination)
-            ? `destination row belongs to host ${state.worktreeMeta[newWorktreeId]?.hostId}`
-            : !options.replaceDestinationMeta &&
-                !options.mergeDestination &&
-                destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta))
-              ? 'destination has saved metadata'
-              : !options.mergeDestination &&
-                  hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId)
-                ? 'destination has sessions or lineage'
-                : worktreeIdentityMigrationTouchesOtherHostSessions(
-                      state,
-                      target.id,
-                      newWorktreeId,
-                      target.hostId,
-                      options.mergeDestination === true
-                    )
-                  ? 'another host partition names the source'
-                  : null
-    if (refusal) {
-      options.onRefused?.(refusal)
+    const move = planWorktreeIdentityAdoption(
+      this[worktreeIdentityAdoptionContext],
+      target,
+      newWorktreeId,
+      options
+    )
+    if (!move) {
       return false
     }
+    move()
+    return true
+  }
+}
+
+export function relocateFolderWorkspaceIdentities(
+  context: WorktreeIdentityAdoptionContext,
+  repo: Repo,
+  path: string
+): { oldId: string; newId: string }[] {
+  const oldRoot = getRepoMainWorktreeId(repo)
+  const newRoot = getRepoMainWorktreeId({ ...repo, path })
+  const meta = context.metadata.getAllWorktreeMetaForHost('local', repo.id)
+  const oldIds = new Set([oldRoot, ...findExtraFolderWorkspaceIds(repo, meta)])
+  const moves = [...oldIds].map((oldId) => {
+    const newId = newRoot + oldId.slice(oldRoot.length)
+    const move = planWorktreeIdentityAdoption(
+      context,
+      hostWorktreeTargetForRepo(oldId, repo),
+      newId,
+      { moveFolderPaths: true }
+    )
+    if (!move || oldIds.has(newId)) {
+      throw new Error(`Cannot move the workspace without overwriting saved state: ${newId}`)
+    }
+    return { oldId, newId, move }
+  })
+  for (const { move } of moves) {
+    move()
+  }
+  return moves.map(({ oldId, newId }) => ({ oldId, newId }))
+}
+
+function planWorktreeIdentityAdoption(
+  { runtime, metadata }: WorktreeIdentityAdoptionContext,
+  target: HostWorktreeTarget,
+  newWorktreeId: string,
+  options: WorktreeIdentityAdoptionOptions = {}
+): (() => void) | null {
+  const { state } = runtime
+  const destination = hostWorktreeTarget({ id: newWorktreeId, hostId: target.hostId })
+  const destinationAlias = composeWorktreeHostIdentity(target.hostId, newWorktreeId)
+  const stampKeys = state.worktreeIdentityAliases?.[destinationAlias] ?? []
+  const destinationMeta = [
+    state.worktreeMeta[newWorktreeId],
+    ...stampKeys.map((identityKey) => state.worktreeMetaByIdentity?.[identityKey])
+  ]
+  const refusal =
+    target.id === newWorktreeId
+      ? 'same id'
+      : !ownsRawIdBucket(state, target)
+        ? `source row belongs to host ${state.worktreeMeta[target.id]?.hostId}`
+        : !ownsRawIdBucket(state, destination)
+          ? `destination row belongs to host ${state.worktreeMeta[newWorktreeId]?.hostId}`
+          : !options.replaceDestinationMeta &&
+              !options.mergeDestination &&
+              destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta))
+            ? 'destination has saved metadata'
+            : !options.mergeDestination &&
+                hasWorktreeIdentityMigrationCollision(
+                  state,
+                  target.id,
+                  newWorktreeId,
+                  options.moveFolderPaths
+                )
+              ? 'destination has sessions or lineage'
+              : worktreeIdentityMigrationTouchesOtherHostSessions(
+                    state,
+                    target.id,
+                    newWorktreeId,
+                    target.hostId,
+                    options.mergeDestination === true,
+                    options.moveFolderPaths
+                  )
+                ? 'another host partition names the source'
+                : null
+  if (refusal) {
+    options.onRefused?.(refusal)
+    return null
+  }
+  return () => {
     if (options.mergeDestination) {
       keepDestinationLineage(state, target.id, newWorktreeId)
     }
@@ -86,7 +147,6 @@ export class WorktreeIdentityAdoption {
     for (const identityKey of stampKeys) {
       delete state.worktreeMetaByIdentity?.[identityKey]
     }
-    metadata.migrateWorktreeIdentity(target, newWorktreeId, options.mergeDestination === true)
-    return true
+    metadata.migrateWorktreeIdentity(target, newWorktreeId, options)
   }
 }
