@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, type, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
@@ -91,9 +91,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   reason: {
     // Clear of most of the toggle's slop, so a press on the reason's first line selects text.
     marginTop: spacing.sm,
-    fontFamily: typography.monoFamily,
-    fontSize: 12,
-    lineHeight: 17,
+    ...type.codeDense,
     color: colors.textSecondary
   }
 }))
