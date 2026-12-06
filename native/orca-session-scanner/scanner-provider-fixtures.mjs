@@ -3,6 +3,16 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
+export async function writeFixture(path, content, time) {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(path, content)
+  if (time) await utimes(path, time, time)
+}
+
+function jsonLines(records) {
+  return records.map((record) => JSON.stringify(record)).join('\n') + '\n'
+}
+
 export const additional = [
   ['codex', 'codexSessionsDir', '2025/12/30/rollout-fixture.jsonl'],
   [
@@ -86,12 +96,14 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
     'project',
     'opencode2-fixture.json'
   )
-  await mkdir(dirname(shadowedLegacy), { recursive: true })
-  await writeFile(
+  await writeFixture(
     shadowedLegacy,
-    JSON.stringify({ id: 'opencode2-fixture', title: 'Shadowed legacy' })
+    JSON.stringify({
+      id: 'opencode2-fixture',
+      title: 'Shadowed legacy'
+    }),
+    olderFixture
   )
-  await utimes(shadowedLegacy, olderFixture, olderFixture)
   for (const [agent, key, relative] of additional) {
     const path = join(roots[key], relative)
     const time = new Date(
@@ -139,9 +151,7 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
         [message, { role: 'user', time: { created: time.getTime() } }],
         [part, { type: 'text', text: 'Prompt for opencode' }]
       ]) {
-        await mkdir(dirname(target), { recursive: true })
-        await writeFile(target, JSON.stringify(record))
-        await utimes(target, time, time)
+        await writeFixture(target, JSON.stringify(record), time)
       }
       continue
     }
@@ -186,9 +196,7 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
         }
       ]
     }
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, `${records.map((record) => JSON.stringify(record)).join('\n')}\n`)
-    await utimes(path, time, time)
+    await writeFixture(path, jsonLines(records), time)
     if (agent === 'antigravity') {
       const metadata = join(dirname(roots[key]), 'cache', 'conversation_metadata.json')
       await mkdir(dirname(metadata), { recursive: true })
@@ -228,16 +236,17 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
       ]) {
         const stamp = new Date(time.getTime() - offset)
         const source = join(roots[key], id, '.system_generated', 'logs', 'transcript.jsonl')
-        await mkdir(dirname(source), { recursive: true })
-        await writeFile(
+        await writeFixture(
           source,
-          `${JSON.stringify({
-            ...records[0],
-            content: text,
-            created_at: stamp.toISOString()
-          })}\n`
+          jsonLines([
+            {
+              ...records[0],
+              content: text,
+              created_at: stamp.toISOString()
+            }
+          ]),
+          stamp
         )
-        await utimes(source, stamp, stamp)
       }
       const full = join(dirname(path), 'transcript_full.jsonl')
       const shadowed = join(dirname(path), 'chunks', 'transcript', 'chunk_1.jsonl')
@@ -249,16 +258,12 @@ export async function seedProviderFixtures({ roots, workspace, olderFixture }) {
         'transcript.jsonl'
       )
       for (const target of [full, shadowed, artifact]) {
-        await mkdir(dirname(target), { recursive: true })
-        await writeFile(target, `${JSON.stringify(records[0])}\n`)
-        await utimes(target, time, time)
+        await writeFixture(target, jsonLines(records.slice(0, 1)), time)
       }
     }
     if (agent === 'omp') {
       const child = `${path.replace(/\.jsonl$/, '')}/fixture-task.jsonl`
-      await mkdir(dirname(child), { recursive: true })
-      await writeFile(child, `${records.map((record) => JSON.stringify(record)).join('\n')}\n`)
-      await utimes(child, time, time)
+      await writeFixture(child, jsonLines(records), time)
     }
   }
 }

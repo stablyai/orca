@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import {
   additional,
   indexedRows,
+  writeFixture,
   seedJournalFixtures,
   seedProviderFixtures
 } from './scanner-provider-fixtures.mjs'
@@ -44,7 +45,6 @@ if (providers) {
 }
 
 async function transcript(path, text, options = {}) {
-  await mkdir(dirname(path), { recursive: true })
   const user = {
     type: 'user',
     sessionId: options.id ?? sessionId,
@@ -52,12 +52,12 @@ async function transcript(path, text, options = {}) {
     cwd: options.cwd ?? join(fixture, 'workspace'),
     message: { role: 'user', content: text }
   }
-  await writeFile(
-    path,
-    ['{malformed json}', JSON.stringify(user), ...(options.extra ?? []), ''].join('\n')
-  )
   const modified = new Date((options.time ?? timestamp).getTime() + (options.time ? 1 : 0))
-  await utimes(path, modified, modified)
+  await writeFixture(
+    path,
+    ['{malformed json}', JSON.stringify(user), ...(options.extra ?? []), ''].join('\n'),
+    modified
+  )
 }
 
 const workspace = join(fixture, 'workspace')
@@ -88,9 +88,11 @@ async function bulkTranscripts() {
       }
     })
     if (n % 101 === 0) {
-      await mkdir(dirname(path), { recursive: true })
-      await writeFile(path, n === 101 ? `{${'x'.repeat(10 * 1024 * 1024)}\n` : 'not JSON\n')
-      await utimes(path, time, time)
+      await writeFixture(
+        path,
+        n === 101 ? `{${'x'.repeat(10 * 1024 * 1024)}\n` : 'not JSON\n',
+        time
+      )
       continue
     }
     const text = [{ type: 'text', text: `Synthetic prompt ${n} 🧪\nsecond line` }]
