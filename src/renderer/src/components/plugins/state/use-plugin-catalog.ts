@@ -80,7 +80,8 @@ export function usePluginCatalog({
   }, [teamCapabilities])
 
   const latestReadRef = useRef<Promise<PluginMarketplaceHostListing[] | null> | null>(null)
-  const readsInFlightRef = useRef(0)
+  // Why apart from latestReadRef: a settled latest read must not be joined while an older one runs.
+  const pendingLatestReadRef = useRef<Promise<PluginMarketplaceHostListing[] | null> | null>(null)
   /**
    * Reads the catalog and resolves the listings it shows, or null when the read failed. A read
    * a newer one superseded resolves that one's result, since only the newer one reaches the page.
@@ -90,7 +91,6 @@ export function usePluginCatalog({
       const requestId = ++requestRef.current
       requestPluginInstallCounts()
       const args = waitForRefresh ? { waitForRefresh: true as const } : {}
-      readsInFlightRef.current += 1
       const read = (async (): Promise<PluginMarketplaceHostListing[] | null> => {
         try {
           const [nextSources, nextListings] = await Promise.all([
@@ -118,16 +118,21 @@ export function usePluginCatalog({
           }
           return null
         } finally {
-          readsInFlightRef.current -= 1
           if (mountedRef.current && requestId === requestRef.current) {
             setLoading(false)
           }
         }
       })()
-      const settled: Promise<PluginMarketplaceHostListing[] | null> = read.then((result) =>
-        latestReadRef.current === settled || !latestReadRef.current ? result : latestReadRef.current
-      )
+      const settled: Promise<PluginMarketplaceHostListing[] | null> = read.then((result) => {
+        if (pendingLatestReadRef.current === settled) {
+          pendingLatestReadRef.current = null
+        }
+        return latestReadRef.current === settled || !latestReadRef.current
+          ? result
+          : latestReadRef.current
+      })
       latestReadRef.current = settled
+      pendingLatestReadRef.current = settled
       return settled
     },
     [previewCache]
@@ -136,13 +141,10 @@ export function usePluginCatalog({
     await readMarketplaceData(true)
   }, [readMarketplaceData])
   // Why not waitForRefresh: the preview read the cached catalog, so the cache already has the
-  // newer release; waiting on a fetch could hold the click for seconds. Why join a read in flight:
-  // superseding it would drop the listings it may still be waiting to refresh.
+  // newer release; waiting on a fetch could hold the click for seconds. Why join the latest read
+  // while it runs: superseding it would drop the listings it may still be waiting to refresh.
   const rereadCachedCatalog = useCallback(
-    () =>
-      readsInFlightRef.current > 0 && latestReadRef.current
-        ? latestReadRef.current
-        : readMarketplaceData(false),
+    () => pendingLatestReadRef.current ?? readMarketplaceData(false),
     [readMarketplaceData]
   )
 
