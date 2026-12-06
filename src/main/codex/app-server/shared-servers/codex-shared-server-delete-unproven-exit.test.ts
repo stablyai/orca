@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  KeptProviderRelayEndedError,
   installProviderRelayRoute,
   installProviderRelayRunGate,
   setProviderRelayRunPlacement
@@ -15,6 +16,7 @@ import {
   rememberKeptProviderRelay
 } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
+import { providerRelayRunGateInstalled } from '../../../provider-relay/provider-relay-run-liveness'
 import {
   EMPTY_RELAY_ATTACH,
   fakeProviderRelayChannel
@@ -49,6 +51,7 @@ import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 import { sharedCodexServerPool, type CodexSharedServerPool } from './codex-shared-server-pool'
 import {
+  failNextScriptedOpen,
   holdNextScriptedWrite,
   leaseOf,
   relayedPool,
@@ -248,7 +251,7 @@ async function keptChatOnPool(
       run: deleting,
       rootThreadIds: KEPT.rootThreadIds
     })
-  return { ...relayed, store: rig.store, asked, gate, remove }
+  return { ...relayed, host: rig.host, store: rig.store, asked, gate, remove }
 }
 
 type KeptChat = Awaited<ReturnType<typeof keptChatOnPool>>
@@ -398,6 +401,32 @@ it.skipIf(process.platform === 'win32')(
     read.resolve()
     expect(await removing).toBe(false)
     expect(scriptedRelays()).toHaveLength(2)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'refuses deletion when delivery stops before a kept reattach reports an ended relay',
+  async () => {
+    const kept = await keptChatOnPool()
+    kept.gate('kept')
+    listKeptRelay(kept)
+    await loseRelay(kept)
+
+    const reattaching = Promise.withResolvers<string | undefined>()
+    const completion = Promise.withResolvers<Error>()
+    failNextScriptedOpen((relay) => {
+      reattaching.resolve(relay.attach?.info.relayId)
+      return completion.promise
+    })
+    const removing = kept.remove()
+    const relayId = await reattaching.promise
+    kept.host.stopDelivery()
+    completion.resolve(new KeptProviderRelayEndedError(SESSION))
+
+    expect(relayId).toBe(RUN.relayId)
+    expect(providerRelayRunGateInstalled()).toBe(false)
+    expect(await removing).toBe(false)
+    expect(kept.asked).toEqual([SESSION])
   }
 )
 

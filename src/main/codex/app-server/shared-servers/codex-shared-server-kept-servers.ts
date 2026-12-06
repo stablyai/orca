@@ -142,7 +142,7 @@ export class CodexKeptServers {
     } catch (error) {
       if (error instanceof KeptProviderRelayEndedError) {
         try {
-          const current = await codexPooledRunGate(sessionId)
+          const current = await codexPooledRunGateForDelete(sessionId, captured)
           if (!current) {
             return { kind: 'ended' }
           }

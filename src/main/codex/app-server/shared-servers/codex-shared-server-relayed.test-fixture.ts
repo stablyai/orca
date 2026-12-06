@@ -55,9 +55,11 @@ export type ScriptedRelay = {
   detachFails: Error | null
 }
 
+type ScriptedOpenFailure = Error | ((relay: CodexAppServerRelayAs) => Promise<Error>)
+
 const scripted: {
   relays: ScriptedRelay[]
-  failOpen: Error | null
+  failOpen: ScriptedOpenFailure | null
   holdNext: { method: string; until: Deferred<void> } | null
 } = { relays: [], failOpen: null, holdNext: null }
 
@@ -65,8 +67,8 @@ export function scriptedRelays(): ScriptedRelay[] {
   return scripted.relays
 }
 
-export function failNextScriptedOpen(error: Error): void {
-  scripted.failOpen = error
+export function failNextScriptedOpen(failure: ScriptedOpenFailure): void {
+  scripted.failOpen = failure
 }
 
 /** The next relay opened holds its `method` requests until `until` settles. */
@@ -120,9 +122,9 @@ async function openScripted(
   relayAs: CodexAppServerRelayAs
 ): Promise<CodexRelay.OpenedCodexRelay> {
   if (scripted.failOpen) {
-    const error = scripted.failOpen
+    const failure = scripted.failOpen
     scripted.failOpen = null
-    throw error
+    throw typeof failure === 'function' ? await failure(relayAs) : failure
   }
   const launch = actual.codexRelayLaunch(relayAs, () => false)
   const connect = Promise.withResolvers<void>()
