@@ -16,8 +16,11 @@ import { getDefaultPersistedState } from '../../../shared/orca-profiles/constant
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { createProjectRuntimeGitRouter } from '../../workspaces/execution-host/project-runtime-git-router'
+import { pinExistingWslDriveProjectsToWindowsGit } from '../../wsl/filesystem/wsl-drive-project-upgrade-pin'
 
-const worktreeLinks = vi.hoisted(() => new Map<string, string[]>())
+// The test host has no `C:\` checkouts to read, so each repo's worktree links come from the map;
+// a missing entry reads as unreadable.
+const worktreeLinks = new Map<string, string[] | 'stalls'>()
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -29,12 +32,6 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-
-// The test host has no `C:\` checkouts to read, so each repo's worktree links come from the map.
-vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  readMainCheckoutWorktreeLinks: (repoPath: string) => worktreeLinks.get(repoPath) ?? []
-}))
 
 const UBUNTU = { kind: 'wsl', distro: 'Ubuntu' } as const
 const PINNED = { kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' } as const
@@ -58,8 +55,18 @@ function writeProfile(settings: Record<string, unknown>, repos: Repo[], projects
 const driveRepo = makeRepo({ id: 'drive', path: 'C:\\code\\app' })
 const driveProject = makeProject({ id: 'p-drive', sourceRepoIds: ['drive'] })
 
-function loadOnWindows() {
-  return withPlatform('win32', async () => createStore())
+// Load, then the startup pass that runs before the Git router installs.
+async function loadOnWindows() {
+  const store = await withPlatform('win32', async () => createStore())
+  await pinExistingWslDriveProjectsToWindowsGit(store, {
+    platform: 'win32',
+    readWorktreeLinks: async (repoPath) => {
+      const links = worktreeLinks.get(repoPath)
+      return links === 'stalls' ? new Promise(() => {}) : (links ?? null)
+    },
+    budgetMs: 20
+  })
+  return store
 }
 
 function gitDistroFor(store: Awaited<ReturnType<typeof createStore>>, cwd: string) {
@@ -167,9 +174,33 @@ describe('WSL-drive projects keep Windows Git when WSL hosts default on', () => 
     }
   })
 
-  it('changes no project off Windows', async () => {
+  it('pins when links are unreadable or stall, even with WSL hosts turned off', async () => {
+    const repos = [
+      makeRepo({ id: 'readable', path: 'C:\\readable' }),
+      makeRepo({ id: 'stalled', path: 'Z:\\stalled' })
+    ]
+    worktreeLinks.set('C:\\readable', ['C:/readable/.git/worktrees/feature'])
+    worktreeLinks.set('Z:\\stalled', 'stalls')
+    writeProfile(
+      { experimentalWslHosts: false, experimentalWslHostsDefaultedOn: true },
+      [driveRepo, ...repos],
+      [
+        driveProject,
+        makeProject({ id: 'p-readable', sourceRepoIds: ['readable'] }),
+        makeProject({ id: 'p-stalled', sourceRepoIds: ['stalled'] })
+      ]
+    )
+    const store = await loadOnWindows()
+    for (const repoId of ['drive', 'readable', 'stalled']) {
+      expect(preference(store, repoId)).toEqual(PINNED)
+    }
+  })
+
+  it('changes no project off Windows and settles the guard at load', async () => {
     writeProfile({}, [driveRepo], [driveProject])
     const store = await withPlatform('darwin', async () => createStore())
+    await pinExistingWslDriveProjectsToWindowsGit(store)
     expect(preference(store, 'drive')).toBeUndefined()
+    expect(store.getSettings().wslDriveProjectsPinnedToWindowsGit).toBe(true)
   })
 })

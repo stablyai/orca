@@ -37,7 +37,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
-import { pinExistingWslDriveProjectsToWindowsGit } from '../../../wsl/filesystem/wsl-drive-project-upgrade-pin'
+import { settleWslDriveProjectUpgradePinOnLoad } from '../../../wsl/filesystem/wsl-drive-project-upgrade-pin'
 import {
   normalizeLoadedAutomationRuns,
   normalizeLoadedHostSessions,
@@ -235,8 +235,8 @@ export function normalizeLoadedProfileState(
     ),
     onboarding: normalizedOnboarding
   }
-  // Before the Git router installs: WSL hosts defaulting on must not move existing projects' Git.
-  if (pinExistingWslDriveProjectsToWindowsGit(state, parsed.settings)) {
+  // Only the saved profile shows a pre-rollout opt-in; the startup pass pins the rest.
+  if (settleWslDriveProjectUpgradePinOnLoad(state.settings, parsed.settings)) {
     markNeedsSave()
   }
   return state
