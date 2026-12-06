@@ -164,8 +164,18 @@ describe.skipIf(process.platform === 'win32')(
     const tabId = 'tab-sta-23517'
     const leafId = '11111111-1111-4111-8111-111111111111'
 
+    // Held payloads model frames still in flight to main.
+    let heldOutput: { data: string; release: () => void }[] | null = null
+
     function bindAdapterOutput(receivedChunks: PublishedChunk[], onLoss?: () => void): void {
       adapter.onData((payload) => {
+        if (heldOutput) {
+          heldOutput.push({ data: payload.data, release: () => deliver(payload) })
+          return
+        }
+        deliver(payload)
+      })
+      const deliver = (payload: Parameters<Parameters<typeof adapter.onData>[0]>[0]): void => {
         const rawLength = payload.sequenceChars ?? payload.data.length
         const seq = runtime.onPtyData(
           payload.id,
@@ -175,7 +185,7 @@ describe.skipIf(process.platform === 'win32')(
           payload.transformed
         )
         receivedChunks.push({ data: payload.data, seq, rawLength })
-      })
+      }
       if (onLoss) {
         adapter.onWriteUnavailable((payload) => {
           onLoss()
@@ -186,6 +196,7 @@ describe.skipIf(process.platform === 'win32')(
 
     beforeEach(async () => {
       outputTimestamp = 0
+      heldOutput = null
       dir = mkdtempSync(join(tmpdir(), 'sta-23517-'))
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = join(dir, 'daemon.token')
@@ -748,6 +759,103 @@ describe.skipIf(process.platform === 'win32')(
       expect(
         filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
       ).toBe(afterRecovery)
+    })
+
+    it('keeps a drop of the connection that answered a reset reply pending for the next attach', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      // The process exits and a respawn starts a new provider generation under the same id.
+      sub.handle.forceKill()
+      await expect.poll(() => adapter.hasPty(ptyId)).toBe(false)
+      sub = createControllableSubprocess()
+      const respawned = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      expect(respawned.providerSequence).toMatchObject({ value: 0, generation: 'reset' })
+      // Before main reconciles the reply, its connection carries output and then drops.
+      sub.emitOutput('NEW_OUTPUT') // 10 chars -> main 25, daemon 10
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+      destroyActiveDaemonSockets(server, 'stream')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+      const detached = 'DETACHED_AFTER_RESET_REPLY_25' // 29 chars -> daemon 39
+      sub.emitOutput(detached)
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, respawned.providerSequence!, 15)
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(25)
+
+      const recovered = await adoptPane(adapter)
+      expect(recovered?.result.snapshot).toContain(detached)
+      expect(recovered?.result.snapshotSeq).toBe(25)
+      receivedChunks.length = 0
+      const afterRecovery = 'AFTER_RECOVERY' // 14 chars
+      sub.emitOutput(afterRecovery)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(39)
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
+      ).toBe(afterRecovery)
+    })
+
+    it('does not cap a hidden-tab snapshot on a refusal that dropped no connection', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      // A drop and main re-attach make hidden-tab restore read the provider snapshot.
+      destroyActiveDaemonSockets(server, 'stream')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+      sub.emitOutput('DETACHED_OUTPUT_WHILE_OFF') // 25 chars -> daemon 40, main 15
+      const seqBefore = runtime.getPtyOutputSequence(ptyId)
+      const attachResult = await adapter.attach(ptyId)
+      runtime.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        attachResult.providerSequence!,
+        seqBefore
+      )
+
+      // A live connection refusing input reports a loss without naming a dropped connection.
+      runtime.notePtyEndpointLoss(ptyId, undefined)
+      heldOutput = []
+      const inFlight = 'IN_FLIGHT!' // 10 chars, in the daemon snapshot but not yet at main
+      sub.emitOutput(inFlight)
+      await expect.poll(() => heldOutput?.map((chunk) => chunk.data).join('')).toBe(inFlight)
+
+      const handlers = new Map<string, (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown>()
+      setPtyHostBindings({
+        ipc: {
+          ...noopPtyIpcSurface,
+          handle: (channel, listener) => {
+            handlers.set(channel, listener)
+          }
+        }
+      })
+      installPtySnapshotIpcHandlers({
+        runtime,
+        pendingData: new PtyPendingDataDrainQueue(() => 'active')
+      })
+      const getSnapshot = handlers.get('pty:getMainBufferSnapshot')!
+      const snapshot = readMainBufferSnapshot(await getSnapshot(FAKE_IPC_EVENT, { id: ptyId }))
+      expect(snapshot.data).toContain(inFlight)
+      expect(snapshot.seq).toBe(25)
+
+      receivedChunks.length = 0
+      const held = heldOutput
+      heldOutput = null
+      for (const chunk of held ?? []) {
+        chunk.release()
+      }
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(25)
+      expect(filterChunksAfterSnapshotBaseline(snapshot, receivedChunks)).toBe('')
     })
   }
 )

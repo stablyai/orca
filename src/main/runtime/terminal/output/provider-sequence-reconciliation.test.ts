@@ -28,18 +28,13 @@ describe('splitEndpointLossesAtAttach', () => {
         3
       )
     ).toEqual({ lastBeforeSnapshot: { sequence: 15, connection: 2 }, afterSnapshot: [] })
-    // A live connection that refused input dropped no stream.
-    expect(splitEndpointLossesAtAttach(losses({ sequence: 9 }), 4)).toEqual({
-      lastBeforeSnapshot: undefined,
-      afterSnapshot: []
-    })
     // Without an answering connection every pending loss counts as before the snapshot.
     expect(
       splitEndpointLossesAtAttach(
-        losses({ sequence: 15, connection: 1 }, { sequence: 25 }),
+        losses({ sequence: 15, connection: 1 }, { sequence: 25, connection: 2 }),
         undefined
       )
-    ).toEqual({ lastBeforeSnapshot: { sequence: 25 }, afterSnapshot: [] })
+    ).toEqual({ lastBeforeSnapshot: { sequence: 25, connection: 2 }, afterSnapshot: [] })
   })
 
   it('keeps one loss per connection and bounds how many stay pending', () => {

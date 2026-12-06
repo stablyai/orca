@@ -120,7 +120,8 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
 
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
   notePtyEndpointLoss(ptyId: string, lostConnection?: number): void {
-    if (this.providerSequenceInitializedPtys.has(ptyId)) {
+    // A live connection that refused input dropped no stream, so nothing was detached.
+    if (this.providerSequenceInitializedPtys.has(ptyId) && lostConnection !== undefined) {
       this.providerSequenceEndpointLossesByPtyId.set(
         ptyId,
         recordEndpointLoss(this.providerSequenceEndpointLossesByPtyId.get(ptyId), {

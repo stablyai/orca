@@ -7,16 +7,13 @@ export type CreateOrAttachReply = CreateOrAttachResult & { answeringConnection?:
 export function providerSequenceFromCreateOrAttach(
   result: CreateOrAttachReply
 ): PtySpawnResult['providerSequence'] {
+  // Reset replies need it too: a drop of the answering connection still owes the next attach a re-anchor.
+  const connection =
+    result.answeringConnection !== undefined ? { connection: result.answeringConnection } : {}
   if (result.isNew) {
-    return { value: 0, generation: 'reset' }
+    return { value: 0, generation: 'reset', ...connection }
   }
   return typeof result.snapshot?.outputSequence === 'number'
-    ? {
-        value: result.snapshot.outputSequence,
-        generation: 'continued',
-        ...(result.answeringConnection !== undefined
-          ? { connection: result.answeringConnection }
-          : {})
-      }
+    ? { value: result.snapshot.outputSequence, generation: 'continued', ...connection }
     : undefined
 }

@@ -13,8 +13,8 @@ export function resolveEndpointLossAnchorSequence(
     : currentSequence
 }
 
-/** Main's sequence at an endpoint loss and the daemon connection that dropped, if one did. */
-export type EndpointLoss = { sequence: number; connection?: number }
+/** Main's sequence at an endpoint loss and the daemon connection that dropped. */
+export type EndpointLoss = { sequence: number; connection: number }
 
 // Older losses only matter to an attach answered on a connection that old.
 const MAX_PENDING_ENDPOINT_LOSSES = 8
@@ -42,10 +42,7 @@ export function splitEndpointLossesAtAttach(
   const before: EndpointLoss[] = []
   const after: EndpointLoss[] = []
   for (const loss of pending ?? []) {
-    // A live connection that refused input dropped no stream.
-    if (loss.connection !== undefined) {
-      ;(loss.connection < answeringConnection ? before : after).push(loss)
-    }
+    ;(loss.connection < answeringConnection ? before : after).push(loss)
   }
   return { lastBeforeSnapshot: before.at(-1), afterSnapshot: after }
 }
