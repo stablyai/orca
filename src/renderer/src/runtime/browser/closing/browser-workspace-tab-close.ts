@@ -48,16 +48,18 @@ export function closeBrowserWorkspaceTabOnHosts({
   const pending = collectPendingClientHostedBrowserCloses(state, {
     workspaceId,
     worktreeId,
-    environmentIds:
-      plan.hostEnvironmentIds.length > 0
-        ? plan.hostEnvironmentIds.filter((id): id is string => id !== null)
-        : getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
+    environmentIds: getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
   })
   if (plan.closesLocally) {
     // Local teardown with all owners unreachable needs durable intent: runtimes persist client-hosted pages and otherwise resurrect the dismissed tab on restart.
     state.recordClientHostedBrowserCloseIntents(pending)
     return plan
   }
+  // An owner the plan skipped as unknown gets no host close; hold its close in case it is paired again.
+  const asked = new Set(plan.hostEnvironmentIds)
+  state.recordClientHostedBrowserCloseIntents(
+    pending.filter((close) => !asked.has(close.environmentId))
+  )
   void settleBrowserWorkspaceTabCloseOnHosts({
     plan,
     worktreeId,
