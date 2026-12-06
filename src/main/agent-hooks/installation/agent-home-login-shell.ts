@@ -5,8 +5,10 @@ import { runProcess } from '@orca/process-host'
 const AGENT_HOME_MAX_LENGTH = 4096
 const AGENT_HOME_PROBE_MAX_OUTPUT_BYTES = 64 * 1024
 const AGENT_HOME_PROBE_TIMEOUT_MS = 8_000
-const AGENT_HOME_START_MARKER = '__ORCA_AGENT_HOME__='
-const AGENT_HOME_END_MARKER = '__ORCA_AGENT_HOME_END__'
+// NUL cannot appear in POSIX environment values, so NUL-prefixed markers cannot collide with
+// embedded marker text or trailing CR bytes inside the variable value.
+const AGENT_HOME_START_MARKER = '\0__ORCA_AGENT_HOME__='
+const AGENT_HOME_END_MARKER = '\0__ORCA_AGENT_HOME_END__'
 
 type AgentHomeEnvName = 'GROK_HOME' | 'KIRO_HOME'
 
@@ -35,42 +37,32 @@ function normalizeAgentHome(candidate: string): string | null {
   return candidate.replace(/\/+$/, '') || '/'
 }
 
-/** Extract and validate the marker-framed value emitted after any login-profile stdout noise. */
+/** Extract and validate the NUL-framed value emitted after any login-profile stdout noise. */
 export function extractLoginShellAgentHome(stdout: string): string | null {
-  // Match the start marker only at a line boundary so marker text inside a valid path is preserved.
-  const lfStart = stdout.lastIndexOf(`\n${AGENT_HOME_START_MARKER}`)
-  let valueStart = -1
-  if (lfStart !== -1) {
-    valueStart = lfStart + 1 + AGENT_HOME_START_MARKER.length
-  } else if (stdout.startsWith(AGENT_HOME_START_MARKER)) {
-    valueStart = AGENT_HOME_START_MARKER.length
-  }
-  if (valueStart === -1) {
+  const markerStart = stdout.lastIndexOf(AGENT_HOME_START_MARKER)
+  if (markerStart === -1) {
     return null
   }
-
-  // Use the final closing delimiter so an embedded end marker in a multiline value cannot bypass
-  // newline rejection.
-  const lfEnd = stdout.lastIndexOf(`\n${AGENT_HOME_END_MARKER}`)
-  const crlfEnd = stdout.lastIndexOf(`\r\n${AGENT_HOME_END_MARKER}`)
-  let markerEnd = -1
-  let isCrlf = false
-  if (crlfEnd >= valueStart && crlfEnd + 1 === lfEnd) {
-    markerEnd = crlfEnd
-    isCrlf = true
-  } else if (lfEnd >= valueStart) {
-    markerEnd = lfEnd
-  }
+  const valueStart = markerStart + AGENT_HOME_START_MARKER.length
+  const markerEnd = stdout.indexOf(AGENT_HOME_END_MARKER, valueStart)
   if (markerEnd === -1) {
     return null
   }
 
-  // Strip only the single trailing terminator matching the framing line ending so a trailing CR
-  // belonging to the environment value itself is still rejected by normalizeAgentHome.
-  const raw = stdout.slice(valueStart, markerEnd)
+  const afterEndMarker = stdout.slice(markerEnd + AGENT_HOME_END_MARKER.length)
+  const isCrlf = afterEndMarker.startsWith('\r\n')
+  if (!isCrlf && !afterEndMarker.startsWith('\n')) {
+    return null
+  }
+
+  // Require printenv's complete trailing line ending matching the frame's line ending so truncated
+  // values (including ones ending in CR) and unset variables are rejected.
   const lineEnding = isCrlf ? '\r\n' : '\n'
-  const rawValue = raw.endsWith(lineEnding) ? raw.slice(0, -lineEnding.length) : raw
-  return normalizeAgentHome(rawValue)
+  const raw = stdout.slice(valueStart, markerEnd)
+  if (!raw.endsWith(lineEnding)) {
+    return null
+  }
+  return normalizeAgentHome(raw.slice(0, -lineEnding.length))
 }
 
 function resolveLoginShell(): string {
@@ -89,11 +81,12 @@ async function readLoginShellAgentHome(
     const shell = resolveLoginShell()
     const shellName = basename(shell)
     const mode = shellName === 'sh' || shellName === 'dash' ? '-c' : '-lc'
-    // Frame printenv output with markers so login-profile banners cannot hide or spoof the value.
+    // Frame printenv output with NUL-prefixed markers so login-profile banners cannot hide or
+    // spoof the value, and marker text inside the value cannot collide with the framing.
     const probeCommand =
-      `printf '\\n${AGENT_HOME_START_MARKER}'; ` +
+      `printf '\\0__ORCA_AGENT_HOME__='; ` +
       `printenv ${envName} | head -c ${AGENT_HOME_MAX_LENGTH + 1}; ` +
-      `printf '\\n${AGENT_HOME_END_MARKER}\\n'`
+      `printf '\\0__ORCA_AGENT_HOME_END__\\n'`
     const result = await runProcess({
       program: shell,
       args: [mode, probeCommand],
