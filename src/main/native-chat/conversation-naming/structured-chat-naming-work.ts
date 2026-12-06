@@ -35,12 +35,14 @@ export function createStructuredChatNamingWork(deps: {
       const { sessionId } = record
       const job: NamingJob = jobs.get(sessionId) ?? { preparing: false }
       const pending = job.desired ?? job.executing
+      const explicitRequestSupersedesPendingAutomatic =
+        !automatic && pending?.automatic === true && pending.firstPrompt === undefined
       if (
         pending &&
         deps.applicable(pending) &&
         pending.record.providerContextBoundary?.operationId ===
           record.providerContextBoundary?.operationId &&
-        !(automatic && !pending.automatic && pending.firstPrompt === undefined)
+        !explicitRequestSupersedesPendingAutomatic
       ) {
         return
       }

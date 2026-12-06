@@ -33,9 +33,13 @@ const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
 const FAILURE_OUTPUT_ENTRIES = 32
 
-function hasCustomConversationNameRecipe(
-  settings: Pick<GlobalSettings, 'sourceControlAi'>
+function keepsAutomaticGeneration(
+  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
+  record: AgentSessionRecord
 ): boolean {
+  if (record.provider === 'antigravity' && settings.antigravityChatNaming === true) {
+    return true
+  }
   const recipe = settings.sourceControlAi?.actions?.conversationName
   return (
     !!recipe &&
@@ -245,7 +249,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     request.record = seeded
     request.firstPrompt = firstPrompt
     refresh(seeded.location.workspaceId, seeded.sessionId)
-    return hasCustomConversationNameRecipe(deps.getSettings()) ? request : null
+    return keepsAutomaticGeneration(deps.getSettings(), request.record) ? request : null
   }
 
   const observe = (
