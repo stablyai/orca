@@ -155,7 +155,7 @@ describe('antigravity per-chat session store', () => {
       clearOverrideAuthState: false,
       resumeNativeId: convId
     }
-    // 1. Cancelled migration stops before staging DB.
+    // 1. Cancelled migration stops before staging DB and never resurrects stale brain files on retry.
     let checks = 0
     await expect(
       prepareAntigravitySessionStore({
@@ -168,11 +168,12 @@ describe('antigravity per-chat session store', () => {
         }
       })
     ).rejects.toThrow('cancelled')
-    await expect(
-      lstat(
-        join(antigravitySessionSlotDir(dataDir, 'chat-cancel'), 'conversations', `${convId}.db`)
-      )
-    ).rejects.toThrow()
+    const cancelSlot = antigravitySessionSlotDir(dataDir, 'chat-cancel')
+    await expect(lstat(join(cancelSlot, 'conversations', `${convId}.db`))).rejects.toThrow()
+    await mkdir(join(cancelSlot, 'brain', convId), { recursive: true })
+    await writeFile(join(cancelSlot, 'brain', convId, 'stale.txt'), 'old')
+    const retried = await prepareAntigravitySessionStore({ ...base, sessionId: 'chat-cancel' })
+    await expect(lstat(join(retried.slotDir, 'brain', convId, 'stale.txt'))).rejects.toThrow()
 
     // 2. Uncommitted attempt leaves .migrating; cancelled commit preserves canonical & marker; retry commits cleanly.
     let cancelCommit = false
