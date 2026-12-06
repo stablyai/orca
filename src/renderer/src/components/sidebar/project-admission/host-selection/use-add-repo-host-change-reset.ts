@@ -29,13 +29,15 @@ export function useAddRepoHostChangeReset({
   }, [isOpen, onResetClosed, selectedHostId])
 
   useEffect(() => {
+    // Tracked on every change: a choice that left the selection alone must not mark a later settle as one.
+    const requestedChanged = previousRequestedHostIdRef.current !== requestedHostId
+    previousRequestedHostIdRef.current = requestedHostId
     if (!isOpen) {
       return
     }
     if (!wasOpenRef.current) {
       wasOpenRef.current = true
       previousSelectedHostIdRef.current = selectedHostId
-      previousRequestedHostIdRef.current = requestedHostId
       return
     }
     if (previousSelectedHostIdRef.current === selectedHostId) {
@@ -43,8 +45,6 @@ export function useAddRepoHostChangeReset({
     }
     // Clear host-scoped paths and pending defaults before switching targets can submit them.
     previousSelectedHostIdRef.current = selectedHostId
-    const settled = previousRequestedHostIdRef.current === requestedHostId
-    previousRequestedHostIdRef.current = requestedHostId
-    onResetHostScopedState({ settled })
+    onResetHostScopedState({ settled: !requestedChanged })
   }, [isOpen, onResetHostScopedState, requestedHostId, selectedHostId])
 }
