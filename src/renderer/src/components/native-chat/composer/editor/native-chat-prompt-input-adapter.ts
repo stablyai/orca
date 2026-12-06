@@ -6,6 +6,7 @@ import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
+import { removeEditorImageReferences } from './native-chat-composer-image-references'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
@@ -14,7 +15,6 @@ import {
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptText,
   promptTextOffset,
@@ -164,24 +164,9 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr))
       }
     }),
-    removeImageReferences: whenLive((attachmentId) => {
-      const { tr } = editor.state
-      editor.state.doc.descendants((node, position) => {
-        if (
-          node.type.name === NativeChatImageReference.name &&
-          node.attrs.attachmentId === attachmentId
-        ) {
-          // With the space inserted after it, so no gap is left where it sat.
-          const from = tr.mapping.map(position)
-          const to = from + node.nodeSize
-          tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-        }
-      })
-      // Undo must not bring back a chip whose image is gone.
-      if (tr.docChanged) {
-        editor.view.dispatch(tr.setMeta('addToHistory', false))
-      }
-    }),
+    removeImageReferences: whenLive((attachmentId) =>
+      removeEditorImageReferences(editor, attachmentId)
+    ),
     stagePastedText: whenLive((token) => {
       const pill = { type: NativeChatFileReference.name, attrs: { token } }
       editor.view.dispatch(closeHistory(editor.state.tr))
