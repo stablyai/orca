@@ -18,10 +18,19 @@ export async function loadCatalogFiles(
   requests: ReadonlyMap<string, number>,
   { files, listed, failed }: Pick<CatalogFetchState, 'files' | 'listed'> & { failed: Set<string> }
 ): Promise<boolean> {
+  // Why by object: paths with the same bytes share one blob and one buffer, so they count once.
+  const loadedObjects = new Map<string, Buffer>()
   let retainedBytes = 0
-  for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
+  for (const [path, file] of files) {
+    const object = listed.get(path)?.object
+    if (file?.bytes && !(object && loadedObjects.has(object))) {
+      retainedBytes += file.bytes.byteLength
+      if (object) {
+        loadedObjects.set(object, file.bytes)
+      }
+    }
   }
+  const queuedObjects = new Set<string>()
   const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
   let roundBytes = 0
   // List in request order only until the round fills, so paths past it wait for a later pass.
@@ -40,15 +49,24 @@ export async function loadCatalogFiles(
         files.set(path, null)
         continue
       }
-      if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
-        // Sequential reads keep only what extraction holds, so a catalog this large still loads.
-        return false
+      const loadedBytes = loadedObjects.get(found.object)
+      if (loadedBytes) {
+        files.set(path, { size: found.size, bytes: loadedBytes })
+        continue
       }
-      if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
-        return readCatalogRound(repository, reads, files, failed)
+      // Why only a new object: cat-file reads a repeated object once into one shared buffer.
+      if (!queuedObjects.has(found.object)) {
+        if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
+          // Sequential reads keep only what extraction holds, so a catalog this large still loads.
+          return false
+        }
+        if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
+          return readCatalogRound(repository, reads, files, failed)
+        }
+        roundBytes += found.size
+        retainedBytes += found.size
+        queuedObjects.add(found.object)
       }
-      roundBytes += found.size
-      retainedBytes += found.size
       reads.push({ kind: 'blob', path, object: found.object, size: found.size, executable: false })
     }
   }
