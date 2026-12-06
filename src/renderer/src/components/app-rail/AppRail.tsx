@@ -145,9 +145,9 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    'chatSplitWorkbench',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
-    'chatSplitWorkbench',
     'account'
   ]
   const shownCurrentDestination =
@@ -409,13 +409,13 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-3.5">
+          <ChatSplitRailButton tabStop={tabStopItem === 'chatSplitWorkbench'} />
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
           {workspaceBoardShown ? (
             <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
-          <ChatSplitRailButton tabStop={tabStopItem === 'chatSplitWorkbench'} />
           <AppRailAccountMenu
             help={help}
             milestones={milestones}
