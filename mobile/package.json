@@ -36,6 +36,7 @@
     "diff": "8.0.4",
     "dompurify": "3.5.1",
     "expo": "~58.0.22",
+    "expo-alternate-app-icons": "11.0.0",
     "expo-build-properties": "^58.0.12",
     "expo-camera": "^58.0.14",
     "expo-clipboard": "^58.0.4",
