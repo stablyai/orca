@@ -144,6 +144,7 @@ export function MobileDiffReviewRangeSheet({
                 : t('components.diffReviewDrawers.anAgentInWorkspace', 'Agent in this workspace')
             }
             selected={destination === 'agent'}
+            role="radio"
             onPress={() => setDestination('agent')}
             disabled={busy}
           />
@@ -153,6 +154,7 @@ export function MobileDiffReviewRangeSheet({
               number: controller.github?.prNumber ?? 0
             })}
             selected={destination === 'github'}
+            role="radio"
             onPress={() => setDestination('github')}
             disabled={busy || gitHubGone}
           />

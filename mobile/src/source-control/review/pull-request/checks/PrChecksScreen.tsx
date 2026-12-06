@@ -366,6 +366,7 @@ function CheckRow({
         url ? <Icon icon={ArrowUpRight} size={20} color={colors.faintForeground} /> : undefined
       }
       onPress={url ? () => openExternalLink(url) : undefined}
+      role={url ? 'link' : undefined}
       accessibilityLabel={
         url
           ? t('pullRequest.checksSection.openOnWeb', 'Open {{name}} on the web', {

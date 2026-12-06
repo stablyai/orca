@@ -148,6 +148,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
               title={copy.title}
               subtitle={copy.subtitle}
               selected={value === method}
+              role="radio"
               onPress={() => setMethod(value)}
               disabled={busy}
             />
