@@ -2392,7 +2392,8 @@
         "modified": "Modificados",
         "conflicts": "Conflitos"
       },
-      "conflict": "{{binding}} entra em conflito com {{titles}}."
+      "conflict": "{{binding}} entra em conflito com {{titles}}.",
+      "dashboardOff": "Painel desativado"
     },
     "network": {
       "proxyUrlErrors": {

@@ -707,6 +707,7 @@
         "conflicts": "충돌"
       },
       "conflict": "{{binding}}이(가) {{titles}}와(과) 충돌합니다.",
+      "dashboardOff": "대시보드 꺼짐",
       "groups": {
         "agents": "에이전트",
         "browser": "브라우저",

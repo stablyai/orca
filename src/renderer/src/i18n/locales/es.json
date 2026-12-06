@@ -732,7 +732,8 @@
         "modified": "Modificados",
         "conflicts": "Conflictos"
       },
-      "conflict": "{{binding}} entra en conflicto con {{titles}}."
+      "conflict": "{{binding}} entra en conflicto con {{titles}}.",
+      "dashboardOff": "Panel desactivado"
     },
     "network": {
       "proxyUrlErrors": {
