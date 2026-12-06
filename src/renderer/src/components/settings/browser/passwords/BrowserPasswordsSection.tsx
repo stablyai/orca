@@ -149,7 +149,8 @@ function BrowserPasswordsProfile({
       site: browserPasswordHostOf(item.origin),
       username: item.username,
       password: details.password,
-      note: details.note
+      note: details.note,
+      agentAccess: item.agentAccess ?? { mode: 'ask' }
     })
   }
 

@@ -7,6 +7,7 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       const [
         { BROWSER_CORE_METHODS },
         { BROWSER_IDENTITY_METHODS },
+        { BROWSER_PASSWORD_LOGIN_METHODS },
         { BROWSER_SCREENCAST_METHODS },
         { BROWSER_GRAB_METHODS },
         { BROWSER_EXTRA_METHODS },
@@ -17,6 +18,7 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       ] = await Promise.all([
         import('./browser/browser-core'),
         import('./browser/browser-identity-rpc'),
+        import('./browser/browser-password-login-rpc-methods'),
         import('./browser/browser-screencast'),
         import('./browser/browser-grab'),
         import('./browser/browser-extras'),
@@ -28,6 +30,7 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       return [
         ...BROWSER_CORE_METHODS,
         ...BROWSER_IDENTITY_METHODS,
+        ...BROWSER_PASSWORD_LOGIN_METHODS,
         ...BROWSER_SCREENCAST_METHODS,
         ...BROWSER_GRAB_METHODS,
         ...BROWSER_EXTRA_METHODS,

@@ -133,6 +133,8 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.extensionReload',
     'browser.identity.get',
     'browser.identity.set',
+    'browser.passwordLogin',
+    'browser.passwordLogins',
     'browser.profileClearCookies',
     'browser.profileClearDefaultCookies',
     'browser.profileClearGoogleCookies',
