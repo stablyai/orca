@@ -27095,7 +27095,8 @@
     "effortDefault": "默认",
     "chatChoicesNote": "没有 CLI 标志的 {{agent}} 模型或推理力度选项适用于聊天",
     "composedChoicesNote": "{{agent}} 的推理力度和速度选项包含在模型参数中",
-    "searchAgents": "搜索智能体…"
+    "searchAgents": "搜索智能体…",
+    "useAgentDefaults": "使用 {{agent}} 默认设置"
   },
   "wslMove": {
     "entry": {
@@ -30555,11 +30556,9 @@
     },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "description": "{{name}} 的主聊天将在 {{agent}} 上重新开始。当前对话会保留在历史记录中",
-      "kept": "保留：灵魂、记忆、自动化、连接器",
-      "notKept": "不保留：当前对话",
-      "threads": "已有 Orca 聊天的 Slack 话题会保留该聊天的智能体",
-      "action": "切换到 {{agent}}"
+      "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
+      "body": "主聊天将重新开始，记忆会保留",
+      "switch": "切换"
     },
     "paused": {
       "banner": "已暂停。在你重新开启之前，不会为你运行任何内容",

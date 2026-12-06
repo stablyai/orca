@@ -75,6 +75,7 @@ export const AgentLaunchPicker = memo(
     disabled,
     setupDisabled,
     selectAgentOnTab,
+    browseAgentTabs,
     portalContainer,
     emptyLabel,
     cli,
@@ -110,6 +111,9 @@ export const AgentLaunchPicker = memo(
     setupDisabled?: boolean
     /** Apply agent tabs directly and omit the launch surface footer. */
     selectAgentOnTab?: boolean
+    /** With selectAgentOnTab: another agent's tab only shows its models (or, with none, a defaults
+     *  row), so the form gets the agent with a model pick. */
+    browseAgentTabs?: boolean
     portalContainer?: HTMLElement | null
     emptyLabel?: string
     /** True when this launch is the terminal, so the closed field says "(CLI)". */
@@ -365,6 +369,7 @@ export const AgentLaunchPicker = memo(
                 draftScope={draftScope ?? ownDraftScope}
                 disabled={disabled}
                 selectAgentOnTab={selectAgentOnTab}
+                browseAgentTabs={browseAgentTabs}
                 initialQuery={initialQuery}
                 searchInputRef={setSearchInput}
                 defaultAgent={defaultAgent}

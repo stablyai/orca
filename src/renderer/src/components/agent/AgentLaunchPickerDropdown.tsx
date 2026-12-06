@@ -14,6 +14,7 @@ import {
 } from './AgentPickerAgentRail'
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
+import { agentDefaultsChoice } from './agent-launch-picker-model-rows'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
@@ -52,6 +53,9 @@ type AgentLaunchPickerDropdownProps = {
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
   selectAgentOnTab?: boolean
+  /** With selectAgentOnTab: another agent's tab only shows its models (or, with none, a defaults
+   *  row), so the form gets the agent with a model pick. */
+  browseAgentTabs?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -122,7 +126,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     onSelect: (next) => {
       setTerminalPane(false)
       showPane(next)
-      if (props.selectAgentOnTab && next !== agent) {
+      if (props.selectAgentOnTab && !props.browseAgentTabs && next !== agent) {
         props.onPick(next)
       }
     },
@@ -204,6 +208,7 @@ function AgentLaunchPickerPane({
   draftScope,
   disabled,
   selectAgentOnTab,
+  browseAgentTabs,
   initialQuery,
   searchInputRef,
   choices,
@@ -224,6 +229,7 @@ function AgentLaunchPickerPane({
   frame: (search: ReactNode) => ReactNode
   searchSlot: HTMLElement | null
 }) {
+  const t = useTranslate()
   const selected = value?.agent === entry.agent ? value : undefined
   const source = draftForEntry?.(entry)
   const setup = useAgentPickerSetup({
@@ -239,15 +245,18 @@ function AgentLaunchPickerPane({
   const current = agent === entry.agent
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
-  /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
-  const commit = (close: boolean, surface?: AgentPickerSurface) => {
-    const draft = setup.getDraft()
+  // Another agent, only browsed: a pick goes to the form, which may still decline it, so the pane
+  // keeps no unsaved choice and checks no row.
+  const browsing = Boolean(browseAgentTabs) && !current
+  /** Takes the pane's setup (or `from`) into the form; `surface` when the user named where it opens. */
+  const commit = (close: boolean, surface?: AgentPickerSurface, from?: AgentPickerDraft) => {
+    const draft = from ?? setup.getDraft()
     if (!draft) {
       return
     }
     const accepted = acceptAgentPickerArguments(entry, draft)
     const picked = surface ? { ...accepted, surface } : accepted
-    if (!setup.accept(picked, !close)) {
+    if (!browsing && !setup.accept(picked, !close)) {
       return
     }
     onPick(entry.agent, picked, entry, surface, permissionPicked.current)
@@ -257,6 +266,10 @@ function AgentLaunchPickerPane({
   }
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
+    if (browsing) {
+      commit(close, close ? entry.defaultSurface : undefined, draft)
+      return
+    }
     setup.change(draft)
     commit(close, close ? entry.defaultSurface : undefined)
   }
@@ -312,6 +325,12 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  const defaultsChoice = browsing
+    ? agentDefaultsChoice(entry, t, () => {
+        onPick(entry.agent)
+        onClose()
+      })
+    : undefined
   return (
     <AgentLaunchSetupPanel
       entry={entry}
@@ -330,7 +349,7 @@ function AgentLaunchPickerPane({
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
-        choices,
+        choices: defaultsChoice ? [defaultsChoice, ...(choices ?? [])] : choices,
         searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])]
       }}
       onDraftChange={(draft, edit) => {
@@ -348,6 +367,7 @@ function AgentLaunchPickerPane({
         }
       }}
       onPickModel={pickModel}
+      markCurrent={!browsing}
       onUse={(draft) => commit(true, draft.surface)}
     >
       {selectAgentOnTab || entry.textGeneration ? null : (

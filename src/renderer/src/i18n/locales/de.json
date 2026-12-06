@@ -28090,11 +28090,9 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",
-      "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
-      "threads": "Slack-Threads mit einem bestehenden Orca-Chat behalten den Agenten dieses Chats",
-      "action": "Zu {{agent}} wechseln"
+      "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
+      "body": "Der Home-Chat beginnt neu. Das Gedächtnis bleibt.",
+      "switch": "Wechseln"
     },
     "avatar": {
       "intake": {
@@ -30926,7 +30924,8 @@
     "noChat": "Kein Chat für {{agent}}",
     "noTerminal": "Kein Terminal für {{agent}}",
     "openAsChat": "Als Chat öffnen",
-    "openAsTerminal": "Als Terminal öffnen"
+    "openAsTerminal": "Als Terminal öffnen",
+    "useAgentDefaults": "{{agent}}-Standardeinstellungen verwenden"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",

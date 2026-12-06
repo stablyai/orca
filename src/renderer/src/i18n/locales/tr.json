@@ -30614,11 +30614,9 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",
-      "kept": "Korunanlar: ruh, bellek, otomasyonlar, bağlayıcılar",
-      "notKept": "Korunmayan: mevcut konuşma",
-      "threads": "Orca’da zaten bir sohbeti olan Slack yazışmaları aynı ajanı kullanmaya devam eder",
-      "action": "{{agent}} ajanına geç"
+      "titleWithModel": "{{name}}, {{agent}} · {{model}} ile değiştirilsin mi?",
+      "body": "Ana sohbet baştan başlar. Bellek korunur.",
+      "switch": "Değiştir"
     },
     "avatar": {
       "intake": {
@@ -31334,7 +31332,8 @@
     "noChat": "{{agent}} için sohbet yok",
     "noTerminal": "{{agent}} için terminal yok",
     "openAsChat": "Sohbet olarak aç",
-    "openAsTerminal": "Terminal olarak aç"
+    "openAsTerminal": "Terminal olarak aç",
+    "useAgentDefaults": "{{agent}} varsayılanlarını kullan"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

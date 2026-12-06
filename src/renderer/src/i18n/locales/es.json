@@ -27806,7 +27806,8 @@
     "noChat": "No hay chat para {{agent}}",
     "noTerminal": "No hay terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
-    "openAsTerminal": "Abrir como terminal"
+    "openAsTerminal": "Abrir como terminal",
+    "useAgentDefaults": "Usar los valores predeterminados de {{agent}}"
   },
   "wslMove": {
     "entry": {
@@ -28702,11 +28703,9 @@
     },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
-      "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial.",
-      "kept": "Se conserva: alma, memoria, automatizaciones, conectores",
-      "notKept": "El nuevo chat no incluye la conversación actual",
-      "threads": "Los hilos de Slack con un chat de Orca existente conservan el agente de ese chat",
-      "action": "Cambiar a {{agent}}"
+      "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
+      "body": "El chat principal empieza de cero. La memoria se conserva.",
+      "switch": "Cambiar"
     },
     "avatar": {
       "intake": {

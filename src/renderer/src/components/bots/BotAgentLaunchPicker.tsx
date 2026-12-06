@@ -3,10 +3,14 @@
 // The bot's agent with its model, effort and permissions: the agent picker, chat only, keeping a setup.
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
+import {
+  agentLaunchSetupModelLabel,
+  agentLaunchSetupState
+} from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
@@ -166,6 +170,7 @@ export function BotAgentLaunchPicker({
   disabled,
   inherit,
   keptPermission,
+  browseAgentTabs,
   onChange
 }: {
   /** The host's agent menu (`useBotAgentMenu`). */
@@ -187,8 +192,12 @@ export function BotAgentLaunchPicker({
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
-  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
-  onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  /** Another agent's tab only shows its models (or, with none, its defaults), so the owner picks one
+   *  before the agent changes. */
+  browseAgentTabs?: boolean
+  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one.
+   *  `modelLabel`: for another agent, the name of the model the setup saves. */
+  onChange: (setup: BotAgentSetup, permissionPicked?: boolean, modelLabel?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const carried =
@@ -224,20 +233,33 @@ export function BotAgentLaunchPicker({
   }, [openEntry, observeModel, hintedModel, draftForEntry])
   // A kept setup reseeds the panel's drafts from what the bot now has.
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
+  // Stable, so the memoized picker doesn't re-render for each new entries array.
+  const modelLabelOn = useLatestHandler(
+    (agent: BotAgent, draft: AgentPickerDraft, picked?: AgentPickerEntry) => {
+      const entry = picked ?? entries.find((candidate) => candidate.agent === agent)
+      return entry ? agentLaunchSetupModelLabel(entry, draft) : undefined
+    }
+  )
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
-    (agent, draft, _entry, _surface, permissionPicked) => {
+    (agent, draft, picked, _surface, permissionPicked) => {
       if (!isBotAgent(agent)) {
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const setup = botAgentSetupFromDraft(agent, draft)
+        // Named only when the switch saves the model; on defaults, background runs may differ.
+        const modelLabel =
+          agent !== value.agent && setup.launch?.model
+            ? modelLabelOn(agent, draft, picked)
+            : undefined
+        onChange(setup, permissionPicked, modelLabel)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
         onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
-    [onChange, value.agent, carried]
+    [onChange, value.agent, carried, modelLabelOn]
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =
@@ -282,6 +304,7 @@ export function BotAgentLaunchPicker({
         draftForEntry={draftForEntry}
         disabled={disabled}
         selectAgentOnTab
+        browseAgentTabs={browseAgentTabs}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}
         onPick={onPick}
