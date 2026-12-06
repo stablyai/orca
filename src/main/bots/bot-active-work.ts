@@ -51,7 +51,7 @@ type ItemRead = Pick<
   Partial<Pick<BotItem, 'chat' | 'question'>>
 
 /** `waiting`: a Waiting item, said apart from In progress ones, with its id for the check that it
- *  still waits when the note is said. */
+ *  still waits when the note is built. */
 export type BotItemInChat = {
   number: number
   key: string

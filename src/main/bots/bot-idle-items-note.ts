@@ -81,10 +81,11 @@ function workingIdleText(numbers: readonly number[]): string {
     : `[Orca: Items ${numbers.join(', ')} are In progress but nothing is running for them: ${fix}]`
 }
 
-/** The idle items as they stand now. The section may be a few seconds old, so a Waiting item this
- *  chat would be told of stays only while it still waits with no newer event since the read (not
- *  closed, and no wait linked since; a PR watch armed since is not an item event). When that check fails or runs past `timeoutMs` (at most
- *  `IDLE_WAITING_CHECK_MS`), only those Waiting items are left out this turn. */
+/** The idle items as of this check. The section may be a few seconds old, so a Waiting item this
+ *  chat would be told of stays only if, when checked, it still waits with no newer event since the
+ *  read (not closed, no wait linked; a PR watch armed since is not an item event). A change after the
+ *  check, while the turn's other reads finish, is not seen. When the check fails or runs past
+ *  `timeoutMs` (at most `IDLE_WAITING_CHECK_MS`), only those Waiting items are left out this turn. */
 export async function botIdleItemsNow(
   idle: readonly BotItemInChat[],
   {
@@ -121,7 +122,7 @@ export async function botIdleItemsNow(
 }
 
 /** A turn's idle items, checked now (`botIdleItemsNow`): those for its note, with the chat each is
- *  said in (asked once per chat), the items the note's memo knows the state of (not those left out
+ *  said in (each chat routed once, before any await), the items the note's memo knows the state of (not those left out
  *  unchecked, so what was said of them stays said), and on a look-around opening, its facts. */
 export async function botTurnIdleItems(
   work: Pick<BotActiveWorkSection, 'idle' | 'idleLookItems' | 'idleKnown'>,
@@ -143,24 +144,24 @@ export async function botTurnIdleItems(
 }> {
   const idle = work.idle ?? []
   const lookNumbers = new Set(turn.looking ? work.idleLookItems?.map(({ number }) => number) : [])
-  const routed = new Map<string, string | null>()
+  // Every chat is routed now, before the check is awaited: a route read later could add lineage
+  // entries to a cache another turn of this bot has since retired, which nothing would prune.
   const route = turn.sessionForChat
-  const sessionForChat =
-    route &&
-    ((chatId: string): string | null => {
-      if (!routed.has(chatId)) {
-        // A chat whose records can't be read is no one's this turn, like one the router can't
-        // place (null); the note keeps what it said of such an item.
-        let session: string | null
-        try {
-          session = route(chatId)
-        } catch {
-          session = null
-        }
-        routed.set(chatId, session)
+  const routed = new Map<string, string | null>()
+  for (const { chatId } of idle) {
+    if (route && !routed.has(chatId)) {
+      // A chat whose records can't be read is no one's this turn, like one the router can't place
+      // (null); the note keeps what it said of such an item.
+      let session: string | null
+      try {
+        session = route(chatId)
+      } catch {
+        session = null
       }
-      return routed.get(chatId) ?? null
-    })
+      routed.set(chatId, session)
+    }
+  }
+  const sessionForChat = route && ((chatId: string): string | null => routed.get(chatId) ?? null)
   const items = await botIdleItemsNow(
     idle,
     {

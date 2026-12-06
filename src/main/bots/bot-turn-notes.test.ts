@@ -195,10 +195,10 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
 
-// The live-work read is cached a few seconds: a Waiting item closed since is not named, while an In
-// progress one nothing runs for still is, and a failed check leaves out only the Waiting one. A
-// look-around opening checks each Waiting item it names, whichever chat owns it.
-it('names a Waiting item only while it still waits when the note is said', async () => {
+// The live-work read is cached a few seconds: a Waiting item closed before the check is not named,
+// while an In progress one nothing runs for still is, and a failed check leaves out only the Waiting
+// one. A look-around opening checks each Waiting item it names, whichever chat owns it.
+it('names a Waiting item only while it still waits when the note is built', async () => {
   const chat = { id: OWNER_CHAT, kind: 'home' as const, title: null }
   const section = {
     text: '',
@@ -268,4 +268,70 @@ it('names a Waiting item only while it still waits when the note is said', async
   const unreadable = await note(async () => new Map([['uid-7', 'e1']]), 'throws')
   expect(unreadable).not.toContain('nothing is running for it')
   expect(unreadable).toContain('Item 8 "Works" is In progress')
+})
+
+// The check reflects the item when it runs. The turn's other reads (here its recent chats) may still
+// be running then; a change in that window is not seen, and the note names the item once.
+it('checks a Waiting item when the note is built, while the turn may still read on', async () => {
+  const section = {
+    text: '',
+    key: 'k',
+    idle: [{ number: 7, key: 'e1', chatId: OWNER_CHAT, waiting: { uid: 'uid-7' } }]
+  }
+  const plan = async (closedBeforeCheck: boolean) => {
+    let waiting = !closedBeforeCheck
+    let checked = (): void => {}
+    const check = new Promise<void>((resolve) => {
+      checked = resolve
+    })
+    let release = (): void => {}
+    const sibling = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const notes = createBotTurnNotes({
+      audience: () => ({ kind: 'owner' }),
+      recentChats: async () => {
+        await sibling
+        return null
+      },
+      activeWork: async () => section,
+      endedTurns: async () => 0,
+      bot: () => ({ shares: [] }),
+      routeIdleItems: () => (chatId) => chatId,
+      waitingNow: async () => {
+        checked()
+        return new Map(waiting ? [['uid-7', 'e1']] : [])
+      }
+    })
+    const context = createBotTurnContext(
+      localBotHomeFilesystem,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      notes.recentChats,
+      notes.turnNote
+    )
+    context.launched(OWNER_CHAT, BOT, directory, { soul: '# Bot\n', memory: '# Memory\n' }, true, {
+      block: '',
+      name: 'Bot',
+      delivered: true,
+      rebuilt: false,
+      recorded: null
+    })
+    const planned = context.plan(
+      OWNER_CHAT,
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }] },
+      undefined
+    )
+    await check
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Closed after the check, while the recent chats are still read.
+    waiting = false
+    release()
+    return (await planned)?.text ?? ''
+  }
+  expect(await plan(true)).not.toContain('Item 7 has been Waiting')
+  expect(await plan(false)).toContain('Item 7 has been Waiting')
 })

@@ -25,7 +25,8 @@ describe('bots.items.set --status waiting', () => {
     links: BotItemLinkView[],
     eventId: string | null = 'e2',
     watched = false,
-    before: 'working' | 'waiting' = 'working'
+    before: 'working' | 'waiting' = 'working',
+    watchReadFails = false
   ) {
     shown.links = links
     shown.eventId = eventId
@@ -55,6 +56,7 @@ describe('bots.items.set --status waiting', () => {
       })
       expect(store.prWatchedItemUids([uid, 'other'])).toEqual([uid])
     }
+    let sets = 0
     const set = BOT_ITEMS_WRITE_METHODS.find((method) => method.name === 'bots.items.set')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
     const context = {
@@ -63,15 +65,29 @@ describe('bots.items.set --status waiting', () => {
           store: () => ({
             byNumber: async (n: number) => store.byNumber(n),
             get: async (id: string) => store.get(id),
-            set: async (...args: Parameters<BotItemsStore['set']>) => store.set(...args),
-            prWatchedItemUids: async (uids: readonly string[]) => store.prWatchedItemUids(uids)
+            set: async (...args: Parameters<BotItemsStore['set']>) => {
+              sets += 1
+              return store.set(...args)
+            },
+            // The store's own worker read, after the write committed.
+            prWatchedItemUids: async (uids: readonly string[]) => {
+              if (watchReadFails) {
+                throw new Error('bots DB worker busy')
+              }
+              return store.prWatchedItemUids(uids)
+            }
           })
         }
       }
     } as unknown as Parameters<typeof set.handler>[1]
     const result = await set.handler({ item: '1', status: 'waiting', note: 'CI' }, context)
+    const written = {
+      status: store.get(uid)?.status,
+      events: store.events(uid, 0, 50).map(({ kind }) => kind),
+      sets
+    }
     store.dispose()
-    return { warning: warningOf(result) }
+    return { warning: warningOf(result), written }
   }
 
   function warningOf(result: unknown): string | undefined {
@@ -96,6 +112,15 @@ describe('bots.items.set --status waiting', () => {
 
   it('warns again on a new wait for an item already Waiting', async () => {
     expect((await setWaiting([], 'e2', false, 'waiting')).warning).toBeDefined()
+  })
+
+  it('keeps the committed Waiting write, once, and drops only the warning when the PR-watch read fails', async () => {
+    const read = await setWaiting([])
+    const failed = await setWaiting([], 'e2', false, 'working', true)
+    expect(failed.warning).toBeUndefined()
+    expect(failed.written).toEqual(read.written)
+    expect(failed.written.status).toBe('waiting')
+    expect(failed.written.sets).toBe(1)
   })
 
   it('says nothing when the write changed nothing', async () => {
