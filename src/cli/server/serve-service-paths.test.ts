@@ -1,5 +1,4 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -60,7 +59,7 @@ describe.skipIf(process.platform !== 'linux')('serve systemd unit paths', () => 
   })
 
   it('uses the manager directory for install, status and uninstall alike', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-unit-dir-'))
+    const root = mkdtempSync(join('/var/tmp', 'orca-unit-dir-'))
     try {
       const managerDir = join(root, 'manager config', 'systemd', 'user')
       mkdirSync(managerDir, { recursive: true })

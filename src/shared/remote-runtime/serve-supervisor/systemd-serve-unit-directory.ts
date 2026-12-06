@@ -1,6 +1,11 @@
-import { isAbsolute, join, normalize } from 'node:path'
+import { isAbsolute, join, normalize, relative } from 'node:path'
 import { z } from 'zod'
-import type { ServeServiceRun } from '../../../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
+import type { ServeServiceRun } from './serve-service-unit-removal'
+
+function isWithin(parent: string, candidate: string): boolean {
+  const rel = relative(normalize(parent), normalize(candidate))
+  return rel === '' || (rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel))
+}
 
 function readUnitPaths(output: string): string[] {
   let reply: unknown
@@ -30,14 +35,13 @@ export async function resolveSystemdServeUnitDirectory(
   ])
   if (result.code === 0) {
     const paths = readUnitPaths(result.out)
-    const runtimeControl = runtimeDir && join(runtimeDir, 'systemd', 'user.control')
     // The persistent control path precedes the runtime control path in UnitPath.
     const control = paths.find(
       (path) =>
         isAbsolute(path) &&
         path.endsWith('/systemd/user.control') &&
-        !normalize(path).startsWith('/run/') &&
-        normalize(path) !== runtimeControl &&
+        !isWithin('/run', path) &&
+        !(runtimeDir && isWithin(runtimeDir, path)) &&
         paths.includes(path.slice(0, -'.control'.length))
     )
     if (control) {

@@ -18,7 +18,7 @@ import {
   resolveServeServiceManager,
   type ServeServiceSpec
 } from '../runtime/serve/supervision/serve-service-unit'
-import { resolveSystemdServeUnitDirectory } from '../runtime/serve/supervision/systemd-serve-unit-directory'
+import { resolveSystemdServeUnitDirectory } from '../../shared/remote-runtime/serve-supervisor/systemd-serve-unit-directory'
 import { resolveServiceCommand, resolveServicePath } from '../runtime/app-launch/serve-app-launcher'
 import {
   removeServeServiceUnit,

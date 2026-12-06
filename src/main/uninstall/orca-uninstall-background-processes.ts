@@ -44,13 +44,13 @@ export async function runBackgroundService(
   }
   const run = host.runServiceManager ?? runServeServiceManager
   try {
-    for (const unit of await listInstalledServeServiceUnits(host.platform, host.homeDir)) {
+    for (const unit of await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })) {
       await removeServeServiceUnit(unit, run, host.uid)
     }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
   }
-  const left = await listInstalledServeServiceUnits(host.platform, host.homeDir)
+  const left = await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })
   return left.length === 0
     ? { ...entry, state: 'removed', detail: null }
     : { ...entry, state: 'error', detail: `Still installed: ${left.map((u) => u.name).join(', ')}` }
