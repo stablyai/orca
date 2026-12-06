@@ -62,8 +62,8 @@ export function WorkspaceCleanupSettingsPane({
     rules,
     readLatest,
     previewRules,
-    save: async (next, checked) => {
-      const saved = await update(next)
+    save: async (next, checked, expected) => {
+      const saved = await update(next, expected)
       if (saved && checked) {
         adoptPreview(next, checked)
       }

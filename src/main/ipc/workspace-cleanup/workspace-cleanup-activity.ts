@@ -91,17 +91,21 @@ async function resolveWorkspaceCleanupActivityAt(
 
   let filesystemActivity = fsActivityCache?.get(worktree.path)
   if (!filesystemActivity) {
-    filesystemActivity = getNewestLocalWorktreeActivityAt(worktree.path, statPath, readTextFile)
+    filesystemActivity = readWorkspaceCleanupFilesystemActivity(
+      worktree.path,
+      statPath,
+      readTextFile
+    )
     fsActivityCache?.set(worktree.path, filesystemActivity)
   }
   return Math.max(persistedActivityAt, await filesystemActivity)
 }
 
 // WSL UNC stat can falsely return ENOENT; retain persisted activity when filesystem probes fail.
-async function getNewestLocalWorktreeActivityAt(
+export async function readWorkspaceCleanupFilesystemActivity(
   worktreePath: string,
-  statPath: StatPath,
-  readTextFile: ReadTextFile
+  statPath: StatPath = statLocalPath,
+  readTextFile: ReadTextFile = readLocalTextFile
 ): Promise<number> {
   const gitPath = path.join(worktreePath, '.git')
   const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile)

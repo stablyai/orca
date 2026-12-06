@@ -30,6 +30,7 @@ export function retryFailedLocalWorktreeRemoval(
   const jobFor = (record: WorktreeRemovalRecord) =>
     interruptedLocalWorktreeRemovalJob(record, {
       store,
+      explicitCleanupDiscardRetry: args.force === true,
       acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
       closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),
       stopPtys: () =>

@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import {
   getDefaultWorkspaceCleanupRules,
   normalizeWorkspaceCleanupRules,
+  WORKSPACE_CLEANUP_RULES_CHANGED,
   type WorkspaceCleanupRules,
   type WorkspaceCleanupRulesInput
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -90,7 +91,7 @@ export function useWorkspaceCleanupHostRules(
   /** The host's rules as they are now; another client may have changed them since the last read. */
   readLatest: () => Promise<WorkspaceCleanupRules | null>
   reload: () => void
-  update: (rules: WorkspaceCleanupRules) => Promise<boolean>
+  update: (rules: WorkspaceCleanupRules, expected?: WorkspaceCleanupRules) => Promise<boolean>
 } {
   const t = useTranslate()
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -138,14 +139,26 @@ export function useWorkspaceCleanupHostRules(
             supportsDiscardLocalChanges: true
           }
         : { state: 'loading' },
-      // The store follows this app's settings as they change, so its copy is current.
-      readLatest: () => Promise.resolve(localRules),
+      // Read the host immediately; the renderer's last settings projection may be stale.
+      readLatest: async () => {
+        const result = await callRuntimeRpc<HostSettings>(owner, 'settings.get')
+        const latest = readHostRules(result.settings)
+        return latest.state === 'ready' ? latest.rules : null
+      },
       reload,
-      update: async (rules) => {
+      update: async (rules, expected) => {
         try {
-          await updateLocalSettings({ workspaceCleanupPolicy: rules })
+          await (expected
+            ? callRuntimeRpc(owner, 'settings.update', {
+                workspaceCleanupPolicy: rules,
+                expectedWorkspaceCleanupPolicy: expected
+              })
+            : updateLocalSettings({ workspaceCleanupPolicy: rules }))
           return true
         } catch (error) {
+          if (errorMessage(error).includes(WORKSPACE_CLEANUP_RULES_CHANGED)) {
+            throw error
+          }
           reportFailure(error)
           return false
         }
@@ -167,7 +180,7 @@ export function useWorkspaceCleanupHostRules(
       return hostRules.state === 'ready' ? hostRules.rules : null
     },
     reload,
-    update: async (rules) => {
+    update: async (rules, expected) => {
       try {
         const result = await callRuntimeRpc<HostSettings>(
           { kind: 'environment', environmentId },
@@ -177,7 +190,8 @@ export function useWorkspaceCleanupHostRules(
               rules,
               supportsBotWorkspaces,
               supportsDiscardLocalChanges
-            )
+            ),
+            ...(expected ? { expectedWorkspaceCleanupPolicy: expected } : {})
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
@@ -186,6 +200,9 @@ export function useWorkspaceCleanupHostRules(
         }
         return true
       } catch (error) {
+        if (errorMessage(error).includes(WORKSPACE_CLEANUP_RULES_CHANGED)) {
+          throw error
+        }
         reportFailure(error)
         return false
       }

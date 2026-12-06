@@ -272,6 +272,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         signal,
         verifyDiscard: createWorkspaceCleanupDiscardGuard({
           workspace: entry.workspace,
+          now: args.now,
           signal,
           readCurrent: () =>
             collectWorkspaceCleanupWorkspaces({

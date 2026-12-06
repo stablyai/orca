@@ -1,11 +1,16 @@
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import {
+  evaluateWorkspaceCleanup,
+  type WorkspaceCleanupEvaluation
+} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withWorkspaceCleanupTimeout } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { retainCleanupDetachedHead } from '../../git/refs/maintenance/retained-cleanup-detached-head'
+import { workspaceCleanupCheckoutRef } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
+import { readWorkspaceCleanupLocalFileActivity } from './workspace-cleanup-local-file-activity'
 
 type DiscardHead = { ref: string | null; head: string }
 
@@ -21,7 +26,7 @@ export async function verifyWorkspaceCleanupDiscardHead(
 ): Promise<void> {
   if (
     !/^[0-9a-f]{40}$/.test(expected.head) ||
-    checkout.branch !== (expected.ref ?? 'HEAD') ||
+    workspaceCleanupCheckoutRef(checkout.branch) !== expected.ref ||
     checkout.head !== expected.head
   ) {
     throw new Error('Checkout branch or HEAD changed before automatic discard.')
@@ -38,7 +43,7 @@ export async function verifyWorkspaceCleanupDiscardHead(
         ])
         if (
           identity[0].stdout.trim() !== expected.head ||
-          identity[1].stdout.trim() !== (expected.ref ?? 'HEAD')
+          workspaceCleanupCheckoutRef(identity[1].stdout.trim()) !== expected.ref
         ) {
           throw new Error('Checkout branch or HEAD changed before automatic discard.')
         }
@@ -61,6 +66,7 @@ export function createWorkspaceCleanupDiscardGuard(args: {
   workspace: WorkspaceCleanupWorkspace
   readCurrent: () => Promise<WorkspaceCleanupWorkspace[]>
   decide: (workspaces: WorkspaceCleanupWorkspace[]) => Promise<WorkspaceCleanupEvaluation[]>
+  now?: () => number
   signal?: AbortSignal
 }): (checkout: GitWorktreeInfo) => Promise<void> {
   const expected = discardHead(args.workspace)
@@ -70,11 +76,12 @@ export function createWorkspaceCleanupDiscardGuard(args: {
       args.signal?.throwIfAborted()
       if (
         !expected ||
-        checkout.branch !== (expected.ref ?? 'HEAD') ||
+        workspaceCleanupCheckoutRef(checkout.branch) !== expected.ref ||
         checkout.head !== expected.head
       ) {
         throw new Error('Checkout branch or HEAD changed before automatic discard.')
       }
+      await verifyWorkspaceCleanupDiscardHead(checkout, expected, args.signal)
       const current = await args.readCurrent()
       // The caller owns this removing marker; sibling removals still retain their real state.
       const guarded = current.map((row) =>
@@ -96,7 +103,26 @@ export function createWorkspaceCleanupDiscardGuard(args: {
       ) {
         throw new Error('Workspace is no longer eligible for automatic discard; files were kept.')
       }
-      await verifyWorkspaceCleanupDiscardHead(checkout, expected, args.signal)
+      // Last asynchronous evidence read: edits during ref/decision awaits must still keep the checkout.
+      const activity = await readWorkspaceCleanupLocalFileActivity(
+        checkout.path,
+        currentWorkspace.input.git.atRiskLocalFiles,
+        args.signal,
+        currentWorkspace.policy.rules.keepWhen
+      )
+      args.signal?.throwIfAborted()
+      const finalDecision = evaluateWorkspaceCleanup(
+        {
+          ...currentWorkspace.input,
+          lastActivityAt: Math.max(currentWorkspace.input.lastActivityAt, activity ?? 0),
+          git: { ...currentWorkspace.input.git, localChangesLastActivityAt: activity }
+        },
+        currentWorkspace.policy,
+        (args.now ?? Date.now)()
+      )
+      if (finalDecision.action !== 'delete' || finalDecision.discardLocalChanges !== true) {
+        throw new Error('Workspace is no longer eligible for automatic discard; files were kept.')
+      }
     } catch (error) {
       // A veto must never enter leftover-delete recovery, including after partial preparation.
       throw new CheckoutIdentityRefusal(errorMessage(error))

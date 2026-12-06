@@ -3,7 +3,11 @@ import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { WorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import {
+  workspaceCleanupRulesEqual,
+  WORKSPACE_CLEANUP_RULES_CHANGED,
+  type WorkspaceCleanupRules
+} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
@@ -21,6 +25,7 @@ type Review = {
   draft: Draft
   preview: WorkspaceCleanupPreview
   rules: WorkspaceCleanupRules
+  hostRules: WorkspaceCleanupRules
   request: WorkspaceCleanupRuleChangeRequest
 }
 
@@ -44,6 +49,7 @@ function createReview(
     draft,
     preview,
     rules,
+    hostRules: previous,
     request: {
       kind: discard ? 'discard-local-changes' : disableIgnored ? 'disable-ignored-files' : 'apply',
       ruleTitle: '',
@@ -59,7 +65,11 @@ export function useWorkspaceCleanupRulesDraft(options: {
   rules: WorkspaceCleanupRules | null
   readLatest: () => Promise<WorkspaceCleanupRules | null>
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
-  save: (rules: WorkspaceCleanupRules, preview: WorkspaceCleanupPreview | null) => Promise<boolean>
+  save: (
+    rules: WorkspaceCleanupRules,
+    preview: WorkspaceCleanupPreview | null,
+    expected: WorkspaceCleanupRules
+  ) => Promise<boolean>
   pinRows: (rows: WorkspaceCleanupPreviewRow[], isCurrent: () => boolean) => Promise<boolean>
 }) {
   const t = useTranslate()
@@ -135,6 +145,7 @@ export function useWorkspaceCleanupRulesDraft(options: {
   const commit = async (
     work: Operation,
     intent: Draft,
+    reviewedHostRules: WorkspaceCleanupRules,
     checkedRules: WorkspaceCleanupRules,
     preview: WorkspaceCleanupPreview,
     kept: WorkspaceCleanupPreviewRow[]
@@ -149,7 +160,10 @@ export function useWorkspaceCleanupRulesDraft(options: {
       return
     }
     const next = mergeWorkspaceCleanupRuleDraft(intent.before, intent.rules, latest)
-    if (JSON.stringify(next) !== JSON.stringify(checkedRules)) {
+    if (
+      !workspaceCleanupRulesEqual(latest, reviewedHostRules) ||
+      !workspaceCleanupRulesEqual(next, checkedRules)
+    ) {
       work.phase = 'checking'
       setOperation({ ...work })
       const refreshed = await context.current.previewRules(next)
@@ -161,10 +175,22 @@ export function useWorkspaceCleanupRulesDraft(options: {
     if (!(await context.current.pinRows(kept, () => isCurrent(work))) || !isCurrent(work)) {
       return
     }
-    if (await context.current.save(next, preview)) {
-      if (isCurrent(work)) {
+    try {
+      if ((await context.current.save(next, preview, latest)) && isCurrent(work)) {
         setDraft(null)
         setReview(null)
+      }
+    } catch (error) {
+      if (!errorMessage(error).includes(WORKSPACE_CLEANUP_RULES_CHANGED)) {
+        throw error
+      }
+      const current = await context.current.readLatest()
+      if (current && isCurrent(work)) {
+        const rules = mergeWorkspaceCleanupRuleDraft(intent.before, intent.rules, current)
+        const refreshed = await context.current.previewRules(rules)
+        if (isCurrent(work)) {
+          setReview(createReview(work, intent, current, rules, refreshed))
+        }
       }
     }
   }
@@ -206,7 +232,7 @@ export function useWorkspaceCleanupRulesDraft(options: {
       if (nextReview.request.rows.length > 0 || nextReview.request.kind !== 'apply') {
         setReview(nextReview)
       } else {
-        await commit(work, currentDraft, next, preview, [])
+        await commit(work, currentDraft, latest, next, preview, [])
       }
     } catch (error) {
       reportFailure(work, error)
@@ -232,7 +258,7 @@ export function useWorkspaceCleanupRulesDraft(options: {
     active.current = work
     setOperation(work)
     try {
-      await commit(work, review.draft, review.rules, review.preview, kept)
+      await commit(work, review.draft, review.hostRules, review.rules, review.preview, kept)
     } catch (error) {
       reportFailure(work, error)
     } finally {

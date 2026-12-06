@@ -23,7 +23,8 @@ import {
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import {
   getNewestWorkspaceCleanupDiffCommentAt,
-  shortWorkspaceCleanupBranchName
+  shortWorkspaceCleanupBranchName,
+  workspaceCleanupCheckoutRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -124,7 +125,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(worktree.branch.startsWith('refs/heads/') && worktree.head
         ? { localBranch: { ref: worktree.branch, head: worktree.head } }
         : {}),
-      ...(worktree.branch === 'HEAD' && /^[0-9a-f]{40}$/.test(worktree.head)
+      ...(workspaceCleanupCheckoutRef(worktree.branch) === null &&
+      /^[0-9a-f]{40}$/.test(worktree.head)
         ? { detachedHead: worktree.head }
         : {}),
       ...(gitEvidence.dirtyFileCount !== undefined

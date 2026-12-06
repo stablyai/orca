@@ -1,5 +1,13 @@
 export const WORKSPACE_CLEANUP_POLICY_MIN_DAYS = 1
 export const WORKSPACE_CLEANUP_POLICY_MAX_DAYS = 3650
+export const WORKSPACE_CLEANUP_RULES_CHANGED = 'workspace_cleanup_rules_changed'
+
+export function workspaceCleanupRulesEqual(left: unknown, right: unknown): boolean {
+  return (
+    JSON.stringify(normalizeWorkspaceCleanupRules(left)) ===
+    JSON.stringify(normalizeWorkspaceCleanupRules(right))
+  )
+}
 
 /** 'uncommitted' keeps uncommitted and unpushed work; 'any-local-files' also keeps ignored files such as .env. */
 export const WORKSPACE_CLEANUP_KEEP_WHEN_VALUES = ['uncommitted', 'any-local-files'] as const

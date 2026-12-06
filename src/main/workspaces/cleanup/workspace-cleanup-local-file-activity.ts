@@ -9,6 +9,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withWorkspaceCleanupTimeout } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type { WorkspaceCleanupKeepWhen } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { readWorkspaceCleanupFilesystemActivity } from '../../ipc/workspace-cleanup/workspace-cleanup-activity'
 
 /** Directory timestamps alone miss an external edit to an existing tracked file. */
 export async function readWorkspaceCleanupLocalFileActivity(
@@ -37,7 +38,8 @@ export async function readWorkspaceCleanupLocalFileActivity(
         ) {
           return null
         }
-        let newest = 0
+        // Commits leave status, but this checkout's HEAD/reflog still records their activity.
+        let newest = await readWorkspaceCleanupFilesystemActivity(root)
         let visited = 0
         const check = (): void => {
           signal.throwIfAborted()
