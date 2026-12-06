@@ -18,6 +18,16 @@ type PermissionHost = {
   permissions?: CodexSession['permissions']
 }
 
+function acquiredAutoCoversStorage(state: NonNullable<PermissionHost['permissions']>): boolean {
+  const sandbox = state.acquiredSandbox
+  return (
+    state.acquiredMode === 'auto' &&
+    state.launchSandboxIntact &&
+    (sandbox?.type !== 'workspaceWrite' ||
+      (state.storageFolders ?? []).every((folder) => sandbox.writableRoots.includes(folder)))
+  )
+}
+
 /** Prepared outside the host serialize so a configuration request never holds up accepting sends. */
 export async function prepareCodexTurnPermission(
   session: PermissionHost,
@@ -31,7 +41,7 @@ export async function prepareCodexTurnPermission(
   const auto =
     mode !== 'auto'
       ? undefined
-      : state.acquiredMode === 'auto' && state.launchSandboxIntact
+      : acquiredAutoCoversStorage(state)
         ? state.acquiredSandbox
         : await waitForPromiseWithSignal(readCodexAutoSandbox(session.connection, state), signal)
   signal?.throwIfAborted()
