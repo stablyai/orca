@@ -4,9 +4,9 @@ import type { MobileDesktopRelayHosts } from '../../runtime/mobile-desktop-relay
 import {
   createPairedServerRelayHosts,
   pairingRevision,
+  type PairedServerRelayHosts,
   type RelayableEnvironment
 } from '../../ipc/runtime-environments/mobile-relay/paired-server-relay-hosts'
-import { watchRuntimeEnvironmentRegistry } from '../../ipc/runtime-environments/catalog/runtime-environment-preference'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 
 /** A headless host relays its paired phones to the servers it saved with `orca environment add`.
@@ -15,18 +15,19 @@ export function createOrcadRelayHosts(userDataPath: string): {
   hosts: MobileDesktopRelayHosts
   stop: () => void
 } {
+  const servers = createPairedServerRelayHosts({
+    userDataPath,
+    listRelayable: () => listRelayableServers(userDataPath)
+  })
   const retirementListeners = new Set<(environmentId: string) => void>()
-  const stopRetirements = watchRetiredServers(userDataPath, (environmentId) => {
+  const stopRetirements = watchRetiredServers(userDataPath, servers, (environmentId) => {
     for (const listener of retirementListeners) {
       listener(environmentId)
     }
   })
   return {
     hosts: {
-      ...createPairedServerRelayHosts({
-        userDataPath,
-        listRelayable: () => listRelayableServers(userDataPath)
-      }),
+      ...servers,
       // No isOwnWslHost: a paired desktop/web client is never relayed from here.
       // Why: the team update policy is applied by desktop-only code, so a host it governs refuses
       // relayed updater writes rather than forward them unchecked.
@@ -65,7 +66,11 @@ async function listRelayableServers(userDataPath: string): Promise<RelayableEnvi
 /** Settings' Remove and re-pair retire a desktop's relay links; headless, `orca environment rm`
  *  and `add` only rewrite the saved list, so a server that leaves it or is paired again is retired
  *  here. A list that cannot be read retires nothing. */
-function watchRetiredServers(userDataPath: string, retire: (environmentId: string) => void) {
+function watchRetiredServers(
+  userDataPath: string,
+  servers: Pick<PairedServerRelayHosts, 'onCatalogChanged'>,
+  retire: (environmentId: string) => void
+): () => void {
   let known: ReadonlyMap<string, number> | null = null
   let stopped = false
   let running = false
@@ -104,9 +109,9 @@ function watchRetiredServers(userDataPath: string, retire: (environmentId: strin
     })()
   }
   request()
-  const stopWatch = watchRuntimeEnvironmentRegistry(userDataPath, request, 'Relayed server')
+  const stopWatch = servers.onCatalogChanged?.(request)
   return () => {
     stopped = true
-    stopWatch()
+    stopWatch?.()
   }
 }
