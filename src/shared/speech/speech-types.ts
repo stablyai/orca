@@ -146,6 +146,10 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** The Whisper model file the 'whisper-file' model reads in place; set only after the engine loaded it. */
+  whisperModelFile?: string
+  /** That file's Whisper languages from the same load; an English-only file has just 'en'. */
+  whisperModelFileLanguages?: string[]
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

@@ -1,5 +1,6 @@
 import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
+import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
 import { getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import type { SttService } from './stt-service'
@@ -62,15 +63,23 @@ export async function deleteLocalSpeechModel({
   }
 
   await sttService.prepareModelForDeletion(modelId)
-  await modelManager.deleteModel(modelId)
+  // The user's own Whisper file is never Orca's to delete; forgetting it is a settings change.
+  if (modelId !== WHISPER_FILE_MODEL_ID) {
+    await modelManager.deleteModel(modelId)
+  }
 
   const currentVoice = store.getSettings().voice ?? getDefaultVoiceSettings()
-  if (currentVoice.sttModel === modelId) {
+  // Deleting the file model forgets the file; the file itself stays where the user keeps it.
+  const forgetsFile = modelId === WHISPER_FILE_MODEL_ID && currentVoice.whisperModelFile
+  if (currentVoice.sttModel === modelId || forgetsFile) {
     store.updateSettings(
       {
         voice: {
           ...currentVoice,
-          sttModel: ''
+          ...(currentVoice.sttModel === modelId ? { sttModel: '' } : {}),
+          ...(forgetsFile
+            ? { whisperModelFile: undefined, whisperModelFileLanguages: undefined }
+            : {})
         }
       },
       { notifyListeners: true }

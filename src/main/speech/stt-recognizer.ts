@@ -22,8 +22,16 @@ export type SttRecognizerEvent =
 
 export type SttRecognizerPost = (event: SttRecognizerEvent) => void
 
+/** What the loaded file turned out to be; the worker's 'ready' carries it so a model file can be checked. */
+export type SttRecognizerModelInfo = {
+  /** transcribe-cpp's model family, such as 'whisper' or 'parakeet'. */
+  arch: string
+  languages: readonly string[]
+}
+
 /** One loaded model in the speech host child, shared by every dictation stream; calls never overlap. */
 export type SttRecognizer = {
+  readonly model: SttRecognizerModelInfo
   /** Starts a stream that expects these spellings; a stream fed without one expects none. */
   open(streamId: string, vocabulary: readonly string[]): void
   feed(streamId: string, samples: Float32Array, sampleRate: number): Promise<void>
@@ -33,4 +41,9 @@ export type SttRecognizer = {
   discard(streamId: string): void
   /** Called on a cancel's arrival, ahead of the queue: skip the stream's remaining chunks; the running decode finishes. */
   cancel(streamId: string): void
+}
+
+/** A GGUF, or whisper.cpp's legacy .bin; a picked file keeps whatever case its name has (`ggml-small.BIN`). */
+export function isTranscribeCppModelFile(file: string): boolean {
+  return /\.(gguf|bin)$/i.test(file)
 }
