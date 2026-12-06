@@ -8,6 +8,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -24,9 +25,12 @@ import {
   type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
 
-type ManagedHookSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
-> | null
+type ManagedHookSettings =
+  | (Partial<
+      Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+    > &
+      AgentLaunchProfileSettings)
+  | null
 
 type InstallOptions = {
   /** Set only for an explicit user action, never for startup reconciliation. */
@@ -156,6 +160,7 @@ export async function installManagedAgentHooks(
     )
   }
 
+  const { shouldContinue } = options
   const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry
@@ -163,7 +168,7 @@ export async function installManagedAgentHooks(
       results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
       continue
     }
-    if (options.shouldContinue && !options.shouldContinue(agent)) {
+    if (shouldContinue && !shouldContinue(agent)) {
       results.push(
         skippedStatus(
           agent,
@@ -191,7 +196,9 @@ export async function installManagedAgentHooks(
     results.push(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
-        ...(cliVersion ? { cliVersion } : {})
+        ...(cliVersion ? { cliVersion } : {}),
+        ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {}),
+        ...(settings ? { launchSettings: settings } : {})
       })
     )
   }
@@ -251,11 +258,11 @@ export async function applyAgentStatusHooksEnabled(
   if (!enabled) {
     return options.keepSharedEntries
       ? getManagedAgentHookStatuses()
-      : await removeManagedAgentHooks()
+      : await removeManagedAgentHooks({ agents: options.agents })
   }
-  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents).filter(
-    isManagedAgentHookTarget
-  )
+  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+    .filter(isManagedAgentHookTarget)
+    .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = await installManagedAgentHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))

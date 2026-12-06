@@ -39,8 +39,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     newRun = false,
     retireBinding = false
   ): EnrichedAgentHookEventPayload | undefined {
-    const restated = this.restatingStatus
-    this.restatingStatus = false
+    const { restated, settlesClaudePermission } = this.takeRestatement()
     const recordedRow = this.state.lastStatusByPaneKey.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
@@ -236,7 +235,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       return previous
     }
     const effectivePayload = latch.event
-    if (previous && shouldKeepClaudePermissionVisible(previous, effectivePayload)) {
+    const holdsPermission = !settlesClaudePermission && !!previous
+    if (holdsPermission && shouldKeepClaudePermissionVisible(previous, effectivePayload)) {
       const held = withHeldChildWaitMainAgent(previous, effectivePayload)
       // Child prompts preserve main-agent progress and its paired shell evidence; the main agent's own waits do not.
       if (previous.toolAgentId) {
@@ -304,7 +304,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     if (!this.writeLegacyStatusRow(enriched)) {
       return undefined
     }
-    this.commitStatusRowMutation(rowBefore, enriched)
+    this.commitAppliedStatusRow(rowBefore, enriched, origin === 'hook' && !restated)
     // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
     if (!enriched.structuredHost) {
       this.scheduleStatusPersist()

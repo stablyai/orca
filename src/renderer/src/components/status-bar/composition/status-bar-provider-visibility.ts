@@ -9,8 +9,6 @@ export type UsageProviderSettings = Pick<
   | 'opencodeSessionCookie'
   | 'geminiCliOAuthEnabled'
 > & {
-  // Antigravity setup is a checked item plus PATH detection; agy usage needs no Gemini OAuth.
-  antigravityUsageConfigured: boolean
   // Why: MiniMax/Grok sign-in live on disk, not in settings; main sets these each poll.
   minimaxCookieConfigured: boolean
   minimaxApiKeyConfigured: boolean
@@ -20,6 +18,8 @@ export type UsageProviderSettings = Pick<
   opencodeGoApiKeyConfigured: boolean
   grokAuthConfigured: boolean
   cursorAuthConfigured: boolean
+  copilotAuthConfigured: boolean
+  deepseekApiKeyConfigured?: boolean
 }
 
 type UsageProviderSnapshots = {
@@ -28,12 +28,14 @@ type UsageProviderSnapshots = {
   gemini: ProviderRateLimits | null | undefined
   opencodeGo: ProviderRateLimits | null | undefined
   kimi: ProviderRateLimits | null | undefined
-  antigravity: ProviderRateLimits | null | undefined
   minimax: ProviderRateLimits | null | undefined
   grok: ProviderRateLimits | null | undefined
+  antigravity?: ProviderRateLimits | null
   cursor: ProviderRateLimits | null | undefined
+  copilot?: ProviderRateLimits | null
   zcode?: ProviderRateLimits | null
   muse?: ProviderRateLimits | null
+  deepseek?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -65,12 +67,13 @@ export function hasUsageProviderSettings(
     settings?.geminiCliOAuthEnabled === true ||
     Boolean(settings?.opencodeSessionCookie?.trim()) ||
     settings?.opencodeGoApiKeyConfigured === true ||
-    settings?.antigravityUsageConfigured === true ||
     settings?.minimaxCookieConfigured === true ||
     settings?.minimaxApiKeyConfigured === true ||
     settings?.grokAuthConfigured === true ||
     settings?.cursorAuthConfigured === true ||
-    settings?.zcodePlanApiKeyConfigured === true
+    settings?.copilotAuthConfigured === true ||
+    settings?.zcodePlanApiKeyConfigured === true ||
+    settings?.deepseekApiKeyConfigured === true
   )
 }
 
@@ -96,10 +99,6 @@ export function hasUsageProviderSettingsForProvider(
       settings.opencodeGoApiKeyConfigured === true
     )
   }
-  if (providerId === 'antigravity') {
-    // The agy probe needs only the PATH-gated checked item, independent of Gemini OAuth.
-    return settings.antigravityUsageConfigured === true
-  }
   if (providerId === 'minimax') {
     return settings.minimaxCookieConfigured === true || settings.minimaxApiKeyConfigured === true
   }
@@ -109,8 +108,14 @@ export function hasUsageProviderSettingsForProvider(
   if (providerId === 'cursor') {
     return settings.cursorAuthConfigured === true
   }
+  if (providerId === 'copilot') {
+    return settings.copilotAuthConfigured === true
+  }
   if (providerId === 'zcode') {
     return settings.zcodePlanApiKeyConfigured === true
+  }
+  if (providerId === 'deepseek') {
+    return settings.deepseekApiKeyConfigured === true
   }
   return false
 }
@@ -122,7 +127,7 @@ export function createPendingProviderSnapshot(providerId: UsageProviderId): Prov
     weekly: null,
     ...(providerId === 'opencode-go' ? { monthly: null } : {}),
     // Bucket-backed providers need bucket-shaped pending skeletons to avoid layout changes on their first reading.
-    ...(providerId === 'gemini' || providerId === 'cursor' || providerId === 'antigravity'
+    ...(providerId === 'gemini' || providerId === 'cursor' || providerId === 'copilot'
       ? { buckets: [] }
       : {}),
     updatedAt: 0,
@@ -154,21 +159,22 @@ export function isUsageEmptyState(
     return false
   }
   // System-default Claude/Codex have no saved account row; wait for snapshots before proposing setup.
-  const antigravitySnapshotPending =
-    hasUsageProviderSettingsForProvider('antigravity', settings) &&
-    isProviderSnapshotPending(providers.antigravity)
   if (
     isProviderSnapshotPending(providers.claude) ||
     isProviderSnapshotPending(providers.codex) ||
     isProviderSnapshotPending(providers.gemini) ||
     isProviderSnapshotPending(providers.opencodeGo) ||
     isProviderSnapshotPending(providers.kimi) ||
-    antigravitySnapshotPending ||
     isProviderSnapshotPending(providers.minimax) ||
     isProviderSnapshotPending(providers.grok) ||
     isProviderSnapshotPending(providers.cursor) ||
+    (providers.copilot !== undefined && isProviderSnapshotPending(providers.copilot)) ||
+    (providers.antigravity !== undefined &&
+      providers.antigravity !== null &&
+      isProviderSnapshotPending(providers.antigravity)) ||
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
-    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse))
+    (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
+    (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek))
   ) {
     return false
   }
@@ -179,11 +185,30 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.gemini) &&
     !isProviderConfigured(providers.opencodeGo) &&
     !isProviderConfigured(providers.kimi) &&
-    !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.minimax) &&
     !isProviderConfigured(providers.grok) &&
+    !isProviderConfigured(providers.antigravity) &&
     !isProviderConfigured(providers.cursor) &&
+    !isProviderConfigured(providers.copilot) &&
     !isProviderConfigured(providers.zcode) &&
-    !isProviderConfigured(providers.muse)
+    !isProviderConfigured(providers.muse) &&
+    !isProviderConfigured(providers.deepseek)
   )
+}
+
+export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): boolean {
+  return [
+    providers.claude,
+    providers.codex,
+    providers.opencodeGo,
+    providers.kimi,
+    providers.antigravity,
+    providers.minimax,
+    providers.grok,
+    providers.cursor,
+    providers.copilot,
+    providers.zcode,
+    providers.muse,
+    providers.deepseek
+  ].some((provider) => provider?.status === 'fetching')
 }

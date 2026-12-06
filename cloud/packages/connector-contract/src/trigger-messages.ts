@@ -2,10 +2,11 @@ import { EpochMsSchema } from '@orca-cloud/push-contract'
 import { z } from 'zod'
 import type { BotAskers } from './bot-askers.js'
 import { CONNECTOR_LIMITS } from './connector-limits.js'
-import { CONNECTOR_SOURCES } from './connector-wire-scalars.js'
+import { CONNECTOR_PLACE_SOURCES } from './connector-wire-scalars.js'
 import { isWorkspaceRef, parseConnectorRef } from './action-messages.js'
 import { ConnectorWebhookTriggerSchema, WebhookTriggerEventSchema } from './webhook-messages.js'
 import { hookIdOfActor, hookIdOfRule } from './webhook-names.js'
+import { ViaAccountSchema } from './share-messages.js'
 
 const Id = z.string().min(1).max(CONNECTOR_LIMITS.maxBotIdLength)
 const FilterText = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
@@ -17,7 +18,7 @@ export const ConnectorEventTriggerSchema = z.object({
   id: Id,
   automationId: Id,
   botId: Id,
-  source: z.enum(CONNECTOR_SOURCES).exclude(['webhook']),
+  source: z.enum(CONNECTOR_PLACE_SOURCES),
   event: z.string().min(1).max(64),
   // Places as refs (slack:T1:C1, github:<installation>:<repoId>, linear:<org>:team:<teamId>, or a whole
   // workspace: linear:<org>:workspace, sent only to a cloud listing `places`), or as a machine wrote
@@ -27,6 +28,9 @@ export const ConnectorEventTriggerSchema = z.object({
   textContains: FilterText.optional(),
   // github.labeled only: that label, in any case. Sent only to a cloud listing `triggers.github2`.
   label: FilterText.optional(),
+  // Linear only: issues in one of these projects, as refs (linear:<org>:project:<projectId>). Sent
+  // only to a cloud listing `triggers.project`, which says each event's project.
+  project: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
   // github.workflow_finished only: the one GitHub Actions run, by its id, in the repo `in` names.
   // Sent only to a cloud listing `triggers.workflows`.
   run: z.string().regex(/^\d{1,20}$/).optional(),
@@ -35,6 +39,9 @@ export const ConnectorEventTriggerSchema = z.object({
   // Only these people's events, by their id in the source; absent means anyone. Sent only to a
   // cloud listing `triggers.people`.
   from: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
+  // Never these people's events, by their id in the source, even when `from` names them. Sent only
+  // to a cloud listing `triggers.except`: an older one would drop it and start on theirs.
+  exceptFrom: z.array(Id).max(CONNECTOR_LIMITS.maxTriggerPlaces).optional(),
   // A reaction only on a message the bot's owner wrote. Sent only with `from`'s feature.
   onOwnerMessage: z.literal(true).optional(),
   // The owner's own events count too, beside anyone `from` names (with no `from`, only the owner's).
@@ -109,6 +116,8 @@ export const SourceTriggerEventSchema = z.object({
     .min(1)
     .max(CONNECTOR_LIMITS.maxBotIdLength)
     .refine((id) => hookIdOfActor(id) === null),
+  // Asked through a share (share-messages.ts ViaAccountSchema).
+  viaAccount: ViaAccountSchema,
   // The bot's owner did it; the machine doesn't know the owner's id in each source.
   fromOwner: z.literal(true).optional(),
   // A reaction on a message the owner wrote, for a rule that asks for only those.
@@ -151,6 +160,8 @@ export type ConnectorSourceEvent = {
   subject?: string
   inRef?: string
   subjectRef?: string
+  // A Linear issue's project, as a ref; absent when it has none.
+  projectRef?: string
   text?: string
   // A reaction's message author.
   itemAuthorId?: string
@@ -165,8 +176,8 @@ export type TriggerBot = Pick<BotAskers, 'ownerUserId'> & { botUserId: string }
 
 /**
  * The one matcher, used by the cloud and by the machine for events it reads itself. Who did it
- * matters only as the rule's `from` says: the bot never starts itself, and each source checks that
- * the owner can see the place and skips other bots.
+ * matters only as the rule's `from` and `exceptFrom` say: the bot never starts itself, and each
+ * source checks that the owner can see the place and skips other bots.
  */
 const sameName = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
@@ -212,11 +223,13 @@ export function matchesTrigger(
     | 'source'
     | 'event'
     | 'in'
+    | 'project'
     | 'textContains'
     | 'label'
     | 'run'
     | 'subject'
     | 'from'
+    | 'exceptFrom'
     | 'onOwnerMessage'
     | 'fromOwner'
   >,
@@ -226,11 +239,14 @@ export function matchesTrigger(
   return (
     event.actorId !== bot.botUserId &&
     fromPeople(trigger, event.actorId, bot.ownerUserId) &&
+    !(trigger.exceptFrom?.includes(event.actorId) ?? false) &&
     (!trigger.onOwnerMessage || event.itemAuthorId === bot.ownerUserId) &&
     trigger.source === event.source &&
     trigger.event === event.event &&
     (!trigger.in?.length || trigger.in.some((place) => samePlace(place, event.in, event.inRef))) &&
     (!trigger.subject || samePlace(trigger.subject, event.subject, event.subjectRef)) &&
+    (!trigger.project?.length ||
+      trigger.project.some((project) => samePlace(project, undefined, event.projectRef))) &&
     (!trigger.label || sameName(trigger.label, event.label)) &&
     (!trigger.run || trigger.run === event.run) &&
     (!trigger.textContains ||

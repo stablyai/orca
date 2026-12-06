@@ -7,11 +7,16 @@ import {
 } from '../../browser/placement/web-session-browser-placement'
 import { peekWebSessionTerminalPlacementGroup } from '../../hosted-terminals/placement/web-session-terminal-placement'
 import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
-import { buildMirroredHostGroups, retainClientPlacedMirroredTabs } from '../placement/layout-groups'
+import {
+  buildMirroredHostGroups,
+  placeUngroupedLinkedChats,
+  retainClientPlacedMirroredTabs
+} from '../placement/layout-groups'
 import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
 import { pruneTabGroupLayout } from '../placement/tab-group-layout-tree'
 import type { WebSessionTabsSyncState } from '../state'
 import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
 
 export function prepareWebSessionTabsSnapshotGroups(
   base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
@@ -23,8 +28,13 @@ export function prepareWebSessionTabsSnapshotGroups(
     worktreeId,
     now,
     options,
+    adoptsInitialHostGroups,
+    directlyOpened,
+    directlyOpenedWithIncomingGroup,
+    hostGroupIdByTabId,
     terminalSurfaceTabs,
     mirroredBrowserTabs,
+    mergedBrowserUnifiedTabIds,
     mirroredEditorTabs,
     mirroredUnifiedIds,
     mirroredUnifiedTabs,
@@ -41,6 +51,12 @@ export function prepareWebSessionTabsSnapshotGroups(
     reservedEmptyPreviewFallbackTabId
   } = base
   const currentGroups = state.groupsByWorktree[worktreeId] ?? []
+  const { rekeys: mergedBrowserRekeyedTabIds, crossGroupFocusTabId } =
+    prepareMergedBrowserGroupUpdates(
+      currentGroups,
+      state.activeGroupIdByWorktree[worktreeId],
+      mergedBrowserUnifiedTabIds
+    )
   const clientGroupIdByLocalTabId = new Map(
     mirroredBrowserTabs.flatMap((entry) =>
       entry.clientGroupId ? [[entry.unifiedTab.id, entry.clientGroupId]] : []
@@ -52,7 +68,7 @@ export function prepareWebSessionTabsSnapshotGroups(
       return keepSplitLandingPlacement(state, worktreeId, currentGroups)
     }
     // preserveLocalLayout owns first adoption too; repair rendered leaves/groups or new tabs can land in invisible groups.
-    if (!nextUnifiedTabs || (currentGroups.length === 0 && !options?.preserveLocalLayout)) {
+    if (!options?.preserveLocalLayout && (currentGroups.length === 0 || adoptsInitialHostGroups)) {
       return null
     }
     // Entity-identical local/provisional-to-mirror replacements are renames; preserve position and focus.
@@ -68,6 +84,9 @@ export function prepareWebSessionTabsSnapshotGroups(
       if (existing && existing.id !== entry.unifiedTab.id) {
         rekeyedTabIds.set(existing.id, entry.unifiedTab.id)
       }
+    }
+    for (const [mergedTabId, targetTabId] of mergedBrowserRekeyedTabIds) {
+      rekeyedTabIds.set(mergedTabId, targetTabId)
     }
     const knownGroupTabIds = new Set(
       currentGroups.flatMap((group) =>
@@ -131,7 +150,9 @@ export function prepareWebSessionTabsSnapshotGroups(
       adoptedTabs,
       placementMoves,
       rekeyedTabIds,
-      intentTabId: honorSnapshotActiveFocus ? (intentUnifiedTabId ?? null) : null,
+      intentTabId: honorSnapshotActiveFocus
+        ? (intentUnifiedTabId ?? crossGroupFocusTabId)
+        : crossGroupFocusTabId,
       reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
       currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
       currentLayout: state.layoutByWorktree[worktreeId] ?? null,
@@ -149,7 +170,16 @@ export function prepareWebSessionTabsSnapshotGroups(
     if (snapshot.tabGroups && snapshot.tabGroups.length > 0) {
       return buildMirroredHostGroups({
         currentGroups,
-        hostGroups: snapshot.tabGroups,
+        hostGroups:
+          adoptsInitialHostGroups && directlyOpened
+            ? placeUngroupedLinkedChats(
+                snapshot.tabGroups,
+                snapshot.activeGroupId,
+                directlyOpened,
+                directlyOpenedWithIncomingGroup,
+                hostGroupIdByTabId
+              )
+            : snapshot.tabGroups,
         hostToLocalTabId,
         mirroredUnifiedIds,
         nextActiveUnifiedTabId,
@@ -231,12 +261,17 @@ export function prepareWebSessionTabsSnapshotGroups(
     }
     // Why: snapshots can arrive after the client staged local browser tabs, so preserve visible order and only append new host tabs.
     for (const tabId of current) {
-      push(tabId)
+      push(mergedBrowserUnifiedTabIds.get(tabId) ?? tabId)
     }
     const hostOrMirroredOrder =
       hostTabBarOrder.length > 0 ? hostTabBarOrder : mirroredUnifiedTabs.map((tab) => tab.id)
     for (const tabId of hostOrMirroredOrder) {
       push(tabId)
+    }
+    if (hostTabBarOrder.length > 0 && directlyOpened) {
+      for (const { unifiedTab } of directlyOpened.values()) {
+        push(unifiedTab.id)
+      }
     }
     return next
   })()

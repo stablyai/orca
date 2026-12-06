@@ -6,14 +6,18 @@ import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecy
 import { pickParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
+import { AgentHookServerModelWait } from './server-model-wait'
 
-export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestNormalization {
+export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWait {
   /** Seed resume identity before the first hook; Codex SessionStart waits for the first turn (#10923). */
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
     const paneKey = this.resolvePaneKeyAlias(event.paneKey.trim())
     const parsedPaneKey = parsePaneKey(paneKey)
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
+      return
+    }
+    const worktreeId = this.filedHookWorkspace(paneKey, event.worktreeId?.trim() || undefined, null)
+    if (worktreeId === null) {
       return
     }
     const previous = this.state.lastStatusByPaneKey.get(paneKey)
@@ -38,7 +42,11 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestN
       savedIdentity &&
       !savedIdentity.ended &&
       savedIdentity.status.agentType === event.agentType &&
-      sameAgentStatusTerminalOwner(savedIdentity.status, { ...event, connectionId: null }) &&
+      sameAgentStatusTerminalOwner(savedIdentity.status, {
+        ...event,
+        worktreeId,
+        connectionId: null
+      }) &&
       agentProviderSessionsEqual(
         event.agentType,
         savedIdentity.status.providerSession,
@@ -70,7 +78,7 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerIngestN
       Pick<EnrichedAgentHookEventPayload, 'retainedForLiveness'> = {
       paneKey,
       tabId: parsedPaneKey.tabId,
-      ...(event.worktreeId?.trim() ? { worktreeId: event.worktreeId.trim() } : {}),
+      ...(worktreeId ? { worktreeId } : {}),
       connectionId: null,
       providerSession: event.providerSession,
       providerSessionOnly: true,

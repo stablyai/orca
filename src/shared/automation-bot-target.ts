@@ -17,6 +17,11 @@ export type AutomationBotResultsTo =
   | 'none'
   | 'thread'
 
+/** The channel or Linear issue a result posts to, by its label where the host saved it as a ref. */
+export function botResultsPlace(resultsTo: Extract<AutomationBotResultsTo, object>): string {
+  return resultsTo.label ?? ('channel' in resultsTo ? resultsTo.channel : resultsTo.linearIssue)
+}
+
 /** The bot an automation runs as: its folder, agent and preamble replace the project target. */
 export type AutomationBotTarget = {
   botId: string
@@ -33,4 +38,7 @@ export type AutomationBotTarget = {
   /** Its own agent and launch for runs in a new conversation; absent, the bot's. Kept when the bot
    *  switches agents, since a launch belongs to its agent. Older hosts drop it. */
   agentSetup?: BotAgentSetup
+  /** Whose Home Chat its "chat" runs and results use, and whom its runs act for: a teammate's account
+   *  id; absent is the owner. Host-set only. Older hosts drop it. */
+  home?: string
 }

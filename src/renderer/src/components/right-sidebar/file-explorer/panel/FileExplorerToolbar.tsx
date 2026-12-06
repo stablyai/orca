@@ -6,12 +6,14 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeOpenInMenuItems } from '@/components/sidebar/workspace-actions/open/WorktreeOpenInMenu'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
 
 type FileExplorerToolbarProps = {
@@ -21,6 +23,9 @@ type FileExplorerToolbarProps = {
   runtimeEnvironmentId?: string | null
   ownerUnresolved?: boolean
   workspaceId?: string | null
+  /** An agent's folder shared with this account: it lives on its host, so nothing opens or copies a
+   *  path on this computer for it. */
+  hostOnly?: boolean
   refresh: {
     isRefreshing: boolean
     showRefreshSpinner: boolean
@@ -54,6 +59,7 @@ function formatOpenInAppLabel(appName: string): string {
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
+  hostOnly = false,
   connectionId,
   runtimeEnvironmentId,
   ownerUnresolved,
@@ -70,6 +76,7 @@ export function FileExplorerToolbar({
   hostMode
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
+  const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
   const hostModeLabel = hostMode.active
     ? t('fileExplorer.host.returnToProject', 'Return to workspace root')
     : hostMode.available
@@ -77,7 +84,7 @@ export function FileExplorerToolbar({
       : t('fileExplorer.host.unavailable', 'Host browsing is not available for this workspace')
   const canToggleHostMode = hostMode.active || hostMode.available
   return (
-    <div className="flex h-8 min-h-8 items-center gap-2 border-b border-border px-2">
+    <div className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
         title={repoName}
@@ -92,6 +99,7 @@ export function FileExplorerToolbar({
               type="button"
               variant={hostMode.active ? 'secondary' : 'ghost'}
               size="icon-xs"
+              className={cn(!hostMode.active && 'text-muted-foreground hover:text-foreground')}
               aria-label={hostModeLabel}
               aria-pressed={hostMode.active}
               disabled={!canToggleHostMode}
@@ -199,6 +207,9 @@ export function FileExplorerToolbar({
         <DropdownMenuContent align="end" className="min-w-[12rem]">
           <DropdownMenuCheckboxItem checked={showDotfiles} onCheckedChange={onToggleDotfiles}>
             {t('auto.components.right.sidebar.FileExplorerToolbar.78f133232c', 'Show Dotfiles')}
+            {toggleDotfilesShortcut ? (
+              <DropdownMenuShortcut>{toggleDotfilesShortcut}</DropdownMenuShortcut>
+            ) : null}
           </DropdownMenuCheckboxItem>
           {showGitIgnoredFilesToggle ? (
             <DropdownMenuCheckboxItem
@@ -211,15 +222,19 @@ export function FileExplorerToolbar({
               )}
             </DropdownMenuCheckboxItem>
           ) : null}
-          <DropdownMenuSeparator />
-          <WorktreeOpenInMenuItems
-            worktreePath={worktreePath}
-            connectionId={connectionId}
-            runtimeEnvironmentId={runtimeEnvironmentId}
-            ownerUnresolved={ownerUnresolved}
-            workspace={workspaceId ? { workspaceId } : null}
-            formatLabel={formatOpenInAppLabel}
-          />
+          {hostOnly ? null : (
+            <>
+              <DropdownMenuSeparator />
+              <WorktreeOpenInMenuItems
+                worktreePath={worktreePath}
+                connectionId={connectionId}
+                runtimeEnvironmentId={runtimeEnvironmentId}
+                ownerUnresolved={ownerUnresolved}
+                workspace={workspaceId ? { workspaceId } : null}
+                formatLabel={formatOpenInAppLabel}
+              />
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

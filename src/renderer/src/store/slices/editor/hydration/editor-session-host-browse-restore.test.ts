@@ -4,13 +4,10 @@ import {
   SESSION_RELEVANT_FIELDS
 } from '../../../../lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionPatch } from '../../../../lib/workspace/persistence/workspace-session-patch'
-import { createStoreSessionMockApi } from '../../../testing/app-store-session-api.test-fixture'
 import { createTestStore } from '../../../testing/app-store-test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-
-createStoreSessionMockApi()
 
 const WORKTREE_ID = 'repo-1::/workspace'
 const WORKSPACE_FILE = '/workspace/src/a.ts'

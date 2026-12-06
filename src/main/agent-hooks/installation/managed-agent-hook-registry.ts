@@ -3,6 +3,7 @@ import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
@@ -23,7 +24,14 @@ import { museHookService } from '../../muse/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 
-export type ManagedAgentHookInstallOptions = { userInitiated?: boolean; cliVersion?: string }
+export type ManagedAgentHookInstallOptions = {
+  userInitiated?: boolean
+  cliVersion?: string
+  /** Re-checked by installers that await before writing, so a mid-install disable wins. */
+  shouldContinue?: () => boolean
+  /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
+  launchSettings?: AgentLaunchProfileSettings
+}
 export type ManagedAgentHookInstaller = readonly [
   HookInstallAgent,
   (
@@ -50,14 +58,14 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['qoder-cn', () => qoderCnHookService.install()],
   ['qwen-code', () => qwenCodeHookService.install()],
   ['codebuddy', () => codebuddyHookService.install()],
-  ['antigravity', () => antigravityHookService.install()],
-  ['amp', () => ampHookService.install()],
+  ['antigravity', (options) => antigravityHookService.install(options)],
+  ['amp', (options) => ampHookService.install(options)],
   ['cursor', () => cursorHookService.install()],
   ['droid', () => droidHookService.install()],
   ['command-code', () => commandCodeHookService.install()],
   ['grok', (options) => grokHookService.install(options)],
   ['copilot', () => copilotHookService.install()],
-  ['hermes', () => hermesHookService.install()],
+  ['hermes', (options) => hermesHookService.install(options)],
   ['devin', () => devinHookService.install()],
   ['kimi', () => kimiHookService.install()],
   ['muse', () => museHookService.install()],

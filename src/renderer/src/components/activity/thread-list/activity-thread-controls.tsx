@@ -4,9 +4,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '@/lib/time-format/short-time-ago'
-import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import {
   formatAbsoluteDate,
   activityThreadStatusId,
@@ -45,7 +43,7 @@ export function EventTime({
           onClick={(event) => event.stopPropagation()}
         >
           {compact
-            ? formatShortTimeAgo(timestamp, now)
+            ? formatUiShortTimeAgo(timestamp, intlLocale, now)
             : formatRelativeTime(timestamp, now, intlLocale)}
         </button>
       </TooltipTrigger>
@@ -53,20 +51,6 @@ export function EventTime({
         {absolute}
       </TooltipContent>
     </Tooltip>
-  )
-}
-
-export function EventRepoBadge({ repo }: { repo: Repo | null }): React.JSX.Element | null {
-  if (!repo) {
-    return null
-  }
-  return (
-    <div className="flex min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] border border-border bg-accent px-1.5 py-0.5 dark:border-border/60 dark:bg-accent/50">
-      <RepoBadgeMark color={repo.badgeColor} />
-      <span className="max-w-[6rem] truncate text-[10px] font-semibold leading-none text-foreground lowercase">
-        {repo.displayName}
-      </span>
-    </div>
   )
 }
 
@@ -126,12 +110,6 @@ export function ActivityStatusGroupHeader({
         className
       )}
     >
-      <ChevronDown
-        className={cn(
-          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
-          collapsed && '-rotate-90'
-        )}
-      />
       {group.state ? (
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
           <AgentStateDot state={group.state} size="sm" />
@@ -143,6 +121,12 @@ export function ActivityStatusGroupHeader({
       <span className="rounded-full border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-foreground/80 shadow-xs">
         {group.threads.length}
       </span>
+      <ChevronDown
+        className={cn(
+          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
+          collapsed && '-rotate-90'
+        )}
+      />
     </div>
   )
 }

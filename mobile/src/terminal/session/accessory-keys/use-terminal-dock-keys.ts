@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { TerminalShortcutModifier } from '../../key-input/terminal-accessory-keys'
 import { createTerminalKeyChordInput } from '../../key-input/terminal-key-chord-input'
 import type { TerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
@@ -38,6 +39,7 @@ export function useTerminalDockKeys({ activeHandle, sendInput }: UseTerminalDock
       now - last.at < STICKY_MODIFIER_DOUBLE_TAP_MS &&
       modifiers[modifier] === 'once'
     lastTapRef.current = { modifier, at: now }
+    triggerSelection()
     setModifiers(tapStickyModifier(modifiers, modifier, doubleTap))
   }
 

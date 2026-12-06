@@ -7,9 +7,9 @@ import { HostFileRefusal } from '../../../terminal-pane/host-files/host-file-ref
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import type { HostDirectoryListing } from '../../../../../../shared/file-listing/host-directory-browse'
 import {
-  joinPath,
-  parentPath
-} from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../../../../shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
   planHostFileOpen,
@@ -162,7 +162,9 @@ export function useFileExplorerHostBrowser({
   }, [loading, sessionKey, shownLoadingKey])
   const showLoading = sessionKey !== null && shownLoadingKey === sessionKey
   const currentPath = listing?.resolvedPath ?? null
-  const parent = currentPath ? parentPath(currentPath, listing?.pathFlavor ?? 'posix') : null
+  const parent = currentPath
+    ? parentHostBrowsePath(currentPath, listing?.pathFlavor ?? 'posix')
+    : null
   const canNavigateUp = !loading && currentPath !== null && parent !== currentPath
 
   const navigateUp = useCallback(() => {
@@ -183,7 +185,7 @@ export function useFileExplorerHostBrowser({
       if (!source || !listing || !worktreeId || !worktreePath) {
         return
       }
-      const entryPath = joinPath(listing.resolvedPath, entry.name, listing.pathFlavor)
+      const entryPath = joinHostBrowsePath(listing.resolvedPath, entry.name, listing.pathFlavor)
       const generation = ++activationGenerationRef.current
       void resolveHostEntry(source, entryPath, entry, { worktreeId, worktreePath }).then(
         (resolution) => {

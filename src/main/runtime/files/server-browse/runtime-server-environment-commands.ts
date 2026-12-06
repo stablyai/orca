@@ -2,11 +2,9 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
+import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
 import type { HostDirectoryListing } from '../../../../shared/file-listing/host-directory-browse'
-import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
-import { probeGitAvailability } from '../../../git/command-runner/host-routing/git-availability'
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { isServerDriveListRequest, listWindowsDrives } from './windows-drive-listing'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -41,6 +39,7 @@ async function isBrowseEntryDirectory(dirPath: string, entry: Dirent): Promise<b
 }
 
 export async function browseServerDirectory(pathValue: string): Promise<HostDirectoryListing> {
+  const { isServerDriveListRequest, listWindowsDrives } = await import('./windows-drive-listing')
   if (isServerDriveListRequest(pathValue)) {
     return listWindowsDrives()
   }
@@ -59,6 +58,7 @@ export async function browseServerDirectory(pathValue: string): Promise<HostDire
         isSymlink: entry.isSymbolicLink()
       }))
   )
+  const { sortDirEntries } = await import('../../../../shared/file-listing/file-name-sort')
   sortDirEntries(mapped)
   return {
     resolvedPath: dirPath,
@@ -68,11 +68,34 @@ export async function browseServerDirectory(pathValue: string): Promise<HostDire
 }
 
 export class RuntimeServerEnvironmentCommands {
-  async browseDirectory(pathValue: string): Promise<HostDirectoryListing> {
-    return browseServerDirectory(pathValue)
+  async browseDirectory(
+    pathValue: string,
+    options: { markGitRepos?: boolean } = {}
+  ): Promise<{
+    resolvedPath: string
+    entries: (DirEntry & { isGitRepo?: true })[]
+    pathFlavor: FilesystemPathFlavor
+    isGitRepo?: boolean
+  }> {
+    const listing = await browseServerDirectory(pathValue)
+    const { isServerDriveListRequest } = await import('./windows-drive-listing')
+    if (!options.markGitRepos || isServerDriveListRequest(pathValue)) {
+      return listing
+    }
+    // Opt-in: the phone's Add project browser badges repos; other browsers skip the extra stats.
+    const { hasGitMarker, markGitRepoEntries } = await import('./browse-git-repo-marker')
+    const [marked, isGitRepo] = await Promise.all([
+      markGitRepoEntries(listing.resolvedPath, listing.entries),
+      hasGitMarker(listing.resolvedPath)
+    ])
+    return { ...listing, entries: marked, isGitRepo }
   }
 
   async isGitAvailable(): Promise<boolean> {
+    const [{ probeGitAvailability }, { gitExecFileAsync }] = await Promise.all([
+      import('../../../git/command-runner/host-routing/git-availability'),
+      import('../../../git/command-runner/git-exec-file')
+    ])
     return probeGitAvailability(gitExecFileAsync, { cwd: process.cwd(), timeout: 3000 })
   }
 }

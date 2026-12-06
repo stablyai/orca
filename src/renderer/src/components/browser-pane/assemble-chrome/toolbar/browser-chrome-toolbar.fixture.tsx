@@ -10,11 +10,13 @@ const noop = (): void => {}
 function Toolbar({
   annotationCount = 0,
   activeIntent = null,
-  drawing = false
+  drawing = false,
+  url = 'http://localhost:5173/panes'
 }: {
   annotationCount?: number
   activeIntent?: GrabIntent | null
   drawing?: boolean
+  url?: string
 }): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
   return (
@@ -31,7 +33,7 @@ function Toolbar({
       addressSlot={
         <BrowserAddressBar
           pageId="fixture-page"
-          value="localhost:5173/settings"
+          value={url}
           inputRef={inputRef}
           onChange={noop}
           onSubmit={noop}
@@ -93,7 +95,7 @@ export const annotateMenu = defineFixture({
   render: () => <Toolbar annotationCount={3} />,
   interact: async (frame) => {
     frame
-      .querySelector('button[aria-label="Annotate page element"]')
+      .querySelector('button[data-browser-annotate-button]')
       ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     await settle()
   }
@@ -113,4 +115,14 @@ export const overflowMenu = defineFixture({
     )
     await settle()
   }
+})
+
+export const narrowThreeGroup = defineFixture({
+  width: 320,
+  render: () => <Toolbar />
+})
+
+export const veryNarrow = defineFixture({
+  width: 240,
+  render: () => <Toolbar />
 })

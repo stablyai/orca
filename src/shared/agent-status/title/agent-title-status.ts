@@ -1,5 +1,6 @@
 import { getDeepSeekBuildTitleStatus } from './providers/dsb-terminal-title'
 import { qoderTitleStatus } from './providers/qoder-terminal-title'
+import { mcodeTitleStatus } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
@@ -12,7 +13,6 @@ import {
   CLAUDE_IDLE,
   GEMINI_IDLE,
   GEMINI_PERMISSION,
-  GEMINI_SILENT_WORKING,
   GEMINI_WORKING,
   QUARTER_CIRCLE_SPINNER_RE,
   containsAgentSpinnerGlyph,
@@ -28,6 +28,7 @@ import {
   isPiAgentTitle,
   isPiTerminalTitle,
   isGeminiTerminalTitle,
+  leadingGeminiGlyphStatus,
   grokFrameTitleStatus,
   GROK_PERMISSION_TITLE,
   GROK_WORKING_TITLE,
@@ -61,6 +62,8 @@ export function createAgentStatusTracker(
   seedProgramActivity: (activity: AgentStatus | null) => void
   seedTitle: (title: string) => void
   restoreLastExit: (confirmedStatus?: AgentStatus) => AgentStatus | null
+  /** The agent's end was proven elsewhere: no status stands, and no edge fires. */
+  forgetStatus: () => void
   reset: () => void
 } {
   // Restore a silent baseline so hidden agents can still emit their later idle transition.
@@ -123,6 +126,10 @@ export function createAgentStatusTracker(
       }
       restorableExitStatus = null
       return restoredStatus
+    },
+    forgetStatus(): void {
+      lastStatus = null
+      restorableExitStatus = null
     },
     reset(): void {
       lastStatus = null
@@ -187,8 +194,8 @@ function proposeTerminalTitle(title: string): string {
     if (status === 'working') {
       return `${GEMINI_WORKING} ${GEMINI_DISPLAY_LABEL}`
     }
-    // Require a glyph before stamping Gemini rest state; a bare shell auto-title is not readiness evidence.
-    if (status === 'idle' && title.includes(GEMINI_IDLE)) {
+    // Require a leading idle glyph before stamping Gemini rest state; a buried glyph is not readiness evidence.
+    if (status === 'idle' && leadingGeminiGlyphStatus(title) === 'idle') {
       return `${GEMINI_IDLE} ${GEMINI_DISPLAY_LABEL}`
     }
   }
@@ -232,21 +239,14 @@ function hasPermissionTitleSegment(title: string): boolean {
 }
 
 function computeAgentStatusFromTitle(title: string): AgentStatus | null {
-  const buildStatus = getDeepSeekBuildTitleStatus(title)
-  if (buildStatus) {
-    return buildStatus
-  }
-  const qoderStatus = qoderTitleStatus(title)
-  if (qoderStatus) {
-    return qoderStatus
-  }
-  const cursorStatus = cursorTitleStatus(title)
-  if (cursorStatus) {
-    return cursorStatus
-  }
-  const grokStatus = grokFrameTitleStatus(title)
-  if (grokStatus) {
-    return grokStatus
+  const providerStatus =
+    getDeepSeekBuildTitleStatus(title) ??
+    qoderTitleStatus(title) ??
+    cursorTitleStatus(title) ??
+    mcodeTitleStatus(title) ??
+    grokFrameTitleStatus(title)
+  if (providerStatus) {
+    return providerStatus
   }
   if (!title || isClaudeManagementTitle(title)) {
     return null
@@ -267,14 +267,9 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
 
   // DSH uses Gemini's ✦ working glyph at rest; ignore it here. DSH braille covers active spinners and hooks remain authoritative.
   if (!isDshTerminalTitle(title)) {
-    if (title.includes(GEMINI_PERMISSION)) {
-      return 'permission'
-    }
-    if (title.includes(GEMINI_WORKING) || title.includes(GEMINI_SILENT_WORKING)) {
-      return 'working'
-    }
-    if (title.includes(GEMINI_IDLE)) {
-      return 'idle'
+    const geminiGlyphStatus = leadingGeminiGlyphStatus(title)
+    if (geminiGlyphStatus) {
+      return geminiGlyphStatus
     }
   }
 

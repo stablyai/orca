@@ -1,89 +1,118 @@
-import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { getEventListeners } from 'node:events'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const missingPrograms = new Set<string>()
+const spawnHook: {
+  onChild?: (child: { stdout: { destroy: (err: Error) => void } | null }) => void
+} = vi.hoisted(() => ({}))
 
 vi.mock('@orca/process-host', async (importOriginal) => {
   const actual = await importOriginal<typeof ProcessHost>()
-  // A helper program this machine lacks: its spawn fails as missing.
   return {
     ...actual,
-    spawnProcess: (spec: Parameters<typeof actual.spawnProcess>[0]) =>
-      actual.spawnProcess(
-        missingPrograms.has(spec.program.split('/').pop() ?? '')
-          ? { ...spec, program: join(tmpdir(), 'orca-no-such-program', spec.program) }
-          : spec
-      )
+    spawnProcess: (...args: Parameters<typeof actual.spawnProcess>) => {
+      const child = actual.spawnProcess(...args)
+      spawnHook.onChild?.(child)
+      return child
+    }
   }
 })
 
-const { moveIdleThreadLockFolder } = await import('./codex-thread-writer-locks')
+import { holdThreadLockFolders, sweepCodexThreadLockFolder } from './codex-thread-writer-locks'
 
-const THREAD_LOCK = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.lock'
-const hasFlock =
-  process.platform !== 'win32' && spawnSync('sh', ['-c', 'command -v flock']).status === 0
+const MINE = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
+const OTHER = '0199a1b3-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
 
-// Holds a thread lock the way Codex does on Linux: flock(2) on the file, until stdin closes.
-async function holdWithFlock(lock: string): Promise<() => Promise<void>> {
-  const holder = spawn('sh', ['-c', 'exec 9<"$1"; flock 9; echo locked; read x', 'sh', lock])
-  const closed = new Promise((resolve) => holder.once('close', resolve))
-  await createInterface({ input: holder.stdout })[Symbol.asyncIterator]().next()
-  return async () => {
-    holder.stdin.end()
-    await closed
-  }
-}
+let locks: string
 
-describe.skipIf(process.platform === 'win32')('moveIdleThreadLockFolder without perl', () => {
-  let root: string
-  let account: string
-  let store: string
+beforeEach(() => {
+  locks = join(mkdtempSync(join(tmpdir(), 'orca-writer-locks-')), 'thread-writer-locks')
+  mkdirSync(locks)
+})
 
-  beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'orca-thread-locks-'))
-    account = join(root, 'account')
-    store = join(root, 'store')
-    mkdirSync(join(account, 'thread-writer-locks'), { recursive: true })
-    mkdirSync(join(store, 'thread-writer-locks'), { recursive: true })
-    missingPrograms.add('perl')
-  })
+afterEach(() => {
+  spawnHook.onChild = undefined
+  rmSync(join(locks, '..'), { recursive: true, force: true })
+})
 
-  afterEach(() => {
-    missingPrograms.clear()
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  it.skipIf(!hasFlock)('moves an idle lock folder holding it through sh and flock', async () => {
-    writeFileSync(join(account, 'thread-writer-locks', THREAD_LOCK), '')
-    const move = vi.fn(async () => {})
-
-    await expect(moveIdleThreadLockFolder(account, store, move)).resolves.toBe('moved')
-    expect(move).toHaveBeenCalledTimes(1)
-  })
-
-  it.skipIf(!hasFlock)('reports a thread lock another process holds as held', async () => {
-    const lock = join(account, 'thread-writer-locks', THREAD_LOCK)
-    writeFileSync(lock, '')
-    const release = await holdWithFlock(lock)
-    const move = vi.fn(async () => {})
-    try {
-      await expect(moveIdleThreadLockFolder(account, store, move)).resolves.toBe('held')
-    } finally {
-      await release()
+describe('holdThreadLockFolders', () => {
+  it('sweeps only the named threads, leaving every other stale lock untried', async () => {
+    for (const id of [MINE, OTHER]) {
+      writeFileSync(join(locks, `${id}.lock`), '')
     }
-    expect(move).not.toHaveBeenCalled()
+
+    const hold = await holdThreadLockFolders([locks], undefined, [MINE])
+    expect(hold).not.toBeNull()
+    await hold?.release()
+
+    expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
+    expect(existsSync(join(locks, `${OTHER}.lock`))).toBe(true)
   })
 
-  it('never moves an idle lock folder when no helper can start', async () => {
-    missingPrograms.add('sh')
-    const move = vi.fn(async () => {})
+  it.skipIf(process.platform === 'win32')(
+    'reaches the named threads without listing the folder',
+    async () => {
+      writeFileSync(join(locks, `${MINE}.lock`), '')
+      writeFileSync(join(locks, '.coordination.lock'), '')
+      // Searchable but not listable: only locks looked up by name can be reached.
+      chmodSync(locks, 0o300)
+      try {
+        const hold = await holdThreadLockFolders([locks], undefined, [MINE])
+        expect(hold).not.toBeNull()
+        await hold?.release()
+      } finally {
+        chmodSync(locks, 0o700)
+      }
 
-    await expect(moveIdleThreadLockFolder(account, store, move)).resolves.toBe('no-helper')
-    expect(move).not.toHaveBeenCalled()
+      expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
+    }
+  )
+})
+
+describe('sweepCodexThreadLockFolder', () => {
+  it('removes the abort listener when reading from the helper stdout stream rejects', async () => {
+    const controller = new AbortController()
+    spawnHook.onChild = (child) => {
+      queueMicrotask(() => child.stdout?.destroy(new Error('stdout failed')))
+    }
+
+    await expect(
+      sweepCodexThreadLockFolder(locks, [MINE], { signal: controller.signal })
+    ).rejects.toThrow('stdout failed')
+    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+  })
+
+  it('sweeps >200 named candidate locks via stdin without listing the folder or touching unrelated locks', async () => {
+    const candidateIds = Array.from(
+      { length: 250 },
+      (_, i) => `0199a1b2-c3d4-7e5f-8a9b-${(i + 1).toString(16).padStart(12, '0')}`
+    )
+    const unrelatedIds = Array.from(
+      { length: 50 },
+      (_, i) => `0199a1b2-c3d4-7e5f-9999-${(i + 1).toString(16).padStart(12, '0')}`
+    )
+    for (const id of [...candidateIds, ...unrelatedIds]) {
+      writeFileSync(join(locks, `${id}.lock`), '')
+    }
+    writeFileSync(join(locks, '.coordination.lock'), '')
+
+    // On POSIX, 0o300 is searchable but not listable, proving opendir/readdir is never called.
+    if (process.platform !== 'win32') {
+      chmodSync(locks, 0o300)
+    }
+    try {
+      const outcome = await sweepCodexThreadLockFolder(locks, candidateIds)
+      expect(outcome).toBe('swept')
+    } finally {
+      if (process.platform !== 'win32') {
+        chmodSync(locks, 0o700)
+      }
+    }
+
+    expect(candidateIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toEqual([])
+    expect(unrelatedIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toHaveLength(50)
   })
 })

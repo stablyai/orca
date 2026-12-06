@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { FileExplorerHostBar } from './FileExplorerHostBar'
 import { FileExplorerHostList } from './FileExplorerHostList'
 import { FileExplorerToolbar } from '../panel/FileExplorerToolbar'
-import { FileExplorerQueryStrip } from '../panel/FileExplorerQueryStrip'
+import { FileExplorerHostQueryRow } from './FileExplorerHostQueryRow'
 import {
   HostModeContext,
   useFileExplorerHostModeContext
@@ -45,25 +45,6 @@ export function FileExplorerHostAwareToolbar(
   )
 }
 
-/** Contents search covers the workspace, so choosing it in Host mode returns to Project first. */
-export function FileExplorerHostAwareQueryStrip(
-  props: React.ComponentProps<typeof FileExplorerQueryStrip>
-): React.JSX.Element {
-  const { active, exit } = useFileExplorerHostModeContext()
-  const { onSelectView } = props
-  return (
-    <FileExplorerQueryStrip
-      {...props}
-      onSelectView={(view) => {
-        if (active && view === 'search') {
-          exit()
-        }
-        onSelectView(view)
-      }}
-    />
-  )
-}
-
 /** Hides Project-only chrome in Host mode without unmounting it. */
 export function FileExplorerProjectOnly({
   children
@@ -90,7 +71,7 @@ export function FileExplorerHostInertBoundary({
   )
 }
 
-/** Layered over the tree so entering Host mode never shifts the surrounding layout. */
+/** Layered over the search field and tree so entering Host mode never shifts the surrounding layout. */
 export function FileExplorerHostOverlay({
   showDotfiles
 }: {
@@ -102,10 +83,11 @@ export function FileExplorerHostOverlay({
   }
   return (
     <div
-      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background"
+      className="absolute inset-0 z-10 flex min-h-0 flex-col bg-sidebar"
       data-file-explorer-host-overlay=""
     >
       <div className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-150 ease-out motion-reduce:animate-none">
+        <FileExplorerHostQueryRow />
         <FileExplorerHostBar hostMode={hostMode} />
         <FileExplorerHostList hostMode={hostMode} showDotfiles={showDotfiles} />
       </div>

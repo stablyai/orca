@@ -4,41 +4,48 @@
   "vars": {
     "classic": "options.style == 'classic'",
     "compact": "options.style == 'compact'",
-    "newStyle": "options.style == 'new'",
+    "v1": "options.style == 'new'",
+    "v2": "options.style == 'v2'",
+    "newStyle": "vars.v1 || vars.v2",
     "folder": "ws.kind == 'folder'",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
-    "inlineRepo": "!vars.classic && repo != null && !place.hideRepoBadge && !vars.folder && !vars.pinnedRepo && !place.compactLine",
+    "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
-    "metaRepo": "vars.classic && repo != null && !place.hideRepoBadge && !vars.pinnedRepo",
-    "hostLabel": "options.show.host ? host.contextLabel : null",
+    "hostLabel": "options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
-    "detailsRow": "!vars.newStyle || options.detailsRow",
+    "detailsRow": "!vars.v1 || options.detailsRow",
     "metaRow": "!vars.compact && vars.detailsRow",
-    "detachedInMeta": "vars.metaRow && !vars.folder && ws.detachedHead",
+    "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && (!vars.compact || ws.branch != ws.name)",
     "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null",
-    "folderInMeta": "vars.newStyle ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : vars.folder",
+    "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
-    "details": "links.count > 0 || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
+    "titlePr": "vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
+    "details": "(vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
     "ports": "options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
-    "metaLead": "vars.metaRepo || vars.hostBadge || vars.folderInMeta || vars.branch || vars.identityInMeta || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
-    "metaIndicators": "vars.metaRow && vars.indicators && (vars.classic || vars.metaLead)",
+    "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
+    "line2Children": "vars.v2 && lineage.toggleable",
+    "line2Lead": "vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
+    "line2Present": "vars.line2Lead || vars.hostBadge",
+    "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
+    "metaIndicators": "vars.metaRow && vars.indicators && (vars.v2 ? vars.line2Present : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
-    "hasMetaRow": "vars.metaRow ? vars.metaLead || vars.metaIndicators : vars.conflict || git.cacheTimerActive",
+    "hasMetaRow": "vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive",
+    "metaRowTrailing": "vars.v2 && vars.hasMetaRow",
     "star": "vars.compact && ws.isMain && !vars.folder",
     "headerActions": "vars.star || place.deleteQuickAction",
     "inlineAgents": "options.show.inlineAgents && !vars.compact",
     "title": "trim(ws.title)",
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
     "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
-    "hoverDetails": "place.compactLine || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))",
-    "singleLine": "!(vars.hasMetaRow || git.remoteBranchConflict != null || vars.inlineAgents || lineage.toggleable)"
+    "hoverDetails": "ws.hasRenameError || (!vars.v2 && (place.compactLine || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))))",
+    "singleLine": "!(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
-    "statusLane": "=vars.newStyle && options.show.status"
+    "statusLane": "=vars.v1 && options.show.status"
   },
   "defs": {
     "IdentityBlock": {
@@ -53,7 +60,11 @@
               "el": "Row",
               "props": { "grow": true, "align": "center", "gap": "md" },
               "children": [
-                { "el": "RepoChip", "when": "vars.pinnedRepo" },
+                {
+                  "el": "RepoChip",
+                  "when": "vars.pinnedRepo || vars.inlineRepo",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
                 {
                   "el": "SshControl",
                   "when": "host.kind == 'ssh'",
@@ -61,21 +72,23 @@
                 },
                 {
                   "el": "RuntimeHostMark",
-                  "when": "host.kind == 'runtime' && place.lineHostLabel == null"
+                  "when": "host.kind == 'runtime' && place.lineHostLabel == null && (!vars.v2 || !vars.hostBadge)"
                 },
-                { "el": "RepoChip", "when": "vars.inlineRepo" },
                 { "el": "LineAgents", "when": "place.compactLine" },
                 { "el": "LineAgentMore", "when": "place.compactLine" },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.newStyle", "tooltip": "=!vars.hoverDetails" }
+                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                },
+                {
+                  "el": "RenameError",
+                  "when": "ws.hasRenameError && !ws.isRenaming"
                 },
                 {
                   "el": "HostBadge",
                   "when": "place.lineHostLabel != null",
                   "props": { "label": "=place.lineHostLabel" }
                 },
-                { "el": "RenameError", "when": "ws.hasRenameError && !ws.isRenaming" },
                 {
                   "el": "PrimaryBadge",
                   "when": "!vars.compact && ws.isMain && !vars.folder",
@@ -86,10 +99,15 @@
                   "when": "ws.isSparse",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
+                {
+                  "el": "DetachedHead",
+                  "when": "vars.newStyle && !vars.folder && ws.detachedHead",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
                 { "el": "NotificationsMuted" },
                 {
                   "el": "HostBadge",
-                  "when": "vars.newStyle && !vars.metaRow && vars.hostBadge",
+                  "when": "vars.v1 && !vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
                 {
@@ -112,13 +130,26 @@
                       "el": "Row",
                       "when": "vars.lineRepo",
                       "props": { "keep": true },
-                      "children": [{ "el": "RepoChip" }]
+                      "children": [
+                        {
+                          "el": "RepoChip",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                        }
+                      ]
                     },
                     {
                       "el": "Row",
                       "when": "vars.newStyle",
                       "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
-                      "children": [{ "el": "TitleStatus" }]
+                      "children": [
+                        {
+                          "el": "TitlePrSlot",
+                          "when": "!vars.metaRowTrailing && vars.titlePr"
+                        },
+                        {
+                          "el": "TitleStatus"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -151,10 +182,22 @@
               "el": "Row",
               "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
               "children": [
-                { "el": "MetaRepoBadge", "when": "vars.metaRepo" },
+                {
+                  "el": "ChildToggle",
+                  "when": "vars.line2Children",
+                  "props": {
+                    "inline": true,
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
+                  }
+                },
+                {
+                  "el": "AgentMarkStack",
+                  "when": "vars.line2Agents",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
                 {
                   "el": "HostBadge",
-                  "when": "vars.metaRow && vars.hostBadge",
+                  "when": "!vars.v2 && vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
                 {
@@ -181,7 +224,7 @@
             },
             {
               "el": "Row",
-              "when": "vars.metaIndicators",
+              "when": "vars.metaIndicators || (vars.metaRowTrailing && (vars.hostBadge || vars.titlePr))",
               "props": {
                 "push": true,
                 "keep": true,
@@ -190,7 +233,20 @@
                 "inset": "end"
               },
               "children": [
-                { "el": "Indicators", "props": { "hover": "=vars.classic ? 'meta' : null" } }
+                {
+                  "el": "HostBadge",
+                  "when": "vars.metaRowTrailing && vars.hostBadge",
+                  "props": { "label": "=vars.hostLabel" }
+                },
+                {
+                  "el": "Indicators",
+                  "when": "vars.metaIndicators",
+                  "props": { "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null" }
+                },
+                {
+                  "el": "TitlePrSlot",
+                  "when": "vars.metaRowTrailing && vars.titlePr"
+                }
               ]
             }
           ]
@@ -209,7 +265,7 @@
     "children": [
       {
         "el": "StatusLane",
-        "when": "options.show.status",
+        "when": "!vars.v2 && options.show.status",
         "props": { "unreadAction": "=!place.affiliateList && !vars.newStyle" }
       },
       {
@@ -223,11 +279,15 @@
         "children": [
           {
             "el": "DetailsHover",
-            "when": "vars.hoverDetails && !ws.isRenaming",
-            "props": { "branchName": "=vars.hoverBranch", "workspaceTitle": "=vars.hoverTitle" },
+            "when": "vars.hoverDetails",
+            "props": {
+              "branchName": "=vars.hoverBranch",
+              "workspaceTitle": "=vars.hoverTitle",
+              "closed": "=ws.isRenaming"
+            },
             "children": [{ "el": "IdentityBlock" }]
           },
-          { "el": "IdentityBlock", "when": "!(vars.hoverDetails && !ws.isRenaming)" },
+          { "el": "IdentityBlock", "when": "!vars.hoverDetails" },
           { "el": "RemoteBranchConflict", "when": "git.remoteBranchConflict != null" },
           { "el": "DeleteFailed", "when": "ws.removalError != null && !ws.isDeleting" },
           { "el": "LinearSetupPrompt", "when": "place.isActive && links.linearIssue" },
@@ -236,7 +296,10 @@
             "when": "vars.inlineAgents",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
-          { "el": "ChildToggle", "when": "lineage.toggleable" }
+          {
+            "el": "ChildToggle",
+            "when": "!vars.v2 && lineage.toggleable"
+          }
         ]
       }
     ]

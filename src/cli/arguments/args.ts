@@ -22,7 +22,6 @@ export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_F
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
-const REPEATABLE_STRING_FLAGS = new Set(['label', 'skill'])
 
 function setFlagValue(
   flags: Map<string, string | boolean>,
@@ -62,6 +61,13 @@ function specForPathPrefix(
   return best?.spec
 }
 
+function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
+  return (
+    !spec?.valueFlags?.includes(flag) &&
+    (BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true)
+  )
+}
+
 export function parseArgs(
   argv: string[],
   commandPaths?: readonly string[][],
@@ -88,10 +94,7 @@ export function parseArgs(
 
     const flag = assignment
     const spec = specForPathPrefix(specs, commandPath)
-    const isBoolean = spec?.valueFlags?.includes(flag)
-      ? false
-      : BOOLEAN_FLAGS.has(flag) || spec?.booleanFlags?.includes(flag) === true
-    if (isBoolean) {
+    if (isBooleanFlag(flag, spec)) {
       flagEntries.push([flag, true])
       continue
     }
@@ -110,10 +113,7 @@ export function parseArgs(
     i += 1
   }
 
-  const declared = specForPathPrefix(specs, commandPath)?.repeatableFlags
-  const repeatable = declared
-    ? new Set([...REPEATABLE_STRING_FLAGS, ...declared])
-    : REPEATABLE_STRING_FLAGS
+  const repeatable = new Set(specForPathPrefix(specs, commandPath)?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
@@ -162,14 +162,13 @@ export function isCommandGroup(specs: CommandSpec[], commandPath: string[]): boo
   if (commandPath.length === 0) {
     return false
   }
-  return specs.some(
-    (spec) =>
-      spec.hidden !== true &&
-      specPaths(spec).some(
-        (candidate) =>
-          candidate.length > commandPath.length &&
-          matches(candidate.slice(0, commandPath.length), commandPath)
-      )
+  // Hidden commands count: a group typed by name answers with its help, not "Unknown command".
+  return specs.some((spec) =>
+    specPaths(spec).some(
+      (candidate) =>
+        candidate.length > commandPath.length &&
+        matches(candidate.slice(0, commandPath.length), commandPath)
+    )
   )
 }
 
@@ -251,7 +250,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
   }
 
   const pageAllowed = supportsBrowserPageFlag(spec)
-  const repeatable = new Set([...REPEATABLE_STRING_FLAGS, ...(spec.repeatableFlags ?? [])])
+  const repeatable = new Set(spec.repeatableFlags)
   for (const [flag, value] of parsed.flags) {
     const isGlobalFlag = GLOBAL_FLAGS.includes(flag)
     if (GLOBAL_VALUE_FLAGS.has(flag) && (typeof value !== 'string' || value.length === 0)) {
@@ -263,6 +262,10 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
         unknownFlagData(flag, effectiveAllowedFlags(spec))
       )
+    }
+    // Why: handlers read `--enter=true` as absent and `--all=false` as present.
+    if (typeof value === 'string' && !isGlobalFlag && isBooleanFlag(flag, spec)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)

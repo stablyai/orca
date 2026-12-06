@@ -7,14 +7,21 @@ import {
   getNativeChatAgentProfile,
   readsSkillSource
 } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import {
+  isSkillInstallProviderId,
+  type SkillInstallProviderId
+} from '../../../../shared/skills/installation/skill-install-providers'
+
+const skillOwnerAgent = (agent: TuiAgent): TuiAgent =>
+  agent === 'claude-agent-teams' ? 'claude' : agent
 
 export function agentReadsSkill(
   agent: TuiAgent,
   skill: DiscoveredSkill,
   sources: readonly SkillDiscoverySource[]
 ): boolean {
-  const owner = agent === 'claude-agent-teams' ? 'claude' : agent
-  const reader = getNativeChatAgentProfile(agent) ?? { skillSourceOwner: owner }
+  const owner = skillOwnerAgent(agent)
+  const reader = getNativeChatAgentProfile(owner) ?? { skillSourceOwner: owner }
   const rootPaths = skill.rootPaths?.length ? skill.rootPaths : [skill.rootPath]
   return rootPaths.some((rootPath) =>
     sources.some(
@@ -24,4 +31,10 @@ export function agentReadsSkill(
         readsSkillSource(reader, source, skill)
     )
   )
+}
+
+/** The provider whose folders an install for `agent` targets; undefined when Orca installs none for it. */
+export function skillInstallProviderForAgent(agent: TuiAgent): SkillInstallProviderId | undefined {
+  const owner = skillOwnerAgent(agent)
+  return isSkillInstallProviderId(owner) ? owner : undefined
 }

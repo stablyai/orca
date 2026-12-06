@@ -8,13 +8,15 @@ export type TabStripScrollIndicatorProps = {
   /** Called when tabs change the strip's size without a scroll event; returns an unsubscribe. */
   subscribeToStripResize?: (listener: () => void) => () => void
   disabled?: boolean
+  idleClassName?: string
 }
 
 export function TabStripScrollIndicator({
   hasOverflow,
   scrollContainerRef,
   subscribeToStripResize,
-  disabled = false
+  disabled = false,
+  idleClassName = ''
 }: TabStripScrollIndicatorProps): React.JSX.Element | null {
   const trackRef = useRef<HTMLDivElement>(null)
   const thumbRef = useRef<HTMLDivElement>(null)
@@ -195,10 +197,10 @@ export function TabStripScrollIndicator({
   const isVisible = !disabled && (isHovered || isDragging || isScrolling)
 
   return (
-    // Why: under-tab position matches editor tab scrollbar conventions, auto-hiding when idle so it never mimics an underline.
     <div
       ref={trackRef}
       data-testid="tab-strip-scroll-indicator"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={`absolute inset-x-0 bottom-0 z-[12] select-none transition-[height,background-color,opacity] duration-150 ease-out ${
         isExpanded ? 'h-[4px] bg-muted-foreground/15 cursor-pointer' : 'h-[3px] bg-transparent'
       } ${
@@ -206,7 +208,7 @@ export function TabStripScrollIndicator({
           ? 'opacity-0 pointer-events-none'
           : isVisible
             ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 group-hover/tab-strip:opacity-100 pointer-events-none group-hover/tab-strip:pointer-events-auto'
+            : `opacity-0 group-hover/tab-strip:opacity-100 pointer-events-none group-hover/tab-strip:pointer-events-auto ${idleClassName}`
       }`}
       onPointerEnter={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}

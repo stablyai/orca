@@ -7,6 +7,8 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveStructuredEnvAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
 
+import type { AcpPreparedAccount } from './acp-launch-contract'
+
 type AccountPin = { accountHomeVariable: string } | { accountLocatorKind: 'opencode' }
 
 export type AcpAccountBinding = {
@@ -15,15 +17,19 @@ export type AcpAccountBinding = {
   resolve(input: {
     launchEnv: NodeJS.ProcessEnv
     stateDirectory: string
+    /** The agent's configured Arguments, for an agent whose flags select its home. */
+    launchArgs?: () => readonly string[]
   }): Promise<AgentSessionAccountHome>
   /** Throws if the pinned account belongs to another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
-  /** Runs before every spawn, never on reads. */
+  /** Runs before every spawn, never on reads; `listing` for a model listing, not a chat. */
   prepare?(
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig,
-    assertCurrent?: () => void
-  ): Promise<void>
+    assertCurrent?: () => void,
+    purpose?: 'chat' | 'listing',
+    envToDelete?: readonly string[]
+  ): Promise<AcpPreparedAccount | void>
 }
 
 export function directoryAccountBinding(

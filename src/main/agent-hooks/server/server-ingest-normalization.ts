@@ -4,16 +4,15 @@ import {
 } from './cli-writer-observation'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
-import {
-  buildSpoolHookBody,
-  type SpoolRecord
-} from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import { buildSpoolHookBody } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   checkHookOwnerPresence,
   restateHookRoot
 } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
+import { droidStopTranscriptPath } from '../../../shared/agent-hook-listener/providers/droid/droid-turn-outcome'
 import {
   isAgentHookSource,
   type AgentHookSource
@@ -23,20 +22,17 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import { AgentHookServerTmuxStatus } from './server-tmux-status'
+import type { AgentHookServerTmuxStatus } from './server-tmux-status'
+import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
-  type PrefetchedRolloutReads,
-  withPrefetchedRolloutReads
-} from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
-import {
-  CodexHookRolloutPrefetcher,
-  prefetchCodexHookRolloutReadsWithin
-} from '../../../shared/agent-hook-listener/providers/codex/codex-hook-rollout-prefetch'
+  ServerHookTranscriptPrefetch,
+  type PrefetchedHookScope
+} from './server-hook-transcript-prefetch'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
-  protected readonly codexRolloutPrefetcher = new CodexHookRolloutPrefetcher()
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
+  protected readonly hookTranscriptPrefetch = new ServerHookTranscriptPrefetch()
 
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
   /** Panes whose owner an undecided hook challenged: until that hook is admitted or refused, the
@@ -110,13 +106,13 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    hasRunningTask: boolean,
+    runningTasks: readonly string[] | undefined,
     hasActiveCron: boolean
   ): void {
-    if (hasRunningTask) {
-      this.state.claudeRunningNonAgentTaskPaneKeys.add(paneKey)
+    if (runningTasks) {
+      this.state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, runningTasks)
     } else {
-      this.state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+      this.state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
     }
     if (hasActiveCron) {
       this.state.claudeActiveSessionCronPaneKeys.add(paneKey)
@@ -134,9 +130,10 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
       this.normalizeLocalHookPayloadNow(source, body, isReplay)
     )
-    retainTmuxHookWriterTopology(value.event, body)
-    const stopTranscriptPath = skipped.at(-1)
-    return stopTranscriptPath ? { ...value, stopTranscriptPath } : value
+    const event = value.event && this.fileHookRow(value.event)
+    retainTmuxHookWriterTopology(event, body)
+    const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
+    return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }
   }
 
   private normalizeLocalHookPayloadNow(
@@ -177,7 +174,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     if (!paneKey) {
       return { event: normalizeHookPayload(this.state, source, body, this.env, { isReplay }) }
     }
-    const previousRunningTask = this.state.claudeRunningNonAgentTaskPaneKeys.has(paneKey)
+    const previousRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const previousActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
     const event = normalizeHookPayload(this.state, source, body, this.env, { isReplay })
     const transcriptPath = event?.providerSession?.transcriptPath
@@ -185,7 +182,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).
       getClaudeObservedConfigDirs()?.observeTranscriptPath(transcriptPath)
     }
-    const nextRunningTask = this.state.claudeRunningNonAgentTaskPaneKeys.has(paneKey)
+    const nextRunningTask = this.state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const nextActiveCron = this.state.claudeActiveSessionCronPaneKeys.has(paneKey)
     this.setClaudeBackgroundEvidence(paneKey, previousRunningTask, previousActiveCron)
     if (!event || event.paneKey !== paneKey) {
@@ -214,7 +211,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
           isReplay: normalized.event.isReplay,
           hasExplicitPrompt: normalized.event.hasExplicitPrompt,
           opensTurn: normalized.event.opensTurn,
-          launchToken: normalized.event.launchToken
+          launchToken: normalized.event.launchToken,
+          localProcess: normalized.event.agentPresence?.process,
+          rootEvidenceUnavailable: this.readHookRootEvidence === undefined
         })
       : 'suppress'
     let toolCallOwner: NormalizedLocalHook['event'] = null
@@ -258,7 +257,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
-    const apply = (reads?: PrefetchedRolloutReads) => {
+    const apply = (prefetched?: PrefetchedHookScope) => {
       try {
         if (
           !this.statusHooksEnabled ||
@@ -267,17 +266,18 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         ) {
           throw new Error('Status hook spool replay interrupted')
         }
-        withPrefetchedRolloutReads(reads, () => this.applySpoolHook(record, body))
+        const run = () => this.applySpoolHook(record, body)
+        ;(prefetched?.run ?? ((fn: () => void) => fn()))(run)
       } finally {
-        reads?.batch.release()
+        prefetched?.release()
       }
     }
+    const source = record.source
     const body = this.normalizeHookBodyPaneKeyAlias(buildSpoolHookBody(record))
-    const pending = this.checkHookOwner(record.source, body, answerBy)
-    if (record.source === 'codex') {
-      // Replayed Codex hooks read live rollouts too; keep those opens off the main thread (#43539).
+    const pending = this.checkHookOwner(source, body, answerBy)
+    if (source === 'codex' || source === 'antigravity') {
       return Promise.resolve(pending)
-        .then(() => prefetchCodexHookRolloutReadsWithin(this.state, body))
+        .then(() => this.hookTranscriptPrefetch.prefetchSpool(this.state, source, body))
         .then(apply)
     }
     return pending ? pending.then(() => apply()) : apply()

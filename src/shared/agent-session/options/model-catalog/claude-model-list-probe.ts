@@ -1,6 +1,6 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
-import { labelFromModelId } from './model-id-label'
+import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -27,9 +27,24 @@ export function buildClaudeModelListArgs(
 
 export const CLAUDE_MODEL_LIST_ARGS = buildClaudeModelListArgs()
 
-/** A listed row keyed by the model it runs is named by that id, without its release date. */
+/** A listed row keyed by the model it runs is named by that id, without its vendor or release date, like the CLI's own names (`Fable 5.1`). */
 export function claudeListedModelLabel(modelId: string): string {
-  return labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, ''))
+  return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
+}
+
+/** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
+ *  so drop the vendor before a `<family> <version>` name only; a custom name (`Claude via Gateway`) stays whole. */
+export function claudeCliModelLabel(displayName: string): string {
+  return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
+}
+
+/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), as the seed catalog names it. */
+export function claudeAliasLabel(
+  alias: string,
+  label: string,
+  listed: readonly { label: string }[]
+): string {
+  return listed.some((row) => row.label === label) ? claudeListedModelLabel(alias) : label
 }
 
 export type ClaudeListedModel = {
@@ -84,7 +99,10 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
   if (!id || raw.disabled === true) {
     return null
   }
-  const label = typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : id
+  const label =
+    typeof raw.displayName === 'string' && raw.displayName.trim()
+      ? claudeCliModelLabel(raw.displayName)
+      : id
   const description =
     typeof raw.description === 'string' && raw.description.trim() ? raw.description : undefined
   const effortLevels =
@@ -155,7 +173,11 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
       const model = toListedModel(entry)
       const resolved = resolvedModelOf(entry)
       if (model && !listed.some((row) => row.id === model.id)) {
-        listed.push({ ...model, ...(resolved ? { resolvedModel: resolved } : {}) })
+        listed.push({
+          ...model,
+          label: claudeAliasLabel(model.id, model.label, listed),
+          ...(resolved ? { resolvedModel: resolved } : {})
+        })
       }
     }
     if (listed.length > 0) {

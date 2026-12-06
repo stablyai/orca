@@ -7,11 +7,20 @@ export const THREAD_LOCK_NAME =
 // `<thread id>.lock` is opened read-write and tried without waiting; a free one is released and
 // deleted. Codex takes coordination before opening a thread lock, so nothing can start between the
 // listing and the try, and a Codex that needs coordination meanwhile waits for it instead of failing.
-// Every folder's coordination is taken first; only the first folder's held locks count. In `hold`
-// mode an idle answer is `ready`, and coordination stays held until stdin closes.
+// Every folder's coordination is taken first; only the first folder's held locks count, and with
+// ORCA_CODEX_THREAD_IDS (comma-separated) only those threads'. With ORCA_CODEX_SWEEP_IDS only those
+// threads' locks are tried, each by its own name with no folder listing, so a caller about a few
+// threads never reads or touches the rest. In
+// `hold` mode an idle answer is `ready`, and coordination stays held until stdin closes.
 export const PERL_PROBE = `
 use Fcntl qw(:flock);
 my ($mode, @dirs) = @ARGV;
+my %only = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_THREAD_IDS} // '');
+my %sweep = map { lc($_) => 1 } grep { length } split /,/, ($ENV{ORCA_CODEX_SWEEP_IDS} // '');
+my $scoped_sweep = $ENV{ORCA_CODEX_SWEEP_STDIN} ? 1 : scalar(keys %sweep) > 0;
+if ($ENV{ORCA_CODEX_SWEEP_STDIN}) {
+  while (my $line = <STDIN>) { $line =~ s/\\r?\\n$//; $sweep{lc($line)} = 1 if length $line; }
+}
 $| = 1;
 sub answer { print "$_[0]\\n"; exit 0 }
 my @coordination;
@@ -23,14 +32,20 @@ for my $dir (@dirs) {
 my $held = 0;
 for my $i (0 .. $#dirs) {
   my $dir = $dirs[$i];
-  opendir(my $d, $dir) or answer('unknown');
-  for my $name (readdir $d) {
+  my @names;
+  if ($scoped_sweep) {
+    @names = map { "$_.lock" } keys %sweep;
+  } else {
+    opendir(my $d, $dir) or answer('unknown');
+    @names = readdir $d;
+  }
+  for my $name (@names) {
     next unless $name =~ /${THREAD_LOCK_NAME.source}/i;
     my $path = "$dir/$name";
     my $l;
     unless (open($l, '+<', $path)) { next if $!{ENOENT}; answer('unknown') }
     if (flock($l, LOCK_EX | LOCK_NB)) { flock($l, LOCK_UN); close $l; unlink $path; next }
-    $!{EWOULDBLOCK} ? ($held ||= $i == 0) : answer('unknown');
+    $!{EWOULDBLOCK} ? ($held ||= $i == 0 && (!%only || $only{lc((split /\\./, $name)[0])})) : answer('unknown');
   }
 }
 answer('held') if $held;
@@ -62,18 +77,46 @@ for dir in "$@"; do
 done
 held=0
 i=0
+# One thread lock: a free one is deleted, a held one in the first folder may count.
+try_lock() {
+  path=$1
+  case "\${path##*/}" in ${SH_THREAD_LOCK_NAME}) ;; *) return ;; esac
+  lock=unopened
+  { if flock -n 9; then flock -u 9; lock=free; else lock=held; fi; } 9<"$path"
+  case $lock in
+    free) rm -f -- "$path" ;;
+    held)
+      # Expansions only: no process per held lock while coordination is locked.
+      if [ "$i" -eq 0 ]; then
+        case \${ORCA_CODEX_THREAD_IDS:-} in
+          '') held=1 ;;
+          -) ;;
+          *)
+            stem=\${path##*/}
+            stem=\${stem%%.*}
+            case $stem in *[A-F]*) stem=$(printf '%s' "$stem" | tr 'A-F' 'a-f') ;; esac
+            case ",$ORCA_CODEX_THREAD_IDS," in *",$stem,"*) held=1 ;; esac ;;
+        esac
+      fi ;;
+    *) [ -e "$path" ] && answer unknown ;;
+  esac
+}
 for dir in "$@"; do
-  [ -r "$dir" ] && [ -x "$dir" ] || answer unknown
-  for path in "$dir"/*; do
-    case "\${path##*/}" in ${SH_THREAD_LOCK_NAME}) ;; *) continue ;; esac
-    lock=unopened
-    { if flock -n 9; then flock -u 9; lock=free; else lock=held; fi; } 9<"$path"
-    case $lock in
-      free) rm -f -- "$path" ;;
-      held) [ "$i" -eq 0 ] && held=1 ;;
-      *) [ -e "$path" ] && answer unknown ;;
-    esac
-  done
+  if [ -n "\${ORCA_CODEX_SWEEP_IDS:-}" ]; then
+    # Each named thread's lock by name: the folder is never listed.
+    saved=$IFS
+    IFS=,
+    for id in $ORCA_CODEX_SWEEP_IDS; do
+      IFS=$saved
+      try_lock "$dir/$id.lock"
+    done
+    IFS=$saved
+  else
+    [ -r "$dir" ] && [ -x "$dir" ] || answer unknown
+    for path in "$dir"/*; do
+      try_lock "$path"
+    done
+  fi
   i=$((i + 1))
 done
 [ "$held" -eq 1 ] && answer held
@@ -90,18 +133,22 @@ export const POWERSHELL_PROBE = [
   "$ErrorActionPreference = 'Stop'",
   "$dirs = $env:ORCA_CODEX_THREAD_LOCKS -split '\\|'",
   'function Answer($a) { [Console]::Out.WriteLine($a); exit 0 }',
+  "$sweepStdin = $env:ORCA_CODEX_SWEEP_STDIN -eq '1'",
+  "$sweep = if ($sweepStdin) { @([Console]::In.ReadToEnd() -split '\\r?\\n' | Where-Object { $_ }) } else { @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ }) }",
   '$coordination = @()',
   `foreach ($dir in $dirs) { try { $c = [IO.File]::Open((Join-Path $dir '${COORDINATION_LOCK}'), 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $c.Lock(0, 1); $coordination += $c } catch { Answer 'unknown' } }`,
   `$pattern = '${THREAD_LOCK_NAME.source}'`,
   '$held = $false',
+  "$ids = @($env:ORCA_CODEX_THREAD_IDS -split ',' | Where-Object { $_ })",
   'for ($i = 0; $i -lt $dirs.Count; $i++) {',
-  "  try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer 'unknown' }",
+  // Named threads: each lock by its own name, the folder never listed.
+  '  if ($sweepStdin -or $sweep.Count -gt 0) { $paths = @($sweep | ForEach-Object { Join-Path $dirs[$i] "$_.lock" }) } else { try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer \'unknown\' } }',
   '  foreach ($path in $paths) {',
   '    if ([IO.Path]::GetFileName($path) -notmatch $pattern) { continue }',
   "    try { $l = [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite, Delete') }",
   "    catch [IO.FileNotFoundException] { continue } catch { Answer 'unknown' }",
   '    $free = $false',
-  "    try { $l.Lock(0, 1); $l.Unlock(0, 1); $free = $true } catch { if (($_.Exception.GetBaseException().HResult -band 0xFFFF) -eq 33) { if ($i -eq 0) { $held = $true } } else { $l.Dispose(); Answer 'unknown' } } finally { $l.Dispose() }",
+  "    try { $l.Lock(0, 1); $l.Unlock(0, 1); $free = $true } catch { if (($_.Exception.GetBaseException().HResult -band 0xFFFF) -eq 33) { if ($i -eq 0 -and ($ids.Count -eq 0 -or $ids -contains [IO.Path]::GetFileNameWithoutExtension($path))) { $held = $true } } else { $l.Dispose(); Answer 'unknown' } } finally { $l.Dispose() }",
   '    if ($free) { try { [IO.File]::Delete($path) } catch {} }',
   '  }',
   '}',

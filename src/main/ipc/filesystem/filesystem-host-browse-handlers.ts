@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
@@ -45,15 +46,15 @@ export async function resolveHostBrowseEntry(
   return { kind: 'file', realPath, workspaceRelativePath }
 }
 
-export function registerFilesystemHostBrowseHandlers(): void {
+export function registerFilesystemHostBrowseHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   // Why: names-only listing never touches the external-path allowlist, so browsing
   // outside the workspace grants nothing to later read/write/delete handlers.
-  ipcMain.handle(
+  ipc.handle(
     'fs:browseHostDir',
     (_event, args: { dirPath: string }): Promise<HostDirectoryListing> =>
       browseServerDirectory(args.dirPath)
   )
-  ipcMain.handle(
+  ipc.handle(
     'fs:resolveHostBrowseEntry',
     (
       _event,

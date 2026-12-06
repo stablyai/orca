@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, useEffect } from 'react'
+import { act, useEffect, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,10 +15,7 @@ const h = vi.hoisted(() => ({
 }))
 
 const state = {
-  rightSidebarExplorerView: 'files',
-  setRightSidebarExplorerView: vi.fn(),
-  showRightSidebarFiles: () => {},
-  showRightSidebarSearch: () => {},
+  fileSearchStateByWorktree: {},
   activeWorktreeId: 'wt-1',
   expandedDirs: {},
   collapseAllDirs: () => {},
@@ -63,33 +60,19 @@ vi.mock('../host-mode/FileExplorerHostList', () => ({
   FileExplorerHostList: () => <div data-testid="host-list" />
 }))
 vi.mock('./FileExplorerBackgroundMenu', () => ({ FileExplorerBackgroundMenu: () => null }))
-vi.mock('../content-search/SearchResultsPane', () => ({ SearchResultsPane: () => null }))
-vi.mock('../content-search/SearchQueryRow', () => ({
-  SearchQueryRow: () => <div data-testid="contents-query" />
+vi.mock('../combined-search/FileExplorerSearchPane', () => ({
+  FileExplorerSearchPane: ({ tree }: { tree: ReactNode }) => (
+    <>
+      <input aria-label="Search files" />
+      {tree}
+    </>
+  )
 }))
-vi.mock('../content-search/SearchFilters', () => ({ SearchFilters: () => null }))
-vi.mock('../content-search/useFileSearchPanel', () => ({
-  useFileSearchPanel: () => ({
-    activeWorktreeId: 'wt-1',
-    queryRowProps: {},
-    filtersProps: {},
-    resultsProps: {}
-  })
+vi.mock('../combined-search/use-name-match-row-actions', () => ({
+  useNameMatchRowActions: () => ({})
 }))
 vi.mock('../tree/useFileExplorerTree', () => ({
   useFileExplorerTree: () => ({ dirCache: {}, refreshTree: vi.fn() })
-}))
-vi.mock('./use-file-explorer-name-filter', () => ({
-  useFileExplorerNameFilter: () => ({
-    nameFilterQuery: '',
-    setNameFilterQuery: vi.fn(),
-    nameFilterCollapsedPaths: new Set(),
-    setNameFilterCollapsedPaths: vi.fn(),
-    hasNameFilter: false,
-    nameFilterFiles: { loading: false },
-    nameFilterSource: null,
-    handleClearNameFilter: vi.fn()
-  })
 }))
 vi.mock('../tree/useFileExplorerVisibleRowProjection', () => ({
   useFileExplorerVisibleRowProjection: () => ({
@@ -114,7 +97,10 @@ vi.mock('../tree/use-file-explorer-tree-pane-state', () => ({
   useFileExplorerTreePaneState: () => ({
     inlineInputState: { inlineInput: null, startNew: vi.fn() },
     rowScrolling: { setExplorerShellRef: vi.fn() },
-    dragDrop: { dragSourcePath: null, isNativeDragOver: false }
+    dragDrop: { dragSourcePath: null, isNativeDragOver: false },
+    deletion: {},
+    handlers: {},
+    nodeCommands: {}
   })
 }))
 vi.mock('./use-file-explorer-background-menu', () => ({
@@ -206,7 +192,7 @@ describe('FileExplorer Host mode', () => {
     expect(container.querySelector('[data-testid="host-list"]')).not.toBeNull()
   })
 
-  it('keeps the Project tree and query rows interactive until Host mode makes them inert', async () => {
+  it('keeps the Project tree and search field interactive until Host mode makes them inert', async () => {
     await render()
     expect(
       container.querySelector('[data-testid="tree"]')?.closest('[inert]'),
@@ -216,27 +202,12 @@ describe('FileExplorer Host mode', () => {
       container.querySelector('[data-testid="host-bar"]'),
       'no Host bar outside Host mode'
     ).toBeNull()
-    const projectFilter = container.querySelector('input[aria-label="Find files"]')
-    const contentsQuery = container.querySelector('[data-testid="contents-query"]')
-    expect(projectFilter?.closest('[inert]')).toBeNull()
-    expect(contentsQuery?.closest('[inert]')).toBeNull()
+    const projectSearch = container.querySelector('input[aria-label="Search files"]')
+    expect(projectSearch?.closest('[inert]')).toBeNull()
 
     await act(async () => h.setHostActive(true))
 
-    expect(projectFilter?.isConnected).toBe(true)
-    expect(projectFilter?.closest('[inert]')).not.toBeNull()
-    expect(contentsQuery?.closest('[inert]')).not.toBeNull()
-  })
-
-  it('returns to Project when the Contents tab is chosen in Host mode', async () => {
-    h.hostActive = true
-    await render()
-
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('[aria-label="Search file contents"]')?.click()
-    )
-
-    expect(container.querySelector('[data-testid="host-list"]')).toBeNull()
-    expect(state.setRightSidebarExplorerView).toHaveBeenCalledWith('search')
+    expect(projectSearch?.isConnected).toBe(true)
+    expect(projectSearch?.closest('[inert]')).not.toBeNull()
   })
 })

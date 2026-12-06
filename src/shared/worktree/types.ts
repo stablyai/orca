@@ -9,6 +9,7 @@ import type { BuiltInWorktreeVisibilitySourceId } from '../repository/repo-types
 import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
+import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
 export type WorkspaceAttachmentOrigin = {
   kind: 'observed'
@@ -167,6 +168,10 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
+  taskFolderId?: string
+  taskFolderRoot?: string
+  taskFolderMembers?: TaskFolderMemberCheckout[]
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
@@ -249,6 +254,8 @@ export type DetectedWorktree = Worktree & {
 
 export type DetectedWorktreeListResult = {
   repoId: string
+  /** Kind served by the host. Folder catalogs cover only sessions rooted in that folder. */
+  repoKind?: 'git' | 'folder'
   authoritative: boolean
   source: DetectedWorktreeListSource
   worktrees: DetectedWorktree[]

@@ -22,6 +22,7 @@ import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../share
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'
 import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-first-registration'
+import { bindAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLaunchNote {
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
@@ -131,6 +132,9 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         : {}),
       ...(binding?.incarnationId ? { incarnationId: binding.incarnationId } : {})
     })
+    if (paneKey) {
+      bindAgyTerminalAuthority(paneKey, ptyId)
+    }
     // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert (L80).
     if (
       ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -161,17 +165,17 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       agentLaunchAuthority.launchToken.length <= 128 &&
       isTuiAgent(agentLaunchAuthority.launchAgent)
     ) {
-      pty.launchToken = agentLaunchAuthority.launchToken
-      pty.launchIncarnationId = binding.incarnationId
-      pty.launchAgent = agentLaunchAuthority.launchAgent
-      recordFreshLaunch(pty, {
-        agent: agentLaunchAuthority.launchAgent,
-        token: agentLaunchAuthority.launchToken,
-        config: agentLaunchAuthority.launchConfig
-      })
+      const { launchToken, launchAgent, launchConfig } = agentLaunchAuthority
+      this.terminalIdentity.setPtyLaunchIdentity(pty, launchToken, binding.incarnationId)
+      pty.launchAgent = launchAgent
+      pty.foregroundAgent = null
+      recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
       this.armDaemonLaunchNote(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
+      pty.launchAgent = null
+      pty.launchCommandAgent = binding.launchedAgent ?? null
+      pty.foregroundAgent = null
     }
     this.watchLaunchComposer(ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity
@@ -209,7 +213,8 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     }
     // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      mainTerminalRegistered(this, ptyId)
+      this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
+      mainTerminalRegistered(this, ptyId, worktreeId)
     }
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)
@@ -222,6 +227,8 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
       }
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
+      // A restarted pane's new process: its resumed agent may have reported before it registered.
+      this.terminalWorkerRestartResume.recheckHeldPanes()
     }
   }
 

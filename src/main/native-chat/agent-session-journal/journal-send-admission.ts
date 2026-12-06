@@ -3,6 +3,8 @@ import type { AgentMessageSource } from '../../../shared/agent-session/journal/a
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 
+export type JournalContinuationLaunch = { runtimeFence: number; launchFence: number | undefined }
+
 export type JournalSendAdmission = {
   input: JournalSubmissionInput
   fromPerson: boolean
@@ -10,6 +12,10 @@ export type JournalSendAdmission = {
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
   continuationOfTurnItemId?: string
+  continuationMode?: 'usage-limit' | 'failed-turn'
+  expectedContinuationLaunch?: JournalContinuationLaunch
+  /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
+  expectedEpoch?: string
 }
 
 export type JournalSendAdmissionResult =

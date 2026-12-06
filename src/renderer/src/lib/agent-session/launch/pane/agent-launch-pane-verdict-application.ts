@@ -27,15 +27,20 @@ export function applyAgentLaunchPaneVerdict(event: AgentLaunchPaneVerdictEvent):
   if (verdict.kind !== 'proceed') {
     settleAgentLaunchPaneStart(tabId, leafId, null)
   }
+  const root = state.terminalLayoutsByTabId[tabId]?.root
   switch (verdict.kind) {
     case 'proceed':
       releaseMainWrittenLaunchTab(tabId)
       forgetAgentLaunchPanePrompt(tabId)
       state.setTabAgentLaunchPane(tabId, undefined)
+      // An unmounted pane never attaches itself; bind its agent so the tab owns the PTY.
+      if (verdict.ptyId && root && collectLayoutLeafIdsInOrder(root).includes(leafId)) {
+        state.updateTabPtyId(tabId, verdict.ptyId)
+        state.replaceTerminalLayoutPanePtyId(tabId, leafId, verdict.ptyId)
+      }
       return
     case 'not-started':
     case 'unconfirmed': {
-      const root = state.terminalLayoutsByTabId[tabId]?.root
       if (root && !collectLayoutLeafIdsInOrder(root).includes(leafId)) {
         forgetAgentLaunchPanePrompt(tabId)
         state.setTabAgentLaunchPane(tabId, undefined)

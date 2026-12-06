@@ -15,8 +15,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { AgentDetectionHost } from '../../../preflight/workspace-agent-detection'
 import { resolveRuntimeAgentDetectionHost } from '../../workspaces/catalog/runtime-agent-detection-host'
-import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
-import { resolveRuntimeTerminalOrchestrationCliCommand } from '../../orchestration/workers/launch/orchestration-cli-command'
+import { resolveRuntimeTerminalOrchestrationCliTarget } from '../../orchestration/workers/launch/orchestration-cli-command'
 import {
   readAgentOrchestrationProjectionRecords,
   readCapturedOrchestrationFleetAgentStatusSnapshot
@@ -26,11 +25,6 @@ import { matchesProcessIncarnation } from '../../orchestration/terminal-authorit
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
 export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
-  protected abstract issueHandle(
-    leaf: RuntimeLeafRecord,
-    context?: TerminalIdentityReadContext
-  ): string
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -182,6 +176,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
    *  stopped is the host's proof to tell); undefined when the PTY exited. */
   protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+    this.forgetAgyInvocation(ptyId)
     const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
     const pty = this.retireHeldLaunch(ptyId)
     const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
@@ -199,8 +194,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     const paneKeys = this.collectPaneKeysForPty(ptyId)
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
-    pty.launchToken = null
-    pty.launchIncarnationId = null
+    this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
     pty.launchAgent = null
     pty.launchCommandAgent = null
     for (const paneKey of paneKeys) {
@@ -267,7 +261,10 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     )
   }
 
-  getOrchestrationFleetAgentStatusSnapshot(context?: TerminalIdentityReadContext) {
+  getOrchestrationFleetAgentStatusSnapshot(
+    context?: TerminalIdentityReadContext,
+    rows = this.getAgentStatusSnapshotFn?.() ?? []
+  ) {
     // One facts view per fleet read; per-pane raw lookups refreshed the facts source each pane.
     const dependencies = context
       ? this.agentOrchestrationDependencies({
@@ -283,7 +280,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       : this.agentOrchestrationDependencies()
     return readCapturedOrchestrationFleetAgentStatusSnapshot(
       {
-        getAgentStatusSnapshotFn: this.getAgentStatusSnapshotFn,
+        getAgentStatusSnapshotFn: () => rows,
         readObservedAgentStatusPaneIdentityFn: (pane) =>
           this.readObservedAgentStatusPaneIdentityFn(pane),
         getAgentStatusTerminalHandleForPaneKey: (pane) =>
@@ -295,14 +292,15 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     )
   }
 
-  getTerminalOrchestrationCliCommand(handle: string) {
-    return resolveRuntimeTerminalOrchestrationCliCommand(handle, {
-      resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
+  getTerminalOrchestrationCliTarget(handle: string) {
+    return resolveRuntimeTerminalOrchestrationCliTarget(handle, {
+      resolvePtyId: (h) => this.getTerminalPtyIdForHandle(h) ?? this.resolveLeafForHandle(h)?.ptyId,
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getProjectRuntime: (pty) =>
         this.store
           ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
-          : undefined
+          : undefined,
+      orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
     })
   }
   /** Recover a handle only for an exact live process incarnation and known host scope; never close a replacement under a reused PTY id. workerShow also uses this without lease rechecks. */

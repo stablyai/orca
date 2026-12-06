@@ -1,15 +1,30 @@
 // Which worker a bot's conversation handed its code work to: links only, never the work's state,
-// which is read live from orchestration. SQLite holds the one-live-row-per-address rule.
+// which is read live from orchestration. SQLite holds the one-live-row-per-address rule. Runs only in
+// the bots DB worker; the main side reaches it through bot-work-ops.ts.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-import { ADDED_COLUMNS, BOT_WORK_SCHEMA, rowOf, type BotWorkCloseReason } from './bot-work-rows'
+import {
+  ADDED_COLUMNS,
+  BOT_WORK_SCHEMA,
+  integer,
+  isKnownBotWorkSource,
+  rowOf,
+  text,
+  type BotWorkCloseReason
+} from './bot-work-rows'
 
-/** The conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
-export type BotWorkAddress = { source: ConnectorSource; externalId: string }
+/** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
+export type BotConversationAddress = { source: ConnectorSource; externalId: string }
+
+/** One of the bot's own chats in Orca, by its session id: it has no reply address. */
+export type BotChatAddress = { source: 'chat'; externalId: string }
+
+/** Where the work came from: a connector conversation, or one of the bot's chats. */
+export type BotWorkAddress = BotConversationAddress | BotChatAddress
 
 /** A row as it was read; a close or flag names its generation so a later row is never touched. */
 export type BotWorkRef = { rowId: string; generation: number }
@@ -44,14 +59,7 @@ export type BotWorkBind = {
   askedInApp?: boolean
 }
 
-export function botWorkStoreFile(userDataPath: string): string {
-  return join(userDataPath, 'bot-work.sqlite')
-}
-
 export class BotWorkStore {
-  /** Read only by the inert PR waker that connector-cloud-install.ts still builds; delete with it. */
-  readonly wakes = undefined
-
   private constructor(private readonly db: SyncDatabase) {}
 
   /** Releases the database file, so its folder can be removed (Windows refuses while it is open). */
@@ -117,6 +125,31 @@ export class BotWorkStore {
     )
   }
 
+  /** Still live, as each ref's generation, aligned with `refs`; one SQL query for any batch size. */
+  isOpenBatch(refs: readonly BotWorkRef[]): boolean[] {
+    if (refs.length === 0) {
+      return []
+    }
+    const open = new Set(
+      this.db
+        .prepare(
+          `SELECT bot_work.id, bot_work.generation, bot_work.source
+             FROM json_each(?) AS wanted
+             JOIN bot_work
+               ON bot_work.id = json_extract(wanted.value, '$.rowId')
+              AND bot_work.generation = json_extract(wanted.value, '$.generation')
+            WHERE bot_work.closed_at IS NULL`
+        )
+        .all(JSON.stringify(refs))
+        .flatMap((row) =>
+          isKnownBotWorkSource(row.source)
+            ? [`${text(row, 'id')}\0${integer(row, 'generation') ?? 0}`]
+            : []
+        )
+    )
+    return refs.map((ref) => open.has(`${ref.rowId}\0${ref.generation}`))
+  }
+
   /** A new generation for this address as its current row, unless one is: storage refuses a second. */
   bind(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     const { botId, address } = input
@@ -158,6 +191,56 @@ export class BotWorkStore {
     )
   }
 
+  /** Compare-and-swap batch close in one transaction; returns how many rows were closed. */
+  closeBatch(
+    entries: readonly { ref: BotWorkRef; reason: BotWorkCloseReason }[],
+    now = Date.now()
+  ): number {
+    if (entries.length === 0) {
+      return 0
+    }
+    const close = this.db.prepare(
+      `UPDATE bot_work SET closed_at = ?, close_reason = ?
+        WHERE id = ? AND generation = ? AND closed_at IS NULL`
+    )
+    let closed = 0
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const { ref, reason } of entries) {
+        closed += Number(close.run(now, reason, ref.rowId, ref.generation).changes)
+      }
+      this.db.exec('COMMIT')
+      return closed
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
+   *  is already this Dispatch's, steps aside, still live. Concurrent starts each land, newest last. */
+  makeCurrent(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const current = this.live(input.botId, input.address)
+      if (current?.dispatchId === input.dispatchId) {
+        this.db.exec('COMMIT')
+        return current
+      }
+      if (current) {
+        this.db
+          .prepare(`UPDATE bot_work SET current = 0 WHERE id = ? AND generation = ?`)
+          .run(current.rowId, current.generation)
+      }
+      const row = this.bind(input, now)
+      this.db.exec(row ? 'COMMIT' : 'ROLLBACK')
+      return row
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   /** The current row steps aside, still live, and the next generation becomes current, in one
    *  transaction. */
   replace(ref: BotWorkRef, input: BotWorkBind, now = Date.now()): BotWorkRow | null {
@@ -176,6 +259,16 @@ export class BotWorkStore {
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
+    }
+  }
+
+  shrinkMemory(): void {
+    if (!this.db.isTransaction) {
+      try {
+        this.db.pragma('shrink_memory')
+      } catch {
+        // Best-effort release of idle SQLite page cache.
+      }
     }
   }
 }

@@ -1,4 +1,5 @@
 import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
 
 /** A two-tone chip of a theme's background and accent. */
 export function ThemeColorSwatch({
@@ -13,9 +14,15 @@ export function ThemeColorSwatch({
       aria-hidden="true"
       className="flex size-3.5 overflow-hidden rounded-sm ring-1 ring-border"
     >
-      {/* Why inline colour: the swatch is the theme's own palette. */}
-      <span className="flex-1" style={{ background }} />
-      <span className="flex-1" style={{ background: accent }} />
+      {/* Why inline colour: the swatch is the theme's own palette, minus colors Orca won't paint. */}
+      <span
+        className="flex-1"
+        style={{ background: paintableThemeColorOr(background, 'var(--background)') }}
+      />
+      <span
+        className="flex-1"
+        style={{ background: paintableThemeColorOr(accent, 'var(--primary)') }}
+      />
     </span>
   )
 }

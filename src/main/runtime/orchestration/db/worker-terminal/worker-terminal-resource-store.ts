@@ -2,7 +2,10 @@ import type {
   WorkerTerminalResourceRow,
   WorkerTerminalOwnershipState
 } from '../../terminal-authority/release/worker-terminal-ownership'
-import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
+import {
+  KEPT_OPEN_WORKER_TERMINAL_SQL,
+  WORKER_SETTLED_STATES
+} from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
@@ -99,17 +102,24 @@ export function getWorkerTerminalResource(
   this: OrchestrationDb,
   id: string
 ): WorkerTerminalResourceRow | undefined {
-  return this.db.prepare('SELECT * FROM worker_terminal_resources WHERE id = ?').get(id) as
-    | WorkerTerminalResourceRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
+  return this.db
+    .prepare(
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE id = ?`
+    )
+    .get(id) as WorkerTerminalResourceRow | undefined
 }
 
 export function getWorkerTerminalResourceByOwner(
   this: OrchestrationDb,
   dispatchId: string
 ): WorkerTerminalResourceRow | undefined {
+  // Explicit projection so SyncDatabase caches this per-lineage-step statement; `SELECT *` never is.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return this.db
-    .prepare('SELECT * FROM worker_terminal_resources WHERE owner_dispatch_id = ?')
+    .prepare(
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE owner_dispatch_id = ?`
+    )
     .get(dispatchId) as WorkerTerminalResourceRow | undefined
 }
 
@@ -117,9 +127,11 @@ export function getWorkerTerminalResourceByHandle(
   this: OrchestrationDb,
   terminalHandle: string
 ): WorkerTerminalResourceRow | undefined {
+  // Explicit projection so SyncDatabase keeps this hot lookup statement compiled; `SELECT *` is never cached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
         WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
@@ -146,31 +158,33 @@ export function getWorkerTerminalResourceFormerlyOwnedBy(
 ): WorkerTerminalResourceRow | undefined {
   const row = this.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources WHERE id = ${formerlyOwnedResourceIdSql('?')}`
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources
+        WHERE id = ${formerlyOwnedResourceIdSql('?')}`
     )
     .get(dispatchId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
   return row as WorkerTerminalResourceRow | undefined
 }
 
-/** Records bounded recovery bookkeeping without changing ownership or release intent. */
+/**
+ * Records bounded recovery bookkeeping without changing ownership or release intent. `owner`, when given,
+ * charges the attempt only to that dispatch's custody: a row transferred meanwhile is left alone.
+ */
 export function recordWorkerTerminalRecoveryAttempt(
   this: OrchestrationDb,
-  resourceId: string
+  resourceId: string,
+  owner?: string
 ): WorkerTerminalResourceRow | undefined {
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
           SET recovery_attempt_count = MIN(recovery_attempt_count + 1, 32),
               last_recovery_at = datetime('now'), updated_at = datetime('now')
-        WHERE id = ?`
+        WHERE id = ? AND (? IS NULL OR owner_dispatch_id = ?)`
     )
-    .run(resourceId)
+    .run(resourceId, owner ?? null, owner ?? null)
   return this.getWorkerTerminalResource(resourceId)
 }
-
-const KEPT_OPEN_SQL =
-  "release_state = 'retained' AND retained_reason IN ('user_kept', 'user_requested')"
 
 // Transfer an exact settled resource and fence the prior owner; caller owns the transaction.
 export function transferWorkerTerminalResourceStatement(
@@ -200,9 +214,9 @@ export function transferWorkerTerminalResourceStatement(
     .prepare(
       `UPDATE worker_terminal_resources
        SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
-           release_state = CASE WHEN ${KEPT_OPEN_SQL}
+           release_state = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN release_state ELSE 'not_requested' END,
-           retained_reason = CASE WHEN ${KEPT_OPEN_SQL}
+           retained_reason = CASE WHEN ${KEPT_OPEN_WORKER_TERMINAL_SQL}
              THEN retained_reason END,
            release_requested_at = NULL, release_completed_at = NULL,
            release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,

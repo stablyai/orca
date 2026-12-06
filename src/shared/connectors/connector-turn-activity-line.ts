@@ -1,6 +1,7 @@
 import { redactBotText } from '../bots/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { CONNECTOR_TURN_ACTIVITY_LIMITS } from './connector-turn-activity-contract'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 // What a tool is doing, in words a thread's readers follow without knowing the tool. Keys are tool
 // names lowercased with separators dropped (read_file, ReadFile and Read.File are one).
@@ -35,7 +36,7 @@ const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 export function clipActivityText(text: string): string {
   const max = CONNECTOR_TURN_ACTIVITY_LIMITS.maxActivityTextChars
   const line = text.replace(/\s+/g, ' ').trim()
-  return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`
+  return line.length <= max ? line : `${sliceAtCodeUnitLimit(line, max - 1).trimEnd()}…`
 }
 
 /** Text a thread's readers may see: URL queries dropped, nothing when it looks like it holds a secret. */

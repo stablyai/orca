@@ -2,10 +2,7 @@
 import { resolve } from 'node:path'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  mayBeInWsl,
-  resetUnreadJournalClassificationForTests
-} from './wsl-move-unread-journal-folders'
+import { mayBeInWsl } from './wsl-move-unread-journal-folders'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -46,6 +43,7 @@ type ProjectStore = {
 type FenceView = { readable: true; state: WslMoveFenceState } | { readable: false }
 
 let loaded: { userDataKey: string; view: FenceView } | null = null
+let fenceVersion = 0
 
 // app.setName can change casing without changing the Windows directory.
 export function userDataKey(userDataPath: string): string {
@@ -57,10 +55,12 @@ let stopFollowing: (() => void) | null = null
 /** Load before registering handlers or allowing moves. */
 export function loadWslMoveFence(userDataPath: string): void {
   loaded = { userDataKey: userDataKey(userDataPath), view: readFence(userDataPath) }
+  fenceVersion += 1
   if (!stopFollowing) {
     const follow = (changedPath: string): void => {
       if (loaded?.userDataKey === userDataKey(changedPath)) {
         loaded.view = readFence(changedPath)
+        fenceVersion += 1
       }
     }
     const stops = [onWslMoveJournalChange(follow), onWslDriveUncConversionJournalChange(follow)]
@@ -72,11 +72,9 @@ export function isWslMoveFenceLoaded(): boolean {
   return loaded !== null
 }
 
-export function resetWslMoveFenceForTests(): void {
-  resetUnreadJournalClassificationForTests()
-  stopFollowing?.()
-  stopFollowing = null
-  loaded = null
+/** Monotonic version incremented on every WSL move fence load or journal change. */
+export function wslMoveFenceVersion(): number {
+  return fenceVersion
 }
 
 function readFence(userDataPath: string): FenceView {

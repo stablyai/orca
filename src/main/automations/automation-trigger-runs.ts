@@ -5,8 +5,10 @@ import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
-import type { AutomationWakeGate } from './dispatch/automation-wake-settle'
-import type { AutomationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunFailure,
+  type AutomationRunFailure
+} from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed } from '../../shared/automation-once'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -19,11 +21,16 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getLatestAutomationOccurrence'>
+  store: Pick<
+    Store,
+    | 'listAutomations'
+    | 'listAutomationRuns'
+    | 'getLatestAutomationOccurrence'
+    | 'getAutomationScheduleSpreadMs'
+  >
   runs: AutomationRunWriter
-  tickMs: number
-  /** Holds a scheduled occurrence the wake gate delayed inside its grace. */
-  wakeGate: Pick<AutomationWakeGate, 'missedBeyondGrace'>
+  /** The wait the wake gate imposed before this scheduler pass. */
+  wakeGateDelayMs: number
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
@@ -53,7 +60,15 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (ctx.wakeGate.missedBeyondGrace({ automation, scheduledFor, now, tickMs: ctx.tickMs })) {
+  if (
+    missedBeyondGrace({
+      automation,
+      scheduledFor,
+      now,
+      wakeGateDelayMs: ctx.wakeGateDelayMs,
+      spreadMs: ctx.store.getAutomationScheduleSpreadMs(automation, scheduledFor)
+    })
+  ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
     return
@@ -72,8 +87,52 @@ export async function runScheduledOccurrence(
     return
   }
 
+  // At most one scheduled run waits behind one still starting; later slots fold into one skip.
+  if (scheduledRunQueued(ctx.store, automation.id, scheduledFor)) {
+    await recordQueuedSkip(ctx.runs, automation, scheduledFor)
+    await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+
   const run = await ctx.runs.createRun(automation, scheduledFor)
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
+}
+
+const EARLIER_RUN_QUEUED = automationRunFailure('earlierRunQueued')
+
+/** Another occurrence's row already waits behind a run that is still starting. */
+function scheduledRunQueued(
+  store: Pick<Store, 'listAutomationRuns'>,
+  automationId: string,
+  scheduledFor: number
+): boolean {
+  const runs = store.listAutomationRuns(automationId)
+  return (
+    runs.some((run) => run.status === 'dispatching') &&
+    runs.some(
+      (run) =>
+        run.status === 'pending' && run.trigger === 'scheduled' && run.scheduledFor !== scheduledFor
+    )
+  )
+}
+
+async function recordQueuedSkip(
+  runs: AutomationRunWriter,
+  automation: Automation,
+  scheduledFor: number
+): Promise<void> {
+  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED.error, scheduledFor)) {
+    return
+  }
+  const skipped = await runs.createRun(automation, scheduledFor)
+  if (skipped.status === 'pending') {
+    await runs.updateRun({
+      runId: skipped.id,
+      status: 'skipped_unavailable',
+      workspaceId: automation.workspaceId,
+      ...EARLIER_RUN_QUEUED
+    })
+  }
 }
 
 /**
@@ -134,7 +193,8 @@ async function admitEvent(
     return { run: folded }
   }
   const scheduledFor = event.occurredAt
-  if (missedBeyondGrace({ automation, scheduledFor, now: Date.now(), tickMs: ctx.tickMs })) {
+  // Events are never wake-gated, so no settle wait is credited.
+  if (missedBeyondGrace({ automation, scheduledFor, now: Date.now(), wakeGateDelayMs: 0 })) {
     return { run: await recordMissedRun({ runs: ctx.runs, automation, scheduledFor, event }) }
   }
   const target = ctx.resolveTarget(automation)

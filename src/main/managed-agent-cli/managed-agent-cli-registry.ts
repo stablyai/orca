@@ -1,6 +1,6 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
-import { delimiter, dirname } from 'node:path'
+import { basename, delimiter, dirname } from 'node:path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -25,7 +25,8 @@ import {
 import { readInheritedPath } from '../ipc/pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 
-// Hermes ships only as a git checkout its installer builds with uv, so it stays the user's own install.
+// Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
+// agy current itself, so both stay the user's own install.
 export const MANAGED_AGENT_CLI_IDS = [
   'claude',
   'codex',
@@ -100,6 +101,37 @@ export function rememberManagedAgentRelease(agent: ManagedAgentCliId, folder: st
   } else {
     installedFolders.delete(agent)
   }
+}
+
+const launchReleases = Promise.withResolvers<void>()
+let launchReleasesRecorded = false
+
+/** Launch reclaim has recorded every installed release, so lookups here are complete from now on. */
+export function noteLaunchReleasesRecorded(): void {
+  launchReleasesRecorded = true
+  launchReleases.resolve()
+}
+
+/** Settles once launch reclaim records every release; null once it has. */
+export function launchReleasesPending(): Promise<void> | null {
+  return launchReleasesRecorded ? null : launchReleases.promise
+}
+
+/** Orca's copy of `agent` for a launch when the user has none; null without one. */
+export function managedAgentCommandFor(agent: string): string | null {
+  return isManagedAgentCli(agent) ? managedAgentCommand(agent) : null
+}
+
+/** Orca's installed copy of `agent`, read without counting as use. */
+export function installedManagedAgentCommand(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? MANAGED_AGENT_CLIS[agent].executable(folder) : null
+}
+
+/** The version of Orca's installed copy of `agent`; each release folder is named for it. */
+export function installedManagedAgentVersion(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? basename(folder) : null
 }
 
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */

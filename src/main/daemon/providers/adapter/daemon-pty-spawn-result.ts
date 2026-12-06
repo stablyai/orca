@@ -1,3 +1,4 @@
+import { coldRestoreWithShellPosition } from '../../history/restoration/cold-restore-payload-cache'
 import { isAgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { daemonSpawnResultIdentity } from './daemon-spawn-result-identity'
@@ -36,6 +37,8 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       this.resultForExitBeforeSpawnReply(sessionId, result, operation) ?? {
         ...spawnResult,
         ...(!result.isNew ? { isReattach: true } : {}),
+        ...(result.hostTerminalUsage ? { hostTerminalUsage: result.hostTerminalUsage } : {}),
+        ...(result.releaseUsersRecorded ? { releaseUsersRecorded: true as const } : {}),
         ...(result.isNew && !historyRecovery.identityChanged
           ? { startupCwdSource: effectiveCwd === opts.cwd ? 'request' : 'recovered-history' }
           : {})
@@ -107,31 +110,18 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     let pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
 
     // StrictMode can spawn twice; cached cold restore must survive the second, non-new result.
-    const cachedRestore = this.coldRestoreCache.get(sessionId)
-    if (cachedRestore) {
-      // Wake reused the cache after dropping tracking and the writer; restore both for the next sleep cycle.
-      this.activeSessionIds.add(sessionId)
-      if (this.historyManager && !historyRecovery.identityChanged) {
-        const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-        if (historyRecovery.unreadableSessionId === sessionId) {
-          this.historyManager.suspendSession(sessionId, recoveryFreeze)
-        } else {
-          this.historyManager.reopenSession(sessionId, recoveryFreeze)
-          if (result.isNew) {
-            // A new process seeded with the fresh-shell padding: its output must not append to a
-            // checkpoint that lacks that padding, or a later replay prints its prompt on the old one.
-            this.sessionsNeedingFullCheckpoint.add(sessionId)
-            this.lastFullCheckpointAt.delete(sessionId)
-          }
-        }
-      }
+    const cachedRestore = this.recoverCachedColdRestore(sessionId, result, historyRecovery)
+    if (cachedRestore?.kind === 'cold') {
       return finalizeSpawnResult({
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,
-        coldRestore: cachedRestore,
+        coldRestore: cachedRestore.payload,
         ...(providerWslDistro !== undefined ? { wslDistro: providerWslDistro } : {})
       })
+    }
+    if (cachedRestore?.kind === 'live') {
+      restoreInfo = null
     }
 
     // Recheck recovery after probe-to-create races; a raced clean-exit marker must not discard the checkpoint.
@@ -173,6 +163,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
         this.initialCwds.set(sessionId, effectiveCwd)
       }
     } else if (
+      !cachedRestore &&
       !historyRecovery.identityChanged &&
       !result.isNew &&
       result.historySeeded === false
@@ -186,7 +177,9 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     const providerSequence = providerSequenceFromCreateOrAttach(result)
 
     if (restoreInfo && (result.isNew || result.historySeeded === false)) {
-      const coldRestore = this.buildColdRestorePayload(restoreInfo)
+      const recovered = this.buildColdRestorePayload(restoreInfo)
+      const coldRestore =
+        recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
       const canReanchorHistory =
         !historySeedSegments || historySeedSegments.length === 0 || result.historySeeded === true
       // Preserve existing recovery bytes until the revived generation can safely re-anchor history.
@@ -281,10 +274,6 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
     }
 
     const reattachSnapshot = await this.overlayDurableRestoreSnapshot(sessionId, result.snapshot)
-    const reattachProviderSequence =
-      typeof reattachSnapshot.outputSequence === 'number'
-        ? { value: reattachSnapshot.outputSequence, generation: 'continued' as const }
-        : providerSequence
     const isAltScreen = reattachSnapshot.modes.alternateScreen
     const snapshotPrefix = reattachSnapshot.scrollbackAnsi + reattachSnapshot.rehydrateSequences
     const snapshotFrame = reattachSnapshot.snapshotAnsi
@@ -308,7 +297,8 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
             snapshotFrameRestoreAnsi: reattachSnapshot.frameRestoreAnsi
           }
         : {}),
-      ...(reattachProviderSequence ? { providerSequence: reattachProviderSequence } : {}),
+      // Overlay-window bytes also arrive live; the overlay's later sequence would count them twice.
+      ...(providerSequence ? { providerSequence } : {}),
       ...(kittyKeyboardFlags !== undefined
         ? { snapshotKittyKeyboardFlags: kittyKeyboardFlags }
         : {}),
