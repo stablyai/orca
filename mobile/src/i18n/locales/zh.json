@@ -2388,6 +2388,10 @@
       "emptyFile": "空文件",
       "imageLabel": "{{title}} 图像"
     },
+    "filePreviewShare": {
+      "preparing": "正在准备分享文件…",
+      "retry": "重试分享"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 编辑器"
     },

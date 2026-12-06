@@ -2399,6 +2399,10 @@
       "emptyFile": "空檔案",
       "imageLabel": "{{title}} 圖片"
     },
+    "filePreviewShare": {
+      "preparing": "正在準備分享檔案…",
+      "retry": "重試分享"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 編輯器"
     },

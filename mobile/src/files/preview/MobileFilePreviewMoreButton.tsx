@@ -13,7 +13,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../navigation/workspace-execution-host'
-import { useMobileFileExplorerShare } from '../explorer/use-mobile-file-explorer-share'
 import { sourceFileOpenRun } from '../session-documents/mobile-source-file-open-operations'
 import { selectOpenedSessionFileTab } from '../../source-control/review/diff-state/select-opened-session-file-tab'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -25,7 +24,7 @@ type Props = {
   source: MobileFilePreviewSource | null
   /** What Copy path copies: the workspace-relative path, or an artifact's absolute one. */
   path: string
-  name: string
+  share: { busy: boolean; onPress: () => void } | null
   preview: MobileFilePreviewResult
   /** While editing, Copy takes the draft. */
   draft: string | null
@@ -79,8 +78,7 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const router = useWorkspaceRouteHandoff()
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
-  const { worktreeId, path, name, text, truncated, showToast, client } = options
-  const sharing = useMobileFileExplorerShare(path, worktreeId ?? '', showToast)
+  const { worktreeId, path, share, text, truncated, showToast, client } = options
   // The open in flight. Leaving or covering the preview (the stack keeps it mounted under a pushed
   // file) drops it, so a late reply neither switches the session's tab nor navigates.
   const attemptRef = useRef<object | null>(null)
@@ -164,16 +162,16 @@ function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
       disabled: path.length === 0,
       onPress: () => copy(path, t('session.useMarkdownActions.pathCopied', 'Path copied'))
     },
-    ...(sharing && worktreeId
+    ...(share
       ? [
           {
             id: 'share',
             label: t('files.fileExplorerRowActions.share', 'Share'),
             icon: Share,
-            loading: sharing.sharing !== null,
+            loading: share.busy,
             // The share sheet opens over the page; the menu goes first, as iOS can't stack them.
             closeBeforePress: true,
-            onPress: () => sharing.share({ name, relativePath: path }, () => {})
+            onPress: share.onPress
           }
         ]
       : []),
