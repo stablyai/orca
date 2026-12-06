@@ -13,6 +13,7 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../turns/acp-prompt-failure'
 import { temporaryAcpProviderAnswer, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredOptions } from './acp-structured-options'
+import { acpIsBackendReplacementReason } from '../session/start/acp-session-reopen-failure'
 import type { AgentSessionSelectionPart } from '../../../shared/agent-session/failures/agent-session-selection'
 import {
   effortLabelOf,
@@ -96,13 +97,24 @@ function replacementIntentFor(
  * a pause is judged again). A model the listing proves gone pauses; one it lists is written; with no
  * listing the intent is written as is. Off a replaced backend the request is unchanged.
  */
+/** A sign-in change replaced this session (its newest replacement), or one still owes a model: the
+ *  chat keeps its model or pauses. Any other replacement (MCP servers changed) drops an unlisted model. */
+export function judgesReplacement(
+  options: Pick<AcpStructuredOptions, 'replacementReason' | 'intendedModel' | 'replacementIntent'>
+): boolean {
+  return (
+    acpIsBackendReplacementReason(options.replacementReason) ||
+    Boolean(options.intendedModel ?? options.replacementIntent)
+  )
+}
+
 export function replacementSelectionRequest(
   session: ReplacementSession,
   requested: AgentSessionExecutionOptions | undefined
 ): AgentSessionExecutionOptions | undefined {
   const { options } = session
   options.replacementSend = undefined
-  if (!options.replacedBackend) {
+  if (!judgesReplacement(options)) {
     return requested
   }
   const intent = replacementIntentFor(options, requested)

@@ -215,8 +215,13 @@ export async function initializeAcpStructuredSession(
   }
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
-  if (backend && resume?.lossKeys.some(({ reason }) => acpReplacementDropsUnlistedModel(reason))) {
+  const replaced = resume?.lossKeys.findLast(({ reason }) =>
+    acpReplacementDropsUnlistedModel(reason)
+  )
+  if (backend && replaced) {
     options.replacedBackend = true
+    // A takeover at this start is newer than every replacement in the chain it continues.
+    options.replacementReason ??= replaced.reason
   }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
   // conversation replayed; a replacement session has no history of the chat's to add.

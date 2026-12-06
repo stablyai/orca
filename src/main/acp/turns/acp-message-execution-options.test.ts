@@ -168,6 +168,7 @@ it('pauses an unlisted saved model after a backend replacement while still apply
     return configFor(id === 'model' ? value : model, id === 'effort' ? value : effort)
   })
   options.replacedBackend = true
+  options.replacementReason = 'backend-changed'
   await expect(send({ model: 'gemini-4-carbon', effort: 'high' })).rejects.toMatchObject({
     rejection: { kind: 'selectionUnavailableAfterSignInChange' }
   })

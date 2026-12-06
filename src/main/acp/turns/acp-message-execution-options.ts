@@ -14,6 +14,7 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  judgesReplacement,
   replacementEffortPause,
   replacementSelectionRequest,
   replacementWriteRefusal
@@ -71,8 +72,11 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
-      if (session.options.replacedBackend) {
+      if (judgesReplacement(session.options)) {
         throw replacementEffortPause(session, value)
+      }
+      if (session.options.replacedBackend) {
+        continue
       }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(
@@ -208,8 +212,11 @@ function withListedModel(
       fastMode: rest.fastMode ?? named.fastMode
     }
   }
-  // A replaced backend's unlisted model was judged before this (acp-replacement-selection): sent as is.
-  return options
+  // A sign-in change's replacement judged the model before this (acp-replacement-selection), so it
+  // goes as is; any other replacement drops a model it doesn't list.
+  return session.options.replacedBackend && !judgesReplacement(session.options) && listed.length > 0
+    ? rest
+    : options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */

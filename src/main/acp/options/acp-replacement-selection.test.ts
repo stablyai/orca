@@ -54,6 +54,7 @@ function replacedSession(listing: Listing, stuck = false) {
   const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
   options.adoptSession({ configOptions: config(listing) }, 'new')
   options.replacedBackend = true
+  options.replacementReason = 'backend-changed'
   options.replacementNotice = true
   const writes: string[] = []
   const rows: ProviderTimelineEvent[] = []
@@ -311,6 +312,7 @@ describe('the restore when the backend is replaced', () => {
     async (reason) => {
       const { options, connection, writes } = replacedSession(NEON_ONLY)
       options.replacedBackend = true
+      options.replacementReason = reason
       const input = {
         launch: {
           spec: ANTIGRAVITY_LAUNCH_SPEC,

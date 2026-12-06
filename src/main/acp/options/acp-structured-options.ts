@@ -49,8 +49,11 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
-  /** Replacement opened after a backend change: the chat keeps its model or pauses (acp-replacement-selection). */
+  /** A replacement session that may not list the chat's model: one it lacks is dropped, unless the
+   *  replacement is a sign-in change's (acp-replacement-selection judgesReplacement). */
   replacedBackend = false
+  /** The newest replacement's reason. Only a sign-in change's keeps the chat's model or pauses. */
+  replacementReason: string | undefined = undefined
   /** The model the chat ran on before the replacement, when nothing saved names one. */
   replacementIntent: ReplacementSelectionIntent | undefined = undefined
   /** This send's intent and what was written for it, read back before the prompt is admitted. */

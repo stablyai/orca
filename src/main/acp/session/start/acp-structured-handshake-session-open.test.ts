@@ -506,6 +506,62 @@ describe('an Antigravity chat open', () => {
       () => true
     )
     expect(unavailableWrites).toEqual([])
+    // An MCP-server replacement owes nothing and writes no sign-in notice.
+    expect(unavailable.options.intendedModel).toBeUndefined()
+    expect(unavailable.options.replacementNotice).toBe(false)
+  })
+
+  /** Sends the saved model on a chat opened with these replacements and returns the writes. */
+  async function sendSaved(options: AcpStructuredOptions) {
+    const writes: string[] = []
+    await applyAcpMessageOptions(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options.
+      { spec: ANTIGRAVITY_LAUNCH_SPEC, options } as unknown as AcpStructuredSession,
+      { model: 'gemini-4-carbon' },
+      async (k, v) => void writes.push(`${k}=${v}`),
+      () => true
+    )
+    return writes
+  }
+
+  it('keeps a pause a sign-in change owes through a later MCP-server replacement', async () => {
+    const opened = await openAntigravityChat({
+      modelOffered: false,
+      lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      cursor:
+        '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","intendedModel":{"model":"gemini-4-carbon"}}',
+      botScopedMcp: true,
+      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
+    })
+    expect(opened.link?.replaces).toMatchObject({ reason: 'mcp-servers-changed' })
+    await expect(sendSaved(opened.options)).rejects.toMatchObject({
+      rejection: { kind: 'selectionUnavailableAfterSignInChange' }
+    })
+  })
+
+  it('gives an MCP-server replacement after a settled sign-in change main’s behavior: no pause', async () => {
+    const opened = await openAntigravityChat({
+      modelOffered: false,
+      lossKeys: [{ key: 'sign-in-key', reason: 'backend-changed' }],
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}',
+      botScopedMcp: true,
+      mcpServers: [{ name: 'correspondence_a1b2c3d4', command: 'node', args: [], env: [] }]
+    })
+    expect(await sendSaved(opened.options)).toEqual([])
+    expect(opened.options.intendedModel).toBeUndefined()
+  })
+
+  it('judges a sign-in-class replacement newer than an MCP-server one', async () => {
+    const opened = await openAntigravityChat({
+      poisoned: true,
+      modelOffered: false,
+      lossKeys: [{ key: 'mcp-key', reason: 'mcp-servers-changed' }],
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-carbon"}'
+    })
+    expect(opened.link?.replaces).toMatchObject({ reason: 'poisoned' })
+    await expect(sendSaved(opened.options)).rejects.toMatchObject({
+      rejection: { kind: 'selectionUnavailableAfterSignInChange' }
+    })
   })
 })
 
