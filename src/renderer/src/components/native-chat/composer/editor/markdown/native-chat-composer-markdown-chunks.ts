@@ -35,6 +35,8 @@ export type MarkdownChunk = {
   /** The text column of the list item that holds the chunk after a blank line; 0 or absent when
    *  none does. An edit above can change it without touching the chunk. */
   context?: number
+  /** A code chunk's fence closes relative to this column: the text of the list item holding it. */
+  fenceColumn?: number
 }
 
 const LIST_MARKERS = /^(?:[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)+/
@@ -83,7 +85,13 @@ export function* markdownChunks(text: string): Generator<MarkdownChunk> {
         if (open) {
           yield open
         }
-        open = { kind: 'code', line: index, from: line.start, to: line.end }
+        open = {
+          kind: 'code',
+          line: index,
+          from: line.start,
+          to: line.end,
+          fenceColumn: block.container
+        }
         code = block
         html = null
       }
@@ -264,7 +272,7 @@ export function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
   const fence = openingFence(first)!
   const infoStart = first.indexOf(fence.marker) + fence.marker.length
   const info = first.slice(infoStart)
-  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence)
+  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence, chunk.fenceColumn)
   const bodyFrom = chunk.from + first.length + 1
   return {
     open: chunk.line,

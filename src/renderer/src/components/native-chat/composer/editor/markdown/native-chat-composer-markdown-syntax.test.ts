@@ -52,6 +52,12 @@ describe('composer Markdown syntax', () => {
     expect(styled('-   \n  ```\n**c**').marks).toEqual(['strong:**c**'])
   })
 
+  it('closes a fence indented four columns under the text of its list item', () => {
+    expect(styled('10. item\n\n    ```js\n    x\n    ```').code).toEqual([
+      { lines: [2, 4], language: 'js', body: '    x' }
+    ])
+  })
+
   it('ends an empty list item at a blank line right after it', () => {
     expect(styled('-\n\n  ```\n**c**\n```\n**d**').marks).toEqual(['strong:**d**'])
     const indented = styled('+\n\n    ```\n**b**')

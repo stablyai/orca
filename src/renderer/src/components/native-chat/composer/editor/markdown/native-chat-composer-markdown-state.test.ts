@@ -117,6 +117,22 @@ describe('composer Markdown styling state', () => {
     editor.destroy()
   })
 
+  it('redraws a fence in a list item when a wider marker above closes it', () => {
+    const editor = new Editor({ extensions: nativeChatPromptExtensions() })
+    configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })
+    const doc = editor.schema.nodeFromJSON(
+      promptTextContent('10. item\n\n       ```\n       x\n        ```')
+    )
+    const created = EditorState.create({ doc, plugins: editor.state.plugins })
+    const state = created.apply(created.tr.insertText('x', 1).delete(1, 2))
+    // Under `100. `, the last line is three columns past the item's text, so it closes the fence.
+    const edited = state.apply(state.tr.insertText('0', 3))
+    expect(edited.doc.child(0).textContent).toBe('100. item')
+    expect(drawn(state)).not.toEqual(drawnFresh(edited))
+    expect(drawn(edited)).toEqual(drawnFresh(edited))
+    editor.destroy()
+  })
+
   it('draws nothing over a pill whose text reads as a link', () => {
     const editor = new Editor({ extensions: nativeChatPromptExtensions() })
     configureComposerMarkdown(editor, { enabled: true, onPickLanguage: null })
