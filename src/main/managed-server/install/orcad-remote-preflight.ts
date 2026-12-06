@@ -65,7 +65,7 @@ export function orcadProfilePreflightCommand(
   return (
     `if [ -x ${standalone} ]; then orcad_runtime=${standalone}; orcad_entry=; ` +
     `elif [ -e ${marker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}${selectOrcadSlotEntryCommand(host, directory)}; ` +
-    `else exit 78; fi; ${launch}`
+    `else exit 78; fi; unset BUN_BE_BUN BUN_OPTIONS; ${launch}`
   )
 }
 

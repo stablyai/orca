@@ -11,6 +11,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
+import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
@@ -29,13 +30,15 @@ const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
 export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'copilot',
   command: 'copilot',
-  // No bypass flag; full access approves permission requests individually.
+  // Permission modes (`off` / `auto` / `on`) are set per session via the ACP `allow_all` config option.
   args: () => ['--acp'],
+  userLaunchArgs: (tokens, env) => resolveCopilotUserLaunchArgs(tokens, copilotUserHome(env)),
   env: {},
-  // An inherited allow-all would approve everything while the chat shows Ask.
+  // An inherited allow-all would widen Ask, and COPILOT_ASSISTED_APPROVAL aborts `copilot --acp` on startup.
   scrubEnvironment: (env) => {
     delete env.COPILOT_ALLOW_ALL
-    return ['COPILOT_ALLOW_ALL']
+    delete env.COPILOT_ASSISTED_APPROVAL
+    return ['COPILOT_ALLOW_ALL', 'COPILOT_ASSISTED_APPROVAL']
   },
   dialect: COPILOT_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('copilot')?.loginCommand ?? [],
@@ -44,6 +47,15 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // Earlier ACP sessions ran without the enterprise's managed settings (policy, MCP, permissions).
   minimumVersions: ['1.0.88'],
+  // 1.0.119+ enforces Manual (`off`), Assisted (`auto`), and Allow All (`on`) via its dedicated
+  // `allow_all` (`permissions`) selector, orthogonal to `mode` (Agent/Plan/Autopilot).
+  // Older supported CLIs (1.0.88–1.0.118) keep Ask/Full access via per-request approvals and ask to update for Assisted.
+  permissionModeConfig: {
+    minimumVersion: '1.0.119',
+    values: { ask: 'off', auto: 'auto', 'full-access': 'on' },
+    reopenReportsEnforcedMode: true,
+    checkAutoOffered: true
+  },
   // Only a session lists the models a plan allows, and Copilot cannot delete sessions over ACP,
   // so it lists in a private temp folder on demand and removes that session's files after exit.
   modelDiscovery: {

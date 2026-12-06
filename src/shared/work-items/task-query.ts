@@ -57,9 +57,18 @@ export function tokenizeSearchQuery(rawQuery: string): string[] {
   return tokenizeSearchQueryWithRaw(rawQuery).map((token) => token.value)
 }
 
+// GitHub accepts type:issue / type:pr as aliases for the is: scope qualifiers.
+const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
+  ['is:issue', 'issue'],
+  ['type:issue', 'issue'],
+  ['is:pr', 'pr'],
+  ['is:pull-request', 'pr'],
+  ['type:pr', 'pr']
+])
+
 export function hasExplicitTaskScope(rawQuery: string): boolean {
   return tokenizeSearchQueryWithRaw(rawQuery).some(
-    ({ value, raw }) => /^is:/i.test(raw) && /^is:(?:issue|pr|pull-request)$/i.test(value)
+    ({ value, raw }) => !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
   )
 }
 
@@ -85,14 +94,11 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
     const normalized = token.toLowerCase()
-    if (normalized === 'is:issue') {
-      sawIssueScope = true
-      query.scope = sawPRScope ? 'all' : 'issue'
-      continue
-    }
-    if (normalized === 'is:pr' || normalized === 'is:pull-request') {
-      sawPRScope = true
-      query.scope = sawIssueScope ? 'all' : 'pr'
+    const scope = TASK_SCOPE_QUALIFIERS.get(normalized)
+    if (scope) {
+      sawIssueScope ||= scope === 'issue'
+      sawPRScope ||= scope === 'pr'
+      query.scope = sawIssueScope && sawPRScope ? 'all' : scope
       continue
     }
     if (normalized === 'is:open') {

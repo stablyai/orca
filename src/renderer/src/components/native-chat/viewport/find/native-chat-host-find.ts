@@ -70,6 +70,19 @@ export function nativeChatFindIsSettled(item: AgentJournalRenderItem): boolean {
   )
 }
 
+/** Changes only when a stored message settles: streaming words never ask the host again. */
+export function nativeChatFindSettledKey(items: readonly AgentJournalRenderItem[]): string {
+  let count = 0
+  let last = ''
+  for (const item of items) {
+    if (nativeChatFindIsSettled(item)) {
+      count++
+      last = `${item.itemId}:${item.revision}`
+    }
+  }
+  return `${count}:${last}`
+}
+
 /** Host matches and drawn-only matches (tool, reasoning, live text) in one order. */
 export type NativeChatFindMerge = {
   total: number

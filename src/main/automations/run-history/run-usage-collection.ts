@@ -4,9 +4,23 @@ import type {
   AutomationRun,
   AutomationRunUsage
 } from '../../../shared/automations/history/automation-run'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
+
+/** The run's chat record names Claude's session id, which the usage index keys exactly (#55925). */
+function resolveRunProviderSessionId(run: AutomationRun): string | null {
+  if (run.sessionKind !== 'chat' || !run.chatSessionId) {
+    return null
+  }
+  const record = readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+  if (record?.provider !== 'claude') {
+    return null
+  }
+  return agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
+}
 
 function createUnavailableAutomationUsage(
   collectedAt: number,
@@ -87,6 +101,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId: resolveRunProviderSessionId(run),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

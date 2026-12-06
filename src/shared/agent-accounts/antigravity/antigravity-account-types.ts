@@ -9,6 +9,8 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   subject: string | null
   authMethod: string
   createdAt: number
@@ -61,6 +63,8 @@ export type AntigravityAccountState = {
   /** Host only: agy launches with AGY_ADC_AUTH, so it signs in with gcloud and leaves its Google
    *  login unrefreshed. Absent when unset and from older hosts. */
   agyAdcAuth?: true
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [
@@ -115,6 +119,7 @@ export type AntigravityAccountSelectionChange = {
   terminals: AntigravityRunningTerminal[]
   /** The email of each account named here that has one. */
   accountEmails: Record<string, string>
+  keepRunning?: true
 }
 
 /** `runningTerminals`: for the window that switched, which restarts them itself. `runningSessions`:
@@ -127,6 +132,14 @@ export type AntigravityAccountSelectResult = AntigravityAccountState & {
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
   wslDistro?: string | null
+}
+
+/** Result of renaming a saved Antigravity account without probing native credentials or chat backends. */
+export type AntigravityAccountRenameResult = {
+  accountId: string
+  displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 /** Older hosts return only the accepted flow's id. */

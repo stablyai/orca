@@ -87,7 +87,13 @@ export function CopilotAccountsSection(): React.JSX.Element {
         planType: null,
         source: null,
         mismatchLogin: null,
-        error: error instanceof Error ? error.message : 'Unable to read Copilot CLI sign-in'
+        error:
+          error instanceof Error
+            ? error.message
+            : translate(
+                'auto.components.settings.CopilotAccountsSection.statusLoadFailed',
+                'Unable to read Copilot CLI sign-in'
+              )
       })
     }
   }, [])

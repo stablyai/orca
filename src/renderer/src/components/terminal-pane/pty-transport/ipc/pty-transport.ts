@@ -1,3 +1,4 @@
+import { watchAttachMiss } from './ipc-pty-attach-miss-hold'
 import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { attachIpcPty } from './ipc-pty-attach'
 import { connectIpcPty } from './ipc-pty-connect'
@@ -137,8 +138,9 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     connect: async (options) => {
       const connectGeneration = advancePtyLifecycle()
       pendingConnectGeneration = connectGeneration
+      const attachMiss = watchAttachMiss(options)
       try {
-        return await connectIpcPty(options, {
+        return await connectIpcPty(attachMiss.options, {
           transportOptions: opts,
           handlers,
           isDestroyed: () => destroyed || lifecycleGeneration !== connectGeneration,
@@ -158,7 +160,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
         if (pendingConnectGeneration === connectGeneration) {
           pendingConnectGeneration = null
         }
-        if (lifecycleGeneration === connectGeneration) {
+        if (lifecycleGeneration === connectGeneration && !attachMiss.awaitsReattach()) {
           await flushPreconnectInput()
         }
       }

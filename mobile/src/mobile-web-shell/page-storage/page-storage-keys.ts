@@ -31,6 +31,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
+  'orca:terminal-input-history',
   /** Auto-collapse the wide-layout left workspace sidebar after selecting a workspace or agent tab. */
   'orca:hostSidebarAutoCollapse'
 ] as const
@@ -58,6 +60,10 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
+  /** Dictation and sent chat messages, for the terminal toolbar's History. */
+  'orca:terminal-input-history',
+  /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
+  'orca:terminal-direction-pad',
   /** Whether wide layouts auto-collapse the left workspace sidebar on selection. */
   'orca:hostSidebarAutoCollapse'
 ] as const
@@ -73,6 +79,8 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
+  'orca:terminal-input-history',
+  'orca:terminal-direction-pad',
   'orca:hostSidebarAutoCollapse'
 ] as const
 

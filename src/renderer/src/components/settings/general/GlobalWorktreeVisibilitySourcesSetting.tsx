@@ -17,9 +17,8 @@ import {
   removeDefaultCustomWorktreeSourcePreference
 } from '../../../../../shared/worktree/visibility/visibility-source-preferences'
 import type { WorktreeVisibilitySourceAddResult } from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceAddForm'
-import WorktreeVisibilitySourceList, {
-  type WorktreeVisibilitySourceRow
-} from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceList'
+import WorktreeVisibilitySourceList from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceList'
+import type { WorktreeVisibilitySourceRow } from '../../sidebar/workspace-visibility/sources/worktree-visibility-source-rows'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -164,8 +163,6 @@ export function GlobalWorktreeVisibilitySourcesSetting({ hostScope }: Props): Re
         visibilityDefaults={defaults}
         customSources={customSources}
         removableSourceIds={removableSourceIds}
-        showCounts={false}
-        switches
         disabled={pending || !defaultsSupported}
         sourceDefaultsDisabled={!sourceDefaultsSupported}
         onAdd={handleAdd}

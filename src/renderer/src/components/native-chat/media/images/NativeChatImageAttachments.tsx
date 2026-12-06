@@ -1,14 +1,25 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { basename } from '../../../../lib/path'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { PanZoomImageDialog } from '../../../editor/document-images/PanZoomImageDialog'
+import {
+  nativeChatCapturedImageIndex,
+  useNativeChatFollowedImage
+} from './native-chat-captured-image'
+import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
+import { nominateNativeChatMediaViewerTile } from '../notes/use-native-chat-media-viewer-focus'
+import {
+  nativeChatSentNotesNumberMax,
+  type NativeChatNotesSource
+} from '../notes/native-chat-media-notes'
 import {
   getLocalImageCacheKey,
   useLocalImageSrc
 } from '../../../editor/document-images/useLocalImageSrc'
+import { localImagePathToSrc } from '../../../editor/document-images/local-image-src-path'
+import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native-chat-image-copy'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
@@ -48,6 +59,14 @@ const TRANSCRIPT_IMAGE_ACCESS = chatImageAccess()
 
 type ImageRef = Extract<NativeChatBlock, { type: 'image-ref' }>
 
+function transcriptImageLocalRawSrc(block: ImageRef | undefined): string | undefined {
+  const url = block?.url?.trim() || undefined
+  if (url) {
+    return renderableImageSource(url) ? undefined : url
+  }
+  return block?.path ? localImagePathToSrc(block.path) : undefined
+}
+
 /** One image's bytes while `active`, read from its owner (a URL loads as itself). */
 function useTranscriptImageSrc(
   block: ImageRef | undefined,
@@ -57,8 +76,9 @@ function useTranscriptImageSrc(
   const source = block?.url?.trim() || block?.path
   const filePath = block?.path ?? source ?? ''
   const external = renderableImageSource(source)
+  const localRawSrc = transcriptImageLocalRawSrc(block)
   const localSrc = useLocalImageSrc(
-    active && !external && runtimeContext !== undefined ? source : undefined,
+    active && !external && runtimeContext !== undefined ? localRawSrc : undefined,
     filePath,
     runtimeContext?.connectionId,
     runtimeContext,
@@ -67,11 +87,17 @@ function useTranscriptImageSrc(
   return { source, displaySrc: external && active ? source : localSrc, external }
 }
 
-function ImageLabelChip({ label }: { label: string }): React.JSX.Element {
+function ImageLabelChip({
+  label,
+  title = label
+}: {
+  label: string
+  title?: string
+}): React.JSX.Element {
   return (
     <div
       className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint"
-      title={label}
+      title={title}
     >
       <ImageIcon className="size-3.5 shrink-0" />
       <span className="truncate">{label}</span>
@@ -95,23 +121,29 @@ export function NativeChatImageTile({
   imageClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const paneVisible = useNativeChatPaneVisible()
   const [near, setNear] = useState(false)
   const [thumbnailErrorSrc, setThumbnailErrorSrc] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  const { source, displaySrc, external } = useTranscriptImageSrc(block, runtimeContext, near)
+  if (!paneVisible && near) {
+    setNear(false)
+  }
+  const active = near && paneVisible
+  if (!active && thumbnailErrorSrc !== null) {
+    setThumbnailErrorSrc(null)
+  }
+  const { source, displaySrc, external } = useTranscriptImageSrc(block, runtimeContext, active)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
 
   useEffect(() => {
-    const element = ref.current
-    if (!element) {
-      return
-    }
-    return observeTranscriptVisibility(element, setNear)
-  }, [])
+    const element = paneVisible ? ref.current : null
+    return element ? observeTranscriptVisibility(element, setNear) : undefined
+  }, [paneVisible])
 
   const previewable = Boolean(source) && (external || runtimeContext !== null)
-  const showPreview = previewable && near && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
+  const showPreview =
+    previewable && active && Boolean(displaySrc) && displaySrc !== thumbnailErrorSrc
 
   if (!previewable) {
     return (
@@ -149,7 +181,6 @@ export function NativeChatImageTile({
         <img
           src={displaySrc}
           alt={label}
-          loading="lazy"
           onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
           className={imageClassName}
         />
@@ -158,18 +189,41 @@ export function NativeChatImageTile({
   )
 }
 
+const NO_OPENER: React.RefObject<Element | null> = { current: null }
+
+/** The media notes are drawn on, read through the same connection as its tile. */
+function notesSource(
+  block: ImageRef | undefined,
+  runtimeContext: RuntimeFileOperationArgs | null | undefined
+): NativeChatNotesSource {
+  const connectionId = runtimeContext?.connectionId
+  return {
+    ...(block?.path ? { path: block.path, ...(connectionId ? { connectionId } : {}) } : {}),
+    ...(block?.url ? { url: block.url } : {})
+  }
+}
+
 /** The pan-and-zoom viewer over a message's images: previous and next step through them. */
 export function NativeChatImageViewer({
   blocks,
   index,
   onIndexChange,
-  runtimeContext
+  runtimeContext,
+  opener,
+  notesOffset = 0,
+  startAnnotating = false
 }: {
   blocks: readonly ImageRef[]
   /** The image shown; null when closed. */
   index: number | null
   onIndexChange: (index: number | null) => void
   runtimeContext: RuntimeFileOperationArgs | null | undefined
+  /** An element inside the chat, used to find its message box for notes; without one, view only. */
+  opener?: React.RefObject<Element | null>
+  /** Marks already drawn into these images when they are sent marked copies; new ones follow. */
+  notesOffset?: number
+  /** Opens ready to place notes, as Annotate in the chat's image set asks. */
+  startAnnotating?: boolean
 }): React.JSX.Element {
   const block = index === null ? undefined : blocks[index]
   const read = useTranscriptImageSrc(block, runtimeContext, block !== undefined)
@@ -191,16 +245,22 @@ export function NativeChatImageViewer({
         }
   }
   return (
-    <PanZoomImageDialog
+    <NativeChatMediaViewer
       open={block !== undefined}
       onOpenChange={(open) => !open && onIndexChange(null)}
-      src={displaySrc}
+      src={displaySrc ?? null}
       title={label}
-      showTitle
+      source={notesSource(block, runtimeContext)}
+      opener={opener ?? NO_OPENER}
+      // Web images would need a cross-origin read to draw, so they are view-only.
+      annotatable={opener !== undefined && !read.external}
+      offset={notesOffset}
+      startAnnotating={startAnnotating}
       onPrevious={step(-1)}
       onNext={step(1)}
+      position={index === null ? undefined : { index, count: blocks.length }}
       onInteractOutside={keepPreviewOpenForChatMenu}
-      data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
+      copySrc={copyableNativeChatImageSrc(displaySrc)}
       fallback={<ImageLabelChip label={label} />}
     />
   )
@@ -219,13 +279,14 @@ function galleryAttachment(
   if (renderableImageSource(source)) {
     return { title: label, label, source: { kind: 'url', url: source } }
   }
-  return runtimeContext
+  const rawSrc = transcriptImageLocalRawSrc(block)
+  return runtimeContext && rawSrc
     ? {
         title: label,
         label,
         source: {
           kind: 'local',
-          rawSrc: source,
+          rawSrc,
           filePath: block.path ?? source,
           connectionId: runtimeContext.connectionId,
           runtimeContext,
@@ -249,8 +310,24 @@ export function NativeChatImageAttachments({
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
   const t = useTranslate()
-  const [viewing, setViewing] = useState<number | null>(null)
+  // Opened from the chat's image set by Annotate: the viewer starts ready to place notes.
+  const [annotateOnOpen, setAnnotateOnOpen] = useState(false)
+  // The image set can outlive this row (scrolled out of range): only a mounted row takes Annotate.
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const images = blocks.filter((block) => block.type === 'image-ref')
+  // The image open in this message's viewer, followed by identity as the message's images change.
+  const [viewing, setViewing] = useNativeChatFollowedImage(images)
+  // Annotate from the image set acts on the row's images as they are when it is pressed.
+  const latestImages = useRef(images)
+  useLayoutEffect(() => {
+    latestImages.current = images
+  })
   const group = useRef<HTMLDivElement>(null)
   const galleryMessageId = useContext(NativeChatGalleryMessageContext)
   // Only images a tile can show join, so a label chip never becomes a step.
@@ -267,7 +344,18 @@ export function NativeChatImageAttachments({
           kind: 'group',
           messageId: galleryMessageId,
           blocks: shown.map(({ block }) => block),
-          images: shown.map(({ image }) => image)
+          images: shown.map(({ image }) => image),
+          annotate: (block) => {
+            const at = nativeChatCapturedImageIndex(latestImages.current, block)
+            if (!mounted.current || at === -1) {
+              return false
+            }
+            setAnnotateOnOpen(true)
+            // Esc in the viewer returns to this image's tile.
+            nominateNativeChatMediaViewerTile(group.current, at)
+            setViewing(at, latestImages.current)
+            return true
+          }
         }
       : null
   )
@@ -275,34 +363,29 @@ export function NativeChatImageAttachments({
     return null
   }
   const imageKeyCounts = new Map<string, number>()
+  const nextImageKey = (image: ImageRef, extra = ''): { key: string; label: string } => {
+    const label =
+      image.alt ??
+      image.path ??
+      image.url ??
+      t('components.native-chat.transcript.imageFallback', 'Image')
+    const base = `${label}-${image.url ?? ''}-${image.path ?? ''}`
+    const occurrence = imageKeyCounts.get(base) ?? 0
+    imageKeyCounts.set(base, occurrence + 1)
+    return { key: `${base}${extra}-${occurrence}`, label }
+  }
   if (!enablePreview) {
     return (
       <div className={cn('mb-2 flex flex-wrap gap-1.5', className)}>
         {images.map((image) => {
-          const label =
-            image.alt ??
-            image.path ??
-            image.url ??
-            t('components.native-chat.transcript.imageFallback', 'Image')
-          const imageKeyBase = `${label}-${image.url ?? ''}-${image.path ?? ''}`
-          const occurrence = imageKeyCounts.get(imageKeyBase) ?? 0
-          imageKeyCounts.set(imageKeyBase, occurrence + 1)
+          const { key, label } = nextImageKey(image)
           const name =
             image.path && isNativeChatPastedImagePath(image.path)
               ? t('components.native-chat.composer.pastedImageLabel', 'Pasted image')
               : image.path
                 ? basename(image.path)
                 : label
-          return (
-            <div
-              key={`${imageKeyBase}-${occurrence}`}
-              className="flex max-w-full items-center gap-1.5 rounded-md border border-border bg-chat-canvas px-2 py-1 text-xs text-chat-foreground-faint"
-              title={label}
-            >
-              <ImageIcon className="size-3.5 shrink-0" />
-              <span className="truncate">{name}</span>
-            </div>
-          )
+          return <ImageLabelChip key={key} label={name} title={label} />
         })}
       </div>
     )
@@ -314,18 +397,10 @@ export function NativeChatImageAttachments({
       className={cn('mb-2 flex flex-wrap gap-1.5', className)}
     >
       {images.map((image, index) => {
-        const label =
-          image.alt ??
-          image.path ??
-          image.url ??
-          t('components.native-chat.transcript.imageFallback', 'Image')
-        const imageKeyBase = `${label}-${image.url ?? ''}-${image.path ?? ''}`
-        const occurrence = imageKeyCounts.get(imageKeyBase) ?? 0
-        imageKeyCounts.set(imageKeyBase, occurrence + 1)
-        const identity = transcriptImageIdentity(image, runtimeContext)
+        const { key } = nextImageKey(image, `-${transcriptImageIdentity(image, runtimeContext)}`)
         return (
           <NativeChatImageTile
-            key={`${imageKeyBase}-${identity}-${occurrence}`}
+            key={key}
             block={image}
             runtimeContext={runtimeContext}
             onOpen={() => {
@@ -339,8 +414,18 @@ export function NativeChatImageAttachments({
       <NativeChatImageViewer
         blocks={images}
         index={viewing}
-        onIndexChange={setViewing}
+        onIndexChange={(index) => {
+          setViewing(index)
+          if (index === null) {
+            setAnnotateOnOpen(false)
+          }
+        }}
         runtimeContext={runtimeContext}
+        opener={group}
+        startAnnotating={annotateOnOpen}
+        notesOffset={nativeChatSentNotesNumberMax(
+          blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+        )}
       />
     </div>
   )
