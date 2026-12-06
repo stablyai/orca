@@ -30,6 +30,7 @@ import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
 // An old WSL bridge keyed the main checkout `C:\…`; listings now say `C:/…` (#57602 upgrade QA).
 const backslashId = 'repo-1::C:\\Users\\dev\\gitproj'
 const forwardId = 'repo-1::C:/Users/dev/gitproj'
+const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
 const local = (id: string) => hostWorktreeTarget({ id, hostId: 'local' })
 const tabs = (id: string, count: number) =>
   Array.from({ length: count }, (_, i) => terminalTab(`tab-${i}`, id, null, null))
@@ -503,7 +504,6 @@ it.each([
 // Two stored ids that differ only in separators are one checkout, not an ambiguous listing; the
 // second move must see the row the first one wrote, not overwrite it from a stale read.
 it('re-keys mixed-separator spellings of one checkout onto the newer row', async () => {
-  const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
   written.setWorktreeMeta(local(backslashId), { displayName: 'named', lastActivityAt: 200 })
@@ -520,26 +520,58 @@ it('re-keys mixed-separator spellings of one checkout onto the newer row', async
   expect(store.getWorktreeMeta(mixedId)).toBeUndefined()
 })
 
-// The first move stamps its old id on the row; that alone must not make a discovery backfill work.
-it('never lets a moved backfill-only row override a named spelling of the same checkout', async () => {
-  const mixedId = 'repo-1::C:\\Users\\dev/gitproj'
+// A discovery backfill is never work: it loses to a named row of the same checkout whichever is
+// stored (so moved) first, and the first move's prior-id stamp does not make it work.
+it.each([
+  ['backfill first', [backslashId, mixedId], mixedId],
+  ['named first', [mixedId, backslashId], mixedId],
+  ['named row already listed', [forwardId, backslashId], forwardId]
+])('keeps the named row over a newer backfill-only row (%s)', async (_, seedOrder, namedId) => {
   const written = createStore()
   written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
-  written.setWorktreeMeta(local(backslashId), { lastActivityAt: 300 })
+  // Rows are read, so moved, in the order they were stored.
+  for (const id of seedOrder) {
+    written.setWorktreeMeta(
+      local(id),
+      id === namedId
+        ? { displayName: 'named', comment: 'note', lastActivityAt: 100 }
+        : { lastActivityAt: 300 }
+    )
+  }
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  for (const id of seedOrder.filter((id) => id !== forwardId)) {
+    expect(store.getWorktreeMeta(id)).toBeUndefined()
+  }
+  expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('named')
+  expect(store.getWorktreeMeta(forwardId)?.comment).toBe('note')
+})
+
+// Orphan reconcile and history GC match prior ids exactly, so the surviving row keeps both sides'.
+it.each([
+  ['the moved row wins', 300],
+  ['the listed row wins', 50]
+])('keeps every prior id when two spellings merge (%s)', async (_, mixedActivity) => {
+  const earlier = 'repo-1::C:/Users/dev/earlier'
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\repo' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'first', lastActivityAt: 100 })
   written.setWorktreeMeta(local(mixedId), {
-    displayName: 'named',
-    comment: 'note',
-    lastActivityAt: 100
+    displayName: 'second',
+    lastActivityAt: mixedActivity,
+    priorWorktreeIds: [earlier]
   })
   await written.flushPendingOrThrowAsync()
   await closeTestStores()
   const store = createStore()
 
-  const moved = await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
-  expect(moved.get(backslashId)).toBe(forwardId)
-  expect(moved.get(mixedId)).toBe(forwardId)
-  expect(store.getWorktreeMeta(forwardId)?.displayName).toBe('named')
-  expect(store.getWorktreeMeta(forwardId)?.comment).toBe('note')
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect([...(store.getWorktreeMeta(forwardId)?.priorWorktreeIds ?? [])].sort()).toEqual(
+    [backslashId, earlier, mixedId].sort()
+  )
 })
 
 it('re-keys every old id of a large repo in one pass, each to its own checkout', async () => {

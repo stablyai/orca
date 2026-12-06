@@ -30,8 +30,8 @@ type AdoptStore = HostQualifiedWorktreeMetaStore & {
 }
 
 const WINDOWS_DRIVE_PATH = /^[A-Za-z]:[\\/]/
-// The base keeps its instance id (its lineage) and its place in the list.
-const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder'])
+// The base keeps its instance id (its lineage) and its place in the list; old ids merge (bothPriorIds).
+const BASE_ONLY_FIELDS = new Set(['instanceId', 'sortOrder', 'priorWorktreeIds'])
 // What desktop discovery backfills onto a listed checkout without metadata (worktree-discovery-metadata),
 // plus the old id an earlier move in this pass stamps on it.
 const BACKFILL_FIELDS = new Set([
@@ -50,7 +50,7 @@ const checkedByStore = new WeakMap<AdoptStore, Set<string>>()
 let defaults: Readonly<Record<string, unknown>> | undefined
 
 /** Fields set away from their write default. */
-function savedFields(meta: WorktreeMeta): [string, unknown][] {
+function savedFields(meta: Partial<WorktreeMeta>): [string, unknown][] {
   defaults ??= mergeWorktreeMetaForWrite(undefined, {})
   const fresh = defaults
   return Object.entries(meta).filter(
@@ -59,7 +59,7 @@ function savedFields(meta: WorktreeMeta): [string, unknown][] {
 }
 
 /** Only what discovery writes for a checkout nobody has named, commented on or linked. */
-function isBackfillOnly(meta: WorktreeMeta): boolean {
+function isBackfillOnly(meta: Partial<WorktreeMeta>): boolean {
   return savedFields(meta).every(([field]) => BACKFILL_FIELDS.has(field))
 }
 
@@ -77,6 +77,16 @@ function newerValues(
         !isDeepStrictEqual(value, current[field])
     )
   )
+}
+
+/** Both rows' old ids for the row that survives: orphan reconcile and history GC match them exactly. */
+function bothPriorIds(
+  survivor: Partial<WorktreeMeta>,
+  other: Partial<WorktreeMeta>
+): Partial<WorktreeMeta> {
+  const own = survivor.priorWorktreeIds ?? []
+  const ids = [...new Set([...own, ...(other.priorWorktreeIds ?? [])])]
+  return ids.length > own.length ? { priorWorktreeIds: ids } : {}
 }
 
 /** The loser's fields the winner does not have at all; an explicit value, even a default, stands. */
@@ -232,11 +242,12 @@ function adoptListedSpellings(
     }
     const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
     const kept = rowNow(listedId)
-    // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work.
+    // Newer work wins; a tie keeps the listed entry; a discovery backfill is never work, so it
+    // never beats a row holding work, whichever side it is on.
     const keptWins =
       !!kept &&
       !isBackfillOnly(kept) &&
-      (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0)
+      (isBackfillOnly(staleMeta) || (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0))
     const onRefused = moved
       ? (reason: string) =>
           console.warn(`[worktrees] startup re-key left ${staleId} in place: ${reason}`)
@@ -248,7 +259,8 @@ function adoptListedSpellings(
         ...newerValues(staleMeta, kept),
         ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
         // The winner keeps its place in the sidebar too.
-        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {})
+        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {}),
+        ...bothPriorIds(staleMeta, kept)
       }
       if (store.setWorktreeMeta && Object.keys(winner).length > 0) {
         store.setWorktreeMeta(staleTarget, winner)
@@ -276,6 +288,7 @@ function adoptListedSpellings(
     const fill = kept
       ? {
           ...absentFields(staleMeta, kept),
+          ...bothPriorIds(staleMeta, kept),
           // An old id with no row of its own has no sidebar place; keep the listed row's.
           ...(staleRow === undefined && kept.sortOrder !== undefined
             ? { sortOrder: kept.sortOrder }
