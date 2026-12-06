@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import '../../worktree-list/listing/visible-worktrees'
-import { computeVisibleWorktrees } from '../../worktree-list/listing/compute-visible-worktrees'
+import { buildDesktopWorkspaceRowFactReader } from '../../worktree-list/listing/desktop-workspace-row-facts'
+import { sidebarWorkspaceRowFilters } from '../../worktree-list/controls/sidebar-filter-actions'
+import { filterWorkspaceRows } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/worktree-activity-state'
 import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
@@ -19,22 +22,21 @@ import {
   getVisibleWorktreeTerminalActivityTabs
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
 type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
+  allWorktrees: readonly Worktree[]
   repoMap: Map<string, Repo>
 }
 
 const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
-const EMPTY_SORTED_IDS: string[] = []
 const EMPTY_RUNTIME_ENVIRONMENTS: AppState['runtimeEnvironments'] = []
 const EMPTY_RUNTIME_STATUS_BY_ENVIRONMENT_ID: RuntimeStatuses = new Map()
 
 export function useVisibleWorkspaceKanbanWorktreeIds({
+  allWorktrees,
   repoMap
 }: UseVisibleWorkspaceKanbanWorktreeIdsParams): ReadonlySet<string> {
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
@@ -79,37 +81,41 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   )
 
   return useMemo(() => {
-    // Board status ordering differs, so pass no rank list and return an unordered visible Set.
     const defaultHostId = getSettingsFocusedExecutionHostId(settings)
+    const filters = sidebarWorkspaceRowFilters({
+      filterRepoIds,
+      showSleepingWorkspaces,
+      hideDefaultBranchWorkspace,
+      hideAutomationGeneratedWorkspaces,
+      hideCliCreatedWorkspaces,
+      hideDetachedHeadWorkspaces,
+      hideWorkspacesFromOtherDevices,
+      alwaysShowDefaultBranchWorkspace,
+      workspaceHostScope,
+      visibleWorkspaceHostIds
+    })
+    const facts = buildDesktopWorkspaceRowFactReader({
+      tabsByWorktree,
+      ptyIdsByTabId,
+      browserTabsByWorktree,
+      worktreeIdsWithLiveAgent,
+      worktreeIdsWithStructuredChat,
+      pairedDeviceIdsByEnvironment: hideWorkspacesFromOtherDevices
+        ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
+        : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
+      repoMap,
+      hiddenProjects: indexHiddenProjects(repos, defaultHostId),
+      defaultHostId
+    })
     return new Set(
-      computeVisibleWorktrees(worktreesByRepo, EMPTY_SORTED_IDS, {
-        filterRepoIds,
-        showSleepingWorkspaces,
-        tabsByWorktree,
-        ptyIdsByTabId,
-        browserTabsByWorktree,
-        worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat,
-        hideDefaultBranchWorkspace,
-        hideAutomationGeneratedWorkspaces,
-        hideCliCreatedWorkspaces,
-        hideDetachedHeadWorkspaces,
-        hideWorkspacesFromOtherDevices,
-        pairedDeviceIdsByEnvironment: hideWorkspacesFromOtherDevices
-          ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
-          : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-        alwaysShowDefaultBranchWorkspace,
-        repoMap,
-        hiddenProjects: indexHiddenProjects(repos, defaultHostId),
-        workspaceHostScope,
-        visibleWorkspaceHostIds,
-        defaultHostId,
-        worktreeLineageById: {},
-        // The board has no nested lineage; ancestor injection would reveal filtered-out parents as cards.
-        injectLineageAncestors: false
+      filterWorkspaceRows(allWorktrees, filters, {
+        ...facts,
+        hostId: (row) =>
+          facts.isFolderWorkspace(row) ? (row.hostId ?? defaultHostId) : facts.hostId(row)
       }).map(getWorktreeHostIdentity)
     )
   }, [
+    allWorktrees,
     browserTabsByWorktree,
     filterRepoIds,
     hideDefaultBranchWorkspace,
@@ -129,7 +135,6 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     showSleepingWorkspaces,
     tabsByWorktree,
     worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat,
-    worktreesByRepo
+    worktreeIdsWithStructuredChat
   ])
 }
