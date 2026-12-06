@@ -5,6 +5,7 @@ export type WorkerThreadChildSpec = {
   cwd?: string
   env?: Record<string, string | undefined>
   terminationBarrier?: true
+  boundOutputAfterExit?: true
 }
 
 export type WorkerThreadProviderOwnerSpec = {

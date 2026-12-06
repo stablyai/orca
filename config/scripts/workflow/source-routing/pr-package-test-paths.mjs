@@ -197,6 +197,8 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/git/command-runner/git-inherited-output.win32.test.ts',
+  'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
   'src/shared/__tests__/process-host/windows-command-line.win32.test.ts',
   'src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts',

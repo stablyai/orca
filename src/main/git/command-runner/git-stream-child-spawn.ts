@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { boundChildOutputAfterExit } from '../../../shared/process-streams/bounded-child-output-drain'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { untranslatedGitOutputEnv } from './git-environment/git-process-env'
@@ -33,6 +35,7 @@ export function spawnGitStreamChild(
     return { child, ownedGroupChild: child }
   }
   const spawnStartedAt = performance.now()
+  const boundOutputAfterExit = process.platform === 'win32' && classifyGitCommand(args) === 'read'
   if (process.platform === 'win32' && canSpawnOnWorkerThread()) {
     // Windows CreateProcessW can stall the calling loop for seconds under endpoint security (#11161, #27362).
     // The resolved command is the one main would start: native Git, WSL's direct Git, or wsl.exe.
@@ -40,7 +43,8 @@ export function spawnGitStreamChild(
       program: command.binary,
       args: command.args,
       cwd: command.cwd,
-      env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env)
+      env: untranslatedGitOutputEnv(spawnOptions.env ?? process.env),
+      ...(boundOutputAfterExit ? { boundOutputAfterExit: true as const } : {})
     })
     child.stdin.end()
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
@@ -54,7 +58,14 @@ export function spawnGitStreamChild(
       windowsHide: true
     })
     recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
+    if (boundOutputAfterExit) {
+      boundChildOutputAfterExit(child)
+    }
     return { child, ownedGroupChild: null }
   }
-  return { child: gitSpawn(args, spawnOptions), ownedGroupChild: null }
+  const child = gitSpawn(args, spawnOptions)
+  if (boundOutputAfterExit) {
+    boundChildOutputAfterExit(child)
+  }
+  return { child, ownedGroupChild: null }
 }
