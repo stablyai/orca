@@ -638,7 +638,17 @@ describe('redactLocalPaths', () => {
     ],
     ['see /Users/ada and (note)/tmp/secret.txt', 'see ~ and (note)secret.txt'],
     ['[x](https://x.dev/r)/tmp/secret.txt', '[x](https://x.dev/r)secret.txt'],
-    ['copy ~/a /tmp/f.txt', 'copy ~/a f.txt']
+    ['copy ~/a /tmp/f.txt', 'copy ~/a f.txt'],
+    [String.raw`\/Users/ada/report.txt`, String.raw`\~/report.txt`],
+    [String.raw`\/tmp/private/report.txt`, String.raw`\report.txt`],
+    ['/(draft)/tmp/report.txt', '/(draft)report.txt'],
+    ['/tmp/build/(draft)/Users/ada/report.txt', 'build(draft)~/report.txt'],
+    ['/tmp/~weird/(draft)/Users/ada/report.txt', '~weird(draft)~/report.txt'],
+    ['~/build/(draft)/tmp/report.txt', '~/build/(draft)/tmp/report.txt'],
+    [
+      'prefix /tmp/build/ then ~/ok/(draft)/tmp/report.txt',
+      'prefix build then ~/ok/(draft)/tmp/report.txt'
+    ]
   ])(
     'preserves folded home components across repeated passes without weakening non-home redaction %#',
     (input, expected) => {

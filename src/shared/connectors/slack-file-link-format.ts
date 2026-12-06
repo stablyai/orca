@@ -73,8 +73,11 @@ function basenameOfPath(path: string): string {
   return withoutFragment.split(/[\\/]+/).findLast(Boolean) ?? path
 }
 
-function formatInlinePath(path: string, wrapCode: boolean): string {
-  return !wrapCode || path.includes('`') || /[\r\n]/.test(path) ? path : `\`${path}\``
+function formatInlinePath(path: string, wrapCode: boolean, isFileUrl: boolean): string {
+  if (!wrapCode) {
+    return isFileUrl ? escapeCodeBackticks(path) : path
+  }
+  return path.includes('`') || /[\r\n]/.test(path) ? path : `\`${path}\``
 }
 
 /** Renders a `file://` or folded home link for Slack so the path stays visible instead of dropping. */
@@ -84,7 +87,8 @@ export function formatLocalReference(
   options?: { rawTarget?: string; wrapCode?: boolean }
 ): string {
   const wrapCode = options?.wrapCode ?? true
-  const codePath = formatInlinePath(path, wrapCode)
+  const isFileUrl = options?.rawTarget !== undefined && FILE_URL_PREFIX.test(options.rawTarget)
+  const codePath = formatInlinePath(path, wrapCode, isFileUrl)
   const label = rawLabel?.trim() ?? ''
   if (!label) {
     return codePath

@@ -142,7 +142,7 @@ const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).sli
 function localReferenceText(
   whole: string,
   groups: Record<string, string | undefined>,
-  options: { inCode: boolean; escaped: boolean }
+  options: { inCode: boolean; escaped: boolean; onReduced?: () => void }
 ): string {
   const { inCode, escaped } = options
   const mdTarget = groups.image ?? groups.link
@@ -200,13 +200,21 @@ function localReferenceText(
     if (home !== null) {
       return home + trailing
     }
-    return isLocal(url) ? nameOf(url, { inCode }) + trailing : whole
+    if (isLocal(url)) {
+      options.onReduced?.()
+      return nameOf(url, { inCode }) + trailing
+    }
+    return whole
   }
   if (groups.bare !== undefined) {
     const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
     const path = whole.slice(0, whole.length - trailing.length)
     const home = foldHomePath(path)
-    return (home ?? nameOf(path)) + trailing
+    if (home !== null) {
+      return home + trailing
+    }
+    options.onReduced?.()
+    return nameOf(path) + trailing
   }
   return whole
 }
@@ -222,6 +230,7 @@ export function redactLocalPaths(text: string): string {
   const validation: MarkdownValidation = {}
   let codeRanges: CodeRange[] | undefined
   let codeCursor = 0
+  let lastReducedEnd = 0
   const isInCode = (pos: number): boolean => {
     codeRanges ??= findCodeRanges(text)
     while (codeCursor < codeRanges.length && pos >= codeRanges[codeCursor]![1]) {
@@ -263,7 +272,7 @@ export function redactLocalPaths(text: string): string {
       scan.lastIndex = remoteUrlEnd(text, scan.lastIndex)
       continue
     }
-    if (groups.bare !== undefined && isPathContinuation(text, match.index)) {
+    if (groups.bare !== undefined && isPathContinuation(text, match.index, lastReducedEnd)) {
       continue
     }
     let end = scan.lastIndex
@@ -284,7 +293,10 @@ export function redactLocalPaths(text: string): string {
       groups.bareFile !== undefined
     const replacement = localReferenceText(whole, groups, {
       inCode: needsCodeCheck ? isInCode(match.index) : false,
-      escaped: escapedAt(text, match.index)
+      escaped: escapedAt(text, match.index),
+      onReduced: () => {
+        lastReducedEnd = end
+      }
     })
     if (replacement !== whole) {
       parts.push(text.slice(copied, match.index), replacement)

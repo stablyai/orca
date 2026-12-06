@@ -168,20 +168,21 @@ export function escapedAt(text: string, index: number): boolean {
 }
 
 const PATH_CONTINUATION_BREAK = /[\n\r<>'"`|=;,]/
+const NON_COMPONENT_BEFORE_SEP = /[\s\\/([{<>'"`|=;,]/
 
-/** True when a `/...` root immediately continues an earlier path segment (e.g. `~/My Docs/(draft)/tmp/f.txt`). */
-export function isPathContinuation(text: string, start: number): boolean {
-  if (start === 0 || (text[start] !== '/' && text[start] !== '\\')) {
+/** True when a `/...` root immediately continues a preserved earlier path segment (e.g. `~/My Docs/(draft)/tmp/f.txt`). */
+export function isPathContinuation(text: string, start: number, minIndex = 0): boolean {
+  if (start <= minIndex || (text[start] !== '/' && text[start] !== '\\')) {
     return false
   }
   const prev = text[start - 1]!
-  if (/\s/.test(prev) || /[([{<>'"`|=;,]/.test(prev)) {
+  if (/[\s\\/([{<>'"`|=;,]/.test(prev) || prev === ']' || prev === '}') {
     return false
   }
   let pos = start - 1
   if (prev === ')') {
     let depth = 0
-    while (pos >= 0 && text[pos] !== '\n' && text[pos] !== '\r') {
+    while (pos >= minIndex && text[pos] !== '\n' && text[pos] !== '\r') {
       if (text[pos] === ')') {
         depth++
       } else if (text[pos] === '(') {
@@ -192,16 +193,14 @@ export function isPathContinuation(text: string, start: number): boolean {
       }
       pos--
     }
-    if (depth !== 0 || pos <= 0 || text[pos - 1] === ']') {
+    if (depth !== 0 || pos <= minIndex || text[pos - 1] === ']') {
       return false
     }
     pos--
-  } else if (prev === ']' || prev === '}') {
-    return false
   }
-  while (pos >= 0 && !PATH_CONTINUATION_BREAK.test(text[pos]!)) {
+  while (pos >= minIndex && !PATH_CONTINUATION_BREAK.test(text[pos]!)) {
     if (text[pos] === '/' || text[pos] === '\\') {
-      return true
+      return pos > minIndex && !NON_COMPONENT_BEFORE_SEP.test(text[pos - 1]!)
     }
     if (/\s/.test(text[pos]!)) {
       return false
