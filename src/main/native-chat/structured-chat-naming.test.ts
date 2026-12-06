@@ -68,7 +68,14 @@ async function autoName(submitted: string, generation: StructuredChatNameGenerat
     wait: async () => {}
   })
   naming(
-    { sessionId: SESSION, workspaceId: 'workspace-1', agent: 'claude', status: 'working' },
+    {
+      sessionId: SESSION,
+      workspaceId: 'workspace-1',
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: submitted,
+      updatedAt: 1
+    },
     { replay: false, firstInputSubmissionKey: 'submission-1' }
   )
   // Every dependency settles in microtasks, so one macrotask turn finishes the run.
