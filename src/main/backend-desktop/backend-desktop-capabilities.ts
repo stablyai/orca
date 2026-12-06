@@ -1,13 +1,20 @@
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
+  type MessagePortMain,
   type UtilityProcess,
   type WebContents,
   type WebFrameMain
 } from 'electron'
 import { pathToFileURL } from 'node:url'
+import { BackendPortRpc, type BackendChannelLimits } from '../../shared/backend/backend-port-rpc'
+import { backendMessagePort } from '../backend/backend-message-port'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
-import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
+import {
+  claudeProfileTranscriptDirs,
+  claudeProfileTranscriptSources
+} from '../claude-usage/transcript-file-discovery'
+import { openCodeUsageAccountRoots } from '../opencode-usage/opencode-usage-account-roots'
 import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
 import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { isTelemetryEnabled } from '../telemetry/client'
@@ -55,6 +62,12 @@ export function createBackendDesktopCapabilities(
     if (method === 'usage.openCodeAccountDataDirs') {
       return managedOpenCodeAccountDataDirs()
     }
+    if (method === 'usage.accountRoots' && params === 'claude') {
+      return claudeProfileTranscriptSources()
+    }
+    if (method === 'usage.accountRoots' && params === 'opencode') {
+      return openCodeUsageAccountRoots()
+    }
     if (method === 'usage.telemetry.enabled') {
       return isTelemetryEnabled()
     }
@@ -90,6 +103,36 @@ export function admitBackendPortRequest(
     throw new Error('This document cannot connect to Orca.')
   }
   return { sender, senderFrame, role, token, purpose }
+}
+
+/** In-flight RPC stall timeout; no timer runs while the backend is idle. */
+export const BACKEND_RPC_STALL_TIMEOUT_MS = 30_000
+
+export type BackendSupervisorOptions = {
+  rpcLimits?: BackendChannelLimits
+  stallTimeoutMs?: number
+  probeTimeoutMs?: number
+}
+
+export function createBackendControlRpc(
+  port: MessagePortMain,
+  store: UsageWorktreeSource,
+  options: BackendSupervisorOptions | undefined,
+  onStall: () => void
+): BackendPortRpc {
+  return new BackendPortRpc(
+    backendMessagePort(port),
+    'desktop',
+    createBackendDesktopCapabilities(store),
+    undefined,
+    undefined,
+    {
+      limits: options?.rpcLimits,
+      stallTimeoutMs: options?.stallTimeoutMs ?? BACKEND_RPC_STALL_TIMEOUT_MS,
+      probeTimeoutMs: options?.probeTimeoutMs,
+      onStall
+    }
+  )
 }
 
 export const BACKEND_IDLE_STOP_MS = 2 * 60_000

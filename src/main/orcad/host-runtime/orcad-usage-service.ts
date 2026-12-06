@@ -1,14 +1,18 @@
 import { join } from 'node:path'
-import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../../shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { createUsageService } from '../../backend/usage-service'
-import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
+import {
+  claudeProfileTranscriptDirs,
+  claudeProfileTranscriptSources
+} from '../../claude-usage/transcript-file-discovery'
+import { openCodeUsageAccountRoots } from '../../opencode-usage/opencode-usage-account-roots'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import { provideHostUsageAnalytics } from '../../usage/host-usage-analytics'
 import { UsageWorktreeHistory } from '../../usage/worktree-attribution/usage-worktree-history'
 import { readUsageWorktreeCatalog } from '../../usage/worktree-attribution/usage-worktree-metadata'
+import { UsageBackgroundRefresh } from '../../usage/usage-background-refresh'
 
 export type OrcadUsageClients = {
   claudeUsage: AutomationUsageClient
@@ -17,7 +21,7 @@ export type OrcadUsageClients = {
 
 /** This host computes usage for its own transcripts; the service starts on first use, so idle hosts pay nothing. */
 export function installOrcadUsageService(
-  store: Store,
+  store: ConstructorParameters<typeof UsageWorktreeHistory>[0],
   userDataPath: string,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): OrcadUsageClients {
@@ -44,6 +48,8 @@ export function installOrcadUsageService(
         readCatalog: () => readUsageWorktreeCatalog(worktrees),
         claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
         openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
+        accountRoots: async (provider) =>
+          provider === 'claude' ? claudeProfileTranscriptSources() : openCodeUsageAccountRoots(),
         // Product telemetry is reported by desktops, not by the hosts they pair with.
         telemetry: { isEnabled: async () => false, capture: async () => false }
       })
@@ -57,8 +63,12 @@ export function installOrcadUsageService(
     })
     return starting
   }
+  const background = new UsageBackgroundRefresh(userDataPath, async (method, params) =>
+    (await start()).invoke(method, params, false)
+  )
   // Registered before RPC and automations start, so it stops after both (cleanups run in reverse).
   registerCleanup(async () => {
+    background.stop()
     abort.abort(new Error('Usage service is stopping.'))
     await (await service?.catch(() => null))?.stop()
     worktrees.dispose()
