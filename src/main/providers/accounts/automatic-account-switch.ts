@@ -27,6 +27,7 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import { hostSelectionId } from './host-account-mutation-queue'
 
 export type AutomaticAccountSwitchCut = {
   id: string
@@ -75,19 +76,6 @@ export const automaticSwitchCutIdentity = (
   id: string,
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
-
-function hostSelectionId(
-  provider: OrderedAccountProvider,
-  settings: AccountSwitchSettings
-): string | null {
-  return provider === 'claude'
-    ? (settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-        settings.activeClaudeManagedAccountId ??
-        null)
-    : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
-        settings.activeCodexManagedAccountId ??
-        null)
-}
 
 export function sameAutomaticSwitchSettings(
   provider: AutomaticAccountSwitchProvider,
