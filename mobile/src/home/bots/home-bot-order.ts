@@ -5,6 +5,7 @@ import {
   HOME_BOT_ORDER_STORAGE_KEY,
   mergeZoneOrder,
   parseHomeBotOrder,
+  reorderPinnedBotKeys,
   serializeHomeBotOrder,
   setPinnedBotKey,
   type HomeBotOrderState
@@ -18,6 +19,7 @@ export {
   mergeZoneOrder,
   parseHomeBotOrder,
   partitionHomeBotRows,
+  reorderPinnedBotKeys,
   selectFeedHomeBotRows,
   setPinnedBotKey,
   type GroupedHomeBotOrderRow,
@@ -134,7 +136,7 @@ export function setHomeBotPinned(key: string, pinned: boolean): Promise<void> {
 export function reorderPinnedHomeBots(orderedKeys: readonly string[]): Promise<void> {
   return updateOrder((current) => ({
     ...current,
-    pinnedKeys: mergeZoneOrder(current.pinnedKeys, orderedKeys)
+    pinnedKeys: reorderPinnedBotKeys(current.pinnedKeys, orderedKeys)
   }))
 }
 
