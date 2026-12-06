@@ -132,7 +132,7 @@ export function useNativeChatMessageListHandle(
   const { beginNavigation, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
-      const keepReading = preserveReaderOnSend && !readerWasAtEnd
+      const keepReading = preserveReaderOnSend && (!readerWasAtEnd || returnToLive !== undefined)
       if (!keepReading) {
         returnToLive?.()
       }
