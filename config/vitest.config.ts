@@ -25,7 +25,12 @@ const nodeRuntimeInclude = process.versions.bun
   : []
 const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
-const gitEnv = { ...gitSigningOffEnv(), ORCA_WSL_HOSTS_GATE_STATE: '' }
+// Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
+const testEnv = {
+  ...gitSigningOffEnv(),
+  ORCA_WSL_HOSTS_GATE_STATE: '',
+  ORCA_BACKGROUND_LAUNCH: '1'
+}
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
@@ -129,7 +134,7 @@ const testOptions = {
   // Keyed by ci-unit-module-cache.mjs in CI and vitest-local-module-cache.mjs locally.
   fsModuleCache: Boolean(moduleCachePath),
   ...(moduleCachePath ? { fsModuleCachePath: moduleCachePath } : {}),
-  env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'node' },
+  env: { ...testEnv, ORCA_VITEST_RUNTIME: 'node' },
   server: { deps: { inline: ['zod'] } },
   // Node's storage globals and V8 retention checks require the existing child flags.
   execArgv: [
@@ -150,7 +155,7 @@ const nodeProject = {
   test: {
     ...testOptions,
     name: process.versions.bun ? 'node-runtime' : 'node',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: process.versions.bun ? 'node-runtime' : 'node' },
     include: process.versions.bun ? nodeRuntimeInclude : UNIT_INCLUDE,
     sequence: { groupOrder: 1 },
     ...(process.versions.bun
@@ -164,7 +169,7 @@ const bunProject = {
   test: {
     ...testOptions,
     name: 'bun',
-    env: { ...gitEnv, ORCA_VITEST_RUNTIME: 'bun' },
+    env: { ...testEnv, ORCA_VITEST_RUNTIME: 'bun' },
     pool: 'forks',
     exclude: [...testOptions.exclude, ...nodeRuntimeInclude],
     sequence: { groupOrder: 1 }

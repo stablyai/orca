@@ -4,6 +4,7 @@ import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
 } from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
 import { useContext, useId, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
@@ -27,6 +28,7 @@ import {
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
+  MobileNativeChatCompactionDivider,
   MobileNativeChatDivider,
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
@@ -193,6 +195,8 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
+    case 'compaction':
+      return <MobileNativeChatCompactionDivider look={look} failureText={lineText} />
     case 'harness-switched':
       return <MobileNativeChatDivider label={notice.text} />
     case 'forked-from': {
@@ -252,6 +256,8 @@ export function MobileNativeChatNoticeRow({
               })}
         </Text>
       )
+    case 'permission-next-message':
+      return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>

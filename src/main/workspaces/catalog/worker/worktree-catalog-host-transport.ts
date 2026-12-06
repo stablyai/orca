@@ -17,32 +17,30 @@ type WorkerInput = Omit<BuildDetectedGitWorktreesRequest, 'type' | 'reqId' | 'im
   importedExternalWorktreePaths?: readonly string[]
 }
 
-const REQUEST_TIMEOUT_MS = 15_000
-const IDLE_RETIRE_MS = 15_000
-const EXIT_WINDOW_MS = 60_000
+const LIMIT_MS = { timeout: 15_000, idle: 15_000, exitWindow: 60_000, cooldown: 5 * 60_000 }
 const MAX_UNEXPECTED_EXITS = 5
-const DEGRADED_COOLDOWN_MS = 5 * 60_000
-
 type PendingRequest = {
   resolve: (response: BuildDetectedGitWorktreesResult) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
   cacheKey: string
 }
-
+type CatalogWorker = {
+  thread: HostedWorkerThread
+  pending: Map<number, PendingRequest>
+  syncedImportsByKey: Map<string, number>
+}
 let spawner: WorktreeCatalogWorkerSpawner | null = null
-let worker: HostedWorkerThread | null = null
+let worker: CatalogWorker | null = null
 let nextReqId = 0
 let nextImportsRev = 0
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let shuttingDown = false
 let degradedUntilMs = 0
 let unexpectedExits: number[] = []
-
-const pending = new Map<number, PendingRequest>()
-const retiringWorkers = new WeakSet<HostedWorkerThread>()
+const liveWorkers = new Set<CatalogWorker>()
 const importsRevByArray = new WeakMap<readonly string[], number>()
-const syncedImportsByKey = new Map<string, number>()
+const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)))
 
 function clearIdle(): void {
   if (idleTimer !== null) {
@@ -50,30 +48,36 @@ function clearIdle(): void {
     idleTimer = null
   }
 }
-
-function armIdleRetire(): void {
-  if (idleTimer !== null || worker === null || pending.size > 0) {
+function retireWhenIdle(instance: CatalogWorker): void {
+  if (instance.pending.size > 0) {
+    return
+  }
+  if (worker !== instance) {
+    dropWorker(instance, null, false)
+    return
+  }
+  if (idleTimer !== null) {
     return
   }
   idleTimer = setTimeout(() => {
     idleTimer = null
-    if (worker !== null && pending.size === 0) {
-      dropWorker(worker, null, false)
+    if (instance.pending.size === 0) {
+      dropWorker(instance, null, false)
     }
-  }, IDLE_RETIRE_MS)
+  }, LIMIT_MS.idle)
   unrefTimer(idleTimer)
 }
 
-function dropWorker(instance: HostedWorkerThread, error: Error | null, unexpected: boolean): void {
-  if (worker !== instance) {
+function dropWorker(instance: CatalogWorker, error: Error | null, unexpected: boolean): void {
+  if (!liveWorkers.delete(instance)) {
     return
   }
-  worker = null
-  clearIdle()
-  syncedImportsByKey.clear()
-  if (!unexpected) {
-    retiringWorkers.add(instance)
+  const wasActive = worker === instance
+  if (wasActive) {
+    worker = null
+    clearIdle()
   }
+  const { pending } = instance
   if (error) {
     for (const entry of pending.values()) {
       clearTimeout(entry.timer)
@@ -81,50 +85,42 @@ function dropWorker(instance: HostedWorkerThread, error: Error | null, unexpecte
     }
     pending.clear()
   }
-  if (unexpected && !retiringWorkers.has(instance) && !shuttingDown) {
+  if (wasActive && unexpected && !shuttingDown) {
     const now = Date.now()
-    unexpectedExits = unexpectedExits.filter((ts) => ts >= now - EXIT_WINDOW_MS)
+    unexpectedExits = unexpectedExits.filter((ts) => ts >= now - LIMIT_MS.exitWindow)
     unexpectedExits.push(now)
     if (unexpectedExits.length >= MAX_UNEXPECTED_EXITS) {
-      degradedUntilMs = now + DEGRADED_COOLDOWN_MS
+      degradedUntilMs = now + LIMIT_MS.cooldown
       unexpectedExits = []
     }
   }
-  void instance.terminate().catch(() => {})
+  void instance.thread.terminate().catch(() => {})
 }
 
-function handleMessage(instance: HostedWorkerThread, raw: unknown, release?: () => void): void {
+function handleMessage(instance: CatalogWorker, raw: unknown, release?: () => void): void {
   try {
-    if (
-      worker !== instance ||
-      typeof raw !== 'object' ||
-      raw === null ||
-      !('reqId' in raw) ||
-      typeof raw.reqId !== 'number'
-    ) {
+    const isMsg = typeof raw === 'object' && raw !== null && 'reqId' in raw
+    if (!isMsg || typeof raw.reqId !== 'number') {
       return
     }
+    const { pending, syncedImportsByKey } = instance
     const entry = pending.get(raw.reqId)
     if (!entry) {
       return
     }
     pending.delete(raw.reqId)
     clearTimeout(entry.timer)
+    const type = 'type' in raw ? raw.type : undefined
     if (
-      'type' in raw &&
-      raw.type === 'listing:buildDetectedGitResult' &&
+      type === 'listing:buildDetectedGitResult' &&
       'rows' in raw &&
       Array.isArray(raw.rows) &&
       'collapsedDuplicates' in raw &&
       typeof raw.collapsedDuplicates === 'boolean'
     ) {
-      entry.resolve({
-        type: 'listing:buildDetectedGitResult',
-        reqId: raw.reqId,
-        rows: raw.rows,
-        collapsedDuplicates: raw.collapsedDuplicates
-      })
-    } else if ('type' in raw && raw.type === 'listing:buildDetectedGitError' && 'message' in raw) {
+      const { reqId, rows, collapsedDuplicates } = raw
+      entry.resolve({ type, reqId, rows, collapsedDuplicates })
+    } else if (type === 'listing:buildDetectedGitError' && 'message' in raw) {
       if ('code' in raw && raw.code === 'IMPORTED_PATHS_CACHE_MISS') {
         syncedImportsByKey.delete(entry.cacheKey)
       }
@@ -132,40 +128,42 @@ function handleMessage(instance: HostedWorkerThread, raw: unknown, release?: () 
     } else {
       entry.reject(new Error('Unexpected worktree catalog worker response'))
     }
-    if (pending.size === 0) {
-      armIdleRetire()
-    }
+    retireWhenIdle(instance)
   } finally {
     release?.()
   }
 }
 
 export function setWorktreeCatalogWorkerSpawner(next: WorktreeCatalogWorkerSpawner | null): void {
-  const previous = worker
   spawner = next
   shuttingDown = false
   degradedUntilMs = 0
   unexpectedExits = []
-  syncedImportsByKey.clear()
-  if (previous) {
+  for (const previous of liveWorkers) {
     dropWorker(previous, new Error('Worktree catalog worker spawner replaced'), false)
   }
 }
 
+export function retireWorktreeCatalogWorker(thread: HostedWorkerThread): void {
+  const retiring = worker
+  if (retiring?.thread !== thread) {
+    return
+  }
+  // Let in-flight listings finish off main while the next request spawns a replacement.
+  worker = null
+  clearIdle()
+  retireWhenIdle(retiring)
+}
+
 export function shutdownWorktreeCatalogWorkerTransport(): void {
   shuttingDown = true
-  if (worker) {
-    dropWorker(worker, new Error('Worktree catalog worker shutting down'), false)
+  for (const instance of liveWorkers) {
+    dropWorker(instance, new Error('Worktree catalog worker shutting down'), false)
   }
 }
-
-export function isWorktreeCatalogHostAvailable(): boolean {
-  return spawner !== null && !shuttingDown && Date.now() >= degradedUntilMs
-}
-
-export function hasLiveWorktreeCatalogWorker(): boolean {
-  return worker !== null
-}
+export const isWorktreeCatalogHostAvailable = (): boolean =>
+  spawner !== null && !shuttingDown && Date.now() >= degradedUntilMs
+export const hasLiveWorktreeCatalogWorker = (): boolean => worker !== null
 
 export function requestDetectedGitWorktreesFromWorker(
   input: WorkerInput
@@ -176,26 +174,27 @@ export function requestDetectedGitWorktreesFromWorker(
   clearIdle()
   let target = worker
   if (target === null) {
+    let thread: HostedWorkerThread
     try {
-      target = spawner()
+      thread = spawner()
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === UTILITY_WORKER_HOST_PAUSED) {
         spawner = null
       }
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      return Promise.reject(toError(error))
     }
-    target.unref()
+    thread.unref()
+    const bound: CatalogWorker = { thread, pending: new Map(), syncedImportsByKey: new Map() }
+    target = bound
     worker = target
-    syncedImportsByKey.clear()
-    const bound = target
-    bound.on('message', (m: unknown, r?: () => void) => handleMessage(bound, m, r))
-    bound.on('error', (e: unknown) =>
-      dropWorker(bound, e instanceof Error ? e : new Error(String(e)), true)
-    )
-    bound.on('exit', (c: number) =>
+    liveWorkers.add(bound)
+    thread.on('message', (m: unknown, r?: () => void) => handleMessage(bound, m, r))
+    thread.on('error', (e: unknown) => dropWorker(bound, toError(e), true))
+    thread.on('exit', (c: number) =>
       dropWorker(bound, new Error(`Worktree catalog worker exited (${c})`), true)
     )
   }
+  const { pending, syncedImportsByKey } = target
   const { repo, settings, gitWorktrees, metaFlagsById } = input
   const paths = input.importedExternalWorktreePaths
   const cacheKey = `${getRepoExecutionHostId(repo)}\u0000${repo.id}`
@@ -219,11 +218,11 @@ export function requestDetectedGitWorktreesFromWorker(
       const err = new Error('Worktree catalog worker request timed out')
       reject(err)
       dropWorker(boundTarget, err, true)
-    }, REQUEST_TIMEOUT_MS)
+    }, LIMIT_MS.timeout)
     unrefTimer(timer)
     pending.set(reqId, { resolve, reject, timer, cacheKey })
     try {
-      boundTarget.postMessage({
+      boundTarget.thread.postMessage({
         type: 'listing:buildDetectedGit',
         reqId,
         repo,
@@ -240,10 +239,8 @@ export function requestDetectedGitWorktreesFromWorker(
     } catch (error) {
       pending.delete(reqId)
       clearTimeout(timer)
-      if (pending.size === 0) {
-        armIdleRetire()
-      }
-      reject(error instanceof Error ? error : new Error(String(error)))
+      retireWhenIdle(boundTarget)
+      reject(toError(error))
     }
   })
 }

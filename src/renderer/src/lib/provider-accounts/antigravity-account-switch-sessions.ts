@@ -14,6 +14,7 @@ import type {
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { antigravityAccountSwitchCopy } from './account-switch-copy'
@@ -256,9 +257,12 @@ function savedAccountLabel(
   const account = state?.accounts.find((entry) => entry.id === accountId)
   return accountId === null
     ? antigravityAccountLabel(null, {})
-    : (account?.email ??
-        account?.subject ??
-        translate('accounts.antigravity.saved', 'Saved Google account'))
+    : account
+      ? getOptionalEmailAccountInlineLabel(
+          account,
+          account.subject ?? translate('accounts.antigravity.saved', 'Saved Google account')
+        )
+      : translate('accounts.antigravity.saved', 'Saved Google account')
 }
 
 /** What a select's reply says about the host's running agy terminals: this window's to restart, or

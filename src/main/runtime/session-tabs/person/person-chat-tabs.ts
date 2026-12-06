@@ -230,6 +230,11 @@ export class PersonChatTabs {
     forgetTabs: (list: string, tabIds: readonly string[]) => this.host.forgetTabs(list, tabIds)
   }
 
+  /** Whether the list holds the chat's tab: live, or saved while the list is not live yet. */
+  holds(list: string, sessionId: string): boolean {
+    return this.chatTab(list, personChatTabId(sessionId)) !== null
+  }
+
   /** Every teammate's list in `home` that holds the chat, live or saved. */
   listsHolding(home: string, sessionId: string): PersonWorkspaceKey[] {
     return this.listsOf(home).filter(

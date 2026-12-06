@@ -33,7 +33,8 @@ export function setPaneGpuRenderingState(
   enabled: boolean
 ): void {
   const pane = panes.get(paneId)
-  if (!pane) {
+  // Titles re-send the same policy on every update; attach and refit only on a change.
+  if (!pane || pane.gpuRenderingEnabled === enabled) {
     return
   }
   pane.gpuRenderingEnabled = enabled

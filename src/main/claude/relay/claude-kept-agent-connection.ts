@@ -104,19 +104,26 @@ function keptInitialization(line: string | null): unknown {
 export function claudeChatConnectionOpener(
   chatKey: string,
   open: typeof openClaudeStreamJsonConnection = openClaudeStreamJsonConnection,
-  /** App-bound grants end with this run: a new agent keeps today's launch, outside the daemon. */
-  { appBoundGrants }: { appBoundGrants?: true } = {}
+  /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
+  {
+    appBoundGrants,
+    options
+  }: { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
 ) => Promise<ClaudeStreamJsonConnection> {
+  const ephemeral = options?.persistSession === false
   if (appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
+  } else if (ephemeral) {
+    traceRelayFallback('its session is ephemeral')
   }
+  const appBound = appBoundGrants || ephemeral ? (true as const) : undefined
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
-    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBoundGrants)) ??
-    open(appBoundGrants ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
+    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
 }
 
 /** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
@@ -150,6 +157,7 @@ export async function openKeptClaudeAgentConnection(
   const kept = { command: launch.pathToClaudeCodeExecutable, args: [], cwd: launch.cwd }
   const relayed = await launchRelayedProviderProcess(kept, {
     only: 'reattach',
+    ...(appBound ? { appBound } : {}),
     chatKey,
     markers: CLAUDE_RELAY_WORK_MARKERS,
     // Answers to this app's own requests pass; everything else waits for the chat to open.

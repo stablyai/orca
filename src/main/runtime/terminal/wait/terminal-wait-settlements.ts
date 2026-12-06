@@ -30,8 +30,11 @@ import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/deliver
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
-const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
+export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
+type HoldKind = MailboxDeliveryHold['kind']
+const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set([
   'prompt',
+  'feedback-survey',
   'draft',
   'blocked',
   'overlay'
@@ -133,7 +136,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     if (
       resumed === 'none' &&
       isMailboxTerminalTakingInput(terminal) &&
-      this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved)
+      this.checkDeliverySettledAndArmRecheck(ptyId, effectiveReserved, true) === true
     ) {
       this.orchestrationMailboxNotifications.deliverForTerminal(terminal, effectiveReserved)
     }
@@ -168,16 +171,6 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         this.armDeliveryRecheck(ptyId, reserved),
       discoveryRetries: this.antigravityDiscoveryRetries
     }
-  }
-
-  /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(ptyId: string, reserved?: Reserved): boolean {
-    if (this.isAgentSettledForDelivery(ptyId)) {
-      this.clearDeliveryRecheck(ptyId)
-      return true
-    }
-    this.armDeliveryRecheck(ptyId, reserved)
-    return false
   }
 
   protected clearDeliveryRecheck(ptyId: string): void {
@@ -266,14 +259,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       : { kind: 'unverified', terminal: terminal.handle }
   }
 
-  /** Whether a waiting `check --wait` takes mail of this type stored for this mailbox, as arrival would. */
-  hasMessageWaiterFor(mailbox: string, messageType: string): boolean {
-    return [...(this.messageWaiters.get(mailbox) ?? [])].some(
-      (waiter) => !waiter.typeFilter || waiter.typeFilter.includes(messageType)
-    )
-  }
-
-  private deliveryRefusal(ptyId: string): MailboxDeliveryHold | 'no-terminal' | null {
+  protected deliveryRefusal(ptyId: string, _deliveryTakesOver = false): DeliveryRefusal {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return 'no-terminal'
@@ -319,7 +305,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
-      agent: this.getPaneTerminalAgent(ptyId)
+      agent: this.getPaneTerminalAgent(ptyId),
+      providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }
 
