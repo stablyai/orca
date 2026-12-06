@@ -25,8 +25,7 @@ import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import {
   BOT_ITEM_OPEN_QUESTION_BLOCK,
   BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows,
-  type BotItemQuestionSurface
+  BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { useBotItemHeldAnswers } from './bot-item-held-answers'
@@ -44,8 +43,7 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions,
-  surface = 'item'
+  actions
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -64,7 +62,6 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  surface?: BotItemQuestionSurface
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -96,7 +93,6 @@ export function BotItemQuestionLines({
           answered={answered}
           steps={steps}
           actions={actions}
-          surface={surface}
         />
       </div>
     )
@@ -131,19 +127,13 @@ export function BotItemQuestionLines({
                   question={decision.question}
                   words={shown.words}
                   // Not sent: into the box, its files and skills too, to send as a comment.
-                  onClick={
-                    actions.restore
-                      ? () => {
-                          const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
-                          // Held until the box's draft is saved, so a reload can't lose them.
-                          if (actions.restore?.({ words: text, images: paths, skills }, true)) {
-                            stored.hold(
-                              stored.held.map((entry, index) => (sent?.[index] ? entry : null))
-                            )
-                          }
-                        }
-                      : undefined
-                  }
+                  onClick={() => {
+                    const { text, paths, skills } = botItemHeldAnswersComment(shape, unsent)
+                    // Held until the box's draft is saved, so a reload can't lose them.
+                    if (actions.restore({ words: text, images: paths, skills }, true)) {
+                      stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
+                    }
+                  }}
                 />
                 <BotItemHeldAnswerAttachments images={shown.images} files={shown.files} />
               </div>
@@ -164,7 +154,7 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <div className={surface === 'popover' ? undefined : BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
                   <BotItemQuickReplyRows
                     key={askId}
                     question={decision.question}
@@ -172,15 +162,14 @@ export function BotItemQuestionLines({
                     multi={decision.multi === true}
                     onPick={(reply, edit) => {
                       const text = botItemQuickReplyText(shape, decision, reply)
-                      if (edit && actions.edit) {
+                      if (edit) {
                         actions.edit(text)
                       } else {
                         actions.send(text)
                       }
                     }}
                     onOther={actions.send}
-                    onAnswerInBox={(words) => actions.type?.(words)}
-                    surface={surface}
+                    onAnswerInBox={(words) => actions.type(words)}
                   />
                 </div>
               ) : null}

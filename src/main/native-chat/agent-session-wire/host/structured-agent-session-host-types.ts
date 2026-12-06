@@ -296,6 +296,10 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
+  /** Orca chose this chat's first mode (a worker's): refused Auto then starts in Ask, not failing. */
+  autoFallsBackToAsk?: (sessionId: string) => boolean
+  /** True when the installed CLI meets the launch floor and failed only Auto's version gate. */
+  autoVersionFallback?: (agent: string, installed: string, minimum: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */

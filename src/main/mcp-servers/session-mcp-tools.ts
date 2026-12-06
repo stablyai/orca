@@ -35,7 +35,7 @@ const relayed = (server: BotToolServer): server is BotToolServer & { credential:
 
 /** A session's servers ready for its CLI; only `SessionMcpTools.for` makes one, so no saved value slips through. */
 export class SessionMcpTools {
-  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null)
+  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null)
   // A private member makes the type nominal: a plain object with the same fields isn't one.
   declare private readonly nominal: true
 
@@ -55,6 +55,8 @@ export class SessionMcpTools {
      * end with the app.
      */
     readonly front: string | null,
+    /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
+    readonly botId: string | null,
     /** A key's gateway address is in env (`withKeyEnv`); it is on loopback whatever servers remain. */
     private readonly keyGateway = false
   ) {}
@@ -92,7 +94,15 @@ export class SessionMcpTools {
     if (!launch.bot && !hostRelayed) {
       return host.length === 0
         ? SessionMcpTools.none
-        : new SessionMcpTools(host, {}, {}, false, new Set(host.map((server) => server.name)), null)
+        : new SessionMcpTools(
+            host,
+            {},
+            {},
+            false,
+            new Set(host.map((server) => server.name)),
+            null,
+            null
+          )
     }
     // A bot that takes the host list keeps its reach to it even while none of its servers is relayed.
     const folders: RelayFolders = {
@@ -143,7 +153,8 @@ export class SessionMcpTools {
       commandsOnly ? tokenEnv : {},
       own.some(relayed) || hostRelayed,
       new Set(host.map((server) => server.name)),
-      front ?? null
+      front ?? null,
+      launch.bot?.botId ?? null
     )
   }
 
@@ -188,6 +199,7 @@ export class SessionMcpTools {
       true,
       this.hostNames,
       this.front,
+      this.botId,
       true
     )
   }
@@ -222,6 +234,7 @@ export class SessionMcpTools {
         serversRelayed || this.keyGateway,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front,
+        this.botId,
         this.keyGateway
       ),
       skipped: [...skipped]

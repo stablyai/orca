@@ -2,8 +2,14 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { TrustedTerminalScreen } from '../output/restored-agent-dialog-screen'
 import { hasAntigravityPermissionDialog } from './antigravity-permission-prompt'
+import { hasAntigravityFeedbackSurvey } from './antigravity-readiness-screen'
 
-export type AntigravityDeliveryScreenHold = 'prompt' | 'restoring' | 'unsettled' | null
+export type AntigravityDeliveryScreenHold =
+  | 'prompt'
+  | 'feedback-survey'
+  | 'restoring'
+  | 'unsettled'
+  | null
 
 /** True when a PTY runs Antigravity via launch authority, live foreground, or title before discovery. */
 export function isAntigravityMailGuardTarget(args: {
@@ -37,5 +43,8 @@ export function evaluateAntigravityDeliveryScreenHold(args: {
   if (!screen || !screen.lines.some((line) => line.trim() !== '')) {
     return args.providerSnapshotPreferred || args.hydrationPending ? 'restoring' : 'unsettled'
   }
-  return hasAntigravityPermissionDialog(screen.lines) ? 'prompt' : null
+  if (hasAntigravityPermissionDialog(screen.lines)) {
+    return 'prompt'
+  }
+  return hasAntigravityFeedbackSurvey(screen.lines) ? 'feedback-survey' : null
 }
