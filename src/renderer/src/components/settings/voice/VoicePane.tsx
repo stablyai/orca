@@ -1,4 +1,3 @@
-import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -56,10 +55,14 @@ export function VoicePane({
   const [loadedCatalog, setCatalog] = useState<SpeechModelManifest[] | null>(null)
   const catalog = loadedCatalog ?? []
   const [permissionPending, setPermissionPending] = useState(false)
-  const [openAiDialogOpen, setOpenAiDialogOpen] = useState(false)
-  const [openAiApiKeyDraft, setOpenAiApiKeyDraft] = useState('')
-  const [openAiKeyPending, setOpenAiKeyPending] = useState(false)
+  const [keyDialogProvider, setKeyDialogProvider] = useState<'openai' | 'soniox' | null>(null)
+  const [apiKeyDraft, setApiKeyDraft] = useState('')
+  const [apiKeyPending, setApiKeyPending] = useState(false)
   const [openAiKeyProtection, setOpenAiKeyProtection] = useState<SecretAtRestProtection | null>(
+    null
+  )
+  const [sonioxConfigured, setSonioxConfigured] = useState(false)
+  const [sonioxKeyProtection, setSonioxKeyProtection] = useState<SecretAtRestProtection | null>(
     null
   )
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
@@ -111,6 +114,16 @@ export function VoicePane({
         }
       })
       .catch(() => {})
+    void window.api.speech
+      .getSonioxApiKeyStatus()
+      .then((status) => {
+        if (cancelled || !status) {
+          return
+        }
+        setSonioxConfigured(status.configured)
+        setSonioxKeyProtection(status.protection)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -143,10 +156,10 @@ export function VoicePane({
     compatibleModel !== undefined &&
     modelStates.some((s) => s.id === compatibleModel.id && s.status === 'ready')
 
-  const openOpenAiDialog = (modelId: string | null = null): void => {
+  const openKeyDialog = (provider: 'openai' | 'soniox', modelId: string | null = null): void => {
     setPendingCloudModelId(modelId)
-    setOpenAiApiKeyDraft('')
-    setOpenAiDialogOpen(true)
+    setApiKeyDraft('')
+    setKeyDialogProvider(provider)
   }
 
   const openCompatibleDialog = (modelId: string | null): void => {
@@ -155,10 +168,13 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
+    } else if (provider === 'soniox') {
+      openKeyDialog('soniox', modelId)
     } else {
-      openOpenAiDialog(modelId)
+      openKeyDialog('openai', modelId)
     }
   }
 
@@ -188,53 +204,82 @@ export function VoicePane({
     }
   }
 
-  const saveOpenAiApiKey = async (): Promise<void> => {
-    setOpenAiKeyPending(true)
+  const updateCloudApiKey = async (
+    provider: 'openai' | 'soniox',
+    mode: 'save' | 'clear'
+  ): Promise<void> => {
+    setApiKeyPending(true)
+    const isSoniox = provider === 'soniox'
+    const targetModelId = pendingCloudModelId
     try {
-      await window.api.speech.saveOpenAiApiKey(openAiApiKeyDraft)
-      updateVoiceSettings({
-        openAiApiKeyConfigured: true,
-        sttModel: pendingCloudModelId ?? voiceSettings.sttModel
-      })
+      if (mode === 'save') {
+        if (isSoniox) {
+          const result = await window.api.speech.saveSonioxApiKey(apiKeyDraft)
+          if (!result) {
+            toast.error(
+              t('components.settings.voice.soniox.saveFailed', 'Failed to save Soniox API key')
+            )
+            return
+          }
+          setSonioxConfigured(result.configured)
+          setSonioxKeyProtection(result.protection)
+          if (targetModelId) {
+            updateVoiceSettings({ sttModel: targetModelId })
+          }
+        } else {
+          await window.api.speech.saveOpenAiApiKey(apiKeyDraft)
+          updateVoiceSettings({
+            openAiApiKeyConfigured: true,
+            sttModel: targetModelId ?? voiceSettingsRef.current.sttModel
+          })
+        }
+      } else {
+        if (isSoniox) {
+          await window.api.speech.clearSonioxApiKey()
+          setSonioxConfigured(false)
+          setSonioxKeyProtection(null)
+        } else {
+          await window.api.speech.clearOpenAiApiKey()
+        }
+        const clearsSelection =
+          catalog.find((m) => m.id === voiceSettingsRef.current.sttModel)?.provider === provider
+        if (!isSoniox || clearsSelection) {
+          updateVoiceSettings({
+            ...(!isSoniox ? { openAiApiKeyConfigured: false } : {}),
+            ...(clearsSelection ? { sttModel: '' } : {})
+          })
+        }
+      }
       await refreshModelStates()
-      setOpenAiDialogOpen(false)
-      setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
-      toast.success(t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved'))
+      setKeyDialogProvider((current) => (current === provider ? null : current))
+      setApiKeyDraft('')
+      setPendingCloudModelId((current) => (current === targetModelId ? null : current))
+      toast.success(
+        mode === 'save'
+          ? isSoniox
+            ? t('components.settings.voice.soniox.keySaved', 'Soniox API key saved')
+            : t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved')
+          : isSoniox
+            ? t('components.settings.voice.soniox.keyCleared', 'Soniox API key cleared')
+            : t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared')
+      )
     } catch (err) {
       toast.error(
         readIpcErrorMessage(err) ??
-          t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key')
+          (mode === 'save'
+            ? isSoniox
+              ? t('components.settings.voice.soniox.saveFailed', 'Failed to save Soniox API key')
+              : t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key')
+            : isSoniox
+              ? t('components.settings.voice.soniox.clearFailed', 'Failed to clear Soniox API key')
+              : t(
+                  'auto.components.settings.VoicePane.62d2a84d31',
+                  'Failed to clear OpenAI API key'
+                ))
       )
     } finally {
       if (mountedRef.current) {
-        setOpenAiKeyPending(false)
-      }
-    }
-  }
-
-  const clearOpenAiApiKey = async (): Promise<void> => {
-    setOpenAiKeyPending(true)
-    try {
-      await window.api.speech.clearOpenAiApiKey()
-      updateVoiceSettings({
-        openAiApiKeyConfigured: false,
-        sttModel: selectedModel?.provider === 'openai' ? '' : voiceSettings.sttModel
-      })
-      await refreshModelStates()
-      setOpenAiDialogOpen(false)
-      setOpenAiApiKeyDraft('')
-      setPendingCloudModelId(null)
-      toast.success(t('auto.components.settings.VoicePane.37aba8bb63', 'OpenAI API key cleared'))
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('auto.components.settings.VoicePane.62d2a84d31', 'Failed to clear OpenAI API key')
-      )
-    } finally {
-      if (mountedRef.current) {
-        setOpenAiKeyPending(false)
+        setApiKeyPending(false)
       }
     }
   }
@@ -301,23 +346,23 @@ export function VoicePane({
           cloudSettings={
             <>
               {voiceSettings.openAiApiKeyConfigured ? (
-                <>
-                  <div data-settings-row="" className="py-3 empty:hidden">
-                    <UnsealedCredentialNotice
-                      protection={openAiKeyProtection}
-                      credentialName={t(
-                        'auto.components.settings.VoicePane.openAiKeyName',
-                        'Your OpenAI transcription key'
-                      )}
-                    />
-                  </div>
-                  <OpenAiTranscriptionSettingsRow
-                    configured
-                    disabled={openAiKeyPending}
-                    onConfigure={() => openOpenAiDialog(null)}
-                    onClear={() => void clearOpenAiApiKey()}
-                  />
-                </>
+                <OpenAiTranscriptionSettingsRow
+                  configured
+                  protection={openAiKeyProtection}
+                  disabled={apiKeyPending}
+                  onConfigure={() => openKeyDialog('openai', null)}
+                  onClear={() => void updateCloudApiKey('openai', 'clear')}
+                />
+              ) : null}
+              {sonioxConfigured ? (
+                <OpenAiTranscriptionSettingsRow
+                  variant="soniox"
+                  configured
+                  protection={sonioxKeyProtection}
+                  disabled={apiKeyPending}
+                  onConfigure={() => openKeyDialog('soniox', null)}
+                  onClear={() => void updateCloudApiKey('soniox', 'clear')}
+                />
               ) : null}
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
@@ -370,14 +415,17 @@ export function VoicePane({
       />
 
       <OpenAiTranscriptionKeyDialog
-        open={openAiDialogOpen}
-        configured={voiceSettings.openAiApiKeyConfigured}
-        apiKeyDraft={openAiApiKeyDraft}
-        pending={openAiKeyPending}
-        onOpenChange={setOpenAiDialogOpen}
-        onApiKeyDraftChange={setOpenAiApiKeyDraft}
-        onSave={() => void saveOpenAiApiKey()}
-        onClear={() => void clearOpenAiApiKey()}
+        provider={keyDialogProvider ?? 'openai'}
+        open={keyDialogProvider !== null}
+        configured={
+          keyDialogProvider === 'soniox' ? sonioxConfigured : voiceSettings.openAiApiKeyConfigured
+        }
+        apiKeyDraft={apiKeyDraft}
+        pending={apiKeyPending}
+        onOpenChange={(open) => !open && !apiKeyPending && setKeyDialogProvider(null)}
+        onApiKeyDraftChange={setApiKeyDraft}
+        onSave={() => keyDialogProvider && void updateCloudApiKey(keyDialogProvider, 'save')}
+        onClear={() => keyDialogProvider && void updateCloudApiKey(keyDialogProvider, 'clear')}
       />
     </div>
   )
