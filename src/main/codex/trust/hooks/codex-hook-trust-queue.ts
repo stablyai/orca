@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
 import {
   getCodexConfigTomlPath,
@@ -8,9 +9,13 @@ import {
 // Always acquire runtime before system to preserve lock order.
 export function runExclusivelyForRuntimeAndSystemTrustConfig<T>(
   runtimeHomePath: string,
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  systemHomePath?: string
 ): Promise<T> {
+  const systemTomlPath = systemHomePath
+    ? join(systemHomePath, 'config.toml')
+    : getSystemCodexConfigTomlPath()
   return runExclusivelyForCodexTrustConfig(getCodexConfigTomlPath(runtimeHomePath), () =>
-    runExclusivelyForCodexTrustConfig(getSystemCodexConfigTomlPath(), run)
+    runExclusivelyForCodexTrustConfig(systemTomlPath, run)
   )
 }

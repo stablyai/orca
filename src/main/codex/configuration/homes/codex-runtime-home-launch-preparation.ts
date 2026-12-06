@@ -10,6 +10,7 @@ import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
@@ -48,6 +49,20 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
         configComplete = true
         return configResult.value
+      },
+      runAsync: async () => {
+        if (!mirrorHomes) {
+          return true
+        }
+        if (configResult) {
+          return configPreparation.run()
+        }
+        const homes = mirrorHomes
+        return runExclusivelyForRuntimeAndSystemTrustConfig(
+          homes.runtimeHomePath,
+          async () => configPreparation.run(),
+          homes.systemHomePath
+        )
       },
       complete: () => {
         configComplete = true
@@ -106,7 +121,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         )
       }
       if (!configComplete) {
-        configPreparation.run()
+        await configPreparation.runAsync!()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath)
@@ -114,7 +129,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       return runtimeHomePath
     } finally {
       if (!configComplete) {
-        configPreparation.run()
+        await configPreparation.runAsync!()
       }
     }
   }

@@ -13,6 +13,8 @@ import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../../codex/configuration/settings/codex-config-mirror'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../codex/trust/hooks/codex-hook-trust-queue'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
@@ -136,14 +138,9 @@ export class CodexConfigMirror {
         }
         continue
       }
-      try {
-        const synced = this.syncIntoManagedHome(account.managedHomePath, undefined, account.id)
-        if (synced) {
-          pending.push(synced.catch(warn))
-        }
-      } catch (error) {
-        warn(error)
-      }
+      pending.push(
+        this.syncIntoManagedHome(account.managedHomePath, undefined, account.id).catch(warn)
+      )
     }
     for (const { distro, accounts } of wslHomes.values()) {
       pending.push(this.syncWslHomes(distro, accounts, { forLaunch: false }).catch(warn))
@@ -151,12 +148,11 @@ export class CodexConfigMirror {
     await Promise.all(pending)
   }
 
-  /** Synchronous for a home whose ownership check is; otherwise the promise of its sync. */
-  private syncIntoManagedHome(
+  private async syncIntoManagedHome(
     managedHomePath: string,
     canonicalConfig?: CanonicalCodexConfig | null,
     expectedAccountId?: string
-  ): Promise<void> | undefined {
+  ): Promise<void> {
     const distro = parseWslUncPath(managedHomePath)?.distro
     if (distro) {
       // Registration is a user act, so it may start the distro.
@@ -165,21 +161,23 @@ export class CodexConfigMirror {
       })
     }
     const hostConfig = canonicalConfig === undefined ? this.readHostConfig() : canonicalConfig
+    const runtimeHomePath = await this.assertManagedHomePath(managedHomePath, expectedAccountId)
     if (hostConfig === null) {
       // Guard long host homes even without source config.
-      return thenWith(
-        this.assertManagedHomePath(managedHomePath, expectedAccountId),
-        ensureCodexDaemonSocketGuard
-      )
+      return runExclusivelyForCodexTrustConfig(join(runtimeHomePath, 'config.toml'), async () => {
+        ensureCodexDaemonSocketGuard(runtimeHomePath)
+      })
     }
     // Refresh ordinary settings without replacing approvals owned by this runtime home.
-    return thenWith(
-      this.assertManagedHomePath(managedHomePath, expectedAccountId),
-      (runtimeHomePath) =>
+    return runExclusivelyForRuntimeAndSystemTrustConfig(
+      runtimeHomePath,
+      async () => {
         syncSystemConfigIntoManagedCodexHome({
           runtimeHomePath,
           systemHomePath: hostConfig.sourceHomePath
         })
+      },
+      hostConfig.sourceHomePath
     )
   }
 
@@ -253,18 +251,4 @@ export class CodexConfigMirror {
 function wslSystemCodexHome(linuxManagedHome: string): string | null {
   const markerIndex = linuxManagedHome.indexOf(WSL_MANAGED_ROOT_MARKER)
   return markerIndex === -1 ? null : `${linuxManagedHome.slice(0, markerIndex)}/.codex`
-}
-
-/** Runs `apply` now on a plain value, or once the promise settles. */
-function thenWith(
-  value: string | Promise<string>,
-  apply: (resolved: string) => unknown
-): Promise<void> | undefined {
-  if (typeof value === 'string') {
-    apply(value)
-    return undefined
-  }
-  return value.then((resolved) => {
-    apply(resolved)
-  })
 }
