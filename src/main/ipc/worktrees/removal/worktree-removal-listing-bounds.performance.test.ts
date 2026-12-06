@@ -16,7 +16,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
 import type * as WorktreeSparseState from '../../../git/worktrees/sparse-checkout/worktree-sparse-state'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
-import type { Store } from '../../../persistence/loading-store/store'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import {
   clearSparseCheckoutStateCache,
@@ -45,13 +44,19 @@ import { executeWorktreeRemoval } from './execute-worktree-removal'
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
 
-const { counts, hookState } = vi.hoisted(() => ({
-  counts: { worktreeList: 0, sparseProbe: 0 },
-  hookState: {
-    archiveScript: '' as string,
-    onRun: undefined as (() => Promise<void>) | undefined
+const { counts, hookState } = vi.hoisted(() => {
+  const state: {
+    archiveScript: string
+    onRun: (() => Promise<void>) | undefined
+  } = {
+    archiveScript: '',
+    onRun: undefined
   }
-}))
+  return {
+    counts: { worktreeList: 0, sparseProbe: 0 },
+    hookState: state
+  }
+})
 
 vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof WorktreeListReader>()
@@ -213,10 +218,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     }
     const mainWindow = createMainWindow()
     const context = createContext(repo, mainWindow)
-    disposeSparseInvalidation = registerSparseCheckoutCacheInvalidation(
-      mainWindow,
-      context.store as unknown as Store
-    )
+    disposeSparseInvalidation = registerSparseCheckoutCacheInvalidation(mainWindow, context.store)
 
     // Warm the sparse cache for both worktrees before deleting one.
     await detectSparseCheckoutCached(repoPath, siblingWorktree)
@@ -263,7 +265,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     await detectSparseCheckoutCached(repoPath, targetWorktree)
     expect(counts.sparseProbe).toBe(1)
 
-    // A real `config.worktree` event must still invalidate the repo's sparse cache.
+    // A real `config.worktree` update must still invalidate the repo's sparse cache.
     handleLocalWatchEvents(
       watch,
       null,
@@ -272,6 +274,26 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     )
     await detectSparseCheckoutCached(repoPath, siblingWorktree)
     expect(counts.sparseProbe).toBe(2)
+
+    // A standalone `config.worktree` deletion (without admin-dir removal) must also invalidate.
+    handleLocalWatchEvents(
+      watch,
+      null,
+      [{ type: 'delete', path: join(repoPath, '.git', 'worktrees', 'sibling', 'config.worktree') }],
+      () => [watch]
+    )
+    await detectSparseCheckoutCached(repoPath, siblingWorktree)
+    expect(counts.sparseProbe).toBe(3)
+
+    // A shared `.git/config` update must also invalidate the repo's sparse cache.
+    handleLocalWatchEvents(
+      watch,
+      null,
+      [{ type: 'update', path: join(repoPath, '.git', 'config') }],
+      () => [watch]
+    )
+    await detectSparseCheckoutCached(repoPath, siblingWorktree)
+    expect(counts.sparseProbe).toBe(4)
   })
 
   it('re-lists after an archive hook runs without probing sparse-checkout state', async () => {

@@ -2,7 +2,7 @@ import {
   collectLocalWorktreeBaseChanges,
   hasCollectedWorktreeBaseChanges
 } from './worktree-base-directory-change-collector'
-import { isGitCommonSparseConfigEvent } from './worktree-base-directory-event-filter'
+import { hasGitCommonSparseConfigEvent } from './worktree-base-directory-event-filter'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -51,7 +51,7 @@ export function handleLocalWatchEvents(
     }
     return
   }
-  if (events.some((event) => isGitCommonSparseConfigEvent(watch, event))) {
+  if (hasGitCommonSparseConfigEvent(watch, events)) {
     for (const repoId of watch.repos.keys()) {
       invalidateSparseCheckoutCacheForRepoId(repoId)
     }

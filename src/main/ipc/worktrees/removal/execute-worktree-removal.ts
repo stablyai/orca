@@ -20,6 +20,7 @@ import {
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
+import { captureWorktreeGraphMutationFence } from '../../../workspaces/removal/worktree-graph-mutation-fence'
 import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
@@ -61,6 +62,11 @@ export async function executeWorktreeRemoval(
   }
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
+  const prelistedMutationFence = await captureWorktreeGraphMutationFence(
+    repo.path,
+    worktreePath,
+    localWorktreeGitOptions
+  )
   const registeredWorktrees = hasLocalWorktreeGitOptions
     ? await listVisibleWorktreeGraphStrict(repo.path, localWorktreeGitOptions)
     : await listVisibleWorktreeGraphStrict(repo.path)
@@ -204,8 +210,7 @@ export async function executeWorktreeRemoval(
   }
 
   // Reuse the pre-hook listing only when neither an archive hook nor a died-add unlock touched Git.
-  const prelistedWorktrees =
-    !archiveHookRan && !releasedDiedAddLock ? registeredWorktrees : undefined
+  const canReusePrelisted = !archiveHookRan && !releasedDiedAddLock
   const result = await removeRegisteredLocalWorktree(
     context,
     args,
@@ -217,7 +222,8 @@ export async function executeWorktreeRemoval(
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
     deleteBranch,
-    prelistedWorktrees
+    canReusePrelisted ? registeredWorktrees : undefined,
+    canReusePrelisted ? prelistedMutationFence : undefined
   )
   return archiveHookOverride ? { ...result, archiveHookOverride } : result
 }

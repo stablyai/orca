@@ -30,47 +30,29 @@ import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-remo
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
-/** Serialize one repo's runtime removal acceptance and join if another client already accepted this target. */
-export function runSerializedRuntimeRemovalAcceptance(
-  repoPath: string,
-  worktreeId: string,
-  requestedDeleteBranch: boolean | undefined,
-  run: () => Promise<RemoveWorktreeResult & { warning?: string }>
+/** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
+export function removeRuntimeRegisteredLocalWorktree(
+  args: Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0]
 ): Promise<RemoveWorktreeResult & { warning?: string }> {
   return runSerializedWorktreeRemovalAcceptance(
-    repoPath,
+    args.repo.path,
     async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       // Recheck after queue wait: another client may already have accepted this deletion.
-      if (waitForPendingWorktreeRemoval(worktreeId, undefined, requestedDeleteBranch)) {
-        await waitForWorktreeRemovalAcceptance(worktreeId)
+      if (waitForPendingWorktreeRemoval(args.target.id, undefined, args.requestedDeleteBranch)) {
+        await waitForWorktreeRemovalAcceptance(args.target.id)
         return { removing: true }
       }
-      return run()
+      return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
     }
   )
 }
 
-/** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
-export function removeRuntimeRegisteredLocalWorktree(
-  args: Omit<
-    Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
-    'prelistedWorktrees'
-  >
-): Promise<RemoveWorktreeResult & { warning?: string }> {
-  return runSerializedRuntimeRemovalAcceptance(
-    args.repo.path,
-    args.target.id,
-    args.requestedDeleteBranch,
-    () => acceptRuntimeRegisteredLocalWorktreeRemoval(args)
-  )
-}
-
-/** Caller must already hold `runSerializedWorktreeRemovalAcceptance(args.repo.path)` when passing `prelistedWorktrees`. */
-export async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
+async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
   prelistedWorktrees?: readonly GitWorktreeInfo[]
+  prelistedMutationFence?: string | null
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
@@ -141,6 +123,8 @@ export async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     getRepoExecutionHostId(repo)
   )
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
+  // Always refresh the graph for archives so `markWorktreeCheckoutArchived` records the live branch.
+  const canReusePrelisted = !archiveHookRan && !args.isArchive
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
@@ -148,7 +132,8 @@ export async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
     linkedPaths,
-    prelistedWorktrees: !archiveHookRan ? args.prelistedWorktrees : undefined
+    prelistedWorktrees: canReusePrelisted ? args.prelistedWorktrees : undefined,
+    prelistedMutationFence: canReusePrelisted ? args.prelistedMutationFence : undefined
   })
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
