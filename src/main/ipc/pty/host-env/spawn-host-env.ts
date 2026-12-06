@@ -20,6 +20,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
+import { applyEndpointProfileEnvironment } from './endpoint-profile-env'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -253,6 +254,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         : Promise.resolve(undefined),
       isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null)
     ])
+    await applyEndpointProfileEnvironment(env, {
+      launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
+      launchCommand,
+      isWsl,
+      settings: ptySettings
+    })
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,

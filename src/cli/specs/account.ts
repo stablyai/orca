@@ -66,5 +66,91 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
     ]
+  },
+  {
+    path: ['account', 'profile', 'add'],
+    summary: 'Save an endpoint profile (API base URL and key) on this Orca host',
+    usage:
+      'orca account profile add (--preset <id> | --protocol openai|anthropic --base-url <url> --label <name>) --api-key-stdin [--label <name>] [--agent claude|qwen-code]... [--json] < key-file',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'preset',
+      'protocol',
+      'base-url',
+      'label',
+      'agent',
+      'api-key-stdin'
+    ],
+    repeatableFlags: ['agent'],
+    booleanFlags: ['api-key-stdin'],
+    notes: [
+      'Reads the key from stdin so it never lands in shell history or a process list. The host seals it; replies show only a hint like sk-…a1b2.',
+      'Presets: qwencloud-token-plan-intl-openai, qwencloud-token-plan-intl-anthropic. A preset sets the protocol, base URL, label and agents; --label and --agent override the last two.',
+      'The base URL must be https (http is allowed for localhost). --agent names the agents allowed to use the profile and can be repeated.',
+      'Saving a profile does not change how agents launch.'
+    ],
+    examples: [
+      'printf %s "$QWEN_TOKEN_PLAN_KEY" | orca account profile add --preset qwencloud-token-plan-intl-openai --api-key-stdin',
+      'printf %s "$KEY" | orca account profile add --protocol anthropic --base-url https://llm.example.com/anthropic --label Gateway --agent claude --api-key-stdin'
+    ]
+  },
+  {
+    path: ['account', 'profile', 'list'],
+    summary: 'List endpoint profiles saved on this Orca host',
+    usage: 'orca account profile list [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
+    notes: ['Shows ids for `orca account profile rm`. Keys are never shown, only a hint.'],
+    examples: ['orca account profile list --json']
+  },
+  {
+    path: ['account', 'profile', 'rm'],
+    aliases: [['account', 'profile', 'remove']],
+    destructive: true,
+    summary: 'Remove an endpoint profile and its saved key',
+    usage: 'orca account profile rm <id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    examples: ['orca account profile rm 3f2c1a9e-0000-4000-8000-000000000000']
+  },
+  {
+    path: ['account', 'profile', 'select'],
+    summary: 'Choose the endpoint profile an agent uses for new sessions on this Orca host',
+    usage:
+      'orca account profile select --agent claude|qwen-code --profile <id|label|system> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'profile'],
+    notes: [
+      '--profile takes an id or label from `orca account profile list`, or `system` to return the agent to its own configuration.',
+      'The profile must list the agent. New sessions use it; running ones keep what they started with. Claude Code runs on Anthropic-compatible profiles and Qwen Code on OpenAI-compatible ones.',
+      'Automations and bots skip a profile unless it was opened to them with `orca account profile set --allow-automations yes`.'
+    ],
+    examples: [
+      'orca account profile select --agent claude --profile "QwenCloud Token Plan (Anthropic-compatible)"',
+      'orca account profile select --agent qwen-code --profile "QwenCloud Token Plan (OpenAI-compatible)"',
+      'orca account profile select --agent qwen-code --profile system'
+    ]
+  },
+  {
+    path: ['account', 'profile', 'test'],
+    summary: 'Check that an endpoint profile answers and list its models',
+    usage: 'orca account profile test <id|label> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      'Asks the endpoint for its model list with the saved key; the list is kept for `orca account profile set --default-model`.'
+    ],
+    examples: ['orca account profile test Plan']
+  },
+  {
+    path: ['account', 'profile', 'set'],
+    summary: 'Set the default model or automation access of an endpoint profile',
+    usage:
+      'orca account profile set <id|label> [--default-model <model|none>] [--allow-automations yes|no] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'id', 'default-model', 'allow-automations'],
+    positionalArgs: ['id'],
+    notes: [
+      '--default-model must be one of the models `orca account profile test` or Settings > AI Provider Accounts last listed; it is sent to the agent as its model. `none` clears it.',
+      'QwenCloud Token Plan is for interactive coding tools, so automations and bots skip a profile unless --allow-automations yes.'
+    ],
+    examples: ['orca account profile set Plan --default-model qwen3-coder-plus']
   }
 ]

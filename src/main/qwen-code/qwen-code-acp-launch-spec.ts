@@ -5,6 +5,7 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { windowsLocalAppDataBinDirectories } from '../acp/launch/acp-windows-install-directories'
 import { deliverQwenCodeInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { qwenTrustConfigDir } from './qwen-config-dir'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   resumeInvocationFromOptions,
@@ -53,6 +54,10 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
   },
+  // The listing reads the config folder's providers, so its settings (an endpoint profile's included) key the cache.
+  modelConfigFiles: ({ env, homePath }) => [
+    join(qwenTrustConfigDir(env, homePath), 'settings.json')
+  ],
   instructions: deliverQwenCodeInstructions,
   instructionsInWorkspace: true,
   compaction: true,

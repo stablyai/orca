@@ -1,0 +1,66 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+
+/** What a chat's first launch settled: the endpoint profile it runs on (null: its own configuration) and whether it was unattended. Later launches reuse it, so a later selection never moves an existing chat. The profile id is not a secret. */
+export type EndpointProfileSessionBinding = { profileId: string | null; unattended: boolean }
+
+type Bindings = Record<string, EndpointProfileSessionBinding>
+
+let loaded: Promise<Bindings> | undefined
+let writes: Promise<unknown> = Promise.resolve()
+
+function bindingsFile(): string {
+  return join(getAppEnvironment().getPath('userData'), 'endpoint-profile-session-bindings.json')
+}
+
+async function load(): Promise<Bindings> {
+  const bindings: Bindings = {}
+  try {
+    const parsed: unknown = JSON.parse(await readFile(bindingsFile(), 'utf8'))
+    for (const [key, value] of Object.entries(isPlainObject(parsed) ? parsed : {})) {
+      if (isPlainObject(value) && typeof value.unattended === 'boolean') {
+        const { profileId } = value
+        if (profileId === null || typeof profileId === 'string') {
+          bindings[key] = { profileId, unattended: value.unattended }
+        }
+      }
+    }
+  } catch {
+    // No file yet, or unreadable: chats bind again at their next launch.
+  }
+  return bindings
+}
+
+async function persist(bindings: Bindings): Promise<void> {
+  const file = bindingsFile()
+  const temporary = `${file}.${randomUUID()}.tmp`
+  await mkdir(join(file, '..'), { recursive: true })
+  await writeFile(temporary, JSON.stringify(bindings), { mode: 0o600 })
+  await rename(temporary, file)
+}
+
+/** The chat's binding, made from `first()` when this is its first launch. Never throws: a store that cannot be written still binds for this run. */
+export async function bindEndpointProfileSession(
+  sessionId: string,
+  first: () => EndpointProfileSessionBinding
+): Promise<EndpointProfileSessionBinding> {
+  loaded ??= load()
+  const bindings = await loaded
+  const existing = bindings[sessionId]
+  if (existing) {
+    return existing
+  }
+  const made = first()
+  bindings[sessionId] = made
+  writes = writes.then(() => persist(bindings)).catch(() => undefined)
+  await writes
+  return made
+}
+
+/** Test seam: forget the loaded bindings so the next call reads the file again. */
+export function resetEndpointProfileSessionBindingsForTests(): void {
+  loaded = undefined
+}

@@ -13,7 +13,10 @@ import {
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
-import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
+import {
+  endpointCatalogReader,
+  type ClaudeCatalogEndpointProfile
+} from './claude-model-catalog-endpoint-profile'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
@@ -48,6 +51,8 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     /** Existing captured environment only: saved preference reads never recover a missing CLI. */
     resolveSavedEnvironment?: () => Promise<Record<string, string>>
     resolveLaunchArgs?: () => Promise<string[]> | string[]
+    /** The endpoint profile Claude's new sessions run on, if any: its env goes on the listing and its models replace the listing. */
+    resolveEndpointProfile?: () => Promise<ClaudeCatalogEndpointProfile | undefined>
     /** Test seam; production runs the shared supervised listing. */
     runListing?: typeof runAgentModelCatalogListing
   }
@@ -159,10 +164,15 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
+    const endpoint = await deps.resolveEndpointProfile?.()
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
-      (base) => ({ ...base, ...claudeConfigDirEnvPatch(configDir, { env: base }) }),
+      (base) => ({
+        ...base,
+        ...claudeConfigDirEnvPatch(configDir, { env: base }),
+        ...endpoint?.env
+      }),
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)
@@ -176,6 +186,7 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
+    const observe = endpointCatalogReader(env, account, endpoint)
     return {
       inputStamp: await claudeModelCatalogInputStamp({
         command,
@@ -183,7 +194,8 @@ export function createClaudeModelCatalogProbe(
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
         configDir,
-        settings: configuredArgs.extraArgs.settings
+        settings: configuredArgs.extraArgs.settings,
+        endpoint
       }),
       identity: {
         command,
@@ -251,7 +263,7 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = readClaudeCatalogObservation(replies, env, account)
+                    const observation = observe(replies)
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -275,7 +287,7 @@ export function createClaudeModelCatalogProbe(
           }
           throw outcome
         }
-        return readClaudeCatalogObservation(readClaudeControlResponses(outcome), env, account)
+        return observe(readClaudeControlResponses(outcome))
       }
     }
   }
