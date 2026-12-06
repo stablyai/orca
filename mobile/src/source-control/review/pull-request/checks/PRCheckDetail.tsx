@@ -1,10 +1,11 @@
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import type { ReactNode } from 'react'
+import { StyleSheet } from 'react-native'
 import type { PRCheckRunDetails } from '../../../../../../src/shared/github/checks/check-types'
 import { presentCheckDetail, type CheckDetailJob } from './pr-check-detail-content'
-import { mobilePrSidebarStylesSheet } from '../mobile-pr-sidebar-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { ScrollView, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { Spinner } from '../../../../ui/components/Progress'
 
 // Cache detail after first expansion; loading/error track only in-flight read.
 export type DetailEntry =
@@ -14,27 +15,27 @@ export type DetailEntry =
 
 // Match desktop check conclusion/summary/annotations/failed jobs; keep output muted and scrollable to bound sidebar layout.
 export function PRCheckDetailView({ entry }: { entry: DetailEntry | undefined }) {
-  const styles = useThemedStyles(mobilePrSidebarStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   if (!entry || entry.status === 'loading') {
     return (
-      <View style={styles.checkDetailArea}>
-        <ActivityIndicator color={colors.textSecondary} />
+      <View className={AREA}>
+        <Spinner />
       </View>
     )
   }
   if (entry.status === 'error') {
     return (
-      <View style={styles.checkDetailArea}>
-        <Text style={styles.checkDetailText}>{entry.message}</Text>
+      <View className={AREA}>
+        <Text variant="footnote" tone="muted">
+          {entry.message}
+        </Text>
       </View>
     )
   }
   if (!entry.details) {
     return (
-      <View style={styles.checkDetailArea}>
-        <Text style={styles.checkDetailText}>
+      <View className={AREA}>
+        <Text variant="footnote" tone="muted">
           {t('pullRequest.prCheckDetail.noDetails', 'No details available.')}
         </Text>
       </View>
@@ -48,57 +49,63 @@ export function PRCheckDetailView({ entry }: { entry: DetailEntry | undefined })
     content.jobs.length === 0
 
   return (
-    <View style={styles.checkDetailArea}>
+    <View className={AREA}>
       {isEmpty ? (
-        <Text style={styles.checkDetailText}>
+        <Text variant="footnote" tone="muted">
           {t('pullRequest.prCheckDetail.noDetails', 'No details available.')}
         </Text>
       ) : (
         <>
-          {content.summaryLines.map((line, index) => (
-            <Text key={index} style={styles.checkDetailText}>
+          {content.summaryLines.map((line) => (
+            <Text key={line} variant="footnote" tone="muted">
               {line}
             </Text>
           ))}
           {content.annotations.length > 0 ? (
-            <View style={styles.checkDetailGroup}>
-              <Text style={styles.checkDetailGroupLabel}>
+            <DetailGroup>
+              <Text variant="footnote" tone="muted" accessibilityRole="header">
                 {t('pullRequest.prCheckDetail.annotations', 'Annotations')}
               </Text>
               {content.annotations.map((annotation, index) => (
                 <View key={index}>
-                  <Text style={styles.checkDetailLocator} numberOfLines={1}>
+                  <Text variant="mono" tone="muted" numberOfLines={1}>
                     {annotation.locator}
                     {annotation.level ? ` · ${annotation.level}` : ''}
                   </Text>
                   {annotation.title ? (
-                    <Text style={styles.checkDetailEmphasis}>{annotation.title}</Text>
+                    <Text variant="footnote" weight="semibold">
+                      {annotation.title}
+                    </Text>
                   ) : null}
-                  <Text style={styles.checkDetailText}>{annotation.message}</Text>
+                  <Text variant="footnote" tone="muted">
+                    {annotation.message}
+                  </Text>
                 </View>
               ))}
               {content.annotationsTruncated ? (
-                <Text style={styles.checkDetailText}>
+                <Text variant="footnote" tone="muted">
                   {t(
                     'pullRequest.prCheckDetail.annotationsTruncated',
                     'Showing first 20 annotations'
                   )}
                 </Text>
               ) : null}
-            </View>
+            </DetailGroup>
           ) : null}
           {content.jobs.length > 0 ? (
-            <View style={styles.checkDetailGroup}>
-              <Text style={styles.checkDetailGroupLabel}>{content.jobsLabel}</Text>
+            <DetailGroup>
+              <Text variant="footnote" tone="muted" accessibilityRole="header">
+                {content.jobsLabel}
+              </Text>
               {content.jobs.map((job, index) => (
                 <JobRow key={index} job={job} />
               ))}
               {content.jobsTruncated ? (
-                <Text style={styles.checkDetailText}>
+                <Text variant="footnote" tone="muted">
                   {t('pullRequest.prCheckDetail.jobsTruncated', 'Showing first 100 jobs')}
                 </Text>
               ) : null}
-            </View>
+            </DetailGroup>
           ) : null}
         </>
       )}
@@ -106,27 +113,46 @@ export function PRCheckDetailView({ entry }: { entry: DetailEntry | undefined })
   )
 }
 
+// Detail under the failure: 16 in, quiet footnotes.
+const AREA = 'gap-1 pb-1 pl-4'
+
+// A group of the detail under a hairline: the annotations, then the jobs.
+function DetailGroup({ children }: { children: ReactNode }) {
+  return (
+    <View className="gap-1 pt-2">
+      <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
+      {children}
+    </View>
+  )
+}
+
 function JobRow({ job }: { job: CheckDetailJob }) {
-  const styles = useThemedStyles(mobilePrSidebarStylesSheet)
   return (
     <View>
-      <View style={styles.checkDetailStepRow}>
-        <Text style={styles.checkDetailEmphasis} numberOfLines={1}>
+      <View className="flex-row justify-between gap-2 pl-2">
+        <Text variant="footnote" weight="semibold" numberOfLines={1} className="shrink">
           {job.name}
         </Text>
-        <Text style={styles.checkDetailText}>{job.state}</Text>
+        <Text variant="footnote" tone="muted">
+          {job.state}
+        </Text>
       </View>
-      {job.failedSteps.map((step, index) => (
-        <View key={index} style={styles.checkDetailStepRow}>
-          <Text style={styles.checkDetailText} numberOfLines={1}>
+      {job.failedSteps.map((step) => (
+        <View key={`${step.name}\0${step.state}`} className="flex-row justify-between gap-2 pl-2">
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
             {step.name}
           </Text>
-          <Text style={styles.checkDetailText}>{step.state}</Text>
+          <Text variant="footnote" tone="muted">
+            {step.state}
+          </Text>
         </View>
       ))}
       {job.logTail ? (
-        <ScrollView style={styles.checkDetailLogScroll} nestedScrollEnabled>
-          <Text style={styles.checkDetailLogText}>{job.logTail}</Text>
+        // A raised monospace log tail that scrolls, so long output can't push the screen away.
+        <ScrollView className="max-h-40 rounded-md bg-fill px-2 py-1" nestedScrollEnabled>
+          <Text variant="mono" tone="muted">
+            {job.logTail}
+          </Text>
         </ScrollView>
       ) : null}
     </View>

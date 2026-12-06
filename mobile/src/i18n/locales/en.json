@@ -2236,7 +2236,8 @@
       "live": "Live",
       "askToFix": "Ask {{agent}} to fix",
       "askAiToFix": "Ask AI to fix",
-      "rerunFailed": "Rerun failed checks"
+      "rerunFailed": "Rerun failed checks",
+      "filterWithCount": "{{label}} ({{count}})"
     },
     "reviewersSheet": {
       "approvals_one": "{{count}} approval",

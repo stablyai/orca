@@ -1,12 +1,16 @@
-import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight, GitBranch, GitCommitHorizontal } from 'lucide-react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { GitBranch, GitCommitHorizontal } from 'lucide-react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { GitConflictOperation } from '../../../../src/shared/git/status/git-status-types'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { stylesSheet } from '../mobile-source-control-styles'
-import { useThemedStyles } from '../../theme/themed-styles'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { ListRow } from '../../ui/components/ListRow'
+import { ChevronDownGlyph } from '../../ui/glyphs'
+import { Icon } from '../../ui/icon'
+import { pressScaleStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 
 type HeaderState = Pick<
   MobileSourceControlState,
@@ -72,8 +76,8 @@ export function MobileSourceControlChangesHeader({
   state: HeaderState
   onOpenCommits: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const { status, busyAction } = state
   const rawOperation = status?.conflictOperation ?? null
@@ -101,9 +105,9 @@ export function MobileSourceControlChangesHeader({
             )
   return (
     <View>
-      <View style={styles.statusLine}>
+      <View className="flex-row items-center gap-2 px-4 pt-1">
         <Pressable
-          style={({ pressed }) => [styles.branchButton, pressed && styles.sectionActionPressed]}
+          className="min-h-11 shrink flex-row items-center"
           onPress={state.openBranchPicker}
           disabled={busyAction !== null}
           accessibilityRole="button"
@@ -115,31 +119,43 @@ export function MobileSourceControlChangesHeader({
             }
           )}
         >
-          <GitBranch size={15} color={colors.textSecondary} strokeWidth={2.1} />
-          <Text style={styles.branchText} numberOfLines={1}>
-            {state.branchLabel}
-          </Text>
-          <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+          {({ pressed }) => (
+            <MotionSurface
+              className="shrink flex-row items-center gap-2"
+              style={pressScaleStyle(pressed, reduceMotion)}
+            >
+              <Icon icon={GitBranch} size={16} color={colors.mutedForeground} />
+              <Text variant="mono" className="shrink" numberOfLines={1}>
+                {state.branchLabel}
+              </Text>
+              <Icon icon={ChevronDownGlyph} size={16} color={colors.faintForeground} />
+            </MotionSurface>
+          )}
         </Pressable>
-        {meta ? <Text style={styles.syncText}>{meta}</Text> : null}
+        {meta ? (
+          <Text variant="footnote" tone="muted" className="ml-auto">
+            {meta}
+          </Text>
+        ) : null}
       </View>
-      {note ? <Text style={styles.conflictNote}>{note}</Text> : null}
+      {note ? (
+        <Text variant="footnote" tone="muted" className="px-4 pb-2">
+          {note}
+        </Text>
+      ) : null}
       {commits > 0 ? (
-        <Pressable
-          style={({ pressed }) => [styles.commitsRow, pressed && styles.commitsRowPressed]}
-          onPress={onOpenCommits}
-          accessibilityRole="button"
-        >
-          <GitCommitHorizontal size={16} color={colors.textSecondary} strokeWidth={2.1} />
-          <Text style={styles.commitsRowText}>
-            {commits === 1
+        <ListRow
+          leading={{ kind: 'icon', icon: GitCommitHorizontal }}
+          title={
+            commits === 1
               ? t('sourceControl.changesHeader.commits_one', '{{count}} commit', { count: commits })
               : t('sourceControl.changesHeader.commits_other', '{{count}} commits', {
                   count: commits
-                })}
-          </Text>
-          <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-        </Pressable>
+                })
+          }
+          navigates
+          onPress={onOpenCommits}
+        />
       ) : null}
     </View>
   )

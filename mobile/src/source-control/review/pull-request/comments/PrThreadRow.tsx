@@ -1,12 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
+import { StyleSheet, type HostInstance } from 'react-native'
 import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native'
 import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
 import {
@@ -14,15 +7,19 @@ import {
   type PRCommentGroup
 } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
 import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
-import { pressedStyle, spacing, type, type MobilePalette } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { canEditComment, isResolvableComment } from './pr-comment-actions'
-import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
-import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
-import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
+import { MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { StatusBadge, type StatusTone } from '../../../../ui/components/Badge'
+import { Dialog } from '../../../../ui/components/Dialog'
+import { IconButton } from '../../../../ui/components/IconButton'
+import { Menu } from '../../../../ui/components/Menu'
+import { Spinner } from '../../../../ui/components/Progress'
+import { pressFillStyle, pressScaleStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
@@ -53,16 +50,12 @@ export type PrThreadActions = {
 export type PrAskToFix = { label: string; onPress: () => void; busy: boolean; disabled: boolean }
 
 export const PR_COMMENT_AVATAR = 32
-export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + spacing.md
-/** Where a comment's text starts on the page, and where the hairline under it starts. */
-export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
-/** A touch target's real size; small controls reach it with negative margins, as pages ignore hitSlop. */
-export const PR_TOUCH_TARGET = 44
-const MORE_ICON = 18
+// The avatar, then ListRow's 12 gap.
+export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + 12
+/** Where a comment's text starts on the page (after the 16 row inset), and where the hairline under it starts. */
+export const PR_COMMENT_TEXT_INSET = 16 + PR_COMMENT_INDENT
 const BODY_LINES = 3
 const NO_PREVIEW: PrCommentPreview = { text: '', wordless: null }
-// Draws a text action at its line's height while its touch box is 44 tall.
-const LINK_OVERHANG = -(PR_TOUCH_TARGET - type.buttonCompact.lineHeight) / 2
 
 export function prCommentLocation(comment: PRComment): string | null {
   if (!comment.path) {
@@ -100,8 +93,7 @@ export function PrThreadRow({
   /** Drawn under its own line in the diff: no file line (it would repeat the line), and the full comment. */
   atLine?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -173,31 +165,31 @@ export function PrThreadRow({
   const content = (
     <>
       <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
-      <View style={styles.main}>
-        <View style={styles.head}>
+      <View className="min-w-0 flex-1">
+        <View className="flex-row items-center gap-2">
           {/* The time on the name's baseline; a long name gives way first. */}
-          <View style={styles.byline}>
-            <Text style={styles.author} numberOfLines={1}>
+          <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+            <Text variant="footnote" weight="semibold" numberOfLines={1} className="shrink">
               {prCommentAuthorName(root.author)}
             </Text>
-            <Text style={styles.time} numberOfLines={1}>
+            <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink-0">
               {commentRelativeTime(root.createdAt, now, t)}
             </Text>
           </View>
           {severity ? <SeverityWord severity={severity} /> : null}
-          {canMutate && actions.isDeleteBusy(root.id) ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : null}
+          {canMutate && actions.isDeleteBusy(root.id) ? <Spinner /> : null}
           {menuGroups.length > 0 ? (
-            <Pressable
-              ref={menuRef}
-              onPress={() => setMenuOpen(true)}
-              style={({ pressed }) => [styles.more, pressed && pressedStyle]}
-              accessibilityRole="button"
-              accessibilityLabel={t('pullRequest.screens.commentActions', 'More for this comment')}
-            >
-              <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
-            </Pressable>
+            // The glyph sits on the content edge without growing the line; the menu anchors here.
+            <View ref={menuRef} collapsable={false} className="-my-3 -mr-2.5">
+              <IconButton
+                icon={MoreHorizontal}
+                onPress={() => setMenuOpen(true)}
+                accessibilityLabel={t(
+                  'pullRequest.screens.commentActions',
+                  'More for this comment'
+                )}
+              />
+            </View>
           ) : null}
         </View>
         {location ? (
@@ -207,7 +199,7 @@ export function PrThreadRow({
           />
         ) : null}
         {editing && actions ? (
-          <View style={styles.editor}>
+          <View className="pt-2">
             <PRCommentComposer
               placeholder={t('pullRequest.commentCard.editPlaceholder', 'Edit comment…')}
               submitLabel={t('common.save', 'Save')}
@@ -225,17 +217,19 @@ export function PrThreadRow({
             />
           </View>
         ) : atLine ? (
-          <View style={styles.markdown}>
+          <View className="pt-1">
             <PrMarkdown content={root.body} url={root.url} />
           </View>
         ) : preview ? (
-          <Text style={styles.body} numberOfLines={BODY_LINES}>
+          <Text variant="body" numberOfLines={BODY_LINES} className="pt-1">
             {preview}
           </Text>
         ) : null}
         {lastReply ? (
-          <Text style={styles.reply} numberOfLines={1}>
-            <Text style={styles.replyAuthor}>{prCommentAuthorName(lastReply.author)}</Text>{' '}
+          <Text variant="subhead" tone="muted" numberOfLines={1} className="pt-2">
+            <Text variant="subhead" weight="semibold">
+              {prCommentAuthorName(lastReply.author)}
+            </Text>{' '}
             {replies.length > 1
               ? t('pullRequest.screens.replyAndMore', '{{body}} (+{{count}} more)', {
                   body: replyPreview,
@@ -245,12 +239,11 @@ export function PrThreadRow({
           </Text>
         ) : null}
         {showLinks ? (
-          <View style={styles.links}>
+          <View className="flex-row flex-wrap items-center gap-2 pt-2">
             {replyInThread ? (
               <PrTextLink
                 label={t('pullRequest.commentCard.reply', 'Reply')}
                 onPress={replyInThread}
-                style={styles.linkTarget}
               />
             ) : null}
             {canResolve ? (
@@ -262,7 +255,6 @@ export function PrThreadRow({
                 }
                 onPress={() => void actions.toggleResolve(root)}
                 busy={resolveBusy}
-                style={styles.linkTarget}
               />
             ) : null}
             {ask ? (
@@ -271,31 +263,39 @@ export function PrThreadRow({
                 onPress={ask.onPress}
                 busy={ask.busy}
                 disabled={ask.disabled}
-                style={styles.linkTarget}
               />
             ) : null}
           </View>
         ) : null}
       </View>
-      <View style={[styles.hairline, atLine && styles.hairlineFull]} />
+      {/* Under the text, as a list's hairlines are; under a diff line it spans the code's width. */}
+      <View
+        pointerEvents="none"
+        className="absolute right-0 bottom-0 bg-separator"
+        style={{ left: atLine ? 0 : PR_COMMENT_TEXT_INSET, height: StyleSheet.hairlineWidth }}
+      />
     </>
   )
   return (
     <>
       {/* Touch only: a button role would hide the links and ⋯ inside from VoiceOver; Reply opens the thread. */}
       {openThread ? (
-        <Pressable
-          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          onPress={openThread}
-        >
-          {content}
+        <Pressable onPress={openThread}>
+          {({ pressed }) => (
+            <MotionSurface
+              className={ROW_CLASS}
+              style={pressFillStyle(pressed, colors.fillPressed)}
+            >
+              {content}
+            </MotionSurface>
+          )}
         </Pressable>
       ) : (
-        <View style={styles.row}>{content}</View>
+        <View className={ROW_CLASS}>{content}</View>
       )}
       {/* Siblings of the row, so a tap on a closing menu cannot bubble into it and open the thread. */}
       {menuGroups.length > 0 ? (
-        <PullDownMenu
+        <Menu
           visible={menuOpen}
           anchorRef={menuRef}
           groups={menuGroups}
@@ -303,22 +303,26 @@ export function PrThreadRow({
         />
       ) : null}
       {canMutate ? (
-        <ConfirmModal
+        <Dialog
           visible={confirmDelete}
           title={t('common.delete', 'Delete')}
           message={t(
             'pullRequest.commentCard.deleteConfirmMessage',
             'This permanently deletes the comment on GitHub.'
           )}
+          cancelLabel={t('common.cancel', 'Cancel')}
           confirmLabel={t('common.delete', 'Delete')}
           destructive
           onConfirm={() => void actions.deleteComment(root.id)}
-          onCancel={() => setConfirmDelete(false)}
+          onClose={() => setConfirmDelete(false)}
         />
       ) : null}
     </>
   )
 }
+
+// ListRow's 16 inset and 12 gap, 12 above and below.
+const ROW_CLASS = 'flex-row items-start gap-3 px-4 py-3'
 
 /** "MobileFileExplorerScreen.tsx:142" as a row's subtitle; it opens the file when it can. */
 export function PrCommentFileLink({
@@ -328,32 +332,34 @@ export function PrCommentFileLink({
   location: string
   onPress?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'link' : undefined}
-      style={({ pressed }) => [styles.file, pressed && pressedStyle]}
+      className="max-w-full self-start"
     >
-      <Text style={styles.fileText} numberOfLines={1}>
-        {location}
-      </Text>
+      {({ pressed }) => (
+        <MotionSurface style={pressScaleStyle(pressed && onPress !== undefined, reduceMotion)}>
+          <Text variant="subhead" tone="muted" numberOfLines={1}>
+            {location}
+          </Text>
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
 
-export function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
-  return severity === 'critical'
-    ? colors.statusRed
-    : severity === 'major'
-      ? colors.statusAmberText
-      : colors.textSecondary
+// Paper's Badge tones for a review bot's severity word.
+const SEVERITY_TONE: Record<PrCommentSeverity, StatusTone> = {
+  critical: 'danger',
+  major: 'warning',
+  minor: 'neutral',
+  trivial: 'neutral'
 }
 
 function SeverityWord({ severity }: { severity: PrCommentSeverity }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const label = {
     critical: t('pullRequest.screens.severityCritical', 'Critical'),
@@ -361,60 +367,5 @@ function SeverityWord({ severity }: { severity: PrCommentSeverity }) {
     minor: t('pullRequest.screens.severityMinor', 'Minor'),
     trivial: t('pullRequest.screens.severityTrivial', 'Trivial')
   }[severity]
-  return (
-    <Text style={[styles.severity, { color: severityColor(severity, colors) }]} numberOfLines={1}>
-      {label}
-    </Text>
-  )
+  return <StatusBadge label={label} tone={SEVERITY_TONE[severity]} className="shrink-0" />
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md
-  },
-  rowPressed: { backgroundColor: colors.translucentFill },
-  // Under the text, as a list's hairlines are; under a diff line it spans the code's width.
-  hairline: {
-    position: 'absolute',
-    left: PR_COMMENT_TEXT_INSET,
-    right: 0,
-    bottom: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator
-  },
-  hairlineFull: { left: 0 },
-  main: { flex: 1, minWidth: 0 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  byline: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xsm
-  },
-  author: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary, flexShrink: 1 },
-  time: { ...type.meta, color: colors.textMuted, flexShrink: 0 },
-  severity: { ...type.badge, flexShrink: 0 },
-  // A real 44 pt box whose glyph sits on the content edge; it doesn't add to the line's height.
-  more: {
-    width: PR_TOUCH_TARGET,
-    height: PR_TOUCH_TARGET,
-    marginVertical: -(PR_TOUCH_TARGET - type.rowTitle.lineHeight) / 2,
-    marginRight: -(PR_TOUCH_TARGET - MORE_ICON) / 2,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  file: { alignSelf: 'flex-start', maxWidth: '100%' },
-  fileText: { ...type.rowSubtitle, color: colors.textSecondary },
-  body: { ...type.body, color: colors.textPrimary, marginTop: spacing.xs },
-  markdown: { marginTop: spacing.xs },
-  editor: { marginTop: spacing.sm },
-  reply: { ...type.rowSubtitle, color: colors.textSecondary, marginTop: spacing.xsm },
-  replyAuthor: { fontWeight: '500', color: colors.textPrimary },
-  links: { flexDirection: 'row', alignItems: 'center', gap: spacing.lgx, marginTop: spacing.xsm },
-  linkTarget: { minHeight: PR_TOUCH_TARGET, marginVertical: LINK_OVERHANG }
-}))

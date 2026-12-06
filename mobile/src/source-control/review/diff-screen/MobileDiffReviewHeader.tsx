@@ -4,8 +4,9 @@ import { ChevronLeft, MoreHorizontal } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import { NavBar, NavBarTitleButton } from '../../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../../ui/components/IconButton'
+import { Menu } from '../../../ui/components/Menu'
+import { View } from '../../../ui/primitives'
 
 type Props = {
   /** The ⋯ menu's actions. */
@@ -34,7 +35,7 @@ export function MobileDiffReviewHeader({
     <>
       <NavBar
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             onPress={onBack}
             accessibilityLabel={t('common.back', 'Back')}
@@ -59,19 +60,20 @@ export function MobileDiffReviewHeader({
             }
           : { title: t('components.diffReviewHeader.title', 'Changes') })}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            onPress={() => setMenuOpen(true)}
-            active={menuOpen}
-            accessibilityLabel={t(
-              'components.diffReviewHeader.openReviewActions',
-              'Open review actions'
-            )}
-          />
+          // The menu anchors to a host view; IconButton takes no ref.
+          <View ref={moreRef} collapsable={false}>
+            <IconButton
+              icon={MoreHorizontal}
+              onPress={() => setMenuOpen(true)}
+              accessibilityLabel={t(
+                'components.diffReviewHeader.openReviewActions',
+                'Open review actions'
+              )}
+            />
+          </View>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         groups={[actions]}

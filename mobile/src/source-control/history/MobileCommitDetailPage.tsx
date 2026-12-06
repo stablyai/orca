@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
+import type { HostInstance } from 'react-native'
 import { ChevronLeft, Copy, ExternalLink, MoreHorizontal } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { layout, pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ScrollView, View } from '../../ui/primitives'
+import { Text } from '../../ui/components/Text'
+import { Button } from '../../ui/components/Button'
+import { IconButton } from '../../ui/components/IconButton'
+import { ListRow } from '../../ui/components/ListRow'
+import { ListSection } from '../../ui/components/ListSection'
+import { Menu } from '../../ui/components/Menu'
+import { Spinner } from '../../ui/components/Progress'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { translate } from '../../i18n/mobile-i18n'
@@ -30,6 +25,10 @@ import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { buildMobileCommitDetail } from './mobile-git-history'
 import { CommitLineStat } from './MobileCommitListRows'
 import { GitFileRow } from '../changes/MobileSourceControlFileRows'
+import { SourceControlSectionHeader } from '../changes/SourceControlSectionHeader'
+
+// Room under the last row.
+const PAGE_END_SPACE = 16
 
 // A failed refresh keeps the files already shown and adds its error.
 type FilesState = { files: MobileGitChangedFile[] | null; error: string | null }
@@ -62,8 +61,6 @@ export function MobileCommitDetailPage({
   onBack,
   onOpenFile
 }: Props) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const moreRef = useRef<HostInstance>(null)
@@ -168,11 +165,12 @@ export function MobileCommitDetailPage({
   const shortId = commit.displayId ?? commit.id.slice(0, 7)
 
   return (
-    <View style={styles.page}>
+    // A grouped page, so the facts card reads in light mode too.
+    <View className="flex-1 bg-background-grouped">
       <NavBar
         grouped
         leading={
-          <NavBarButton
+          <IconButton
             icon={ChevronLeft}
             onPress={onBack}
             accessibilityLabel={t('sourceControl.commitDetail.back', 'Back to commits')}
@@ -181,33 +179,34 @@ export function MobileCommitDetailPage({
         title={t('sourceControl.commitDetail.title', 'Commit')}
         subtitle={shortId}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            active={menuOpen}
-            onPress={() => setMenuOpen(true)}
-            accessibilityLabel={t('sourceControl.commitDetail.more', 'More commit actions')}
-          />
+          // The menu anchors to a host view; IconButton takes no ref.
+          <View ref={moreRef} collapsable={false}>
+            <IconButton
+              icon={MoreHorizontal}
+              onPress={() => setMenuOpen(true)}
+              accessibilityLabel={t('sourceControl.commitDetail.more', 'More commit actions')}
+            />
+          </View>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         groups={[actions]}
         onClose={() => setMenuOpen(false)}
       />
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: spacing.lg + bottomInset }]}
-      >
-        <Text style={styles.subject} selectable>
-          {detail.subject}
-        </Text>
-        {detail.body ? (
-          <Text style={styles.body} selectable>
-            {detail.body}
+      <ScrollView contentContainerStyle={{ paddingBottom: PAGE_END_SPACE + bottomInset }}>
+        <View className="gap-0.5 px-4 pt-4 pb-2">
+          <Text variant="title" selectable>
+            {detail.subject}
           </Text>
-        ) : null}
-        <ListGroup style={styles.facts}>
+          {detail.body ? (
+            <Text variant="subhead" tone="muted" selectable>
+              {detail.body}
+            </Text>
+          ) : null}
+        </View>
+        <ListSection first>
           <ListRow
             key="author"
             title={t('sourceControl.commitDetail.author', 'Author')}
@@ -224,17 +223,16 @@ export function MobileCommitDetailPage({
             <ListRow
               key="status"
               title={t('sourceControl.commitDetail.status', 'Status')}
-              accessory={
-                <Text style={styles.status}>
-                  {commit.pushed
-                    ? t('sourceControl.commitDetail.onOrigin', 'On origin')
-                    : t('sourceControl.commitDetail.notPushed', 'Not pushed')}
-                </Text>
+              value={
+                commit.pushed
+                  ? t('sourceControl.commitDetail.onOrigin', 'On origin')
+                  : t('sourceControl.commitDetail.notPushed', 'Not pushed')
               }
             />
           ) : null}
-        </ListGroup>
-        <SectionHeader
+        </ListSection>
+        <SourceControlSectionHeader
+          grouped
           title={
             loadedFiles
               ? loadedFiles.length === 1
@@ -250,36 +248,41 @@ export function MobileCommitDetailPage({
         />
         {/* A transport drop can carry an empty message; it is still a failure, so test for null. */}
         {files.error !== null ? (
-          <View style={styles.errorBlock}>
-            <Text style={styles.errorText}>{files.error}</Text>
+          <View className="items-start gap-2 px-8 pb-2">
+            <Text variant="footnote" tone="muted">
+              {files.error}
+            </Text>
             {connected ? (
-              <Pressable
-                style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
-                accessibilityRole="button"
+              <Button
+                label={t('common.retry', 'Retry')}
+                variant="secondary"
+                size="sm"
                 accessibilityLabel={t(
                   'sourceControl.gitHistoryList.retryFiles',
                   'Retry commit files'
                 )}
                 onPress={() => setFilesReload((value) => value + 1)}
-              >
-                <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
-              </Pressable>
+              />
             ) : null}
           </View>
         ) : null}
         {loadedFiles === null ? (
           files.error !== null ? null : connected ? (
-            <ActivityIndicator style={styles.loading} size="small" color={colors.textSecondary} />
+            <View className="items-center py-4">
+              <Spinner />
+            </View>
           ) : (
-            <Text style={styles.note}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+            <Text variant="footnote" tone="muted" className="px-8 py-2">
+              {t('common.waitingForHost', 'Waiting for host…')}
+            </Text>
           )
         ) : loadedFiles.length === 0 ? (
-          <Text style={styles.note}>
+          <Text variant="footnote" tone="muted" className="px-8 py-2">
             {t('sourceControl.gitHistoryList.noFileChanges', 'No file changes')}
           </Text>
         ) : (
-          <View style={styles.files}>
-            {loadedFiles.map((file) => (
+          <View className="mx-4 overflow-hidden rounded-lg bg-card">
+            {loadedFiles.map((file, index) => (
               <GitFileRow
                 key={file.path}
                 status={file.status ?? 'modified'}
@@ -288,6 +291,7 @@ export function MobileCommitDetailPage({
                 removed={file.removed}
                 disabled={!onOpenFile}
                 onPage
+                separator={index < loadedFiles.length - 1}
                 onPress={() => onOpenFile?.(file.path)}
                 accessibilityLabel={file.path}
               />
@@ -298,41 +302,3 @@ export function MobileCommitDetailPage({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  // A grouped page, so the facts group reads in light mode too.
-  page: { flex: 1, backgroundColor: colors.groupedPage },
-  content: {},
-  subject: {
-    ...type.detailTitle,
-    color: colors.textPrimary,
-    paddingTop: spacing.md,
-    paddingHorizontal: layout.screenInset
-  },
-  body: {
-    ...type.body,
-    color: colors.textSecondary,
-    paddingTop: spacing.sm,
-    paddingHorizontal: layout.screenInset
-  },
-  facts: { marginTop: spacing.md, marginHorizontal: layout.groupInset },
-  status: { ...type.rowValue, color: colors.textSecondary },
-  files: { paddingHorizontal: layout.screenInset },
-  loading: { paddingVertical: spacing.lg },
-  note: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg
-  },
-  errorText: { color: colors.textMuted, fontSize: typography.metaSize },
-  errorBlock: { alignItems: 'flex-start', paddingHorizontal: spacing.lg },
-  retryButton: {
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
-  },
-  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
-}))

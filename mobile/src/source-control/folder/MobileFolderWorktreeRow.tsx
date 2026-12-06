@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { ListRow } from '../../components/list/ListGroup'
+import { ListRow } from '../../ui/components/ListRow'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { workspaceRouteExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { FolderListRow } from './mobile-folder-attached-worktrees'
@@ -65,9 +65,8 @@ export const MobileFolderWorktreeRow = memo(function MobileFolderWorktreeRow({
     .join(' · ')
   return (
     <ListRow
-      emphasis="content"
       title={worktree.repo}
-      subtitle={subtitle}
+      subtitle={subtitle || undefined}
       value={
         !openable || unread
           ? t('sourceControl.folder.statusUnavailable', 'Unavailable')

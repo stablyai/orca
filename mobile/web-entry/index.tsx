@@ -3,6 +3,7 @@
 import './install-older-webview-polyfills'
 import { useEffect, type PropsWithChildren } from 'react'
 import { createRoot } from 'react-dom/client'
+import { startUiSchemeSync } from '../src/ui/theme/ui-scheme'
 import type { QueryClient } from '@tanstack/react-query'
 import { ExpoRoot } from 'expo-router'
 import {
@@ -188,6 +189,7 @@ bootstrapShellPage({
     // Apply before the first render so no component paints the default dark palette first.
     applyMobileColorScheme(session.colorScheme)
     client.onColorSchemeUpdate(applyMobileColorScheme)
+    startUiSchemeSync()
     const deviceStore = createPageDeviceStore(client)
     publishPageDeviceStore(deviceStore)
     // A shell that skipped the catalog chunks has the page read its catalog from the desktop; before the first load.
