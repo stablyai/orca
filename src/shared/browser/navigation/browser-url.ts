@@ -305,17 +305,19 @@ export function normalizeBrowserNavigationUrl(
     return domainPortAddress.toString()
   }
 
+  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
+  const searchEnabled = searchEngine !== undefined
   try {
     const parsed = new URL(trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
-    return parsed.protocol === 'http:' ||
-      parsed.protocol === 'https:' ||
-      parsed.protocol === 'file:'
+    // Why search: "TypeError: x" parses as scheme `typeerror:`; spaced text is the search the address bar offers.
+    // Why not a digit-led path: `intranet:8080/docs page` is host:port, and searching it would leak an internal address.
+    return ['http:', 'https:', 'file:'].includes(parsed.protocol)
       ? parsed.toString()
-      : null
+      : searchEnabled && trimmed.includes(' ') && !/^\d+(\s|%\w\w)*([/\\]|$)/.test(parsed.pathname)
+        ? buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
+        : null
   } catch {
-    // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
-    const searchEnabled = searchEngine !== undefined
     try {
       const withScheme = new URL(`https://${trimmed}`)
       if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
