@@ -47,6 +47,21 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'close'],
+    destructive: true,
+    summary: 'Close a chat agent while preserving its conversation history',
+    usage: 'orca agent close <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [
+      '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
+      'Closes the chat session and its tab without deleting its saved record or transcript; `orca agent read <id>` continues to work afterward.',
+      'Safe to retry: closing an already-closed chat succeeds with `alreadyClosed: true`.',
+      'Terminal agents are refused with `invalid_argument` and point to `orca terminal close --terminal <handle>`.'
+    ],
+    examples: ['orca agent close orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
