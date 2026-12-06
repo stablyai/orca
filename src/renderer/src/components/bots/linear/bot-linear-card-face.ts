@@ -1,4 +1,4 @@
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
+import type { BotConnectorStatus } from '../bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotLinear } from '../../../../../shared/bot-types'
@@ -8,7 +8,7 @@ import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 export type LinearCardFace = {
   description: string
-  status: { label: string; tone: IntegrationCardStatusTone } | null
+  status: BotConnectorStatus | null
   /** The owner's Linear account is linked in the bot's workspace, so its people can be searched. */
   linked: boolean
 }

@@ -37,8 +37,13 @@ export type BotConnectorFix = {
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
 export type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
 
-/** A row's status; `listOnly` when its open page says it in full in its body instead. */
-export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; listOnly?: boolean }
+/** A row's status; `listOnly` when its open page says it in full; `showDescription` keeps the detail line visible and wrapped. */
+export type BotConnectorStatus = {
+  label: string
+  tone: BotConnectorStatusTone
+  listOnly?: boolean
+  showDescription?: boolean
+}
 
 export const STATUS_DOT_CLASSES: Record<BotConnectorStatusTone, string> = {
   connected: 'size-1.5 shrink-0 rounded-full bg-status-success',

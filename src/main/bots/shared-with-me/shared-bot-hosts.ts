@@ -9,6 +9,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import {
+  closeSharedBotHostLinks,
   endSharedBotHostConnections,
   sharedBotHostLink,
   type SharedBotHostLink
@@ -62,21 +63,18 @@ export class SharedBotHosts {
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
-  private readonly sharing = new CloudSharesSupport(() => this.deps.account())
-  /** This computer's phones' keys to the shared agents. */
+  private readonly sharing: CloudSharesSupport
   readonly phones: SharedBotPhoneGrants
 
   constructor(private readonly deps: SharedBotHostsDeps) {
     this.store = new SharedBotHostStore(deps.userDataPath)
+    this.sharing = new CloudSharesSupport(() => deps.account())
     this.now = deps.now ?? Date.now
     this.held = new SharedBotHeldSends({
       store: this.store,
       cloud: deps.cloud,
       now: this.now,
-      changed: () => {
-        this.publish()
-        void this.refresh()
-      }
+      changed: () => (this.publish(), void this.refresh())
     })
     this.phones = new SharedBotPhoneGrants({
       store: this.store,
@@ -125,14 +123,15 @@ export class SharedBotHosts {
   stop(): void {
     this.stopped = true
     this.pace.stop()
-    for (const link of this.links.values()) {
-      link.close()
+    closeSharedBotHostLinks(this.links, this.store.list())
+  }
+
+  private readonly onAccountSwitched = (leftAccount: boolean): void => {
+    if (leftAccount) {
+      this.shares = new Map()
+      closeSharedBotHostLinks(this.links, this.store.list())
     }
-    this.links.clear()
-    // As an ended share's: its host's connections go even where no link was made here.
-    for (const entry of this.store.list()) {
-      endSharedBotHostConnections(entry.environmentId)
-    }
+    this.publish()
   }
 
   /** Every change to the kept shares so far is on disk. */
@@ -164,8 +163,8 @@ export class SharedBotHosts {
   /** Reads the account's shares, follows each one's pairing, and schedules the next read. One read
    *  at a time: one asked for meanwhile runs once after it, so no older answer lands last. */
   refresh(): Promise<void> {
-    // A sign-out or switch hides sharing now, not after a read still out for the last account.
-    this.sharing.forgetIfSwitched(() => this.publish())
+    // A sign-out or switch stops listing the last account's shares and closes their links at once.
+    this.sharing.forgetIfSwitched(this.onAccountSwitched)
     return this.reads.start()
   }
 
@@ -187,7 +186,7 @@ export class SharedBotHosts {
     const wait = this.offerWaits.take()
     const answer = this.stopped
       ? null
-      : await this.sharing.read(this.deps.cloud(), () => this.publish(), wait)
+      : await this.sharing.read(this.deps.cloud(), this.onAccountSwitched, wait)
     if (this.stopped) {
       applied()
       return

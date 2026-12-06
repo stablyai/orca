@@ -28631,7 +28631,11 @@
       "add": "Ajouter",
       "needYou_one": "{{count}} à traiter",
       "needYou_other": "{{count}} à traiter",
-      "needYou_many": "{{count}} à traiter"
+      "needYou_many": "{{count}} à traiter",
+      "otherAccount": "Autre compte",
+      "otherAccountEmail": "Appartient à {{email}}. Revenez à ce compte pour l’utiliser.",
+      "otherAccountFallback": "Appartient à un autre compte Orca. Revenez à ce compte pour l’utiliser.",
+      "switchSaveFailed": "Impossible d’enregistrer le compte propriétaire des connecteurs de vos agents ; le changement de compte a été arrêté. Réessayez."
     },
     "files": {
       "tab": "Fichiers"

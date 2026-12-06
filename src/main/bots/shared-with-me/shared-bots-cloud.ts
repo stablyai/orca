@@ -52,28 +52,35 @@ export type SharedBotsCloud = ReturnType<typeof sharedBotsCloud>
  *  starts unknown, so it never keeps the last account's answer through a failed read. */
 export class CloudSharesSupport {
   value: boolean | null = null
-  private readAs: string | null = null
+  private readAs: string | null
 
-  constructor(private readonly account: () => string | null) {}
+  constructor(private readonly account: () => string | null) {
+    this.readAs = account()
+  }
 
   /** Drops another account's answer once a different account (or none) is signed in, at once, even
-   *  while a read made as the last one is still out; `forgot` hears when one was dropped. */
-  forgetIfSwitched(forgot: () => void): void {
+   *  while a read made as the last one is still out; `forgot` hears when an account was left or a known answer dropped. */
+  forgetIfSwitched(forgot: (leftAccount: boolean) => void): void {
     const account = this.account()
     if (account === this.readAs) {
       return
     }
+    const previous = this.readAs
     this.readAs = account
     const known = this.value
     this.value = null
-    if (known !== null) {
-      forgot()
+    if (previous !== null || known !== null) {
+      forgot(previous !== null)
     }
   }
 
   /** Reads the shares route as the signed-in account; null when there is no cloud, or the answer
    *  came back after another account (or none) signed in, so it is no one's to apply. */
-  async read(cloud: SharedBotsCloud | null, forgot: () => void, wait?: SharedBotOfferWait) {
+  async read(
+    cloud: SharedBotsCloud | null,
+    forgot: (leftAccount: boolean) => void,
+    wait?: SharedBotOfferWait
+  ) {
     this.forgetIfSwitched(forgot)
     const account = this.readAs
     const answer = cloud ? await cloud.mine(wait) : null

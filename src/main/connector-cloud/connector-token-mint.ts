@@ -153,8 +153,11 @@ export function desktopConnectorCredentials(
 }
 
 /** The account the connector serves, read like the relay's: the active profile's cloud user. */
-export function connectorAccount(userDataPath: string): string | null {
-  return ensureActiveOrcaProfile(userDataPath).profile.cloud?.userId ?? null
+export function connectorAccountOwner(
+  userDataPath: string
+): { userId: string; email?: string } | null {
+  const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
+  return cloud ? { userId: cloud.userId, ...(cloud.email ? { email: cloud.email } : {}) } : null
 }
 
 /** That account's name as people see it, as a mirrored Slack post names its author. */
@@ -204,7 +207,7 @@ export function desktopConnectorTokenMint(
           answer = await mint(refreshed.session)
         }
       }
-      if (connectorAccount(userDataPath) !== account) {
+      if (connectorAccountOwner(userDataPath)?.userId !== account) {
         return SIGNED_OUT
       }
       // A skipped refresh (the slot is spent, maybe by a failed one) proves nothing about the sign-in.

@@ -7,7 +7,7 @@ import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect } from '../google/google-connect'
 import { onGoogleAccountWritten } from '../google/google-credential-store'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
+import { connectorAccountCloudCall, connectorAccountOwner } from './connector-token-mint'
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
@@ -53,7 +53,7 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const account = () => connectorAccount(userDataPath)
+  const account = () => connectorAccountOwner(userDataPath)?.userId ?? null
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.botCloudAuth = authConfig.configured

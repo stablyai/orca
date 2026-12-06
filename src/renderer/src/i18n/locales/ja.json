@@ -27838,7 +27838,11 @@
       "tab": "コネクター",
       "emptyNote": "Slack、GitHub、Linear で {{name}} に連絡できるようにし、Google などのアプリでも作業させましょう。",
       "add": "追加",
-      "needYou_other": "要対応 {{count}} 件"
+      "needYou_other": "要対応 {{count}} 件",
+      "otherAccount": "別のアカウント",
+      "otherAccountEmail": "{{email}} のものです。使うにはアカウントを戻してください。",
+      "otherAccountFallback": "別の Orca アカウントのものです。使うにはアカウントを戻してください。",
+      "switchSaveFailed": "お使いの Agent のコネクタを所有するアカウントを保存できなかったため、切り替えを中止しました。もう一度お試しください。"
     },
     "files": {
       "tab": "ファイル"

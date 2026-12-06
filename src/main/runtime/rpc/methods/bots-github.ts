@@ -47,6 +47,7 @@ export const BOT_GITHUB_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotGitHubUnlink,
+    // Unlinks only the signed-in Orca account's GitHub login in cloud; local bot.github links are guarded in BotController.update.
     handler: async ({ userId }, context) =>
       withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
   }),

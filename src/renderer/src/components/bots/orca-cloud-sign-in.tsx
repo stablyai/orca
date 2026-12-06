@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import type { BotLinkOwner } from '../../../../shared/bot-link-owners'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 
@@ -230,5 +231,29 @@ export function signedOutConnectorFace(): {
   return {
     description: translate('bots.cloudSignIn.paused', 'Paused while signed out'),
     status: { label: translate('bots.cloudSignIn.needsSignIn', 'Needs sign-in'), tone: 'neutral' }
+  }
+}
+
+/** How a connector row reads when it belongs to another Orca account than the one signed in. */
+export function otherAccountConnectorFace(owner: BotLinkOwner): {
+  description: string
+  status: { label: string; tone: 'neutral'; showDescription: true }
+} {
+  return {
+    description: owner.email
+      ? translate(
+          'bots.connectors.otherAccountEmail',
+          'Belongs to {{email}}. Switch back to use.',
+          { email: owner.email }
+        )
+      : translate(
+          'bots.connectors.otherAccountFallback',
+          'Belongs to another Orca account. Switch back to use.'
+        ),
+    status: {
+      label: translate('bots.connectors.otherAccount', 'Other account'),
+      tone: 'neutral',
+      showDescription: true
+    }
   }
 }

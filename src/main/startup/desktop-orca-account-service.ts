@@ -1,5 +1,5 @@
+import { backfillControllerBotLinkOwners } from '../../shared/bot-link-owners'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
-import { botAccountSwitchBlocker } from '../bots/bot-account-switch-blocker'
 import {
   mainProcessConnectorCloud,
   refreshSharedBotHosts
@@ -14,11 +14,14 @@ export function createDesktopOrcaAccountService(
 ): OrcaAccountService {
   const account = new OrcaAccountService({
     openBrowser,
-    accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => state.core.runtime?.bots ?? null,
-      profileId: () => state.activeOrcaProfile?.profile.id ?? null
-    }),
+    activeProfileId: () => state.activeOrcaProfile?.profile.id ?? null,
     hooks: {
+      onBeforeAccountLeave: async (leaving) => {
+        if (!state.core.runtime) {
+          throw new Error('Cannot switch accounts before local agents finish starting.')
+        }
+        await backfillControllerBotLinkOwners(state.core.runtime.bots, leaving)
+      },
       onAuthMutation: () => {
         // An auth change retries relay installation after launch-time failure.
         state.core.relayHost?.accountChanged()
@@ -32,7 +35,7 @@ export function createDesktopOrcaAccountService(
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
         mainProcessConnectorCloud()?.signOutStarted()
-        // Sharing hides now, not once the logout request returns.
+        // Sharing stops listing, closes links, and ends connections synchronously in refresh().
         refreshSharedBotHosts()
       },
       onAfterSignOut: () => {

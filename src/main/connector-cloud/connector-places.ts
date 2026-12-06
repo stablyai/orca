@@ -8,9 +8,9 @@ import {
   type ConnectorCloudFeature,
   type ConnectorBotWorkspace
 } from '../../shared/connectors/connector-cloud-contract'
+import { linkOwnedByAccount } from '../../shared/bot-link-owners'
 import {
   botLinearWorkspaces,
-  botMembersFrom,
   botSlackApps,
   gitHubMembersOf,
   linearMembersOf,
@@ -122,7 +122,9 @@ export function connectorBots(
   /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
-  googleWorks: (botId: string) => boolean = () => false
+  googleWorks: (botId: string) => boolean = () => false,
+  /** The signed-in Orca account; links owned by other accounts are omitted. */
+  accountUserId: string | null = null
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -165,6 +167,8 @@ export function connectorBots(
         members: people(workspaceId)
       }))
   }
+  const owned = (link: { ownerUserId?: string } | null | undefined): boolean =>
+    linkOwnedByAccount(link, accountUserId)
   // First and never dropped: a cloud with rows reads a workspace without one as the owner's alone.
   const slackWorkspaces = (bot: Bot): ConnectorBotWorkspace[] => {
     if (!sendSlack) {
@@ -172,7 +176,7 @@ export function connectorBots(
     }
     const cap = slackTeams ? maxBotMembers : maxBotWorkspaceMembers
     return botSlackApps(bot)
-      .filter((app) => plain(app.teamId, maxBotIdLength))
+      .filter((app) => owned(app) && plain(app.teamId, maxBotIdLength))
       .slice(0, slackTeams ? maxBotSlackWorkspaces : maxBotWorkspaces)
       .map((app) => {
         const people = memberIds(
@@ -205,13 +209,19 @@ export function connectorBots(
       name: displayText(bot.name),
       agent: bot.agent,
       // The cloud reads these as Slack user ids; another source's people go in their workspace below.
-      members: memberIds(botMembersFrom(bot.members, 'slack'), maxBotMemberIdLength, maxBotMembers),
+      members: memberIds(
+        botSlackApps(bot)
+          .filter(owned)
+          .flatMap((app) => slackMembersOf(bot, app.teamId)),
+        maxBotMemberIdLength,
+        maxBotMembers
+      ),
       // Bots off reads as every bot paused: the cloud keeps the bot, so a running turn's Stop still arrives.
       paused: bot.paused || !botsEnabled,
       ...(plain(bot.folder, maxBotHandleLength) ? { handle: bot.folder } : {}),
       sharedAppWorkspaces: withSlackFirst(slackWorkspaces(bot), [
         ...botLinearWorkspaces(bot)
-          .filter((linear) => plain(linear.workspaceId, maxBotIdLength))
+          .filter((linear) => owned(linear) && plain(linear.workspaceId, maxBotIdLength))
           .map((linear) => ({
             source: 'linear' as const,
             workspaceId: linear.workspaceId,
@@ -221,7 +231,7 @@ export function connectorBots(
               maxBotWorkspaceMembers
             )
           })),
-        ...(bot.github
+        ...(owned(bot.github)
           ? gitHubWorkspaces(
               bot.members,
               gitHubInstallationIds.filter(

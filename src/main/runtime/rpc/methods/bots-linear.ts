@@ -7,6 +7,9 @@ import {
   BotLinearMembers,
   BotLinearWorkspace
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { linksBelongToOtherAccount } from '../../../../shared/bot-link-owners'
+import { botLinearWorkspaces } from '../../../../shared/bot-types'
+import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import { clearWorkspaceLogin } from '../../../linear/accounts/linear-login-store'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
@@ -28,8 +31,16 @@ export const BOT_LINEAR_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotLinearWorkspace,
-    handler: async ({ workspaceId }, context) =>
-      withHostCloudClient(context, async (client) => {
+    handler: async ({ workspaceId }, context) => {
+      const account = context.runtime.getConnectorCloud()?.signedInAccount() ?? null
+      const matching = context.runtime.bots
+        .list()
+        .flatMap((bot) => botLinearWorkspaces(bot))
+        .filter((ws) => ws.workspaceId === workspaceId)
+      if (linksBelongToOtherAccount(matching, account)) {
+        return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+      }
+      return withHostCloudClient(context, async (client) => {
         const unlinked = await client.unlinkLinear(workspaceId)
         // The login came with the link; it goes with it.
         if (unlinked.ok) {
@@ -37,6 +48,7 @@ export const BOT_LINEAR_METHODS = [
         }
         return unlinked
       })
+    }
   }),
   defineMethod({
     name: 'bots.linear.members',

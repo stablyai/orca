@@ -204,9 +204,9 @@ describe('an account switch while a shares read is out', () => {
       answerLate()
       await outstanding
 
-      // That read was share-1's one wait for its offer, so only its connecting state ends.
-      const settled = ({ accepting: _accepting, ...view }: (typeof kept)[number]) => view
-      expect(hosts.views().map(settled)).toEqual(kept.map(settled))
+      // Switching hides A's share immediately (even if B's read fails) while keeping the kept entry on disk and dropping A's late answer.
+      expect(hosts.views()).toEqual([])
+      expect(hosts.store.list().map((entry) => entry.shareId)).toEqual(['share-1'])
       expect(accepted).toHaveLength(keptAccepts)
     } finally {
       hosts.stop()
