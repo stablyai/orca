@@ -1,4 +1,4 @@
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
@@ -15,14 +15,14 @@ import {
   getClaudeAccountRuntimeLabel,
   joinAccountDetails
 } from '../scope/accounts-pane-runtime'
-import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane-types'
 import {
   canOfferClaudeSignInLink,
   ClaudeSignInLinkMenu,
   withCopiedClaudeLink
 } from './claude-sign-in-link-menu'
-import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
-import { AccountPauseButton } from '../account-pause-button'
+import { AccountNameInlineEdit } from '../account-name-inline-edit'
+import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountRowActionButton } from '../provider-account-list'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -44,6 +44,8 @@ export function renderClaudeAccountRow(
     claudeAccounts,
     claudeAction,
     isRemoteAccountScope,
+    renameAccount,
+    renameTarget,
     renamingAccountKeys,
     runClaudeAccountAction,
     setRemoveClaudeTarget,
@@ -56,11 +58,18 @@ export function renderClaudeAccountRow(
     accountVisibilityOptions
   )
   const isReauthing = claudeAction === `reauth:${account.id}`
+  const isRemoving = claudeAction === `remove:${account.id}`
   const isBusy = claudeAction !== 'idle' || accountRuntimeUnavailable
+  const isEditing = renameTarget?.provider === 'claude' && renameTarget.id === account.id
+  const isRenaming = renamingAccountKeys.has(`claude:${account.id}`)
   const accountRuntimeView = getProviderAccountRuntime(account)
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('claude', account.id) === true
   const accountLabel = getManagedAccountPrimaryLabel(account)
+  const clearRenameTarget = (): void =>
+    setRenameTarget((current) =>
+      current?.provider === 'claude' && current.id === account.id ? null : current
+    )
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
@@ -100,7 +109,25 @@ export function renderClaudeAccountRow(
   return (
     <AccountCard
       key={account.id}
-      title={accountLabel}
+      title={
+        isEditing ? (
+          <AccountNameInlineEdit
+            displayName={account.displayName ?? null}
+            fallbackLabel={account.email}
+            t={t}
+            onCancel={clearRenameTarget}
+            onSave={(displayName) => {
+              clearRenameTarget()
+              void renameAccount(
+                renameTargetFor('claude', account, accountRuntimeView),
+                displayName
+              )
+            }}
+          />
+        ) : (
+          accountLabel
+        )
+      }
       orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
@@ -109,6 +136,8 @@ export function renderClaudeAccountRow(
       }
       active={isActive}
       paused={isPaused}
+      editing={isEditing}
+      renaming={isRenaming}
       detail={
         subtitle ? (
           <span className="truncate" title={subtitle}>
@@ -131,20 +160,6 @@ export function renderClaudeAccountRow(
       selectDisabled={isBusy || account.needsSignIn}
       actions={
         <>
-          {pauseControl ? (
-            <AccountPauseButton
-              paused={isPaused}
-              disabled={claudeAction === `remove:${account.id}`}
-              onToggle={() => pauseControl.toggle('claude', account.id)}
-              t={t}
-            />
-          ) : null}
-          <AccountRenameButton
-            t={t}
-            disabled={claudeAction === `remove:${account.id}`}
-            pending={renamingAccountKeys.has(`claude:${account.id}`)}
-            onRename={() => setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))}
-          />
           {canOfferClaudeSignInLink(accountRuntimeView.runtime) ? (
             <ButtonGroup>
               <AccountRowActionButton
@@ -176,18 +191,33 @@ export function renderClaudeAccountRow(
               pending={isReauthing}
             />
           )}
-          <AccountRowActionButton
-            icon={<Trash2 className="size-3.5" />}
-            label={t('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
-            onClick={(event) => {
-              event.stopPropagation()
-              setRemoveClaudeTarget({
-                id: account.id,
-                runtime: getProviderAccountRuntime(account)
-              })
+          <AccountRowMoreMenu
+            accountLabel={accountLabel}
+            t={t}
+            rename={{
+              disabled: isRemoving,
+              pending: isRenaming,
+              onRename: () =>
+                setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))
             }}
-            disabled={isBusy}
-            destructive
+            pause={
+              pauseControl
+                ? {
+                    paused: isPaused,
+                    disabled: isRemoving,
+                    onToggle: () => pauseControl.toggle('claude', account.id)
+                  }
+                : undefined
+            }
+            remove={{
+              label: t('accounts.rowMenu.remove', 'Remove…'),
+              disabled: isBusy,
+              onRemove: () =>
+                setRemoveClaudeTarget({
+                  id: account.id,
+                  runtime: getProviderAccountRuntime(account)
+                })
+            }}
           />
         </>
       }

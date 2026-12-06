@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import en from '@/i18n/locales/en.json'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -15,6 +16,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
   useAppStore.setState({ settingsSearchQuery: '' })
 })
+
+const PAUSE_LABEL = en.accounts.pause.pause
+const RESUME_LABEL = en.accounts.pause.resume
+const isPauseOrResumeLabel = (name: string): boolean =>
+  name === PAUSE_LABEL || name === RESUME_LABEL
+
+async function openMoreMenu(label: string): Promise<void> {
+  const trigger = await screen.findByRole('button', { name: `More actions for ${label}` })
+  fireEvent.keyDown(trigger, { key: 'Enter' })
+  await screen.findByRole('menu')
+}
+
+function closeMenu(): void {
+  const menu = screen.queryByRole('menu')
+  if (menu) {
+    fireEvent.keyDown(menu, { key: 'Escape' })
+  }
+}
 
 it.each(['Claude', 'Codex', 'Antigravity'])(
   'shows %s reorder controls only with automatic switching on',
@@ -86,20 +105,26 @@ it.each(['Claude', 'Codex', 'Antigravity'])(
       </TooltipProvider>
     )
     const grips = () => screen.queryAllByRole('button', { name: /^Reorder / })
-    const pauseButtons = () => screen.queryAllByRole('button', { name: /^(Pause|Resume)$/ })
+    const pauseMenuItems = () => screen.queryAllByRole('menuitem', { name: isPauseOrResumeLabel })
     const { rerender } = render(pane(settings))
     await screen.findByText('second@example.test')
     expect(grips()).toHaveLength(0)
-    expect(pauseButtons()).toHaveLength(0)
+    await openMoreMenu('second@example.test')
+    expect(pauseMenuItems()).toHaveLength(0)
+    closeMenu()
 
     const enabled = { ...settings, automaticAccountSwitching: true }
     rerender(pane(enabled))
     expect(grips()).toHaveLength(2)
-    expect(pauseButtons()).toHaveLength(2)
+    await openMoreMenu('second@example.test')
+    expect(pauseMenuItems()).toHaveLength(1)
+    closeMenu()
 
     rerender(pane({ ...enabled, automaticAccountSwitching: false }))
     expect(grips()).toHaveLength(0)
-    expect(pauseButtons()).toHaveLength(0)
+    await openMoreMenu('second@example.test')
+    expect(pauseMenuItems()).toHaveLength(0)
+    closeMenu()
   }
 )
 
@@ -238,7 +263,9 @@ it.each([
     }
     expect(screen.queryAllByRole('button', { name: /^Reorder / })).toHaveLength(expectedGrips)
     // Older hosts omit pausedAccounts from hostSettingWrites so the pause control stays hidden.
-    expect(screen.queryAllByRole('button', { name: /^(Pause|Resume)$/ })).toHaveLength(0)
+    await openMoreMenu('second@example.test')
+    expect(screen.queryAllByRole('menuitem', { name: isPauseOrResumeLabel })).toHaveLength(0)
+    closeMenu()
   }
 )
 
@@ -306,11 +333,15 @@ it('allows manually selecting a paused account without resuming it', async () =>
     </TooltipProvider>
   )
   const cardButton = (await screen.findByText('first@example.test')).closest('button')!
-  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+  await openMoreMenu('first@example.test')
+  expect(screen.getByRole('menuitem', { name: RESUME_LABEL })).toBeTruthy()
+  closeMenu()
   fireEvent.click(cardButton)
   await screen.findByText('Active')
   expect(select).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'first' }))
-  expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy()
+  await openMoreMenu('first@example.test')
+  expect(screen.getByRole('menuitem', { name: RESUME_LABEL })).toBeTruthy()
+  closeMenu()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
 })
 
@@ -428,8 +459,11 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
       />
     </TooltipProvider>
   )
+  await screen.findByRole('switch', { name: 'Switch accounts automatically' })
   await screen.findByText('first@example.test')
-  expect(await screen.findAllByRole('button', { name: 'Pause' })).toHaveLength(2)
+  await openMoreMenu('second@example.test')
+  expect(await screen.findByRole('menuitem', { name: PAUSE_LABEL })).toBeTruthy()
+  closeMenu()
 
   // Another desktop pauses 'second' during a gap; stream ready or combined settingsChanged emits one event.
   const callsBeforeEvent = settingsGetCalls
@@ -439,6 +473,8 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
       detail: { hostId: toRuntimeExecutionHostId(environmentId) }
     })
   )
-  expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy()
-  expect(settingsGetCalls - callsBeforeEvent).toBe(1)
+  await waitFor(() => expect(settingsGetCalls - callsBeforeEvent).toBe(1))
+  await openMoreMenu('second@example.test')
+  expect(await screen.findByRole('menuitem', { name: RESUME_LABEL })).toBeTruthy()
+  closeMenu()
 })

@@ -8309,7 +8309,6 @@
           "0c7f915b01": "Gemini CLI 자격 증명 사용",
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
-          "db209ee572": "제거",
           "8a0f870153": "재인증",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
           "589eba1eee": "재인증 필요",
@@ -25867,12 +25866,6 @@
     },
     "rename": {
       "action": "이름 바꾸기",
-      "title": "계정 이름 변경",
-      "description": "Orca에 표시되는 이름만 바뀝니다. 비워 두면 {{email}}이(가) 표시됩니다.",
-      "label": "표시 이름",
-      "reset": "기본값으로 재설정",
-      "cancel": "취소",
-      "save": "저장",
       "unsupportedHost": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요."
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",

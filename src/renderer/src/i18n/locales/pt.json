@@ -5905,7 +5905,6 @@
           "0c7f915b01": "Usar credenciais da Gemini CLI",
           "973741a871": "Configure as opções do provedor Gemini.",
           "0c64dc2a64": "Gemini",
-          "db209ee572": "Remover",
           "8a0f870153": "Reautenticar",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
@@ -26532,12 +26531,6 @@
     },
     "rename": {
       "action": "Renomear",
-      "title": "Renomear conta",
-      "description": "Só muda o nome que o Orca mostra. Deixe em branco para mostrar {{email}}.",
-      "label": "Nome de exibição",
-      "reset": "Restaurar padrão",
-      "cancel": "Cancelar",
-      "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
     },
     "lastSignedInTooltip": "Último login: {{value0}}",

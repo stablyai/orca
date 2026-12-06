@@ -9126,7 +9126,6 @@
           "0c7f915b01": "Gemini CLI kimlik bilgilerini kullan",
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
-          "db209ee572": "Kaldır",
           "8a0f870153": "Yeniden kimlik doğrula",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
@@ -26100,12 +26099,6 @@
     },
     "rename": {
       "action": "Yeniden adlandır",
-      "title": "Hesabı yeniden adlandır",
-      "description": "Yalnızca Orca’da görünen ad değişir. {{email}} adresinin görünmesi için bu alanı boş bırakın.",
-      "label": "Görünen Ad",
-      "reset": "Varsayılana sıfırla",
-      "cancel": "İptal",
-      "save": "Kaydet",
       "unsupportedHost": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
     },
     "lastSignedInTooltip": "Son oturum açma: {{value0}}",

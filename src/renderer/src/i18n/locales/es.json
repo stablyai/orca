@@ -8502,7 +8502,6 @@
           "0c7f915b01": "Usar credenciales de Gemini CLI",
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
-          "db209ee572": "Eliminar",
           "8a0f870153": "Volver a autenticar",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
           "589eba1eee": "Necesita volver a autenticarse",
@@ -25593,12 +25592,6 @@
     },
     "rename": {
       "action": "Cambiar nombre",
-      "title": "Cambiar el nombre de la cuenta",
-      "description": "Solo cambia el nombre que muestra Orca. Déjalo vacío para mostrar {{email}}.",
-      "label": "Nombre visible",
-      "reset": "Restablecer al predeterminado",
-      "cancel": "Cancelar",
-      "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
     },
     "lastSignedInTooltip": "Último inicio de sesión: {{value0}}",

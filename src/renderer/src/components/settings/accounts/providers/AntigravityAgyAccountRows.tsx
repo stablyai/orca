@@ -1,9 +1,6 @@
 import { AlertCircle, Eye, RefreshCw, Save, UserPlus } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type {
-  AntigravityAccountState,
-  AntigravityAccountSummary
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -11,9 +8,12 @@ import { Label } from '../../../ui/label'
 import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
-import type { AccountsPanePaused } from '../account-pause-button'
+import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
-import { AntigravitySavedAccountCard } from './AntigravitySavedAccountCard'
+import {
+  AntigravitySavedAccountCard,
+  type AntigravityAccountRename
+} from './AntigravitySavedAccountCard'
 
 export type AntigravityAccountAction = 'List' | 'ReadCurrent' | 'AddCurrent' | 'Select' | 'Remove'
 
@@ -29,8 +29,7 @@ export function AntigravityAgyAccountRows({
   windowsHost,
   run,
   reorder,
-  renamingAccountIds,
-  onRename,
+  rename,
   pause,
   signIn
 }: {
@@ -40,8 +39,7 @@ export function AntigravityAgyAccountRows({
   windowsHost: boolean
   run: (action: AntigravityAccountAction, accountId?: string) => void
   reorder?: (accountIds: string[]) => void
-  renamingAccountIds?: ReadonlySet<string>
-  onRename?: (account: AntigravityAccountSummary) => void
+  rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
@@ -344,13 +342,12 @@ export function AntigravityAgyAccountRows({
               signInAlert={signInAlert}
               note={note}
               busy={busy}
-              renaming={renamingAccountIds?.has(account.id) === true}
+              rename={rename}
               signInAgain={signInAgain}
               savedAccountFallback={savedAccountFallback}
               t={t}
               onSelect={() => run('Select', account.id)}
               onRemove={() => run('Remove', account.id)}
-              onRename={onRename ? () => onRename(account) : undefined}
             />
           )
         }}

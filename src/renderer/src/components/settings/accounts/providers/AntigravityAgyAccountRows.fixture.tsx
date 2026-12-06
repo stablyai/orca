@@ -66,7 +66,13 @@ function rows(
           busy={false}
           windowsHost={options.windowsHost ?? false}
           run={() => {}}
-          onRename={() => {}}
+          rename={{
+            editingId: null,
+            pendingIds: new Set(),
+            start: () => {},
+            save: () => {},
+            cancel: () => {}
+          }}
           {...(options.signIn ? { signIn: options.signIn } : {})}
         />
       </SettingsGroup>

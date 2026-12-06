@@ -8191,7 +8191,6 @@
           "0c7f915b01": "Gemini CLI 認証情報を使用する",
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
-          "db209ee572": "削除",
           "8a0f870153": "再認証",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
           "589eba1eee": "再認証が必要です",
@@ -25532,12 +25531,6 @@
     },
     "rename": {
       "action": "名前を変更",
-      "title": "アカウント名を変更",
-      "description": "Orca での表示名だけが変わります。空欄にすると {{email}} が表示されます。",
-      "label": "表示名",
-      "reset": "デフォルトにリセット",
-      "cancel": "キャンセル",
-      "save": "保存",
       "unsupportedHost": "この設定を変更するには、{{host}} の Orca を更新してください。"
     },
     "lastSignedInTooltip": "最終サインイン: {{value0}}",

@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -43,6 +43,8 @@ export function AccountCard({
   tags,
   active = false,
   paused = false,
+  editing = false,
+  renaming = false,
   attention,
   detail,
   tooltip,
@@ -56,6 +58,9 @@ export function AccountCard({
   tags?: React.ReactNode
   active?: boolean
   paused?: boolean
+  /** Renders the body as a non-selecting container while editing the account name inline. */
+  editing?: boolean
+  renaming?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
   /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
@@ -68,14 +73,25 @@ export function AccountCard({
   const body = (
     <>
       <div className="flex min-w-0 items-center gap-1.5">
-        <span
-          className={cn(
-            'truncate text-sm font-medium',
-            paused && 'text-muted-foreground opacity-75'
-          )}
-        >
-          {title}
-        </span>
+        {editing ? (
+          <div className="min-w-0 text-sm font-medium">{title}</div>
+        ) : (
+          <span
+            className={cn(
+              'truncate text-sm font-medium',
+              paused && 'text-muted-foreground opacity-75',
+              renaming && 'opacity-60'
+            )}
+          >
+            {title}
+          </span>
+        )}
+        {renaming && !editing ? (
+          <Loader2
+            className="size-3 shrink-0 animate-spin text-muted-foreground"
+            aria-hidden="true"
+          />
+        ) : null}
         {tags}
         {active ? (
           <AccountCardTag tone="active">
@@ -100,24 +116,26 @@ export function AccountCard({
       ) : null}
     </>
   )
-  const primaryContent = onSelect ? (
-    <button
-      type="button"
-      onClick={() => {
-        if (selectDisabled) {
-          return
-        }
-        onSelect()
-      }}
-      aria-disabled={selectDisabled || undefined}
-      // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
-      className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
-    >
-      {body}
-    </button>
-  ) : (
-    <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
-  )
+  const primaryContent =
+    onSelect && !editing ? (
+      <button
+        type="button"
+        data-account-card-primary=""
+        onClick={() => {
+          if (selectDisabled) {
+            return
+          }
+          onSelect()
+        }}
+        aria-disabled={selectDisabled || undefined}
+        // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
+        className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
+      >
+        {body}
+      </button>
+    ) : (
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
+    )
   const content = (
     <div
       className={cn(
@@ -125,7 +143,7 @@ export function AccountCard({
         orderHandle ? 'flex-1' : 'w-full'
       )}
     >
-      {tooltip ? (
+      {tooltip && !editing ? (
         <Tooltip>
           <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
@@ -144,6 +162,7 @@ export function AccountCard({
   )
   return (
     <div
+      data-account-card=""
       className={cn(
         '@container relative rounded-md border px-3 py-2.5 transition-colors',
         orderHandle && 'pl-6',
@@ -151,7 +170,10 @@ export function AccountCard({
           ? 'border-destructive/50 bg-destructive/5'
           : active
             ? 'border-foreground/20 bg-accent/15'
-            : cn('border-border/70', onSelect && 'hover:border-border hover:bg-accent/8')
+            : cn(
+                'border-border/70',
+                onSelect && !editing && 'hover:border-border hover:bg-accent/8'
+              )
       )}
     >
       {orderHandle ? (

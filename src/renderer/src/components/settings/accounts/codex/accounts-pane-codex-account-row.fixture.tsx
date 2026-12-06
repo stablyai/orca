@@ -49,6 +49,8 @@ function model(signInStale: boolean): AccountsPaneSectionModel {
       : null,
     codexRateLimitTarget: { runtime: 'host', wslDistro: null },
     isRemoteAccountScope: false,
+    renameAccount: async () => {},
+    renameTarget: null,
     renamingAccountKeys: new Set<string>(),
     runCodexAccountAction: async () => {},
     setRemoveCodexTarget: () => {},

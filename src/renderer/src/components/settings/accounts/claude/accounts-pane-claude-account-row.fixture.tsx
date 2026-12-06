@@ -45,6 +45,8 @@ const model = {
   claudeAccounts: { accounts, activeAccountId: 'work' },
   claudeAction: 'idle',
   isRemoteAccountScope: false,
+  renameAccount: async () => {},
+  renameTarget: null,
   renamingAccountKeys: new Set<string>(),
   runClaudeAccountAction: async () => {},
   setRemoveClaudeTarget: () => {},
