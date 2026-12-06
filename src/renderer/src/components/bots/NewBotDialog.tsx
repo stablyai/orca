@@ -27,7 +27,7 @@ import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
-import { NewBotDialogFooter } from './NewBotDialogFooter'
+import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
 import { NewBotPictureButton } from './NewBotPictureButton'
@@ -67,7 +67,11 @@ import {
   sharedMascot,
   sharedPicturePng
 } from './sharing/new-bot-from-share'
-import { BotProjectPicker, useBotProjectSelection } from './BotProjectPicker'
+import {
+  BotHostedAddProjectDialog,
+  BotProjectPicker,
+  useNewBotProjectField
+} from './BotProjectPicker'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
 
@@ -135,13 +139,18 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
-  const projectSelection = useBotProjectSelection(hostId, initialProjectId)
+  const projectField = useNewBotProjectField(
+    hostId,
+    initialProjectId,
+    offerAcceptance?.sourceHostId,
+    nameRef
+  )
 
   const hasUnsavedDraft = hasUnsavedNewBotDraft(
     {
       typedName,
       draft,
-      setupDirty: picture.dirty || agentSetup.dirty || projectSelection.dirty,
+      setupDirty: picture.dirty || agentSetup.dirty || projectField.dirty,
       skills: kept
     },
     { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
@@ -151,7 +160,7 @@ export function NewBotDialog({
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
     setAddHostMode(null)
-    projectSelection.reset()
+    projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
     picture.reset()
@@ -194,7 +203,7 @@ export function NewBotDialog({
           createNewBotFromShare(
             fromShare,
             hostId,
-            { name: trimmedName, setup, intent, projectId: projectSelection.projectId },
+            { name: trimmedName, setup, intent, projectId: projectField.projectId },
             picture
           )
         )
@@ -216,7 +225,7 @@ export function NewBotDialog({
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
-            ...(projectSelection.projectId ? { projectId: projectSelection.projectId } : {}),
+            ...(projectField.projectId ? { projectId: projectField.projectId } : {}),
             ...(takingOver ? { takingOver } : {})
           }).then((created) => created && picture.saveUpload(created))
         )
@@ -248,13 +257,9 @@ export function NewBotDialog({
   const shownOrigin = useShareOrigin(fromShare) ?? origin
   const pictureButton = { picture, intake, submitted, generate: face, disabled: creating }
   const showTemplateLink = !proposal && !fromShare && !fromTemplates && !name && !draft.purpose
-  // A mascot's band is its tile color; a picture's is its background's, read when it was taken in.
   const band = picture.shownUpload
     ? pictureTintFor(picture.shownUpload)
     : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
-  const bandStyle: React.CSSProperties & { '--new-bot-band': string } = {
-    '--new-bot-band': band ?? DEFAULT_BOT_AVATAR_COLOR
-  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -285,13 +290,7 @@ export function NewBotDialog({
           }
         }}
       >
-        {band === null ? null : (
-          <div
-            aria-hidden
-            style={bandStyle}
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[84px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_46%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_26%,transparent),transparent)]"
-          />
-        )}
+        <NewBotTopBand band={band} />
         <DialogHeader>
           <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
           {shownOrigin ? <DialogDescription>{shownOrigin}</DialogDescription> : null}
@@ -366,8 +365,7 @@ export function NewBotDialog({
             />
             <BotProjectPicker
               hostId={hostId}
-              value={projectSelection.projectId ?? null}
-              onChange={projectSelection.setProjectId}
+              field={projectField}
               onManageProjects={handleManageProjects}
               disabled={creating}
             />
@@ -411,6 +409,7 @@ export function NewBotDialog({
       {addHostMode ? (
         <AddRemoteHostDialog mode={addHostMode} onOpenChange={setAddHostMode} />
       ) : null}
+      <BotHostedAddProjectDialog field={projectField} />
     </Dialog>
   )
 }

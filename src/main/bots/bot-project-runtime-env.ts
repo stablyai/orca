@@ -32,12 +32,23 @@ export function mergeBotEffectiveSkillRepoIds(
   }
   const seen = new Set<string>(base)
   const out: string[] = []
-  for (const member of project.members ?? []) {
-    if (!member.repoId || seen.has(member.repoId)) {
-      continue
+  const addRepoId = (repoId: string | null | undefined): void => {
+    if (!repoId || seen.has(repoId)) {
+      return
     }
-    seen.add(member.repoId)
-    out.push(member.repoId)
+    seen.add(repoId)
+    out.push(repoId)
+  }
+  for (const member of project.members ?? []) {
+    addRepoId(member.repoId)
+  }
+  for (const repoId of project.sourceRepoIds ?? []) {
+    addRepoId(repoId)
+  }
+  for (const setup of store.getProjectHostSetups()) {
+    if (setup.projectId === project.id) {
+      addRepoId(setup.repoId)
+    }
   }
   return [...out, ...base]
 }
