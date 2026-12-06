@@ -104,8 +104,12 @@ async function ended(
     usageLimitCut(): Promise<unknown>
   }>
 ) {
-  await eventually(async () => expect(await (await reads()).pendingSubmissions()).toEqual([]))
-  expect(await (await reads()).usageLimitCut()).toBeNull()
+  // The refusal's commit can land just after its send stops being pending: wait for both.
+  await eventually(async () => {
+    const current = await reads()
+    expect(await current.pendingSubmissions()).toEqual([])
+    expect(await current.usageLimitCut()).toBeNull()
+  })
   expect(await rig!.host.readUsageLimitContinue(SESSION)).not.toMatchObject({ state: 'scheduled' })
 }
 
