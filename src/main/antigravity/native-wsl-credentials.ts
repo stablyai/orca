@@ -25,25 +25,43 @@ encoded=$(base64 < "$f") || { echo unsafe; exit 0; }
 printf 'present:%s\\n' "$encoded" | tr -d '\\n'
 `
 
-// Compare-and-swap inside the guest: $1 is the expected file's sha256, or - for none.
+// Why: agy does not honor locks, so the hash check must cover the file the publish replaces.
+// $1 is the sha256 of the login the switch read, or - when none existed.
 const WRITE_SCRIPT = `
 set -eu
 f=${FILE}
+digest() { sha256sum < "$1" | cut -d ' ' -f 1; }
 current=-
 if [ -e "$f" ] || [ -L "$f" ]; then
   if [ -L "$f" ] || [ ! -f "$f" ]; then exit ${CONFLICT_EXIT}; fi
-  current=$(sha256sum < "$f" | cut -d ' ' -f 1)
+  current=$(digest "$f")
 fi
 [ "$current" = "$1" ] || exit ${CONFLICT_EXIT}
 umask 077
 dir=$(dirname -- "$f")
 mkdir -p -- "$dir"
 tmp=$(mktemp "$dir/.antigravity-oauth-token.XXXXXX")
-trap 'rm -f -- "$tmp"' EXIT
+displaced=
+# Why: a switch stopped between moving the login aside and publishing must not leave agy logged out.
+trap 'rm -f -- "$tmp"; if [ -n "$displaced" ] && [ -s "$displaced" ] && [ ! -e "$f" ]; then mv -- "$displaced" "$f"; fi; [ -z "$displaced" ] || [ -s "$displaced" ] || rm -f -- "$displaced"' EXIT
+trap 'exit 130' HUP INT TERM
 cat > "$tmp"
 chmod 600 "$tmp"
-mv -f -- "$tmp" "$f"
-trap - EXIT
+if [ "$current" = - ]; then
+  ln -- "$tmp" "$f" || exit ${CONFLICT_EXIT}
+  exit 0
+fi
+# Why: probes hard-link support, so a filesystem without it fails before the live file moves.
+ln -- "$tmp" "$tmp.link"
+rm -f -- "$tmp.link"
+displaced=$(mktemp "$dir/.antigravity-oauth-token.displaced.XXXXXX")
+mv -f -- "$f" "$displaced" || { rm -f -- "$displaced"; exit ${CONFLICT_EXIT}; }
+if [ "$(digest "$displaced")" = "$1" ] && ln -- "$tmp" "$f" 2>/dev/null; then
+  rm -f -- "$displaced"
+  exit 0
+fi
+if ln -- "$displaced" "$f" 2>/dev/null; then rm -f -- "$displaced"; fi
+exit ${CONFLICT_EXIT}
 `
 
 type WslCredentialDeps = {
