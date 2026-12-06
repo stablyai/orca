@@ -369,6 +369,7 @@ export function MobileBotGroupRoom({
         onClose={() => setMenu(null)}
         onDeleted={() => router.back()}
         onError={setError}
+        hostName={hostName}
       />
       {itemsOnPhone ? (
         <MobileBotGroupItems
