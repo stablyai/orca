@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import {
   createQueuedMessageTestRig,
@@ -74,7 +73,7 @@ it('retries a held pick on its own agent, switching first', async () => {
   await current.settleAccepted(running, 'running')
   await eventually(async () =>
     expect(await card(current, messageId)).toMatchObject({
-      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      state: 'returned'
     })
   )
   const before = current.dispatch.mock.calls.length
@@ -133,7 +132,7 @@ it('sends a saved picked card now with its own options once switching is off, as
   await current.settleAccepted(running, 'running')
   await eventually(async () =>
     expect(await card(current, messageId)).toMatchObject({
-      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      state: 'returned'
     })
   )
   const before = current.dispatch.mock.calls.length
