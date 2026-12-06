@@ -55,6 +55,7 @@ export default function AppearanceSettingsScreen() {
           <ListRow
             key={value}
             title={label}
+            role="radio"
             selected={preference === value}
             onPress={() => {
               void setMobileAppearancePreference(value).catch(() => {})
@@ -75,6 +76,7 @@ export default function AppearanceSettingsScreen() {
           <ListRow
             key={value}
             title={label}
+            role="radio"
             selected={usageDisplay === value}
             onPress={() => setUsagePercentageDisplay(value)}
           />

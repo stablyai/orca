@@ -153,6 +153,7 @@ export function VoiceTranscribeOnSection() {
       <ListRow
         key="automatic"
         title={t('settings.voiceTranscribeOn.automatic', 'Automatic')}
+        role="radio"
         selected={preference === 'automatic'}
         onPress={() => choose('automatic')}
       />
@@ -160,6 +161,7 @@ export function VoiceTranscribeOnSection() {
         key="phone"
         title={t('settings.voiceTranscribeOn.phone', 'This phone')}
         subtitle={phoneStatusText(phone, t, intlLocale)}
+        role="radio"
         selected={preference === 'phone'}
         disabled={phone?.status === 'unsupported'}
         onPress={() => choose('phone')}
@@ -167,6 +169,7 @@ export function VoiceTranscribeOnSection() {
       <ListRow
         key="computer"
         title={t('settings.voiceTranscribeOn.computer', 'Computer')}
+        role="radio"
         selected={preference === 'computer'}
         onPress={() => choose('computer')}
       />

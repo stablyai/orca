@@ -17,7 +17,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import type { BarOpacity } from '../ui/components/Bar'
-import { LargeTitle } from '../ui/components/Bar'
+import { Bar, LargeTitle } from '../ui/components/Bar'
 import { IconButton } from '../ui/components/IconButton'
 import { ListRow, ListRowSeparatorContext } from '../ui/components/ListRow'
 import { ListSection } from '../ui/components/ListSection'
@@ -37,7 +37,7 @@ type SettingsNavBarProps = {
   hairline?: boolean | BarOpacity
 }
 
-// Paper's Bar row (44, 88 symbol sides) drawn on the grouped page, which Bar's surfaces don't cover.
+/** A settings page's bar: Back, the centred title, and up to two buttons, on the grouped background. */
 export function SettingsNavBar({
   title,
   onBack,
@@ -47,41 +47,23 @@ export function SettingsNavBar({
   hairline = false
 }: SettingsNavBarProps) {
   const t = useMobileTranslation()
-  const hairlineOpacity = typeof hairline === 'boolean' ? (hairline ? 1 : 0) : hairline
   return (
     <NavBarButtonOnSheetContext.Provider value>
-      <View className="bg-background-grouped">
-        <View className="h-11 flex-row items-center px-1">
-          <View className="w-22 flex-row items-center">
-            <IconButton
-              icon={ChevronLeft}
-              accessibilityLabel={t('common.back', 'Back')}
-              onPress={onBack}
-            />
-          </View>
-          <View className="min-w-0 flex-1 basis-0 items-center">
-            {center ?? (
-              <Animated.View
-                style={titleOpacity === undefined ? undefined : { opacity: titleOpacity }}
-              >
-                <Text
-                  variant="headline"
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  accessibilityRole="header"
-                  className="text-center"
-                >
-                  {title}
-                </Text>
-              </Animated.View>
-            )}
-          </View>
-          <View className="w-22 flex-row items-center justify-end">{trailing}</View>
-        </View>
-        <Animated.View style={{ opacity: hairlineOpacity }} pointerEvents="none">
-          <View className="bg-separator" style={{ height: StyleSheet.hairlineWidth }} />
-        </Animated.View>
-      </View>
+      <Bar
+        surface="grouped"
+        title={title}
+        center={center}
+        leading={
+          <IconButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('common.back', 'Back')}
+            onPress={onBack}
+          />
+        }
+        trailing={trailing}
+        titleOpacity={titleOpacity}
+        hairline={hairline}
+      />
     </NavBarButtonOnSheetContext.Provider>
   )
 }

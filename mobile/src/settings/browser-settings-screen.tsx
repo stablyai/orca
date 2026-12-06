@@ -122,6 +122,7 @@ export default function BrowserSettingsScreen({
             key={option.value}
             title={option.label}
             subtitle={option.subtitle}
+            role="radio"
             selected={linkMode === option.value}
             onPress={() => selectLinkMode(option.value)}
           />
