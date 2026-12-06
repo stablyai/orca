@@ -10,8 +10,7 @@ import {
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
 import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
-import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
-import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
+import { sleepWorktreesAfterMenuClose } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -200,34 +199,27 @@ export function useWorktreeContextMenuCommands(args: {
       telemetrySource: 'sidebar'
     })
   }, [args])
-  const sleepWorktreesAfterMenuClose = useCallback(
+  const sleepAfterMenuClose = useCallback(
     (worktrees: readonly Worktree[]) => {
       args.setMenuOpenState(false)
-      const worktreeIds = worktrees.map((worktree) => worktree.id)
-      // Why confirm: a twin's copies share one id, so this also sleeps copies the user didn't pick.
-      const hostIds = collectTwinHostsAlsoSlept(args.getState(), worktrees)
-      if (hostIds.length > 0) {
-        args.openModal('confirm-sleep-twin', { worktreeIds, hostIds })
-        return
-      }
-      window.setTimeout(() => void runSleepWorktrees(worktreeIds), 50)
+      sleepWorktreesAfterMenuClose(worktrees)
     },
     [args]
   )
   const handleCloseTerminals = useCallback(() => {
-    sleepWorktreesAfterMenuClose(args.sleepableWorktrees)
-  }, [args.sleepableWorktrees, sleepWorktreesAfterMenuClose])
+    sleepAfterMenuClose(args.sleepableWorktrees)
+  }, [args.sleepableWorktrees, sleepAfterMenuClose])
   const handleSleepSubtree = useCallback(() => {
-    sleepWorktreesAfterMenuClose(args.subtreeSleepableWorktrees)
-  }, [args.subtreeSleepableWorktrees, sleepWorktreesAfterMenuClose])
+    sleepAfterMenuClose(args.subtreeSleepableWorktrees)
+  }, [args.subtreeSleepableWorktrees, sleepAfterMenuClose])
   // Suspend VM with active descendants: this workspace sleeps too, even idle, so its VM suspends
   // once every child session on it has stopped.
   const handleSleepSubtreeWithVm = useCallback(() => {
-    sleepWorktreesAfterMenuClose([
+    sleepAfterMenuClose([
       args.worktree,
       ...args.subtreeSleepableWorktrees.filter((target) => target.id !== args.worktree.id)
     ])
-  }, [args.worktree, args.subtreeSleepableWorktrees, sleepWorktreesAfterMenuClose])
+  }, [args.worktree, args.subtreeSleepableWorktrees, sleepAfterMenuClose])
   const handleDelete = useCallback(() => {
     if (!args.openedDeleteTarget) {
       return
