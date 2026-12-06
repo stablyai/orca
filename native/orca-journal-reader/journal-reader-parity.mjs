@@ -8,6 +8,11 @@ import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 import { setTimeout as delay } from 'node:timers/promises'
 import { runForkFixtures } from './journal-reader-fork-fixtures.mjs'
+import {
+  runLegacyFixtures,
+  seedLegacyDb,
+  seedNewerLegacySession
+} from './journal-reader-legacy-fixtures.mjs'
 import { OPERATIONS, seedFixtureDb } from './journal-reader-fixtures.mjs'
 
 const [electronArg, rustArg] = process.argv.slice(2)
@@ -136,9 +141,11 @@ async function runChild(binary, native, projectRecords) {
     }
     const forkSteps = await runForkFixtures(sendRpc)
     answers.push(...forkSteps)
+    const legacySteps = await runLegacyFixtures(sendRpc)
+    answers.push(...legacySteps)
 
     if (native) {
-      for (const unsupported of [{ kind: 'conversion-prepare', sessionId: 'sess-a' }]) {
+      for (const unsupported of [{ kind: 'future-unknown-op' }]) {
         const id = ++nextId
         const replyPromise = nextMessage((msg) => msg.id === id)
         child.send({ id, operation: unsupported })
@@ -166,6 +173,8 @@ async function runChild(binary, native, projectRecords) {
 
 try {
   seedFixtureDb(dbPath)
+  seedLegacyDb(originalPath, dbPath)
+  seedNewerLegacySession(originalPath)
   const nodeAnswers = await runChild(electronArg, false)
   console.log(`Node passed ${OPERATIONS.length} reader request fixtures`)
   if (rustArg) {

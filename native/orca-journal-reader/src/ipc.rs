@@ -1,7 +1,12 @@
 use crate::fork_prepare::{ForkPreparation, ForkSession};
+use crate::legacy_import::{compare_legacy_chat, prepare_conversion, ConversionSession};
+use crate::legacy_proof::legacy_proof_reply;
+use crate::legacy_restore::source_corruption_or_refusal_tag;
+use crate::legacy_storage::{measure_conversion_storage, open_original, OriginalConnection};
 use crate::{database_read, point_read};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
@@ -30,6 +35,9 @@ pub enum ReadError {
 struct LaneState {
     conn: Connection,
     fork: Option<ForkSession>,
+    original_path: Option<String>,
+    original: Option<OriginalConnection>,
+    conversions: HashMap<i64, ConversionSession>,
 }
 
 impl From<rusqlite::Error> for ReadError {
@@ -64,10 +72,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let db_path = std::env::args()
         .nth(1)
         .ok_or("journal SQL reader requires a database path")?;
+    let original_path = std::env::args().nth(2);
 
     let channel = File::from(channel);
     serve(
         &db_path,
+        original_path.as_deref(),
         BufReader::new(channel.try_clone()?),
         BufWriter::new(channel),
     )
@@ -96,6 +106,7 @@ fn open_wal_readonly(db_path: &str) -> Result<Connection, ReadError> {
 
 fn serve(
     db_path: &str,
+    original_path: Option<&str>,
     reader: impl BufRead + Send + 'static,
     mut writer: impl Write + Send,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -113,14 +124,22 @@ fn serve(
 
     send_value(&mut writer, &json!({ "type": "ready" }))?;
     let writer = Mutex::new(writer);
+    let original_path = original_path.map(str::to_owned);
     std::thread::scope(|scope| -> io::Result<()> {
         let mut senders = Vec::with_capacity(READER_COUNT);
         for conn in connections {
             let (sender, receiver) = mpsc::sync_channel::<Value>(64);
             senders.push(sender);
             let writer = &writer;
+            let orig_path = original_path.clone();
             scope.spawn(move || {
-                let mut state = LaneState { conn, fork: None };
+                let mut state = LaneState {
+                    conn,
+                    fork: None,
+                    original_path: orig_path,
+                    original: None,
+                    conversions: HashMap::new(),
+                };
                 let mut shrunk = false;
                 loop {
                     match receiver.recv_timeout(IDLE_SHRINK_TIMEOUT) {
@@ -131,8 +150,11 @@ fn serve(
                             }
                         }
                         Err(RecvTimeoutError::Timeout) => {
-                            if !shrunk && state.fork.is_none() {
+                            if !shrunk && state.fork.is_none() && state.conversions.is_empty() {
                                 let _ = state.conn.execute_batch("PRAGMA shrink_memory;");
+                                if let Some(ref orig) = state.original {
+                                    let _ = orig.conn.execute_batch("PRAGMA shrink_memory;");
+                                }
                                 shrunk = true;
                             }
                         }
@@ -179,10 +201,19 @@ fn send_reply(
                     state.fork = Some(fork);
                 }
             }
+            let mut err_val = failure_json(&err);
+            let kind = operation["kind"].as_str().unwrap_or("");
+            if matches!(kind, "conversion-prepare" | "conversion-storage") {
+                if let Some(tag) = source_corruption_or_refusal_tag(&err) {
+                    if let Some(o) = err_val.as_object_mut() {
+                        o.insert("sourceContent".to_owned(), json!(tag));
+                    }
+                }
+            }
             json!({
                 "type": "failed",
                 "id": id,
-                "error": failure_json(&err),
+                "error": err_val,
             })
         }
     };
@@ -219,7 +250,7 @@ fn handle_operation(state: &mut LaneState, id: i64, operation: &Value) -> Result
     }
     match operation["kind"].as_str() {
         Some("fork-prepare") => {
-            if state.fork.is_some() {
+            if state.fork.is_some() || !state.conversions.is_empty() {
                 return Err(ReadError::Message(
                     "fork reader reservation is not exclusive".to_owned(),
                 ));
@@ -276,6 +307,53 @@ fn handle_operation(state: &mut LaneState, id: i64, operation: &Value) -> Result
             Ok(Value::Object(map))
         }
         Some("import-state") => point_read::import_state(&state.conn, operation),
+        Some("legacy-proof") => {
+            let orig = open_original(&mut state.original, state.original_path.as_deref())?;
+            legacy_proof_reply(orig, &state.conn, &operation["cursor"])
+        }
+        Some("legacy-compare") => {
+            let sid = operation["sessionId"].as_str().unwrap_or("");
+            let orig_res = open_original(&mut state.original, state.original_path.as_deref());
+            let result = compare_legacy_chat(orig_res, &state.conn, sid)?;
+            Ok(json!({ "type": "legacy-compare", "result": result }))
+        }
+        Some("conversion-prepare") => {
+            let sid = operation["sessionId"].as_str().unwrap_or("");
+            let orig = open_original(&mut state.original, state.original_path.as_deref())?;
+            if let Some((header, conv)) = prepare_conversion(orig, &state.conn, sid)? {
+                state.conversions.insert(id, conv);
+                Ok(json!({ "type": "prepared", "conversion": header }))
+            } else {
+                Ok(json!({ "type": "prepared", "conversion": Value::Null }))
+            }
+        }
+        Some("conversion-page") => {
+            let cid = operation["conversionId"].as_i64().unwrap_or(-1);
+            let Some(conv) = state.conversions.get_mut(&cid) else {
+                return Err(ReadError::Message(
+                    "journal conversion reader is no longer available".to_owned(),
+                ));
+            };
+            let page = conv.next_page();
+            if page.is_none() {
+                state.conversions.remove(&cid);
+            }
+            Ok(json!({ "type": "rows", "page": page.unwrap_or(Value::Null) }))
+        }
+        Some("conversion-release") => {
+            if let Some(cid) = operation["conversionId"].as_i64() {
+                state.conversions.remove(&cid);
+            }
+            Ok(json!({ "type": "released" }))
+        }
+        Some("conversion-storage") => {
+            let sid = operation["sessionId"].as_str();
+            let sized_at = operation["sizedAt"].as_str();
+            let orig = open_original(&mut state.original, state.original_path.as_deref())?;
+            let orig_name = state.original_path.as_deref().unwrap_or("");
+            let storage = measure_conversion_storage(orig_name, orig, &state.conn, sid, sized_at)?;
+            Ok(json!({ "type": "conversion-storage", "storage": storage }))
+        }
         _ => Err(ReadError::Unsupported),
     }
 }

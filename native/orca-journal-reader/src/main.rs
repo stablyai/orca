@@ -13,6 +13,14 @@ mod journal_item;
 #[cfg(unix)]
 mod journal_rules;
 #[cfg(unix)]
+mod legacy_import;
+#[cfg(unix)]
+mod legacy_proof;
+#[cfg(unix)]
+mod legacy_restore;
+#[cfg(unix)]
+mod legacy_storage;
+#[cfg(unix)]
 mod point_consumers;
 #[cfg(unix)]
 mod point_continuation;
