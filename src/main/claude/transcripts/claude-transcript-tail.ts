@@ -13,6 +13,10 @@ export type ClaudeTranscriptTail = {
   rows: Record<string, unknown>[]
   // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
   rewound: boolean
+  /** The stopping leaf row when matched by uuid, so catch-up can observe its message id too. */
+  leafRow?: Record<string, unknown>
+  /** Immediate causal parent of the `throughMessage` anchor, when matched by `throughMessage`. */
+  throughAnchorParent?: { uuid: string; row?: Record<string, unknown> }
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -25,6 +29,8 @@ export async function readClaudeTranscriptTail(input: {
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
    *  tail starts at its own rows, read again. */
   throughMessage?: string
+  /** Called when `throughMessage` appears on an earlier message too, proving it cannot anchor. */
+  onReusedThrough?: (messageId: string) => void
 }): Promise<ClaudeTranscriptTail | null> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
   const handle = await open(input.filePath, 'r')
@@ -33,30 +39,75 @@ export async function readClaudeTranscriptTail(input: {
     const { size } = await handle.stat()
     input.check()
     const newestFirst: Record<string, unknown>[] = []
+    const throughMarker =
+      input.throughMessage !== undefined ? Buffer.from(JSON.stringify(input.throughMessage)) : null
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
-    const seen: { through?: Record<string, unknown> } = {}
+    const seen: {
+      through?: Record<string, unknown>
+      tail?: ClaudeTranscriptTail
+      reused?: boolean
+    } = {}
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
     const ends = (row: Record<string, unknown>): ClaudeTranscriptTail | null => {
       if (input.throughMessage === undefined) {
         return row.uuid === input.leafUuid
-          ? mainChain(newestFirst.toReversed(), input.leafUuid)
+          ? { ...mainChain(newestFirst.toReversed(), input.leafUuid), leafRow: row }
           : null
       }
-      if (claudeRecord(row.message)?.id === input.throughMessage) {
+      const messageId = claudeRecord(row.message)?.id
+      if (seen.tail) {
+        if (messageId === input.throughMessage) {
+          seen.reused = true
+          input.onReusedThrough?.(input.throughMessage)
+          input.onLeafAbsent?.()
+          return null
+        }
+        return isClaudeConversationEntry(row) && parentOf(row) === '' ? seen.tail : null
+      }
+      if (messageId === input.throughMessage) {
         seen.through = row
         return null
       }
-      return seen.through ? mainChain(newestFirst.toReversed(), parentOf(seen.through)) : null
+      if (!seen.through || !isClaudeConversationEntry(row)) {
+        return null
+      }
+      const anchorParentUuid = parentOf(seen.through)
+      seen.tail = {
+        ...mainChain(newestFirst.toReversed(), anchorParentUuid),
+        ...(anchorParentUuid
+          ? {
+              throughAnchorParent: {
+                uuid: anchorParentUuid,
+                ...(row.uuid === anchorParentUuid ? { row } : {})
+              }
+            }
+          : {})
+      }
+      return parentOf(row) === '' ? seen.tail : null
     }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
     // A last line without its newline is a write still landing; it is left for the next read.
     let complete = false
-    const endLine = (): Record<string, unknown> | null => {
-      const row = complete ? parseRow(Buffer.concat(pieces.toReversed())) : null
+    const endLine = (head?: Buffer): Record<string, unknown> | null => {
+      const wasComplete = complete
+      const saved = pieces
       pieces = []
       complete = true
-      return row
+      if (!wasComplete) {
+        return null
+      }
+      const bytes =
+        saved.length === 0
+          ? (head ?? Buffer.alloc(0))
+          : Buffer.concat(
+              head && head.length > 0 ? [head, ...saved.toReversed()] : saved.toReversed()
+            )
+      // Once the anchor tail is built, only parse lines that actually mention `throughMessage`.
+      if (seen.tail && throughMarker && !bytes.includes(throughMarker)) {
+        return null
+      }
+      return parseRow(bytes)
     }
     let position = size
     while (position > 0) {
@@ -74,26 +125,39 @@ export async function readClaudeTranscriptTail(input: {
         if (chunk[index] !== 0x0a) {
           continue
         }
-        pieces.push(chunk.subarray(index + 1, end))
+        const row = endLine(chunk.subarray(index + 1, end))
         end = index
-        const row = endLine()
         const tail = row && ends(row)
+        if (seen.reused) {
+          return null
+        }
         if (tail) {
           return tail
         }
-        if (row) {
+        if (row && !seen.tail) {
           newestFirst.push(row)
         }
       }
       pieces.push(chunk.subarray(0, end))
+      // Finish inspecting only the already-read chunk once anchored; catch-up verifies compatibility
+      // against the saved row so large unique-id transcripts never pay extra disk reads.
+      if (seen.tail && position > 0) {
+        return seen.tail
+      }
     }
     const first = endLine()
     const tail = (first && ends(first)) ?? null
+    if (seen.reused) {
+      return null
+    }
     if (tail) {
       return tail
     }
-    if (first) {
+    if (first && !seen.tail) {
       newestFirst.push(first)
+    }
+    if (seen.tail) {
+      return seen.tail
     }
     if (seen.through) {
       return mainChain(newestFirst.toReversed(), parentOf(seen.through))
@@ -157,4 +221,11 @@ export function mainChain(rows: Record<string, unknown>[], leafUuid: string): Cl
     row = next
   }
   return { rows: chain.toReversed(), rewound }
+}
+
+/** A saved streamed block's message may have been cut short: its rows are read again. */
+export function claudeTranscriptLeaf(key: string): { throughMessage?: string } {
+  return key.startsWith('block:')
+    ? { throughMessage: key.slice('block:'.length, key.lastIndexOf(':')) }
+    : {}
 }

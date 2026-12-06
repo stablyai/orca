@@ -3,6 +3,7 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 import { claudeThinkingIdentity } from './claude-structured-item-translation'
+import type { ClaudeJournalSnapshot } from '../../subagents/claude-subagent-journaled-identities'
 
 const session = '584ed236-4030-4c59-b465-5c6c16668b6d'
 let uuid = 0
@@ -213,4 +214,150 @@ it("ends a reused id's thinking on its final frame's thinking row", () => {
     ]
   ])
   expect(retired).toEqual(new Set([claudeRow('block-2')]))
+})
+
+// Across an app restart or kept reattach, saved `block:<id>:<index>` rows (root and subagent) stay
+// protected from new messages, while a genuine unacked replay completes its unfollowed tail row.
+it('protects prior-turn and completed kept-turn blocks while allowing compatible unacked replays', () => {
+  const snapshot: ClaudeJournalSnapshot = {
+    canonicalByToolUse: [
+      ['launch-a', 'agent-a'],
+      ['launch-b', 'agent-a']
+    ],
+    attemptByAgent: [],
+    parents: [],
+    backgrounds: [],
+    subagents: [],
+    savedSourceBlocks: [
+      [session, 'msg_gemini'],
+      [session, 'msg_unacked'],
+      [session, 'msg_child']
+    ],
+    threadGoal: { goal: null, row: null }
+  }
+  const run = (keptTurnId?: string) => {
+    const rows = new Map<string, AgentJournalMessageItem>()
+    const retired = new Set<string>()
+    const journal = createClaudeJournalTranslator({
+      sink: {
+        appendItem: (identity, body) => {
+          if (body.kind === 'message') {
+            rows.set(agentJournalItemKey(identity), body)
+          }
+        },
+        appendTombstone: (identity) => {
+          retired.add(agentJournalItemKey(identity))
+        },
+        publish: () => {},
+        journalSnapshot: () => snapshot
+      }
+    })
+    if (keptTurnId) {
+      journal.adoptKept({
+        turn: { sessionId: session, turnId: keptTurnId, startedAt: 1, userItemId: 'u2' },
+        tools: [],
+        backgroundTasks: [],
+        subagentLaunches: new Map(),
+        sourceBlocks: [
+          {
+            sessionId: session,
+            messageId: 'msg_unacked',
+            index: 0,
+            kind: 'text',
+            text: 'Unacked',
+            agentId: null,
+            providerParentRef: null
+          },
+          {
+            sessionId: session,
+            messageId: 'msg_gemini',
+            index: 0,
+            kind: 'text',
+            text: 'Earlier ACKed step.',
+            agentId: null,
+            providerParentRef: null
+          },
+          {
+            sessionId: session,
+            messageId: 'msg_child',
+            index: 0,
+            kind: 'text',
+            text: 'Child',
+            agentId: 'agent-a',
+            providerParentRef: 'launch-a'
+          }
+        ]
+      })
+    }
+    return { journal, rows, retired }
+  }
+
+  // Cold resume: both root and subagent replies land on their own final frames, not saved blocks.
+  const cold = run()
+  const childFrames = gatewayReply(
+    { start: 's-child', block: 'b-child', end: 'f-child' },
+    { type: 'text', text: 'Child after restart.' }
+  ).map((frame) => ({
+    ...JSON.parse(JSON.stringify(frame).replaceAll('msg_gemini', 'msg_child')),
+    parent_tool_use_id: 'call_sub'
+  }))
+  for (const message of [
+    ...gatewayReply(
+      { start: 's-cold', block: 'b-cold', end: 'f-cold' },
+      { type: 'text', text: 'After restart.' }
+    ),
+    ...childFrames
+  ]) {
+    cold.journal.handle({ type: 'message', sessionId: 'orca', observedAt: 2_000, message })
+  }
+  expect([...cold.rows].filter(([key]) => !cold.retired.has(key))).toEqual([
+    [
+      claudeRow('f-cold'),
+      expect.objectContaining({ blocks: [{ type: 'text', text: 'After restart.' }] })
+    ],
+    [
+      claudeRow('f-child'),
+      expect.objectContaining({ blocks: [{ type: 'text', text: 'Child after restart.' }] })
+    ]
+  ])
+
+  // Kept reattach on turn-2: compatible unacked replay revises `block:msg_unacked:0`, while a new
+  // response reusing `msg_gemini` inside turn-2 and a sibling subagent `launch-b` sharing
+  // `msg_child`'s prefix cannot overwrite saved source blocks.
+  const kept = run('turn-2')
+  const unackedFrames = gatewayReply(
+    { start: 's-u', block: 'b-u', end: 'f-u' },
+    { type: 'text', text: 'Unacked replay.' }
+  ).map((frame) => JSON.parse(JSON.stringify(frame).replaceAll('msg_gemini', 'msg_unacked')))
+  const siblingChildFrames = gatewayReply(
+    { start: 's-sib', block: 'b-sib', end: 'f-sib' },
+    { type: 'text', text: 'Child from sibling B.' }
+  ).map((frame) => ({
+    ...JSON.parse(JSON.stringify(frame).replaceAll('msg_gemini', 'msg_child')),
+    parent_tool_use_id: 'launch-b'
+  }))
+  for (const message of [
+    ...unackedFrames,
+    ...gatewayReply(
+      { start: 's-k', block: 'b-k', end: 'f-k' },
+      { type: 'text', text: 'New turn-2 reply.' }
+    ),
+    ...siblingChildFrames
+  ]) {
+    kept.journal.handle({ type: 'message', sessionId: 'orca', observedAt: 2_000, message })
+  }
+  expect([...kept.rows].filter(([key]) => !kept.retired.has(key))).toEqual([
+    [
+      claudeRow('block:msg_unacked:0'),
+      expect.objectContaining({ blocks: [{ type: 'text', text: 'Unacked replay.' }] })
+    ],
+    [
+      claudeRow('f-k'),
+      expect.objectContaining({ blocks: [{ type: 'text', text: 'New turn-2 reply.' }] })
+    ],
+    [
+      claudeRow('f-sib'),
+      expect.objectContaining({ blocks: [{ type: 'text', text: 'Child from sibling B.' }] })
+    ]
+  ])
 })

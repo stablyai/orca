@@ -1,6 +1,10 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import {
+  createClaudeSourceBlockClaims,
+  type ClaudeOpenedMessageIdDeps
+} from './claude-opened-message-ids'
 
 // Stream and final frames have different UUIDs; reconcile by message.id and block order to avoid duplicate rows.
 
@@ -36,6 +40,8 @@ type StreamedMessage = {
   messageId: string | null
   /** An earlier message in this stream carried `messageId`, so its blocks take frame ids. */
   reused: boolean
+  /** True only when `reused` came solely from a saved prior block (not an earlier live message). */
+  priorOnly: boolean
   /** The message's start was cut from a replay: it streams under a continuation id. */
   continuation: boolean
   stopped: boolean
@@ -50,11 +56,12 @@ export type ClaudeStreamedBlockRegistry = {
     sessionId: string
     parentToolUseId: string | null
     messageId: string | null
+    text?: string
   }) => StreamedBlock | null
   /** A continuation's final with no streamed block (the cut fell after its last delta) is saved
    *  under its own id; the stream's next `content_block_stop` names the saved row to move it to. */
   holdUnplaced: (
-    frame: { sessionId: string; parentToolUseId: string | null; messageId: string },
+    frame: { sessionId: string; parentToolUseId: string | null; messageId: string; text?: string },
     place: (row: AgentJournalItemIdentity) => void
   ) => void
   /** Places a held final at this stream frame's block stop; dropped at its message's boundary. */
@@ -76,27 +83,18 @@ function scopeKey(sessionId: string, parentToolUseId: string | null): string {
   return `${sessionId}/${parentToolUseId ?? ''}`
 }
 
+export type ClaudeStreamedBlockRegistryDeps = ClaudeOpenedMessageIdDeps
+
 export function createClaudeStreamedBlockRegistry(
-  blockType: 'text' | 'thinking' = 'text'
+  blockType: 'text' | 'thinking' = 'text',
+  deps: ClaudeStreamedBlockRegistryDeps = {}
 ): ClaudeStreamedBlockRegistry {
   const messages = new Map<string, StreamedMessage>()
   const unplaced = new Map<
     string,
-    { messageId: string; place: (row: AgentJournalItemIdentity) => void }
+    { messageId: string; text?: string; place: (row: AgentJournalItemIdentity) => void }
   >()
-  // Some gateways give every message one id, so a second message under an id is another message.
-  const opened = new Set<string>()
-  /** Block indexes by message id, for each source block a continuation took. */
-  const moved = new Map<string, Set<number>>()
-  const claimSourceBlock = (messageId: string, index: number): boolean => {
-    if (opened.has(messageId) || moved.get(messageId)?.has(index)) {
-      return false
-    }
-    const blocks = moved.get(messageId) ?? new Set<number>()
-    blocks.add(index)
-    moved.set(messageId, blocks)
-    return true
-  }
+  const claims = createClaudeSourceBlockClaims(deps)
 
   const messageFor = (scope: string, frame: Record<string, unknown>): StreamedMessage => {
     let streamed = messages.get(scope)
@@ -105,6 +103,7 @@ export function createClaudeStreamedBlockRegistry(
       streamed = {
         messageId: continuation,
         reused: false,
+        priorOnly: false,
         continuation: continuation !== null,
         stopped: false,
         blocks: new Map(),
@@ -165,17 +164,16 @@ export function createClaudeStreamedBlockRegistry(
       const scope = scopeKey(sessionId, parentToolUseId)
       if (event.type === 'message_start') {
         const messageId = claudeText(claudeRecord(event.message)?.id)
+        const { reused, priorOnly } = claims.openMessage(sessionId, messageId)
         messages.set(scope, {
           messageId,
-          reused: messageId !== null && (opened.has(messageId) || moved.has(messageId)),
+          reused,
+          priorOnly,
           continuation: false,
           stopped: false,
           blocks: new Map(),
           awaitingFinal: []
         })
-        if (messageId) {
-          opened.add(messageId)
-        }
         return null
       }
       if (event.type === 'message_stop') {
@@ -236,7 +234,23 @@ export function createClaudeStreamedBlockRegistry(
       if (shifted && frame.messageId && (continued || streamed.reused)) {
         const { startedAt, index } = shifted
         block = { startedAt, index, retired: shifted.identity }
-        if (continued && claimSourceBlock(frame.messageId, index)) {
+        const claimed = continued
+          ? claims.claimContinuation(
+              frame.sessionId,
+              frame.messageId,
+              index,
+              frame.parentToolUseId,
+              frame.text
+            )
+          : streamed.priorOnly &&
+            claims.claimPriorResume(
+              frame.sessionId,
+              frame.messageId,
+              index,
+              frame.parentToolUseId,
+              frame.text
+            )
+        if (claimed) {
           block.identity = {
             provider: 'claude',
             sessionId: frame.sessionId,
@@ -255,6 +269,7 @@ export function createClaudeStreamedBlockRegistry(
     holdUnplaced: (frame, place) => {
       unplaced.set(scopeKey(frame.sessionId, frame.parentToolUseId), {
         messageId: frame.messageId,
+        ...(frame.text === undefined ? {} : { text: frame.text }),
         place
       })
     },
@@ -264,7 +279,8 @@ export function createClaudeStreamedBlockRegistry(
       if (unplaced.size === 0 || frame.type !== 'stream_event' || !event || !sessionId) {
         return false
       }
-      const scope = scopeKey(sessionId, claudeText(frame.parent_tool_use_id))
+      const parentToolUseId = claudeText(frame.parent_tool_use_id)
+      const scope = scopeKey(sessionId, parentToolUseId)
       const held = unplaced.get(scope)
       if (held && event.type !== 'content_block_delta') {
         unplaced.delete(scope)
@@ -272,7 +288,15 @@ export function createClaudeStreamedBlockRegistry(
       if (!held || event.type !== 'content_block_stop' || typeof event.index !== 'number') {
         return false
       }
-      if (!claimSourceBlock(held.messageId, event.index)) {
+      if (
+        !claims.claimContinuation(
+          sessionId,
+          held.messageId,
+          event.index,
+          parentToolUseId,
+          held.text
+        )
+      ) {
         return false
       }
       held.place({

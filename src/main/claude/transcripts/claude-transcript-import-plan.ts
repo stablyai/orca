@@ -29,10 +29,7 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
-import {
-  claudeTranscriptAssistantIdentities,
-  createClaudeReusedMessageIdObserver
-} from './claude-reused-message-ids'
+import { createClaudeImportAssistantIdentityResolver } from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import {
@@ -58,11 +55,26 @@ export function createClaudeTranscriptImportPlan(input: {
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
   runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
+  /** Message ids already known reused before rows are restored (e.g. from `throughMessage`). */
+  initialReusedIds?: Iterable<string>
+  /** The stopping leaf row before the tail, observed so repeats across the leaf are caught. */
+  leafRow?: Record<string, unknown>
+  /** True when scanning from the conversation's first prompt (first-turn recovery). */
+  fromConversationStart?: boolean
+  /** True when the tail starts strictly after a saved message leaf (not a `throughMessage` replay). */
+  afterSavedLeaf?: boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
-  const reusedIds = createClaudeReusedMessageIdObserver()
+  const assistantIdentities = createClaudeImportAssistantIdentityResolver({
+    initialReusedIds: input.initialReusedIds,
+    leafRow: input.leafRow,
+    saved,
+    fromConversationStart: input.fromConversationStart === true,
+    afterSavedLeaf: input.afterSavedLeaf === true
+  })
+  let turnStartedInImport = input.fromConversationStart === true
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -149,7 +161,7 @@ export function createClaudeTranscriptImportPlan(input: {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
-        reusedIds.observe(row)
+        assistantIdentities.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return
@@ -172,13 +184,13 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const { source, frame: own } = claudeTranscriptAssistantIdentities(
-            envelope,
-            row,
-            reusedIds
-          )
-          // A saved frame row is this reply's alone; its id's source block can be another reply's.
-          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
+          const scope =
+            historicalScope?.kind === 'turn' ? historicalScope : translator.currentTurnScope()
+          const activeTurnId =
+            scope.kind === 'turn' && (scope === historicalScope || mutations.has(scope.turnItemId))
+              ? scope.turnItemId
+              : null
+          matchSource(assistantIdentities.resolve(envelope, row, activeTurnId, turnStartedInImport))
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -231,6 +243,7 @@ export function createClaudeTranscriptImportPlan(input: {
           }
         } else {
           idle()
+          turnStartedInImport = true
         }
         const sourceUuid = queued ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
         const identity: AgentJournalItemIdentity = {
