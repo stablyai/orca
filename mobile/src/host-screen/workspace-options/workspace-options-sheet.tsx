@@ -41,6 +41,10 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
     hosts: t('hostScreen.workspaceOptionsSheet.computers', 'Computers'),
     projects: t('hostScreen.workspaceOptionsSheet.projects', 'Projects'),
     groupBy: t('hostScreen.workspaceOptionsSheet.groupBy', 'Group by'),
+    pinDefaultBranchToProject: t(
+      'hostScreen.workspaceOptionsSheet.pinDefaultBranchToProject',
+      'Pin default branch to project'
+    ),
     sortBy: t('hostScreen.workspaceOptionsSheet.sortBy', 'Sort by'),
     projectOrderBy: t('hostScreen.workspaceOptionsSheet.projectOrder', 'Project order'),
     cardLayout: t('hostScreen.workspaceOptionsSheet.cardLayout', 'Card layout'),

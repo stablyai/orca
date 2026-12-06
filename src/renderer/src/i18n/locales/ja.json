@@ -7035,6 +7035,7 @@
           "otherClientsAria": "共有リモートサーバー上の他の Orca クライアントから作成されたワークスペースを非表示にする"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "デフォルトのブランチをプロジェクトに固定",
           "95c9754653": "Agent アクティビティのレイアウト",
           "3d4b9c4997": "ホバー",
           "ba87080fb7": "プロパティを表示する",
@@ -7227,8 +7228,6 @@
           "56cde9e8e6": "ステータスの移動先",
           "f50603c6b2": "未読としてマークする",
           "8dacff1fe0": "既読マークを付ける",
-          "3baa7d6507": "ピン",
-          "697d0f6e1b": "固定を解除する",
           "250de158fd": "ワークスペースを削除",
           "changeParentWorkspace": "親ワークツリーを変更…",
           "setParentWorkspace": "親ワークツリーを設定…",
@@ -7241,6 +7240,10 @@
           "sleepDescendantsOption": "配下を含める ({{value0}})",
           "deleteWithDescendants": "子孫と一緒に削除…",
           "editDetails": "詳細を編集…",
+          "pinToProject": "プロジェクトに固定",
+          "pinToSidebar": "サイドバーに固定",
+          "unpinFromProject": "プロジェクトの固定を解除",
+          "unpinFromSidebar": "サイドバーの固定を解除",
           "copySubmenu": "コピー",
           "copyPathOption": "パス",
           "copyNameOption": "ワークツリー名",

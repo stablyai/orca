@@ -22,6 +22,7 @@ export function asHostWorktree(row: Worktree, hostId: ExecutionHostId): HostWork
     isArchived: row.isArchived === true,
     isUnread: row.unread,
     isPinned: row.isPinned,
+    ...(row.isPinnedInProject ? { isPinnedInProject: true } : {}),
     sortOrder: row.sortOrder ?? 0,
     lastActivityAt: row.lastActivityAt ?? 0,
     ...(row.createdAt !== undefined ? { createdAt: row.createdAt } : {})

@@ -7957,6 +7957,7 @@
           "visibleHosts_other": "{{count}} Hosts"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Standard-Branch an Projekt anheften",
           "hosts": "Hosts",
           "allHostsDetail": "Alle Hosts anzeigen",
           "configuredSshHost": "Konfigurierter SSH-Host",
@@ -8153,8 +8154,6 @@
           "56cde9e8e6": "Status ändern in",
           "f50603c6b2": "Als ungelesen markieren",
           "8dacff1fe0": "Als gelesen markieren",
-          "3baa7d6507": "Anheften",
-          "697d0f6e1b": "Anheftung aufheben",
           "250de158fd": "Arbeitsbereich entfernen",
           "changeParentWorkspace": "Übergeordneten Worktree ändern…",
           "setParentWorkspace": "Übergeordneten Worktree festlegen…",
@@ -8166,6 +8165,10 @@
           "sleepDescendantsOption": "Mit untergeordneten ({{value0}})",
           "deleteWithDescendants": "Mit untergeordneten Arbeitsbereichen löschen…",
           "editDetails": "Details bearbeiten…",
+          "pinToProject": "An Projekt anheften",
+          "pinToSidebar": "An Seitenleiste anheften",
+          "unpinFromProject": "Vom Projekt lösen",
+          "unpinFromSidebar": "Von Seitenleiste lösen",
           "copySubmenu": "Kopieren",
           "copyPathOption": "Pfad",
           "copyNameOption": "Worktree-Name",

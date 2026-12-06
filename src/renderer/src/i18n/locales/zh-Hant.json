@@ -7815,6 +7815,7 @@
           "visibleHosts_other": "{{count}} 個主機"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "將預設分支固定到專案",
           "hosts": "主機",
           "selectionSection": "顯示範圍",
           "allHostsDetail": "顯示所有主機",
@@ -8007,8 +8008,6 @@
           "56cde9e8e6": "將狀態移至",
           "f50603c6b2": "標記為未讀",
           "8dacff1fe0": "標記為已讀",
-          "3baa7d6507": "固定",
-          "697d0f6e1b": "取消固定",
           "250de158fd": "移除工作區",
           "changeParentWorkspace": "變更父工作樹...",
           "setParentWorkspace": "設定父工作樹...",
@@ -8021,6 +8020,10 @@
           "sleepDescendantsOption": "連同下層工作區 ({{value0}})",
           "deleteWithDescendants": "連同所有下層工作區一起刪除…",
           "editDetails": "編輯詳細資料…",
+          "pinToProject": "固定到專案",
+          "pinToSidebar": "固定到側邊欄",
+          "unpinFromProject": "從專案取消固定",
+          "unpinFromSidebar": "從側邊欄取消固定",
           "copySubmenu": "複製",
           "copyPathOption": "路徑",
           "copyNameOption": "工作樹名稱",

@@ -7061,6 +7061,7 @@
           "otherClientsAria": "隐藏从共享远程服务器上的其他 Orca 客户端创建的工作区"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "将默认分支固定到项目",
           "95c9754653": "代理活动布局",
           "3d4b9c4997": "悬停",
           "ba87080fb7": "显示属性",
@@ -7253,8 +7254,6 @@
           "56cde9e8e6": "将状态移至",
           "f50603c6b2": "标记为未读",
           "8dacff1fe0": "标记为已读",
-          "3baa7d6507": "固定",
-          "697d0f6e1b": "取消固定",
           "250de158fd": "移除工作区",
           "changeParentWorkspace": "更改父工作树...",
           "setParentWorkspace": "设置父工作树...",
@@ -7266,6 +7265,10 @@
           "sleepDescendantsOption": "包括后代 ({{value0}})",
           "deleteWithDescendants": "连同后代一起删除…",
           "editDetails": "编辑详情…",
+          "pinToProject": "固定到项目",
+          "pinToSidebar": "固定到侧边栏",
+          "unpinFromProject": "从项目取消固定",
+          "unpinFromSidebar": "从侧边栏取消固定",
           "copySubmenu": "复制",
           "copyPathOption": "路径",
           "copyNameOption": "工作树名称",

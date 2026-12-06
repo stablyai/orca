@@ -1,16 +1,5 @@
-import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../project/groups/project-group-types'
-import type { Repo } from '../repository/repo-types'
-import type { ProjectOrderBy } from '../ui-chrome/ui-chrome-types'
-import type { WorktreeLineage } from '../worktree/lineage-types'
-import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-projection'
-import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
-import type { ExecutionHostId } from '../execution-host/execution-host'
-import {
-  NO_HIDDEN_PROJECTS,
-  withoutHiddenFilterRepoIds,
-  type HiddenProjects
-} from '../project/catalog/hidden-projects'
+import type { Worktree } from '../worktree/types'
+import { NO_HIDDEN_PROJECTS, withoutHiddenFilterRepoIds } from '../project/catalog/hidden-projects'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './sections/group-keys'
 import { appendOrderedGroups, type SectionAppendContext } from './sections/group-sections'
 
@@ -21,8 +10,7 @@ import {
 } from './hosts/host-labels'
 import {
   buildProjectGroupingIndex,
-  getProjectGroupingForRepo,
-  type ProjectSectionModel
+  getProjectGroupingForRepo
 } from './sections/project-section-grouping'
 import { createProjectGroupHostLookup } from './hosts/project-group-host-ids'
 import { buildWorktreeOccurrencePlan } from './lineage/worktree-occurrence-plan'
@@ -41,55 +29,11 @@ import {
   getSidebarFolderOccurrences,
   isFolderLaneSectionKey
 } from './folders/folder-workspace-occurrences'
-import type {
-  ImportedWorktreesCardCandidate,
-  NewExternalWorktreesInboxCandidate,
-  PendingCreationRef,
-  PinnedWorktreeDisplayPolicy,
-  RepoOfWorktree,
-  Row,
-  SidebarPRGroupReader,
-  WorktreeGroupBy
-} from './row-types'
+import type { PendingCreationRef, Row } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
-import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
-
-/** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
-export type SidebarRowPlanInputs = {
-  groupBy: WorktreeGroupBy
-  sortBy: WorkspaceSortBy
-  /** Visible worktrees in the frozen sort order. */
-  worktrees: Worktree[]
-  repoMap: Map<string, Repo>
-  /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
-  repos: readonly Repo[]
-  /** Defaults to repoMap's registration for the row's repo id. */
-  repoOfWorktree?: RepoOfWorktree
-  prGroupOf: SidebarPRGroupReader
-  repoOrder?: Map<string, number>
-  workspaceStatuses: readonly WorkspaceStatusDefinition[]
-  projectOrderBy: ProjectOrderBy
-  lineageById: Record<string, WorktreeLineage>
-  /** Parents resolved once over every visible store's complete rows; nesting reuses them. */
-  lineageParentIdentities?: SidebarLineageParentIdentities
-  worktreeMap: Map<string, Worktree>
-  nestLineage: boolean
-  projectGroups: readonly ProjectGroup[]
-  placeholderRepoIds: ReadonlySet<string>
-  importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
-  newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  pendingCreations: readonly PendingCreationRef[]
-  projectGrouping?: ProjectSectionModel
-  folderWorkspaces: readonly FolderWorkspace[]
-  hostLabelById?: ReadonlyMap<string, string>
-  defaultHostId: ExecutionHostId
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  filterRepoIds: readonly string[]
-  /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
-  hiddenProjects?: HiddenProjects
-}
+import type { SidebarRowPlanInputs } from './sidebar-row-plan-inputs'
 
 const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
@@ -187,7 +131,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         repoOrder,
         projectOrderBy,
         renderableFolderWorkspaces,
-        projectGroupPaths
+        projectGroupPaths,
+        pinDefaultBranchToProject: inputs.pinDefaultBranchToProject === true
       })
   })
   const pinnedSectionWorktrees =

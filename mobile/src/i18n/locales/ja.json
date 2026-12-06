@@ -2733,7 +2733,11 @@
       "status": "状態",
       "handOff": "引き継ぐ",
       "handOffToAgent": "Agent に引き継ぐ",
-      "handOffToBot": "ボットに引き継ぐ"
+      "handOffToBot": "ボットに引き継ぐ",
+      "pinToSidebar": "サイドバーに固定",
+      "unpinFromSidebar": "サイドバーの固定を解除",
+      "pinToProject": "プロジェクトに固定",
+      "unpinFromProject": "プロジェクトの固定を解除"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "チェック：失敗",
@@ -2814,7 +2818,8 @@
       "saving": "保存中…",
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
-      "workspaceOptions": "ワークスペースのオプション"
+      "workspaceOptions": "ワークスペースのオプション",
+      "pinDefaultBranchToProject": "デフォルトのブランチをプロジェクトに固定"
     },
     "hostBottomBar": {
       "workspaceOptions": "ワークスペースのオプション",

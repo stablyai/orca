@@ -7961,6 +7961,7 @@
           "visibleHosts_other": "{{count}} sunucu"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Varsayılan branch'i projeye sabitle",
           "hosts": "Host'lar",
           "allHostsDetail": "Tüm host'ları göster",
           "configuredSshHost": "Yapılandırılmış SSH",
@@ -8157,8 +8158,6 @@
           "56cde9e8e6": "Durumları Şuraya Taşı",
           "f50603c6b2": "Okunmadı Olarak İşaretle",
           "8dacff1fe0": "Okundu Olarak İşaretle",
-          "3baa7d6507": "Sabitle",
-          "697d0f6e1b": "Sabitlemeyi Kaldır",
           "250de158fd": "Çalışma Alanını Kaldır",
           "changeParentWorkspace": "Üst Worktree'yi Değiştir...",
           "setParentWorkspace": "Üst Worktree Belirle...",
@@ -8170,6 +8169,10 @@
           "sleepDescendantsOption": "Alt Öğelerle Birlikte ({{value0}})",
           "deleteWithDescendants": "Alt Öğelerle Birlikte Sil…",
           "editDetails": "Ayrıntıları Düzenle…",
+          "pinToProject": "Projeye Sabitle",
+          "pinToSidebar": "Kenar Çubuğuna Sabitle",
+          "unpinFromProject": "Projeden Sabitlemeyi Kaldır",
+          "unpinFromSidebar": "Kenar Çubuğundan Sabitlemeyi Kaldır",
           "copySubmenu": "Kopyala",
           "copyPathOption": "Yol",
           "copyNameOption": "Worktree Adı",

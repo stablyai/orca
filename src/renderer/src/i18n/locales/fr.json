@@ -7730,6 +7730,7 @@
           "visibleHosts_many": "{{count}} hôtes"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Épingler la branche par défaut dans le projet",
           "hosts": "Hôtes",
           "selectionSection": "Sélection",
           "allHostsDetail": "Afficher tous les hôtes",
@@ -7930,8 +7931,6 @@
           "56cde9e8e6": "Déplacer les statuts vers",
           "f50603c6b2": "Marquer comme non lu",
           "8dacff1fe0": "Marquer comme lu",
-          "3baa7d6507": "Épingler",
-          "697d0f6e1b": "Désépingler",
           "250de158fd": "Retirer l'espace de travail",
           "changeParentWorkspace": "Changer le worktree parent...",
           "setParentWorkspace": "Définir le worktree parent...",
@@ -7944,6 +7943,10 @@
           "sleepDescendantsOption": "Avec les descendants ({{value0}})",
           "deleteWithDescendants": "Supprimer avec les descendants…",
           "editDetails": "Modifier les détails…",
+          "pinToProject": "Épingler dans le projet",
+          "pinToSidebar": "Épingler dans la barre latérale",
+          "unpinFromProject": "Désépingler du projet",
+          "unpinFromSidebar": "Désépingler de la barre latérale",
           "copySubmenu": "Copier",
           "copyPathOption": "Chemin",
           "copyNameOption": "Nom du worktree",

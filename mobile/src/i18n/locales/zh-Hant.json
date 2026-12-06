@@ -2733,7 +2733,11 @@
       "handOffToBot": "給機器人",
       "sleep": "休眠",
       "unpin": "取消固定",
-      "rename": "重新命名"
+      "rename": "重新命名",
+      "pinToSidebar": "固定到側邊欄",
+      "unpinFromSidebar": "從側邊欄取消固定",
+      "pinToProject": "固定到專案",
+      "unpinFromProject": "從專案取消固定"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "檢查：未通過",
@@ -2814,7 +2818,8 @@
       "saving": "儲存中…",
       "stillSaving": "仍在儲存…",
       "thisComputer": "本機",
-      "workspaceOptions": "工作區選項"
+      "workspaceOptions": "工作區選項",
+      "pinDefaultBranchToProject": "將預設分支固定到專案"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作區選項",

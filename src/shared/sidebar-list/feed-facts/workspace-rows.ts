@@ -77,6 +77,8 @@ export const WorkspaceRowSchema = lazyZodSchema(() =>
     /** Folder workspace parent in this store; null for none, absent from older hosts. */
     workspaceLineage: WorkspaceLineageEdgeSchema,
     isPinned: z.boolean(),
+    /** Old hosts omit it. */
+    isPinnedInProject: z.literal(true).optional(),
     isArchived: z.boolean(),
     removing: z.literal(true).optional(),
     removalRecorded: z.literal(true).optional(),
@@ -156,6 +158,7 @@ function toWorkspaceRow(
     ...(isCrossStoreWorkspaceLineage(crossStoreParent) ? { crossStoreParent } : {}),
     ...(workspaceLineage !== undefined ? { workspaceLineage } : {}),
     isPinned: worktree.isPinned,
+    ...(worktree.isPinnedInProject ? { isPinnedInProject: true } : {}),
     isArchived: worktree.isArchived,
     ...(worktree.removing ? { removing: true } : {}),
     ...(worktree.removalRecorded ? { removalRecorded: true } : {}),

@@ -2743,7 +2743,11 @@
       "status": "Status",
       "handOff": "Übergeben",
       "handOffToAgent": "An einen Agenten",
-      "handOffToBot": "An einen Bot"
+      "handOffToBot": "An einen Bot",
+      "pinToSidebar": "An Seitenleiste anheften",
+      "unpinFromSidebar": "Von Seitenleiste lösen",
+      "pinToProject": "An Projekt anheften",
+      "unpinFromProject": "Vom Projekt lösen"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fehlgeschlagen",
@@ -2824,7 +2828,8 @@
       "saving": "Wird gespeichert…",
       "stillSaving": "Wird noch gespeichert…",
       "thisComputer": "Dieser Computer",
-      "workspaceOptions": "Arbeitsbereichsoptionen"
+      "workspaceOptions": "Arbeitsbereichsoptionen",
+      "pinDefaultBranchToProject": "Standard-Branch an Projekt anheften"
     },
     "hostBottomBar": {
       "workspaceOptions": "Arbeitsbereichsoptionen",

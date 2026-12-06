@@ -2719,7 +2719,11 @@
       "status": "状态",
       "handOff": "移交",
       "handOffToAgent": "给智能体",
-      "handOffToBot": "给 bot"
+      "handOffToBot": "给 bot",
+      "pinToSidebar": "固定到侧边栏",
+      "unpinFromSidebar": "从侧边栏取消固定",
+      "pinToProject": "固定到项目",
+      "unpinFromProject": "从项目取消固定"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "检查项：未通过",
@@ -2800,7 +2804,8 @@
       "saving": "正在保存…",
       "stillSaving": "仍在保存…",
       "thisComputer": "本机",
-      "workspaceOptions": "工作区选项"
+      "workspaceOptions": "工作区选项",
+      "pinDefaultBranchToProject": "将默认分支固定到项目"
     },
     "hostBottomBar": {
       "workspaceOptions": "工作区选项",

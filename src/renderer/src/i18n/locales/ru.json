@@ -8279,6 +8279,7 @@
           "visibleHosts_many": "{{count}} сервера"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Закрепить основную ветку в проекте",
           "hosts": "Серверы",
           "selectionSection": "Выбор",
           "allHostsDetail": "Показывать все компьютеры",
@@ -8483,8 +8484,6 @@
           "56cde9e8e6": "Переместить выбранные в статус",
           "f50603c6b2": "Отметить непрочитанным",
           "8dacff1fe0": "Отметить прочитанным",
-          "3baa7d6507": "Закрепить",
-          "697d0f6e1b": "Открепить",
           "250de158fd": "Убрать рабочее пространство",
           "changeParentWorkspace": "Изменить родительское рабочее дерево…",
           "setParentWorkspace": "Задать родительское рабочее дерево…",
@@ -8497,6 +8496,10 @@
           "sleepDescendantsOption": "Вместе с дочерними ({{value0}})",
           "deleteWithDescendants": "Удалить вместе с дочерними…",
           "editDetails": "Изменить сведения…",
+          "pinToProject": "Закрепить в проекте",
+          "pinToSidebar": "Закрепить в боковой панели",
+          "unpinFromProject": "Открепить от проекта",
+          "unpinFromSidebar": "Открепить от боковой панели",
           "copySubmenu": "Копировать",
           "copyPathOption": "Путь",
           "copyNameOption": "Имя рабочего дерева",

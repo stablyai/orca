@@ -53,6 +53,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     // Explicit whole-workspace read intent; older hosts strip this field.
     acknowledgeAttention: z.boolean().optional(),
     isPinned: OptionalBoolean,
+    isPinnedInProject: OptionalBoolean,
     sortOrder: OptionalFiniteNumber,
     manualOrder: OptionalFiniteNumber,
     lastActivityAt: OptionalFiniteNumber,

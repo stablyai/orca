@@ -7303,6 +7303,7 @@
           "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Fijar la rama predeterminada en el proyecto",
           "95c9754653": "Diseño de actividad del Agent",
           "3d4b9c4997": "Flotar",
           "ba87080fb7": "Mostrar propiedades",
@@ -7503,8 +7504,6 @@
           "56cde9e8e6": "Mover estados a",
           "f50603c6b2": "Marcar como no leído",
           "8dacff1fe0": "Marcar como leído",
-          "3baa7d6507": "Fijar",
-          "697d0f6e1b": "Desanclar",
           "250de158fd": "Eliminar espacio de trabajo",
           "changeParentWorkspace": "Cambiar worktree padre...",
           "setParentWorkspace": "Establecer worktree padre...",
@@ -7516,6 +7515,10 @@
           "sleepDescendantsOption": "Con descendientes ({{value0}})",
           "deleteWithDescendants": "Eliminar con Descendientes…",
           "editDetails": "Editar detalles…",
+          "pinToProject": "Fijar en el proyecto",
+          "pinToSidebar": "Fijar en la barra lateral",
+          "unpinFromProject": "Desanclar del proyecto",
+          "unpinFromSidebar": "Desanclar de la barra lateral",
           "copySubmenu": "Copiar",
           "copyPathOption": "Ruta",
           "copyNameOption": "Nombre del worktree",

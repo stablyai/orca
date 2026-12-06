@@ -74,6 +74,8 @@ export type WorktreeMeta = {
   archivedCheckout?: ArchivedCheckout
   isUnread: boolean
   isPinned: boolean
+  /** See {@link Worktree.isPinnedInProject}. */
+  isPinnedInProject?: boolean
   sortOrder: number
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */
   manualOrder?: number

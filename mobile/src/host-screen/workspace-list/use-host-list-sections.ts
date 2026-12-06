@@ -128,6 +128,7 @@ function useLegacyHostListSections({
     groupMode: state.view.groupBy,
     pinnedIds: state.pinnedIds,
     showPinnedInGroups: state.showPinnedInGroups,
+    pinDefaultBranchToProject: state.view.pinDefaultBranchToProject,
     projectCatalog,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,

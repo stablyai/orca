@@ -13344,6 +13344,7 @@
           "sshImportSynced": "Adicionados ao Orca: {{value0}} host{{value1}}."
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Fixar branch padrão no projeto",
           "hosts": "Hosts",
           "allHostsDetail": "Mostrar todos os hosts",
           "configuredSshHost": "SSH configurado",
@@ -13538,8 +13539,6 @@
           "56cde9e8e6": "Mover Status Para",
           "f50603c6b2": "Marcar como Não Lido",
           "8dacff1fe0": "Marcar como Lido",
-          "3baa7d6507": "Fixar",
-          "697d0f6e1b": "Desafixar",
           "250de158fd": "Remover Espaço de Trabalho",
           "changeParentWorkspace": "Alterar Worktree Pai...",
           "setParentWorkspace": "Definir Worktree Pai...",
@@ -13551,6 +13550,10 @@
           "sleepDescendantsOption": "Com Descendentes ({{value0}})",
           "deleteWithDescendants": "Excluir com Descendentes…",
           "editDetails": "Editar Detalhes…",
+          "pinToProject": "Fixar no Projeto",
+          "pinToSidebar": "Fixar na Barra Lateral",
+          "unpinFromProject": "Desafixar do Projeto",
+          "unpinFromSidebar": "Desafixar da Barra Lateral",
           "copySubmenu": "Copiar",
           "copyPathOption": "Caminho",
           "copyNameOption": "Nome da worktree",

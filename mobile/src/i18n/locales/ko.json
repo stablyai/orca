@@ -2751,7 +2751,11 @@
       "status": "상태",
       "handOff": "넘기기",
       "handOffToAgent": "에이전트에게",
-      "handOffToBot": "봇에게"
+      "handOffToBot": "봇에게",
+      "pinToSidebar": "사이드바에 고정",
+      "unpinFromSidebar": "사이드바 고정 해제",
+      "pinToProject": "프로젝트에 고정",
+      "unpinFromProject": "프로젝트 고정 해제"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "체크: 실패",
@@ -2832,7 +2836,8 @@
       "saving": "저장 중…",
       "stillSaving": "아직 저장 중…",
       "thisComputer": "이 컴퓨터",
-      "workspaceOptions": "워크스페이스 옵션"
+      "workspaceOptions": "워크스페이스 옵션",
+      "pinDefaultBranchToProject": "기본 브랜치를 프로젝트에 고정"
     },
     "hostBottomBar": {
       "workspaceOptions": "워크스페이스 옵션",

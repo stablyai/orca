@@ -75,6 +75,8 @@ type Props = {
   /** Swipe left pins or unpins it. */
   pinned?: boolean
   onTogglePin?: (item: Worktree) => void
+  /** Pinned to the top of its project; shows a pin before the name. */
+  pinnedToProject?: boolean
 }
 
 function WorktreeListRowComponent({
@@ -96,7 +98,8 @@ function WorktreeListRowComponent({
   pairedHostId = null,
   onToggleRead,
   pinned = false,
-  onTogglePin
+  onTogglePin,
+  pinnedToProject = false
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(worktreeListRowStylesSheet)
@@ -283,6 +286,7 @@ function WorktreeListRowComponent({
               {lineAgent && lineAgent.others > 0 ? (
                 <BotLineAgentMore others={lineAgent.others} needsYou={lineAgent.othersNeedYou} />
               ) : null}
+              {pinnedToProject ? <Pin size={11} color={colors.textMuted} /> : null}
               <Text
                 style={[
                   styles.worktreeName,

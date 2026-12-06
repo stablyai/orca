@@ -18,7 +18,7 @@ import type { WorktreeOccurrenceSection } from '../lineage/worktree-occurrence-p
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './group-keys'
 import type { getProjectGroupOccurrencePaths } from './project-group-sections'
 import type { ProjectGroupingIndex } from './project-section-grouping'
-import { orderMainWorktreeFirst } from './section-order'
+import { orderProjectSection } from './section-order'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildOrderedGroups } from './worktree-grouping'
 
@@ -46,6 +46,7 @@ export function buildSidebarOccurrenceSections(args: {
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
+  pinDefaultBranchToProject: boolean
 }): SidebarOccurrenceSection[] {
   const {
     groupBy,
@@ -66,7 +67,8 @@ export function buildSidebarOccurrenceSections(args: {
     repoOrder,
     projectOrderBy,
     renderableFolderWorkspaces,
-    projectGroupPaths
+    projectGroupPaths,
+    pinDefaultBranchToProject
   } = args
   const folderBound =
     groupBy === 'repo'
@@ -106,7 +108,7 @@ export function buildSidebarOccurrenceSections(args: {
         : undefined
     const orderedItems =
       groupBy === 'repo' && key !== PINNED_GROUP_KEY
-        ? orderMainWorktreeFirst(group.items, sortBy)
+        ? orderProjectSection(group.items, sortBy, pinDefaultBranchToProject)
         : group.items
     const items =
       boundSet && key !== PINNED_GROUP_KEY

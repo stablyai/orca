@@ -2812,7 +2812,11 @@
       "status": "Statut",
       "handOff": "Transférer",
       "handOffToAgent": "À un agent",
-      "handOffToBot": "À un bot"
+      "handOffToBot": "À un bot",
+      "pinToSidebar": "Épingler dans la barre latérale",
+      "unpinFromSidebar": "Désépingler de la barre latérale",
+      "pinToProject": "Épingler dans le projet",
+      "unpinFromProject": "Désépingler du projet"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Vérifications : en échec",
@@ -2893,7 +2897,8 @@
       "saving": "Enregistrement…",
       "stillSaving": "L’enregistrement continue…",
       "thisComputer": "Cet ordinateur",
-      "workspaceOptions": "Options des espaces de travail"
+      "workspaceOptions": "Options des espaces de travail",
+      "pinDefaultBranchToProject": "Épingler la branche par défaut dans le projet"
     },
     "hostBottomBar": {
       "workspaceOptions": "Options des espaces de travail",

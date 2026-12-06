@@ -8583,6 +8583,7 @@
           "visibleHosts_one": "{{count}} host"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "pinDefaultBranchToProject": "Pin default branch to project",
           "hosts": "Hosts",
           "selectionSection": "Selection",
           "allHostsDetail": "Show every host",
@@ -8787,8 +8788,6 @@
           "56cde9e8e6": "Move Statuses To",
           "f50603c6b2": "Mark Unread",
           "8dacff1fe0": "Mark Read",
-          "3baa7d6507": "Pin",
-          "697d0f6e1b": "Unpin",
           "250de158fd": "Remove Workspace",
           "changeParentWorkspace": "Change Parent Worktree...",
           "setParentWorkspace": "Set Parent Worktree...",
@@ -8801,6 +8800,10 @@
           "sleepDescendantsOption": "With Descendants ({{value0}})",
           "deleteWithDescendants": "Delete with Descendants…",
           "editDetails": "Edit Details…",
+          "pinToProject": "Pin to Project",
+          "pinToSidebar": "Pin to Sidebar",
+          "unpinFromProject": "Unpin from Project",
+          "unpinFromSidebar": "Unpin from Sidebar",
           "copySubmenu": "Copy",
           "copyPathOption": "Path",
           "copyNameOption": "Worktree Name",

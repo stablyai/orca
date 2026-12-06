@@ -52,6 +52,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         isArchived: params.isArchived,
         isUnread: params.isUnread,
         isPinned: params.isPinned,
+        isPinnedInProject: params.isPinnedInProject,
         sortOrder: params.sortOrder,
         manualOrder: params.manualOrder,
         lastActivityAt: params.lastActivityAt,

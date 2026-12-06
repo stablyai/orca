@@ -172,6 +172,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hostLabelById,
         defaultHostId,
         pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+        pinDefaultBranchToProject: args.settings?.pinDefaultBranchToProject === true,
         filterRepoIds: args.filterRepoIds,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId)
       }),
@@ -199,6 +200,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       pendingCreations,
       hostLabelById,
       args.pinnedDisplayPolicy,
+      args.settings?.pinDefaultBranchToProject,
       args.filterRepoIds
     ]
   )

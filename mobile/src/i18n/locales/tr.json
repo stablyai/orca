@@ -2729,7 +2729,11 @@
       "status": "Durum",
       "handOff": "Devret",
       "handOffToAgent": "Bir ajana",
-      "handOffToBot": "Bir bota"
+      "handOffToBot": "Bir bota",
+      "pinToSidebar": "Kenar çubuğuna sabitle",
+      "unpinFromSidebar": "Kenar çubuğundan sabitlemeyi kaldır",
+      "pinToProject": "Projeye sabitle",
+      "unpinFromProject": "Projeden sabitlemeyi kaldır"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Kontroller: Başarısız",
@@ -2810,7 +2814,8 @@
       "reset": "Sıfırla",
       "computers": "Masaüstleri",
       "saving": "Kaydediliyor…",
-      "stillSaving": "Hâlâ kaydediliyor…"
+      "stillSaving": "Hâlâ kaydediliyor…",
+      "pinDefaultBranchToProject": "Varsayılan branch'i projeye sabitle"
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",
