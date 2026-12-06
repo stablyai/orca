@@ -14,6 +14,7 @@ import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
+type ProjectGroupList = PluginHostResult<'projectGroup.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
 
 // The parts of each runtime answer `workspace.list` and `project.list` read; the rest is dropped.
@@ -40,7 +41,9 @@ const repoRow = lazyZodSchema(() =>
     kind: z.string().optional(),
     displayName: z.string().optional(),
     executionHostId: z.string().nullable().optional(),
-    connectionId: z.string().nullable().optional()
+    connectionId: z.string().nullable().optional(),
+    projectGroupId: z.string().nullable().optional(),
+    projectGroupOrder: z.number().finite().optional()
   })
 )
 const repoListAnswer = lazyZodSchema(() => z.object({ repos: z.array(repoRow) }))
@@ -49,6 +52,19 @@ const projectListAnswer = lazyZodSchema(() =>
     repos: z.array(
       // A malformed `hiddenAt` reads as shown, as Orca's sidebar reads it, not as a failed list.
       repoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
+    )
+  })
+)
+const projectGroupListAnswer = lazyZodSchema(() =>
+  z.object({
+    groups: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        parentGroupId: z.string().nullable(),
+        rootProjectOrder: z.number().finite().optional(),
+        tabOrder: z.number().finite()
+      })
     )
   })
 )
@@ -242,6 +258,26 @@ export async function listPluginWorkspaces(
 }
 
 /** `project.list`: the repositories and folders `repo.list` shows, which hides retired rows. */
+export async function listPluginProjectGroups(call: PluginRuntimeRpc): Promise<ProjectGroupList> {
+  const { groups } = projectGroupListAnswer.parse(await call('projectGroup.list', undefined))
+  return {
+    groups: groups
+      .map(({ id, name, parentGroupId, rootProjectOrder, tabOrder }) => ({
+        id,
+        name: name.slice(0, LABEL_MAX),
+        parentGroupId,
+        order: parentGroupId ? tabOrder : (rootProjectOrder ?? null),
+        tabOrder
+      }))
+      .filter(
+        (group) =>
+          group.id.length > 0 &&
+          group.id.length <= PLUGIN_HOST_ID_MAX_LENGTH &&
+          (group.parentGroupId === null || group.parentGroupId.length <= PLUGIN_HOST_ID_MAX_LENGTH)
+      )
+  }
+}
+
 export async function listPluginProjects(
   call: PluginRuntimeRpc
 ): Promise<PluginHostResult<'project.list'>> {
@@ -252,7 +288,9 @@ export async function listPluginProjects(
     kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
     hostId: projectHostId(repo),
     path: repo.path,
-    hidden: isRepoHidden(repo)
+    hidden: isRepoHidden(repo),
+    ...(repo.projectGroupId !== undefined ? { projectGroupId: repo.projectGroupId } : {}),
+    ...(repo.projectGroupOrder !== undefined ? { projectGroupOrder: repo.projectGroupOrder } : {})
   }))
   const projects = candidates.filter((project) => project.id.length > 0 && fitsBounds(project))
   return {
