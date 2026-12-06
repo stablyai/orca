@@ -21,12 +21,14 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import { insertImageReferences } from '../../composer/editor/native-chat-composer-image-references'
 import { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
+import { attachNativeChatNotes } from './native-chat-notes-handoff'
 import {
   resetNativeChatNotesNoticesForTests,
   useNativeChatNotesNotice
 } from './native-chat-notes-notice'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type * as DraftJournal from '../../drafts/native-chat-composer-draft-journal'
+import { promptTextContent } from '../../composer/editor/native-chat-prompt-document-text'
 
 const journal = vi.hoisted(() => ({ refuse: false }))
 vi.mock('../../drafts/native-chat-composer-draft-journal', async (importOriginal) => {
@@ -90,7 +92,11 @@ function handleFor(
 function chatRoot(): {
   root: HTMLElement
   opener: { current: Element | null }
-  box: (scope: string, handle: Handle) => { element: HTMLElement; unregister: () => void }
+  box: (
+    scope: string,
+    handle: Handle,
+    primary?: boolean
+  ) => { element: HTMLElement; unregister: () => void }
 } {
   const root = document.createElement('div')
   root.dataset.nativeChatRoot = 'true'
@@ -100,14 +106,14 @@ function chatRoot(): {
   return {
     root,
     opener: { current: tile },
-    box: (scope, handle) => {
+    box: (scope, handle, primary = true) => {
       const element = document.createElement('div')
       element.dataset.nativeChatComposerScope = scope
       root.prepend(element)
       const unregister = registerNativeChatComposerDestination(
         element,
         { current: handle },
-        true,
+        primary,
         scope
       )
       return { element, unregister }
@@ -271,7 +277,8 @@ it('a viewer that goes while a queued message is edited in the same chat says so
     handleFor(
       async () => null,
       () => 'editing'
-    )
+    ),
+    false
   )
   editing.element.dispatchEvent(new Event('focusin'))
   const lineA = lineIn(A)
@@ -435,4 +442,335 @@ it('notes taken back keep a line break typed after the copy while it was saved',
   expect(draft(A).ids).toEqual([])
   expect(draft(A).text).toMatch(/^please check\n+$/)
   expect(draft(A).text).not.toBe('please check')
+})
+
+it('an A->B draft switch before Close refuses and puts nothing in B', async () => {
+  const chat = setUp()
+  chat.saved.resolve()
+  const onOpenChange = vi.fn()
+  const view = viewer(chat.opener, onOpenChange)
+  // The chat switches from A to B while the viewer stays open.
+  reuse(chat.element, B, chat.handle)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(chat.handle.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(errorOf(view)?.message).toBe('No message box to add notes to.')
+  expect(draft(B)).toEqual({ text: '', ids: [] })
+  expect(draft(A)).toEqual({ text: 'please check', ids: [] })
+})
+
+it('an A->B draft switch between retry attempts refuses and puts nothing in B', async () => {
+  const root = chatRoot()
+  let blocked: 'command' | null = 'command'
+  const box = root.box(
+    A,
+    handleFor(
+      async () => land(box.element),
+      () => blocked
+    )
+  )
+  const onOpenChange = vi.fn()
+  const view = viewer(root.opener, onOpenChange)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(errorOf(view)?.message).toBe('Message box has a command.')
+  // Before retry, the box is reused for draft B and becomes unblocked.
+  blocked = null
+  const handleB = handleFor(async () => land(box.element))
+  reuse(box, B, handleB)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(handleB.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(errorOf(view)?.message).toBe('No message box to add notes to.')
+  expect(draft(B)).toEqual({ text: '', ids: [] })
+})
+
+it('a viewer opened while a queued edit is focused remembers the chat draft, never the temporary edit draft', async () => {
+  const root = chatRoot()
+  let blocked: 'command' | null = null
+  const mainBox = root.box(
+    A,
+    handleFor(
+      async () => land(mainBox.element),
+      () => blocked
+    ),
+    true
+  )
+  const editScope = 'queued-edit:1'
+  const editBox = root.box(
+    editScope,
+    handleFor(
+      async () => null,
+      () => 'editing'
+    ),
+    false
+  )
+  editBox.element.dispatchEvent(new Event('focusin'))
+  const view = viewer(root.opener, vi.fn())
+  // While the queued edit is open, Close refuses with the edit reason.
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  expect(errorOf(view)?.message).toBe('Finish the queued edit first.')
+  // After the queued edit closes, a failure notice on eviction goes to A, never the gone edit draft.
+  editBox.unregister()
+  editBox.element.remove()
+  blocked = 'command'
+  const lineA = lineIn(A)
+  const lineEdit = lineIn(editScope)
+  view.unmount()
+  await vi.waitFor(() => expect(lineA.result.current?.text).toBe('Notes on a.png weren’t added.'))
+  expect(lineEdit.result.current).toBeNull()
+})
+
+it('a viewer opened with no box still reports lost notes when the box returns and eviction happens with no render', async () => {
+  const root = chatRoot()
+  // Notes are added before the message box exists.
+  const view = viewer(root.opener, vi.fn(), 'a.png', NOTES)
+  const line = lineIn(A)
+  // The box returns independently (blocked by a command) without re-rendering the viewer.
+  root.box(
+    A,
+    handleFor(
+      async () => null,
+      () => 'command'
+    )
+  )
+  // Viewer is evicted with no render in between.
+  view.unmount()
+  await vi.waitFor(() => expect(line.result.current?.text).toBe('Notes on a.png weren’t added.'))
+})
+
+it('a viewer opened with no box hands notes over at eviction when the box returns independently with no render', async () => {
+  const root = chatRoot()
+  const view = viewer(root.opener, vi.fn(), 'a.png', NOTES)
+  const box = root.box(
+    A,
+    handleFor(async () => land(box.element))
+  )
+  view.unmount()
+  await vi.waitFor(() => expect(draft(A).ids).toEqual(['marked']))
+  expect(draft(A).text).toContain('1. look here')
+})
+
+it('a retained Close callback does not start a hand-off after Discard', async () => {
+  const root = chatRoot()
+  let blocked: 'command' | null = 'command'
+  const handle = handleFor(
+    async () => land(box.element),
+    () => blocked
+  )
+  const box = root.box(A, handle)
+  const onOpenChange = vi.fn()
+  const view = viewer(root.opener, onOpenChange)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  const retainedClose = view.result.current.delivery.close
+  act(() => errorOf(view)?.discard?.())
+  expect(onOpenChange).toHaveBeenCalledTimes(1)
+  // The box becomes unblocked, and a retained Close callback fires after Discard.
+  blocked = null
+  await act(async () => {
+    await retainedClose()
+  })
+  expect(handle.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(draft(A)).toEqual({ text: '', ids: [] })
+  expect(onOpenChange).toHaveBeenCalledTimes(1)
+})
+
+it('a retained Close callback does not start a second hand-off after a successful Close', async () => {
+  const root = chatRoot()
+  let count = 0
+  const handle = handleFor(async () => land(box.element, `marked-${++count}`))
+  const box = root.box(A, handle)
+  const onOpenChange = vi.fn()
+  const view = viewer(root.opener, onOpenChange)
+  const retainedClose = view.result.current.delivery.close
+  await act(async () => {
+    await retainedClose()
+  })
+  expect(handle.attachGeneratedImage).toHaveBeenCalledTimes(1)
+  expect(onOpenChange).toHaveBeenCalledTimes(1)
+  // Calling the retained Close callback again must do nothing.
+  await act(async () => {
+    await retainedClose()
+  })
+  expect(handle.attachGeneratedImage).toHaveBeenCalledTimes(1)
+  expect(draft(A).ids).toEqual(['marked-1'])
+  expect(onOpenChange).toHaveBeenCalledTimes(1)
+})
+
+it('rollback preserves a pre-existing whitespace-only draft and its editor document', async () => {
+  const wsDoc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: '   ', marks: [{ type: 'italic' }] }]
+      }
+    ]
+  }
+  updateNativeChatComposerDraft(A, { text: '   ', document: wsDoc }, 'immediate')
+  const root = chatRoot()
+  const box = root.box(
+    A,
+    handleFor(async () => land(box.element))
+  )
+  const view = viewer(root.opener, vi.fn())
+  journal.refuse = true
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  const after = readNativeChatComposerDraft(A)
+  expect(after.text).toBe('   ')
+  expect(after.images).toEqual([])
+  expect(after.document).toEqual(wsDoc)
+})
+
+it('rollback on a whitespace-only draft with editor chip insertion keeps both whitespace and document', async () => {
+  const wsDoc = promptTextContent('   ')
+  updateNativeChatComposerDraft(A, { text: '   ', document: wsDoc }, 'immediate')
+  const root = chatRoot()
+  root.box(
+    A,
+    handleFor(async () => {
+      // Simulate an editor inserting the chip at the caret inside the whitespace-only draft.
+      appendToNativeChatComposerDraft(A, { images: [{ id: 'marked', path: '/marked.png' }] })
+      updateNativeChatComposerDraft(
+        A,
+        {
+          text: '   [Image](orca-image:marked) ',
+          document: {
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: '   ' },
+                  { type: 'nativeChatImageReference', attrs: { attachmentId: 'marked' } },
+                  { type: 'text', text: ' ' }
+                ]
+              }
+            ]
+          }
+        },
+        'immediate'
+      )
+      return 'marked'
+    })
+  )
+  const view = viewer(root.opener, vi.fn())
+  journal.refuse = true
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  const after = readNativeChatComposerDraft(A)
+  expect(after.text).toBe('   ')
+  expect(after.images).toEqual([])
+  expect(after.document).toEqual(wsDoc)
+})
+
+it('a failure before the first copy settles does not strip user whitespace typed meanwhile', async () => {
+  updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
+  const root = chatRoot()
+  const saving = Promise.withResolvers<void>()
+  root.box(
+    A,
+    handleFor(async () => {
+      await saving.promise
+      return null
+    })
+  )
+  const view = viewer(root.opener, vi.fn())
+  let closing!: Promise<void>
+  act(() => {
+    closing = view.result.current.delivery.close()
+  })
+  await vi.waitFor(() => expect(view.result.current.editor.locked).toBe(true))
+  // User types a line break while the first copy is saving, before it fails.
+  updateNativeChatComposerDraft(A, { text: 'please check\n' }, 'immediate')
+  await act(async () => {
+    saving.resolve()
+    await closing
+  })
+  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
+})
+
+it('a later frame failure preserves user whitespace typed between frames', async () => {
+  updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
+  const root = chatRoot()
+  let frameIndex = 0
+  const frame2 = Promise.withResolvers<void>()
+  const box = root.box(
+    A,
+    handleFor(async () => {
+      if (++frameIndex === 1) {
+        return land(box.element, 'marked-1')
+      }
+      await frame2.promise
+      return null
+    })
+  )
+  const twoFrames: NativeChatMediaNote[] = [
+    { id: 'n1', number: 1, text: 'first', time: 1, mark: { kind: 'pin', x: 0.2, y: 0.2 } },
+    { id: 'n2', number: 2, text: 'second', time: 2, mark: { kind: 'pin', x: 0.8, y: 0.8 } }
+  ]
+  const pending = attachNativeChatNotes({
+    destination: { scopeKey: A, element: box.element },
+    mediaName: 'clip.mp4',
+    notes: twoFrames,
+    frame: async () => ({ image: LOADED.image, ...LOADED.size })
+  })
+  await vi.waitFor(() => expect(frameIndex).toBe(2))
+  // User adds a line break after frame 1's chip while frame 2 is saving, then frame 2 fails.
+  updateNativeChatComposerDraft(
+    A,
+    { text: `${readNativeChatComposerDraft(A).text}\n` },
+    'immediate'
+  )
+  frame2.resolve()
+  await expect(pending).rejects.toThrow()
+  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
+})
+
+it('rollback after a later frame settles preserves user whitespace typed before that frame', async () => {
+  updateNativeChatComposerDraft(A, { text: 'please check' }, 'immediate')
+  const root = chatRoot()
+  let frameIndex = 0
+  const box = root.box(
+    A,
+    handleFor(async () => {
+      if (++frameIndex === 1) {
+        const id = land(box.element, 'marked-1')
+        // User types a line break after frame 1 settles, before frame 2 starts.
+        updateNativeChatComposerDraft(
+          A,
+          { text: `${readNativeChatComposerDraft(A).text}\n` },
+          'immediate'
+        )
+        return id
+      }
+      return land(box.element, 'marked-2')
+    })
+  )
+  const twoFrames: NativeChatMediaNote[] = [
+    { id: 'n1', number: 1, text: 'first', time: 1, mark: { kind: 'pin', x: 0.2, y: 0.2 } },
+    { id: 'n2', number: 2, text: 'second', time: 2, mark: { kind: 'pin', x: 0.8, y: 0.8 } }
+  ]
+  journal.refuse = true
+  await expect(
+    attachNativeChatNotes({
+      destination: { scopeKey: A, element: box.element },
+      mediaName: 'clip.mp4',
+      notes: twoFrames,
+      frame: async () => ({ image: LOADED.image, ...LOADED.size })
+    })
+  ).rejects.toThrow()
+  expect(draft(A)).toEqual({ text: 'please check\n', ids: [] })
 })

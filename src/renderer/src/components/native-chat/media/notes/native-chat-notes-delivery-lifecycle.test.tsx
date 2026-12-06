@@ -70,6 +70,7 @@ function chat(
   } = {}
 ): {
   handle: Handle
+  handleRef: { current: Handle }
   opener: { current: Element | null }
   box: HTMLElement
   unregister: () => void
@@ -100,8 +101,9 @@ function chat(
         })
     )
   }
-  const unregister = registerNativeChatComposerDestination(box, { current: handle }, true, SCOPE)
-  return { handle, opener: { current: tile }, box, unregister }
+  const handleRef = { current: handle }
+  const unregister = registerNativeChatComposerDestination(box, handleRef, true, SCOPE)
+  return { handle, handleRef, opener: { current: tile }, box, unregister }
 }
 
 function viewer(
@@ -224,16 +226,10 @@ it('typing while the marked image is prepared keeps the typing', async () => {
   expect(draft().text).toContain(NOTES_TEXT)
 })
 
-it('Close hands the notes to the message box as it is now, after it remounted', async () => {
+it('Close uses the live handle after the remembered message box re-renders, and refuses a replaced box', async () => {
   const first = chat()
   const view = viewer(first.opener, vi.fn())
-  // The message box remounts while the viewer is open: a new element and a new handle.
-  const root = first.opener.current?.parentElement
-  root?.querySelector('[data-native-chat-composer-scope]')?.remove()
-  const box = document.createElement('div')
-  box.dataset.nativeChatComposerScope = SCOPE
-  root?.prepend(box)
-  const remounted: Handle = {
+  const updated: Handle = {
     ...first.handle,
     attachGeneratedImage: vi.fn(async () => {
       appendToNativeChatComposerDraft(SCOPE, { images: [{ id: 'marked', path: '/m.png' }] })
@@ -241,12 +237,13 @@ it('Close hands the notes to the message box as it is now, after it remounted', 
       return 'marked'
     })
   }
-  registerNativeChatComposerDestination(box, { current: remounted }, true, SCOPE)
+  // Re-rendering the same mounted box replaces its handle ref in place.
+  first.handleRef.current = updated
   await act(async () => {
     await view.result.current.delivery.close()
   })
   expect(first.handle.attachGeneratedImage).not.toHaveBeenCalled()
-  expect(remounted.attachGeneratedImage).toHaveBeenCalledTimes(1)
+  expect(updated.attachGeneratedImage).toHaveBeenCalledTimes(1)
 })
 
 it('notes of a viewer whose message row goes away without Close still reach the message box', async () => {
@@ -298,11 +295,13 @@ it('a changed note not yet saved goes with its viewer as changed', async () => {
   expect(draft().text).not.toContain('look here')
 })
 
-it('notes of a viewer that goes away after its message box remounted reach the new box', async () => {
+it('a viewer that goes away after its remembered message box was replaced reports in its original scope', async () => {
   const first = chat()
   const view = viewer(first.opener, vi.fn())
+  const line = renderHook(() => useNativeChatNotesNotice(SCOPE))
   const root = first.opener.current?.parentElement
-  root?.querySelector('[data-native-chat-composer-scope]')?.remove()
+  first.unregister()
+  first.box.remove()
   const box = document.createElement('div')
   box.dataset.nativeChatComposerScope = SCOPE
   root?.prepend(box)
@@ -311,13 +310,11 @@ it('notes of a viewer that goes away after its message box remounted reach the n
     attachGeneratedImage: vi.fn(first.handle.attachGeneratedImage)
   }
   registerNativeChatComposerDestination(box, { current: remounted }, true, SCOPE)
-  // The row (and the viewer's opener with it) goes too.
   first.opener.current?.remove()
   view.unmount()
-  await vi.waitFor(() => expect(remounted.attachGeneratedImage).toHaveBeenCalledTimes(1), {
-    timeout: 10_000
-  })
-  await vi.waitFor(() => expect(draft().text).toContain(NOTES_TEXT), { timeout: 10_000 })
+  await vi.waitFor(() => expect(line.result.current?.text).toBe('Notes on a.png weren’t added.'))
+  expect(remounted.attachGeneratedImage).not.toHaveBeenCalled()
+  expect(draft()).toEqual({ text: '', ids: [] })
 })
 
 it('a hand-off that fails after its viewer went says so in the message box', async () => {

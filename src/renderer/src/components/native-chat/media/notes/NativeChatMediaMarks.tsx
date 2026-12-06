@@ -37,7 +37,15 @@ export function NativeChatMediaMarks({
 }): React.JSX.Element {
   const layerRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{ start: Point; startPx: Point } | null>(null)
+  const moveDragRef = useRef<{
+    note: NativeChatMediaNote
+    start: Point
+    startPx: Point
+    moved: boolean
+  } | null>(null)
+  const suppressClickRef = useRef(false)
   const [ghost, setGhost] = useState<NativeChatNoteMark | null>(null)
+  const [dragging, setDragging] = useState<{ id: string; mark: NativeChatNoteMark } | null>(null)
   const relative = (event: { clientX: number; clientY: number }): Point => {
     const box = layerRef.current!.getBoundingClientRect()
     return {
@@ -97,16 +105,90 @@ export function NativeChatMediaMarks({
         setGhost(null)
       }}
     >
-      {all.map((note) => (
-        <NoteMark
-          key={note.id}
-          note={note}
-          unadded={note === pending}
-          selected={note.id === selectedId}
-          onOpen={() => onOpen(note.id)}
-          onMove={(dx, dy) => onMove(note.id, moveNativeChatNoteMark(note.mark, dx, dy))}
-        />
-      ))}
+      {all.map((note) => {
+        const shown = dragging?.id === note.id ? { ...note, mark: dragging.mark } : note
+        return (
+          <NoteMark
+            key={note.id}
+            note={shown}
+            unadded={note === pending}
+            selected={note.id === selectedId}
+            annotating={annotating}
+            onOpen={() => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false
+                return
+              }
+              onOpen(note.id)
+            }}
+            onMove={(dx, dy) => onMove(note.id, moveNativeChatNoteMark(note.mark, dx, dy))}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              suppressClickRef.current = false
+              if (!annotating || event.button !== 0 || event.altKey) {
+                return
+              }
+              event.currentTarget.setPointerCapture(event.pointerId)
+              moveDragRef.current = {
+                note,
+                start: relative(event),
+                startPx: { x: event.clientX, y: event.clientY },
+                moved: false
+              }
+            }}
+            onPointerMove={(event) => {
+              const drag = moveDragRef.current
+              if (!drag || drag.note.id !== note.id) {
+                return
+              }
+              event.stopPropagation()
+              if (
+                !drag.moved &&
+                Math.hypot(event.clientX - drag.startPx.x, event.clientY - drag.startPx.y) < 5
+              ) {
+                return
+              }
+              drag.moved = true
+              const point = relative(event)
+              setDragging({
+                id: note.id,
+                mark: moveNativeChatNoteMark(
+                  drag.note.mark,
+                  point.x - drag.start.x,
+                  point.y - drag.start.y
+                )
+              })
+            }}
+            onPointerUp={(event) => {
+              const drag = moveDragRef.current
+              if (!drag || drag.note.id !== note.id) {
+                return
+              }
+              event.stopPropagation()
+              moveDragRef.current = null
+              setDragging(null)
+              if (drag.moved) {
+                suppressClickRef.current = true
+                const point = relative(event)
+                onMove(
+                  note.id,
+                  moveNativeChatNoteMark(
+                    drag.note.mark,
+                    point.x - drag.start.x,
+                    point.y - drag.start.y
+                  )
+                )
+              }
+            }}
+            onPointerCancel={() => {
+              if (moveDragRef.current?.note.id === note.id) {
+                moveDragRef.current = null
+                setDragging(null)
+              }
+            }}
+          />
+        )
+      })}
       {ghost?.kind === 'box' ? (
         <div
           aria-hidden
@@ -131,14 +213,24 @@ function NoteMark({
   note,
   unadded,
   selected,
+  annotating,
   onOpen,
-  onMove
+  onMove,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel
 }: {
   note: NativeChatMediaNote
   unadded: boolean
   selected: boolean
+  annotating: boolean
   onOpen: () => void
   onMove: (dx: number, dy: number) => void
+  onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void
+  onPointerMove: (event: React.PointerEvent<HTMLButtonElement>) => void
+  onPointerUp: (event: React.PointerEvent<HTMLButtonElement>) => void
+  onPointerCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = unadded
@@ -153,7 +245,10 @@ function NoteMark({
     type: 'button' as const,
     'aria-label': label,
     title: label,
-    onPointerDown: (event: React.PointerEvent) => event.stopPropagation(),
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
     onClick: (event: React.MouseEvent) => {
       event.stopPropagation()
       onOpen()
@@ -183,6 +278,7 @@ function NoteMark({
         {...common}
         className={cn(
           'absolute rounded-xs border-2 border-media-note bg-media-note/15 ring-1 ring-inset ring-media-note-foreground',
+          annotating && 'cursor-grab active:cursor-grabbing',
           ring,
           FOCUS_RING
         )}
@@ -201,6 +297,7 @@ function NoteMark({
       className={cn(
         BADGE,
         'absolute -mt-6 ml-0.5 rounded-br-full rounded-bl-[3px]',
+        annotating && 'cursor-grab active:cursor-grabbing',
         ring,
         FOCUS_RING
       )}

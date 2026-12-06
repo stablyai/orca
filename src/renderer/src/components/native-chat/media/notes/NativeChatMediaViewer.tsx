@@ -103,7 +103,11 @@ function ViewerBody({
   )
   const [panelHidden, setPanelHidden] = useState(false)
   const narrow = useNativeChatMediaViewerNarrow()
-  const [loaded, setLoaded] = useState<{ size: PanZoomSize; image: HTMLImageElement } | null>(null)
+  const [loaded, setLoaded] = useState<{
+    src: string
+    size: PanZoomSize
+    image: HTMLImageElement
+  } | null>(null)
   const panZoom = usePanZoomViewport({
     content: loaded?.size ?? null,
     contain: true,
@@ -111,7 +115,8 @@ function ViewerBody({
   })
   // ⌘+ ⌘− ⌘0 zoom here as in Orca's other image viewers.
   useViewerZoomCommands(panZoom, 'popup')
-  const [broken, setBroken] = useState(false)
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
+  const broken = src !== null && brokenSrc === src
   // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
   const afterPrompt = useRef<'close' | 'clear' | null>(null)
   const { setCanvas, canvasHandlers, cursor, scale, offset: viewOffset } = panZoom
@@ -341,6 +346,9 @@ function ViewerBody({
                   annotating={annotating}
                   onPlace={(mark) => place(mark)}
                   onOpen={(id) => {
+                    if (canAnnotate) {
+                      setAnnotating(true)
+                    }
                     setPanelHidden(false)
                     editor.open(id)
                   }}
@@ -349,11 +357,12 @@ function ViewerBody({
               </div>
             </div>
           ) : null}
-          {src && !loaded && !broken ? (
+          {src && loaded?.src !== src && !broken ? (
             <NativeChatMediaImageLoader
+              key={src}
               src={src}
-              onLoaded={setLoaded}
-              onError={() => setBroken(true)}
+              onLoaded={(next) => setLoaded({ src, ...next })}
+              onError={() => setBrokenSrc(src)}
             />
           ) : null}
           {!src || broken ? (

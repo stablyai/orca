@@ -7,13 +7,13 @@ import { showNativeChatNotesNotice } from './native-chat-notes-notice'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type { PanZoomSize } from '../../../../../../shared/document-preview/pan-zoom-view'
 import type { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
+import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
 import {
   attachNativeChatNotes,
-  nativeChatNotesBlockedIn as blockedIn,
-  nativeChatNotesComposer,
-  nativeChatNotesComposerForScope,
   nativeChatNotesCloseErrorText,
-  type NativeChatNotesComposer
+  nativeChatNotesDestinationStatus,
+  nativeChatNotesPrimaryDestination,
+  type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
 
 type Editor = ReturnType<typeof useNativeChatNotesEditor>
@@ -44,10 +44,12 @@ export function useNativeChatNotesDelivery({
   const { notes } = editor
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
-  // The message box lives outside the viewer: the first one seen while the viewer is open is the
-  // draft its notes are reported to if they're lost (one that wasn't there at open may come back).
-  const composer = useRef<NativeChatNotesComposer | null>(null)
-  // Closed through Close or Discard: nothing left to keep when the viewer goes.
+  // One remembered destination (scope + element) for the viewer's whole lifetime: captured from the
+  // chat's primary message box at open (or the first primary box that mounts in this chat root if
+  // none was mounted yet). Never a temporary queued-edit box, and never switched to another draft.
+  const destinationRef = useRef<NativeChatNotesDestination | null>(null)
+  const chatRootRef = useRef<HTMLElement | null>(null)
+  // Closed through Close or Discard: nothing left to keep, and no retained Close callback may run.
   const settled = useRef(false)
   const closeViewer = useCallback((): void => {
     settled.current = true
@@ -55,10 +57,25 @@ export function useNativeChatNotesDelivery({
   }, [onOpenChange])
   // Discard while a second Close is still adding the notes would leave two outcomes: it waits.
   const discard = useCallback((): void => {
-    if (!busyRef.current) {
+    if (!busyRef.current && !settled.current) {
       closeViewer()
     }
   }, [closeViewer])
+  const captureDestination = (): NativeChatNotesDestination | null => {
+    if (destinationRef.current) {
+      return destinationRef.current
+    }
+    const root =
+      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    if (root) {
+      chatRootRef.current = root
+      const found = nativeChatNotesPrimaryDestination(root)
+      if (found) {
+        destinationRef.current = found
+      }
+    }
+    return destinationRef.current
+  }
   // A viewer can go without closing: its message row unmounts (scrolled out of a long chat, or
   // replaced as output arrives), or something closes it past the guard. Its added notes then go to
   // the chat's message box as Close would put them, or the box says they couldn't. A note still
@@ -66,19 +83,40 @@ export function useNativeChatNotesDelivery({
   const latest = useRef<GoneViewer>({
     notes: nativeChatNotesWithUnadded(editor),
     loaded,
-    composer: null,
     title
   })
   useLayoutEffect(() => {
-    if (!composer.current) {
-      composer.current = nativeChatNotesComposer(opener.current)
-    }
     latest.current = {
       notes: nativeChatNotesWithUnadded(editor),
       loaded,
-      composer: composer.current,
       title
     }
+    if (destinationRef.current) {
+      return
+    }
+    const root =
+      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    if (!root) {
+      return
+    }
+    chatRootRef.current = root
+    const found = nativeChatNotesPrimaryDestination(root)
+    if (found) {
+      destinationRef.current = found
+      return
+    }
+    // If the box mounts independently with no viewer re-render, capture it immediately so eviction
+    // still hands off or reports the loss in that draft.
+    const unsubscribe = observeNativeChatPrimaryComposerIn(root, () => {
+      if (!destinationRef.current) {
+        const appeared = nativeChatNotesPrimaryDestination(root)
+        if (appeared) {
+          destinationRef.current = appeared
+          unsubscribe()
+        }
+      }
+    })
+    return unsubscribe
   })
   // Set once the viewer is gone, so a hand-off still in flight reports in the message box instead.
   const gone = useRef(false)
@@ -87,7 +125,10 @@ export function useNativeChatNotesDelivery({
     return () => {
       gone.current = true
       if (!settled.current && !busyRef.current && latest.current.notes.length > 0) {
-        void handOffFromGoneViewer(latest.current, translate)
+        const destination =
+          destinationRef.current ??
+          (chatRootRef.current ? nativeChatNotesPrimaryDestination(chatRootRef.current) : null)
+        void handOffFromGoneViewer(latest.current, destination, translate)
       }
     }
   }, [])
@@ -101,10 +142,8 @@ export function useNativeChatNotesDelivery({
     },
     [editor, onRestored, showPanel]
   )
-  const handOff = async (): Promise<boolean> => {
-    // The message box as it is now: it may have remounted (a new handle) since the viewer opened.
-    const composer = nativeChatNotesComposer(opener.current)
-    if (!composer || !loaded || notes.length === 0 || busyRef.current) {
+  const handOff = async (destination: NativeChatNotesDestination): Promise<boolean> => {
+    if (!loaded || notes.length === 0 || busyRef.current || settled.current || gone.current) {
       return false
     }
     busyRef.current = true
@@ -113,7 +152,7 @@ export function useNativeChatNotesDelivery({
     let handed = false
     try {
       await attachNativeChatNotes({
-        composer,
+        destination,
         mediaName: title,
         notes,
         frame: async () => ({ image: loaded.image, ...loaded.size })
@@ -123,7 +162,7 @@ export function useNativeChatNotesDelivery({
       console.error('[native-chat] notes hand-off failed', error)
       if (gone.current) {
         // The viewer went while the hand-off ran: nothing is left here to show the failure in.
-        showGoneNotAdded(composer.scopeKey, title, t)
+        showGoneNotAdded(destination.scopeKey, title, t)
       } else {
         // Closing never keeps the user here: Discard closes without these notes.
         showError(nativeChatNotesCloseErrorText(t, error), discard)
@@ -135,7 +174,7 @@ export function useNativeChatNotesDelivery({
   }
 
   const close = async (): Promise<void> => {
-    if (busyRef.current) {
+    if (busyRef.current || settled.current || gone.current) {
       return
     }
     if (editor.hasUnadded) {
@@ -144,11 +183,10 @@ export function useNativeChatNotesDelivery({
       return
     }
     if (notes.length > 0) {
-      // The message box can't take them now (as it is now: it may have remounted): say why, with
-      // Discard as the way out.
-      const now = blockedIn(nativeChatNotesComposer(opener.current))
-      if (now !== null) {
-        showError(nativeChatNotesCloseBlockedText(t, now), discard)
+      const destination = captureDestination()
+      const status = nativeChatNotesDestinationStatus(destination)
+      if (!status.ok) {
+        showError(nativeChatNotesCloseBlockedText(t, status.blocked), discard)
         return
       }
       if (!loaded) {
@@ -158,7 +196,7 @@ export function useNativeChatNotesDelivery({
         )
         return
       }
-      if (!(await handOff())) {
+      if (!destination || !(await handOff(destination))) {
         return
       }
     }
@@ -170,33 +208,29 @@ export function useNativeChatNotesDelivery({
 type GoneViewer = {
   notes: readonly NativeChatMediaNote[]
   loaded: { size: PanZoomSize; image: HTMLImageElement } | null
-  composer: NativeChatNotesComposer | null
   title: string
 }
 
-/** Hands the notes of a viewer that went away without closing to its chat's message box, found
- *  again from the box itself (the viewer's opener is gone with it). */
-async function handOffFromGoneViewer(gone: GoneViewer, t: typeof translate): Promise<void> {
+/** Hands the notes of a viewer that went away without closing to its remembered message box, or
+ *  posts the loss notice in that original draft. */
+async function handOffFromGoneViewer(
+  gone: GoneViewer,
+  destination: NativeChatNotesDestination | null,
+  t: typeof translate
+): Promise<void> {
   const { notes, loaded, title } = gone
-  const saved = gone.composer
-  if (!saved) {
+  if (!destination) {
     // No message box was ever seen while the viewer was open: nowhere to add or report them.
     return
   }
-  // The box element saved at open is detached if the box remounted meanwhile: find it by its draft.
-  const box = saved.element.isConnected
-    ? nativeChatNotesComposer(saved.element)
-    : nativeChatNotesComposerForScope(saved.scopeKey)
-  // Reported in the draft the viewer belonged to, never in another one shown in its place (a
-  // queued message being edited, or a new-chat box reused for another chat).
-  const lost = (): void => showGoneNotAdded(saved.scopeKey, title, t)
-  if (!box || box.scopeKey !== saved.scopeKey || !loaded || blockedIn(box) !== null) {
+  const lost = (): void => showGoneNotAdded(destination.scopeKey, title, t)
+  if (!loaded || !nativeChatNotesDestinationStatus(destination).ok) {
     lost()
     return
   }
   try {
     await attachNativeChatNotes({
-      composer: box,
+      destination,
       mediaName: title,
       notes,
       frame: async () => ({ image: loaded.image, ...loaded.size })
