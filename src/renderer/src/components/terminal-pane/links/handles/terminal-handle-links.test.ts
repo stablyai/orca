@@ -123,7 +123,11 @@ describe('focusFoundTerminalHandle', () => {
         store.activeWorktreeId = worktreeId
         store.activeWorkspaceExecutionHostId = (executionHostId ?? null) as never
       },
-      markWorktreeVisited: () => {},
+      markWorktreeVisited: (worktreeId: string) => {
+        // Record the store's selection at stamp time: a stamp moved before the host switch would
+        // still read `local` here, which is the regression this test exists to catch.
+        events.push(`stamp:${worktreeId}@${String(store.activeWorkspaceExecutionHostId ?? 'none')}`)
+      },
       recordWorktreeVisit: (worktreeId: string) => {
         events.push(`visit:${worktreeId}`)
       },
@@ -157,8 +161,13 @@ describe('focusFoundTerminalHandle', () => {
     })
 
     expect(focusFoundTerminalHandle(store, REMOTE_HANDLE)).toBe(true)
-    // The visit must be stamped against the host being opened, so the select precedes the stamp.
-    expect(events).toEqual(['select:repo::/work/ws@runtime:env-b', 'visit:repo::/work/ws'])
+    // The visit must be stamped against the host being opened, so the select precedes both the
+    // recency stamp and the history entry, and the stamp sees that host, not the source pane's.
+    expect(events).toEqual([
+      'select:repo::/work/ws@runtime:env-b',
+      'stamp:repo::/work/ws@runtime:env-b',
+      'visit:repo::/work/ws'
+    ])
   })
 
   it('selects a local terminal from a remote source pane', () => {
