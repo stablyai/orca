@@ -17,7 +17,8 @@ import {
 } from './MarkdownPreviewAnnotationComposer'
 import {
   getMarkdownPreviewAnnotationQuote,
-  getMarkdownPreviewBlockRange
+  getMarkdownPreviewBlockRange,
+  getMarkdownPreviewLineNumberProps
 } from './markdown-preview-block-model'
 import type {
   MarkdownPreviewBlockRange,
@@ -250,13 +251,20 @@ export function useMarkdownPreviewAnnotationRenderers({
         blockKey,
         getMarkdownPreviewAnnotationQuote(rendered)
       )
+      // The source-line gutter labels the block itself, never the annotation wrapper.
+      const lineNumberProps = getMarkdownPreviewLineNumberProps(
+        tagName,
+        range.startLine,
+        isValidElement<{ style?: React.CSSProperties }>(rendered) ? rendered.props.style : undefined
+      )
       if (!controls) {
         // Without review controls there is no wrapper, so the block itself names its source lines;
         // a component that doesn't forward them (a callout) falls back to path and text.
         return isValidElement<Record<string, unknown>>(rendered)
           ? cloneElement(rendered, {
               'data-source-line': range.startLine,
-              'data-source-end-line': range.endLine
+              'data-source-end-line': range.endLine,
+              ...lineNumberProps
             })
           : rendered
       }
@@ -272,7 +280,9 @@ export function useMarkdownPreviewAnnotationRenderers({
           data-annotation-block-key={blockKey}
           onClick={(event) => handleAnnotatedMarkdownBlockClick(range, event)}
         >
-          {rendered}
+          {isValidElement<Record<string, unknown>>(rendered)
+            ? cloneElement(rendered, lineNumberProps)
+            : rendered}
           {controls}
         </div>
       )

@@ -1,11 +1,15 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import { useAppStore } from '@/store/index'
+import { cn } from '@/lib/class-names'
+import { formatCodeBlockLineNumbers } from '../../markdown/code-blocks/code-block-line-numbers'
 
 type CodeBlockCopyButtonProps = React.HTMLAttributes<HTMLPreElement> & {
   children?: React.ReactNode
   wrapInPre?: boolean
+  'data-line-number'?: number
 }
 
 export default function CodeBlockCopyButton({
@@ -14,6 +18,15 @@ export default function CodeBlockCopyButton({
   ...props
 }: CodeBlockCopyButtonProps): React.JSX.Element {
   const t = useTranslate()
+  const showLineNumbers = useAppStore((s) => s.settings?.markdownCodeBlockLineNumbers === true)
+  const lineNumbers = useMemo(
+    () =>
+      showLineNumbers && wrapInPre
+        ? // Fenced code ends with the newline before the closing fence; it starts no line.
+          formatCodeBlockLineNumbers(extractCodeBlockText(children).replace(/\r?\n$/, ''))
+        : null,
+    [children, showLineNumbers, wrapInPre]
+  )
   const [copied, setCopied] = useState(false)
   const copiedResetTimerRef = useRef<number | null>(null)
   // Clipboard IPC may settle after unmount; do not start an orphan reset timer.
@@ -37,19 +50,8 @@ export default function CodeBlockCopyButton({
   )
 
   const handleCopy = useCallback(() => {
-    // Extract raw text from react-markdown’s nested code children so the clipboard receives no markup.
-    let text = ''
-    React.Children.forEach(children, (child) => {
-      if (React.isValidElement(child) && child.props) {
-        const inner = (child.props as { children?: React.ReactNode }).children
-        text += typeof inner === 'string' ? inner : extractText(inner)
-      } else if (typeof child === 'string') {
-        text += child
-      }
-    })
-
     void window.api.ui
-      .writeClipboardText(toCodeClipboardText(text))
+      .writeClipboardText(toCodeClipboardText(extractCodeBlockText(children)))
       .then(() => {
         if (!isMountedRef.current) {
           return
@@ -69,8 +71,26 @@ export default function CodeBlockCopyButton({
   return (
     <div
       className={wrapInPre ? 'code-block-wrapper' : 'code-block-wrapper code-block-wrapper-diagram'}
+      data-line-number={wrapInPre ? undefined : props['data-line-number']}
     >
-      {wrapInPre ? <pre {...props}>{children}</pre> : children}
+      {wrapInPre ? (
+        <pre
+          {...props}
+          className={lineNumbers ? cn(props.className, 'has-code-line-numbers') : props.className}
+        >
+          {lineNumbers ? (
+            <span
+              className="code-block-line-numbers"
+              aria-hidden="true"
+              data-orca-export-hide="true"
+              data-line-numbers={lineNumbers}
+            />
+          ) : null}
+          {children}
+        </pre>
+      ) : (
+        children
+      )}
       <button
         ref={setCopyButtonRef}
         type="button"
@@ -92,6 +112,20 @@ export default function CodeBlockCopyButton({
       </button>
     </div>
   )
+}
+
+// Extract raw text from react-markdown’s nested code children so the clipboard receives no markup.
+function extractCodeBlockText(children: React.ReactNode): string {
+  let text = ''
+  React.Children.forEach(children, (child) => {
+    if (React.isValidElement(child) && child.props) {
+      const inner = (child.props as { children?: React.ReactNode }).children
+      text += typeof inner === 'string' ? inner : extractText(inner)
+    } else if (typeof child === 'string') {
+      text += child
+    }
+  })
+  return text
 }
 
 function extractText(node: React.ReactNode): string {

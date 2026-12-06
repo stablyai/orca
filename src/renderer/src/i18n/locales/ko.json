@@ -1312,7 +1312,10 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
-          "aboutTitle": "정보"
+          "aboutTitle": "정보",
+          "lineNumbers": "줄 번호",
+          "gutter": "거터",
+          "codeBlock": "코드 블록"
         }
       },
       "cli": {
@@ -1375,7 +1378,15 @@
       "inlineBlameKeywordBlame": "블레임",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "작성자",
-      "inlineBlameKeywordAnnotation": "주석"
+      "inlineBlameKeywordAnnotation": "주석",
+      "markdownSourceLineNumbers": {
+        "title": "소스 줄 번호",
+        "description": "Markdown 미리보기와 리치 편집기에서 각 블록의 소스 파일 줄 번호를 표시합니다."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "코드 블록 줄 번호",
+        "description": "Markdown 미리보기와 리치 편집기에서 코드 블록의 각 줄에 번호를 매깁니다."
+      }
     },
     "openInApp": {
       "preset": {

@@ -962,7 +962,10 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
-          "aboutTitle": "关于"
+          "aboutTitle": "关于",
+          "lineNumbers": "行号",
+          "gutter": "行号栏",
+          "codeBlock": "代码块"
         }
       },
       "cli": {
@@ -1025,7 +1028,15 @@
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "作者",
-      "inlineBlameKeywordAnnotation": "批注"
+      "inlineBlameKeywordAnnotation": "批注",
+      "markdownSourceLineNumbers": {
+        "title": "源文件行号",
+        "description": "在 Markdown 预览和富文本编辑器中显示每个块在源文件中的行号。"
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "代码块行号",
+        "description": "在 Markdown 预览和富文本编辑器中为代码块的每一行编号。"
+      }
     },
     "openInApp": {
       "preset": {

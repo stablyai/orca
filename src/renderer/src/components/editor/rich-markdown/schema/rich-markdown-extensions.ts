@@ -93,7 +93,9 @@ export function createRichMarkdownExtensions({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
         return ReactNodeViewRenderer(RichMarkdownCodeBlock, {
-          update: positionStableNodeViewUpdate
+          update: positionStableNodeViewUpdate,
+          // Names the outer node-view box, which receives block decorations such as source lines.
+          className: 'rich-markdown-code-block-view'
         })
       }
     }).configure({

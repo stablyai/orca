@@ -19,6 +19,8 @@ import { resolveDocumentCarouselSrc } from '../../document-images/markdown-image
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useAppStore } from '@/store/index'
+import { formatCodeBlockLineNumbers } from '../../markdown/code-blocks/code-block-line-numbers'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
@@ -35,6 +37,8 @@ import {
 } from './rich-markdown-code-block-languages'
 
 const CAROUSEL_EDIT_DEBOUNCE_MS = 250
+// Why: a wrapped line would push every later number off its line, so numbered code scrolls instead.
+const NUMBERED_CODE_STYLE: React.CSSProperties = { whiteSpace: 'pre' }
 
 function RichMarkdownCarouselPreview({
   editor,
@@ -94,6 +98,8 @@ export function RichMarkdownCodeBlock({
   // Clipboard IPC may settle after unmount; do not start an orphan reset timer.
   const isMountedRef = useRef(false)
   const expandMermaidDiagram = useMermaidDiagramExpand()
+  const showLineNumbers = useAppStore((s) => s.settings?.markdownCodeBlockLineNumbers === true)
+  const lineNumbers = showLineNumbers ? formatCodeBlockLineNumbers(node.textContent) : null
 
   const isMermaid = language === 'mermaid'
   const isCarousel = isMarkdownCarouselLanguage(language)
@@ -154,7 +160,13 @@ export function RichMarkdownCodeBlock({
   )
 
   return (
-    <NodeViewWrapper className="rich-markdown-code-block-wrapper">
+    <NodeViewWrapper
+      className={
+        lineNumbers
+          ? 'rich-markdown-code-block-wrapper has-code-line-numbers'
+          : 'rich-markdown-code-block-wrapper'
+      }
+    >
       <select
         className="rich-markdown-code-block-lang"
         contentEditable={false}
@@ -200,7 +212,16 @@ export function RichMarkdownCodeBlock({
           <Copy size={14} />
         )}
       </button>
-      <NodeViewContent<'pre'> as="pre" />
+      {lineNumbers ? (
+        // Outside the editable pre, so horizontal code scrolling leaves the numbers in place.
+        <span
+          className="code-block-line-numbers"
+          contentEditable={false}
+          aria-hidden="true"
+          data-line-numbers={lineNumbers}
+        />
+      ) : null}
+      <NodeViewContent<'pre'> as="pre" style={lineNumbers ? NUMBERED_CODE_STYLE : undefined} />
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">

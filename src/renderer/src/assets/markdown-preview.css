@@ -25,7 +25,7 @@
   /* Why: main's min(28cqw, 300px) of the shell, measured against the scroller's 64px-narrower content box. */
   --md-rail-width: clamp(220px, calc(28cqw + 17.92px), 300px);
   --md-pad-start: max(
-    0px,
+    var(--md-pad-min, 0px),
     min((100% - var(--md-measure)) / 2, 100% - var(--md-measure) - var(--md-rail-space))
   );
   padding-left: var(--md-pad-start);
@@ -671,12 +671,14 @@
 }
 
 .markdown-dark .markdown-body pre {
-  background: rgba(255, 255, 255, 0.06);
+  --md-code-block-bg: rgba(255, 255, 255, 0.06);
+  background: var(--md-code-block-bg);
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .markdown-light .markdown-body pre {
-  background: #f6f8fa;
+  --md-code-block-bg: #f6f8fa;
+  background: var(--md-code-block-bg);
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
@@ -686,6 +688,63 @@
   border: none;
   font-size: inherit;
   border-radius: 0;
+}
+
+/* Code block line numbers (Settings > Markdown); the pre stays the horizontal scroller. */
+.markdown-body pre.has-code-line-numbers {
+  display: flex;
+  padding-left: 0;
+}
+
+/* Why: as a flex item the code is a block, so the themed inline-code tint would fill a rectangle. */
+.markdown-body pre.has-code-line-numbers > code {
+  flex: 1 0 auto;
+  background: none;
+}
+
+.markdown-body pre.has-code-line-numbers > .code-block-line-numbers {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  /* The gap to the code is padding so scrolled code stays hidden under it. */
+  padding: 0 18px 0 14px;
+  /* Why: opaque so scrolled code passes under it; the pre's tint is drawn over the pane surface. */
+  background:
+    linear-gradient(var(--md-code-block-bg), var(--md-code-block-bg)), var(--editor-surface);
+}
+
+/* Source-line gutter (Settings > Markdown); shared drawing lives in markdown-line-numbers.css. */
+.markdown-preview.has-markdown-source-line-numbers > .markdown-body {
+  /* Why: with the preview's 32px side padding this fits five digits beside the text column. */
+  --md-pad-min: 2em;
+}
+
+.markdown-preview.has-markdown-source-line-numbers .markdown-preview-flow {
+  /* Why: the gutter's containing block without contain's new BFC, which would stop margin
+     collapse and shift content; large previews use their transformed rows. */
+  transform: translateX(0);
+}
+
+.markdown-preview.has-markdown-source-line-numbers
+  .markdown-body
+  table
+  > thead
+  > tr:first-child
+  > th:first-child {
+  /* Header text is 0.85em of the table's 0.95em. */
+  --md-line-number-scale: calc(0.95 * 0.85);
+}
+
+/* Why: Chromium places a table's out-of-flow ::before below its header, so the first header
+   cell draws the number from an inherited custom property. */
+.markdown-preview.has-markdown-source-line-numbers
+  .markdown-body
+  table
+  > thead
+  > tr:first-child
+  > th:first-child::before {
+  content: var(--md-table-line-number, none);
 }
 
 .code-block-wrapper {

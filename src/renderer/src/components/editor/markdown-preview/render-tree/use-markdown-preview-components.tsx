@@ -17,6 +17,7 @@ import {
 import {
   getMarkdownPreviewAnnotationQuote,
   getMarkdownPreviewBlockRange,
+  getMarkdownPreviewListItemLineNumber,
   hasMarkdownPreviewNestedBlock
 } from '../review/markdown-preview-block-model'
 import { cn } from '@/lib/class-names'
@@ -138,11 +139,16 @@ const annotatedBlockComponents = {
       renderAnnotationControls
     } = useMarkdownPreviewAnnotations()
     const positionNode = node as MarkdownPreviewPositionNode
+    const lineNumber = getMarkdownPreviewListItemLineNumber(node)
     const range = hasMarkdownPreviewNestedBlock(positionNode)
       ? null
       : getMarkdownPreviewBlockRange(positionNode)
     if (!range) {
-      return <li {...props}>{children}</li>
+      return (
+        <li {...props} data-line-number={lineNumber}>
+          {children}
+        </li>
+      )
     }
     const blockKey = `li:${range.startLine}-${range.endLine}`
     const controls = renderAnnotationControls(
@@ -153,13 +159,18 @@ const annotatedBlockComponents = {
     if (!controls) {
       // Why: the list wrapper reserves the review-note grid column, so skip it like wrapAnnotatedBlock.
       return (
-        <li {...props} data-source-line={range.startLine} data-source-end-line={range.endLine}>
+        <li
+          {...props}
+          data-source-line={range.startLine}
+          data-source-end-line={range.endLine}
+          data-line-number={lineNumber}
+        >
           {children}
         </li>
       )
     }
     return (
-      <li {...props}>
+      <li {...props} data-line-number={lineNumber}>
         <div
           className={cn(
             'markdown-annotation-list-block',
