@@ -1,4 +1,4 @@
-import { Activity, Blocks, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Blocks, Clock, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
@@ -246,6 +246,13 @@ export function StatusBarVisibilityMenu({
         >
           <GitCommitHorizontal className="size-3.5" />
           {t('editor.gitBlame.statusBarItem', 'Git Blame')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('wakatime')}
+          onCheckedChange={() => toggleStatusBarItem('wakatime')}
+        >
+          <Clock className="size-3.5" />
+          {t('wakatime.title', 'WakaTime')}
         </DropdownMenuCheckboxItem>
         {showPlugins ? (
           <>

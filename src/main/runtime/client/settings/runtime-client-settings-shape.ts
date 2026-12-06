@@ -20,6 +20,12 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  getDefaultWakaTimeSettings,
+  normalizeWakaTimeSettings,
+  type WakaTimeSettings
+} from '../../../../shared/wakatime/wakatime-types'
+import { WakaTimeSettingsSchema } from '../../../../shared/rpc-contract/wakatime/wakatime-params'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -74,6 +80,8 @@ export type RuntimeClientSettings = Pick<
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
   /** Not `notifications`: older paired browsers merge that key over their own switches. */
   hostNotifications: HostNotificationSettings
+  /** Absent on older hosts that predate remote WakaTime support. */
+  wakatime?: WakaTimeSettings
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
@@ -162,6 +170,7 @@ export type RuntimeClientSettingsUpdate = Pick<
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
+  wakatime?: WakaTimeSettings
 } & Partial<HostOwnedSettings>
 
 export function projectHostNotificationSettings(
@@ -169,6 +178,14 @@ export function projectHostNotificationSettings(
 ): RuntimeClientSettings['hostNotifications'] {
   const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
   return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
+}
+
+export function projectHostWakaTimeSettings(settings: unknown): WakaTimeSettings {
+  const parsed = WakaTimeSettingsSchema.safeParse(settings)
+  return normalizeWakaTimeSettings(
+    parsed.success ? parsed.data : undefined,
+    getDefaultWakaTimeSettings()
+  )
 }
 
 export function buildRuntimeClientSettingsPatch(
@@ -209,4 +226,11 @@ export function buildRuntimeClientSettingsPatch(
     ...(updates.defaultTuiAgent !== undefined ? { newWorkspaceSetupOnly: false } : {}),
     ...(updates.agentDefaultSurface !== undefined ? { agentDefaultSurfaceChosen: true } : {})
   }
+}
+
+export async function reconcileHostWakaTimeSettings(settings: object): Promise<void> {
+  const { wakatimeService } = await import('../../../wakatime/wakatime-service')
+  wakatimeService.reconcileSettings(
+    projectHostWakaTimeSettings('wakatime' in settings ? settings.wakatime : undefined)
+  )
 }
