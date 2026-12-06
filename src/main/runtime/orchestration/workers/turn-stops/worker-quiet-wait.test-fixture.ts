@@ -148,7 +148,9 @@ export class QuietWaitHost {
     prerequisite: Promise<unknown>,
     rows: Record<string, AgentStatusIpcPayload | null>,
     chats: RestartWorkerStopReportDeps['chats'],
-    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({})
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({}),
+    /** How long startup restoration runs before the start first waits on the sweep. */
+    restoringMs = 0
   ): Promise<TerminalWorkerTurnStops> {
     for (const timer of this.timers) {
       timer.cancelled = true
@@ -158,6 +160,7 @@ export class QuietWaitHost {
       this.rows.set(paneKey, row)
     }
     const orca = this.startOrca('incarnation_2', false)
+    vi.setSystemTime(Date.now() + restoringMs)
     const bound = boundRestartSweep(orca, {
       isResumingThisStart: (dispatchId) => overrides(orca).resuming?.(dispatchId) === true
     })

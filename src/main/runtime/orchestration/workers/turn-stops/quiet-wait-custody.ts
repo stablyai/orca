@@ -13,9 +13,11 @@ type Timer = (run: () => void, delayMs: number) => { cancel: () => void }
 
 /** Until the restart sweep has armed every recorded wait (`settled`), no quiet-wait notice goes
  *  out: one for a chat a person decides is left to them first. A sweep that stops partway
- *  (`stopped`) frees only the waits whose offer state it marked (`mark`). Past 10 minutes after
- *  startup every notice is free: a worker silent that long should reach its coordinator, even in
- *  the one case it may be a chat a person is deciding.
+ *  (`stopped`) frees only the waits whose offer state it marked (`mark`). Past the bound every
+ *  notice is free: a worker silent that long should reach its coordinator, even in the one case it
+ *  may be a chat a person is deciding. The bound is 10 minutes after the start first waits on the
+ *  sweep (`began`); before that, 10 minutes after this process built it, for a process whose sweep
+ *  never begins.
  *
  *  A wait the sweep did not arm has no timer, so this arms it from its stored rest: after a sweep
  *  that stopped or failed to arm it, or at the 10-minute bound for a sweep that never reports back.
@@ -23,7 +25,8 @@ type Timer = (run: () => void, delayMs: number) => { cancel: () => void }
 export class QuietWaitCustody implements BackgroundWaitCustody {
   private settledAt: number | null = null
   private sweepStopped = false
-  private readonly deadline = Date.now() + STARTUP_CUSTODY_MAX_MS
+  private deadline = Date.now() + STARTUP_CUSTODY_MAX_MS
+  private begun = false
   private readonly known = new Set<string>()
   /** The waits the sweep set out to arm, once it marked them. */
   private marked: ReadonlySet<string> | null = null
@@ -48,6 +51,11 @@ export class QuietWaitCustody implements BackgroundWaitCustody {
 
   readonly began = (resuming: (dispatchId: string) => boolean): void => {
     this.resuming = resuming
+    // The bound runs from the first wait on the sweep, however long restoration took before it.
+    if (!this.begun) {
+      this.begun = true
+      this.deadline = Date.now() + STARTUP_CUSTODY_MAX_MS
+    }
     if (this.deadlineTimer || this.settledAt !== null) {
       return
     }

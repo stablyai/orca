@@ -202,7 +202,8 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
   function restartAfter(
     at: number,
     prerequisite: Promise<unknown>,
-    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({})
+    overrides: (orca: TerminalWorkerTurnStops) => Partial<RestartWorkerStopReportDeps> = () => ({}),
+    restoringMs = 0
   ) {
     vi.setSystemTime(at)
     return host.restartAfter(
@@ -216,7 +217,8 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
         offeredCuts: () => NO_OFFERS,
         cutOf: () => Promise.resolve(null)
       },
-      overrides
+      overrides,
+      restoringMs
     )
   }
 
@@ -280,5 +282,19 @@ describe('quiet-wait notices for waits a restart sweep left unarmed', () => {
     expect(liveTimers().map((t) => t.at)).toEqual([GRACE_END, GRACE_END, GRACE_END])
     expectThreeAtGraceEnd()
     expect(liveTimers()).toEqual([])
+  })
+
+  it('bounds the custody from the first wait on the sweep, not from startup', () => {
+    // Overdue waits; restoration runs 5 minutes before the start waits on the sweep.
+    const builtAt = TURN_END + 20 * MINUTE
+    void restartAfter(builtAt, new Promise(() => {}), () => ({}), 5 * MINUTE)
+    const bound = builtAt + 15 * MINUTE
+    expect(liveTimers().map((t) => t.at)).toEqual([bound])
+    host.advanceTo(bound)
+    // Armed at the bound; each restored wait settles 30 seconds before its notice.
+    host.advanceTo(bound + 30_000 - 1)
+    expect(host.quietNotices()).toEqual([])
+    host.advanceTo(bound + 30_000)
+    expect(host.quietNotices()).toHaveLength(3)
   })
 })
