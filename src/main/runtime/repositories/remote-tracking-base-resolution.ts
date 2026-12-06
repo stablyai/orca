@@ -1,6 +1,5 @@
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { listCachedRemoteNames } from '../../git/remotes/remote-name-listing'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
-import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 export async function resolveRemoteTrackingBase(
@@ -19,16 +18,14 @@ export async function resolveRemoteTrackingBase(
     return null
   }
   try {
-    const { stdout } = await withRepositoryGitCause(
-      repoPath,
-      gitOptions,
-      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
-      () => gitExecFileAsync(['remote'], { cwd: repoPath, ...gitOptions })
-    )
-    const remote = stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
+    const remotes = await listCachedRemoteNames(repoPath, null, {
+      ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
+      ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {})
+    })
+    if (!remotes) {
+      return null
+    }
+    const remote = remotes
       .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))
       .sort((a, b) => b.length - a.length)[0]
     if (!remote) {

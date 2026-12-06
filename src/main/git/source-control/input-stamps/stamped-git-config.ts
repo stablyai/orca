@@ -34,6 +34,8 @@ export type { StampedGitConfigKey }
 export type StampedGitConfig = {
   /** Retained canonical keys; the last value wins, as in Git. A bare key reads as `true`. */
   values: ReadonlyMap<StampedGitConfigKey, string>
+  /** Diff driver names that define a non-empty `diff.<driver>.textconv` command. */
+  diffTextconvDrivers: ReadonlySet<string>
   /** Host paths of every config input: files Git read, include targets, and standard files it could create. */
   files: readonly string[]
   /** info/attributes and the global attributes file, which shape diffs without being config. */
@@ -49,6 +51,7 @@ type CachedConfig = {
 
 type SharedRepoConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
+  diffTextconvDrivers: ReadonlySet<string>
   sharedFiles: readonly string[]
   stamp: WorktreeDiffStamp
   atMs: number
@@ -130,7 +133,7 @@ async function tryReuseSharedRepoConfig(
   ) {
     return null
   }
-  const config = buildStampedGitConfig(shared.values, files, locations)
+  const config = buildStampedGitConfig(shared.values, shared.diffTextconvDrivers, files, locations)
   cachedConfigs.set(worktreePath, {
     config,
     stamp: canProveUnchangedByStamp(fullStamp) ? fullStamp : null,
@@ -248,6 +251,7 @@ async function readUncachedConfig(
   }
   const {
     values,
+    diffTextconvDrivers,
     inputFiles,
     originFiles,
     conditionalIncludeTargets,
@@ -269,7 +273,7 @@ async function readUncachedConfig(
     }
   }
   const files = dedupeConfigFiles([...stampedFiles, ...inputFiles])
-  const config = buildStampedGitConfig(values, files, locations)
+  const config = buildStampedGitConfig(values, diffTextconvDrivers, files, locations)
   // Inputs first named by this read were not stamped before it; keep them so the next read can cache.
   const provable = files.length === stampedFiles.length && canProveUnchangedByStamp(stampBefore)
   const atMs = performance.now()
@@ -304,6 +308,7 @@ async function readUncachedConfig(
   ) {
     cachedRepoConfigs.set(repoKey, {
       values,
+      diffTextconvDrivers,
       sharedFiles: sharedStampedFiles,
       stamp: sharedStampBefore,
       atMs

@@ -1,5 +1,6 @@
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import { listCachedRemoteNames } from '../../remotes/remote-name-listing'
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { gitOptionsForWorktree as gitExecOptions } from '../../command-runner/git-runtime-options'
 import {
@@ -68,6 +69,15 @@ export async function readBranchRemoteNames(
   path: string,
   git: LocalGitExecOptions
 ): Promise<string[]> {
+  if (!git?.canStart) {
+    const cached = await listCachedRemoteNames(path, null, {
+      ...(git?.wslDistro ? { wslDistro: git.wslDistro } : {}),
+      ...(git?.admissionTier ? { admissionTier: git.admissionTier } : {})
+    })
+    if (cached !== null) {
+      return cached
+    }
+  }
   const { stdout } = await gitExecFileAsync(['remote'], {
     ...gitExecOptions(path, git),
     maxBuffer: 1024 * 1024

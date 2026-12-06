@@ -25,6 +25,7 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
 
 export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
+  diffTextconvDrivers: Set<string>
   inputFiles: string[]
   originFiles: ReadonlySet<string>
   conditionalIncludeTargets: ReadonlySet<string>
@@ -70,6 +71,7 @@ export function parseStampedGitConfigList(
   locations: { hostWorktreePath: string; gitDir: string }
 ): ParsedGitConfigList {
   const values = new Map<StampedGitConfigKey, string>()
+  const diffTextconvDrivers = new Set<string>()
   const inputFiles = new Map<string, string>()
   const originKeys = new Set<string>()
   const originFiles = new Set<string>()
@@ -100,6 +102,18 @@ export function parseStampedGitConfigList(
     if (retainedKey !== undefined) {
       // Detach slices so cached config maps do not pin the full `git config --list -z` stdout.
       values.set(retainedKey, ownRetainedString(rawValue))
+    } else if (
+      rawKey.startsWith('diff.') &&
+      rawKey.endsWith('.textconv') &&
+      rawKey.length > 'diff..textconv'.length
+    ) {
+      // Subsection names are case-sensitive in Git; last value wins, matching `git config --get`.
+      const driver = ownRetainedString(rawKey.slice('diff.'.length, -'.textconv'.length))
+      if (rawValue.trim() !== '') {
+        diffTextconvDrivers.add(driver)
+      } else {
+        diffTextconvDrivers.delete(driver)
+      }
     }
     // Every field repeats its origin; track origin files independently so include targets still record as origins.
     if (originFile) {
@@ -141,6 +155,7 @@ export function parseStampedGitConfigList(
   }
   return {
     values,
+    diffTextconvDrivers,
     inputFiles: [...inputFiles.values()],
     originFiles,
     conditionalIncludeTargets,
@@ -158,15 +173,18 @@ export function resolveGitConfigPath(value: string, baseDirectory: string): stri
 
 export function buildStampedGitConfig(
   values: ReadonlyMap<StampedGitConfigKey, string>,
+  diffTextconvDrivers: ReadonlySet<string>,
   files: readonly string[],
   locations: Pick<ConfigLocations, 'commonDir' | 'hostWorktreePath'>
 ): {
   values: ReadonlyMap<StampedGitConfigKey, string>
+  diffTextconvDrivers: ReadonlySet<string>
   files: readonly string[]
   attributeFiles: readonly string[]
 } {
   return {
     values,
+    diffTextconvDrivers,
     files,
     attributeFiles: [
       path.join(locations.commonDir, 'info', 'attributes'),

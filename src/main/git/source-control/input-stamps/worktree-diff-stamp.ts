@@ -51,6 +51,30 @@ export async function readWorktreePathsDiffStamp(
   return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
 }
 
+/** Stamp HEAD and index (including inode/ctime) without Git; null when unstampable. */
+export async function readWorktreeHeadAndIndexStamp(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<string | null> {
+  try {
+    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+    if (!hostWorktreePath) {
+      return null
+    }
+    const gitDir = await resolveGitDir(hostWorktreePath, options)
+    const [head, index] = await Promise.all([
+      readHeadComponent(gitDir),
+      readWorkingTreeComponent(path.join(gitDir, 'index'))
+    ])
+    if (!head) {
+      return null
+    }
+    return JSON.stringify([gitDir, head.text, index.text])
+  } catch {
+    return null
+  }
+}
+
 /** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
 export async function readHostFilesStamp(
   filePaths: readonly string[]

@@ -1,4 +1,7 @@
+import { access } from 'node:fs/promises'
 import * as path from 'node:path'
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 
 import {
   type GitRuntimeOptions,
@@ -14,10 +17,12 @@ const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
 export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
 type SubmodulePathsCacheEntry = { paths: string[]; expiresAt: number }
 const submodulePathsCache = new Map<string, SubmodulePathsCacheEntry>()
+const submodulePathsInFlight = new InFlightPromiseDedupe<string[]>()
 let submodulePathsCacheGeneration = 0
 
 export function clearSubmodulePathsCache(): void {
   submodulePathsCache.clear()
+  submodulePathsInFlight.clear()
   // Prevent pre-mutation reads from repopulating this cache.
   submodulePathsCacheGeneration += 1
 }
@@ -89,35 +94,59 @@ export async function listSubmodulePaths(
   if (cached) {
     return cached
   }
-  // Prune on misses to bound removed-worktree entries while keeping hits O(1).
-  pruneExpiredSubmodulePathsCache(now)
-  const cacheGeneration = submodulePathsCacheGeneration
-  let paths: string[] = []
-  try {
-    const { stdout } = await gitExecFileAsync(
-      ['config', '-z', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
-      {
-        ...gitOptionsForWorktree(worktreePath, options),
-        env: gitOptionalLocksDisabledEnv()
-      }
-    )
-    for (const record of iterateNulDelimitedFields(stdout)) {
-      const separator = record.indexOf('\n')
-      if (separator === -1) {
-        continue
-      }
-      const submodulePath = record.slice(separator + 1).replace(/\/+$/, '')
-      if (submodulePath) {
-        paths.push(submodulePath)
+  return submodulePathsInFlight.run(cacheKey, async () => {
+    const again = getCachedSubmodulePaths(cacheKey, Date.now())
+    if (again) {
+      return again
+    }
+    // Prune on misses to bound removed-worktree entries while keeping hits O(1).
+    pruneExpiredSubmodulePathsCache(Date.now())
+    const cacheGeneration = submodulePathsCacheGeneration
+    let paths: string[] = []
+    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+    let missingGitmodules = false
+    if (hostWorktreePath) {
+      try {
+        await access(path.join(hostWorktreePath, '.gitmodules'))
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+        ) {
+          missingGitmodules = true
+        }
       }
     }
-  } catch {
-    paths = []
-  }
-  if (cacheGeneration === submodulePathsCacheGeneration) {
-    rememberSubmodulePaths(cacheKey, paths, Date.now())
-  }
-  return paths
+    if (!missingGitmodules) {
+      try {
+        const { stdout } = await gitExecFileAsync(
+          ['config', '-z', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
+          {
+            ...gitOptionsForWorktree(worktreePath, options),
+            env: gitOptionalLocksDisabledEnv()
+          }
+        )
+        for (const record of iterateNulDelimitedFields(stdout)) {
+          const separator = record.indexOf('\n')
+          if (separator === -1) {
+            continue
+          }
+          const submodulePath = record.slice(separator + 1).replace(/\/+$/, '')
+          if (submodulePath) {
+            paths.push(submodulePath)
+          }
+        }
+      } catch {
+        paths = []
+      }
+    }
+    if (cacheGeneration === submodulePathsCacheGeneration) {
+      rememberSubmodulePaths(cacheKey, paths, Date.now())
+    }
+    return paths
+  })
 }
 
 // The trailing `*` matches the directory's own entry (and same-level names), never its subtree.
