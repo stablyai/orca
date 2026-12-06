@@ -23,10 +23,8 @@ export function AppRailHideHandle({ autoHide }: { autoHide: boolean }): React.JS
           // Pointer-only: the rail stays one tab stop, and keyboard users have the same toggle in Customize / More.
           tabIndex={-1}
           data-app-rail-hide-handle=""
-          // The button is a tall invisible hit zone centered on the edge, so the whole middle of the edge turns the
-          // pill into the tab, not just the 5px pill. It only takes the pointer while the rail is hovered, so it never
-          // blocks clicks on the list beside the rail.
-          className="group/grab pointer-events-none absolute top-1/2 -right-[7px] z-50 flex h-24 w-[14px] -translate-y-1/2 items-center justify-center outline-none group-hover/rail:pointer-events-auto"
+          // Keep the tall hit zone inside the rail; only the pointer-transparent pill overhangs the edge.
+          className="group/grab pointer-events-none absolute top-1/2 right-0 z-50 flex h-24 w-[14px] -translate-y-1/2 items-center justify-center outline-none group-hover/rail:pointer-events-auto"
           onClick={() => {
             trackAppRailAutoHideToggled(!autoHide, 'hide_handle')
             void useAppStore.getState().updateSettings({ appRailAutoHide: !autoHide })
@@ -34,7 +32,7 @@ export function AppRailHideHandle({ autoHide }: { autoHide: boolean }): React.JS
         >
           <span
             aria-hidden
-            className="flex h-10 w-[5px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted-foreground/25 text-muted-foreground opacity-0 transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover/rail:opacity-100 group-hover/grab:w-[18px] group-hover/grab:bg-worktree-sidebar group-hover/grab:text-foreground group-hover/grab:shadow-sm group-hover/grab:ring-1 group-hover/grab:ring-worktree-sidebar-border motion-reduce:transition-none"
+            className="pointer-events-none absolute left-full flex h-10 w-[5px] -translate-x-1/2 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted-foreground/25 text-muted-foreground opacity-0 transition-all duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover/rail:opacity-100 group-hover/grab:w-[18px] group-hover/grab:bg-worktree-sidebar group-hover/grab:text-foreground group-hover/grab:shadow-sm group-hover/grab:ring-1 group-hover/grab:ring-worktree-sidebar-border motion-reduce:transition-none"
           >
             <Icon
               size={12}
