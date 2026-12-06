@@ -1,5 +1,5 @@
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGitHubRowsModel } from './task-page-github-rows-model'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -44,10 +44,12 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskPageGitHubLaneHeader } from './LaneHeader'
+
 export function TaskPageGitHubRows({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: TaskPageGitHubRowsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -57,7 +59,8 @@ export function TaskPageGitHubRows({
     selectedRepos,
     openGitHubDetailPage,
     githubWorkItemMutation,
-    filteredWorkItems,
+    githubListRows,
+    toggleGitHubPRLane,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
@@ -68,7 +71,20 @@ export function TaskPageGitHubRows({
   return (
     <div className="divide-y divide-border/40">
       {!showGitHubTaskSkeletons &&
-        filteredWorkItems.map((item) => {
+        githubListRows.map((row) => {
+          if (row.type === 'lane') {
+            return (
+              <TaskPageGitHubLaneHeader
+                key={`lane:${row.lane}`}
+                lane={row.lane}
+                count={row.count}
+                collapsed={row.collapsed}
+                gridClass={githubTaskGridClass}
+                onToggle={toggleGitHubPRLane}
+              />
+            )
+          }
+          const { item } = row
           const itemRepo = getWorkItemRepo(repos, item) ?? null
           const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
             allWorktrees,

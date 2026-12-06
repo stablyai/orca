@@ -1,6 +1,4 @@
-import { posix, win32 } from 'node:path'
 import { normalizeGitHubPRMergeMethodSettings } from '../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
-import { mergeCommandEnvironment } from '../../../../shared/shell/launch/command-environment'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
@@ -8,10 +6,10 @@ import { githubRepoIdentityKey } from '../../../../shared/github/repositories/re
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { runCoalescedProbe } from '../../../git/remotes/coalesced-probe'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { extractGraphqlErrors } from '../../project-view/project-error-classification'
 import type { GhExecOptions } from './../github-exec-scope'
+import { githubAccountReadScope } from './github-account-read-scope'
 import {
   MERGE_QUEUE_CACHE_TTL_MS,
   MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS,
@@ -29,29 +27,9 @@ export async function detectRepositoryMergeMetadata(
   executionScope: string | undefined = 'default'
 ): Promise<GitHubRepositoryMergeMetadata> {
   const options = { ...ghOptions, ...githubHostExecOptions(ownerRepo) }
-  const { cwd, signal: _signal, ...cacheOptions } = options
-  const wslDistro = options.wslDistro ?? (cwd ? parseWslUncPath(cwd)?.distro : undefined)
-  const configPaths = wslDistro || process.platform !== 'win32' ? posix : win32
-  const environment = options.env ?? process.env
-  const configEnvironment =
-    configPaths === win32 ? mergeCommandEnvironment(environment, {}, 'win32') : environment
-  const configDir =
-    configEnvironment?.GH_CONFIG_DIR ||
-    configEnvironment?.XDG_CONFIG_HOME ||
-    (configPaths === win32
-      ? configEnvironment?.APPDATA || configEnvironment?.USERPROFILE
-      : configEnvironment?.HOME)
-  const configNeedsCwd =
-    !configDir ||
-    !configPaths.isAbsolute(configDir) ||
-    (configPaths === win32 && configPaths.parse(configDir).root.length === 1)
   const cacheKey = JSON.stringify([
     executionScope,
-    githubReadExecutionScope({
-      ...cacheOptions,
-      wslDistro,
-      ...(configNeedsCwd ? { cwd } : {})
-    }),
+    githubAccountReadScope(options),
     githubRepoIdentityKey(ownerRepo),
     branchName ?? null
   ])
