@@ -262,6 +262,16 @@ export async function settlePluginCliCandidate(
     record?.contentHash === outcome.contentHash && recordDiffersFromRequest(record, candidate)
       ? record
       : null
+  // Why only for a catalog record: its official status is the configured catalog's, not the record's.
+  const catalogs =
+    kept?.source.kind === 'marketplace'
+      ? (await deps.catalogs.marketplace.listSources()).map((state) => ({
+          id: state.id,
+          name: state.marketplace?.name ?? '',
+          url: state.source.url,
+          official: state.official
+        }))
+      : []
   return {
     pluginKey,
     version: outcome.version,
@@ -269,7 +279,7 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
     approval,
-    source: kept ? recordedSourceInfo(kept) : candidate.source,
+    source: kept ? recordedSourceInfo(kept, catalogs) : candidate.source,
     ...(kept ? { requestedSource: candidate.source } : {})
   }
 }
