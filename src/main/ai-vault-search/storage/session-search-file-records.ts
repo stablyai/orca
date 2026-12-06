@@ -11,7 +11,7 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { bumpIndexGeneration } from './session-search-index-generation'
-import type { SessionSearchFileRow } from './session-search-store-types'
+import type { SessionSearchFileRow, SessionSearchStateCounts } from './session-search-store-types'
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
@@ -276,5 +276,35 @@ export class SessionSearchFileRecords {
       throw error
     }
     return updated
+  }
+
+  /** Aggregate file state, per-agent session, and message counts for status polls. */
+  stateCounts(cachedMessages?: number): SessionSearchStateCounts {
+    const sessionsByAgent: Record<string, number> = {}
+    for (const row of this.db
+      .prepare('SELECT agent, count(*) AS n FROM sessions GROUP BY agent')
+      .all()) {
+      if (typeof row.agent === 'string' && typeof row.n === 'number') {
+        sessionsByAgent[row.agent] = row.n
+      }
+    }
+    const counts: SessionSearchStateCounts = {
+      current: 0,
+      due: 0,
+      failed: 0,
+      sessionsByAgent,
+      messages:
+        cachedMessages !== undefined
+          ? Math.max(0, cachedMessages)
+          : Number(this.db.prepare('SELECT count(*) AS n FROM messages').get()?.n ?? 0)
+    }
+    for (const row of this.db
+      .prepare('SELECT state, count(*) AS n FROM files GROUP BY state')
+      .all()) {
+      if (row.state === 'current' || row.state === 'due' || row.state === 'failed') {
+        counts[row.state] = Number(row.n)
+      }
+    }
+    return counts
   }
 }

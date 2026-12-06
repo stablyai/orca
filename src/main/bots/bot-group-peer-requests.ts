@@ -277,11 +277,13 @@ async function turnGroupOperation(
   if (!groups.store.memberOf(sessionId)) {
     return null
   }
+  // Attribution walks back from the turn, so the window ends where the turn after it opens: its cost
+  // never grows with what the chat ran since. It holds the turn before, the room turn a wake follows.
   const { snapshot } = await reads.operationWindow({
     itemIds: [turnItemId],
+    throughAnchoredTurns: true,
     withoutToolOutput: true
   })
-  // The turn's own window holds the turn before it, the room turn a single wake follows.
   const operationId =
     botGroupLatestOperation(snapshot, turnItemId) ?? (await wokenTurnOperation(reads, turnItemId))
   const owned = operationId

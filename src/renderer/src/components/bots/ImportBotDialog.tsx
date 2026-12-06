@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
@@ -95,10 +96,11 @@ export function ImportBotDialog({
   const existing = again
     ? (readHostBots(hostId).find((bot) => bot.id === again.botId) ?? null)
     : null
-  const suggestion =
+  const exportName =
     exporting && typedName === null && exportPaths
-      ? (botNameFromExportFolder(exportPaths.path)?.slice(0, BOT_NAME_MAX_LENGTH) ?? null)
+      ? botNameFromExportFolder(exportPaths.path)
       : null
+  const suggestion = exportName && sliceAtCodeUnitLimit(exportName, BOT_NAME_MAX_LENGTH)
 
   // The export's folder is picked on this computer, which a server can't read.
   const notOnServer =

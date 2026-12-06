@@ -225,6 +225,16 @@ export class SessionParseCacheDatabase {
     this.run((db) => db.pragma('incremental_vacuum'), undefined)
   }
 
+  get isOpen(): boolean {
+    return this.db !== null
+  }
+
+  shrinkMemory(): void {
+    if (this.db !== null) {
+      this.idleShrink.schedule(() => this.db, 0)
+    }
+  }
+
   close(): void {
     this.idleShrink.clear()
     const db = this.db

@@ -1,0 +1,322 @@
+import { tmpdir } from 'node:os'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
+import {
+  pendingWslDirectGitReadEnvironment,
+  resolveGitCommand
+} from '../../command-runner/host-routing/git-command-resolution'
+import { pendingWslDriveCheckoutGitRouting } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
+import { prepareWindowsHostGitEnvironment } from '../../command-runner/host-routing/windows-host-git-environment'
+import {
+  admitWslGit,
+  noteWslGitFailure,
+  routeLocalGitOptions
+} from '../../command-runner/host-routing/local-git-runtime-route'
+import {
+  canProveUnchangedByStamp,
+  readWorktreeHeadAndIndexStamp
+} from '../input-stamps/worktree-diff-stamp'
+import { findEnclosingGitDir, hasRelocatingGitEnv } from '../resolve-git-dir'
+import {
+  clearVerifiedGitDirCache,
+  verifyWorktreeGitDirOwnership,
+  withDeadlineAndSignal
+} from './git-cat-file-batch-ownership'
+import { GitCatFileBatchWorker, type BatchBlobOutcome } from './git-cat-file-batch-worker'
+
+const MAX_POOLED_WORKERS = 6
+const TERMINATE_WAIT_MS = 2_000
+const HOST_FS_PROBE_DEADLINE_MS = 2_000
+const IMMUTABLE_HEX_OID_RE = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i
+const UNSAFE_BATCH_SPEC_RE = /[\r\n\0]/
+const RELATIVE_CWD_SPEC_RE = /:\.\.?\//
+
+const workers = new Map<string, GitCatFileBatchWorker>()
+// Track both pooled and draining workers until their process closes so exit cleanup never orphans detached git.
+const liveWorkers = new Set<GitCatFileBatchWorker>()
+let mutablePoolGeneration = 0
+let terminationGeneration = 0
+let suspensionDepth = 0
+let exitHookRegistered = false
+
+function ensureProcessExitCleanup(): void {
+  if (exitHookRegistered) {
+    return
+  }
+  exitHookRegistered = true
+  process.once('exit', () => {
+    for (const worker of Array.from(liveWorkers)) {
+      worker.forceKillSync()
+    }
+    workers.clear()
+    liveWorkers.clear()
+  })
+}
+
+function evictIdleWorkersForCapacity(): boolean {
+  while (workers.size >= MAX_POOLED_WORKERS) {
+    let oldestIdleKey: string | null = null
+    let oldestIdleMs = Number.POSITIVE_INFINITY
+    for (const [key, worker] of workers) {
+      if (worker.isIdle && worker.lastUsedMs < oldestIdleMs) {
+        oldestIdleMs = worker.lastUsedMs
+        oldestIdleKey = key
+      }
+    }
+    if (!oldestIdleKey) {
+      return false
+    }
+    const evicted = workers.get(oldestIdleKey)
+    workers.delete(oldestIdleKey)
+    evicted?.closeGracefully()
+  }
+  return true
+}
+
+export function invalidateMutableGitCatFileBatchWorkers(): void {
+  mutablePoolGeneration += 1
+  for (const [key, worker] of Array.from(workers.entries())) {
+    if (worker.mutableStamp !== null) {
+      workers.delete(key)
+      worker.closeGracefully()
+    }
+  }
+}
+
+/** Evict and terminate every live pooled/draining worker so worktree removal/move/pack-maintenance hits no Windows handle locks. */
+export async function terminateAllGitCatFileBatchWorkers(): Promise<void> {
+  mutablePoolGeneration += 1
+  terminationGeneration += 1
+  workers.clear()
+  const targets = Array.from(liveWorkers)
+  if (targets.length === 0) {
+    return
+  }
+  const waits = targets.map((worker) => worker.terminateNow())
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.allSettled(waits),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, TERMINATE_WAIT_MS)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
+}
+
+/** Suspend new batch worker spawns and drain existing workers for the duration of a worktree remove/move/pack-maintenance. */
+export async function withGitCatFileBatchPoolSuspended<T>(run: () => Promise<T>): Promise<T> {
+  suspensionDepth += 1
+  try {
+    await terminateAllGitCatFileBatchWorkers()
+    return await run()
+  } finally {
+    suspensionDepth = Math.max(0, suspensionDepth - 1)
+  }
+}
+
+export function shutdownGitCatFileBatchPool(): void {
+  mutablePoolGeneration += 1
+  terminationGeneration += 1
+  clearVerifiedGitDirCache()
+  for (const worker of Array.from(workers.values())) {
+    worker.closeGracefully()
+  }
+  workers.clear()
+}
+
+export async function tryReadGitBlobFromBatchPool(params: {
+  worktreePath: string
+  oid: string | undefined
+  spec: string
+  maxBytes: number
+  options: GitRuntimeOptions
+}): Promise<BatchBlobOutcome> {
+  const { worktreePath, oid, spec, maxBytes, options } = params
+  if (
+    suspensionDepth > 0 ||
+    options.signal?.aborted ||
+    UNSAFE_BATCH_SPEC_RE.test(spec) ||
+    hasRelocatingGitEnv()
+  ) {
+    return { kind: 'fallback' }
+  }
+  const isImmutableOid = oid !== undefined && IMMUTABLE_HEX_OID_RE.test(oid)
+  const mutableGenBefore = mutablePoolGeneration
+  const termGenBefore = terminationGeneration
+  let failureDistro: string | undefined
+
+  try {
+    const routed = routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options))
+    const initialDistro = wslDistroForCommand(worktreePath) ?? routed.wslDistro ?? undefined
+    failureDistro = initialDistro
+    // Disable fsmonitor so workers running from tmpdir() never attach watchman/fsmonitor--daemon to the OS temp dir.
+    const rawBaseArgs = ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'cat-file', '--batch']
+
+    if (initialDistro) {
+      const preAdmission = admitWslGit({ ...routed, wslDistro: initialDistro })
+      if (preAdmission) {
+        await preAdmission
+      }
+    }
+    const checkoutRoutingReady = pendingWslDriveCheckoutGitRouting(rawBaseArgs, routed)
+    if (checkoutRoutingReady) {
+      await checkoutRoutingReady
+    }
+    const readEnvironmentReady = pendingWslDirectGitReadEnvironment(rawBaseArgs, routed)
+    if (readEnvironmentReady) {
+      await readEnvironmentReady
+    }
+    const probeResolved = resolveGitCommand(rawBaseArgs, routed, false, true)
+    const effectiveWsl = Boolean(probeResolved.wsl)
+    failureDistro = probeResolved.wsl?.distro ?? (effectiveWsl ? initialDistro : undefined)
+
+    // Host Node cannot reliably stamp WSL `.git/index`, so never pool mutable reads on WSL.
+    if (!isImmutableOid && effectiveWsl) {
+      return { kind: 'fallback' }
+    }
+
+    if (effectiveWsl) {
+      const admission = admitWslGit(
+        failureDistro ? { ...routed, wslDistro: failureDistro } : routed
+      )
+      if (admission) {
+        await admission
+      }
+    }
+
+    const mutableStamp = isImmutableOid
+      ? null
+      : await withDeadlineAndSignal(
+          readWorktreeHeadAndIndexStamp(worktreePath, {}),
+          HOST_FS_PROBE_DEADLINE_MS,
+          options.signal,
+          null
+        )
+    if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
+      return { kind: 'fallback' }
+    }
+
+    // Resolve gitdir/commondir for non-WSL repos so workers pass --git-dir from tmpdir() without locking worktree cwd.
+    const located =
+      !effectiveWsl && !RELATIVE_CWD_SPEC_RE.test(spec)
+        ? await withDeadlineAndSignal(
+            findEnclosingGitDir(worktreePath, {}),
+            HOST_FS_PROBE_DEADLINE_MS,
+            options.signal,
+            null
+          )
+        : null
+    if (!effectiveWsl && located) {
+      const ownerVerified = await verifyWorktreeGitDirOwnership(worktreePath, located, routed)
+      if (!ownerVerified) {
+        return { kind: 'fallback' }
+      }
+    }
+    if (process.platform === 'win32' && !effectiveWsl && !located) {
+      return { kind: 'fallback' }
+    }
+
+    const targetGitDir = located ? (isImmutableOid ? located.commonDir : located.gitDir) : null
+    const baseArgs = targetGitDir
+      ? [
+          '--no-optional-locks',
+          '-c',
+          'core.fsmonitor=false',
+          '--git-dir',
+          targetGitDir,
+          'cat-file',
+          '--batch'
+        ]
+      : rawBaseArgs
+
+    let resolved = resolveGitCommand(baseArgs, routed, false, true)
+    const envReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
+    if (envReady) {
+      await envReady
+    }
+    resolved = resolveGitCommand(baseArgs, routed, false, true)
+
+    // WSL login-shell mode can emit rc banners onto stdout and corrupt binary batch framing.
+    if (
+      resolved.wsl &&
+      (resolved.wslMode !== 'direct-git' || !isImmutableOid || targetGitDir !== null)
+    ) {
+      return { kind: 'fallback' }
+    }
+    if (process.platform === 'win32' && !resolved.wsl && targetGitDir === null) {
+      return { kind: 'fallback' }
+    }
+    if (
+      options.signal?.aborted ||
+      suspensionDepth > 0 ||
+      termGenBefore !== terminationGeneration ||
+      (!isImmutableOid && mutableGenBefore !== mutablePoolGeneration)
+    ) {
+      return { kind: 'fallback' }
+    }
+
+    const spawnCommand = !resolved.wsl && targetGitDir ? { ...resolved, cwd: tmpdir() } : resolved
+
+    const bucket = isImmutableOid ? 'imm' : 'mut'
+    const key = `${bucket}::${JSON.stringify([spawnCommand.binary, spawnCommand.cwd ?? '', spawnCommand.args])}`
+
+    let worker = workers.get(key)
+    if (worker) {
+      if (worker.isDisposed) {
+        workers.delete(key)
+        worker = undefined
+      } else if (worker.isExpired) {
+        workers.delete(key)
+        if (worker.isIdle) {
+          worker.closeGracefully()
+        }
+        worker = undefined
+      } else if (!isImmutableOid && mutableStamp && worker.mutableStamp !== mutableStamp.value) {
+        // Never let a slower pre-await stamp evict a worker created from a newer stamp.
+        if (worker.mutableStampCapturedAtMs > mutableStamp.capturedAtMs) {
+          return { kind: 'fallback' }
+        }
+        workers.delete(key)
+        worker.closeGracefully()
+        worker = undefined
+      }
+    }
+    if (!worker) {
+      if (!evictIdleWorkersForCapacity()) {
+        return { kind: 'fallback' }
+      }
+      ensureProcessExitCleanup()
+      const created = new GitCatFileBatchWorker(
+        spawnCommand,
+        undefined,
+        mutableStamp ? mutableStamp.value : null,
+        mutableStamp ? mutableStamp.capturedAtMs : 0,
+        () => {
+          if (workers.get(key) === created) {
+            workers.delete(key)
+          }
+        },
+        () => {
+          liveWorkers.delete(created)
+        }
+      )
+      liveWorkers.add(created)
+      workers.set(key, created)
+      worker = created
+    }
+
+    return await worker.request(spec, maxBytes, options.signal)
+  } catch (error) {
+    if (failureDistro) {
+      noteWslGitFailure({ wslDistro: failureDistro }, error)
+    }
+    return { kind: 'fallback' }
+  }
+}

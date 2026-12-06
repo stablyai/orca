@@ -103,6 +103,9 @@ export function updateSettings(
       sanitizedUpdates.experimentalActivityCenter = false
     }
   }
+  if ('appRailAutoHide' in updates) {
+    sanitizedUpdates.appRailAutoHide = updates.appRailAutoHide === true
+  }
   if ('experimentalActivityCenter' in updates) {
     const railEnabled =
       'experimentalAppRail' in sanitizedUpdates

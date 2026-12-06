@@ -28,8 +28,8 @@ import {
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
 import {
-  resolveAvailableWindowsTerminalShell,
-  WINDOWS_GIT_BASH_SHELL
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
 } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
@@ -116,7 +116,7 @@ export async function resolvePtySpawnStartupTarget(
     args.shellOverride ??
     args.getSettings?.()?.terminalWindowsShell
   const gitBashAvailable =
-    process.platform === 'win32' && rawShellCandidate?.trim() === WINDOWS_GIT_BASH_SHELL
+    process.platform === 'win32' && isWindowsGitBashShell(rawShellCandidate)
       ? await isGitBashAvailableAsync()
       : undefined
   const plannedShellOverride = args.plannedPty

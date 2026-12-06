@@ -78,9 +78,10 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     () =>
       selectNativeChatRailTicks({
         items,
-        keepIds: [rail.activeId, openerId, focusId, pendingId, rail.previewId]
+        keepIds: [rail.activeId, openerId, focusId, pendingId, rail.previewId],
+        maxTicks: rail.maxTicks
       }),
-    [items, rail.activeId, openerId, focusId, pendingId, rail.previewId]
+    [items, rail.activeId, openerId, focusId, pendingId, rail.previewId, rail.maxTicks]
   )
   const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items])
   // Picks resolve against committed loaded rows, so a stale row cannot start a jump.

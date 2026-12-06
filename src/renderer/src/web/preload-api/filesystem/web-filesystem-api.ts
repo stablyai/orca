@@ -9,6 +9,7 @@ import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebFileMutationMethods } from './web-file-mutation-methods'
+import { createWebRuntimeFilePreviewGrant } from './web-media-preview-grant'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../runtime/client/web-runtime-request-registry'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import type {
@@ -32,6 +33,7 @@ import { uploadBrowserFilesToWebAgentSessionAttachments } from '../agents/web-ag
 
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   const searches = new Map<string, AbortController>()
+  const grantRuntimeFilePreview = createWebRuntimeFilePreviewGrant()
   return {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
@@ -57,8 +59,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
         relativePath: file.relativePath
       })
     },
-    // No orca-media protocol in a browser; audio and video keep the binary placeholder.
-    grantRuntimeFilePreview: async () => null,
+    grantRuntimeFilePreview,
     // Never minted here, so no viewer asks.
     readPreviewRange: async () => {
       throw new Error('Preview ranges are not available in the web client')

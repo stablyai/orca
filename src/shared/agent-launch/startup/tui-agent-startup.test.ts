@@ -76,3 +76,22 @@ describe('PowerShell typographic single quotes (#57253)', () => {
     expect(parsed.ok && parsed.tokens).toEqual(['Bob\u2019s \u2018x\u201A\u201B'])
   })
 })
+
+describe('argv reserved prompts', () => {
+  // mcode 0.8.3 runs `mcode -- logout` as its logout command but opens the TUI for `mcode -- 'logout '`.
+  it.each([
+    ['logout', "mcode '--' 'logout '"],
+    ['update', "mcode '--' 'update '"],
+    ['logout now', "mcode '--' 'logout now'"]
+  ])('%s', (prompt, launchCommand) => {
+    const plan = buildAgentStartupPlan({
+      agent: 'minimax-code',
+      prompt,
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })
+    expect(plan?.launchCommand).toBe(launchCommand)
+    expect(plan?.followupPrompt).toBeNull()
+  })
+})

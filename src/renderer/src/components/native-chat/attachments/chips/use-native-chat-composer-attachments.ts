@@ -1,3 +1,4 @@
+import { useNativeChatImageOnlyResolve } from './use-native-chat-image-only-pending'
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { currentDraftScope } from '../../drafts/native-chat-launch-draft-source'
 import type {
@@ -80,7 +81,6 @@ export function useNativeChatComposerAttachments({
     }, [mountedRef])
   )
 
-  const nextAttachmentId = useCallback(() => createUuidV4(), [])
   const serverOwnedPendingIds = useMemo(() => new Set<string>(), [])
 
   // Only provenance-checked workspace paths may bypass the ban on client-local files crossing runtime targets.
@@ -118,7 +118,7 @@ export function useNativeChatComposerAttachments({
   const appendImageAttachments = useCallback(
     (paths: { path: string; connectionId?: string | null }[]) => {
       const images = paths.map(({ path, connectionId }) => ({
-        id: nextAttachmentId(),
+        id: createUuidV4(),
         path,
         ...(connectionId ? { connectionId } : {})
       }))
@@ -134,7 +134,7 @@ export function useNativeChatComposerAttachments({
         images.flatMap(({ id }) => (row.includes(id) ? [id] : []))
       )
     },
-    [attachmentScopeKey, destinationScope, imageReferences, nextAttachmentId, scopeEditor]
+    [attachmentScopeKey, destinationScope, imageReferences, scopeEditor]
   )
 
   const { attachResolvedPaths, disabledRef, flushPendingAttachments } =
@@ -163,7 +163,7 @@ export function useNativeChatComposerAttachments({
         noteAttachmentTargetBlocked()
         return null
       }
-      const id = nextAttachmentId()
+      const id = createUuidV4()
       if (serverOwned) {
         serverOwnedPendingIds.add(id)
       }
@@ -174,7 +174,6 @@ export function useNativeChatComposerAttachments({
         ...(pendingName ? { pendingName } : {})
       })
       setPreview(id, previewUrl)
-      // A dropped file's kind shows in its name; a clipboard paste is always an image.
       if (
         imageReferences &&
         acceptsImages &&
@@ -193,7 +192,6 @@ export function useNativeChatComposerAttachments({
       attachmentTargetBlocked,
       disabledRef,
       imageReferences,
-      nextAttachmentId,
       noteAttachmentTargetBlocked,
       scopeEditor,
       serverOwnedPendingIds,
@@ -243,7 +241,7 @@ export function useNativeChatComposerAttachments({
     ]
   )
 
-  const resolvePendingImageAttachment = useCallback(
+  const resolveAnyPendingImage = useCallback(
     (
       id: string,
       path: string,
@@ -281,6 +279,12 @@ export function useNativeChatComposerAttachments({
     [destinationScope, releasePreview, scopeEditor, serverOwnedPendingIds]
   )
 
+  const resolvePendingImageAttachment = useNativeChatImageOnlyResolve(
+    resolveAnyPendingImage,
+    dropPendingImageAttachment,
+    mountedRef
+  )
+
   const pendingChips = useMemo(
     (): NativeChatPendingAttachmentChips => ({
       begin: beginPendingImageAttachment,
@@ -297,13 +301,11 @@ export function useNativeChatComposerAttachments({
     ]
   )
 
-  const pastedTextSaving = useNativeChatPastedTextAdmission(attachmentScopeKey) === 'saving'
-
   return {
     pendingChips,
     scopeEditor,
     imageAttachments,
-    pastedTextSaving,
+    pastedTextSaving: useNativeChatPastedTextAdmission(attachmentScopeKey) === 'saving',
     attachResolvedPaths,
     clearImageAttachments: () => {
       releaseAllPreviews()

@@ -579,7 +579,8 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
+      "sendAll": "Tümünü gönder"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -8975,5 +8976,19 @@
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
     "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
+  },
+  "queueBatch": {
+    "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
+    "command": "Kuyruktaki eğik çizgi komutlarını ayrı göndermeniz gerekir.",
+    "editing": "Kuyruktaki mesajları göndermeden önce düzenlediğiniz mesajı tamamlayın.",
+    "held": "Kuyrukta gönderimi durdurulmuş bir mesaj var. Bu mesajı ayrı göndermeniz gerekir.",
+    "incomplete": "Tüm mesajları göndermek için kuyruğun tamamı yüklenmelidir.",
+    "limits": "Kuyruktaki mesajlar tek bir mesaj için geçerli sınırları aşıyor.",
+    "prompt": "Kuyruktaki mesajları göndermeden önce bekleyen isteği yanıtlayın.",
+    "separate": "Kuyruktaki bir mesajın ayrı iletilmesi gerekiyor.",
+    "settings": "Kuyruktaki mesajların ayarları farklı.",
+    "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
+    "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
+    "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   }
 }

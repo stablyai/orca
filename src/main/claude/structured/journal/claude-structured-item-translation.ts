@@ -196,8 +196,13 @@ export function claudeToolBody(input: {
   }
 }
 
-export function claudeStreamingMessageBody(text: string): AgentJournalMessageItem {
-  return { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+export function claudeStreamingMessageBody(text: string, ended?: unknown): AgentJournalMessageItem {
+  return {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text }],
+    state: ended ? 'completed' : 'running'
+  }
 }
 
 export function claudeToolIdentity(sessionId: string, toolUseId: string): AgentJournalItemIdentity {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
@@ -12,6 +12,11 @@ import type { AgentType } from '../../../../shared/agent-status/contracts/agent-
 import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+
+// The window is active: these checks cover Waiting, not the New divider's away state.
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (enabled: boolean) => enabled
+}))
 
 afterEach(cleanup)
 

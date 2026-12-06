@@ -6,7 +6,10 @@ import {
   type UsageLimitContinueIdentity
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { withEndedPooledRunPart } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  withEndedPooledRunPart,
+  withRestartByProof
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   launchedAgentSessionAccount,
@@ -102,6 +105,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'restart-by-proof'; relayId: string }
   | { kind: 'stage-provider-switch'; pending: AgentSessionPendingProviderSwitch; now: number }
   | { kind: 'clear-pending-provider-switch'; now: number }
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
@@ -229,6 +233,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'restart-by-proof':
+      next = withRestartByProof(record, command.relayId)
       break
     case 'stage-provider-switch':
       next = stageAgentSessionPendingProviderSwitch(record, command.pending, command.now)

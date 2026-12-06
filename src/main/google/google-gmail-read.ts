@@ -18,15 +18,16 @@ import {
 } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
+  attachmentPart,
   attachmentsOf,
   bodyParts,
-  findPart,
   header,
   MessageSchema,
   partText,
   sentAt,
   ThreadListSchema,
   ThreadSchema,
+  TOP_PART_ID,
   type Message
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
@@ -227,35 +228,37 @@ export async function readGmail(
   }
 }
 
+const ATTACHMENT_REF = new RegExp(`^gmail:att:([A-Za-z0-9]+):(?:[0-9.]+|${TOP_PART_ID})$`)
+
 /** One attachment's bytes, found by its message and part (Gmail's own attachment ids change). */
 export async function downloadGmailAttachment(
   api: GoogleApi,
   ref: string
 ): Promise<GmailAttachment & { data: string }> {
-  const match = /^gmail:att:([A-Za-z0-9]+):([0-9.]+)$/.exec(ref.trim())
-  if (!match?.[1] || !match[2]) {
+  const match = ATTACHMENT_REF.exec(ref.trim())
+  if (!match?.[1]) {
     throw new GoogleToolError(
       'Name an attachment as `orca gmail read` lists it: gmail:att:<message>:<part>.'
     )
   }
-  const [, messageId, partId] = match
+  const [, messageId] = match
   const message = await api.get(
     'gmail',
     `${GMAIL}/messages/${messageId}?format=full`,
     parseGoogleJson(MessageSchema)
   )
-  const part = attachmentsOf(message).find((entry) => entry.ref === ref.trim())
-  const body = findPart(message.payload, partId)?.body
-  if (!part || !body) {
+  const found = attachmentPart(message, ref.trim())
+  if (!found) {
     throw new GoogleToolError('That message has no such attachment.')
   }
-  if ((part.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
+  const { attachment, body } = found
+  if ((attachment.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
     throw new GoogleToolError(
-      `${part.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
+      `${attachment.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
     )
   }
   const data = body.attachmentId
     ? await gmailAttachmentData(api, messageId, body.attachmentId)
     : (body.data ?? '')
-  return { ...part, data: Buffer.from(data, 'base64url').toString('base64') }
+  return { ...attachment, data: Buffer.from(data, 'base64url').toString('base64') }
 }

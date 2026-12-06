@@ -32,7 +32,13 @@ const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 type HoldKind = MailboxDeliveryHold['kind']
-const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set(['prompt', 'draft', 'blocked', 'overlay'])
+const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set([
+  'prompt',
+  'feedback-survey',
+  'draft',
+  'blocked',
+  'overlay'
+])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()

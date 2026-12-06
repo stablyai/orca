@@ -1,4 +1,9 @@
-import type { PluginMarketplaceHostListing } from '../../../../../preload/api/plugins/plugin-host-api'
+import type {
+  PluginMarketplaceHostInstallPreview,
+  PluginMarketplaceHostListing
+} from '../../../../../preload/api/plugins/plugin-host-api'
+import { parsePluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginPagePreview } from '../state/use-plugin-catalog'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'
 import {
@@ -69,13 +74,18 @@ const others = [
   )
 ]
 
-function render(entries: readonly PluginListEntry[], entry = main): React.JSX.Element {
+function render(
+  entries: readonly PluginListEntry[],
+  entry = main,
+  orcaVersion = '1.4.250',
+  fetchPreview: () => Promise<PluginPagePreview> = () => new Promise(() => undefined)
+): React.JSX.Element {
   return (
     <div className="p-8">
       <PluginDetailPage
         entry={entry}
         busy={false}
-        orcaVersion="1.4.250"
+        orcaVersion={orcaVersion}
         logsState={undefined}
         handlers={{
           onOpen: () => undefined,
@@ -87,7 +97,7 @@ function render(entries: readonly PluginListEntry[], entry = main): React.JSX.El
           onRollbackRequest: () => undefined,
           onRemoveRequest: () => undefined
         }}
-        fetchPreview={() => new Promise(() => undefined)}
+        fetchPreview={fetchPreview}
         install={{ phaseOf: () => null, install: async () => undefined, dismiss: () => undefined }}
         refreshing={false}
         onConsent={async () => undefined}
@@ -105,6 +115,9 @@ function setup(): void {
 }
 
 export const communityAuthor = defineFixture({ width: 1100, setup, render: () => render(others) })
+
+// Why: a wide window must not stretch the page or its 16:10 hero edge to edge.
+export const wide = defineFixture({ width: 1860, setup, render: () => render(others) })
 
 export const narrow = defineFixture({ width: 640, setup, render: () => render([]) })
 
@@ -161,3 +174,78 @@ export const unknownAuthorIdentity = defineFixture({
   setup,
   render: () => render(others, unknownAuthor)
 })
+
+const ticketBoardCapabilities = [
+  'storage:own',
+  'workspace:read',
+  'workspace:write',
+  'workspace:create',
+  'agent:read',
+  'agent:launch',
+  'terminal:send',
+  'notifications:show'
+] as const
+
+const ticketBoardListing: PluginMarketplaceHostListing = {
+  ...communityListing(
+    'ticket-board',
+    'A kanban ticket board in Orca. Move a ticket to In Progress and its agent starts in a fresh worktree; the agent reports back on the ticket and moves it to Review when done.',
+    ['worker', 'editor']
+  ),
+  pluginKey: 'dixitram.ticket-board',
+  categories: [],
+  release: {
+    ...communityListing('ticket-board', '', ['worker', 'editor']).release!,
+    version: '0.1.1',
+    execution: 'trusted-worker',
+    minimumOrca: '1.9.0',
+    capabilities: [...ticketBoardCapabilities],
+    repository: 'https://github.com/dixitram/ticket-board.git'
+  }
+}
+
+const ticketBoardManifest = parsePluginManifest({
+  manifestVersion: 2,
+  execution: 'trusted-worker',
+  id: 'ticket-board',
+  name: 'Ticket Board',
+  publisher: 'dixitram',
+  version: '0.1.1',
+  engines: { orca: '>=1.9.0' },
+  pluginApi: 1,
+  main: 'dist/main.js',
+  contributes: {
+    customEditors: [
+      { id: 'board', title: 'Ticket Board', extensions: ['.board'], entry: 'editor/index.html' }
+    ]
+  },
+  capabilities: ticketBoardCapabilities.map((kind) => ({ kind }))
+})
+
+const ticketBoard = entryFor(ticketBoardListing)
+
+function renderFullAccess(): React.JSX.Element {
+  if (!ticketBoardManifest.ok) {
+    return <pre className="p-8 text-destructive">{ticketBoardManifest.error}</pre>
+  }
+  const preview: PluginMarketplaceHostInstallPreview = {
+    marketplaceSourceId: ticketBoardListing.marketplaceSourceId,
+    marketplaceName: ticketBoardListing.marketplaceName,
+    marketplaceOwner: ticketBoardListing.marketplaceOwner,
+    marketplaceCommit: ticketBoardListing.marketplaceCommit,
+    pluginKey: ticketBoardListing.pluginKey,
+    source: ticketBoardListing.source,
+    resolvedCommit: ticketBoardListing.release!.commit,
+    contentHash: ticketBoardListing.release!.contentHash,
+    consentFingerprint: 'f',
+    manifest: ticketBoardManifest.manifest,
+    official: false,
+    bundled: false
+  }
+  return render([], ticketBoard, '1.9.0', () => Promise.resolve({ ok: true, preview }))
+}
+
+// Why: a full-access community plugin, the consent's most cautious case.
+export const fullAccess = defineFixture({ width: 1100, setup, render: renderFullAccess })
+
+export const fullAccessNarrow = defineFixture({ width: 640, setup, render: renderFullAccess })

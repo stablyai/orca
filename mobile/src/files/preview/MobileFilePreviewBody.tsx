@@ -23,6 +23,10 @@ import { useCallback } from 'react'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
+import {
+  refreshTerminalArtifactSourceAfterGrantFailure,
+  type MobileTerminalArtifactPreviewSource
+} from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 
 type Props = {
   preview: MobileFilePreviewResult
@@ -42,6 +46,7 @@ type Props = {
   linkParams: MobileFilePreviewRouteParams | null
   /** Null where the only retry is a re-dial this document cannot make. */
   onRetry: (() => void) | null
+  onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
 }
 
 export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props) {
@@ -77,11 +82,28 @@ export function MobileFilePreviewBody({ preview, linkParams, ...options }: Props
     )
   }
   if (preview.kind === 'media') {
+    const activeClient = options.client ?? null
     return (
       <MobileFileMediaPreview
         media={preview.media}
-        client={options.client ?? null}
+        client={activeClient}
         title={options.title}
+        refreshTerminalArtifactSource={
+          activeClient
+            ? async (source, refusal) => {
+                const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
+                  activeClient,
+                  source,
+                  refusal,
+                  { refreshGrant: true }
+                )
+                if (refreshed) {
+                  options.onTerminalArtifactSourceRefreshed?.(refreshed)
+                }
+                return refreshed
+              }
+            : undefined
+        }
       />
     )
   }

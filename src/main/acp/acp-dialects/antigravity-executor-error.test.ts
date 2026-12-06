@@ -261,6 +261,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
 
   it.each([
     '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
+    '\n⚠ There was a network issue connecting to the server, please try again.\n',
     '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema',
     '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing',
     '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found',
@@ -346,6 +347,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   it.each([
     '⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.',
     '⚠ agent executor error: timeout\n\nHere is how we handle that error in tests.',
+    '⚠ There was a network issue connecting to the server, please try again.\n\nThis is the error the server showed.',
     'The log contained ⚠ NOT_FOUND (code 404): Requested entity was not found.',
     '```\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n```',
     '> ⚠ INVALID_ARGUMENT (code 400): bad request',

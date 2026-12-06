@@ -87,6 +87,8 @@ const RATCHET_INPUTS = {
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
   'check-unproven-pty-retirement-ratchet.mjs': ['src/main/'],
+  // Scans cloud/ as well as the default roots.
+  'check-vague-module-name-ratchet.mjs': [...SOURCE_ROOTS, 'cloud/'],
   'check-raw-tab-list-read-ratchet.mjs': [
     'src/main/runtime/',
     'src/main/orcad/',

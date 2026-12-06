@@ -1,4 +1,5 @@
 import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-relay-placed-records'
+import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import {
   detachProviderRelayForQuit,
   detachProviderRelayToDaemon,
@@ -78,9 +79,24 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
    *  over though the server runs on for others. */
   readonly endedChats = new Set<string>()
 
+  /** Null until the server exits; true when that exit was no observation of it (its relay lost,
+   *  or it handed to its daemon). */
+  private exitUnproven: boolean | null = null
+
+  /** Read once, at the server's first exit: `exitedWith` drops any later one (a lost relay's). */
+  exited(error: Error): void {
+    this.exitUnproven =
+      providerOutcomeLost(error) ||
+      this.toDaemon ||
+      this.server.physicalConnection?.relay?.handedOff?.() === true
+  }
+
   /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
-   *  sharing off opens it on its own server. */
+   *  sharing off opens it on its own server. An unobserved exit of the server proves no part's end. */
   partEnded(sessionId: string, workload: string): void {
+    if (this.exitUnproven === true) {
+      return
+    }
     this.endedChats.add(sessionId)
     void endProviderRelayPooledRunPart(sessionId, workload)
   }

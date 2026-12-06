@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { validateSlackCard, type SlackCard } from '../../shared/connector-slack-card'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -166,7 +167,7 @@ export async function readReplyCard(
     )
   }
   const path = getRequiredStringFlag(flags, 'card-file')
-  const raw = await readCardInput(path, cwd, stdin)
+  const raw = withoutByteOrderMark(await readCardInput(path, cwd, stdin))
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)

@@ -12,6 +12,7 @@ import type {
   NativeChatResolvedPathOptions
 } from '../uploads/native-chat-resolved-path-ownership'
 import {
+  reportNativeChatDropComposerClosed,
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatTooManyAttachmentsNotice,
   nativeChatWorktreeNotReadyNotice,
@@ -248,7 +249,12 @@ export function useNativeChatExternalAttachments({
     ) => {
       const intake = captureIntake(destinationIsCurrent, options)
       const attach = async (paths: string[]): Promise<void> => {
-        if (paths.length === 0 || intake.abandoned() || (!intake.admitted && !mountedRef.current)) {
+        if (paths.length === 0 || intake.abandoned()) {
+          return
+        }
+        if (!intake.admitted && !mountedRef.current) {
+          // The composer closed while the files were prepared (a pending chat starting replaces it): say so instead of losing them.
+          reportNativeChatDropComposerClosed(paths)
           return
         }
         const notice = intake.refusal(paths.length)

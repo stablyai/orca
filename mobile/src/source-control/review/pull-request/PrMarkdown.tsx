@@ -28,6 +28,7 @@ export function PrMarkdown({
     <MobileMarkdownLinksContext.Provider value={links}>
       <MobileMarkdown
         content={content}
+        autoLoadRemoteImages
         textScale={document ? MOBILE_MARKDOWN_DOCUMENT_SCALE : undefined}
       />
     </MobileMarkdownLinksContext.Provider>

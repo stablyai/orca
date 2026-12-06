@@ -179,10 +179,21 @@ export function useNativeChatReaderScrollInput(
   )
   const forwardedGesture = useCallback(
     (gesture: ReaderGesture) => {
+      if (gesture.kind === 'content-press') {
+        // The same as a press on the transcript's own content: the view becomes the reader's.
+        onReaderAct?.()
+        const transcript = scrollRef.current
+        if (transcript && gestureLeavesEnd(gesture, transcript)) {
+          onLeaveEnd()
+        } else {
+          onScrollGesture(gesture)
+        }
+        return
+      }
       onReaderScroll()
       onScrollGesture(gesture)
     },
-    [onScrollGesture, onReaderScroll]
+    [onLeaveEnd, onReaderAct, onScrollGesture, onReaderScroll, scrollRef]
   )
   // Reported before the rail moves the transcript, so the gesture reads where it started.
   const railWheel = useCallback(

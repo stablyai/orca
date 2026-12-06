@@ -111,6 +111,7 @@ type ResolvedTheme = {
   selection: string
   name: string
   custom?: TerminalCustomTheme
+  dividerColor?: string
 }
 
 async function resolveTheme(
@@ -128,9 +129,10 @@ async function resolveTheme(
 
   const themeDiff = mapGhosttyToOrca(colors).diff
   const terminal = ghosttyThemeTerminalColors(themeDiff.terminalColorOverrides ?? {})
+  const dividerColor = themeDiff.terminalDividerColorDark
   // A Ghostty theme Orca already ships selects the built-in instead of adding a same-named duplicate.
   if (builtIn && hasSamePalette(terminal, TERMINAL_THEME_CATALOG[builtIn])) {
-    return { selection: builtIn, name: builtIn }
+    return { selection: builtIn, name: builtIn, dividerColor }
   }
   const fileName = normalizeTerminalThemeName(path.basename(themeName.replaceAll('\\', '/')))
   // Ghostty's palette differs from Orca's same-named built-in, so the label tells the two apart.
@@ -155,7 +157,7 @@ async function resolveTheme(
           terminal,
           importedAt: new Date().toISOString()
         }
-  return { selection: makeCustomTerminalThemeSelection(id), name, custom }
+  return { selection: makeCustomTerminalThemeSelection(id), name, custom, dividerColor }
 }
 
 export async function importGhosttyTheme(
@@ -211,6 +213,13 @@ export async function importGhosttyTheme(
     }
     diff[slot === 'dark' ? 'terminalThemeDark' : 'terminalThemeLight'] = resolved.selection
     themeNames[slot] = resolved.name
+    // A theme's divider color follows its slot; a single theme paints both appearances.
+    if (resolved.dividerColor && (slot === 'light' || !isPair)) {
+      diff.terminalDividerColorLight = resolved.dividerColor
+    }
+    if (resolved.dividerColor && slot === 'dark') {
+      diff.terminalDividerColorDark = resolved.dividerColor
+    }
   }
 
   // A single Ghostty theme paints both appearances, which Orca expresses as the dark slot alone.

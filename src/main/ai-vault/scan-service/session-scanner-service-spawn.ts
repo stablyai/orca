@@ -38,7 +38,7 @@ import {
   type LocalAiVaultScanProgressHandle
 } from '../scan-lifecycle/ai-vault-local-scan-progress'
 
-const AI_VAULT_SERVICE_HEAP_MB = 384
+const AI_VAULT_SERVICE_HEAP_MB = 256
 const AI_VAULT_SERVICE_HEAP_AFTER_OOM_MB = 1024
 
 // A history that exhausted the default heap would exhaust it again on every Refresh.
@@ -69,7 +69,10 @@ export function spawnAiVaultServiceProcess(
     execArgv:
       'bun' in process.versions
         ? []
-        : [`--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`],
+        : [
+            '--max-semi-space-size=4',
+            `--max-old-space-size=${aiVaultServiceHeapMb(options.afterOutOfMemory)}`
+          ],
     env: buildAiVaultServiceEnv(),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })

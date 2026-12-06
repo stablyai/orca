@@ -1,14 +1,5 @@
-import {
-  constants,
-  copyFile,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { constants, lstat, mkdir, open, readdir, stat, writeFile } from 'node:fs/promises'
+import { copyFile, rm } from '../../filesystem/asar-transparent-fs'
 import { dirname } from 'node:path'
 import {
   throwIfSignalAborted,

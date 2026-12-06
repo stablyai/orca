@@ -1,5 +1,6 @@
 ---
 title: Browser-use profiles
+description: Run Orca's embedded browser with isolated profiles, cookies imported from Chrome, Edge, or Vivaldi, browser identity controls, and USB passkeys.
 ---
 
 Browser-use profiles let you run the Orca browser with a specific identity — a logged-in user or a particular cookie jar. Useful when an agent needs to log in, reproduce a session-specific bug, or emulate multiple users.
@@ -20,7 +21,9 @@ The browser user agent is an app-wide choice because documents and web workers m
 
 ## Cookie import and Google sign-in
 
-Import cookies from Chrome or Edge (or from a cookie file) into a profile from Settings or the browser toolbar. Orca replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Orca.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Orca on that host with the same profile, then sign in.
+Import cookies from Chrome, Edge, or Vivaldi (or from a cookie file) into a profile from Settings or the browser toolbar. Orca replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Orca.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Orca on that host with the same profile, then sign in.
+
+If Google sign-in is stuck on an old account, open **Settings → Browser → Session & Cookies**, select the host and active profile, and choose **Clear Google cookies…**. Confirm to sign out of Google in that profile; cookies for other sites remain. Older remote hosts may not support this action.
 
 **Clear cookies…** in Settings › Browser removes every cookie in the active profile of the selected host after you confirm, signing you out of every site in that profile. For a paired Orca server it clears both of that profile's stores: the one this computer uses for its pages and the server's own, which streamed pages use. For an SSH host it clears the store this computer keeps for that host's pages. Other profiles and hosts keep their cookies.
 
@@ -29,6 +32,8 @@ On Windows, Orca uses Windows Hello for platform passkeys, security keys, and ph
 ## Use a profile
 
 Pick the profile from the browser toolbar. All tabs in that pane use it until you switch. Agent-driven browser commands inherit the active profile.
+
+In project settings, choose **Browser profile** to use a profile for that project's new tabs. The project choice overrides the app-wide profile scope; an explicit `orca tab create --profile` overrides both. Choose **Browser setting** to inherit the app-wide scope again. Phone-created and headless `orca serve` tabs do not apply this project choice.
 
 ## Isolation
 

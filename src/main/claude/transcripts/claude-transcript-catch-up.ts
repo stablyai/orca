@@ -18,7 +18,7 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
-import { readClaudeTranscriptTail } from './claude-transcript-tail'
+import { readVerifiedClaudeTranscriptTail } from './claude-through-anchor'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
@@ -201,19 +201,21 @@ export async function catchUpClaudeTranscript(input: {
       ? ((await newestClaudeRow(history.reads, input.providerSessionId, signal)) ?? '')
       : input.leafUuid
     check()
-    let leafAbsent = leaf === '' && (!!planned.covered || afterFirstPrompt)
-    const tail = leafAbsent
-      ? null
-      : await readClaudeTranscriptTail({
-          filePath,
-          leafUuid: leaf,
-          ...claudeTranscriptLeaf(leaf),
-          check,
-          onLeafAbsent: () => {
-            leafAbsent = true
-          }
-        })
-    check()
+    const canRecoverFull = !!planned.covered || afterFirstPrompt
+    const { tail, leafAbsent, reusedThroughIds, afterSavedLeaf, throughMessage } =
+      await readVerifiedClaudeTranscriptTail({
+        filePath,
+        providerSessionId: input.providerSessionId,
+        leaf,
+        skip: leaf === '' && canRecoverFull,
+        canRecoverFull,
+        check,
+        readSaved: (keys, sig) =>
+          history.reads.historyItems(keys, sig ? { signal: sig } : undefined),
+        readPrompts: (uuids, sig) =>
+          history.reads.claudeHistoryPrompts(input.sessionId, uuids, sig),
+        signal
+      })
     if (!tail && !(leafAbsent && (planned.covered || afterFirstPrompt))) {
       // Past the tail's read budget: as over the caps as a too-large import.
       settleHere()
@@ -240,6 +242,11 @@ export async function catchUpClaudeTranscript(input: {
       items,
       rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
+      fromConversationStart: tail === null && afterFirstPrompt,
+      afterSavedLeaf,
+      ...(throughMessage === undefined ? {} : { throughMessage }),
+      ...(reusedThroughIds.size > 0 ? { initialReusedIds: reusedThroughIds } : {}),
+      ...(tail?.leafRow ? { leafRow: tail.leafRow } : {}),
       ...(input.runningTurn
         ? {
             runningTurn: {
@@ -322,11 +329,4 @@ async function newestClaudeRow(
     }
   )
   return newest?.uuid
-}
-
-/** A saved streamed block's message may have been cut short: its rows are read again. */
-function claudeTranscriptLeaf(key: string): { throughMessage?: string } {
-  return key.startsWith('block:')
-    ? { throughMessage: key.slice('block:'.length, key.lastIndexOf(':')) }
-    : {}
 }

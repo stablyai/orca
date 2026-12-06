@@ -48,10 +48,42 @@ export function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff
 }
 
+const SHORT_CLIP_INPUT = 160
+
+/** Collapse whitespace into single spaces up to `limit + 1` code units to bound output allocation on large inputs. */
+function collapsedPrefix(value: string, limit: number): string {
+  if (value.length <= SHORT_CLIP_INPUT) {
+    return value.replace(/\s+/g, ' ').trim()
+  }
+  let collapsed = ''
+  let pendingSpace = false
+  const whitespace = /\s+/y
+  for (let index = 0; index < value.length;) {
+    whitespace.lastIndex = index
+    if (whitespace.test(value)) {
+      index = whitespace.lastIndex
+      pendingSpace = collapsed.length > 0
+      continue
+    }
+    if (pendingSpace) {
+      collapsed += ' '
+      pendingSpace = false
+      if (collapsed.length > limit) {
+        return collapsed
+      }
+    }
+    collapsed += value[index++]
+    if (collapsed.length > limit) {
+      return collapsed
+    }
+  }
+  return collapsed
+}
+
 /** At most `limit` code units, cut at the last word break with "…" when it doesn't fit; a single
  *  word longer than the limit is cut inside it. Whitespace is folded so it reads as one line. */
 export function clipAtWord(value: string, limit: number): string {
-  const line = value.replace(/\s+/g, ' ').trim()
+  const line = collapsedPrefix(value, limit)
   if (line.length <= limit) {
     return line
   }

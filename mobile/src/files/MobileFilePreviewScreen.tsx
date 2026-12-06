@@ -381,6 +381,10 @@ function MobileFilePreviewDocument({ route }: Props) {
           })
         }
         onRetry={retry}
+        onTerminalArtifactSourceRefreshed={(source) => {
+          previewSourceRef.current = source
+          setPreviewSource(source)
+        }}
         linkParams={previewParams}
       />
       <MobileFilePreviewEditDraft

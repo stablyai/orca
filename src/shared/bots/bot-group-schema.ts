@@ -11,7 +11,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
 
 export {
-  BOT_GROUP_THREAD_TITLE_MAX_LENGTH,
+  cutBotGroupThreadTitle,
   BotGroupLatestSchema,
   BotGroupPeerScopeSchema,
   BotGroupRemoteBotsSchema,

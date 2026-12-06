@@ -16,6 +16,11 @@ import {
 } from '../../shared/app-lifecycle/identity/app-version'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
+import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
 import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
 import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
@@ -260,15 +265,31 @@ export async function agyUsesApiKey(homePath: string): Promise<boolean> {
 }
 
 /** Whether agy's own settings leave it on personal Google sign-in: no model provider and no other
- *  auth type. Settings JSON.parse can't read count as something else. */
+ *  auth type. Settings JSON.parse can't read or exceeding the settings cap count as something else. */
 export async function agySignsInWithPersonalGoogle(homePath: string): Promise<boolean> {
-  const text = await readFile(
-    join(homePath, AGY_HOME_FOLDER, 'antigravity-cli', 'settings.json'),
-    'utf8'
-  ).catch((error: NodeJS.ErrnoException) => (error.code === 'ENOENT' ? null : undefined))
-  // Missing: agy's defaults. Unreadable: unknown, so not the same sign-in.
-  if (text === null || text === undefined) {
-    return text === null
+  const settingsPath = join(homePath, AGY_HOME_FOLDER, 'antigravity-cli', 'settings.json')
+  const opened = await openLocalRegularFile(settingsPath).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' || error.code === 'ENOTDIR' ? null : undefined
+  )
+  // Missing: agy's defaults. Unreadable/non-regular: unknown, so not the same sign-in.
+  if (opened === null || opened === undefined) {
+    return opened === null
+  }
+  let text: string
+  try {
+    if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
+      return false
+    }
+    const buffer = await readLocalFileBounded(
+      opened.handle,
+      ANTIGRAVITY_SETTINGS_MAX_BYTES,
+      opened.stats.size
+    )
+    text = buffer.toString('utf8')
+  } catch {
+    return false
+  } finally {
+    await opened.handle.close().catch(() => undefined)
   }
   try {
     const settings: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))

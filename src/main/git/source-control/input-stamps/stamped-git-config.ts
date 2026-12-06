@@ -7,6 +7,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { readStampWithinDeadline, type StampProbes } from './deadline-bounded-stamp'
 import {
   canProveUnchangedByStamp,
@@ -34,6 +35,8 @@ export type { StampedGitConfigKey }
 export type StampedGitConfig = {
   /** Retained canonical keys; the last value wins, as in Git. A bare key reads as `true`. */
   values: ReadonlyMap<StampedGitConfigKey, string>
+  /** Diff driver names that define a non-empty `diff.<driver>.textconv` command. */
+  diffTextconvDrivers: ReadonlySet<string>
   /** Host paths of every config input: files Git read, include targets, and standard files it could create. */
   files: readonly string[]
   /** info/attributes and the global attributes file, which shape diffs without being config. */
@@ -49,6 +52,7 @@ type CachedConfig = {
 
 type SharedRepoConfig = {
   values: ReadonlyMap<StampedGitConfigKey, string>
+  diffTextconvDrivers: ReadonlySet<string>
   sharedFiles: readonly string[]
   stamp: WorktreeDiffStamp
   atMs: number
@@ -60,6 +64,11 @@ const SHARED_REPO_READ_WAIT_MS = 2_000
 const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
 const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
 const discoveredSystemConfigFiles = new BoundedMap<string, string>({ maxEntries: 16 })
+
+/** System config origins discovered by prior `git config --list --show-origin` reads. */
+export function getDiscoveredSystemConfigFiles(): string[] {
+  return Array.from(discoveredSystemConfigFiles.values())
+}
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
 const sharedRepoReads = new Map<string, Promise<unknown>>()
 const configStampProbes: StampProbes = new Map()
@@ -75,7 +84,11 @@ function readConfigFilesStamp(
 
 /** True where Node cannot stamp what Git reads: WSL Git uses the distro's files, not the host's. */
 function runsGitInWsl(worktreePath: string, options: GitRuntimeOptions): boolean {
-  return Boolean(options.wslDistro || wslDistroForCommand(worktreePath))
+  const routed = routeLocalGitOptions({
+    cwd: worktreePath,
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+  })
+  return Boolean(routed.wslDistro || wslDistroForCommand(worktreePath))
 }
 
 /** Read config once and reuse it while every stamped input is unchanged, so polls spawn nothing; null when unstampable. */
@@ -130,7 +143,7 @@ async function tryReuseSharedRepoConfig(
   ) {
     return null
   }
-  const config = buildStampedGitConfig(shared.values, files, locations)
+  const config = buildStampedGitConfig(shared.values, shared.diffTextconvDrivers, files, locations)
   cachedConfigs.set(worktreePath, {
     config,
     stamp: canProveUnchangedByStamp(fullStamp) ? fullStamp : null,
@@ -248,6 +261,7 @@ async function readUncachedConfig(
   }
   const {
     values,
+    diffTextconvDrivers,
     inputFiles,
     originFiles,
     conditionalIncludeTargets,
@@ -269,7 +283,7 @@ async function readUncachedConfig(
     }
   }
   const files = dedupeConfigFiles([...stampedFiles, ...inputFiles])
-  const config = buildStampedGitConfig(values, files, locations)
+  const config = buildStampedGitConfig(values, diffTextconvDrivers, files, locations)
   // Inputs first named by this read were not stamped before it; keep them so the next read can cache.
   const provable = files.length === stampedFiles.length && canProveUnchangedByStamp(stampBefore)
   const atMs = performance.now()
@@ -304,6 +318,7 @@ async function readUncachedConfig(
   ) {
     cachedRepoConfigs.set(repoKey, {
       values,
+      diffTextconvDrivers,
       sharedFiles: sharedStampedFiles,
       stamp: sharedStampBefore,
       atMs

@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
 export type WorktreeDiffStamp = {
@@ -49,6 +49,35 @@ export async function readWorktreePathsDiffStamp(
   hostFilePaths: readonly string[] = []
 ): Promise<WorktreeDiffStamp | null> {
   return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
+}
+
+/** Stamp HEAD and index (including inode/ctime and freshness margin) without Git; null when unstampable. */
+export async function readWorktreeHeadAndIndexStamp(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<WorktreeDiffStamp | null> {
+  const capturedAtMs = Date.now()
+  try {
+    const located = await findEnclosingGitDir(worktreePath, options)
+    if (!located) {
+      return null
+    }
+    const { gitDir } = located
+    const [head, index] = await Promise.all([
+      readHeadComponent(gitDir),
+      readWorkingTreeComponent(path.join(gitDir, 'index'))
+    ])
+    if (!head) {
+      return null
+    }
+    return {
+      value: JSON.stringify([gitDir, head.text, index.text]),
+      newestTimestampMs: Math.max(head.timestampMs, index.timestampMs),
+      capturedAtMs
+    }
+  } catch {
+    return null
+  }
 }
 
 /** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
@@ -145,18 +174,25 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
       timestampMs: Number.NEGATIVE_INFINITY
     }
   }
-  const [packedRefs, reftable] = await Promise.all([
-    readFileStampComponent(path.join(commonDir, 'packed-refs')),
-    readFileStampComponent(path.join(commonDir, 'reftable'))
+  const [packedRefs, reftable, reftableTables] = await Promise.all([
+    readWorkingTreeComponent(path.join(commonDir, 'packed-refs')),
+    readFileStampComponent(path.join(commonDir, 'reftable')),
+    readTrimmedFile(path.join(commonDir, 'reftable', 'tables.list'))
   ])
   return {
-    text: JSON.stringify([head, 'packed', packedRefs.text, reftable.text]),
+    text: JSON.stringify([
+      head,
+      'packed',
+      packedRefs.text,
+      reftable.text,
+      reftableTables ?? MISSING
+    ]),
     timestampMs: Math.max(packedRefs.timestampMs, reftable.timestampMs)
   }
 }
 
 /** Keep a hand-edited HEAD from steering the stamp outside the repo's ref store. */
-function isSafeRefName(refName: string): boolean {
+export function isSafeRefName(refName: string): boolean {
   const segments = refName.split(/[\\/]/)
   return (
     segments[0] === 'refs' &&
@@ -193,7 +229,7 @@ export async function readFileStampComponent(filePath: string): Promise<StampCom
   }
 }
 
-async function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
+export async function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
   try {
     const stats = await stat(filePath)
     // Inodes detect atomic replacement, but zero/unstable network-redirector values cannot improve the stamp.

@@ -73,6 +73,12 @@ describe('orca bot reply --card-file', () => {
     expect(fromStdin).toEqual(VALID_CARD)
   })
 
+  it('reads a card file saved with a UTF-8 BOM', async () => {
+    const dir = await makeTempDir()
+    await writeFile(join(dir, 'card.json'), `\uFEFF${JSON.stringify(VALID_CARD)}`, 'utf8')
+    expect(await readReplyCard(flags({ 'card-file': 'card.json' }), dir)).toEqual(VALID_CARD)
+  })
+
   it('aborts oversized stdin streams without buffering past MAX_CARD_FILE_BYTES and refuses forwarded file reads', async () => {
     let chunksPulled = 0
     const oversized = new Readable({

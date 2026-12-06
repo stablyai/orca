@@ -593,7 +593,8 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
+      "sendAll": "Tout envoyer"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -8735,5 +8736,19 @@
     "hostUnavailable": "Cet ordinateur est injoignable",
     "cloneAccessFailed": "Dépôt introuvable ou privé. Connectez-vous à {{service}} sur {{host}} puis réessayez.",
     "cloneFailedLine": "Impossible de cloner {{name}}."
+  },
+  "queueBatch": {
+    "changed": "La file d’attente a changé. Vérifiez les derniers messages, puis réessayez.",
+    "command": "Les commandes commençant par une barre oblique doivent être envoyées séparément.",
+    "editing": "Terminez la modification du message avant d’envoyer les messages en attente.",
+    "held": "L’envoi d’un message de la file d’attente est suspendu. Ce message doit être envoyé seul.",
+    "incomplete": "La file d’attente doit être chargée intégralement pour envoyer tous les messages.",
+    "limits": "Les messages en attente dépassent les limites d’un message unique.",
+    "prompt": "Répondez à la demande en cours avant d’envoyer les messages en attente.",
+    "separate": "Un message de la file d’attente doit être remis séparément.",
+    "settings": "Les messages en attente utilisent des paramètres différents.",
+    "stopping": "Attendez que l’agent soit arrêté avant d’envoyer les messages en attente.",
+    "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
+    "working": "Attendez que l’agent ait terminé avant d’envoyer les messages en attente."
   }
 }

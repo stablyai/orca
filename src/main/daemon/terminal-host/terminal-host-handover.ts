@@ -12,6 +12,7 @@ import {
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
+import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 
@@ -207,6 +208,7 @@ export async function importTerminalHostHandover(
       ...(record.terminalHandle ? { terminalHandle: record.terminalHandle } : {}),
       ...(record.launchAgent ? { launchAgent: record.launchAgent } : {}),
       ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
+      uncHost: record.rustPty.shellCwd ? extractUncShareHost(record.rustPty.shellCwd) : undefined,
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
       subprocess,
       shellReadySupported: false,

@@ -2,6 +2,7 @@
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { SUGGESTION_LIMITS } from '../../shared/bots/bot-look-around'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ACTIVE_WORK, type BotIdleItem } from './bot-active-work'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -15,7 +16,9 @@ function titles(heading: string, list: readonly string[]): string[] {
 }
 
 function quotedTitle(title: string): string {
-  return JSON.stringify(title.slice(0, BOT_ACTIVE_WORK.titleChars).replace(/\s+/g, ' '))
+  return JSON.stringify(
+    sliceAtCodeUnitLimit(title, BOT_ACTIVE_WORK.titleChars).replace(/\s+/g, ' ')
+  )
 }
 
 export function lookAroundIdleItemFacts(items: readonly BotIdleItem[]): string {

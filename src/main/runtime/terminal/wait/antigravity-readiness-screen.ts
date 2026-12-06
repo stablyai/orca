@@ -32,6 +32,10 @@ const MAX_FOOTER_ROWS = 8
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 const MAX_COMPOSER_DRAFT_ROWS = 20
 const SIGNING_IN_TAIL_LINES = 3
+// agy swaps its composer for this survey after a turn, and the next keys typed answer it (#46285).
+const FEEDBACK_SURVEY_TEXT = "how'sthecliexperiencesofar?helpusimprove:[1]good[2]fine[3]bad[0]skip"
+// The survey wrapped at 20 columns plus agy's footer and stacked statusLine rows.
+const FEEDBACK_SURVEY_SCAN_ROWS = 16
 
 function nonBlankTrimmed(lines: readonly string[]): string[] {
   const result: string[] = []
@@ -217,11 +221,32 @@ export function hasAntigravityComposerBox(lines: readonly string[]): boolean {
   return false
 }
 
-/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, or permission prompts. */
+/** True while agy's feedback survey owns the bottom rows; a composer below it means quoted text.
+ *  Whitespace is dropped so any wrap width matches. */
+export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean {
+  const rows: string[] = []
+  for (let i = lines.length - 1; i >= 0 && rows.length < FEEDBACK_SURVEY_SCAN_ROWS; i -= 1) {
+    const row = lines[i].trim()
+    if (COMPOSER_RULE_RE.test(row)) {
+      break
+    }
+    if (row.length > 0) {
+      rows.push(row)
+    }
+  }
+  // Why: word wrap never splits `[0]`, so screens without it skip the join over wide rows.
+  if (!rows.some((row) => row.includes('[0]'))) {
+    return false
+  }
+  return rows.toReversed().join('').replace(/\s+/g, '').toLowerCase().includes(FEEDBACK_SURVEY_TEXT)
+}
+
+/** Screen-level input veto for Antigravity: blocks settling during sign-in, banners, surveys, or permission prompts. */
 export function isAntigravityScreenInputVeto(screen: RuledScreen): boolean {
   return (
     isAntigravitySigningInScreen(screen.lines) ||
     hasAntigravityAnnouncementBanner(screen.lines) ||
+    hasAntigravityFeedbackSurvey(screen.lines) ||
     hasAntigravityPermissionDialog(screen.lines)
   )
 }

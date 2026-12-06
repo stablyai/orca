@@ -15,6 +15,11 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
 import { PrepaidBalanceDetails } from '../../../status-bar/usage/PrepaidBalanceDetails'
+import {
+  ACCOUNTS_DEEPSEEK_SECTION_ID,
+  DEEPSEEK_ROW_SEARCH_KEYWORDS,
+  getAccountsDeepSeekBalanceRowSearchEntry
+} from '../accounts-deepseek-search'
 import { useDeepSeekCredentials } from './use-deepseek-credentials'
 import {
   deepseekKeyDescription,
@@ -25,8 +30,6 @@ import {
 } from './usage-credential-host'
 
 const DEEPSEEK_API_KEYS_URL = 'https://platform.deepseek.com/api_keys'
-
-const SEARCH_KEYWORDS = ['deepseek', 'dsh', 'api key', 'balance', 'credits', 'usage', 'status bar']
 
 export function DeepSeekAccountsSection({
   host,
@@ -65,7 +68,7 @@ export function DeepSeekAccountsSection({
     deepseekRateLimits?.status === 'error' ? (deepseekRateLimits.error ?? null) : null
 
   return (
-    <div id="accounts-deepseek" className="scroll-mt-6">
+    <div id={ACCOUNTS_DEEPSEEK_SECTION_ID} className="scroll-mt-6">
       <SettingsGroup
         title={
           <span className="flex items-center gap-2">
@@ -202,7 +205,7 @@ export function DeepSeekAccountsSection({
         <SearchableSetting
           title={t('auto.components.settings.DeepSeekAccountsSection.keyTitle', 'API key')}
           description={deepseekKeyDescription(host, t)}
-          keywords={SEARCH_KEYWORDS}
+          keywords={DEEPSEEK_ROW_SEARCH_KEYWORDS}
           className="space-y-2 py-3"
         >
           <div className="flex items-center justify-between gap-2">
@@ -277,15 +280,7 @@ export function DeepSeekAccountsSection({
 
         {balance ? (
           <SearchableSetting
-            title={t(
-              'auto.components.settings.DeepSeekAccountsSection.balanceTitle',
-              'Account balance'
-            )}
-            description={t(
-              'auto.components.settings.DeepSeekAccountsSection.balanceDescription',
-              'Live prepaid balance for the linked DeepSeek API account.'
-            )}
-            keywords={SEARCH_KEYWORDS}
+            {...getAccountsDeepSeekBalanceRowSearchEntry()}
             className="py-3 text-xs"
           >
             <PrepaidBalanceDetails balance={balance} />

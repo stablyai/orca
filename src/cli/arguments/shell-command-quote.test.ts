@@ -59,4 +59,17 @@ describe('quoteCliCommandArgument on Windows', () => {
     expect(quoteCliCommandArgument('path:C:/work/$review')).toBe("'path:C:/work/$review'")
     expect(quoteCliCommandArgument("C:/it's `n $(x)")).toBe(`'C:/it'\\''s \`n $(x)'`)
   })
+
+  it('recognizes extensionless cmd and mixed-case Git-Bash shell overrides', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    clearShellEnv()
+
+    for (const shell of ['cmd', 'C:\\Windows\\System32\\cmd']) {
+      process.env.ORCA_TERMINAL_WINDOWS_SHELL = shell
+      expect(quoteCliCommandArgument('path:C:/work/$review')).toBe('"path:C:/work/$review"')
+    }
+
+    process.env.ORCA_TERMINAL_WINDOWS_SHELL = 'Git-Bash'
+    expect(quoteCliCommandArgument("C:/it's `n $(x)")).toBe(`'C:/it'\\''s \`n $(x)'`)
+  })
 })

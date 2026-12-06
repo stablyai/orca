@@ -1,0 +1,152 @@
+import { readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import type { GitHubRepoContext } from '../../github/repositories/github-repository-identity'
+import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
+import { parseIncludedConfigPaths } from '../../github/repositories/local-git-config-include-parser'
+import {
+  gitConfigEnvSignatureKey,
+  normalizeConfigPathKey,
+  readConfigFileSignatureEntry,
+  resolveGlobalAndSystemGitConfigRoots,
+  type ConfigFileStats
+} from '../../github/repositories/local-git-config-signature-files'
+import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
+
+type CachedGlobalIncludes = ConfigFileStats & { paths: readonly string[]; onBranch: boolean }
+
+const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
+const globalGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
+const cachedGlobalIncludes = new BoundedMap<string, CachedGlobalIncludes>({ maxEntries: 64 })
+
+/**
+ * Sign repo-local + global/XDG/system Git config (including `insteadOf`, `init.defaultBranch`, and includes).
+ * Delegates repo-local signing to `readLocalGitConfigSignature` so existing repo-local-only callers keep their TTL contract.
+ */
+export async function readEffectiveLocalGitConfigSignature(
+  context: GitHubRepoContext
+): Promise<string | undefined> {
+  const localSig = await readLocalGitConfigSignature(context)
+  if (localSig === undefined) {
+    return undefined
+  }
+  const inFlightKey = `${context.repoPath}\0${gitConfigEnvSignatureKey()}`
+  const globalSig = await withDeadline(
+    runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
+      readUncachedGlobalAndSystemSignature(context.repoPath)
+    )
+  )
+  if (globalSig === undefined) {
+    return undefined
+  }
+  return `${localSig}\0\0${globalSig}`
+}
+
+function withDeadline(read: Promise<string | undefined>): Promise<string | undefined> {
+  return new Promise((settle) => {
+    const timer = setTimeout(() => settle(undefined), CONFIG_SIGNATURE_DEADLINE_MS)
+    timer.unref?.()
+    void read.then(
+      (signature) => {
+        clearTimeout(timer)
+        settle(signature)
+      },
+      () => {
+        clearTimeout(timer)
+        settle(undefined)
+      }
+    )
+  })
+}
+
+async function readUncachedGlobalAndSystemSignature(repoPath: string): Promise<string | undefined> {
+  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath)
+  if (!roots) {
+    return undefined
+  }
+  let branchRead: Promise<string> | undefined
+  const readBranch = (): Promise<string> => {
+    branchRead ??= readBranchSignature(roots.headPath)
+    return branchRead
+  }
+  const visited = new Set<string>()
+  const signatures = await Promise.all(
+    roots.configPaths.map((configPath) => readConfigTreeSignatures(configPath, readBranch, visited))
+  )
+  return [roots.envSignature, ...signatures.flat().sort()].join('\0')
+}
+
+async function readConfigTreeSignatures(
+  configPath: string,
+  readBranch: () => Promise<string>,
+  visited: Set<string>
+): Promise<string[]> {
+  const visitKey = normalizeConfigPathKey(configPath)
+  if (visited.has(visitKey)) {
+    return []
+  }
+  visited.add(visitKey)
+  const {
+    signature: ownSignature,
+    stats,
+    contentText
+  } = await readConfigFileSignatureEntry(configPath)
+  if (!stats) {
+    cachedGlobalIncludes.delete(visitKey)
+    return [ownSignature]
+  }
+  const parsed = await readParsedIncludes(configPath, visitKey, stats, contentText)
+  if (!parsed) {
+    return [ownSignature]
+  }
+  const included = await Promise.all(
+    parsed.paths.map((includedPath) => readConfigTreeSignatures(includedPath, readBranch, visited))
+  )
+  const branchSig = parsed.onBranch ? [await readBranch()] : []
+  return [ownSignature, ...branchSig, ...included.flat()]
+}
+
+async function readParsedIncludes(
+  configPath: string,
+  cacheKey: string,
+  stats: ConfigFileStats,
+  prefetchedText: string | undefined
+): Promise<{ paths: readonly string[]; onBranch: boolean } | null> {
+  const cached = cachedGlobalIncludes.get(cacheKey)
+  if (
+    cached &&
+    cached.mtimeMs === stats.mtimeMs &&
+    cached.ctimeMs === stats.ctimeMs &&
+    cached.size === stats.size &&
+    cached.ino === stats.ino &&
+    cached.contentHash === stats.contentHash
+  ) {
+    return cached
+  }
+  let configText: string
+  if (prefetchedText !== undefined) {
+    configText = prefetchedText
+  } else {
+    try {
+      configText = await readFile(configPath, 'utf8')
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return null
+      }
+      throw error
+    }
+  }
+  const parsed = parseIncludedConfigPaths(configText, dirname(configPath))
+  cachedGlobalIncludes.set(cacheKey, { ...stats, paths: parsed.paths, onBranch: parsed.onBranch })
+  return parsed
+}
+
+async function readBranchSignature(headPath: string): Promise<string> {
+  const head = await readFile(headPath, 'utf8')
+  if (head.trim() === 'ref: refs/heads/.invalid') {
+    throw new Error('Branch-dependent reftable config cannot be signed from loose HEAD')
+  }
+  return head.startsWith('ref:') ? head : 'detached'
+}

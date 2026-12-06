@@ -142,13 +142,19 @@ export function resolveRuntimePath(
 }
 
 export function getRuntimePathBasename(value: string): string {
-  const last = value.charCodeAt(value.length - 1)
-  const trimmed = last === SLASH_CHAR_CODE || last === 92 ? value.replace(/[\\/]+$/g, '') : value
-  if (!trimmed) {
+  let end = value.length
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1)
+    if (code !== SLASH_CHAR_CODE && code !== 92) {
+      break
+    }
+    end -= 1
+  }
+  if (end === 0) {
     return ''
   }
-  const separator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
-  return trimmed.slice(separator + 1)
+  const separator = Math.max(value.lastIndexOf('/', end - 1), value.lastIndexOf('\\', end - 1))
+  return value.slice(separator + 1, end)
 }
 
 /** Normalize roots once; require already-normalized candidates. WSL UNC normalization is not idempotent (a second pass lowercases the Linux tail), so raw candidates silently mismatch. */

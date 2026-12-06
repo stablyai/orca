@@ -8,6 +8,7 @@ import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
+import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 
 export function useNotCheckedDescription(): string {
   const t = useTranslate()
@@ -67,12 +68,19 @@ export function AccountUsageGauge({
       </span>
     )
   }
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
+  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
   return (
     <div
       role="img"
-      aria-label={formatUsagePercentageLabel(headline.window.usedPercent, display, t)}
+      aria-label={poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel}
       className={`flex items-center justify-end gap-2 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
+      {poolLabel ? (
+        <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
+          {poolLabel}
+        </span>
+      ) : null}
       {/* Why health: account rows only render inside a provider's details card. */}
       <UsageBar
         usedPercent={headline.window.usedPercent}

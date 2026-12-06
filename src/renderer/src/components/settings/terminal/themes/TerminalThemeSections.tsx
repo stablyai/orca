@@ -17,6 +17,7 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import {
+  ColorField,
   SettingsSegmentedControl,
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
@@ -159,6 +160,19 @@ export function TerminalThemeCatalogSection({
         'auto.components.settings.TerminalThemeSections.7add204bd5',
         'Choose the terminal theme used in dark mode.'
       )
+  const dividerTitle = isLightTarget
+    ? t('auto.components.settings.TerminalThemeSections.43afde3df7', 'Light divider color')
+    : t('auto.components.settings.TerminalThemeSections.3a05b51211', 'Dark divider color')
+  const dividerDescription = isLightTarget
+    ? t(
+        'auto.components.settings.TerminalThemeSections.5e0c24b5c8',
+        'Controls the split divider line between panes in light mode.'
+      )
+    : t(
+        'auto.components.settings.TerminalThemeSections.cbe56a0f79',
+        'Controls the split divider line between panes in dark mode.'
+      )
+
   return (
     <SettingsGroupSubsection
       title={t('auto.components.settings.TerminalThemeSections.a39d64fe4a', 'Terminal themes')}
@@ -218,8 +232,8 @@ export function TerminalThemeCatalogSection({
               'Match dark mode'
             )}
             description={t(
-              'auto.components.settings.TerminalThemeSections.match_dark_mode_theme_description',
-              'Share the dark terminal theme in light mode.'
+              'auto.components.settings.TerminalThemeSections.match_dark_mode_description',
+              'Share the dark terminal theme and divider color in light mode.'
             )}
             checked={matchDarkMode}
             onChange={() =>
@@ -277,6 +291,31 @@ export function TerminalThemeCatalogSection({
               }}
               onDeleteImportedTheme={deleteImportedTheme}
               importedHighlightSignal={showCustomControls ? importedHighlightSignal : undefined}
+            />
+          </SearchableSetting>
+
+          <SearchableSetting
+            title={dividerTitle}
+            description={dividerDescription}
+            keywords={['terminal', 'divider', 'dark', 'light', 'color']}
+            forceVisible
+          >
+            <ColorField
+              label={dividerTitle}
+              description={dividerDescription}
+              value={
+                isLightTarget
+                  ? settings.terminalDividerColorLight
+                  : settings.terminalDividerColorDark
+              }
+              fallback={isLightTarget ? '#d4d4d8' : '#3f3f46'}
+              onChange={(value) =>
+                updateSettings(
+                  isLightTarget
+                    ? { terminalDividerColorLight: value }
+                    : { terminalDividerColorDark: value }
+                )
+              }
             />
           </SearchableSetting>
         </div>

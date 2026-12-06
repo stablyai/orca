@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { basename, delimiter, isAbsolute, resolve } from 'node:path'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../filesystem/local-file-io/local-regular-file-read'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
 import {
   getExecutableNames,
@@ -16,21 +20,31 @@ const CATALOG_ENV =
 async function fileStamp(path: string, byContent = false): Promise<unknown> {
   try {
     const target = await realpath(path)
-    const info = await stat(target)
-    const identity = [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
-    if (!byContent || !info.isFile() || info.size > MAX_HASHED_CONFIG_BYTES) {
-      return identity
+    if (!byContent) {
+      const info = await stat(target)
+      return [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
     }
-    // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
-    // same bytes must not look like a change, or every probe would expire its own listing.
+    const opened = await openLocalRegularFile(target).catch(() => null)
+    if (!opened) {
+      const info = await stat(target)
+      return [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
+    }
+    const { handle, stats: info } = opened
+    const identity = [target, info.ino, info.size, info.ctimeMs, info.mtimeMs]
     try {
-      const digest = createHash('sha256')
-        .update(await readFile(target))
-        .digest('hex')
+      if (info.size > MAX_HASHED_CONFIG_BYTES) {
+        return identity
+      }
+      // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
+      // same bytes must not look like a change, or every probe would expire its own listing.
+      const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
+      const digest = createHash('sha256').update(bytes).digest('hex')
       return [target, 'sha256', digest]
     } catch {
-      // A config that stats but cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
+      // A config that grew past the cap or cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
       return identity
+    } finally {
+      await handle.close().catch(() => undefined)
     }
   } catch {
     return [path, 'unknown']

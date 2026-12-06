@@ -202,6 +202,26 @@ describe('NativeChatMessageRail in a tall pane', () => {
   })
 })
 
+describe('NativeChatMessageRail in a 140px pane', () => {
+  it('lists 12 loaded messages on hover once the pane samples them to 8 ticks', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
+    render({ loaded: 12 })
+    expect(ticks()).toHaveLength(8)
+    hoverRail()
+    wait(200)
+    expect(panel()).not.toBeNull()
+  })
+
+  it('keeps 8 loaded messages as ticks with no list', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
+    render({ loaded: 8 })
+    expect(ticks()).toHaveLength(8)
+    hoverRail()
+    wait(400)
+    expect(panel()).toBeNull()
+  })
+})
+
 describe('rail keys', () => {
   it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists only loaded', async () => {
     const keys = user()

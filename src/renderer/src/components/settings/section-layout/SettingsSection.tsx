@@ -12,7 +12,7 @@ export const ActiveSettingsSectionProvider = ActiveSettingsSectionContext.Provid
 
 type SettingsSectionProps = {
   id: string
-  title: string
+  title: React.ReactNode
   description: React.ReactNode
   searchEntries?: SettingsSearchEntry[]
   children?: React.ReactNode

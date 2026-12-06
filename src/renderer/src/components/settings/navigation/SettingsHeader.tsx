@@ -5,18 +5,23 @@ import { BreadcrumbButton } from '../../ui/breadcrumb-button'
 import { Button } from '../../ui/button'
 
 type SettingsHeaderProps = {
+  groupTitle?: string
   title: string
   subPageTitle?: string
   hostPicker?: ReactNode
+  /** The root crumb: back to the top-level Settings overview. */
+  onRoot?: () => void
   /** The middle crumb: back from a sub-page to its section. */
   onParent: () => void
   onClose: () => void
 }
 
 export function SettingsHeader({
+  groupTitle,
   title,
   subPageTitle,
   hostPicker,
+  onRoot,
   onParent,
   onClose
 }: SettingsHeaderProps): React.JSX.Element {
@@ -27,12 +32,26 @@ export function SettingsHeader({
         aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
         className="flex min-w-0 items-center gap-2"
       >
-        <span className="text-muted-foreground">
-          {t('settings.breadcrumb.settings', 'Settings')}
-        </span>
+        {onRoot ? (
+          <BreadcrumbButton onClick={onRoot}>
+            {t('settings.breadcrumb.settings', 'Settings')}
+          </BreadcrumbButton>
+        ) : (
+          <span className="text-muted-foreground">
+            {t('settings.breadcrumb.settings', 'Settings')}
+          </span>
+        )}
         <span aria-hidden="true" className="text-muted-foreground">
           /
         </span>
+        {groupTitle ? (
+          <>
+            <span className="shrink-0 text-muted-foreground">{groupTitle}</span>
+            <span aria-hidden="true" className="text-muted-foreground">
+              /
+            </span>
+          </>
+        ) : null}
         {subPageTitle ? (
           <>
             <BreadcrumbButton onClick={onParent}>{title}</BreadcrumbButton>

@@ -20,6 +20,7 @@ const NATIVE_RUNTIME_PREFIXES = [
   'config/scripts/test-fixtures/script-copy-closure/script-module-dependencies',
   'config/scripts/windows-process-tree-creation-time',
   'config/scripts/native-build/windows/windows-process-tree-creation-time',
+  'config/scripts/native-build/windows/windows-registry-contract',
   'config/scripts/windows-process-tree-gyp-rebuild',
   'config/scripts/native-build/windows/windows-process-tree-gyp-rebuild',
   'config/scripts/electron-builder-native-rebuild',

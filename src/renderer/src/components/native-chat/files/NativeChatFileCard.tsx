@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 
@@ -6,7 +6,7 @@ import { cn } from '@/lib/class-names'
 export type NativeChatFileCardAction = {
   label: string
   tooltip: string
-  onOpen: () => void
+  onOpen: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
 /**

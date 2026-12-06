@@ -11,7 +11,11 @@ import {
 
 /** Recorded with each Claude relay; this build reattaches it. */
 export const CLAUDE_RELAY_AGENT = 'claude-code'
-registerReattachableProviderRelayAgent(CLAUDE_RELAY_AGENT, { provider: 'claude' })
+// One CLI process per chat writes its session, and Orca starts it as its own process group.
+registerReattachableProviderRelayAgent(CLAUDE_RELAY_AGENT, {
+  provider: 'claude',
+  endsWithGroup: true
+})
 
 const SESSION = [['session_id']]
 const TASK = [['task_id']]

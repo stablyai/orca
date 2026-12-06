@@ -81,6 +81,8 @@ export type AttachFlowInput = {
     attempt: StructuredAgentSessionStartupAttempt
   ) => StructuredAgentSessionStartupProgress
   startupOptions?: Readonly<Record<string, string>>
+  /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AgentSessionAccountHome
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionChoice | undefined>

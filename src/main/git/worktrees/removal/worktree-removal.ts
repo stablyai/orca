@@ -12,6 +12,7 @@ import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
+import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
 import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
@@ -64,10 +65,12 @@ export async function removeWorktree(
   })
   let result: RemoveWorktreeResult
   try {
-    // Wait out ref packing before deleting branches; concurrent pruning can finish safely.
-    result = await withRepoRefMaintenancePaused('worktree-remove', () =>
-      runWithGitReadCacheInvalidation(() =>
-        performRemoveWorktree(repoPath, worktreePath, force, options)
+    // Wait out ref packing before deleting branches; suspend batch workers so Windows hits no handle locks.
+    result = await withGitCatFileBatchPoolSuspended(() =>
+      withRepoRefMaintenancePaused('worktree-remove', () =>
+        runWithGitReadCacheInvalidation(() =>
+          performRemoveWorktree(repoPath, worktreePath, force, options)
+        )
       )
     )
   } finally {

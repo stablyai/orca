@@ -38,6 +38,18 @@ export const WorktreeCreate = lazyZodSchema(() =>
       /** Generated names may skip/retire candidates; absent means user-typed and bypasses that policy. */
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
+      memberBaseBranches: z
+        .record(
+          z.string().trim().min(1).max(256),
+          z
+            .string()
+            .trim()
+            .min(1)
+            .max(256)
+            .refine((value) => !value.startsWith('-'), 'Invalid git ref')
+        )
+        .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')
+        .optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,
       branchIntent: z

@@ -3,28 +3,32 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, posix, resolve, win32 } from 'node:path'
+import { isAbsolute, posix, win32 } from 'node:path'
 import {
   CALLER_IDENTITY_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
-import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
-import type { AcpSharedServerRetireScope } from '../launch/acp-launch-contract'
-import { acpRunFolder } from '../launch/acp-private-temp'
-import { resolveSharedServerTempRoot } from './acp-shared-server-process'
+import type {
+  AcpSharedServerArgsResolver,
+  AcpSharedServerRetireScope
+} from '../launch/acp-launch-contract'
 import type {
   AcpSharedServerConfig,
   AcpSharedServerOpenInput,
   SpawnAcpSharedServerProcess
 } from './acp-shared-server-types'
+
+import { resolveRelativeSharedServerArgs } from './acp-shared-server-temp'
+
+export { AcpSharedServerIdleTimers, withSharedServerTempDirectory } from './acp-shared-server-temp'
 
 const PER_CHAT_ENV_KEYS: readonly string[] = [
   ...CALLER_IDENTITY_ENV,
@@ -81,37 +85,13 @@ async function sharedServerCwd(
   return launch.cwd ?? candidate
 }
 
-function resolveRelativeLogFileArgs(args: readonly string[], launchCwd?: string): string[] {
-  if (!launchCwd) {
-    return [...args]
-  }
-  const out: string[] = []
-  for (let i = 0; i < args.length; i += 1) {
-    const arg = args[i]!
-    if (arg === '--log-file' || arg === '-log-file') {
-      out.push(arg)
-      const next = args[i + 1]
-      if (next !== undefined) {
-        out.push(isAbsolute(next) ? next : resolve(launchCwd, next))
-        i += 1
-      }
-      continue
-    }
-    const inline = /^(--?log-file=)(.+)$/.exec(arg)
-    if (inline && !isAbsolute(inline[2]!)) {
-      out.push(`${inline[1]!}${resolve(launchCwd, inline[2]!)}`)
-      continue
-    }
-    out.push(arg)
-  }
-  return out
-}
-
 /** Builds the shared server's launch spec and pool key, stripping all per-chat identity env. */
 export async function acpSharedServerSpec(input: {
   launch: ProviderProcessLaunch
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  signal?: AbortSignal
   version?: string
   accountKey?: string
   authSignature?: string
@@ -129,7 +109,9 @@ export async function acpSharedServerSpec(input: {
   ])
   const stripped = input.stripArgs?.length ? new Set(input.stripArgs) : null
   const keptArgs = stripped ? launch.args.filter((arg) => !stripped.has(arg)) : [...launch.args]
-  const args = resolveRelativeLogFileArgs(keptArgs, launch.cwd)
+  // Relative --add-dir resolves against the shared server base cwd (never per-chat worktree) so
+  // chats across different workspaces keep one pooled server root per account.
+  const pathResolvedArgs = resolveRelativeSharedServerArgs(keptArgs, launch.cwd, cwd)
   // Normalize loopback NO_PROXY so relayed-MCP and plain chats share one server key and loopback works for all.
   const env: Record<string, string> = withLoopbackNoProxy(launch.env ?? {})
   for (const key of PER_CHAT_ENV_KEYS) {
@@ -138,6 +120,18 @@ export async function acpSharedServerSpec(input: {
   if (input.sharedToolProvider) {
     env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] = input.sharedToolProvider
   }
+  const args = input.resolveArgs
+    ? [
+        ...(await input.resolveArgs({
+          command: launch.command,
+          prefixArgs: input.prefixArgs ?? [],
+          args: pathResolvedArgs,
+          env,
+          cwd,
+          ...(input.signal ? { signal: input.signal } : {})
+        }))
+      ]
+    : pathResolvedArgs
   const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
   const sortedEnv = Object.entries(env).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const key = createHash('sha256')
@@ -214,12 +208,15 @@ export function matchesSharedServerRetireScope(
 export function resolveSharedServerOpenSpec(
   input: AcpSharedServerOpenInput,
   loginRevision: number | undefined,
-  accountKey: string | undefined
+  accountKey: string | undefined,
+  signal?: AbortSignal
 ): Promise<AcpSharedServerSpec> {
   return acpSharedServerSpec({
     launch: input.launch,
     prefixArgs: input.prefixArgs,
     stripArgs: input.stripArgs,
+    resolveArgs: input.resolveArgs,
+    signal: signal ?? input.signal,
     version: input.version,
     accountKey,
     authSignature: input.authSignature,
@@ -277,48 +274,4 @@ export function acpCredentialStoreKey(
   }
   const norm = (platform === 'win32' ? win32 : posix).normalize(raw).replace(/[\\/]+$/, '') || raw
   return platform === 'win32' ? norm.toLowerCase() : norm
-}
-
-/** Allocates a private temp folder for a shared server launch and returns its env overlay + cleanup. */
-export async function withSharedServerTempDirectory(
-  launch: ProviderProcessLaunch,
-  dataDirectory: string,
-  agent: string,
-  logger?: StructuredAgentSessionLogger
-): Promise<{ launch: ProviderProcessLaunch; cleanupTemp: () => Promise<void> }> {
-  const root = await resolveSharedServerTempRoot(join(dataDirectory, 'acp-temp', agent))
-  const folder = await acpRunFolder(root, logger)
-  return {
-    cleanupTemp: folder.remove,
-    launch: {
-      ...launch,
-      env: { ...launch.env, TMPDIR: folder.path, TEMP: folder.path, TMP: folder.path }
-    }
-  }
-}
-
-/** Tracks one unref'd idle-stop timer per pooled shared server. */
-export class AcpSharedServerIdleTimers<
-  Server extends { readonly leases: { readonly size: number }; readonly exited: boolean }
-> {
-  private readonly timers = new Map<Server, ReturnType<typeof setTimeout>>()
-
-  schedule(server: Server, delayMs: number, onIdle: () => void): void {
-    if (server.leases.size > 0 || this.timers.has(server)) {
-      return
-    }
-    const timer = setTimeout(() => {
-      this.timers.delete(server)
-      if (server.leases.size === 0 && !server.exited) {
-        onIdle()
-      }
-    }, delayMs)
-    timer.unref?.()
-    this.timers.set(server, timer)
-  }
-
-  cancel(server: Server): void {
-    clearTimeout(this.timers.get(server))
-    this.timers.delete(server)
-  }
 }

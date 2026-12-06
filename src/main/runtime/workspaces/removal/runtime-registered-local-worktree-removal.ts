@@ -27,6 +27,8 @@ import { normalizeLocalBranchRef } from '../../../git/worktrees/worktree-operati
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
 export function removeRuntimeRegisteredLocalWorktree(
@@ -109,6 +111,13 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     console.warn(`[hooks] ${warning}`)
   }
 
+  await assertStoredWorktreeCompanionsClean(
+    args.store,
+    args.target.id,
+    canonicalPath,
+    args.force,
+    getRepoExecutionHostId(repo)
+  )
   const linkedPaths = getWorktreeSharedLinkPaths(repo)
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
