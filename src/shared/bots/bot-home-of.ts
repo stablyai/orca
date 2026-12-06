@@ -140,7 +140,7 @@ export function sameBotHome(left: BotHomeOf, right: BotHomeOf): boolean {
   return botHomeKey(left) === botHomeKey(right)
 }
 
-/** Display name when present, else email, else null when neither is set. */
+/** Display name when present, else email, else null when neither is set. In-app display only. */
 export function botAccountDisplayName(
   account:
     | { displayName?: string | null; name?: string | null; email?: string | null }
@@ -153,9 +153,18 @@ export function botAccountDisplayName(
 /** A teammate with no name or email, as anyone sees them. */
 export const BOT_TEAMMATE_FALLBACK_NAME = 'Teammate'
 
-/** A teammate by display name, else email, as their share row names them; on a teammate's copy,
- *  which has no share list, as its host named them (`shareViewer`), the owner too
- *  (`OWNER_VIEW_ACCOUNT`). Unnamed with no email falls back to a plain label. */
+/** A teammate by display name alone, never their email: for outbound text (Linear/Google
+ *  attribution, mirrored Slack posts), agent prompts/mail, and stored device records. */
+export function botShareGivenName(bot: Pick<Bot, 'shares'>, accountId: string): string {
+  const share = bot.shares?.find(
+    (entry): entry is BotAccountShare => entry.kind === 'account' && entry.accountId === accountId
+  )
+  return share?.name?.trim() || BOT_TEAMMATE_FALLBACK_NAME
+}
+
+/** A teammate by display name, else email, as their share row names them (in-app display only);
+ *  on a teammate's copy, which has no share list, as its host named them (`shareViewer`), the owner
+ *  too (`OWNER_VIEW_ACCOUNT`). Unnamed with no email falls back to a plain label. */
 export function botSharePersonName(
   bot: Pick<Bot, 'shares'> & Partial<Pick<Bot, 'shareViewer'>>,
   accountId: string
@@ -166,10 +175,8 @@ export function botSharePersonName(
   const viewer = bot.shareViewer
   return (
     botAccountDisplayName(share) ||
-    (accountId === OWNER_VIEW_ACCOUNT
-      ? viewer?.ownerName?.trim() || BOT_OWNER_FALLBACK_NAME
-      : undefined) ||
-    viewer?.teammates.find((person) => person.accountId === accountId)?.name?.trim() ||
+    (accountId === OWNER_VIEW_ACCOUNT ? viewer?.ownerName || BOT_OWNER_FALLBACK_NAME : undefined) ||
+    viewer?.teammates.find((person) => person.accountId === accountId)?.name ||
     BOT_TEAMMATE_FALLBACK_NAME
   )
 }
@@ -249,10 +256,11 @@ export function botHomePlaceholderAccount(chatId: string): string | null {
     : null
 }
 
-/** The member asker for an account: display name, else email, else by its id alone. */
+/** The member asker for an account: as its usable row names it (by name alone, never email),
+ *  else by its id alone. */
 export function botShareAskerOf(bot: Pick<Bot, 'shares'>, accountId: string): BotRequestPerson {
   const share = usableAccountShare(bot, accountId)
-  return memberAsker(accountId, botAccountDisplayName(share))
+  return memberAsker(accountId, share?.name?.trim() || null)
 }
 
 function memberAsker(accountId: string, name: string | null): BotRequestPerson {

@@ -102,7 +102,7 @@ export function botShareListedBots(
       chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
       shareViewer: {
         accountId: scope.accountId,
-        ownerName,
+        ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId ? { ownerHomeSessionId: bot.chatSessionId } : {}),
         teammates: joinedTeammates(bot)
       }

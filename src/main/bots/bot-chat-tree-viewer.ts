@@ -83,7 +83,7 @@ function isUnmadeHome(chatId: string): boolean {
 
 function personName(viewer: BotChatTreeViewer, of: BotHomeOf): string {
   return of === 'owner'
-    ? viewer.ownerName?.trim() || BOT_OWNER_FALLBACK_NAME
+    ? (viewer.ownerName ?? BOT_OWNER_FALLBACK_NAME)
     : botSharePersonName(viewer.bot, of.accountId)
 }
 

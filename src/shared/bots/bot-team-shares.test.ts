@@ -189,6 +189,18 @@ describe('a teammate share stored before names', () => {
       )
     ).toBe('Owner')
 
+    // Reading shareViewer normalizes whitespace-only names once at the boundary.
+    const parsedViewer = BotSchema.shape.shareViewer.parse({
+      accountId: 'acct-alice',
+      ownerName: '   ',
+      teammates: [{ accountId: 'acct-alice', name: '   ', joined: true }]
+    })
+    expect(parsedViewer).toEqual({
+      accountId: 'acct-alice',
+      ownerName: null,
+      teammates: [{ accountId: 'acct-alice', name: '', joined: true }]
+    })
+
     const again = { shareId: 'a', email: 'alice@example.com', accountId: 'acct-alice' }
     expect(withBotShareResolved(stored, again)).toBe(stored)
     expect(

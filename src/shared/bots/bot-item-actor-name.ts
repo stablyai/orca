@@ -20,7 +20,7 @@ export function botItemActorName(
       if (person) {
         return person.accountId === looking?.accountId ? you : person.name
       }
-      return looking ? looking.ownerName?.trim() || t('bots.items.filter.owner', 'Owner') : you
+      return looking ? (looking.ownerName ?? t('bots.items.filter.owner', 'Owner')) : you
     }
     case 'orca':
       return 'Orca'

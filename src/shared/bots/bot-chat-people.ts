@@ -101,14 +101,14 @@ export function botPeoplePicker(
     return [
       {
         pick: { kind: 'person', person: self ?? { accountId: viewer.accountId, name: '' } },
-        name: self?.name.trim() || null
+        name: self?.name || null
       },
-      { pick: { kind: 'owner' }, name: viewer.ownerName?.trim() || null },
-      // Display name (else email, as the host named them; unnamed: null, labelled plainly).
+      { pick: { kind: 'owner' }, name: viewer.ownerName },
+      // By name alone (unnamed: null, which the pick labels plainly).
       ...viewer.teammates.flatMap((person) =>
         person.accountId === viewer.accountId
           ? []
-          : [{ pick: { kind: 'person' as const, person }, name: person.name.trim() || null }]
+          : [{ pick: { kind: 'person' as const, person }, name: person.name || null }]
       )
     ]
   }
@@ -203,7 +203,7 @@ export function botItemPersonMark(
   ownerFallback: string
 ): string | null {
   if (!item.people) {
-    return viewer ? viewer.ownerName?.trim() || ownerFallback : null
+    return viewer ? (viewer.ownerName ?? ownerFallback) : null
   }
   const others = viewer
     ? item.people.filter((person) => person.accountId !== viewer.accountId)

@@ -12,7 +12,7 @@ export function useViewedTeammateName(workspaceId: string): string | null {
     return null
   }
   const { accountId } = resolved.person
-  return accountId === OWNER_VIEW_ACCOUNT && !resolved.agent.shareViewer?.ownerName?.trim()
+  return accountId === OWNER_VIEW_ACCOUNT && !resolved.agent.shareViewer?.ownerName
     ? t('bots.teamShare.owner', 'Owner')
     : botSharePersonName(resolved.agent, accountId)
 }

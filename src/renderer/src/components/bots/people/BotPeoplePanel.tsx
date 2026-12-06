@@ -159,7 +159,7 @@ function TeammatesPeople({
               teammateOf(
                 bot,
                 // A row its host gave neither display name nor email falls back to a plain label.
-                { ...person, name: person.name.trim() || t('bots.teamShare.teammate', 'Teammate') },
+                { ...person, name: person.name || t('bots.teamShare.teammate', 'Teammate') },
                 '',
                 lastActive
               )
@@ -169,8 +169,7 @@ function TeammatesPeople({
     [bot, viewer, lastActive, t]
   )
   const ownName =
-    viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name.trim() ||
-    undefined
+    viewer.teammates.find((person) => person.accountId === viewer.accountId)?.name || undefined
   return (
     <PeopleList
       bot={bot}
@@ -181,7 +180,7 @@ function TeammatesPeople({
         description: t('bots.chats.filter.you', 'You')
       }}
       owner={{
-        name: viewer.ownerName?.trim() || t('bots.teamShare.owner', 'Owner'),
+        name: viewer.ownerName ?? t('bots.teamShare.owner', 'Owner'),
         lastActiveAt: lastActive.get(OWNER_VIEW_ACCOUNT) ?? 0
       }}
       manage={null}

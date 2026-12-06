@@ -1,8 +1,21 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/bot-home-of'
 import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
+import { journalCloseLabel } from '../bot-memory-journal'
+import { askedByLine } from '../bot-owner-writes'
+import { botTurnAskerLine, botTurnAudienceOf } from '../bot-turn-audience'
 import { makeTestBot } from '../bot.test-fixture'
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
+import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
+import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { botShareAsker } from './bot-share-chats'
 import { hostOwnerName } from './bot-share-scoped-view'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
 
@@ -177,5 +190,174 @@ describe('teammate access from the share list', () => {
     )
     expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
     expect(saved.shares).toEqual([bo])
+  })
+
+  it('never puts an unnamed teammate’s email into Linear/Google asked-by text, Slack mirror posts, or agent prompts/memory', async () => {
+    const unnamed: BotShare = {
+      kind: 'account',
+      shareId: 'share-carol',
+      accountId: 'acct-carol',
+      email: 'carol@example.com',
+      addedAt: 1,
+      acceptedAt: 2
+    }
+    const named: BotShare = {
+      kind: 'account',
+      shareId: 'share-dana',
+      accountId: 'acct-dana',
+      name: 'Dana',
+      email: 'dana@example.com',
+      addedAt: 1,
+      acceptedAt: 2
+    }
+    const shared = makeTestBot({ id: 'bot-1', name: 'Scout', shares: [unnamed, named] })
+
+    const turnOf = (askers: ReturnType<typeof botHomeActsFor>) => ({
+      rootItemId: null,
+      askers,
+      askedBy: askers,
+      request: null,
+      actingOnRequestId: null,
+      requestIds: [],
+      wokenAt: null
+    })
+
+    // 1. Linear / Google "asked by" attribution (both Home and non-Home teammate chats).
+    const homeAsk = botHomeActsFor(shared, { accountId: 'acct-carol' })
+    const homeAskedBy = askedByLine({
+      bot: shared,
+      turn: turnOf(homeAsk),
+      inConversation: false
+    })
+    expect(homeAskedBy).toBe('asked by acct-carol via Scout')
+    expect(homeAskedBy).not.toContain('carol@example.com')
+
+    const chatAsk = [
+      botShareAsker(shared, { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' })
+    ]
+    const chatAskedBy = askedByLine({
+      bot: shared,
+      turn: turnOf(chatAsk),
+      inConversation: false
+    })
+    expect(chatAskedBy).toBe('asked by Teammate via Scout')
+    expect(chatAskedBy).not.toContain('carol@example.com')
+
+    // Named teammate keeps their display name.
+    expect(
+      askedByLine({
+        bot: shared,
+        turn: turnOf(botHomeActsFor(shared, { accountId: 'acct-dana' })),
+        inConversation: false
+      })
+    ).toBe('asked by Dana via Scout')
+
+    // 2. Agent prompt, memory journal, and item-change actor never carry the email.
+    const promptLine = botTurnAskerLine(
+      botTurnAudienceOf(homeAsk),
+      botShareAskerOf(shared, 'acct-carol')
+    )
+    expect(promptLine).not.toContain('carol@example.com')
+    expect(
+      journalCloseLabel({
+        actor: { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' },
+        actsFor: homeAsk
+      })
+    ).not.toContain('carol@example.com')
+
+    const actor = ownerActor(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      {
+        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        caller: { kind: 'paired-device', deviceId: 'dev-carol' },
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
+      } as never
+    )
+    expect(actor.person).toEqual({ accountId: 'acct-carol', name: 'Teammate' })
+
+    // 3. Mirrored Slack post author uses pairedDeviceTypist -> typedByOf -> postSlackMirrorMessage.
+    const dir = mkdtempSync(join(tmpdir(), 'bot-share-slack-mirror-'))
+    const prevSwitch = process.env.ORCA_TEST_TEAM_SHARING
+    process.env.ORCA_TEST_TEAM_SHARING = '1'
+    try {
+      const server = new OrcaRuntimeRpcServer({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        runtime: {
+          bots: { list: () => [shared] },
+          configureNotificationDismissalStore: () => {},
+          onBotsWritten: () => () => {},
+          republishClientHostedBrowserRows: () => {}
+        } as never,
+        userDataPath: dir
+      })
+      server['loadPairingIdentity']()
+      const device = await server.getBotShareDevices()!.add({
+        botId: 'bot-1',
+        accountId: 'acct-carol',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
+      })
+      const typedBy = typedByOf({
+        caller: { kind: 'paired-device', deviceId: device.deviceId },
+        runtime: {
+          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+        }
+      })
+      const posted: unknown[] = []
+      const res = await postSlackMirrorMessage(
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: postSlackMirrorMessage calls only cloud.call for a text-only post.
+          cloud: {
+            cloudFeatures: () => new Set(['slack_mirror']),
+            call: async (_path: string, body: unknown) => {
+              posted.push(body)
+              return { ok: true as const, status: 200, value: { ts: '1.0' } }
+            }
+          } as never,
+          botId: 'bot-1',
+          signal: new AbortController().signal,
+          random: () => 0
+        },
+        {
+          clientMessageId: 'msg-1',
+          conversation: { source: 'slack', externalId: 'T1/C1/1.0' },
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'please check this' }],
+            typedBy
+          },
+          orcaName: 'Scout'
+        }
+      )
+      expect(res.ok).toBe(true)
+      expect(posted).toHaveLength(1)
+      expect(posted[0]).toMatchObject({
+        author: {
+          orcaName: 'Scout',
+          typist: { kind: 'account', name: 'Teammate' }
+        }
+      })
+      expect(JSON.stringify(posted[0])).not.toContain('carol@example.com')
+
+      // Named teammate keeps their display name on mirrored Slack posts.
+      const danaDevice = await server.getBotShareDevices()!.add({
+        botId: 'bot-1',
+        accountId: 'acct-dana',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
+      })
+      expect(server.pairedDeviceTypist(danaDevice.deviceId)).toEqual({
+        id: 'acct-dana',
+        name: 'Dana'
+      })
+    } finally {
+      if (prevSwitch === undefined) {
+        delete process.env.ORCA_TEST_TEAM_SHARING
+      } else {
+        process.env.ORCA_TEST_TEAM_SHARING = prevSwitch
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
