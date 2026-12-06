@@ -11,12 +11,12 @@ vi.mock('@/store/index', () => ({
 import { useNativeChatExternalAttachments } from './use-native-chat-external-attachments'
 import type { NativeChatPendingAttachmentChips } from './native-chat-session-attachment-drop'
 
-const chips: NativeChatPendingAttachmentChips = {
+const chips = {
   begin: vi.fn(() => 'chip-1'),
   resolve: vi.fn(() => true),
   drop: vi.fn(() => true),
-  attachReferences: vi.fn()
-} as unknown as NativeChatPendingAttachmentChips
+  attachReferences: vi.fn(() => true)
+} satisfies NativeChatPendingAttachmentChips
 
 afterEach(() => {
   cleanup()

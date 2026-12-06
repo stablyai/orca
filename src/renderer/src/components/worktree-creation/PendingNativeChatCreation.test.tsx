@@ -206,13 +206,19 @@ describe('PendingNativeChatCreation workspace loader', () => {
   })
 })
 
+type OsFileDrag = { event: Event; dataTransfer: { dropEffect: string } }
+
 function osFileDragEvent(type: 'dragenter' | 'dragover' | 'drop', file: File): Event {
+  return osFileDrag(type, file).event
+}
+
+function osFileDrag(type: 'dragenter' | 'dragover' | 'drop', file: File): OsFileDrag {
   const event = new Event(type, { bubbles: true, cancelable: true })
   const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none', effectAllowed: 'all' }
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
   // Only a real OS gesture is trusted; the drop owner ignores synthetic drops.
   Object.defineProperty(event, 'isTrusted', { value: true })
-  return event
+  return { event, dataTransfer }
 }
 
 describe('PendingNativeChatCreation file drops', () => {
@@ -237,15 +243,13 @@ describe('PendingNativeChatCreation file drops', () => {
     act(() => {
       composer.dispatchEvent(osFileDragEvent('dragenter', image))
     })
-    const dragOver = osFileDragEvent('dragover', image)
+    const dragOver = osFileDrag('dragover', image)
     act(() => {
-      composer.dispatchEvent(dragOver)
+      composer.dispatchEvent(dragOver.event)
     })
     // Without a pane drop owner the app-wide guard refuses the drag, so nothing invites the drop.
-    expect(dragOver.defaultPrevented).toBe(true)
-    expect((dragOver as Event & { dataTransfer: DataTransfer }).dataTransfer.dropEffect).toBe(
-      'copy'
-    )
+    expect(dragOver.event.defaultPrevented).toBe(true)
+    expect(dragOver.dataTransfer.dropEffect).toBe('copy')
     expect(document.querySelector('[data-native-chat-drop-overlay]')).not.toBeNull()
 
     act(() => {
@@ -288,14 +292,12 @@ describe('PendingNativeChatCreation file drops', () => {
     render(<PendingNativeChatCreation creationId={CREATION_ID} />)
     const composer = screen.getByTestId('pending-composer')
     const image = new File(['png'], 'shot.png', { type: 'image/png' })
-    const dragOver = osFileDragEvent('dragover', image)
+    const dragOver = osFileDrag('dragover', image)
     act(() => {
       composer.dispatchEvent(osFileDragEvent('dragenter', image))
-      composer.dispatchEvent(dragOver)
+      composer.dispatchEvent(dragOver.event)
     })
-    expect((dragOver as Event & { dataTransfer: DataTransfer }).dataTransfer.dropEffect).toBe(
-      'none'
-    )
+    expect(dragOver.dataTransfer.dropEffect).toBe('none')
     expect(document.querySelector('[data-native-chat-drop-overlay]')).toBeNull()
     act(() => {
       composer.dispatchEvent(osFileDragEvent('drop', image))
