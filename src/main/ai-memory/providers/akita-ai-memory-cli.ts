@@ -36,8 +36,13 @@ export function getDefaultAkitaDataDir(): string {
 
 export async function detectAkitaBinaryPath(dataDir: string): Promise<string> {
   const exeName = process.platform === 'win32' ? 'ai-memory.exe' : 'ai-memory'
+  const localAppData =
+    process.platform === 'win32'
+      ? (process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'))
+      : null
   const candidates = [
     path.join(dataDir, 'bin', exeName),
+    ...(localAppData ? [path.join(localAppData, 'Programs', 'ai-memory', exeName)] : []),
     path.join(os.homedir(), '.local', 'bin', exeName),
     path.join(os.homedir(), '.cargo', 'bin', exeName),
     ...(process.platform === 'win32'

@@ -182,6 +182,16 @@ export type AiMemoryMaintenanceResult = {
   output?: string
 }
 
+export type AiMemorySetupAction = 'install' | 'setup' | 'install-and-setup'
+
+export type AiMemorySetupResult = {
+  ok: boolean
+  action: AiMemorySetupAction
+  message: string
+  output?: string
+  snapshot: AiMemoryBootstrapSnapshot
+}
+
 export type AiMemoryBootstrapSnapshot = {
   config: AiMemoryGlobalConfig
   providers: AiMemoryProviderDescriptor[]

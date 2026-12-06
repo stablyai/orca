@@ -2,6 +2,7 @@ import { BrowserWindow, dialog } from 'electron'
 import {
   aiMemoryCreateProjectInputSchema,
   aiMemoryExportInputSchema,
+  aiMemoryGetStatusInputSchema,
   aiMemoryImportInputSchema,
   aiMemoryLinkRepoInputSchema,
   aiMemoryMaintenanceInputSchema,
@@ -9,6 +10,7 @@ import {
   aiMemoryProjectRefSchema,
   aiMemoryReadPageInputSchema,
   aiMemorySearchInputSchema,
+  aiMemorySetupInputSchema,
   aiMemoryUnlinkRepoInputSchema,
   aiMemoryUpdateConfigInputSchema,
   aiMemoryWritePageInputSchema
@@ -34,7 +36,10 @@ export function registerAiMemoryHandlers(
     return service.updateConfig(input)
   })
 
-  ipc.handle('aiMemory:getStatus', () => service.getStatus())
+  ipc.handle('aiMemory:getStatus', (_event, rawInput: unknown) => {
+    const input = rawInput ? aiMemoryGetStatusInputSchema.parse(rawInput) : {}
+    return service.getStatus(input.providerConfig)
+  })
 
   ipc.handle('aiMemory:listProjects', () => service.listProjects())
 
@@ -91,6 +96,11 @@ export function registerAiMemoryHandlers(
   ipc.handle('aiMemory:runMaintenance', (_event, rawInput: unknown) => {
     const input = aiMemoryMaintenanceInputSchema.parse(rawInput)
     return service.runMaintenance(input.workspace, input.project, input.action)
+  })
+
+  ipc.handle('aiMemory:runSetup', (_event, rawInput: unknown) => {
+    const input = aiMemorySetupInputSchema.parse(rawInput)
+    return service.runSetup(input.action)
   })
 
   ipc.handle('aiMemory:pickPath', async (event, rawInput: unknown): Promise<string | null> => {

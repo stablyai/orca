@@ -10,6 +10,8 @@
     "accounts.managedData.removeTitle",
     "accounts.managedData.system",
     "accounts.managedData.upgrade",
+    "aiMemory.rightSidebar.backToPages",
+    "aiMemory.rightSidebar.pageLoadFailed",
     "aiMemory.viewer.deleteDescription",
     "aiMemory.viewer.deleteTitle",
     "aiMemory.viewer.deleted",

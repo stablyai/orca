@@ -1,5 +1,3 @@
-import { access, readdir } from 'node:fs/promises'
-import path from 'node:path'
 import type {
   AiMemoryBootstrapSnapshot,
   AiMemoryExportRequest,
@@ -17,6 +15,8 @@ import type {
   AiMemoryProviderId,
   AiMemoryRemoteProject,
   AiMemorySearchResult,
+  AiMemorySetupAction,
+  AiMemorySetupResult,
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../shared/ai-memory/ai-memory-types'
@@ -24,66 +24,9 @@ import { AiMemoryConfigStore } from './ai-memory-config-store'
 import { resolveAutoMatchedProject } from './ai-memory-auto-link'
 import type { AiMemoryProvider } from './ai-memory-provider'
 import { getAiMemoryProvider, listAiMemoryProviders } from './ai-memory-provider-registry'
+import { expandMultiRootFolders, type OrcaKnownRepo } from './ai-memory-repo-discovery'
 
-export type OrcaKnownRepo = {
-  id: string
-  name: string
-  path: string
-  isFolderWorkspace: boolean
-  projectGroupId?: string | null
-  projectGroupName?: string | null
-}
-
-async function hasChildProjectMarker(dirPath: string): Promise<boolean> {
-  for (const marker of ['.git', '.ai-memory.toml']) {
-    try {
-      await access(path.join(dirPath, marker))
-      return true
-    } catch {
-      // Check next marker.
-    }
-  }
-  return false
-}
-
-async function expandMultiRootFolders(repos: OrcaKnownRepo[]): Promise<OrcaKnownRepo[]> {
-  const seenPaths = new Set(repos.map((repo) => path.resolve(repo.path).toLowerCase()))
-  const expanded: OrcaKnownRepo[] = [...repos]
-
-  for (const repo of repos) {
-    if (!repo.isFolderWorkspace) {
-      continue
-    }
-    try {
-      const entries = await readdir(repo.path, { withFileTypes: true })
-      for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith('.')) {
-          continue
-        }
-        const childPath = path.join(repo.path, entry.name)
-        const normalized = path.resolve(childPath).toLowerCase()
-        if (seenPaths.has(normalized)) {
-          continue
-        }
-        if (await hasChildProjectMarker(childPath)) {
-          seenPaths.add(normalized)
-          expanded.push({
-            id: `subrepo:${repo.id}:${entry.name}`,
-            name: entry.name,
-            path: childPath,
-            isFolderWorkspace: false,
-            projectGroupId: repo.id,
-            projectGroupName: repo.name
-          })
-        }
-      }
-    } catch {
-      // Folder may not exist on disk yet.
-    }
-  }
-
-  return expanded
-}
+export type { OrcaKnownRepo }
 
 export class AiMemoryService {
   private readonly configStore: AiMemoryConfigStore
@@ -193,9 +136,22 @@ export class AiMemoryService {
     return this.getBootstrapSnapshot()
   }
 
-  async getStatus(): Promise<AiMemoryStatus> {
+  async getStatus(overrideConfig?: Partial<AiMemoryProviderConfig>): Promise<AiMemoryStatus> {
     const { provider, providerConfig } = await this.resolveActive()
-    return provider.getStatus(providerConfig)
+    if (!overrideConfig) {
+      return provider.getStatus(providerConfig)
+    }
+    return provider.getStatus({
+      ...providerConfig,
+      serverUrl: overrideConfig.serverUrl?.trim() ?? providerConfig.serverUrl,
+      dataDir: overrideConfig.dataDir?.trim() ?? providerConfig.dataDir,
+      binaryPath: overrideConfig.binaryPath?.trim() ?? providerConfig.binaryPath,
+      defaultWorkspace: overrideConfig.defaultWorkspace?.trim() || providerConfig.defaultWorkspace,
+      authToken:
+        overrideConfig.authToken !== undefined
+          ? overrideConfig.authToken.trim() || undefined
+          : providerConfig.authToken
+    })
   }
 
   async listProjects(): Promise<AiMemoryRemoteProject[]> {
@@ -307,5 +263,33 @@ export class AiMemoryService {
   ): Promise<AiMemoryMaintenanceResult> {
     const { provider, providerConfig } = await this.resolveActive()
     return provider.runMaintenance(providerConfig, workspace, project, action)
+  }
+
+  async runSetup(action: AiMemorySetupAction): Promise<AiMemorySetupResult> {
+    const { config, provider, providerConfig } = await this.resolveActive()
+    if (!provider.runSetup) {
+      const snapshot = await this.getBootstrapSnapshot()
+      return {
+        ok: false,
+        action,
+        message: `${provider.descriptor.name} does not support automated setup from Orca.`,
+        snapshot
+      }
+    }
+    const result = await provider.runSetup(providerConfig, action)
+    if (result.detectedConfig) {
+      await this.configStore.updateConfig({
+        providerId: config.activeProviderId,
+        providerConfig: result.detectedConfig
+      })
+    }
+    const snapshot = await this.getBootstrapSnapshot()
+    return {
+      ok: result.ok,
+      action: result.action,
+      message: result.message,
+      output: result.output,
+      snapshot
+    }
   }
 }

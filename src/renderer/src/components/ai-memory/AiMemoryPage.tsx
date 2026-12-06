@@ -252,9 +252,12 @@ export default function AiMemoryPage(): React.JSX.Element {
         <AiMemoryUnsupportedHostState onRetry={() => void ctrl.loadSnapshot()} />
       ) : !ctrl.snapshot || !status?.running ? (
         <AiMemoryOfflineState
+          target={hostScope.target}
+          status={status}
           error={ctrl.connectionError ?? status?.error}
           onOpenSettings={openAiMemorySettings}
           onRetry={() => void ctrl.loadSnapshot()}
+          onSetupCompleted={() => void ctrl.loadSnapshot()}
         />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">

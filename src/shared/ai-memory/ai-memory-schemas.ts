@@ -19,6 +19,12 @@ export const aiMemoryUpdateConfigInputSchema = lazyZodSchema(() =>
   })
 )
 
+export const aiMemoryGetStatusInputSchema = lazyZodSchema(() =>
+  z.object({
+    providerConfig: aiMemoryProviderConfigSchema.partial().optional()
+  })
+)
+
 export const aiMemoryProjectRefSchema = lazyZodSchema(() =>
   z.object({
     workspace: z.string().trim().min(1),
@@ -113,6 +119,12 @@ export const aiMemoryMaintenanceInputSchema = lazyZodSchema(() =>
     workspace: z.string().trim().min(1),
     project: z.string().trim().min(1),
     action: z.enum(['lint', 'consolidate', 'auto-improve', 'forget-sweep', 'reindex', 'bootstrap'])
+  })
+)
+
+export const aiMemorySetupInputSchema = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['install', 'setup', 'install-and-setup'])
   })
 )
 

@@ -14,5 +14,6 @@ export const AI_MEMORY_IPC_CHANNELS = [
   'aiMemory:exportMemory',
   'aiMemory:importMemory',
   'aiMemory:runMaintenance',
+  'aiMemory:runSetup',
   'aiMemory:pickPath'
 ] as const

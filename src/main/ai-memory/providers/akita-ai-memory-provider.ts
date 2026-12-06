@@ -11,10 +11,15 @@ import type {
   AiMemoryProviderDescriptor,
   AiMemoryRemoteProject,
   AiMemorySearchResult,
+  AiMemorySetupAction,
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../../shared/ai-memory/ai-memory-types'
-import type { AiMemoryProvider, DetectedRepoMarker } from '../ai-memory-provider'
+import type {
+  AiMemoryProvider,
+  AiMemoryProviderSetupResult,
+  DetectedRepoMarker
+} from '../ai-memory-provider'
 import {
   detectAkitaBinaryPath,
   detectAkitaServerUrl,
@@ -44,6 +49,7 @@ import {
   importAkitaMemory,
   runAkitaMaintenance
 } from './akita-ai-memory-transfer'
+import { runAkitaSetup } from './akita-ai-memory-setup'
 
 export class AkitaAiMemoryProvider implements AiMemoryProvider {
   readonly descriptor: AiMemoryProviderDescriptor = {
@@ -261,5 +267,12 @@ export class AkitaAiMemoryProvider implements AiMemoryProvider {
     action: AiMemoryMaintenanceAction
   ): Promise<AiMemoryMaintenanceResult> {
     return runAkitaMaintenance(config, workspace, project, action)
+  }
+
+  runSetup(
+    config: AiMemoryProviderConfig,
+    action: AiMemorySetupAction
+  ): Promise<AiMemoryProviderSetupResult> {
+    return runAkitaSetup(config, action)
   }
 }

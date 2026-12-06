@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Brain, CheckCircle2, ExternalLink, Loader2, RefreshCw, XCircle } from 'lucide-react'
+import { ExternalLink, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import type { AiMemoryBootstrapSnapshot } from '../../../../../shared/ai-memory/ai-memory-types'
+import type {
+  AiMemoryBootstrapSnapshot,
+  AiMemoryStatus
+} from '../../../../../shared/ai-memory/ai-memory-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getAiMemoryBootstrapSnapshot,
@@ -10,16 +13,22 @@ import {
   unlinkAiMemoryRepo,
   updateAiMemoryConfig
 } from '@/runtime/ai-memory/ai-memory-client'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import {
+  AiMemoryConnectionResult,
+  type AiMemoryConnectionTestResult
+} from './AiMemoryConnectionResult'
+import { AiMemoryProviderCard } from './AiMemoryProviderCard'
 import { AiMemoryProjectLinksCard } from './AiMemoryProjectLinksCard'
 import { AiMemoryLinkProjectDialog } from '@/components/ai-memory/AiMemoryLinkProjectDialog'
+import { AiMemorySetupActions } from '@/components/ai-memory/AiMemorySetupActions'
+import { invalidateAiMemoryAvailability } from '@/components/right-sidebar/ai-memory/use-ai-memory-availability'
 
 export function AiMemorySettingsPane({
   target
@@ -27,12 +36,14 @@ export function AiMemorySettingsPane({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const openAiMemoryPage = useAppStore((state) => state.openAiMemoryPage)
   const [snapshot, setSnapshot] = useState<AiMemoryBootstrapSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [unsupportedHost, setUnsupportedHost] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<AiMemoryConnectionTestResult | null>(null)
   const [linkDialogRepoId, setLinkDialogRepoId] = useState<string | null>(null)
   const [linkDialogOpen, setLinkDialogOpen] = useState(false)
 
@@ -54,6 +65,7 @@ export function AiMemorySettingsPane({
   const loadSnapshot = useCallback(async () => {
     setLoading(true)
     setUnsupportedHost(false)
+    setTestResult(null)
     try {
       const next = await getAiMemoryBootstrapSnapshot(target)
       setSnapshot(next)
@@ -90,6 +102,8 @@ export function AiMemorySettingsPane({
       })
       setSnapshot(next)
       syncFormFromSnapshot(next)
+      setTestResult(null)
+      invalidateAiMemoryAvailability(target)
       toast.success(t('settings.aiMemory.saved', 'AI Memory configuration saved.'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
@@ -99,9 +113,20 @@ export function AiMemorySettingsPane({
 
   const handleTestConnection = async (): Promise<void> => {
     setTesting(true)
+    const startedAt = Date.now()
+    const testedAt = new Date().toLocaleTimeString(intlLocale)
     try {
-      const status = await getAiMemoryStatus(target)
+      const status = await getAiMemoryStatus(target, {
+        serverUrl: serverUrl.trim(),
+        dataDir: dataDir.trim(),
+        binaryPath: binaryPath.trim(),
+        authToken: authToken.trim() || undefined,
+        defaultWorkspace: defaultWorkspace.trim() || 'default'
+      })
+      const latencyMs = Math.max(1, Date.now() - startedAt)
+      setTestResult({ status, latencyMs, testedAt })
       setSnapshot((prev) => (prev ? { ...prev, status } : prev))
+      invalidateAiMemoryAvailability(target)
       if (status.running) {
         toast.success(
           t('settings.aiMemory.connectedToast', 'Connected to {{provider}} ({{count}} projects).', {
@@ -113,7 +138,21 @@ export function AiMemorySettingsPane({
         toast.error(status.error ?? t('settings.aiMemory.unreachable', 'Server is unreachable.'))
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      const message = error instanceof Error ? error.message : String(error)
+      const fallbackStatus: AiMemoryStatus = snapshot?.status ?? {
+        providerId: snapshot?.config.activeProviderId ?? 'akita-ai-memory',
+        providerName: 'AI Memory',
+        installed: false,
+        running: false,
+        serverUrl: serverUrl.trim()
+      }
+      setTestResult({
+        status: { ...fallbackStatus, running: false, error: message },
+        latencyMs: Math.max(1, Date.now() - startedAt),
+        testedAt,
+        errorMessage: message
+      })
+      toast.error(message)
     }
     setTesting(false)
   }
@@ -166,69 +205,44 @@ export function AiMemorySettingsPane({
 
   return (
     <div className="space-y-6">
+      <AiMemoryProviderCard
+        providers={providers}
+        activeProviderId={snapshot.config.activeProviderId}
+        status={status}
+        onSelectProvider={(providerId) => void handleProviderChange(providerId)}
+        onOpenViewer={openAiMemoryPage}
+      />
+
       <SettingsGroup
-        id="ai-memory-provider"
-        title={t('settings.aiMemory.providerTitle', 'Memory provider')}
-        description={t(
-          'settings.aiMemory.providerDesc',
-          'Pluggable memory backend. Additional providers can be registered alongside AI Memory (Akita).'
-        )}
-        action={
-          <Button type="button" size="sm" variant="outline" onClick={openAiMemoryPage}>
-            <Brain className="mr-1.5 size-3.5" />
-            {t('settings.aiMemory.openViewer', 'Open Memory Viewer')}
-          </Button>
+        id="ai-memory-setup"
+        title={t('settings.aiMemory.setupTitle', 'Installation & setup')}
+        description={
+          !status.installed
+            ? t(
+                'settings.aiMemory.setupDescNotInstalled',
+                'AI Memory CLI was not found on this host. Install the official binary and run automatic setup directly from Orca.'
+              )
+            : !status.running
+              ? t(
+                  'settings.aiMemory.setupDescOffline',
+                  'AI Memory is installed, but the server is not running. Run setup to configure and start the background service.'
+                )
+              : t(
+                  'settings.aiMemory.setupDescReady',
+                  'Re-run automatic setup to wire newly installed agents, or update the AI Memory binary to the latest release.'
+                )
         }
       >
-        <div className="divide-y divide-border">
-          {providers.map((provider) => {
-            const isActive = provider.id === snapshot.config.activeProviderId
-            return (
-              <div
-                key={provider.id}
-                data-settings-row=""
-                className="flex items-center justify-between gap-4 py-3.5"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">{provider.name}</span>
-                    {isActive ? (
-                      <Badge variant="secondary">{t('settings.aiMemory.active', 'Active')}</Badge>
-                    ) : null}
-                    {isActive && status.version ? (
-                      <span className="font-mono text-2xs text-muted-foreground">
-                        {status.version}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-2xs text-muted-foreground">{provider.description}</p>
-                </div>
-                {!isActive ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void handleProviderChange(provider.id)}
-                  >
-                    {t('settings.aiMemory.select', 'Select')}
-                  </Button>
-                ) : (
-                  <Badge variant="outline">
-                    <span className="inline-flex items-center gap-1">
-                      {status.running ? (
-                        <CheckCircle2 className="size-3" />
-                      ) : (
-                        <XCircle className="size-3 text-muted-foreground" />
-                      )}
-                      {status.running
-                        ? t('settings.aiMemory.connected', 'Connected')
-                        : t('settings.aiMemory.offline', 'Offline')}
-                    </span>
-                  </Badge>
-                )}
-              </div>
-            )
-          })}
+        <div className="py-4">
+          <AiMemorySetupActions
+            target={target}
+            status={status}
+            onCompleted={(next) => {
+              setSnapshot(next)
+              syncFormFromSnapshot(next)
+              setTestResult(null)
+            }}
+          />
         </div>
       </SettingsGroup>
 
@@ -338,11 +352,7 @@ export function AiMemorySettingsPane({
             />
           </div>
 
-          {status.error ? (
-            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-2xs text-muted-foreground">
-              {status.error}
-            </p>
-          ) : null}
+          <AiMemoryConnectionResult result={testResult} fallbackError={status.error} />
 
           <div className="flex justify-end">
             <Button type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>

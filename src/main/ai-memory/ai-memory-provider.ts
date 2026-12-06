@@ -11,9 +11,18 @@ import type {
   AiMemoryProviderDescriptor,
   AiMemoryRemoteProject,
   AiMemorySearchResult,
+  AiMemorySetupAction,
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../shared/ai-memory/ai-memory-types'
+
+export type AiMemoryProviderSetupResult = {
+  ok: boolean
+  action: AiMemorySetupAction
+  message: string
+  output?: string
+  detectedConfig?: Partial<AiMemoryProviderConfig>
+}
 
 export type DetectedRepoMarker = {
   workspace: string
@@ -100,4 +109,9 @@ export type AiMemoryProvider = {
     project: string,
     action: AiMemoryMaintenanceAction
   ): Promise<AiMemoryMaintenanceResult>
+
+  runSetup?(
+    config: AiMemoryProviderConfig,
+    action: AiMemorySetupAction
+  ): Promise<AiMemoryProviderSetupResult>
 }

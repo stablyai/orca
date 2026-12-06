@@ -4,7 +4,7 @@ import type { PreloadApi } from '../../api-types'
 export const aiMemoryApi = {
   getBootstrapSnapshot: () => ipcRenderer.invoke('aiMemory:getBootstrapSnapshot'),
   updateConfig: (patch) => ipcRenderer.invoke('aiMemory:updateConfig', patch),
-  getStatus: () => ipcRenderer.invoke('aiMemory:getStatus'),
+  getStatus: (input) => ipcRenderer.invoke('aiMemory:getStatus', input ?? {}),
   listProjects: () => ipcRenderer.invoke('aiMemory:listProjects'),
   createProject: (input) => ipcRenderer.invoke('aiMemory:createProject', input),
   linkRepo: (input) => ipcRenderer.invoke('aiMemory:linkRepo', input),
@@ -17,5 +17,6 @@ export const aiMemoryApi = {
   exportMemory: (input) => ipcRenderer.invoke('aiMemory:exportMemory', input),
   importMemory: (input) => ipcRenderer.invoke('aiMemory:importMemory', input),
   runMaintenance: (input) => ipcRenderer.invoke('aiMemory:runMaintenance', input),
+  runSetup: (input) => ipcRenderer.invoke('aiMemory:runSetup', input),
   pickPath: (input) => ipcRenderer.invoke('aiMemory:pickPath', input)
 } satisfies PreloadApi['aiMemory']

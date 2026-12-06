@@ -8,12 +8,14 @@ import {
   AiMemoryCreateProjectParams,
   AiMemoryEmptyParams,
   AiMemoryExportParams,
+  AiMemoryGetStatusParams,
   AiMemoryImportParams,
   AiMemoryLinkRepoParams,
   AiMemoryMaintenanceParams,
   AiMemoryProjectRefParams,
   AiMemoryReadPageParams,
   AiMemorySearchParams,
+  AiMemorySetupParams,
   AiMemoryUnlinkRepoParams,
   AiMemoryUpdateConfigParams,
   AiMemoryWritePageParams
@@ -107,8 +109,8 @@ export const AI_MEMORY_METHODS = [
   defineMethod({
     name: 'aiMemory.getStatus',
     permission: 'workspace',
-    params: AiMemoryEmptyParams,
-    handler: (_params, ctx) => getAiMemoryService(ctx).getStatus()
+    params: AiMemoryGetStatusParams,
+    handler: (params, ctx) => getAiMemoryService(ctx).getStatus(params.providerConfig)
   }),
   defineMethod({
     name: 'aiMemory.listProjects',
@@ -186,5 +188,11 @@ export const AI_MEMORY_METHODS = [
     params: AiMemoryMaintenanceParams,
     handler: (params, ctx) =>
       getAiMemoryService(ctx).runMaintenance(params.workspace, params.project, params.action)
+  }),
+  defineMethod({
+    name: 'aiMemory.runSetup',
+    permission: 'settings-write',
+    params: AiMemorySetupParams,
+    handler: (params, ctx) => getAiMemoryService(ctx).runSetup(params.action)
   })
 ] as const

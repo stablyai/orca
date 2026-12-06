@@ -12,6 +12,8 @@ import type {
   AiMemoryProviderId,
   AiMemoryRemoteProject,
   AiMemorySearchResult,
+  AiMemorySetupAction,
+  AiMemorySetupResult,
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../../../shared/ai-memory/ai-memory-types'
@@ -51,8 +53,11 @@ export function updateAiMemoryConfig(
   return call<AiMemoryBootstrapSnapshot>(target, 'updateConfig', patch)
 }
 
-export function getAiMemoryStatus(target: RuntimeClientTarget): Promise<AiMemoryStatus> {
-  return call<AiMemoryStatus>(target, 'getStatus')
+export function getAiMemoryStatus(
+  target: RuntimeClientTarget,
+  providerConfig?: Partial<AiMemoryProviderConfig>
+): Promise<AiMemoryStatus> {
+  return call<AiMemoryStatus>(target, 'getStatus', providerConfig ? { providerConfig } : {})
 }
 
 export function listAiMemoryProjects(
@@ -143,6 +148,13 @@ export function runAiMemoryMaintenance(
   input: { workspace: string; project: string; action: AiMemoryMaintenanceAction }
 ): Promise<AiMemoryMaintenanceResult> {
   return call<AiMemoryMaintenanceResult>(target, 'runMaintenance', input)
+}
+
+export function runAiMemorySetup(
+  target: RuntimeClientTarget,
+  action: AiMemorySetupAction
+): Promise<AiMemorySetupResult> {
+  return call<AiMemorySetupResult>(target, 'runSetup', { action })
 }
 
 export function canPickAiMemoryPath(target: RuntimeClientTarget): boolean {

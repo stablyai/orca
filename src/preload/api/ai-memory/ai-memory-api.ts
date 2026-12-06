@@ -12,6 +12,8 @@ import type {
   AiMemoryProviderId,
   AiMemoryRemoteProject,
   AiMemorySearchResult,
+  AiMemorySetupAction,
+  AiMemorySetupResult,
   AiMemoryStatus,
   AiMemoryWritePageInput
 } from '../../../shared/ai-memory/ai-memory-types'
@@ -30,7 +32,9 @@ export type AiMemoryApi = {
     providerId?: AiMemoryProviderId
     providerConfig?: Partial<AiMemoryProviderConfig>
   }) => Promise<AiMemoryBootstrapSnapshot>
-  getStatus: () => Promise<AiMemoryStatus>
+  getStatus: (input?: {
+    providerConfig?: Partial<AiMemoryProviderConfig>
+  }) => Promise<AiMemoryStatus>
   listProjects: () => Promise<AiMemoryRemoteProject[]>
   createProject: (input: {
     workspace: string
@@ -71,5 +75,6 @@ export type AiMemoryApi = {
     project: string
     action: AiMemoryMaintenanceAction
   }) => Promise<AiMemoryMaintenanceResult>
+  runSetup: (input: { action: AiMemorySetupAction }) => Promise<AiMemorySetupResult>
   pickPath: (input: AiMemoryPickPathOptions) => Promise<string | null>
 }
