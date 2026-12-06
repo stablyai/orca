@@ -23,9 +23,15 @@ import { structuredMailboxCustody } from '../mailbox/routing/structured-session-
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+  protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
+    ...this.workerTurnStopReportDeps,
+    getDb: () => this.getExistingOrchestrationDb(),
+    isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
+  })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
   private orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
   private orchestrationDbServicesStarted = false
@@ -229,6 +235,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.orchestrationDbClosedForQuit = true
       this.orchestrationDbServicesStarted = false
       this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
@@ -248,7 +255,12 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
   }
 
+  disposeChatWorkerModelWaits(): void {
+    this.chatWorkerModelWait.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
     void this.orchestrationCheckpoints?.stop()

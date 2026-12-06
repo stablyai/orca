@@ -9,7 +9,8 @@ import {
   Pencil,
   Play,
   Settings,
-  Trash2
+  Trash2,
+  UserPlus
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -69,11 +70,13 @@ export function BotSidebarRowMenuContent({
 export function BotRowMenuItems({
   bot,
   home,
-  offline
+  offline,
+  onShare
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
+  onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const run = (work: Promise<unknown>): void => {
@@ -85,6 +88,12 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      {onShare ? (
+        <ContextMenuItem disabled={offline} onSelect={onShare}>
+          <UserPlus className="size-3.5" />
+          {t('bots.row.share', 'Share…')}
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuItem
         disabled={offline}
         onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}

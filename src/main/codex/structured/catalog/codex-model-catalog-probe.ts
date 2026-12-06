@@ -105,20 +105,20 @@ export function createCodexModelCatalogProbe(
         : definedEnv(environment)),
       CODEX_HOME: accountHomePath
     }
+    const sourceHome =
+      resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
+        ? getSystemCodexHomePath()
+        : accountHomePath
     return {
       inputStamp: await agentModelCatalogInputStamp({
         command,
         prefixArgs,
         cwd: listIn ?? process.cwd(),
         env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [
-          join(
-            resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
-              ? getSystemCodexHomePath()
-              : accountHomePath,
-            'config.toml'
-          )
-        ]
+        configFiles: [join(sourceHome, 'config.toml')],
+        credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
+          join(home, 'auth.json')
+        )
       }),
       identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
       run: async (
@@ -145,6 +145,7 @@ export function createCodexModelCatalogProbe(
                   effort: listing.configured?.effort ?? null
                 }),
             complete: listing.complete !== false,
+            ...(listing.canPersistVerification === false ? { canPersistVerification: false } : {}),
             ...(cwd && listing.configured ? { configured: listing.configured } : {}),
             origin: 'probe',
             ...(unavailable ? { unavailable } : {})

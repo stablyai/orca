@@ -85,6 +85,7 @@ export function bindAbandonHiddenOutputRestore(session: ConnectPanePtySession): 
     const replayedSeq = typeof replayingSnapshot?.seq === 'number' ? replayingSnapshot.seq : null
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
+      session.answerSnapshotCoveredQueries(chunk, replayedSeq)
       const sliced =
         replayedSeq === null ? chunk.data : session.getChunkDataAfterSnapshot(chunk, replayedSeq)
       pendingWrites.push({ data: sliced ?? chunk.data, chunk })

@@ -1,5 +1,6 @@
 import { SettingsHeader } from '../navigation/SettingsHeader'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
+import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
@@ -98,8 +99,11 @@ export function renderSettingsPage(
       <SettingsSidebar
         settings={model.settings}
         activeSectionId={model.activeSectionId}
+        activeCheckout={view.activeCheckout}
+        revealRequestTick={model.pendingNavRequestTick}
         generalGroups={view.generalNavGroups}
         repoSections={view.repoNavSections}
+        projectTree={view.projectTree}
         searchCandidates={navigation.searchCandidates}
         searchInputRef={interactions.searchInputRef}
         // Deep-linked panes/modals own focus; plain entry focuses search.
@@ -109,8 +113,13 @@ export function renderSettingsPage(
         onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
       />
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div data-settings-card="" className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
+          groupTitle={
+            model.activeSectionId.startsWith('repo-') || model.activeSectionId.startsWith('group-')
+              ? t('settings.breadcrumb.projectSettings', 'Project Settings')
+              : undefined
+          }
           title={
             // A bot's page is under Bots; its view draws its own crumb below.
             (botIdFromSettingsSectionId(model.activeSectionId) !== null
@@ -125,12 +134,21 @@ export function renderSettingsPage(
                 ? getGeneralSubPageTitle(model.generalSubPage, t)
                 : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
                   ? model.mcpServerSubPage.title
-                  : undefined
+                  : model.activeSectionId.startsWith('repo-') && model.projectSubPage
+                    ? getProjectSubPageTitle(model.projectSubPage, t)
+                    : undefined
+          }
+          onRoot={
+            model.activeSectionId !== 'general' || model.generalSubPage !== null
+              ? () => void actions.scrollToSection('general')
+              : undefined
           }
           onParent={() =>
             model.activeSectionId === 'mcp-servers'
               ? model.setMcpServerSubPage(null)
-              : void actions.scrollToSection('general')
+              : model.activeSectionId.startsWith('repo-')
+                ? model.setProjectSubPage(null)
+                : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
           hostPicker={

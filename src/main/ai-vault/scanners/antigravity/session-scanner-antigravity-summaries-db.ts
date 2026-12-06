@@ -26,6 +26,19 @@ function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   }
 }
 
+const PERMANENT_CORRUPT_SQLITE_RE =
+  /file is not a database|database disk image is malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i
+
+function isPermanentCorruptSqliteError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return PERMANENT_CORRUPT_SQLITE_RE.test(message)
+}
+
+function isMissingFileError(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
 /**
  * Scan-scoped reader that routes both local and WSL conversation_summaries.db queries off the
  * scanner service event loop (native worker thread / WSL guest reader) and closes cached handles on dispose.
@@ -36,12 +49,14 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
 }): {
   readWorkspaces: AntigravitySummaryBatchReader
   sawPreparingReader: () => boolean
+  sawTransientFailure: (dbPath: string) => boolean
   dispose: () => void
 } {
   const signal = options?.signal
   const onIssue = options?.onIssue
   let disposed = false
   let preparingReader = false
+  const transientFailureDbs = new Set<string>()
   const statCache = new Map<string, Promise<boolean>>()
   let touchedNativeClient: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>> | null = null
   const touchedNativeDbs = new Set<string>()
@@ -62,6 +77,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         return !disposed && stats.isFile()
       } catch (error) {
         rethrowIfAborted(error, signal)
+        if (!isMissingFileError(error)) {
+          transientFailureDbs.add(dbPath)
+        }
         return false
       }
     })()
@@ -88,6 +106,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         onPreparing: () => {
           preparingReader = true
         },
+        onTransientFailure: () => {
+          transientFailureDbs.add(dbPath)
+        },
         getClient: (requestSignal) => openCodeWslClient(wsl.distro, dbPath, requestSignal)
       })
       if (result !== null) {
@@ -104,6 +125,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       onPreparing: () => {
         preparingReader = true
       },
+      onTransientFailure: () => {
+        transientFailureDbs.add(dbPath)
+      },
       getClient: async () => {
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
@@ -119,9 +143,11 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   return {
     readWorkspaces,
     sawPreparingReader: () => preparingReader,
+    sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
     dispose() {
       disposed = true
       statCache.clear()
+      transientFailureDbs.clear()
       if (touchedNativeClient && touchedNativeDbs.size > 0) {
         const client = touchedNativeClient
         for (const dbPath of touchedNativeDbs) {
@@ -147,6 +173,7 @@ async function readChunkedViaWorker(args: {
   signal?: AbortSignal
   onIssue?: (issue: AiVaultScanIssue) => void
   onPreparing?: () => void
+  onTransientFailure?: () => void
   getClient: (
     requestSignal?: AbortSignal
   ) => Promise<Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>>
@@ -188,6 +215,9 @@ async function readChunkedViaWorker(args: {
         path: args.dbPath,
         ...error.text
       })
+    }
+    if (!isPermanentCorruptSqliteError(error)) {
+      args.onTransientFailure?.()
     }
     return null
   }

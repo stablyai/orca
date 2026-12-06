@@ -1,8 +1,12 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as callerEnv from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { SlackCard } from '../../shared/connector-slack-card'
 import { MAX_CARD_FILE_BYTES, readBoundedStdin, readReplyCard } from './bot-reply-card'
 import { BOT_REPLY_HANDLERS } from './bot-reply'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -67,6 +71,22 @@ describe('orca bot reply --card-file', () => {
       fakeStdin(JSON.stringify(VALID_CARD))
     )
     expect(fromStdin).toEqual(VALID_CARD)
+  })
+
+  it('reads a card file saved with a UTF-8 BOM', async () => {
+    const dir = await makeTempDir()
+    await writeFile(join(dir, 'card.json'), `\uFEFF${JSON.stringify(VALID_CARD)}`, 'utf8')
+    expect(await readReplyCard(flags({ 'card-file': 'card.json' }), dir)).toEqual(VALID_CARD)
+  })
+
+  it('reads a UTF-16LE card file and stdin, as Windows PowerShell 5.1 writes them', async () => {
+    const dir = await makeTempDir()
+    const utf16 = Buffer.from(`\uFEFF${JSON.stringify(VALID_CARD)}`, 'utf16le')
+    await writeFile(join(dir, 'card.json'), utf16)
+    expect(await readReplyCard(flags({ 'card-file': 'card.json' }), dir)).toEqual(VALID_CARD)
+    expect(await readReplyCard(flags({ 'card-file': '-' }), dir, Readable.from([utf16]))).toEqual(
+      VALID_CARD
+    )
   })
 
   it('aborts oversized stdin streams without buffering past MAX_CARD_FILE_BYTES and refuses forwarded file reads', async () => {
@@ -252,5 +272,52 @@ describe('orca bot reply --card-file', () => {
         }
       }
     })
+  })
+
+  it('keeps overlapping drafts in the right threads when the bot home is shared', async () => {
+    const cwd = await makeTempDir()
+    const session = new AsyncLocalStorage<string>()
+    vi.spyOn(callerEnv, 'readInjectedAgentSessionId').mockImplementation(() => session.getStore())
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const firstCard = { title: 'API rollout', blocks: [{ type: 'text', text: 'Version 2.8.0' }] }
+    const secondCard = {
+      title: 'Worker rollout',
+      blocks: [{ type: 'text', text: 'Version 3.1.2' }]
+    }
+    const reply = BOT_REPLY_HANDLERS['bot reply']!
+
+    async function postDrafts(firstPath: string, secondPath: string) {
+      const delivered = new Map<string, SlackCard>()
+      const client = fakeClient(
+        vi.fn(async (_method: string, params: { sessionId: string; args: { card: SlackCard } }) => {
+          delivered.set(params.sessionId, params.args.card)
+          return { ok: true, result: { ok: true, result: { place: '#deploys' } } }
+        })
+      )
+      // Both drafts finish before either reply reads its path.
+      await writeFile(join(cwd, firstPath), JSON.stringify(firstCard))
+      await writeFile(join(cwd, secondPath), JSON.stringify(secondCard))
+      const post = (thread: string, path: string) =>
+        session.run(thread, () =>
+          reply({ flags: flags({ 'card-file': path }), client, json: false, cwd })
+        )
+      await Promise.all([post('thread-a', firstPath), post('thread-b', secondPath)])
+      return delivered
+    }
+
+    expect(await postDrafts('card.json', 'card.json')).toEqual(
+      new Map([
+        ['thread-a', secondCard],
+        ['thread-b', secondCard]
+      ])
+    )
+    expect(
+      await postDrafts(`slack-card-${randomUUID()}.json`, `slack-card-${randomUUID()}.json`)
+    ).toEqual(
+      new Map([
+        ['thread-a', firstCard],
+        ['thread-b', secondCard]
+      ])
+    )
   })
 })

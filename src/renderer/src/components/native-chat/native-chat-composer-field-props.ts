@@ -46,6 +46,8 @@ export type NativeChatComposerFieldProps = {
   sendButtonDisabled: boolean
   /** Why the send button is disabled, when the user can do something about it. */
   sendBlockedReason?: string | null
+  /** Send was taken and is still going out: the button shows it working. */
+  sendPending?: boolean
   isWorking: boolean
   /** The draft holds text or images, so Send takes Stop's place while the agent works. */
   hasDraft?: boolean

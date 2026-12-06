@@ -1,3 +1,4 @@
+import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 // Signing a bot's own tool in: the agent's CLI names the page to open and waits on its own localhost
 // callback, which a browser on another computer can't reach, so the address it ended on can be pasted back.
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
@@ -7,6 +8,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceTailAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotToolServer } from '../../shared/bot-tools'
 import { codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
@@ -64,6 +66,14 @@ export function forgetBotToolSignIns(botId: string, name?: string): void {
   }
 }
 
+/** Claude on a Windows host opens its own browser there, so its sign-in asked from another computer
+ *  (a paired device or a teammate's Orca) is refused rather than opened on the host's screen. */
+function refuseHostBrowserSignIn(caller: RpcCallerIdentity | undefined): void {
+  if (process.platform === 'win32' && caller?.kind === 'paired-device') {
+    throw new Error('This tool signs in on the computer the agent runs on. Sign in to it there.')
+  }
+}
+
 /**
  * Starts a tool's browser sign-in and answers with the page to open once the CLI names it; the CLI
  * keeps waiting for the browser on this host. Null: the CLI opened the browser itself.
@@ -71,7 +81,8 @@ export function forgetBotToolSignIns(botId: string, name?: string): void {
 export async function connectBotTool(
   botId: string,
   name: string,
-  resolveCli: () => Promise<BotToolsHome>
+  resolveCli: () => Promise<BotToolsHome>,
+  caller?: RpcCallerIdentity
 ): Promise<{ authorizationUrl: string | null }> {
   // Pending from the start, replacing any earlier try: the CLI can take seconds to name its page,
   // and a client waiting on this must not read an earlier try's outcome, or none, meanwhile.
@@ -79,7 +90,7 @@ export async function connectBotTool(
   signIns.set(signInKey(botId, name), signIn)
   const started = resolveCli().then(async (cli) => ({
     folder: cli.folder,
-    ...(await startLogin(cli, name))
+    ...(await startLogin(cli, name, caller))
   }))
   started.catch(() => {
     signIn.status = 'failed'
@@ -135,7 +146,8 @@ export async function finishBotToolSignIn(
 
 async function startLogin(
   cli: BotToolsHome,
-  name: string
+  name: string,
+  caller: RpcCallerIdentity | undefined
 ): Promise<{ authorizationUrl: string | null; finished: Promise<boolean> }> {
   const servers = await readBotToolServers(cli.folder)
   const server = servers.find((entry) => entry.name === name)
@@ -148,7 +160,11 @@ async function startLogin(
   if (!hasBotToolsCli(cli)) {
     throw new BotFailureError('toolSignInAgentUnsupported', { name })
   }
-  return cli.agent === 'codex' ? codexLogin(cli, servers, server) : claudeLogin(cli, servers, name)
+  if (cli.agent === 'codex') {
+    return codexLogin(cli, servers, server)
+  }
+  refuseHostBrowserSignIn(caller)
+  return claudeLogin(cli, servers, name)
 }
 
 async function codexLogin(
@@ -223,7 +239,7 @@ async function claudeLogin(
   })
   let output = ''
   child.onData((data) => {
-    output = `${output}${data}`.slice(-4000)
+    output = sliceTailAtCodeUnitLimit(`${output}${data}`, 4000)
   })
   const exited = new Promise<number>((resolve) => child.onExit(({ exitCode }) => resolve(exitCode)))
   const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS)
