@@ -32660,7 +32660,7 @@
     "refresh": "Refresh commits",
     "branchTag": "Branch / Tag",
     "graph": "Graph",
-    "resizeColumn": "Resize graph column",
+    "resizeColumn": "Resize Graph column",
     "message": "Message",
     "author": "Author",
     "date": "Date",
@@ -32702,7 +32702,9 @@
     "branchName": "Branch name",
     "invalidBranchName": "This branch name is invalid. Choose a different name.",
     "createBranchFailed": "Orca couldn't create the branch. Check this repository in a terminal, then try again.",
-    "openDiff": "Open diff"
+    "openDiff": "Open diff",
+    "resizeColumnNamed": "Resize {{column}} column",
+    "resizeDetailsPanel": "Resize commit details panel"
   },
   "macosUpdateRequirement": {
     "title": "Orca updates now need macOS {{macos}}",
