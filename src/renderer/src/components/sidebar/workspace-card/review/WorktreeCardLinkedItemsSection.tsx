@@ -23,9 +23,11 @@ import type {
   WorkspaceReferenceDetailsMap
 } from './workspace-reference-details'
 import {
+  getUnstoredLiveReviewRow,
   getWorkspaceLinkedItemRows,
   type WorkspaceLinkedItemRow
 } from './workspace-hover-attachments'
+import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type {
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
@@ -85,11 +87,16 @@ export function WorktreeCardLinkedItemsSection({
     { review, issue, linearIssue, jiraIssue },
     referenceDetails
   )
+  // Why: the title shows the live review, so the list keeps it beside the stored links.
+  const liveRow = showItems
+    ? getUnstoredLiveReviewRow(getWorkspaceAttachments(workspace), review, referenceDetails)
+    : null
+  const reviewRows = rows.filter((row) => row.item.type !== 'issue')
   const groups = [
     {
       label: t('workspace.links.reviews', 'Reviews'),
       icon: <GitPullRequest className="size-3" />,
-      rows: rows.filter((row) => row.item.type !== 'issue')
+      rows: liveRow ? [liveRow, ...reviewRows] : reviewRows
     },
     {
       label: t('workspace.links.tasks', 'Issues & tasks'),
