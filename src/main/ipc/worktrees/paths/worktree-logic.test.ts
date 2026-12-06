@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  getWorktreeCreationLayout,
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchName,
   sanitizeWorktreeName
@@ -103,5 +104,61 @@ describe('isWorktreePathDescendant', () => {
     ['/home/dev/wt/main', 'C:\\home\\dev\\wt', 'win32', false]
   ] as const)('%s inside %s on %s: %s', (child, parent, platform, expected) => {
     expect(isWorktreePathDescendant(child, parent, platform)).toBe(expected)
+  })
+})
+
+describe('host workspace directory', () => {
+  const clientDefault = '/home/dev/orca/workspaces'
+
+  it('uses the host override instead of the client default', () => {
+    expect(
+      getWorktreeCreationLayout(
+        { path: '/srv/app', executionHostId: 'runtime:docker' },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:docker': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('/workspaces')
+  })
+
+  it('converts the host override for a WSL repo into that distro UNC path', () => {
+    expect(
+      getWorktreeCreationLayout(
+        {
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app',
+          executionHostId: 'runtime:wsl'
+        },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:wsl': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('\\\\wsl.localhost\\Ubuntu\\workspaces')
+  })
+
+  it('keeps a repo-specific base ahead of the host override', () => {
+    expect(
+      getWorktreeCreationLayout(
+        {
+          path: '/srv/app',
+          executionHostId: 'runtime:docker',
+          worktreeBasePath: '/repo-base'
+        },
+        {
+          nestWorkspaces: true,
+          workspaceDir: clientDefault,
+          hostSettingOverrides: {
+            'runtime:docker': { defaultWorktreeLocation: '/workspaces' }
+          }
+        }
+      ).path
+    ).toBe('/repo-base')
   })
 })
