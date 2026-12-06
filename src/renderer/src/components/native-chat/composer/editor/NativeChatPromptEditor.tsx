@@ -29,7 +29,6 @@ import {
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptLeafText,
   promptText,
@@ -43,6 +42,10 @@ import type {
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
+import {
+  notifyRemovedImageReferences,
+  removeEditorImageReferences
+} from './native-chat-composer-image-references'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
@@ -81,6 +84,7 @@ function NativePromptEditor({
   disabled,
   placeholder,
   sideChat = false,
+  onRemoveImageAttachment,
   onChange,
   onSelect,
   className,
@@ -189,10 +193,16 @@ function NativePromptEditor({
         )
       }
     },
-    onUpdate: () => {
+    onUpdate: ({ editor: current, transaction }) => {
       if (inputRef.current) {
         onChange(inputRef.current)
       }
+      notifyRemovedImageReferences(
+        transaction,
+        current.state.doc,
+        imageRow,
+        onRemoveImageAttachment
+      )
     },
     onSelectionUpdate: () => {
       if (inputRef.current) {
@@ -363,24 +373,8 @@ function NativePromptEditor({
                 editor.view.dispatch(closeHistory(tr))
               }
             },
-            removeImageReferences: (attachmentId) => {
-              const { tr } = editor.state
-              editor.state.doc.descendants((node, position) => {
-                if (
-                  node.type.name === NativeChatImageReference.name &&
-                  node.attrs.attachmentId === attachmentId
-                ) {
-                  // With the space inserted after it, so no gap is left where it sat.
-                  const from = tr.mapping.map(position)
-                  const to = from + node.nodeSize
-                  tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-                }
-              })
-              // Undo must not bring back a chip whose image is gone.
-              if (tr.docChanged) {
-                editor.view.dispatch(tr.setMeta('addToHistory', false))
-              }
-            },
+            removeImageReferences: (attachmentId) =>
+              removeEditorImageReferences(editor, attachmentId),
             stagePastedText: (token) => {
               const pill = { type: NativeChatFileReference.name, attrs: { token } }
               editor.view.dispatch(closeHistory(editor.state.tr))
