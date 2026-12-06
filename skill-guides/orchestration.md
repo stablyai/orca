@@ -31,6 +31,12 @@ argv, not from a numeric `reasoning_effort`: that number is not on a 0–100 sca
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+To look up a Task, use the Orca that owns its Run:
+
+- `ORCA orchestration dispatch-show --task <task_id>` shows its Dispatch, if any.
+- `ORCA orchestration task-list --run <run_id>` lists Task IDs and statuses,
+  including Tasks that have not been dispatched.
+
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
