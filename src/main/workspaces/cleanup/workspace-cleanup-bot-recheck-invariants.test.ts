@@ -37,8 +37,12 @@ import {
 } from './workspace-cleanup-bot-usage-limit'
 import { evaluateCleanupUsageLimitWait } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { withSidecarSnapshotQueue } from '../../filesystem/sidecar-snapshot-file'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
-import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
+import {
+  readWorkspaceCleanupRunHistory,
+  workspaceCleanupRunHistoryFile
+} from './workspace-cleanup-run-history'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -556,14 +560,34 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       expect(notifySpy).toHaveBeenCalledTimes(1)
       expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
 
-      // Late report() racing an unobserved unrecorded run's completion must never return running: true with 0 notifications.
+      // Late report() started during an unobserved unrecorded run whose history read finishes after completion
+      // must see running: false with 0 notifications, and execute() must clear isRunning() before track()'s finally().
       notifySpy.mockClear()
-      const immediateRun = privateRunner.track(privateRunner.execute('startup'))
-      const lateReport = runner.report()
-      await immediateRun
-      const lateSnapshot = await lateReport
-      expect(lateSnapshot.running).toBe(false)
-      expect(notifySpy).not.toHaveBeenCalled()
+      let releaseHistoryGate!: () => void
+      const historyGate = new Promise<void>((resolve) => {
+        releaseHistoryGate = resolve
+      })
+      const historyHold = withSidecarSnapshotQueue(
+        workspaceCleanupRunHistoryFile(historyDir),
+        () => historyGate
+      )
+      let lateReport: ReturnType<WorkspaceCleanupRunner['report']> | undefined
+      try {
+        const execPromise = privateRunner.execute('startup')
+        const runningOnExecuteResolve = execPromise.then(() => runner.isRunning())
+        const immediateRun = privateRunner.track(execPromise)
+        lateReport = runner.report()
+        await immediateRun
+        expect(await runningOnExecuteResolve).toBe(false)
+        releaseHistoryGate()
+        const lateSnapshot = await lateReport
+        expect(lateSnapshot.running).toBe(false)
+        expect(notifySpy).not.toHaveBeenCalled()
+      } finally {
+        releaseHistoryGate()
+        await historyHold
+        await lateReport?.catch(() => undefined)
+      }
     } finally {
       runner.stop()
     }

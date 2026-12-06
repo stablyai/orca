@@ -1,6 +1,5 @@
-// Guards STA-21402 (follow-up to PR #53899): the pre-scan archive snapshot and workspace-local
-// archive filter must use names-only readdir (no withFileTypes, zero per-entry stat/lstat) at N
-// and 10N archived files so DT_UNKNOWN filesystems pay zero added metadata probes per sweep.
+// The archive snapshot, pre-unlink refresh and workspace-local filter use names-only readdir.
+// Assert zero metadata probes per known entry at N and 10N on DT_UNKNOWN filesystems.
 import {
   mkdirSync,
   mkdtempSync,
@@ -124,8 +123,22 @@ describe('codex archive snapshot names-only readdir contract', () => {
       expect(archivedReaddirs).toHaveLength(2)
       // Pre-scan snapshot MUST be names-only (no { withFileTypes: true }).
       expect(archivedReaddirs[0][1]).toBeUndefined()
-      expect(lstatSpy).toHaveBeenCalledTimes(0)
+      expect(
+        lstatSpy.mock.calls.filter(([path]) => dirname(String(path)) === archivedReal)
+      ).toEqual([])
       expect(statSpy).toHaveBeenCalledTimes(0)
+
+      // A changed archive is listed again without statting its already indexed rollouts.
+      utimesSync(archivedReal, WRITTEN, WRITTEN)
+      readdirSpy.mockClear()
+      lstatSpy.mockClear()
+      expect(await references.refresh([home, homeAlias])).toBe(true)
+      expect(readdirSpy.mock.calls.filter(([path]) => path === archivedReal)).toEqual([
+        [archivedReal]
+      ])
+      expect(
+        lstatSpy.mock.calls.filter(([path]) => dirname(String(path)) === archivedReal)
+      ).toEqual([])
 
       // 2. Workspace-local reference builder with N / 10N unrelated archived files.
       readdirSpy.mockClear()

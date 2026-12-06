@@ -31,8 +31,6 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
   terminalMacOptionAsAlt: 'Option as Alt',
   terminalPaddingX: 'Padding X',
   terminalPaddingY: 'Padding Y',
-  terminalDividerColorDark: 'Divider Color (Dark)',
-  terminalDividerColorLight: 'Divider Color (Light)',
   terminalInactivePaneOpacity: 'Inactive Pane Opacity',
   windowMaterial: 'Window Material'
 }

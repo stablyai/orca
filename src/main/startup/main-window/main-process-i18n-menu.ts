@@ -43,7 +43,8 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     onOpenSettings: openSettingsFromSystemMenu,
     onOpenWorktreePalette: (targetWindow) =>
       sendOpenWorktreePalette(targetWindow instanceof BrowserWindow ? targetWindow : null),
-    toggleFocusedPageDevTools: (focused) => browserManager.toggleDevToolsOfFocusedPage(focused),
+    toggleFocusedPageDevTools: (focused, window) =>
+      browserManager.toggleDevToolsOfFocusedPage(focused, window),
     onOpenSetupGuide: (targetWindow) => {
       recordCrashBreadcrumb('setup_guide_opened')
       sendOpenSetupGuide(targetWindow instanceof BrowserWindow ? targetWindow : null)

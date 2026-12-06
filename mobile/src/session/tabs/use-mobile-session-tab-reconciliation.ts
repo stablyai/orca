@@ -52,6 +52,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     applySessionTabs,
     hasSenderSyncNeed,
     observeListSenderResult,
+    captureListSenderFence,
     noteSenderSyncFailure,
     terminalInventoryRecoveryScope,
     registerTerminalInventoryRecoveryAction
@@ -154,6 +155,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     applySessionTabs,
     consumeAcceptedSessionTabs,
     observeListResult: observeListSenderResult,
+    captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,
     hasRecoveryNeed: hasSessionTabsRecoveryNeed,

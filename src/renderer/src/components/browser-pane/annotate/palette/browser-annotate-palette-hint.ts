@@ -17,6 +17,7 @@ export function browserAnnotatePaletteHint({
   grab,
   grabIntent,
   hasPendingAnnotation,
+  selectedElementsCount = 0,
   browserAnnotationsLength,
   drawWaitingForPage = false
 }: {
@@ -25,6 +26,7 @@ export function browserAnnotatePaletteHint({
   grab: Pick<GrabModeHook, 'state' | 'error'>
   grabIntent: GrabIntent
   hasPendingAnnotation: boolean
+  selectedElementsCount?: number
   browserAnnotationsLength: number
   /** Draw was chosen while the page is still loading. */
   drawWaitingForPage?: boolean
@@ -62,25 +64,25 @@ export function browserAnnotatePaletteHint({
       return { text: browserAnnotationLimitMessage(t), isError: false, keepWhenCompact: true }
     }
     // The palette's note count and Send say the rest; a second sentence here would point at actions not shown.
-    if (browserAnnotationsLength > 0) {
+    if (browserAnnotationsLength > 0 || selectedElementsCount > 0) {
       return { text: '', isError: false }
     }
     return {
       text: t(
-        'auto.components.browser.pane.BrowserPane.777b5bc4ec',
-        'Click an element to add feedback for the agent.'
+        'browser.annotatePalette.annotateHint',
+        'Click an element · Shift+click for multiple · ↑↓ navigate DOM'
       ),
       isError: false
     }
   }
   // After a pick the Copy button shows Copied and Screenshot sits beside it, so no hint repeats them.
-  if (grab.state === 'confirming') {
+  if (grab.state === 'confirming' || selectedElementsCount > 0) {
     return { text: '', isError: false }
   }
   return {
     text: t(
-      'auto.components.browser.pane.BrowserPane.168350ae6a',
-      'Click or hover an element, then press C to copy or S to screenshot.'
+      'browser.annotatePalette.grabHint',
+      'Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot'
     ),
     isError: false,
     // The only place the C/S keys are named, so a compacted palette keeps it.

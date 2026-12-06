@@ -1,19 +1,31 @@
 // Reload a few workspaces with the unchanged Loader over a slice of their partition. The Loader ties workspaces only through shared rows, pane ids, terminals and worktree ids; a slice holding every workspace that shares one of those loads them as the whole partition would.
 
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '../../worktree/id'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, type WorkspaceLayout } from '../workspace-layout-model'
 import { CARRIED_SESSION_FIELDS, FACT_SESSION_FIELDS } from './workspace-layout-beside'
 import { resolveWorktreeId } from './workspace-layout-load-records'
 
 /** The workspace-keyed maps, in the order that sets partition order (workspaceKeys). */
-const WORKSPACE_FIELDS = [
+export const WORKSPACE_FIELDS = [
   'tabsByWorktree',
   'unifiedTabs',
   'tabGroups',
   'tabGroupLayouts',
   'openFilesByWorktree',
   'browserTabsByWorktree'
+] as const satisfies readonly (keyof WorkspaceSessionState)[]
+
+/** Workspace-keyed view and record maps never read during loading; sliced to avoid cloning the whole partition. */
+const WORKSPACE_AUX_FIELDS = [
+  'activeFileIdByWorktree',
+  'activeBrowserTabIdByWorktree',
+  'activeTabTypeByWorktree',
+  'lastVisitedAtByWorktreeId',
+  'defaultTerminalTabsAppliedByWorktreeId',
+  'clientHostedBrowserPagesByWorktree'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
 
 /** Which workspace-keyed maps hold the key; a change can move it in partition order. */
@@ -108,22 +120,58 @@ function pick<T>(
 
 /**
  * The keys' own entries (keys in partition order) and the records their rows, panes and worktree ids name.
- * Partition-wide view fields pass through; carried and fact fields, which partition readers never use, are left out.
- * Callers rule out legacy surface tombstones.
+ * Partition-wide maps the Loader does not read across workspaces are sliced or omitted (forRead) so cloning
+ * stays proportional to the slice. Callers rule out legacy surface tombstones.
  */
 export function sliceWorkspaceSession(
   session: WorkspaceSessionState,
   keys: readonly string[],
-  worktreeIds: ReadonlySet<string>
+  worktreeIds: ReadonlySet<string>,
+  options?: { forRead?: boolean }
 ): WorkspaceSessionState {
+  const forRead = options?.forRead === true
   const slice: WorkspaceSessionState = { ...session }
   for (const field of [...CARRIED_SESSION_FIELDS, ...FACT_SESSION_FIELDS]) {
     delete slice[field]
   }
+  delete slice.markdownFrontmatterVisible
   for (const field of WORKSPACE_FIELDS) {
     const picked = pick<unknown>(session[field], keys)
     if (picked) {
       Object.assign(slice, { [field]: picked })
+    }
+  }
+  const activeGroups = pick(session.activeGroupIdByWorktree, keys)
+  if (activeGroups) {
+    slice.activeGroupIdByWorktree = activeGroups
+  }
+  if (forRead) {
+    for (const field of WORKSPACE_AUX_FIELDS) {
+      delete slice[field]
+    }
+    delete slice.activeTabIdByWorktree
+    delete slice.terminalTopologyRevisionByRepoId
+    delete slice.closedTerminalPanesByPaneKey
+  } else {
+    for (const field of WORKSPACE_AUX_FIELDS) {
+      const picked = pick<unknown>(session[field], keys)
+      if (picked) {
+        Object.assign(slice, { [field]: picked })
+      }
+    }
+    // Main-owned commands never write activeTabIdByWorktree; window-owned rewriteSliceRecords may follow subsumed rows across workspaces.
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const activeTabs = pick(session.activeTabIdByWorktree, keys)
+      if (activeTabs) {
+        slice.activeTabIdByWorktree = activeTabs
+      }
+    }
+    if (session.terminalTopologyRevisionByRepoId) {
+      const repoIds = new Set([...worktreeIds].map(getRepoIdFromWorktreeId))
+      const revisions = pick(session.terminalTopologyRevisionByRepoId, repoIds)
+      if (revisions) {
+        slice.terminalTopologyRevisionByRepoId = revisions
+      }
     }
   }
   const rowIds: string[] = []

@@ -11,7 +11,11 @@ import {
   validateOrcadManagedStopRequest
 } from './orcad-managed-stop-request'
 import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
-import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
+import { cancelOrcadManagedStop } from './orcad-managed-stop-cancellation'
+import {
+  holdOrcadTerminalAdmissionUntilExit,
+  ownsOrcadStopAdmissionFence
+} from './orcad-stop-terminal-admission'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
@@ -129,10 +133,18 @@ export function installOrcadStopRequestListeners(
         orcadManagedStopRequestPath(managedStop.instance),
         (path) => {
           const request = validateOrcadManagedStopRequest(managedStop, path)
-          if (claimOrcadManagedStopDecision(request, 'dispatched') === 'canceled') {
-            // Withdraw canceled requests so later transactions can publish their own.
-            withdrawOrcadManagedStopRequest(request)
-            throw new Error('orcad_managed_stop_canceled')
+          const decision = claimOrcadManagedStopDecision(request, 'dispatched', () =>
+            ownsOrcadStopAdmissionFence(request)
+          )
+          if (decision !== 'dispatched') {
+            cancelOrcadManagedStop(request, decision)
+            if (decision === 'canceled') {
+              throw new Error('orcad_managed_stop_canceled')
+            }
+            return null
+          }
+          if (request.admissionDeadline !== undefined) {
+            holdOrcadTerminalAdmissionUntilExit()
           }
           return request
         },

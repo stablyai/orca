@@ -13,6 +13,12 @@ import {
   type WorktreeOperationRouteState
 } from '../ownership/worktree-operation-route'
 
+/** Desktop inventory calls exist only in the Electron renderer. */
+export const canInspectAgentActivationInventory = (): boolean =>
+  typeof window !== 'undefined' &&
+  typeof window.api?.runtime?.call === 'function' &&
+  typeof window.api?.pty?.listSessions === 'function'
+
 /** Only a reachable execution-owner route can authorize activation from its inventory. */
 export function resolveActivationPtyListScope(
   state: WorktreeOperationRouteState,

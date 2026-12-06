@@ -7,6 +7,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
 import { workerDockChip, workerDockSummary } from './worker-dock-summary'
 import {
+  workerDockAgentGroupLabel,
   workerDockEmptyCopy,
   workerDockRegionLabel,
   workerDockSpokenTitle
@@ -135,8 +136,12 @@ export function WorkerDockRoster(props: {
     rows: listRows,
     placement
   })
-  // Re-read after the list's size changes; scrolling re-reads it from onScroll.
-  useLayoutEffect(() => refade(), [refade, props.expanded, listRows, budget])
+  // Re-read after the list's size changes (rows also change height in place); scrolling re-reads
+  // it from onScroll.
+  useLayoutEffect(
+    () => refade(),
+    [refade, props.expanded, listRows, budget, props.rows, rowWindow.totalSize]
+  )
   // The leaving rows keep their order until they are gone.
   if (holding && !mounted) {
     setHeld(null)
@@ -284,13 +289,15 @@ export function WorkerDockRoster(props: {
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
-            commandsOnly={named.commands > 0 && named.workers === 0}
+            commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
             latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
             total={named.total}
             expanded={props.expanded}
             listId={id}
             onToggle={(by) => {
-              hover.press(by)
+              if (!hover.press(by)) {
+                return
+              }
               // Opening under a pointer already on the dock holds the order at once; closing keeps
               // it until the rows are gone.
               if (!props.expanded) {
@@ -345,7 +352,12 @@ export function WorkerDockRoster(props: {
                 ref={viewport}
                 id={id}
                 role="region"
-                aria-label={workerDockRegionLabel(t, named.workers, named.commands)}
+                aria-label={workerDockRegionLabel(
+                  t,
+                  named.workers,
+                  named.subagents,
+                  named.commands
+                )}
                 className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {
@@ -375,8 +387,15 @@ export function WorkerDockRoster(props: {
                   <WorkerDockGroupedRows
                     items={items}
                     drawn={visibleItems}
-                    agentRows={itemCounts.workers}
-                    grouped={itemCounts.workers > 0 && itemCounts.commands > 0}
+                    agentRows={itemCounts.workers + itemCounts.subagents}
+                    agentGroupLabel={workerDockAgentGroupLabel(
+                      t,
+                      itemCounts.workers,
+                      itemCounts.subagents
+                    )}
+                    grouped={
+                      itemCounts.workers + itemCounts.subagents > 0 && itemCounts.commands > 0
+                    }
                     small={small}
                     measureRow={rowWindow.measureRow}
                     rows={props.rows}

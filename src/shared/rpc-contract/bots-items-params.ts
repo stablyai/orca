@@ -5,6 +5,7 @@ import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
 } from '../bots/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
 import { BotItemAskSchema } from '../bots/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
@@ -60,8 +61,9 @@ export const BotItemsSet = lazyZodSchema(() =>
     doneMeans: OptionalPlainString,
     status: z.enum(BOT_ITEM_STATUSES).optional(),
     note: OptionalString,
-    /** With `--status canceled`, which needs it. */
+    /** With `--status canceled`, or `--status done --force`. */
     reason: OptionalString,
+    force: OptionalBoolean,
     /** With any `--status`, written as a comment. With `ask`, a readable copy of it that this host does not keep. */
     comment: OptionalString,
     /** With needs-you: the comment's body (`--comment`), its question lines (`--ask`) and quick replies (`--option`). */
@@ -83,14 +85,21 @@ export const BotItemsComment = lazyZodSchema(() =>
 )
 
 export const BotItemsDone = lazyZodSchema(() =>
-  z.object({ ...Caller, item: Item, note: OptionalString })
+  z.object({
+    ...Caller,
+    item: Item,
+    note: OptionalString,
+    force: OptionalBoolean,
+    reason: OptionalString
+  })
 )
 
 export const BotItemsCancel = lazyZodSchema(() =>
   z.object({
     ...Caller,
     item: Item,
-    reason: requiredString('Canceling needs a reason: --reason "..."')
+    reason: requiredString("Canceling needs a reason: --reason '...'"),
+    force: OptionalBoolean
   })
 )
 
@@ -106,6 +115,17 @@ export const BotItemsLink = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsReassign = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    to: requiredString('Missing --to (use bot:<name> or owner).'),
+    chat: OptionalString,
+    note: OptionalString,
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
@@ -116,6 +136,8 @@ export const BotItemsList = lazyZodSchema(() =>
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
     link: OptionalString,
+    /** Every person's items, not only those of whom the calling chat is for. */
+    everyone: OptionalBoolean,
     limit: OptionalPositiveInt,
     cursor: OptionalString
   })
@@ -131,7 +153,11 @@ export const BotItemsShow = lazyZodSchema(() =>
   })
 )
 
-const Owner = { requestId: OptionalString }
+const Owner = {
+  requestId: OptionalString,
+  /** The bot whose items they are; a teammate's call names its shared bot. */
+  botId: OptionalString
+}
 
 /** The owner's panel: one bot's own items, open ones all, closed ones by page. */
 export const BotItemsOwnerList = lazyZodSchema(() =>
@@ -141,6 +167,10 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     chatId: OptionalString,
     /** Only these chats' items, counts included; a host before it ignores it, so one chat goes as `chatId`. */
     chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIST_CHATS_MAX).optional(),
+    /** Only one person's items, counts included: a teammate's account, or null for the owner's own. */
+    person: z.string().min(1).nullable().optional(),
+    /** Without `person`: everyone's, not the caller's default (a teammate's own), as `item list --everyone`. */
+    everyone: OptionalBoolean,
     closedCursor: OptionalString,
     /** Each item without its description, done means and close note; its own read has them. A host
      *  before it ignores these three and answers whole. */
@@ -158,6 +188,8 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
 export const BotItemsOwnerShow = lazyZodSchema(() =>
   z.object({
     item: Item,
+    /** The bot whose item it is; a teammate's call names its shared bot. */
+    botId: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
     before: OptionalString
@@ -168,7 +200,7 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
  *  `requestId` only to a host advertising BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY. */
 export const BotItemsOwnerComment = lazyZodSchema(() =>
   z
-    .object({
+    .strictObject({
       ...Owner,
       item: Item,
       text: z.string(),
@@ -220,11 +252,51 @@ export const BotItemsOwnerSnooze = lazyZodSchema(() =>
   })
 )
 
+export const BotItemsOwnerReassign = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    assignee: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('bot'), botId: requiredString('Missing bot') }),
+      z.object({ kind: z.literal('owner') })
+    ]),
+    note: OptionalString
+  })
+)
+
 export const BotItemsOwnerOpened = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot'),
     /** Optional upper bound (the newest event the view showed), so unseen later events stay unread. */
     seenEventId: OptionalString
+  })
+)
+
+const markSchema = () =>
+  z
+    .object({
+      seen: z.number().int().positive().optional(),
+      cleared: z.number().int().positive().optional(),
+      unread: z.number().int().positive().optional()
+    })
+    .strict()
+
+/** Activity's marks on the bot's items, by uid; null deletes one. The host keeps them for every device.
+ *  `prune`: items whose marks a device thinks no longer decide anything; the host drops only what its own items
+ *  say no longer does (`prunedBotItemActivityMark`), and never an item `marks` writes. Hosts advertising
+ *  BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY. */
+export const BotItemsOwnerMark = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot'),
+    marks: z
+      .record(z.string().min(1).max(200), markSchema().nullable())
+      .refine((marks) => Object.keys(marks).length <= BOT_ITEM_ACTIVITY_MARKS_PER_CALL, {
+        message: 'too_many_marks'
+      }),
+    prune: z
+      .array(z.string().min(1).max(200))
+      .max(BOT_ITEM_ACTIVITY_MARKS_PER_CALL, 'too_many_marks')
+      .optional()
   })
 )
 
