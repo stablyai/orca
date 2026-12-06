@@ -26,7 +26,7 @@ it('keeps the native decision and trigger without inventing an approval when the
   ).toBe(
     'Antigravity automatic review: escalated (auto).\noutside_workspace: The file is outside the active workspace.'
   )
-  const unavailable = 'Antigravity did not report an automatic review result or escalation reason.'
+  const unavailable = 'Antigravity automatic review result and escalation reason are unavailable.'
   expect(antigravityAutoReviewReason({})).toBe(unavailable)
   expect(
     antigravityAutoReviewReason({

@@ -263,7 +263,7 @@ export const antigravityAutoUnavailable = defineFixture({
       approval={{
         ...antigravityApproval,
         decisionReason:
-          'Antigravity did not report an automatic review result or escalation reason.',
+          'Antigravity automatic review result and escalation reason are unavailable.',
         automaticReview: { provider: 'antigravity', result: null }
       }}
       onChoose={() => {}}

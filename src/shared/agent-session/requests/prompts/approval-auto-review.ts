@@ -28,7 +28,7 @@ export function approvalAutoReviewText(
   if (!review.result) {
     return t(
       'nativeChat.approval.antigravityAutoReviewUnavailable',
-      'Antigravity did not report an automatic review result or escalation reason.'
+      'Antigravity automatic review result and escalation reason are unavailable.'
     )
   }
   const { decision, mode, trigger } = review.result

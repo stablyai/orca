@@ -1,5 +1,6 @@
 import {
   approvalAutoReviewText,
+  ApprovalAutoReviewSchema,
   type ApprovalAutoReview
 } from '../../../../../shared/agent-session/requests/prompts/approval-auto-review'
 /** A worker's permission prompt as its coordinator sees it: which option an answer picks, and the
@@ -20,7 +21,7 @@ import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/vie
 function redactAutoReview(review: ApprovalAutoReview): ApprovalAutoReview {
   const mask = (text: string) => replaceWrappedDispatchCapabilities(text).value
   const result = review.result
-  return {
+  const redacted = {
     ...review,
     result: result
       ? {
@@ -39,6 +40,9 @@ function redactAutoReview(review: ApprovalAutoReview): ApprovalAutoReview {
         }
       : null
   }
+  return (
+    ApprovalAutoReviewSchema.safeParse(redacted).data ?? { provider: review.provider, result: null }
+  )
 }
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */
