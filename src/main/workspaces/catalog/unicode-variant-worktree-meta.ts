@@ -163,6 +163,9 @@ function adoptOneTargetWindowsSeparators(
     )
     progress.pendingSepByRepo.set(repo.id, pending)
   }
+  if (pending.size === 0) {
+    return false
+  }
   const keyOf = (p: string): string => windowsDriveSeparatorKey(composeWorktreeId(repo.id, p))
   const hitKeys = new Set(gitWorktrees.map((r) => keyOf(r.path)).filter((k) => pending.has(k)))
   if (hitKeys.size === 0) {
