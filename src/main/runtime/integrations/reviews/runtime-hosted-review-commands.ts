@@ -203,7 +203,8 @@ export class RuntimeHostedReviewCommands {
       ...executionOptions
     })
     const review = read.review
-    if (review?.provider === 'github') {
+    // An empty URL can't be deduped, so every poll would count it again.
+    if (review?.url) {
       this.deps.recordCreated(repo.id, review.number, review.url)
     }
     return hostedReviewForBranchReply(read, args.reportReadOutcome)
