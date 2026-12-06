@@ -105,7 +105,8 @@ export async function provenRestartAdmitted(
   return (
     (await restartByProofRecorded(sessionId, ended)) &&
     destination !== null &&
-    (await chatListsNoOtherWriter(destination, sessionId, ended, DISPATCH_LISTING_WAIT_MS)) &&
+    (await chatListsNoOtherWriter(destination, sessionId, ended, DISPATCH_LISTING_WAIT_MS)) ===
+      true &&
     restartByProofMarked(sessionId, ended)
   )
 }

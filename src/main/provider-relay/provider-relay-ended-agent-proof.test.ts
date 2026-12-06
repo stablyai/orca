@@ -6,10 +6,12 @@ import {
   KeptProviderRelayUnreachableError,
   providerRelayRunLiveness,
   providerRelayRunUnknown,
+  registerReattachableProviderRelayAgent,
   settleListedEndedProviderRelay,
   withProviderRelayRebind
 } from './app-provider-relays'
 import { providerGroupAbsent } from '../provider-process/provider-group-orphan-guard'
+import { providerOwnerPidAbsent } from '../provider-process/provider-process-row-read'
 import { openTestDaemonOwnershipJournal } from './daemon-ownership-journal.test-fixture'
 import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
 import {
@@ -152,6 +154,26 @@ describeUnix('a run whose daemon start can never prove its ended agent closed', 
     await run.refused()
     // It ended the same unprovable way, with nothing left under its pid or in its group.
     await expect(run.host.close(late, undefined)).resolves.toBe(false)
+    await vi.waitFor(async () => {
+      await expect(run.launch('reattach')).resolves.toBeNull()
+    })
+  })
+
+  it('still refuses beside an ended relay of an agent that may leave a writer outside its group', async () => {
+    await journal.publish()
+    const run = await endedUnprovenRun('other-agent', goneAgent())
+    registerReattachableProviderRelayAgent('detaching-agent', { provider: 'codex' })
+    const other = await spawnTestRelay(run.host, run.dir, run.chatKey, 'detaching-agent')
+    await expect(run.host.close(other, undefined)).resolves.toBe(false)
+    const pid = run.placement.agent.pid
+    expect(run.host.list([other]).relays[0]).toMatchObject({ pid, treeCloseUnproven: true })
+    expect(providerOwnerPidAbsent(pid)).toBe(true)
+    expect(providerGroupAbsent(pid)).toBe(true)
+    await run.refused()
+
+    // Only its daemon's word ends that relay: once the tree is proven closed, the chat starts.
+    run.proveCloses()
+    await expect(run.host.close(other, undefined)).resolves.toBe(true)
     await vi.waitFor(async () => {
       await expect(run.launch('reattach')).resolves.toBeNull()
     })

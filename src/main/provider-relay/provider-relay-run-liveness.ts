@@ -226,9 +226,9 @@ async function decide(
         return 'unknown'
       }
       if (!alone) {
-        // Kept by its daemon start, and nothing of it is this app's to attach.
+        // Nothing here is this app's to attach. An unanswered listing can be retried.
         forget()
-        return 'kept'
+        return alone === null ? 'unknown' : 'kept'
       }
       if (client.protocolVersion === PROTOCOL_VERSION) {
         purpose.endedByProof?.(placement)

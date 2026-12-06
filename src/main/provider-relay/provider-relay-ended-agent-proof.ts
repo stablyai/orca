@@ -27,6 +27,7 @@ import {
   PROCESS_START_TIME_TOLERANCE_MS,
   readProcessStartTimeMs
 } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { providerRelayAgentEndsWithGroup } from './provider-relay-agent-capabilities'
 import { providerRelayChannel } from './provider-relay-channel'
 import { daemonLaunchArguments } from './provider-relay-daemon-launch-arguments'
 import { agentProvenGone } from './provider-relay-exit-probes'
@@ -106,27 +107,27 @@ export type ProviderRelayProvenEnd = Pick<RelayedPlacement, 'daemon' | 'relayId'
 
 /**
  * Nothing else this daemon start lists for the chat can still write to it: it lists no other
- * relay of the chat's, or each one ended, no app holds it, and no process is left under its
- * agent's pid or in the group that agent led. A pid means that only on a daemon start proven to
- * launch agents as groups it owns; on any other, a listed relay may still write. An earlier start
- * of the chat's whose reply was lost shows here once its daemon registered it, and keeps the chat
- * from starting another while it may run. An unanswered listing, or one under another daemon
- * start's name, proves nothing.
+ * relay of the chat's, or each one ended, no app holds it, its agent is one that ends with its
+ * process group, and no process is left under its agent's pid or in the group that agent led. A
+ * pid means that only on a daemon start proven to launch agents as groups it owns; on any other, a
+ * listed relay may still write. An earlier start of the chat's whose reply was lost shows here once
+ * its daemon registered it, and keeps the chat from starting another while it may run.
+ * False means a listed relay may still write. Null means there is no answer for this daemon start.
  */
 export async function chatListsNoOtherWriter(
   client: DaemonClient,
   chatKey: string,
   { daemon, relayId }: ProviderRelayProvenEnd,
   deadlineMs: number
-): Promise<boolean> {
+): Promise<boolean | null> {
   if (!speaksForDaemonStart(client, daemon)) {
-    return false
+    return null
   }
   const listed = await providerRelayChannel(client)
     .listChats([chatKey], deadlineMs)
     .catch(() => null)
   if (listed?.daemonInstance !== daemon.instance || !speaksForDaemonStart(client, daemon)) {
-    return false
+    return null
   }
   const others = listed.relays.filter(
     (info) => info.chatKey === chatKey && info.relayId !== relayId
@@ -136,14 +137,17 @@ export async function chatListsNoOtherWriter(
   }
   const owned = await withTimeout(daemonOwnsAgentGroups(client, daemon), deadlineMs, false)
   // The journal scan can outlast the client's hold on this start, and still name the old one.
-  return owned && speaksForDaemonStart(client, daemon) && others.every(relayCanWriteNoMore)
+  if (!speaksForDaemonStart(client, daemon)) {
+    return null
+  }
+  return owned && others.every(relayCanWriteNoMore)
 }
 
-/** A listed relay that ended, that no app holds, with no process under its pid or in its group. */
 function relayCanWriteNoMore(info: ProviderRelayInfo): boolean {
   return (
     info.exit !== null &&
     !info.attached &&
+    providerRelayAgentEndsWithGroup(info.agent) &&
     info.pid !== null &&
     providerOwnerPidAbsent(info.pid) &&
     providerGroupAbsent(info.pid)

@@ -280,6 +280,26 @@ describeUnix('a chat whose record says a start was admitted on proof', () => {
     await started(run)
   })
 
+  it('answers unknown, to be asked again, while its daemon gives no listing of the chat', async () => {
+    const run = await provenRun('no-listing')
+    markAdmittedOnProof(run)
+    await daemonDropsEndedRun(run)
+    const asked = () => providerRelayRunLiveness(run.record, { fresh: true, restart: true })
+
+    // No answer names no writer: the start is refused for now, and the ask is worth repeating.
+    run.setChatListing('unanswered')
+    await expect(asked()).resolves.toBe('unknown')
+    await refused(run)
+    // A listing under another daemon start's name is no answer about this one either.
+    run.setChatListing({ as: 'another-daemon-start' })
+    await expect(asked()).resolves.toBe('unknown')
+    await refused(run)
+
+    run.setChatListing('answered')
+    await expect(asked()).resolves.toBe('gone')
+    await started(run)
+  })
+
   it('keeps an ended sibling on a daemon start not proven to launch groups', async () => {
     // No record in the ownership journal: the pid that start lists may be a supervisor's, whose
     // exit says nothing about the agent under it.
