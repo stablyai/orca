@@ -1,7 +1,14 @@
 // With "WSL distros as hosts" off, no runtime call makes a saved host's first connect this session,
 // whatever it is; once the host reached Ready, calls reconnect it as before.
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { ensureWslHostForRuntimeCall, type WslHostRuntimeCallPort } from './wsl-host-runtime-call'
+import {
+  forgetWslHostSwitchOffStateRead,
+  resetWslHostSwitchOffStateReadsForTests,
+  takeWslHostSwitchOffStateRead
+} from './wsl-host-switch-off-gate'
+
+beforeEach(() => resetWslHostSwitchOffStateReadsForTests())
 
 const ENVIRONMENT_ID = 'wsl:ubuntu-58300'
 const BY_HAND = 'The WSL host Ubuntu isn’t connected. Connect it in Settings → Remote Orca Servers.'
@@ -90,4 +97,11 @@ it('offers Start for a never-connected host whose distro is stopped', async () =
   await expect(ensureWslHostForRuntimeCall(environmentId, value)).rejects.toThrow('stopped')
   expect(publishStopped).toHaveBeenCalledOnce()
   expect(connect).not.toHaveBeenCalled()
+})
+
+it('reads a removed host afresh if it is added again', () => {
+  expect(takeWslHostSwitchOffStateRead('wsl:readd-58300')).toBe(true)
+  expect(takeWslHostSwitchOffStateRead('wsl:readd-58300')).toBe(false)
+  forgetWslHostSwitchOffStateRead('wsl:readd-58300')
+  expect(takeWslHostSwitchOffStateRead('wsl:readd-58300')).toBe(true)
 })

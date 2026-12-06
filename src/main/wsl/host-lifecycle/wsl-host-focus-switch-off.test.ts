@@ -1,12 +1,13 @@
 // @orca-isolated-worker -- vi.mock replaces the host records the service reads and writes.
 // With "WSL distros as hosts" off, only Connect makes a saved host's first connect this session;
 // a host that reached Ready reconnects, resumes and wakes as before.
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { WslHostService } from './wsl-host-service'
 import { noteWslHostIdleStop } from './wsl-host-idle-stop'
+import { resetWslHostSwitchOffStateReadsForTests } from './wsl-host-switch-off-gate'
 import type * as ConnectionRecord from './wsl-host-connection-record'
 
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
@@ -23,6 +24,8 @@ vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
     }
   ]
 }))
+
+beforeEach(() => resetWslHostSwitchOffStateReadsForTests())
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service only stores it
 const connection = {} as WslOrcadConnection

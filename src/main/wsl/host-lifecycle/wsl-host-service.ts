@@ -7,7 +7,7 @@ import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import { wakeWslHost } from './wsl-host-focus-reachability'
 import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
-import { wslHostFocusRefused } from './wsl-host-switch-off-gate'
+import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
@@ -159,6 +159,7 @@ export class WslHostService {
     }
     this.visible.delete(environmentId)
     this.parked.delete(environmentId)
+    forgetWslHostSwitchOffStateRead(environmentId)
     this.connectionChanges.delete(wslDistroHolderKey(record.distro))
     this.board.delete(environmentId)
     await this.deps.removed(environmentId)

@@ -32,3 +32,13 @@ export function takeWslHostSwitchOffStateRead(environmentId: string): boolean {
   stateRead.add(environmentId)
   return true
 }
+
+/** A removed host's read goes with it: one added again later reads its distro afresh. */
+export function forgetWslHostSwitchOffStateRead(environmentId: string): void {
+  stateRead.delete(environmentId)
+}
+
+/** Test-only: forget every host's read. */
+export function resetWslHostSwitchOffStateReadsForTests(): void {
+  stateRead.clear()
+}
