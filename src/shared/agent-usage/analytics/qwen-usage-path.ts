@@ -1,6 +1,13 @@
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../file-access/absolute-dir-override'
+import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
+
+/** Drop trailing separators so `~/.qwen` and `~/.qwen/` share one scan root. */
+function canonicalizeQwenScanRoot(path: string): string {
+  const trimmed = path.replace(/[/\\]+$/, '')
+  return trimmed.length > 0 ? trimmed : path
+}
 
 /** Qwen resolves `~/` and `~\` on every platform before applying absolute-path rules. */
 function expandLeadingHomePath(input: string, home: string): string {
@@ -54,18 +61,26 @@ export function resolveQwenScanRoots(
   home: string = homedir(),
   managedAccountHomes: readonly string[] = []
 ): string[] {
-  const roots = new Set<string>()
-  roots.add(resolveQwenHomeDir(env, home))
+  // Comparison keys collapse trailing-slash / case variants; values keep a usable FS path.
+  const rootsByKey = new Map<string, string>()
+  const addRoot = (raw: string): void => {
+    const canonical = canonicalizeQwenScanRoot(raw)
+    const key = normalizeRuntimePathForComparison(canonical)
+    if (!rootsByKey.has(key)) {
+      rootsByKey.set(key, canonical)
+    }
+  }
+  addRoot(resolveQwenHomeDir(env, home))
   const runtimeOnly = expandLeadingHomePath(env.QWEN_RUNTIME_DIR?.trim() ?? '', home)
   const runtimeDir = resolveAbsoluteDirOverride(runtimeOnly, '', process.platform)
   if (runtimeDir) {
-    roots.add(runtimeDir)
+    addRoot(runtimeDir)
   }
   for (const accountHome of managedAccountHomes) {
     const trimmed = accountHome.trim()
     if (trimmed) {
-      roots.add(trimmed)
+      addRoot(trimmed)
     }
   }
-  return [...roots].sort((left, right) => left.localeCompare(right))
+  return [...rootsByKey.values()].sort((left, right) => left.localeCompare(right))
 }

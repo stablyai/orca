@@ -34,4 +34,16 @@ describe('resolveQwenHomeDir', () => {
       [join(home, '.qwen'), managed, runtime].sort()
     )
   })
+
+  it('collapses a trailing-slash QWEN_RUNTIME_DIR that matches QWEN_HOME', () => {
+    // Skip Windows: drive-letter roots and separators differ from this POSIX alias case.
+    if (process.platform === 'win32') {
+      return
+    }
+    const home = '/Users/me'
+    const qwenHome = join(home, '.qwen')
+    expect(
+      resolveQwenScanRoots({ QWEN_HOME: qwenHome, QWEN_RUNTIME_DIR: `${qwenHome}/` }, home)
+    ).toEqual([qwenHome])
+  })
 })

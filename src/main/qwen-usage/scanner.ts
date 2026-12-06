@@ -267,18 +267,37 @@ export async function scanQwenUsageFiles(
     }
     try {
       const attributionRefresh = previous ? indexNowResolvesSessions(previous, cwdBySession) : false
+      // Worktree reread markers and deferred reclaim need a full parse, not append-only resume.
+      const mustFullReparse =
+        attributionRefresh ||
+        (previous !== undefined &&
+          (previous.mtimeMs < 0 ||
+            previous.size < 0 ||
+            (lostOwnerPath && previous.hasDeferredClaims !== false)))
+      const previousForParse =
+        attributionRefresh || !previous
+          ? undefined
+          : mustFullReparse
+            ? { ...previous, parseCheckpoint: null }
+            : previous
       const processed = await parseQwenUsageFile({
         info: file,
         cwdBySession,
         resolveWorktree,
         claimEventKey: claimFor(file.path),
-        previous: attributionRefresh ? undefined : previous
+        previous: previousForParse
       })
       processedByPath.set(file.path, {
         ...processed,
         cwdIndexFingerprint
       })
     } catch {
+      // Drop claims from the failed attempt so another shard can still own those events.
+      for (const [eventKey, owner] of eventOwnerByKey) {
+        if (owner === file.path) {
+          eventOwnerByKey.delete(eventKey)
+        }
+      }
       // Retry vanished or unreadable shards on the next scan.
     }
     onFilesScanned?.(1)

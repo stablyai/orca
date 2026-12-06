@@ -137,7 +137,13 @@ const REREAD_MTIME_MS = -1
 /** Keeps the record, so ownership and deleted-owner checks still see it, but forces a full re-read. */
 function markForReread<T>(source: T): T {
   return typeof source === 'object' && source !== null
-    ? { ...source, mtimeMs: REREAD_MTIME_MS, parseResumeState: null }
+    ? {
+        ...source,
+        mtimeMs: REREAD_MTIME_MS,
+        // Codex/Muse resume + Qwen checkpoint must both clear or append-only resume keeps stale attribution.
+        parseResumeState: null,
+        parseCheckpoint: null
+      }
     : source
 }
 

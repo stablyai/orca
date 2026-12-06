@@ -241,7 +241,12 @@ async function buildIndexUncached(
   parseCountForTests += 1
   const cwdBySession = new Map<string, string | null>()
   for (const runtimeRoot of qwenHomes) {
-    await indexUsageRecordJsonl(join(runtimeRoot, 'usage_record.jsonl'), cwdBySession)
+    // Attribution hints are best-effort; a bad usage_record must not abort token-shard scans.
+    try {
+      await indexUsageRecordJsonl(join(runtimeRoot, 'usage_record.jsonl'), cwdBySession)
+    } catch (error) {
+      console.warn('[qwen-usage] Could not read usage_record.jsonl attribution hints:', error)
+    }
     await indexProjectChats(runtimeRoot, cwdBySession)
   }
   return { cwdBySession, fingerprint }

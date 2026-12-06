@@ -20,6 +20,22 @@ afterEach(() => {
 })
 
 describe('buildQwenSessionCwdIndex', () => {
+  it('keeps indexing project chats when usage_record.jsonl is unreadable', async () => {
+    const qwenHome = join(root, 'qwen-home')
+    const chatsDir = join(qwenHome, 'projects', 'app', 'chats')
+    mkdirSync(chatsDir, { recursive: true })
+    // Directory where a file is expected: readJsonl would throw EISDIR without the guard.
+    mkdirSync(join(qwenHome, 'usage_record.jsonl'))
+    writeFileSync(
+      join(chatsDir, 'sess-ok.jsonl'),
+      `${JSON.stringify({ cwd: join(root, 'repo') })}\n`,
+      'utf8'
+    )
+
+    const index = await buildQwenSessionCwdIndex([qwenHome])
+    expect(index.cwdBySession.get('sess-ok')).toBe(join(root, 'repo'))
+  })
+
   it('skips full history re-parse when attribution sources are unchanged', async () => {
     const qwenHome = join(root, 'qwen-home')
     const chatsDir = join(qwenHome, 'projects', 'app', 'chats')

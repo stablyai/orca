@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveQwenScanRoots } from '../../shared/agent-usage/analytics/qwen-usage-path'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 
 const TOKEN_USAGE_FILE = /^token-usage-\d{4}-\d{2}\.jsonl$/i
 
@@ -16,14 +17,19 @@ function isMissingPathError(error: unknown): boolean {
 export async function listQwenTokenUsageFiles(
   qwenHomes: readonly string[] = resolveQwenScanRoots()
 ): Promise<QwenTokenUsageFileRef[]> {
-  const paths: QwenTokenUsageFileRef[] = []
+  // Dedupe by comparison key so alias roots (trailing slash, same inode path) do not double-merge.
+  const pathsByKey = new Map<string, QwenTokenUsageFileRef>()
   for (const runtimeRoot of qwenHomes) {
     const usageDir = join(runtimeRoot, 'usage')
     try {
       const entries = await readdir(usageDir, { withFileTypes: true })
       for (const entry of entries) {
         if (entry.isFile() && TOKEN_USAGE_FILE.test(entry.name)) {
-          paths.push({ path: join(usageDir, entry.name) })
+          const path = join(usageDir, entry.name)
+          const key = normalizeRuntimePathForComparison(path)
+          if (!pathsByKey.has(key)) {
+            pathsByKey.set(key, { path })
+          }
         }
       }
     } catch (error) {
@@ -32,5 +38,5 @@ export async function listQwenTokenUsageFiles(
       }
     }
   }
-  return paths.sort((left, right) => left.path.localeCompare(right.path))
+  return [...pathsByKey.values()].sort((left, right) => left.path.localeCompare(right.path))
 }
