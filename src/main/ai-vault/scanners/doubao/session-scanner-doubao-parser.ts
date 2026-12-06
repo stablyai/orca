@@ -5,6 +5,7 @@ import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-va
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
+import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import {
   createAccumulator,
   finalizeSession,
@@ -20,9 +21,10 @@ type ParserSessionOptions = {
 }
 
 /**
- * One Doubao session, as Orca materialises it from `doubao --export <id>`: a header row naming the
- * session, then one `{query, response}` row per turn. Doubao's own folders hold no transcript, so
- * the export is the only readable form.
+ * One Doubao session, as the exporter writes it beside the session's folder: a header row naming
+ * the session, then one `{query, response}` row per turn. Doubao's own folders hold no transcript,
+ * so this file is the only readable form. A file that is a bare `--export` array is read the same
+ * way, so either shape lists.
  */
 export type DoubaoSessionParseState = {
   accumulator: ReturnType<typeof createAccumulator>
@@ -52,8 +54,54 @@ export function createDoubaoSessionParseState(
   }
 }
 
+function consumeTurn(state: DoubaoSessionParseState, turn: Record<string, unknown>): void {
+  const { accumulator } = state
+  if (typeof turn.query === 'string' && turn.query.trim()) {
+    addSessionText(accumulator, {
+      role: 'user',
+      text: turn.query,
+      timestamp: turn.timestamp,
+      seedFirstUserPrompt: true
+    })
+    accumulator.messageCount += 1
+    state.firstUserTitle ??= normalizeTitleText(turn.query)
+  }
+  if (typeof turn.response === 'string' && turn.response.trim()) {
+    addSessionText(accumulator, {
+      role: 'assistant',
+      text: turn.response,
+      timestamp: turn.timestamp
+    })
+    accumulator.messageCount += 1
+  }
+}
+
 export function consumeDoubaoSessionLine(state: DoubaoSessionParseState, line: string): void {
-  const record = parseJsonObject(line)
+  const trimmed = line.trim()
+  if (!trimmed) {
+    return
+  }
+  // `doubao --export` prints a bare array; the exporter writes the same turns as rows.
+  if (trimmed.startsWith('[')) {
+    let turns: unknown
+    try {
+      turns = JSON.parse(trimmed)
+    } catch {
+      return
+    }
+    if (!Array.isArray(turns)) {
+      return
+    }
+    for (const turn of turns) {
+      const record = parseJsonObject(JSON.stringify(turn))
+      if (record) {
+        consumeTurn(state, record)
+      }
+    }
+    return
+  }
+
+  const record = parseJsonObject(trimmed)
   if (!record) {
     return
   }
@@ -75,27 +123,7 @@ export function consumeDoubaoSessionLine(state: DoubaoSessionParseState, line: s
     return
   }
 
-  if (typeof record.query !== 'string' && typeof record.response !== 'string') {
-    return
-  }
-  if (typeof record.query === 'string' && record.query.trim()) {
-    addSessionText(accumulator, {
-      role: 'user',
-      text: record.query,
-      timestamp: record.timestamp,
-      seedFirstUserPrompt: true
-    })
-    accumulator.messageCount += 1
-    state.firstUserTitle ??= normalizeTitleText(record.query)
-  }
-  if (typeof record.response === 'string' && record.response.trim()) {
-    addSessionText(accumulator, {
-      role: 'assistant',
-      text: record.response,
-      timestamp: record.timestamp
-    })
-    accumulator.messageCount += 1
-  }
+  consumeTurn(state, record)
 }
 
 export function finalizeDoubaoSessionParseState(
@@ -118,15 +146,24 @@ export function finalizeDoubaoSessionParseState(
 export async function parseDoubaoSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
   const lines = createInterface({
     input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
     crlfDelay: Infinity
   })
   const state = createDoubaoSessionParseState(file, messages)
-  for await (const line of lines) {
-    consumeDoubaoSessionLine(state, line)
+  try {
+    for await (const line of lines) {
+      throwIfAiVaultScanCancelled(signal)
+      consumeDoubaoSessionLine(state, line)
+      // Background indexing discards its byte budget, so bound the queue on every line.
+      await (messages?.drain?.() ?? Promise.resolve())
+    }
+  } finally {
+    lines.close()
   }
+  throwIfAiVaultScanCancelled(signal)
   return finalizeDoubaoSessionParseState(state, platform)
 }

@@ -12,6 +12,7 @@
   "scripts": {
     "check:dependencies": "pnpm run build:packages && node config/scripts/dependency-security/audit-tools/check-dependency-security.mjs",
     "install:release": "pnpm install --frozen-lockfile --cpu=current,x64,arm64",
+    "doubao:sessions": "node scripts/doubao-sessions.mjs",
     "audit:perf": "oxlint --config config/oxlint-performance-audit.json --format json src",
     "eval:bot-automations": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && vitest run --config config/vitest.bot-automation-eval.config.ts",
     "eval:bot-orchestration": "node config/scripts/workspace-package-build/build-workspace-packages.mjs && vitest run --config config/vitest.bot-orchestration-eval.config.ts",

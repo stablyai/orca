@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
 import { createInterface } from 'node:readline'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import {
   consumeDoubaoSessionLine,
@@ -7,6 +10,7 @@ import {
   doubaoSessionId,
   finalizeDoubaoSessionParseState
 } from './session-scanner-doubao-parser'
+import { DOUBAO_EXPORT_FILE, doubaoSessionsRootDirs } from './session-scanner-doubao-paths'
 
 const FILE = {
   path: '/tmp/.sessions/38458604753672194/orca-export.jsonl',
@@ -20,6 +24,14 @@ function parse(lines: string[]) {
     consumeDoubaoSessionLine(state, line)
   }
   return finalizeDoubaoSessionParseState(state, 'darwin')
+}
+
+function cliHome(layout: string[]): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-doubao-'))
+  for (const relative of layout) {
+    mkdirSync(join(root, relative), { recursive: true })
+  }
+  return root
 }
 
 it('names a session by its folder, since the export inside is always the same file', () => {
@@ -46,6 +58,17 @@ it('reads the header and each query/response turn into one session', () => {
   expect(session?.filePath).toBe(FILE.path)
 })
 
+it('reads a bare `doubao --export` array as well as the exported rows', () => {
+  const session = parse([
+    JSON.stringify([
+      { query: '一', response: '二' },
+      { query: '三', response: '四' }
+    ])
+  ])
+
+  expect(session?.messageCount).toBe(4)
+})
+
 it('falls back to the first question when the export has no title', () => {
   const session = parse([JSON.stringify({ query: '第一个问题是什么？', response: '这就是。' })])
 
@@ -66,20 +89,32 @@ it('streams the same turns through readline as the scanner does', async () => {
   expect(finalizeDoubaoSessionParseState(state, 'darwin')?.messageCount).toBe(2)
 })
 
-it('finds the export beside every Doubao session folder this machine has', async () => {
-  const { readdirSync } = await import('node:fs')
-  const { doubaoSessionsRootDirs, DOUBAO_EXPORT_FILE } =
-    await import('./session-scanner-doubao-paths')
-  const roots = doubaoSessionsRootDirs()
-  if (roots.length === 0) {
-    return
-  }
-  const files = roots.flatMap((root) =>
-    readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => `${root}/${entry.name}/${DOUBAO_EXPORT_FILE}`)
-  )
-  expect(roots.length).toBeGreaterThan(0)
-  expect(roots[0]).toContain('agent_mode')
-  expect(files.length).toBeGreaterThan(0)
+it('reports no session roots before Doubao has ever been signed in', () => {
+  expect(doubaoSessionsRootDirs(cliHome([]))).toEqual([])
+})
+
+it('skips an account whose workspace has no sessions folder yet', () => {
+  const home = cliHome(['agent_mode/acct-a/workspace'])
+
+  expect(doubaoSessionsRootDirs(home)).toEqual([])
+})
+
+it('returns an empty sessions folder, which yields no sessions rather than a missing path', () => {
+  const home = cliHome(['agent_mode/acct-a/workspace/.sessions'])
+
+  const roots = doubaoSessionsRootDirs(home)
+
+  expect(roots).toHaveLength(1)
+  expect(roots[0]).toBe(join(home, 'agent_mode/acct-a/workspace/.sessions'))
+})
+
+it('finds the export inside a sessions folder that holds sessions', () => {
+  const session = 'agent_mode/acct-a/workspace/.sessions/session-a'
+  const home = cliHome([session, `agent_mode/second/workspace/.sessions`])
+  writeFileSync(join(home, session, DOUBAO_EXPORT_FILE), '')
+
+  const roots = doubaoSessionsRootDirs(home)
+
+  expect(roots).toHaveLength(2)
+  expect(roots[0]).toBe(join(home, 'agent_mode/acct-a/workspace/.sessions'))
 })

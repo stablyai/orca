@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Doubao keeps one login, and its session folders, per OS user under this root. */
@@ -11,9 +11,10 @@ export const DOUBAO_EXPORT_FILE = 'orca-export.jsonl'
 /**
  * `<cli home>/agent_mode/<account>/workspace/.sessions`, one root per signed-in account.
  * Doubao stores conversation bodies on its server, so only folders holding an export have one.
+ * An account that has not run a session yet has no `.sessions` folder, and is skipped.
  */
-export function doubaoSessionsRootDirs(): string[] {
-  const agentMode = join(DOUBAO_CLI_HOME, 'agent_mode')
+export function doubaoSessionsRootDirs(cliHome: string = DOUBAO_CLI_HOME): string[] {
+  const agentMode = join(cliHome, 'agent_mode')
   let accounts: string[]
   try {
     accounts = readdirSync(agentMode, { withFileTypes: true })
@@ -22,5 +23,7 @@ export function doubaoSessionsRootDirs(): string[] {
   } catch {
     return []
   }
-  return accounts.map((account) => join(agentMode, account, 'workspace', '.sessions'))
+  return accounts
+    .map((account) => join(agentMode, account, 'workspace', '.sessions'))
+    .filter((sessions) => existsSync(sessions))
 }
