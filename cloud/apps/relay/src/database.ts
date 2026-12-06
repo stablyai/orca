@@ -745,6 +745,10 @@ export const POSTGRES_SCHEMA_MIGRATIONS = [
   // hold, and the origin it switches to (NULL: the edge's own URL). Same catalog-only shape.
   `ALTER TABLE relay_edge_host_regions ADD COLUMN IF NOT EXISTS pending_epoch BIGINT`,
   `ALTER TABLE relay_edge_host_regions ADD COLUMN IF NOT EXISTS pending_cell_url TEXT`,
+  // A wipe the sticky edge check owes this row (edge-relay.ts preVerifySticky): the row epoch whose
+  // verify push may have applied over another account's data. Same catalog-only shape; directors
+  // without the flag neither read nor write it.
+  `ALTER TABLE relay_edge_host_regions ADD COLUMN IF NOT EXISTS wipe_owed_epoch BIGINT`,
   // Deferrable DROP: one boot must win ACCESS EXCLUSIVE against continuous writes; restarting 28 directors would repeat the lock queue. Once absent, catalog precheck skips it.
   `-- schema-deferrable: one boot has to win ACCESS EXCLUSIVE on a table written ~475/s
    DROP INDEX IF EXISTS relay_assignment_activity_expiry`,
@@ -1491,7 +1495,8 @@ async function applySchema(database: RelayDatabase): Promise<void> {
     ['relay_cell_connection_limits', 'reported_hard_cap', 'BIGINT'],
     ['relay_edge_host_regions', 'cell_url', 'TEXT'],
     ['relay_edge_host_regions', 'pending_epoch', 'BIGINT'],
-    ['relay_edge_host_regions', 'pending_cell_url', 'TEXT']
+    ['relay_edge_host_regions', 'pending_cell_url', 'TEXT'],
+    ['relay_edge_host_regions', 'wipe_owed_epoch', 'BIGINT']
   ]) {
     const columns = await database.query('SELECT name FROM pragma_table_info(?)', [table])
     if (!columns.some((existing) => existing.name === column)) {

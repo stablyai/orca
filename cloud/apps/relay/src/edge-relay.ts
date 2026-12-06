@@ -76,7 +76,8 @@ export const EDGE_STICKY_VERIFY_CONCURRENCY = 2
 // Another account recorded on the edge for this host that asked this recently may still be
 // connected (a connected desktop asks about hourly): its hold is left alone, as today, so two
 // accounts live on one host id never wipe each other back and forth. A holder this check cannot see
-// (no region record, row off the edge) has stopped asking here, and is reclaimable.
+// is reclaimable: its row left the edge, or it has no region record (a keep-only ask writes none, so
+// that holder may still be connected; it then takes the object back at its own next re-ask).
 export const EDGE_STICKY_HOLDER_LIVE_MS = 3 * 60 * 60_000
 // A host the edge just verified ('unchanged') is not pushed again for this long.
 export const EDGE_STICKY_VERIFIED_TTL_MS = 2 * 60_000
@@ -84,6 +85,11 @@ const EDGE_STICKY_VERIFIED_MAX = 4_096
 // relay-edge object-store.ts EXPORT_FREEZE_MS: an export freezes the object this long. A host this
 // director exported within it may be mid-leave, and a same-epoch push would lift that freeze.
 export const EDGE_EXPORT_FREEZE_MS = 30_000
+
+// The sticky check's answer from the edge, for the row's epoch it was made at. 'wipe': the object
+// may name this row over another account's data (an 'applied' verify, or a wipe still owed).
+// 'held': another placement or a newer epoch holds it ('stale' or 'conflict').
+type StickyVerdict = { epoch: number; kind: 'wipe' | 'held'; floor: number }
 
 export type EdgeRelayConfig = {
   cellUrl: string
@@ -697,6 +703,7 @@ export class EdgeAssignments {
         [identity.userId, identity.relayHostId, region ?? RELAY_DEFAULT_REGION, now]
       )
     }
+    const verdict = await this.preVerifySticky(identity, { region })
     return await this.database.transaction(async (transaction) => {
       let rows: SqlRow[]
       try {
@@ -746,7 +753,7 @@ export class EdgeAssignments {
       }
       if (text(row, 'cell_id') === EDGE_CELL_ID) {
         const rowEpoch = integer(row, 'assignment_epoch')
-        const displaced = await this.displacedBy(transaction, identity, row, now, false, { region })
+        const displaced = await this.displacedBy(transaction, identity, row, now, false, verdict)
         if (displaced !== undefined) {
           const pushed = await this.reclaim(
             transaction,
@@ -1021,6 +1028,7 @@ export class EdgeAssignments {
         [identity.userId, identity.relayHostId, region ?? RELAY_DEFAULT_REGION, now, cellUrl ?? null]
       )
     }
+    const verdict = await this.preVerifySticky(identity, { region, viaFrontDoor: placeApac })
     return await this.database.transaction(async (transaction) => {
       let rows: SqlRow[]
       try {
@@ -1088,10 +1096,7 @@ export class EdgeAssignments {
         // object it would leave that account's data under this one. Above the pending epoch too.
         // A pending switch is always checked, however old the row's last ask: finishing it would
         // otherwise push above another account's epoch without wiping that account's data.
-        const displaced = await this.displacedBy(transaction, identity, row, now, pendingEpoch !== undefined, {
-          region,
-          viaFrontDoor: placeApac
-        })
+        const displaced = await this.displacedBy(transaction, identity, row, now, pendingEpoch !== undefined, verdict)
         if (displaced !== undefined) {
           // Origin as the sticky rule below: only a real reconnect takes the route's choice.
           const recorded = this.allowedFrontDoor(recordRow?.cell_url)
@@ -1337,11 +1342,11 @@ export class EdgeAssignments {
     row: SqlRow,
     now: number,
     always = false,
-    push: { region?: RelayRegion; viaFrontDoor?: boolean } = {}
+    verdict?: StickyVerdict
   ): Promise<number | undefined> {
     if (!this.admin) { return undefined }
     if (!always && this.config.stickyVerify === true) {
-      return await this.verifyStickyOnEdge(transaction, identity, row, now, push)
+      return await this.applyStickyVerdict(transaction, identity, row, now, verdict)
     }
     if (!always) {
       if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
@@ -1373,46 +1378,65 @@ export class EdgeAssignments {
   }
 
 
-  // ORCA_RELAY_EDGE_STICKY_VERIFY=1: the sticky check asks the edge. Only when the row's own last
-  // ask is within EDGE_DISPLACED_CHECK_WINDOW_MS (a refused desktop re-asks within seconds; a
-  // healthy one about hourly), the row's own placement is pushed again with no devices: the edge's
-  // retried-push path. 'unchanged': the object verifies this row (not pushed again for
+  // ORCA_RELAY_EDGE_STICKY_VERIFY=1: the sticky check asks the edge, before the ask's transaction
+  // (preVerifySticky) so its durable marker commits on its own. Only when the row's own last ask is
+  // within EDGE_DISPLACED_CHECK_WINDOW_MS (a refused desktop re-asks within seconds; a healthy one
+  // about hourly), the row's own placement is pushed again with no devices: the edge's retried-push
+  // path. 'unchanged': the object verifies this row (not pushed again for
   // EDGE_STICKY_VERIFIED_TTL_MS). 'applied': the object was behind and now names this row over its
   // old host data, so it is reclaimed (wiped). 'stale' or 'conflict': the object holds a newer epoch
   // or another placement, another account's or this account's own push whose move rolled back, so it
   // is reclaimed (wiped) above the edge's epoch, unless another account recorded on the edge for
-  // this host asked within EDGE_STICKY_HOLDER_LIVE_MS. Never while the host may be mid-leave or mid-move: a
-  // migration lease on the row, a pending switch recorded, or this director's own export within its
-  // freeze, since a same-epoch push lifts an export's freeze. (Another director's export can still
-  // overlap; its freeze ends on its own within EDGE_EXPORT_FREEZE_MS and its leave then fences.)
+  // this host asked within EDGE_STICKY_HOLDER_LIVE_MS. Never while the host may be mid-leave or
+  // mid-move: a migration lease on the row, a pending switch recorded, or this director's own export
+  // within its freeze, since a same-epoch push lifts an export's freeze. (Another director's export
+  // can still overlap; its freeze ends on its own within EDGE_EXPORT_FREEZE_MS and its leave then
+  // fences.)
+  //
+  // Wipe owed: before each verify push, relay_edge_host_regions.wipe_owed_epoch is set to the row's
+  // epoch in its own statement, and cleared only once the edge answered 'unchanged' (nothing moved),
+  // 'stale' or 'conflict' (the push changed nothing), or a reclaim's wiped push committed. A push
+  // that may have applied (answered 'applied', failed, or a crash before the answer) leaves it set,
+  // and an ask of a row whose marker names its epoch is reclaimed with a wipe whatever its window,
+  // budget or verify cache: the object may name this row over another account's devices.
   private stickyChecks = { second: -1, used: 0 }
   private verifyCalls = 0
   private readonly stickyVerified = new Map<string, { epoch: number; at: number }>()
   private readonly ownExports = new Map<string, number>()
   readonly stickyCounters = new StickyVerifyCounters(() => this.now())
 
-  private async verifyStickyOnEdge(
-    transaction: RelayDatabase,
+  private async preVerifySticky(
     identity: Identity,
-    row: SqlRow,
-    now: number,
     push: { region?: RelayRegion; viaFrontDoor?: boolean }
-  ): Promise<number | undefined> {
-    if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
+  ): Promise<StickyVerdict | undefined> {
+    if (this.config.stickyVerify !== true || !this.admin) { return undefined }
+    const now = this.now()
+    const row = (
+      await this.database.query(
+        `SELECT a.cell_id, a.assignment_epoch, a.last_activity_at, a.migration_leases,
+                r.user_id AS recorded, r.pending_epoch, r.wipe_owed_epoch
+         FROM relay_assignments a
+         LEFT JOIN relay_edge_host_regions r ON r.user_id = a.user_id AND r.relay_host_id = a.relay_host_id
+         WHERE a.user_id = ? AND a.relay_host_id = ?`,
+        [identity.userId, identity.relayHostId]
+      )
+    )[0]
+    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) { return undefined }
     const rowEpoch = integer(row, 'assignment_epoch')
+    const owed = row.wipe_owed_epoch
+    if (owed !== null && owed !== undefined && integer(row, 'wipe_owed_epoch') === rowEpoch) {
+      return { epoch: rowEpoch, kind: 'wipe', floor: rowEpoch }
+    }
+    if (now - integer(row, 'last_activity_at') > EDGE_DISPLACED_CHECK_WINDOW_MS) { return undefined }
     const key = `${identity.userId}\0${identity.relayHostId}`
     const verified = this.stickyVerified.get(key)
     if (verified && verified.epoch === rowEpoch && now - verified.at < EDGE_STICKY_VERIFIED_TTL_MS) { return undefined }
     const exportedAt = this.ownExports.get(identity.relayHostId)
-    const pending = (
-      await transaction.query(
-        `SELECT pending_epoch FROM relay_edge_host_regions WHERE user_id = ? AND relay_host_id = ?`,
-        [identity.userId, identity.relayHostId]
-      )
-    )[0]?.pending_epoch
     if (
+      // No region record: no marker can be kept for it, so it is never pushed here.
+      row.recorded === null || row.recorded === undefined ||
       integer(row, 'migration_leases') > 0 ||
-      (pending !== null && pending !== undefined) ||
+      (row.pending_epoch !== null && row.pending_epoch !== undefined) ||
       (exportedAt !== undefined && now - exportedAt < EDGE_EXPORT_FREEZE_MS)
     ) {
       this.stickyCounters.record('leave_skip')
@@ -1420,19 +1444,21 @@ export class EdgeAssignments {
     }
     const second = Math.floor(now / 1000)
     if (this.stickyChecks.second !== second) { this.stickyChecks = { second, used: 0 } }
-    if (this.stickyChecks.used >= EDGE_STICKY_VERIFY_PER_SECOND) {
+    if (this.stickyChecks.used >= EDGE_STICKY_VERIFY_PER_SECOND || this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY) {
       this.stickyCounters.record('budget_skip')
       return undefined
     }
     this.stickyChecks.used += 1
-    if (this.verifyCalls >= EDGE_STICKY_VERIFY_CONCURRENCY) {
-      this.stickyCounters.record('budget_skip')
-      return undefined
-    }
+    const marker = (epoch: number | null) =>
+      this.database.query(
+        `UPDATE relay_edge_host_regions SET wipe_owed_epoch = ? WHERE user_id = ? AND relay_host_id = ?`,
+        [epoch, identity.userId, identity.relayHostId]
+      )
+    await marker(rowEpoch)
     let result
     this.verifyCalls += 1
     try {
-      result = await this.admin!.assign(
+      result = await this.admin.assign(
         {
           ...identity,
           cellId: EDGE_CELL_ID,
@@ -1442,7 +1468,8 @@ export class EdgeAssignments {
         { timeoutMs: EDGE_ADMIN_LOCKED_TIMEOUT_MS }
       )
     } catch (error) {
-      if (error instanceof EdgeAdminUnavailableError || error instanceof EdgeMoveDeferredError) {
+      // The push may have landed: the marker stays, and the next ask reclaims with a wipe.
+      if (error instanceof EdgeAdminUnavailableError) {
         this.stickyCounters.record('edge_unreachable')
         return undefined
       }
@@ -1450,16 +1477,14 @@ export class EdgeAssignments {
     } finally {
       this.verifyCalls -= 1
     }
-    // 'applied': the object held an older epoch (or none: emptied and started over) and now names
-    // this row while keeping whatever host data it had, possibly an earlier account's devices and
-    // credentials. Reclaimed with a wipe at once, whoever held it: the push already moved it.
     if (result.outcome === 'applied') {
+      // Marker kept until the wiped push commits.
       this.stickyCounters.record('applied')
-      this.stickyCounters.record('reclaim_wipe')
-      return result.assignmentEpoch
+      return { epoch: rowEpoch, kind: 'wipe', floor: result.assignmentEpoch }
     }
+    await marker(null)
     if (result.outcome === 'unchanged') {
-      this.stickyCounters.record(result.outcome)
+      this.stickyCounters.record('unchanged')
       this.stickyVerified.delete(key)
       this.stickyVerified.set(key, { epoch: rowEpoch, at: now })
       if (this.stickyVerified.size > EDGE_STICKY_VERIFIED_MAX) {
@@ -1468,6 +1493,19 @@ export class EdgeAssignments {
       }
       return undefined
     }
+    return { epoch: rowEpoch, kind: 'held', floor: result.assignmentEpoch }
+  }
+
+  // Under the ask's row lock: the verdict counts only for the epoch it was made at (a move meanwhile
+  // pushed a newer placement with its own devices). The epoch floor to reclaim above, or undefined.
+  private async applyStickyVerdict(
+    transaction: RelayDatabase,
+    identity: Identity,
+    row: SqlRow,
+    now: number,
+    verdict: StickyVerdict | undefined
+  ): Promise<number | undefined> {
+    if (!verdict || verdict.epoch !== integer(row, 'assignment_epoch')) { return undefined }
     // Other accounts recorded on the edge for this host id, through relay_host_id's index: their
     // newest epoch (a pending one counts) and their latest ask.
     const other = (
@@ -1482,13 +1520,17 @@ export class EdgeAssignments {
       )
     )[0]
     const otherLast = other?.last_activity_at
-    if (otherLast !== null && otherLast !== undefined && now - integer(other!, 'last_activity_at') < EDGE_STICKY_HOLDER_LIVE_MS) {
+    if (
+      verdict.kind === 'held' &&
+      otherLast !== null && otherLast !== undefined &&
+      now - integer(other!, 'last_activity_at') < EDGE_STICKY_HOLDER_LIVE_MS
+    ) {
       this.stickyCounters.record('live_other_skip')
       return undefined
     }
     this.stickyCounters.record('reclaim_wipe')
     const otherEpoch = other?.assignment_epoch === null || other?.assignment_epoch === undefined ? 0 : integer(other, 'assignment_epoch')
-    return Math.max(result.assignmentEpoch, otherEpoch)
+    return Math.max(verdict.floor, otherEpoch)
   }
 
   // Exports this director made, so the sticky check never lifts their freeze mid-leave.
@@ -1533,6 +1575,13 @@ export class EdgeAssignments {
     } catch (error) {
       if (error instanceof EdgeMoveDeferredError) { throw new EdgeMoveBusyError() }
       throw error
+    }
+    if (this.config.stickyVerify === true) {
+      // The wiped push went out: no wipe is owed any more (this commits with the reclaim).
+      await transaction.query(
+        `UPDATE relay_edge_host_regions SET wipe_owed_epoch = NULL WHERE user_id = ? AND relay_host_id = ?`,
+        [identity.userId, identity.relayHostId]
+      )
     }
     console.warn(
       JSON.stringify({ event: 'orca_relay_edge_reclaimed', assignmentEpoch: pushed, devicesRemoved: removed.length })
