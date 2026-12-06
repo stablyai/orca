@@ -5,6 +5,7 @@ export class CapabilityProbeCache<TCapability> {
   private readonly retryAfterByCapability = new Map<TCapability, number>()
   private readonly probesByCapability = new Map<TCapability, Promise<CapabilityProbeOutcome>>()
   private readonly supportedCapabilities = new Set<TCapability>()
+  private generation = 0
 
   constructor(
     private readonly retryIntervalMs: number,
@@ -37,6 +38,7 @@ export class CapabilityProbeCache<TCapability> {
   rememberUnsupported(capability: TCapability, nowMs = Date.now()): void {
     // Cache known absence to avoid repeating failed subprocesses on every poll/search.
     this.supportedCapabilities.delete(capability)
+    this.retryAfterByCapability.delete(capability)
     this.retryAfterByCapability.set(capability, nowMs + this.retryIntervalMs)
     this.trimSettledEntries()
   }
@@ -87,6 +89,7 @@ export class CapabilityProbeCache<TCapability> {
   }
 
   clear(): void {
+    this.generation += 1
     this.retryAfterByCapability.clear()
     this.probesByCapability.clear()
     this.supportedCapabilities.clear()
@@ -116,8 +119,13 @@ export class CapabilityProbeCache<TCapability> {
     isUnsupportedError: (error: unknown) => boolean,
     settleProbe?: (outcome: CapabilityProbeOutcome) => void
   ): Promise<T> {
+    const generation = this.generation
     try {
       const result = await runPreferred()
+      if (this.generation !== generation) {
+        settleProbe?.('unknown')
+        return result
+      }
       // A preferred callback may detect exit-zero option echo and record unsupported; preserve that stronger evidence.
       const outcome = this.retryAfterByCapability.has(capability) ? 'unsupported' : 'supported'
       if (outcome === 'supported') {
@@ -130,8 +138,12 @@ export class CapabilityProbeCache<TCapability> {
         settleProbe?.('unknown')
         throw error
       }
-      this.rememberUnsupported(capability)
-      settleProbe?.('unsupported')
+      if (this.generation === generation) {
+        this.rememberUnsupported(capability)
+        settleProbe?.('unsupported')
+      } else {
+        settleProbe?.('unknown')
+      }
       return runFallback()
     }
   }
