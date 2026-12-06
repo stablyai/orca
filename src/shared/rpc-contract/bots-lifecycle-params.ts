@@ -23,7 +23,7 @@ import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
 import { BotLookAroundSchema } from '../bots/bot-look-around'
-import { BotLaunchSchema } from '../bots/bot-launch'
+import { BotLaunchSchema, botOfferLaunchRefusal } from '../bots/bot-launch'
 import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
 import { OptionalBoolean, requiredString } from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
@@ -111,6 +111,15 @@ export const BotCreateOfferRequest = lazyZodSchema(() =>
     })
     .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
       message: '--on cannot be combined with --worktree.'
+    })
+    .superRefine(({ launch, agent }, context) => {
+      if (!launch) {
+        return
+      }
+      const refusal = botOfferLaunchRefusal(launch, agent)
+      if (refusal) {
+        context.addIssue({ code: 'custom', message: refusal, path: ['launch'] })
+      }
     })
 )
 

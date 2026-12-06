@@ -4358,6 +4358,8 @@
         "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "asksFor": "Asks for {{agent}}",
         "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
+        "modelLine": "Model: {{model}}",
+        "modelWithEffortLine": "Model: {{model}} · {{effort}} effort",
         "notOnComputer": "Not on {{computer}}",
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",

@@ -2816,6 +2816,8 @@
         "deleted": "Created, then deleted",
         "does": "Does",
         "edit": "Edit",
+        "modelLine": "Model: {{model}}",
+        "modelWithEffortLine": "Model: {{model}} · {{effort}} effort",
         "nameTaken": "You already have a bot named {{name}}.",
         "open": "Open",
         "openBot": "Open {{name}}",

@@ -27,7 +27,7 @@ import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
 const LazyNewBotDialog = lazy(() =>
   import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
-import type { Bot } from '../../../../shared/bot-types'
+import { isBotAgent, type Bot } from '../../../../shared/bot-types'
 import {
   botCreateOfferState,
   type BotCreateOfferRecord,
@@ -37,6 +37,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { useAppStore } from '@/store'
 import {
   botCreateOfferAgent,
+  botCreateOfferLaunchLine,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
@@ -45,6 +46,7 @@ import {
 } from '../../../../shared/bots/bot-create-offer-view'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { botCreateOfferSay } from './bot-create-offer-copy'
+import { sayNativeChatSessionOptionTranslated } from './session/options/controls/native-chat-session-option-labels-text'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -141,6 +143,17 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
       ? null
       : botCreateOfferAgent({ agent: card.agent }, proposer, check, getAgentLabel, say)
   const agentLabel = agent ? getAgentLabel(agent.agent) : null
+  const launchLine =
+    view.open !== null
+      ? botCreateOfferLaunchLine(
+          proposal,
+          proposer.agent,
+          say,
+          sayNativeChatSessionOptionTranslated
+        )
+      : null
+  const dialogInitialAgent =
+    proposal.agent ?? (proposal.launch && isBotAgent(proposer.agent) ? proposer.agent : undefined)
   const editLabel = say('edit')
   const createDisabled =
     creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
@@ -269,6 +282,7 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
       >
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
+          {launchLine ? <p className="mt-1">{launchLine}</p> : null}
           {view.takeover ? <p>{view.takeover}</p> : null}
           {view.open?.note ? <p>{view.open.note}</p> : null}
         </div>
@@ -322,8 +336,8 @@ function OfferCard({ messageId, teammate, ...props }: OfferCardProps): React.JSX
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialAgent={proposal.agent}
-            agentAskedBy={proposal.agent ? proposer.name : undefined}
+            initialAgent={dialogInitialAgent}
+            agentAskedBy={dialogInitialAgent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)
             )}

@@ -273,7 +273,38 @@ it('keeps the full purpose readable on a local offer without any details', () =>
   const { container } = card({ ...offer, proposal: { name: 'Finch', purpose } })
   expect(screen.getByText(purpose)).toBeTruthy()
   expect(screen.queryByText(/^Runs on/)).toBeNull()
+  expect(screen.queryByText(/^Model:/)).toBeNull()
   expect(container.querySelector('[aria-expanded], dl')).toBeNull()
+})
+
+it('shows proposed model and effort directly on the card before expanding Details and forwards launch on accept', async () => {
+  const launch = { model: 'sonnet', options: { effort: 'high' } }
+  const { unmount } = card({
+    ...offer,
+    proposal: {
+      ...offer.proposal,
+      launch
+    }
+  })
+  expect(screen.getByText('Model: Sonnet · High effort')).toBeTruthy()
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  fireEvent.click(create)
+  await waitFor(() => expect(calls.some(({ method }) => method === 'bots.offer.create')).toBe(true))
+  const createCall = calls.find(({ method }) => method === 'bots.offer.create')
+  expect(createCall?.params).toMatchObject({ create: { agent: 'claude', launch } })
+  unmount()
+
+  card({
+    ...offer,
+    proposal: {
+      name: 'Finch',
+      purpose: 'Reviews PRs.',
+      agent: 'claude',
+      launch: { model: 'opus' }
+    }
+  })
+  expect(screen.getByText('Model: Opus')).toBeTruthy()
 })
 
 it('only shows a detailed offer’s facts while Details is expanded', async () => {

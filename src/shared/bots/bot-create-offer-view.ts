@@ -5,7 +5,13 @@ import type { BotCardSay } from '../native-chat/bot-cards/bot-card-copy'
 import { folderWorkspaceKey, workspaceKeyOfRow } from '../workspace/identity/workspace-scope'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import { botTemplate } from './bot-templates'
-import type { BotCreateOffer, BotProposal, botCreateOfferState } from './bot-proposal'
+import {
+  botProposalLaunchLabels,
+  type BotCreateOffer,
+  type BotProposal,
+  type botCreateOfferState
+} from './bot-proposal'
+import type { NativeChatSessionOptionSay } from '../native-chat/input/session-options/native-chat-session-option-labels'
 
 type BotCreateOfferState = ReturnType<typeof botCreateOfferState>
 
@@ -41,7 +47,9 @@ export const BOT_CREATE_OFFER_COPY = {
   runsOn: 'Runs on {{agent}}',
   runsOnLike: 'Runs on {{agent}}, like {{bot}}',
   asksFor: 'Asks for {{agent}}',
-  agentUnavailable: 'Asks for {{agent}} · {{reason}}. Edit to pick an agent.'
+  agentUnavailable: 'Asks for {{agent}} · {{reason}}. Edit to pick an agent.',
+  modelLine: 'Model: {{model}}',
+  modelWithEffortLine: 'Model: {{model}} · {{effort}} effort'
 } as const
 
 export type BotCreateOfferSay = BotCardSay<keyof typeof BOT_CREATE_OFFER_COPY>
@@ -252,4 +260,22 @@ export function botCreateOfferAgent(
     label: say('runsOnLike', { agent: agentName(proposer.agent), bot: proposer.name }),
     warning: null
   }
+}
+
+/** Proposed model (and optional effort) line shown on an open create-bot card, or null when unset. */
+export function botCreateOfferLaunchLine(
+  proposal: Pick<BotProposal, 'agent' | 'launch'>,
+  fallbackAgent: string | undefined,
+  say: BotCreateOfferSay,
+  sayOption?: NativeChatSessionOptionSay
+): string | null {
+  const agent =
+    proposal.agent ?? (fallbackAgent && isBotAgent(fallbackAgent) ? fallbackAgent : undefined)
+  const labels = botProposalLaunchLabels(proposal.launch, agent, sayOption)
+  if (!labels) {
+    return null
+  }
+  return labels.effort
+    ? say('modelWithEffortLine', { model: labels.model, effort: labels.effort })
+    : say('modelLine', { model: labels.model })
 }
