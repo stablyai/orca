@@ -121,6 +121,21 @@ function toWorkspaceCleanupRemovalSettlement(
   )
 }
 
+export function createWorkspaceCleanupErrorFailure(
+  candidate: WorkspaceCleanupLateSettlementCandidate & { branch?: string },
+  error: unknown
+): WorkspaceCleanupFailure {
+  const errorText = error instanceof Error ? error.message : String(error)
+  return {
+    worktreeId: candidate.worktreeId,
+    executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
+    displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {}),
+    rawError: errorText,
+    message: errorText
+  }
+}
+
 function toWorkspaceCleanupRemoveResult(
   candidate: WorkspaceCleanupLateSettlementCandidate,
   settlement: WorkspaceCleanupRemovalSettlement
@@ -131,15 +146,7 @@ function toWorkspaceCleanupRemoveResult(
   return {
     removedIds: [],
     removedIdentities: [],
-    failures: [
-      {
-        worktreeId: candidate.worktreeId,
-        executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
-        displayName: candidate.displayName,
-        message:
-          settlement.error instanceof Error ? settlement.error.message : String(settlement.error)
-      }
-    ]
+    failures: [createWorkspaceCleanupErrorFailure(candidate, settlement.error)]
   }
 }
 

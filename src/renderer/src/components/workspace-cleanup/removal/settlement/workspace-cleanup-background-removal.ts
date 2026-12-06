@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
+  WorkspaceCleanupKeptReplacementFolder,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
@@ -15,6 +16,7 @@ import {
 } from './workspace-cleanup-ancestor-skips'
 import { createPostBatchLateSettlementReporter } from './workspace-cleanup-post-batch-late-settlement'
 import {
+  createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
   waitForWorkspaceCleanupRemovalWithTimeout,
@@ -94,6 +96,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
   const removedIds: string[] = []
   const removedIdentities: string[] = []
   const failures: WorkspaceCleanupFailure[] = []
+  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: NonNullable<WorkspaceCleanupRemoveResult['preservedBranches']> = []
   const blockerIndex = new WorkspaceCleanupBlockerIndex()
   const lateSettlementTrackers: WorkspaceCleanupLateSettlementTracker[] = []
@@ -143,7 +146,9 @@ export function startWorkspaceCleanupBackgroundRemoval({
       worktreeId: candidate.worktreeId,
       executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
       displayName: candidate.displayName,
+      ...(candidate.branch ? { branch: candidate.branch } : {}),
       provisional,
+      ...(!provisional ? { reasonCode: 'nested-workspace-failed' as const } : {}),
       message: getSkippedAncestorMessage(provisional)
     }
     if (provisional) {
@@ -224,9 +229,13 @@ export function startWorkspaceCleanupBackgroundRemoval({
                 provisionallyBlocked.delete(candidate)
                 removedIds.push(...lateResult.removedIds)
                 removedIdentities.push(...(lateResult.removedIdentities ?? []))
+                keptReplacementFolders.push(...(lateResult.keptReplacementFolders ?? []))
                 preservedBranches.push(...(lateResult.preservedBranches ?? []))
                 reportFailures(lateResult.failures)
-                if (lateResult.failures.length === 0) {
+                if (
+                  lateResult.failures.length === 0 &&
+                  (lateResult.keptReplacementFolders?.length ?? 0) === 0
+                ) {
                   blockerIndex.remove(candidate)
                   notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
                 }
@@ -239,23 +248,17 @@ export function startWorkspaceCleanupBackgroundRemoval({
           const result = outcome.result
           removedIds.push(...result.removedIds)
           removedIdentities.push(...(result.removedIdentities ?? []))
+          keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
           preservedBranches.push(...(result.preservedBranches ?? []))
           reportFailures(result.failures)
-          if (result.failures.length > 0) {
+          if (result.failures.length > 0 || (result.keptReplacementFolders?.length ?? 0) > 0) {
             blockerIndex.add(candidate)
           } else {
             notifyWorkspaceCleanupRowObserver(onRowRemoved, candidate)
           }
         } catch (error: unknown) {
           blockerIndex.add(candidate)
-          reportFailures([
-            {
-              worktreeId: candidate.worktreeId,
-              executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
-              displayName: candidate.displayName,
-              message: error instanceof Error ? error.message : String(error)
-            }
-          ])
+          reportFailures([createWorkspaceCleanupErrorFailure(candidate, error)])
         } finally {
           processedCount += 1
           emitProgress()
@@ -289,6 +292,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
       removedIds,
       removedIdentities,
       failures,
+      ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
       ...(preservedBranches.length > 0 ? { preservedBranches } : {})
     }
     try {

@@ -33049,7 +33049,28 @@
   "workspaceCleanup": {
     "removal": {
       "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
-      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
+      "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept",
+      "toast": {
+        "failedSingle": "Couldn't remove \"{{name}}\"",
+        "failedCount_one": "Couldn't remove {{count}} workspace",
+        "failedCount_other": "Couldn't remove {{count}} workspaces",
+        "keptFolders_one": "{{count}} folder kept for new checkout",
+        "keptFolders_other": "{{count}} folders kept for new checkouts",
+        "moreCount": "+{{count}} more",
+        "details": "Details",
+        "reason": {
+          "uncommittedChanges": "Uncommitted changes",
+          "lockedByGit": "Locked by Git",
+          "agentRunning": "Agent is running",
+          "gitStatusUnavailable": "Couldn't check Git status",
+          "changedSinceConfirmation": "Changed since confirmation",
+          "nestedWorkspaceFailed": "Nested workspace couldn't be removed",
+          "workspaceMissing": "Workspace no longer exists",
+          "forceNeedsApproval": "Needs confirmation before force delete",
+          "hostOwnerUnclear": "Host owner unclear",
+          "removalFailed": "Removal failed"
+        }
+      }
     }
   },
   "hosts": {
