@@ -53,7 +53,7 @@ async function ensureProxyFromEnvironment(): Promise<void> {
   }).catch(() => {})
 }
 
-export function mapClaudeScopedWeeklyWindows(data: OAuthUsageResponse) {
+function mapClaudeScopedWeeklyWindows(data: OAuthUsageResponse) {
   let fableWeekly =
     mapClaudeUsageWindow(data.fable_weekly, 10080) ??
     mapClaudeUsageWindow(data.fable_seven_day, 10080) ??

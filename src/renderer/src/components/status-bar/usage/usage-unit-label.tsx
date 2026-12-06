@@ -4,7 +4,6 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getStatusBarUsageSections } from '../composition/status-bar-usage-sections'
-
 import type { WeeklyUsageSection } from './usage-headline-sections'
 
 export function usageChipShowsPercentage(
