@@ -9,6 +9,8 @@ import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/la
 
 export type TabBarCreateMenuController = {
   agentMenu: NewTabAgentMenuModel
+  /** Unfiltered host rows for bot home menus, which apply their own availability rules. */
+  rawAgentMenu: NewTabAgentMenuModel
   /** Read through `useAgentPickerInventoryEntries` in the component that renders the entries. */
   agentPickerInventory: AgentPickerInventorySource
   selectPickerAgent: (agent: AgentPickerEntry['agent']) => void

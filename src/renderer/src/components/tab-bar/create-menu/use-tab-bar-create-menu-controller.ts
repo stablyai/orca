@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAgentLaunchPickerInventorySource } from '../../agent/use-agent-launch-picker-inventory'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import { usableAgentMenuRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -93,11 +94,18 @@ export function useTabBarCreateMenuController({
     }
   }
   const agentDetectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
-  const agentMenu = useNewTabAgentMenuRows(
+  const rawAgentMenu = useNewTabAgentMenuRows(
     worktreeId,
     newTabMenuOpen && showAgentLaunchItems,
     agentDetectionTarget,
     { wakeOnOpen: true, observationGroup: { worktreeId, groupId: resolvedGroupId } }
+  )
+  const agentMenu = useMemo(
+    () =>
+      rawAgentMenu.state === 'settled'
+        ? { ...rawAgentMenu, rows: usableAgentMenuRows(rawAgentMenu.rows) }
+        : rawAgentMenu,
+    [rawAgentMenu]
   )
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.
@@ -219,6 +227,7 @@ export function useTabBarCreateMenuController({
 
   return {
     agentMenu,
+    rawAgentMenu,
     agentPickerInventory,
     selectPickerAgent,
     launchAgentRow,
