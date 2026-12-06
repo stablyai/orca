@@ -21,10 +21,14 @@ import {
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
 import { MobilePanZoomImage } from '../media/presentation/MobilePanZoomImage'
 import { MobileSvgPreview } from '../preview/documents/MobileSvgPreview'
-import { colors, pressedStyle } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import {
+  MobilePreviewSourceTabs,
+  type MobilePreviewMode
+} from '../preview/documents/MobilePreviewSourceTabs'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { styles } from '../../session/mobile-session-styles'
+import { stylesSheet } from '../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
@@ -36,6 +40,7 @@ import { DiffLineRow } from '../../source-control/review/review-notes/MobileSess
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type FileReaderProps = {
   doc: FileDocState | undefined
@@ -64,7 +69,8 @@ function FileReaderDocument({
   diffCommentActions,
   noteDraftKey
 }: FileReaderProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const syntaxLanguage = useMemo(
     () => resolveMobileSyntaxLanguage(relativePath || title, language),
@@ -73,6 +79,7 @@ function FileReaderDocument({
   const [fileSyntax, setFileSyntax] = useState<FileSyntaxState | null>(null)
   const [diffSyntax, setDiffSyntax] = useState<DiffSyntaxState | null>(null)
   const [activeCommentLine, setActiveCommentLine] = useState<number | null>(null)
+  const [previewMode, setPreviewMode] = useState<MobilePreviewMode>('preview')
   const [keptNote, setKeptNote] = useDurableDraftField(noteDraftKey ?? null, 'note')
   const [localNote, setLocalNote] = useState('')
   const [commentDraft, setCommentDraft] = noteDraftKey
@@ -315,7 +322,17 @@ function FileReaderDocument({
   if (doc.kind === 'html') {
     return (
       <View style={styles.markdownEditor}>
-        <MobileHtmlPreview html={doc.content} renderSource={() => renderSourceText(doc.content)} />
+        <MobilePreviewSourceTabs
+          mode={previewMode}
+          onModeChange={setPreviewMode}
+          previewLabel={t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML')}
+          sourceLabel={t('components.htmlPreview.viewHtmlSource', 'View HTML source')}
+        />
+        <MobileHtmlPreview
+          html={doc.content}
+          mode={previewMode}
+          renderSource={() => renderSourceText(doc.content)}
+        />
       </View>
     )
   }
@@ -323,9 +340,16 @@ function FileReaderDocument({
   if (doc.kind === 'svg' && !doc.truncated) {
     return (
       <View style={styles.markdownEditor}>
+        <MobilePreviewSourceTabs
+          mode={previewMode}
+          onModeChange={setPreviewMode}
+          previewLabel={t('components.svgPreview.previewDrawing', 'Preview drawing')}
+          sourceLabel={t('components.svgPreview.viewSource', 'View SVG source')}
+        />
         <MobileSvgPreview
           markup={doc.content}
           title={title}
+          mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />
       </View>

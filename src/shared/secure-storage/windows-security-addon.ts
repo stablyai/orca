@@ -1,12 +1,19 @@
 import { realpathSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { basename, isAbsolute, join, relative, toNamespacedPath } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, toNamespacedPath } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@orca/windows-security'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
+/** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
+export type RawWindowsSecurityBinding = Omit<
+  WindowsSecurityAddon,
+  'hasNativeExport' | 'compareAndWriteGenericCredential'
+> &
+  Partial<Pick<WindowsSecurityAddon, 'hasNativeExport' | 'compareAndWriteGenericCredential'>>
 
 /** The addon (every path namespaced, async writes ordered per path) and the token's user SID. */
 export type WindowsSecurity = {
@@ -20,16 +27,20 @@ export const WINDOWS_FILE_ALL_ACCESS = 0x1f01ff
 /** FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, what icacls calls `(RX)`. */
 export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
-const nativeLookupDirectory =
-  basename(__dirname) === 'secure-storage' &&
-  (basename(__filename) === 'windows-security-addon.ts' ||
-    basename(__filename) === 'windows-security-addon.js')
+const compiledExecutable = isBunCompiledExecutable()
+const nativeLookupDirectory = compiledExecutable
+  ? dirname(process.execPath)
+  : basename(__dirname) === 'secure-storage' &&
+      (basename(__filename) === 'windows-security-addon.ts' ||
+        basename(__filename) === 'windows-security-addon.js')
     ? join(__dirname, '..')
     : __dirname
 const requireFromHere = createRequire(
-  nativeLookupDirectory === __dirname
-    ? __filename
-    : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
+  compiledExecutable
+    ? join(nativeLookupDirectory, 'package.json')
+    : nativeLookupDirectory === __dirname
+      ? __filename
+      : new URL(`../${basename(__filename)}`, pathToFileURL(__filename))
 )
 
 let loaded: WindowsSecurity | { error: string } | null = null
@@ -64,7 +75,9 @@ async function loadOnceAsync(): Promise<WindowsSecurity | { error: string }> {
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
-    () => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME),
+    ...(compiledExecutable
+      ? []
+      : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
     () => trustedPackagePathAsync(requireFromHere.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
@@ -98,7 +111,9 @@ function loadOnce(): WindowsSecurity | { error: string } {
   const failures: string[] = []
   const candidates = [
     () => join(nativeLookupDirectory, ORCAD_WINDOWS_SECURITY_FILENAME),
-    () => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME),
+    ...(compiledExecutable
+      ? []
+      : [() => join(nativeLookupDirectory, '..', '..', ORCAD_WINDOWS_SECURITY_FILENAME)]),
     () => trustedPackagePath(requireFromHere.resolve('@orca/windows-security'), appRoots())
   ]
   for (const candidate of candidates) {
@@ -115,6 +130,9 @@ function loadOnce(): WindowsSecurity | { error: string } {
 
 /** Packaged resources or checkout root; electron-vite chunks sit one level deeper in out/main/chunks. */
 function appRoots(): string[] {
+  if (compiledExecutable) {
+    return [nativeLookupDirectory]
+  }
   const checkout =
     basename(nativeLookupDirectory) === 'chunks'
       ? join(nativeLookupDirectory, '..', '..', '..')
@@ -141,7 +159,7 @@ function isInsidePackageRoot(real: string, root: string): boolean {
 
 /** Namespace paths once for MAX_PATH-limited Win32 APIs. Serialize async writes per path so a read/merge grant cannot race a re-lock and restore broader access.
  * Sync grants finish on main before restrictAsync’s post-apply verification; a broader result fails verification and evicts the directory for bounded retry. */
-function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
+function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
   const writes = new Map<string, Promise<unknown>>()
   const inPathOrder = (path: string, write: (namespaced: string) => Promise<void>) => {
     const namespaced = toNamespacedPath(path)
@@ -170,6 +188,12 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       readGenericCredential: (target) => raw.readGenericCredential(target),
       writeGenericCredential: (target, user, data) =>
         raw.writeGenericCredential(target, user, data),
+      compareAndWriteGenericCredential: (target, user, data, expected) => {
+        if (typeof raw.compareAndWriteGenericCredential !== 'function') {
+          throw new Error('compareAndWriteGenericCredential is unavailable in windows-security')
+        }
+        return raw.compareAndWriteGenericCredential(target, user, data, expected)
+      },
       grantAccess: (path, sid, mask, options) =>
         raw.grantAccess(toNamespacedPath(path), sid, mask, options),
       grantAccessAsync: (path, sid, mask, options) =>
@@ -180,14 +204,21 @@ function prepare(raw: WindowsSecurityAddon): WindowsSecurity {
       isolatedSpawnBreaksAwayFromJob: () => raw.isolatedSpawnBreaksAwayFromJob(),
       tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
         raw.tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
-      hasNativeExport: (name) => raw.hasNativeExport(name)
+      // Staged orcad binaries are loaded directly (.node) without index.js's hasNativeExport wrapper.
+      hasNativeExport: (name) =>
+        typeof raw.hasNativeExport === 'function'
+          ? raw.hasNativeExport(name)
+          : typeof Object.getOwnPropertyDescriptor(raw, name)?.value === 'function'
     }
   }
 }
 
-/** Wrap fake addons identically to production; null simulates load failure. */
-export function setWindowsSecurityForTests(addon: WindowsSecurityAddon | null): void {
-  loaded = addon ? prepare(addon) : { error: 'disabled for tests' }
+/** Wrap fake addons identically to production; null simulates a load failure with `loadError`. */
+export function setWindowsSecurityForTests(
+  addon: RawWindowsSecurityBinding | null,
+  loadError = 'disabled for tests'
+): void {
+  loaded = addon ? prepare(addon) : { error: loadError }
 }
 
 export function resetWindowsSecurityLoadForTests(): void {

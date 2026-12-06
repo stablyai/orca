@@ -2,6 +2,7 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
+import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
@@ -17,7 +18,8 @@ export const MCP_CONFIG_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'amp'
+  'amp',
+  'antigravity'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -33,6 +35,8 @@ export type AgentMcpConfigContext = {
   homeDir: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  /** `env` is one session's launch environment, not Orca's own. */
+  forLaunch?: boolean
 }
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
@@ -96,11 +100,20 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
     case 'grok':
       return [join(envDir(env, 'GROK_HOME') ?? join(homeDir, '.grok'), 'config.toml')]
     case 'cursor':
-      return [join(homeDir, '.cursor', 'mcp.json')]
+      return [join(envDir(env, 'CURSOR_CONFIG_DIR') ?? join(homeDir, '.cursor'), 'mcp.json')]
     case 'droid':
-      return [join(homeDir, '.factory', 'mcp.json')]
+      return [join(envDir(env, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
+    case 'antigravity': {
+      // Only an Orca-owned chat home (`--gemini-dir`) relocates the file; agy ignores GEMINI_HOME.
+      const geminiHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      const chatHome =
+        geminiHome && antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path: geminiHome })
+          ? geminiHome
+          : undefined
+      return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
+    }
   }
 }
 
@@ -127,8 +140,26 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
       return [join(projectPath, '.factory', 'mcp.json')]
     case 'copilot':
     case 'amp':
+    case 'antigravity':
       return []
   }
+}
+
+const formatOf = (agent: McpConfigAgent): AgentMcpConfigLocation['format'] =>
+  agent === 'codex' || agent === 'grok' ? 'toml' : 'json'
+
+/** The agent's files in `projectPath`'s repo only. */
+export function agentMcpProjectConfigLocations(
+  agent: McpConfigAgent,
+  projectPath: string
+): AgentMcpConfigLocation[] {
+  const format = formatOf(agent)
+  return projectFiles(agent, projectPath).map((path) => ({
+    agent,
+    path,
+    format,
+    scope: 'project' as const
+  }))
 }
 
 /** The agent's user files, plus its files in `projectPath`'s repo when one is given. */
@@ -137,8 +168,7 @@ export async function agentMcpConfigLocations(
   context: AgentMcpConfigContext,
   projectPath?: string
 ): Promise<AgentMcpConfigLocation[]> {
-  const format: AgentMcpConfigLocation['format'] =
-    agent === 'codex' || agent === 'grok' ? 'toml' : 'json'
+  const format = formatOf(agent)
   return [
     ...(await userFiles(agent, context)).map((path) => ({
       agent,
@@ -146,12 +176,7 @@ export async function agentMcpConfigLocations(
       format,
       scope: 'user' as const
     })),
-    ...(projectPath ? projectFiles(agent, projectPath) : []).map((path) => ({
-      agent,
-      path,
-      format,
-      scope: 'project' as const
-    }))
+    ...(projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : [])
   ]
 }
 
@@ -188,10 +213,11 @@ export function agentMcpServerBlocks(
       if (location.scope === 'project') {
         return [user]
       }
-      const projects = Object.keys(record(parsed.projects) ?? {})
+      const projects = record(parsed.projects) ?? {}
+      const blocks = Object.keys(projects)
         .filter((projectPath) => !skipProject(projectPath))
         .map((projectPath) => {
-          const project = record(record(parsed.projects)?.[projectPath])
+          const project = record(projects[projectPath])
           return {
             path: ['projects', projectPath, 'mcpServers'],
             dialect: 'mcp-json' as const,
@@ -199,7 +225,7 @@ export function agentMcpServerBlocks(
             disabledNames: nameSet(project?.disabledMcpServers)
           }
         })
-      return [user, ...projects]
+      return [user, ...blocks]
     }
     case 'codex':
       return [{ path: ['mcp_servers'], dialect: 'codex-toml' }]
@@ -224,10 +250,12 @@ export function agentMcpServerBlocks(
     }
     case 'amp':
       return [{ path: ['amp.mcpServers'], dialect: 'mcp-json' }]
+    case 'pi':
+      return [{ path: ['mcpServers'], dialect: 'pi-json' }]
     case 'copilot':
     case 'cursor':
     case 'droid':
-    case 'pi':
+    case 'antigravity':
       return [{ path: ['mcpServers'], dialect: 'mcp-json' }]
   }
 }

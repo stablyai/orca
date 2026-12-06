@@ -64,6 +64,7 @@ export function VirtualizedList<TRow>({
   scrollElement,
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
   activeRowKey,
+  revealActiveRowOnKeyChangeOnly = false,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows
@@ -77,6 +78,8 @@ export function VirtualizedList<TRow>({
   estimateRowHeightPx?: number
   // Why: keyboard-driven lists must mount and reveal selections outside the current window.
   activeRowKey?: string
+  // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
+  revealActiveRowOnKeyChangeOnly?: boolean
   minimumRows?: number
   // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
   announceListPosition?: boolean
@@ -84,6 +87,8 @@ export function VirtualizedList<TRow>({
   hasUnloadedRows?: boolean
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
+  // The row last revealed, and in which scroller, so a list that reattaches reveals again.
+  const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
   const virtualize = rows.length >= minimumRows
   const activeIndex =
@@ -138,10 +143,36 @@ export function VirtualizedList<TRow>({
   })
 
   useLayoutEffect(() => {
-    if (virtualize && scrollElement && activeIndex >= 0) {
-      virtualizer.scrollToIndex(activeIndex, { align: 'auto' })
+    if (!scrollElement || activeRowKey === undefined) {
+      revealedRef.current = null
+      return
     }
-  }, [activeIndex, activeRowKey, scrollElement, virtualize, virtualizer])
+    if (!virtualize) {
+      // In natural flow the row is already where the user left it; crossing the threshold must not jump to it.
+      if (revealActiveRowOnKeyChangeOnly) {
+        revealedRef.current = { key: activeRowKey, scrollElement }
+      }
+      return
+    }
+    const revealed = revealedRef.current
+    if (
+      activeIndex < 0 ||
+      (revealActiveRowOnKeyChangeOnly &&
+        revealed?.key === activeRowKey &&
+        revealed.scrollElement === scrollElement)
+    ) {
+      return
+    }
+    revealedRef.current = { key: activeRowKey, scrollElement }
+    virtualizer.scrollToIndex(activeIndex, { align: 'auto' })
+  }, [
+    activeIndex,
+    activeRowKey,
+    revealActiveRowOnKeyChangeOnly,
+    scrollElement,
+    virtualize,
+    virtualizer
+  ])
 
   // Why not the window's count: the window is what AT must not be able to hear.
   const announcedSetSize = hasUnloadedRows ? -1 : rows.length

@@ -20,7 +20,9 @@ import { startResponsiveDeadline } from './daemon-responsive-deadline'
 export type DaemonHelloRequest = {
   socket: Socket
   token: string
-  role: 'control' | 'stream'
+  role: 'control' | 'stream' | 'tool-relay'
+  /** `tool-relay` only: the held front connection this one answers. */
+  frontConnectionId?: string
   timeoutMs: number
   protocolVersion: number
   clientId: string
@@ -51,7 +53,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       token,
       clientId,
       role,
-      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {})
+      ...(request.frontConnectionId !== undefined
+        ? { frontConnectionId: request.frontConnectionId }
+        : {}),
+      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {}),
+      ...(role === 'control' ? { windowsProviderRelay: true as const } : {})
     }
 
     const chunks: Buffer[] = []
@@ -161,6 +167,13 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     appVersion?: unknown
     spawnerExecPath?: unknown
     providerSpawn?: unknown
+    providerRelay?: unknown
+    providerRelayKeep?: unknown
+    providerRelayAcks?: unknown
+    toolRelayFront?: unknown
+    shellStartupPlan?: unknown
+    launchSocketPath?: unknown
+    launchTokenPath?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -175,6 +188,13 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
   }
   return {
     ...(identity.providerSpawn === true ? { providerSpawn: true as const } : {}),
+    ...(identity.providerRelay === true ? { providerRelay: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayKeep === true
+      ? { providerRelayKeep: true as const }
+      : {}),
+    ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
@@ -186,6 +206,12 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(typeof identity.spawnerExecPath === 'string' && identity.spawnerExecPath.length > 0
       ? { spawnerExecPath: identity.spawnerExecPath }
+      : {}),
+    ...(typeof identity.launchSocketPath === 'string' && identity.launchSocketPath.length > 0
+      ? { launchSocketPath: identity.launchSocketPath }
+      : {}),
+    ...(typeof identity.launchTokenPath === 'string' && identity.launchTokenPath.length > 0
+      ? { launchTokenPath: identity.launchTokenPath }
       : {})
   }
 }

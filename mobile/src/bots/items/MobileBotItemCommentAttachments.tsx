@@ -1,23 +1,26 @@
 // A comment's images and files on the phone, as the desktop draws them: images fitted to the card (one
 // at its own shape, two side by side, more in rows of three; past six, five and a "+N"), read from the
 // bot's host, opening the image viewer over all of them; files as buttons that open like file links.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Image, Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import {
   botItemCommentImages,
   type BotItemCommentImage
 } from '../../../../src/shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../src/shared/bots/bot-item-comment-files'
+import { isNativeChatPastedImagePath } from '../../../../src/shared/native-chat/attachments/native-chat-image-label'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileImageViewer } from '../../files/media/presentation/MobileImageViewer'
-import { readHostChatImage } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
+import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
+import {
+  readHostChatImage,
+  type MobileNativeChatImageSource
+} from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { colors, feedback, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 const SHOWN = 5
 const GAP = 6
 const ONE_MAX_HEIGHT = 220
@@ -29,35 +32,46 @@ type Reads = {
   read: (path: string) => void
 }
 
+type CommentImage = {
+  path: string
+  caption: string | null
+  label: string
+}
+
 /** Each image read from the host once, for its tile and the viewer alike. */
-function useHostImages(client: RpcClient | null): Reads {
+function useHostImages(source: MobileNativeChatImageSource | null): Reads {
   const [uris, setUris] = useState<Record<string, string | null>>({})
-  const started = useRef(new Set<string>())
+  const loaded = useRef(new Set<string>())
+  const inFlight = useRef(new Set<string>())
   const unmounted = useRef(new AbortController())
   useEffect(() => {
     const controller = new AbortController()
     unmounted.current = controller
-    return () => controller.abort()
-  }, [])
+    return () => {
+      controller.abort()
+      inFlight.current.clear()
+    }
+  }, [source])
   const read = useCallback(
     (path: string) => {
-      if (!client || started.current.has(path)) {
+      if (!source || loaded.current.has(path) || inFlight.current.has(path)) {
         return
       }
-      started.current.add(path)
+      inFlight.current.add(path)
       const { signal } = unmounted.current
-      // Store paths read from the attachment store, which needs no workspace.
-      void readHostChatImage({ client, worktreeId: '' }, path, signal).then((uri) => {
-        if (!signal.aborted) {
-          // A failed read may be tried again by the next tile or viewer that asks.
-          if (uri === null) {
-            started.current.delete(path)
-          }
-          setUris((current) => ({ ...current, [path]: uri }))
+      void readHostChatImage(source, path, signal).then((uri) => {
+        if (signal.aborted) {
+          return
         }
+        inFlight.current.delete(path)
+        // A failed read may be tried again by the next tile or viewer that asks.
+        if (uri !== null) {
+          loaded.current.add(path)
+        }
+        setUris((current) => ({ ...current, [path]: uri }))
       })
     },
-    [client]
+    [source]
   )
   return { uris, read }
 }
@@ -69,12 +83,13 @@ function Tile({
   height,
   onOpen
 }: {
-  image: BotItemCommentImage
+  image: CommentImage
   reads: Reads
   width: number
   height: number | null
   onOpen: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [aspect, setAspect] = useState<number | null>(null)
   const { read } = reads
@@ -91,10 +106,10 @@ function Tile({
         : { width: Math.min(width, 160), height: 120 }
   if (!uri) {
     return (
-      <View style={[styles.tile, size, styles.placeholder]} accessibilityLabel={image.name}>
+      <View style={[styles.tile, size, styles.placeholder]} accessibilityLabel={image.label}>
         {uri === null ? (
           <Text style={styles.caption} numberOfLines={1}>
-            {image.name}
+            {image.label}
           </Text>
         ) : null}
       </View>
@@ -105,7 +120,7 @@ function Tile({
       onPress={onOpen}
       style={({ pressed }) => [styles.tile, size, pressed && { opacity: feedback.pressedOpacity }]}
       accessibilityRole="imagebutton"
-      accessibilityLabel={image.name}
+      accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
       <Image
@@ -127,7 +142,7 @@ function Viewer({
   reads,
   onIndex
 }: {
-  images: readonly BotItemCommentImage[]
+  images: readonly CommentImage[]
   index: number
   reads: Reads
   onIndex: (index: number | null) => void
@@ -159,7 +174,8 @@ function Viewer({
   return (
     <MobileImageViewer
       uri={uri}
-      label={image.name}
+      label={image.label}
+      actions={MobileImageViewerActions}
       onClose={() => onIndex(null)}
       {...(many
         ? {
@@ -185,6 +201,89 @@ export type MobileBotItemAttachmentSource = {
   onOpenFile?: (path: string) => void
 }
 
+/** A comment's images, fitted to the card or right-aligned above its chat bubble. */
+export function MobileBotItemCommentImages({
+  images: commentImages,
+  source,
+  inChat = false
+}: {
+  images: readonly BotItemCommentImage[]
+  source: MobileNativeChatImageSource | null
+  inChat?: boolean
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const images = commentImages.map(({ path, name }): CommentImage => {
+    const caption = isNativeChatPastedImagePath(name) ? null : name
+    return {
+      path,
+      caption,
+      label: caption ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
+    }
+  })
+  const reads = useHostImages(source)
+  const [width, setWidth] = useState(0)
+  const [all, setAll] = useState(false)
+  const [viewing, setViewing] = useState<number | null>(null)
+  if (images.length === 0) {
+    return null
+  }
+  const folded = images.length > SHOWN + 1 && !all
+  const shown = folded ? images.slice(0, SHOWN) : images
+  const columns = images.length === 1 ? 1 : images.length === 2 ? 2 : 3
+  const cell = width > 0 ? (width - GAP * (columns - 1)) / columns : 0
+  const height = columns === 1 ? null : columns === 2 ? (cell * 3) / 4 : cell
+  return (
+    <>
+      <View
+        style={[styles.grid, !inChat && styles.gridBelowText]}
+        onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
+      >
+        {cell > 0
+          ? shown.map((image, index) => (
+              <View
+                key={image.path}
+                style={[{ width: cell }, inChat && columns === 1 && styles.tileEnd]}
+              >
+                <Tile
+                  image={image}
+                  reads={reads}
+                  width={cell}
+                  height={height}
+                  onOpen={() => setViewing(index)}
+                />
+                {!inChat && columns < 3 && image.caption ? (
+                  <Text style={styles.caption} numberOfLines={1}>
+                    {image.caption}
+                  </Text>
+                ) : null}
+              </View>
+            ))
+          : null}
+        {cell > 0 && images.length > SHOWN + 1 ? (
+          <Pressable
+            onPress={() => setAll(folded)}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.tile,
+              styles.placeholder,
+              { width: cell, height: cell },
+              pressed && { opacity: feedback.pressedOpacity }
+            ]}
+          >
+            <Text style={styles.more}>
+              {folded ? `+${images.length - SHOWN}` : t('bots.items.comment.showLess', 'Show less')}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {viewing !== null ? (
+        <Viewer images={images} index={viewing} reads={reads} onIndex={setViewing} />
+      ) : null}
+    </>
+  )
+}
+
 /** `children` (the comment's words), then its images, then its files as links. */
 export function MobileBotItemCommentAttachments({
   data,
@@ -195,68 +294,19 @@ export function MobileBotItemCommentAttachments({
   data: Record<string, unknown>
   children?: ReactNode
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const images = botItemCommentImages(data)
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
-  const t = useMobileTranslation()
-  const reads = useHostImages(client)
-  const [width, setWidth] = useState(0)
-  const [all, setAll] = useState(false)
-  const [viewing, setViewing] = useState<number | null>(null)
+  // Store paths read from the attachment store, which needs no workspace.
+  const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
   if (images.length === 0 && files.length === 0) {
     return children
   }
-  const folded = images.length > SHOWN + 1 && !all
-  const shown = folded ? images.slice(0, SHOWN) : images
-  const columns = images.length === 1 ? 1 : images.length === 2 ? 2 : 3
-  const cell = width > 0 ? (width - GAP * (columns - 1)) / columns : 0
-  const height = columns === 1 ? null : columns === 2 ? (cell * 3) / 4 : cell
   return (
     <View>
       {children}
-      {images.length > 0 ? (
-        <View
-          style={styles.grid}
-          onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
-        >
-          {cell > 0
-            ? shown.map((image, index) => (
-                <View key={image.path} style={{ width: cell }}>
-                  <Tile
-                    image={image}
-                    reads={reads}
-                    width={cell}
-                    height={height}
-                    onOpen={() => setViewing(index)}
-                  />
-                  {columns < 3 ? (
-                    <Text style={styles.caption} numberOfLines={1}>
-                      {image.name}
-                    </Text>
-                  ) : null}
-                </View>
-              ))
-            : null}
-          {cell > 0 && images.length > SHOWN + 1 ? (
-            <Pressable
-              onPress={() => setAll(folded)}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.tile,
-                styles.placeholder,
-                { width: cell, height: cell },
-                pressed && { opacity: feedback.pressedOpacity }
-              ]}
-            >
-              <Text style={styles.more}>
-                {folded
-                  ? `+${images.length - SHOWN}`
-                  : t('bots.items.comment.showLess', 'Show less')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      <MobileBotItemCommentImages images={images} source={imageSource} />
       {files.length > 0 ? (
         <View style={styles.files}>
           {files.map((path) => {
@@ -279,15 +329,14 @@ export function MobileBotItemCommentAttachments({
           })}
         </View>
       ) : null}
-      {viewing !== null ? (
-        <Viewer images={images} index={viewing} reads={reads} onIndex={setViewing} />
-      ) : null}
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginTop: spacing.xs },
+const stylesSheet = themedStyleSheet((colors) => ({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  gridBelowText: { marginTop: spacing.xs },
+  tileEnd: { alignItems: 'flex-end' },
   tile: {
     borderRadius: radii.surface,
     overflow: 'hidden',

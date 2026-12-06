@@ -20,11 +20,13 @@ const FIRST_SWEEP_DELAY_MS = 60 * 1000
 const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 let sweeper: AgentSessionAttachmentSweeper | null = null
+let custodyWarned = false
 
 export function installAgentSessionAttachments(deps: {
   stateDirectory: string
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'isSessionUnreadable'>
   journalDatabase: JournalSqlDatabase
+  retainedUploadIds?: (root: string) => Promise<ReadonlySet<string> | null>
   logger: StructuredAgentSessionLogger
 }): void {
   stopAgentSessionAttachments()
@@ -39,7 +41,14 @@ export function installAgentSessionAttachments(deps: {
     })
   }
   const attachments = new AgentSessionAttachmentStore(root, {
-    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null
+    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null,
+    claimingSessions: async (uploadId) => {
+      const read = await deps.journalDatabase.readers.database({
+        kind: 'attachment-sessions',
+        uploadId
+      })
+      return read.kind === 'attachment-sessions' ? read.sessionIds : []
+    }
   })
   setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
     if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {
@@ -49,11 +58,23 @@ export function installAgentSessionAttachments(deps: {
       { kind: 'claim', claim: { sessionId, body, required: true, now: Date.now() } }
     ])
   })
+  const retainedUploadIds = deps.retainedUploadIds
   sweeper = startAgentSessionAttachmentSweeps(
     attachments,
     {
-      ...structuredAgentSessionAttachmentSweepFacts(deps.journalDatabase),
-      onUploadRemoved: publishAgentSessionUploadRemoval
+      ...structuredAgentSessionAttachmentSweepFacts(
+        deps.journalDatabase,
+        retainedUploadIds ? () => retainedUploadIds(root) : undefined
+      ),
+      onUploadRemoved: publishAgentSessionUploadRemoval,
+      onLegacyCustodyUnknown: () => {
+        if (!custodyWarned) {
+          custodyWarned = true
+          console.warn(
+            "[agent-session-attachments] keeping every upload: an older Orca's chats can't be checked for them"
+          )
+        }
+      }
     },
     {
       initialDelayMs: FIRST_SWEEP_DELAY_MS,

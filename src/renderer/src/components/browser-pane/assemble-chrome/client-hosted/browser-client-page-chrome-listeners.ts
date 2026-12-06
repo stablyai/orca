@@ -3,6 +3,10 @@ import {
   pickDisplayableFaviconUrl,
   remoteTabFaviconUrl
 } from '../../../../../../shared/browser/browser-favicon-url'
+import {
+  applyBrowserExtensionPageFavicon,
+  isChromeExtensionPageUrl
+} from '../../host-guest/metadata/browser-extension-page-favicon'
 import { cachedBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
 import type { BrowserTabPageState } from '../../describe-page/browser-page-types'
 
@@ -29,7 +33,9 @@ export function bindBrowserClientPageChromeListeners(
   }
 ): () => void {
   const guestUrl = (): string | null => cachedBrowserGuestMetadata(webview)?.url ?? null
+  let extensionFaviconRequestId = 0
   const clearFavicon = (): void => {
+    extensionFaviconRequestId += 1
     faviconDocumentUrlByGuest.delete(webview)
     updatePageState(browserPageId, { faviconUrl: null })
     publishFavicon(null)
@@ -39,15 +45,41 @@ export function bindBrowserClientPageChromeListeners(
   if (iconDocumentUrl && browserNavigationLeavesFaviconOrigin(iconDocumentUrl, guestUrl())) {
     clearFavicon()
   }
+  const showExtensionPageFavicon = (): void => {
+    const requestId = ++extensionFaviconRequestId
+    applyBrowserExtensionPageFavicon(
+      browserPageId,
+      () => requestId === extensionFaviconRequestId && isChromeExtensionPageUrl(guestUrl()),
+      (icon) => {
+        const documentUrl = guestUrl()
+        if (documentUrl) {
+          faviconDocumentUrlByGuest.set(webview, documentUrl)
+        }
+        updatePageState(browserPageId, { faviconUrl: icon })
+        publishFavicon(null)
+      }
+    )
+  }
   const onFavicon = (event: { favicons?: string[] }): void => {
     // The page's loopback is the remote machine's, but the tab strip loads the icon from this one.
     const faviconUrl = remoteTabFaviconUrl(pickDisplayableFaviconUrl(event.favicons))
     const documentUrl = guestUrl()
+    const isExtensionDocument = isChromeExtensionPageUrl(documentUrl)
+    if (!faviconUrl && isExtensionDocument) {
+      showExtensionPageFavicon()
+      return
+    }
+    extensionFaviconRequestId += 1
     if (documentUrl) {
       faviconDocumentUrlByGuest.set(webview, documentUrl)
     }
     updatePageState(browserPageId, { faviconUrl })
-    publishFavicon(faviconUrl)
+    publishFavicon(isExtensionDocument ? null : faviconUrl)
+  }
+  const onDidNavigate = (event: { url?: string }): void => {
+    if (isChromeExtensionPageUrl(event.url)) {
+      showExtensionPageFavicon()
+    }
   }
   // Chromium sends no icon update for an icon-less page, so a cross-origin leave clears the old one.
   const onLeaveDocument = (
@@ -66,13 +98,19 @@ export function bindBrowserClientPageChromeListeners(
   const onFocus = (): void => dismissAddressBarSuggestions()
   const onDomReady = (): void => applyViewportPreset('load')
   applyViewportPreset('attach')
+  if (isChromeExtensionPageUrl(guestUrl())) {
+    showExtensionPageFavicon()
+  }
   webview.addEventListener('dom-ready', onDomReady)
+  webview.addEventListener('did-navigate', onDidNavigate)
   webview.addEventListener('page-favicon-updated', onFavicon)
   webview.addEventListener('did-start-navigation', onLeaveDocument)
   webview.addEventListener('did-redirect-navigation', onLeaveDocument)
   webview.addEventListener('focus', onFocus)
   return () => {
+    extensionFaviconRequestId += 1
     webview.removeEventListener('dom-ready', onDomReady)
+    webview.removeEventListener('did-navigate', onDidNavigate)
     webview.removeEventListener('page-favicon-updated', onFavicon)
     webview.removeEventListener('did-start-navigation', onLeaveDocument)
     webview.removeEventListener('did-redirect-navigation', onLeaveDocument)

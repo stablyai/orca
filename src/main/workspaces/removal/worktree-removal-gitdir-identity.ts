@@ -239,6 +239,41 @@ export async function isCheckoutMissingGitLink(
     await stat(getPathOps(checkoutPath).join(checkoutPath, '.git'))
     return false
   } catch (error) {
-    return getErrorCode(error) === 'ENOENT'
+    const code = getErrorCode(error)
+    return code === 'ENOENT' || code === 'ENOTDIR'
   }
+}
+
+/** True when a worktree path (other than malformed `.git` paths) currently has no `.git` marker on disk. */
+export async function isCheckoutMarkerAbsentForArchiveHook(
+  worktreePath: string,
+  options: LocalWorktreeFilesystemOptions
+): Promise<boolean> {
+  if (worktreePath.split(/[\\/]/).at(-1) === '.git') {
+    return false
+  }
+  try {
+    return (await readCheckoutMarkerState(worktreePath, options)).kind === 'absent'
+  } catch {
+    return false
+  }
+}
+
+/** True only while the exact accepted `.git` marker file still exists at the checkout path. */
+export async function isAcceptedMarkerStillPresent(
+  worktreePath: string,
+  expectedMarker: string | undefined,
+  options: LocalWorktreeFilesystemOptions
+): Promise<boolean> {
+  if (expectedMarker === undefined) {
+    return false
+  }
+  const current = await readCheckoutMarkerState(worktreePath, options)
+  if (current.kind === 'absent') {
+    return false
+  }
+  if (current.kind !== 'file' || current.identity !== expectedMarker) {
+    throw differentCheckoutAtPathError(worktreePath)
+  }
+  return true
 }

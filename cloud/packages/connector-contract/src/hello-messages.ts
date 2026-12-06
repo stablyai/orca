@@ -5,7 +5,7 @@ import { readHelloTriggers } from './trigger-messages.js'
 import { WebhookHookIdSchema } from './webhook-messages.js'
 import { webhookRuleId } from './webhook-names.js'
 import { CONNECTOR_PLACE_SOURCES, ConnectorHostDescription } from './connector-wire-scalars.js'
-import { BotPurposeSchema, ConnectorBotShareSchema, SharePublicKeySchema } from './share-messages.js'
+import { AgentCardSchema, BotPurposeSchema, ConnectorBotShareSchema, SharePublicKeySchema } from './share-messages.js'
 import { ConnectorHelloWakeOfferSchema } from './wake-messages.js'
 
 export const CONNECTOR_PROMPT_KINDS = ['approval', 'question'] as const
@@ -105,7 +105,10 @@ export const ConnectorBotSchema = z.object({
   sharedWith: z.array(ConnectorBotShareSchema).max(CONNECTOR_LIMITS.maxBotShares).optional(),
   // What the owner says the bot is for, shown to the people it is shared with (botPurpose on
   // `${shares}/mine`). Absent from an older machine, and when the owner wrote none.
-  botPurpose: BotPurposeSchema.optional()
+  botPurpose: BotPurposeSchema.optional(),
+  // Its mascot and services, for the invite of someone it is shared with (agentCard on
+  // `${shares}/mine`). Absent from an older machine, and when it is shared with no one.
+  agentCard: AgentCardSchema
 })
 
 export const ConnectorHelloRequestSchema = z
@@ -185,6 +188,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.github2',
   // github.workflow_finished: one GitHub Actions run, named by a rule's `run`, finished.
   'triggers.workflows',
+  // A rule's `exceptFrom`: never these people's events.
+  'triggers.except',
   // Files go straight between the machine and the source: `upload` with stage hands out the source's
   // upload URL, attach takes staged `files`, and read's `stream` answers a link to the bytes.
   'files.direct'
@@ -207,6 +212,9 @@ export const CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE = 'slack.tools'
 // The cloud takes a reply's `choices` and routes a press of one as its presser's message. Kept out
 // of CONNECTOR_CLOUD_FEATURES, as post.schedule is.
 export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
+// The cloud takes a reply's `card` and posts it to Slack. Kept out of CONNECTOR_CLOUD_FEATURES,
+// as reply.choices is.
+export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
 // The cloud takes the `activity` event and shows it on a working thread. Kept out of
 // CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that reads the event lists it.
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
@@ -214,6 +222,9 @@ export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
 // share_accept, share_send and share_declined (share-messages.ts); a machine lists it too once it takes them. Kept
 // out of CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that serves shares lists it.
 export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
+// Listed by a machine that names an existing teammate share from a repeat share_resolved's `name`;
+// the cloud backfills names only to a machine that lists it.
+export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
 // Listed by a machine that keeps a reply outbox, and by a cloud that takes its `reply` events (kept
 // out of CONNECTOR_CLOUD_FEATURES: the cloud lists it only while its switch is on). Under a hello
 // whose answer doesn't list it, the machine posts the same outcomes through replies instead.
@@ -221,6 +232,8 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 // The cloud shows a usage-limit pause that will resume (a turn-ended's `resumes`) as paused. Kept out
 // of CONNECTOR_CLOUD_FEATURES: only the code that renders it lists it, behind its switch.
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
+// The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
+export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.

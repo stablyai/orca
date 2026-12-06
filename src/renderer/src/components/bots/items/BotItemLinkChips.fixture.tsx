@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
@@ -35,7 +36,7 @@ export const hoverMergedPr = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
-  render: () => header(LINKS.slice(1, 2)),
+  render: () => header(),
   interact: (frame) => hover(frame, '#41188')
 })
 
@@ -43,7 +44,7 @@ export const hoverIssue = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
-  render: () => header(LINKS.slice(2, 3)),
+  render: () => header(),
   interact: (frame) => hover(frame, '#41201')
 })
 
@@ -73,7 +74,11 @@ export const hoverPassingPr = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
-  render: () => header([pr(41236, 'open', 'success', 'Share link API with expiring tokens')]),
+  render: () =>
+    header([
+      pr(41236, 'open', 'success', 'Share link API with expiring tokens'),
+      pr(41230, 'open', 'failure', 'Share dialog: view-only links by default')
+    ]),
   interact: (frame) => hover(frame, '#41236')
 })
 
@@ -95,14 +100,17 @@ export const lookupFails = defineFixture({
   interact: (frame) => hover(frame, `#${FAILING}`)
 })
 
-/** A GitHub row in the links menu shows the same card. */
+/** "+N": a GitHub row in its popover shows the same card. */
 export const overflowRow = defineFixture({
   width: 420,
   store,
   setup: signedIn(),
-  render: () => header(LINKS),
+  render: () => header(),
   interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label="4 links"]')?.click()
+    const more = [...frame.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.startsWith('+')
+    )
+    more?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     const row = [
       ...document.querySelectorAll<HTMLButtonElement>('[data-radix-popper-content-wrapper] button')
@@ -130,7 +138,7 @@ export const fileChipTooltip = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
-  render: () => header(LINKS.slice(3, 4)),
+  render: () => header(),
   interact: async (frame) => {
     hoverElement(chip(frame, 'share-dialog-mock'))
     await new Promise((resolve) => setTimeout(resolve, 900))
@@ -183,7 +191,7 @@ export const clickOpensLink = defineFixture({
   width: 720,
   store,
   setup: signedIn(),
-  render: () => <PaneProbe links={LINKS.slice(1, 2)} />,
+  render: () => <PaneProbe />,
   interact: async (frame) => {
     const target = chip(frame, '#41188')
     hoverElement(target)
@@ -211,7 +219,8 @@ export const idle = defineFixture({
   render: () => <PaneProbe />
 })
 
-/** The first lookup fails and a retry answers from the links menu. */
+/** The failing PR's first lookup fails and a retry answers: for driving Retry and a reopened card with
+ *  a real pointer and keyboard, on a chip and, in a short window, in the "+N" list. */
 export const retryRecovers = defineFixture({
   width: 720,
   store,
@@ -258,16 +267,134 @@ const MANY: BotItemLinkView[] = Array.from({ length: 1000 }, (_, i): BotItemLink
   }
 })
 
-/** A busy item's 1,000 links: the menu draws the first page, scrolled to its Show more. */
+/** A busy item's 1,000 links: "+N" lists the first page, scrolled to its Show more. */
 export const thousandLinks = defineFixture({
   width: 720,
   store,
   render: () => header(MANY),
   interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[aria-label="1000 links"]')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-label$="more links"]')?.click()
     await wait(100)
     const list = document.querySelector('[data-radix-popper-content-wrapper] .overflow-y-auto')
     list?.scrollTo({ top: list.scrollHeight })
     await wait(100)
+  }
+})
+
+const ENDED_WAITS: BotItemLinkView[] = Array.from({ length: 18 }, (_, i) => ({
+  kind: 'automation',
+  ref: `ended-${i}`,
+  name: null,
+  active: false
+}))
+const WATCH = {
+  id: 'watch',
+  name: 'PR acme/app#41230',
+  enabled: true,
+  nextRunAt: null,
+  updatedAt: now,
+  ...EVENT_ONLY_SCHEDULE,
+  workspaceId: 'ws',
+  on: (['ci_finished', 'review', 'pr_merged'] as const).map((event) => ({
+    source: 'github' as const,
+    event,
+    subject: 'acme/app#41230'
+  })),
+  once: { by: Math.ceil((now + 2 * hour) / hour) * hour }
+}
+const RECHECK = {
+  ...WATCH,
+  id: 'recheck',
+  name: 'Light recheck',
+  on: [{ source: 'github' as const, event: 'pr_merged' as const, subject: 'acme/app#41188' }]
+}
+const WAIT_LINKS: BotItemLinkView[] = [
+  LINKS[0],
+  ...ENDED_WAITS,
+  { kind: 'automation', ref: WATCH.id, name: WATCH.name, active: true },
+  { kind: 'automation', ref: RECHECK.id, name: RECHECK.name, active: true }
+]
+
+/** The item's live waits, as the host's Activity read lists them. */
+function liveWaits(): () => void {
+  const github = signedIn()
+  return () => {
+    github()
+    const runtime = window.api.runtime
+    const fallback = runtime.call
+    const waits = [WATCH, RECHECK].map((automation) => ({
+      key: automation.id,
+      automation,
+      failing: false
+    }))
+    Reflect.set(window.api, 'runtime', {
+      ...runtime,
+      call: async (request: Parameters<typeof fallback>[0]) =>
+        request.method === 'bots.activity'
+          ? {
+              ok: true,
+              result: {
+                activity: { workers: [], inProgress: [], completed: [], automations: waits, waits }
+              }
+            }
+          : fallback(request)
+    })
+  }
+}
+
+/** Ended waits leave the header; each live one shows by its label. */
+export const automationChips = defineFixture({
+  width: 520,
+  store,
+  setup: liveWaits(),
+  render: () => header(WAIT_LINKS),
+  interact: async () => {
+    await wait(500)
+  }
+})
+
+/** A live wait's card: what it waits for, until when, and Cancel. */
+export const automationCard = defineFixture({
+  width: 520,
+  store,
+  setup: liveWaits(),
+  render: () => header(WAIT_LINKS),
+  interact: async (frame) => {
+    await wait(500)
+    await hover(frame, 'Watching PR')
+    await wait(300)
+  }
+})
+
+/** Enter on a live wait opens its card as a popover; Cancel takes focus, and Escape returns focus to the chip. */
+export const automationCardKeyboard = defineFixture({
+  width: 520,
+  store,
+  setup: liveWaits(),
+  render: () => header(WAIT_LINKS),
+  interact: async (frame) => {
+    await wait(500)
+    const target = chip(frame, 'Watching PR')
+    target.focus()
+    target.click()
+    await wait(300)
+    const cancel = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')
+    ].find((button) => button.textContent === 'Cancel')
+    cancel?.focus()
+    if (!cancel || document.activeElement !== cancel || cancel.tabIndex < 0) {
+      throw new Error('Cancel is not keyboard-focusable')
+    }
+    escape(cancel)
+    await wait(100)
+    if (document.activeElement !== target || target.getAttribute('aria-expanded') !== 'false') {
+      throw new Error('Escape did not return focus to the automation chip')
+    }
+    target.click()
+    await wait(300)
+    const reopenedCancel = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')
+    ].find((button) => button.textContent === 'Cancel')
+    reopenedCancel?.focus()
   }
 })

@@ -71,7 +71,7 @@ export type ResolvedWorkspaceSelection = {
 }
 
 /** Use the recorded tab, most recent survivor, then first tab. This covers removals the view never observed; observed closes update the record during apply. */
-function resolveGroupTab(
+export function resolveGroupTab(
   tabOrder: readonly string[],
   selection: { activeTabId: string | null; recentTabIds?: string[] } | undefined
 ): { activeTabId: string | null; recentTabIds: string[] } {

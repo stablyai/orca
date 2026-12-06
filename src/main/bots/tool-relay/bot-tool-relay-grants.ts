@@ -1,6 +1,7 @@
 // Who may use Orca's relay in this run, and where each tool sits on it. A bot's token reaches its
 // home's tools under /bot-tools; the host's token, shared by every non-bot session, reaches the host
-// MCP list's under /mcp-servers. A bot that takes the host list reaches both with its own token.
+// MCP list's under /mcp-servers, and its command servers Orca runs once under /mcp-processes. A bot
+// that takes the host list reaches all of them with its own token.
 import { createHash, randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 
@@ -13,7 +14,8 @@ export type RelayGrant = { owner: string; folders: RelayFolders }
 /** The one owner every non-bot session's grant is under; it never names a bot (bot ids are UUIDs). */
 export const MCP_HOST_LIST_RELAY_OWNER = 'mcp-host-list'
 
-const PATH = /^\/(bot-tools|mcp-servers)\/([A-Za-z0-9_-]{8,64})\/mcp(?:\?.*)?$/
+const PATH = /^\/(bot-tools|mcp-servers|mcp-processes)\/([A-Za-z0-9_-]{8,64})\/mcp(\?.*)?$/
+const NORMALIZE_QUERY = '?normalize=array-items'
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
@@ -21,58 +23,194 @@ const hashToken = (token: string): string => createHash('sha256').update(token).
 export function relayToolUrl(
   origin: string,
   scope: keyof RelayFolders,
-  credentialId: string
+  credentialId: string,
+  normalizeArrayItems = false
 ): string {
-  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp`
+  return `${origin}/${scope === 'bot' ? 'bot-tools' : 'mcp-servers'}/${credentialId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
 }
 
-/** The tool a request path names and which of its grant's folders holds it; null for any other path. */
-export function relayToolPath(
-  path: string
-): { scope: keyof RelayFolders; credentialId: string } | null {
+/** A host list command server's address: Orca runs it once on the host for every session. */
+export function relayProcessUrl(
+  origin: string,
+  serverId: string,
+  normalizeArrayItems = false
+): string {
+  return `${origin}/mcp-processes/${serverId}/mcp${normalizeArrayItems ? NORMALIZE_QUERY : ''}`
+}
+
+/** What a request path names; null for any other path. */
+export type RelayToolPath =
+  /** A tool whose saved values Orca adds, by its credential id, in its grant's folder. */
+  | {
+      scope: keyof RelayFolders
+      credentialId: string
+      process?: undefined
+      normalizeArrayItems: boolean
+    }
+  /** A command server in the host's list that Orca runs once, by its id. */
+  | { scope: 'host'; process: string; credentialId?: undefined; normalizeArrayItems: boolean }
+
+export function relayToolPath(path: string): RelayToolPath | null {
   const match = PATH.exec(path)
-  return match
-    ? { scope: match[1] === 'mcp-servers' ? 'host' : 'bot', credentialId: match[2]! }
-    : null
+  if (!match) {
+    return null
+  }
+  const normalizeArrayItems =
+    match[3] !== undefined &&
+    new URLSearchParams(match[3].slice(1)).get('normalize') === 'array-items'
+  if (match[1] === 'mcp-processes') {
+    return { scope: 'host', process: match[2]!, normalizeArrayItems }
+  }
+  return {
+    scope: match[1] === 'mcp-servers' ? 'host' : 'bot',
+    credentialId: match[2]!,
+    normalizeArrayItems
+  }
 }
 
-/** One token per owner for this run of Orca; only a hash of it is kept as the grant's key. */
+const VERIFIED_HOST_FOLDERS = new WeakSet<RelayFolders>()
+
+/** Marks `folders` as verified against the current host config so `adopt` may keep its `host` reach. */
+export function verifiedRelayFolders(folders: RelayFolders): RelayFolders {
+  VERIFIED_HOST_FOLDERS.add(folders)
+  return folders
+}
+
+const resolvedFolders = (folders: RelayFolders): RelayFolders => ({
+  ...(folders.bot ? { bot: resolve(folders.bot) } : {}),
+  ...(folders.host ? { host: resolve(folders.host) } : {})
+})
+
+/**
+ * One token per owner for this run of Orca; only a hash of it is kept as the grant's key. Agents a
+ * daemon kept from an earlier run carry that run's token, which the daemon hands back (`adopt`).
+ */
 export class RelayGrants {
   private readonly grants = new Map<string, RelayGrant>()
   private readonly tokens = new Map<string, string>()
+  /** Each owner's token hashes, kept agents' included. */
+  private readonly hashesOf = new Map<string, Set<string>>()
+  /** Per-owner host MCP revocation state and monotonic generation to guard async grants. */
+  private readonly hostRevocation = new Map<string, { gen: number; active: boolean }>()
+
+  /** Monotonic host-MCP revocation generation for `owner`. */
+  hostRevocationGeneration(owner: string): number {
+    return this.hostRevocation.get(owner)?.gen ?? 0
+  }
+
+  /** True while `owner` has an active host-MCP revocation not yet superseded by a fresh host grant. */
+  isHostRevoked(owner: string): boolean {
+    return this.hostRevocation.get(owner)?.active === true
+  }
 
   /** The owner's token, now reaching only `folders`, as the owner's latest launch named them. */
-  grant(owner: string, folders: RelayFolders): string {
-    let token = this.tokens.get(owner)
+  grant(owner: string, folders: RelayFolders, hostRevocationGeneration?: number): string {
+    const staleHostGrant =
+      folders.host !== undefined &&
+      hostRevocationGeneration !== undefined &&
+      hostRevocationGeneration !== this.hostRevocationGeneration(owner)
+    const existingToken = this.tokens.get(owner)
+    if (staleHostGrant && existingToken) {
+      // Never let a stale launch overwrite a newer fresh grant (which may have re-enabled host).
+      return existingToken
+    }
+    const effective = staleHostGrant
+      ? folders.bot !== undefined
+        ? { bot: folders.bot }
+        : {}
+      : folders
+    if (folders.host !== undefined && !staleHostGrant) {
+      const current = this.hostRevocation.get(owner)
+      if (current) {
+        current.active = false
+      }
+    }
+    let token = existingToken
     if (!token) {
       token = randomBytes(32).toString('base64url')
       this.tokens.set(owner, token)
     }
-    this.grants.set(hashToken(token), {
-      owner,
-      folders: {
-        ...(folders.bot ? { bot: resolve(folders.bot) } : {}),
-        ...(folders.host ? { host: resolve(folders.host) } : {})
+    const reach = resolvedFolders(effective)
+    // Every token of the owner, kept agents' included, reaches only what its latest launch named.
+    for (const hash of this.hashesOf.get(owner) ?? []) {
+      const grant = this.grants.get(hash)
+      if (grant) {
+        grant.folders = reach
       }
-    })
+    }
+    this.set(hashToken(token), { owner, folders: reach })
     return token
+  }
+
+  /** A kept agent's token no daemon start holds any more; the owner's current one stays. */
+  forget(token: string): void {
+    const hash = hashToken(token)
+    const grant = this.grants.get(hash)
+    if (grant && this.tokens.get(grant.owner) !== token) {
+      this.grants.delete(hash)
+      this.hashesOf.get(grant.owner)?.delete(hash)
+    }
+  }
+
+  /**
+   * A kept agent's token from an earlier run of Orca, reaching `folders` as the current config names
+   * them. It becomes the owner's current one when the owner has none yet, so new launches share it.
+   * Unverified bot grants drop `host` so a daemon's cache can never grant host MCP access blindly.
+   */
+  adopt(owner: string, token: string, folders: RelayFolders): void {
+    const safeFolders =
+      owner !== MCP_HOST_LIST_RELAY_OWNER && !VERIFIED_HOST_FOLDERS.has(folders)
+        ? folders.bot
+          ? { bot: folders.bot }
+          : {}
+        : folders
+    this.set(hashToken(token), { owner, folders: resolvedFolders(safeFolders) })
+    if (!this.tokens.has(owner)) {
+      this.tokens.set(owner, token)
+    }
+  }
+
+  /** Removes host MCP list access from every token of `owner`, keeping any bot home reach. */
+  dropHost(owner: string): void {
+    this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
+    for (const hash of this.hashesOf.get(owner) ?? []) {
+      const grant = this.grants.get(hash)
+      if (grant?.folders.host !== undefined) {
+        grant.folders = grant.folders.bot ? { bot: grant.folders.bot } : {}
+      }
+    }
   }
 
   of(token: string): RelayGrant | undefined {
     return this.grants.get(hashToken(token))
   }
 
-  /** The owner's token stops working. */
+  /** Every token of the owner stops working, kept agents' included. */
   revoke(owner: string): void {
-    const token = this.tokens.get(owner)
-    if (token) {
-      this.grants.delete(hashToken(token))
-      this.tokens.delete(owner)
+    // Advance generation instead of deleting so in-flight grants captured before revoke stay stale.
+    this.hostRevocation.set(owner, { gen: this.hostRevocationGeneration(owner) + 1, active: true })
+    for (const hash of this.hashesOf.get(owner) ?? []) {
+      this.grants.delete(hash)
     }
+    this.hashesOf.delete(owner)
+    this.tokens.delete(owner)
   }
 
   clear(): void {
     this.grants.clear()
     this.tokens.clear()
+    this.hashesOf.clear()
+    this.hostRevocation.clear()
+  }
+
+  private set(hash: string, grant: RelayGrant): void {
+    const earlier = this.grants.get(hash)
+    if (earlier && earlier.owner !== grant.owner) {
+      this.hashesOf.get(earlier.owner)?.delete(hash)
+    }
+    this.grants.set(hash, grant)
+    const hashes = this.hashesOf.get(grant.owner) ?? new Set<string>()
+    hashes.add(hash)
+    this.hashesOf.set(grant.owner, hashes)
   }
 }

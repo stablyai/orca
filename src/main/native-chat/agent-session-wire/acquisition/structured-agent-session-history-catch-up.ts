@@ -1,22 +1,26 @@
 // Stage bounded external-history catch-up without blocking provider open; agents supply only history/view logic.
 
-import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { agentSessionHostStatusBody } from '../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkBarrier
 } from '../journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionHistoryJournal } from '../journal-ingress/structured-agent-session-journal-views'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { HistoryCatchUpPlan } from './structured-agent-session-history-catch-up-batch'
 
-export const HISTORY_CATCH_UP_MAX_OPERATIONS = 1_024
-export const HISTORY_CATCH_UP_MAX_BYTES = 16 * 1024 * 1024
+export {
+  HISTORY_CATCH_UP_MAX_BYTES,
+  HISTORY_CATCH_UP_MAX_OPERATIONS,
+  createHistoryCatchUpBatch,
+  type ExpectedHistoryItem,
+  type HistoryCatchUpBatchEntry,
+  type HistoryCatchUpPlan
+} from './structured-agent-session-history-catch-up-batch'
 
 export function continuedOutsideRecordId(anchor: string): string {
   return `continued-outside:${anchor}`
@@ -26,106 +30,27 @@ export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
   return agentSessionHostStatusBody(rewound ? 'continued-outside-rewound' : 'continued-outside')
 }
 
-export type ExpectedHistoryItem = {
-  key: string
-  canonicalItemId: string
-  /** Read precondition only; the journal assigns the written revision. */
-  revision: number
-}
-
-export type HistoryCatchUpPlan = {
-  settlementId: string
-  mutations: JournalLifecycleIdentityMutationInput[]
-  keys: string[]
-  reservedBytes: number
-  expectedItems?: readonly ExpectedHistoryItem[]
-  expectedCursor?: AgentJournalCursor
-}
-
 export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 
 /** A view certifies every named answer against physical progress, including context cuts. */
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
-  read: (physicalCursor: AgentJournalCursor) => Promise<View>
+  read: (physicalCursor: AgentJournalCursor) => Promise<View>,
+  signal?: AbortSignal
 ): Promise<View & HistoryCatchUpJournalView> {
+  signal?.throwIfAborted()
   return await history.readInOrder(async () => {
-    const physicalCursor = await history.reads.physicalCursor()
+    signal?.throwIfAborted()
+    const physicalCursor = await history.reads.physicalCursor(signal)
+    signal?.throwIfAborted()
     const view = await read(physicalCursor)
-    const after = await history.reads.physicalCursor()
+    signal?.throwIfAborted()
+    const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
       throw new Error('stale-history')
     }
     return { ...view, physicalCursor }
   })
-}
-
-/** Stage the whole bounded plan before any sink admission. */
-export function createHistoryCatchUpBatch() {
-  const mutations: JournalLifecycleIdentityMutationInput[] = []
-  const keys: string[] = []
-  const expectedItems: ExpectedHistoryItem[] = []
-  let bytes = 0
-  let admissions = 0
-  const admit = (serialized: string, expected?: ExpectedHistoryItem) => {
-    bytes += Buffer.byteLength(serialized, 'utf8') + 1
-    if (expected) {
-      bytes += Buffer.byteLength(JSON.stringify(expected), 'utf8') + 1
-    }
-    if (admissions >= HISTORY_CATCH_UP_MAX_OPERATIONS || bytes > HISTORY_CATCH_UP_MAX_BYTES) {
-      throw new Error('too-large')
-    }
-    admissions++
-    if (expected) {
-      expectedItems.push(expected)
-    }
-  }
-  const stage = (
-    mutation: JournalLifecycleIdentityMutationInput,
-    serialized: string,
-    expected?: ExpectedHistoryItem
-  ) => {
-    admit(serialized, expected)
-    mutations.push(mutation)
-    keys.push(agentJournalItemKey(mutation.identity))
-  }
-  return {
-    get size(): number {
-      return mutations.length
-    },
-    push(mutation: JournalLifecycleIdentityMutationInput, serialized = JSON.stringify(mutation)) {
-      stage(mutation, serialized)
-    },
-    revise(
-      mutation: Extract<JournalLifecycleIdentityMutationInput, { kind: 'item' }>,
-      expected: Omit<ExpectedHistoryItem, 'key'>
-    ) {
-      stage(mutation, JSON.stringify(mutation), {
-        ...expected,
-        key: agentJournalItemKey(mutation.identity)
-      })
-    },
-    expectItem(key: string, expected: Omit<ExpectedHistoryItem, 'key'>) {
-      const item = { ...expected, key }
-      admit(JSON.stringify(item))
-      expectedItems.push(item)
-    },
-    /** Digest imported identity so retries share one settlement ID. */
-    finish(settlementPrefix: string, digestOf: unknown): HistoryCatchUpPlan {
-      const expectations = expectedItems.length ? { expectedItems: [...expectedItems] } : {}
-      const content = expectedItems.length ? [digestOf, expectedItems, mutations] : digestOf
-      const digest = createHash('sha256').update(JSON.stringify(content)).digest('hex')
-      const settlementId = `${settlementPrefix}:${digest}`
-      // Include batch-envelope cost and the transition’s publication byte.
-      const reservedBytes =
-        Buffer.byteLength(JSON.stringify({ settlementId, mutations, ...expectations }), 'utf8') +
-        512
-      if (reservedBytes + 1 > HISTORY_CATCH_UP_MAX_BYTES) {
-        throw new Error('too-large')
-      }
-      return { settlementId, mutations, keys: [...keys], reservedBytes, ...expectations }
-    }
-  }
 }
 
 export type HistoryCatchUpContext<View> = {
@@ -154,7 +79,10 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   timeoutMs: number
   logger?: StructuredAgentSessionLogger
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
-  prepare: (context: HistoryCatchUpContext<View>) => Promise<HistoryCatchUpPlan | null>
+  /** Several plans commit in order, each on its own (an import past one commit's bound). */
+  prepare: (
+    context: HistoryCatchUpContext<View>
+  ) => Promise<HistoryCatchUpPlan | readonly HistoryCatchUpPlan[] | null>
 }): Promise<HistoryCatchUpOutcome> {
   const controller = new AbortController()
   const permit = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
@@ -182,39 +110,15 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       ...(error === undefined ? {} : { error })
     })
   const { sink } = input
-  try {
-    check()
-    const written = await waitForPromiseWithSignal(
-      sink.written?.() ?? Promise.resolve({ ok: true }),
-      controller.signal
-    )
-    check()
-    const history = sink.journalHistory?.()
-    if (!history || !written.ok || !sink.tryAppendTransition) {
+  // One commit: re-checked against the journal right before it writes.
+  async function commitHistoryCatchUpPlan(
+    history: StructuredAgentSessionHistoryJournal,
+    plan: HistoryCatchUpPlan,
+    expectedCursor: AgentJournalCursor
+  ): Promise<'committed' | 'skipped'> {
+    if (!sink.tryAppendTransition) {
       return 'skipped'
     }
-    let planned: Promise<View> | undefined
-    const view = (): Promise<View> => (planned ??= input.readView(history, controller.signal))
-    const plan = await waitForPromiseWithSignal(
-      input.prepare({
-        view,
-        history,
-        signal: controller.signal,
-        deadline,
-        check,
-        yieldTurn: () => setImmediate(),
-        warn
-      }),
-      controller.signal
-    )
-    check()
-    if (!plan) {
-      return 'nothing'
-    }
-    const expectedCursor =
-      plan.expectedCursor ??
-      (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
-    check()
     let resolved = false
     const admission = sink.tryAppendTransition({
       lifecycle: true,
@@ -265,7 +169,61 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       warn('stale-history')
       return 'skipped'
     }
-    return plan.mutations.length ? 'committed' : 'checked'
+    return 'committed'
+  }
+  try {
+    check()
+    const written = await waitForPromiseWithSignal(
+      sink.written?.() ?? Promise.resolve({ ok: true }),
+      controller.signal
+    )
+    check()
+    const history = sink.journalHistory?.()
+    if (!history || !written.ok || !sink.tryAppendTransition) {
+      return 'skipped'
+    }
+    let planned: Promise<View> | undefined
+    const view = (): Promise<View> => (planned ??= input.readView(history, controller.signal))
+    const prepared = await waitForPromiseWithSignal(
+      input.prepare({
+        view,
+        history,
+        signal: controller.signal,
+        deadline,
+        check,
+        yieldTurn: () => setImmediate(),
+        warn
+      }),
+      controller.signal
+    )
+    check()
+    if (!prepared) {
+      return 'nothing'
+    }
+    const plans = 'settlementId' in prepared ? [prepared] : prepared
+    let wrote = false
+    for (const [index, plan] of plans.entries()) {
+      // A later commit follows the one before it, with a turn between so main never waits long.
+      if (index > 0) {
+        await setImmediate()
+        check()
+      }
+      const expectedCursor =
+        plan.expectedCursor ??
+        (index === 0
+          ? (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
+          : await waitForPromiseWithSignal(
+              history.reads.physicalCursor(controller.signal),
+              controller.signal
+            ))
+      check()
+      const outcome = await commitHistoryCatchUpPlan(history, plan, expectedCursor)
+      if (outcome !== 'committed') {
+        return outcome
+      }
+      wrote ||= plan.mutations.length > 0
+    }
+    return wrote ? 'committed' : 'checked'
   } catch (error) {
     warn('import-skipped', error)
     return 'skipped'

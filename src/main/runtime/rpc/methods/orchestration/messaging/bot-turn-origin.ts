@@ -4,12 +4,14 @@
 // automation's prompt names no place here (its record can't say which thread its results answer).
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
 import type { BotWakingPlace } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
+import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
-import { workspaceOf } from './bot-recipient'
+import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
  *  only reading the whole chat could tell (thrown as `JournalWindowNotIndexed`). */
@@ -18,19 +20,38 @@ export async function readBotTurnOrigin(
   db: OrchestrationDb,
   sessionId: string
 ): Promise<BotWakingPlace | null> {
+  return (await readBotTurnStart(runtime, db, sessionId, null)).place
+}
+
+/** `readBotTurnOrigin`, plus whom the turn acts for when that read is firm: a message opened the
+ *  newest turn (not only a worker's report), and `chatId`'s record existed or an automation's run
+ *  opened it. Null otherwise, and with no `chatId`. */
+export async function readBotTurnStart(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  sessionId: string,
+  /** The chat's /clear root, whose record the turn reads by id. */
+  chatId: string | null
+): Promise<{ place: BotWakingPlace | null; actsFor: BotRequestAsker[] | null }> {
   const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
+  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
   const host = await requireStructuredHost(runtime)
   const turn = await readNewestBotActingTurn(
     await host.journalReads(sessionId),
     {
       isBotRequest: (messageId) => db.getBotRequest(messageId) !== undefined,
       botRequestActsFor: (messageId) => botRequestActsFor(db, messageId),
-      conversationActsFor: [],
+      conversationActsFor: recorded ?? [],
       automationPlace: () => null,
       conversationWorkspaceId: key ? workspaceOf(key.externalId) : null
     },
     undefined,
     false
   )
-  return turn.originPlace ?? null
+  const firm =
+    chatId !== null &&
+    turn.rootItemId !== null &&
+    turn.readBack !== true &&
+    (recorded !== undefined || turn.automationRun === true)
+  return { place: turn.originPlace ?? null, actsFor: firm ? requestAskersOf(turn) : null }
 }

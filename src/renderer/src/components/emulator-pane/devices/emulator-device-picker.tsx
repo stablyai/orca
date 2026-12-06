@@ -18,10 +18,18 @@ type Props = {
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   disabled?: boolean
+  /** The paired server that runs these devices; null for this computer. */
+  serverLabel?: string | null
   onSelectDevice: (id: string) => void
 }
 
-export function EmulatorDevicePicker({ devices, selectedUdid, disabled, onSelectDevice }: Props) {
+export function EmulatorDevicePicker({
+  devices,
+  selectedUdid,
+  disabled,
+  serverLabel,
+  onSelectDevice
+}: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -94,7 +102,7 @@ export function EmulatorDevicePicker({ devices, selectedUdid, disabled, onSelect
           aria-expanded={open}
           aria-label={chooseLabel}
           disabled={disabled || devices.length === 0}
-          className="h-7 w-56 justify-between"
+          className="h-7 w-56 min-w-7 shrink justify-between"
         >
           <span className="truncate">
             {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
@@ -125,9 +133,13 @@ export function EmulatorDevicePicker({ devices, selectedUdid, disabled, onSelect
                     aria-expanded={otherOpen}
                     selection="palette"
                   >
-                    <ChevronRight className={otherOpen ? 'rotate-90' : ''} />
-                    {t('emulator.picker.other', 'Other devices on this computer')} (
-                    {groups.other.length})
+                    {serverLabel
+                      ? t('emulator.picker.otherOnServer', 'Other devices on {{host}}', {
+                          host: serverLabel
+                        })
+                      : t('emulator.picker.other', 'Other devices on this computer')}{' '}
+                    ({groups.other.length})
+                    <ChevronRight className={otherOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
                 {(search || otherOpen) && groups.other.map(renderDevice)}
@@ -142,9 +154,9 @@ export function EmulatorDevicePicker({ devices, selectedUdid, disabled, onSelect
                     aria-expanded={unavailableOpen}
                     selection="palette"
                   >
-                    <ChevronRight className={unavailableOpen ? 'rotate-90' : ''} />
                     {t('emulator.picker.unavailable', 'Unavailable runtimes')} (
                     {groups.unavailable.length})
+                    <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}
                 {(search || unavailableOpen) && groups.unavailable.map(renderDevice)}

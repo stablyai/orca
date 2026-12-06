@@ -1,8 +1,12 @@
 // google.*: this host's Google client, the accounts signed in on it, and which bots may use them.
 // Tokens stay on this host; clients see emails and per-service states only.
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { readGoogleStatus } from './google-status-read'
 import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/bot-google-access'
 import { botOfToken } from '../../../bots/bot-of-caller'
-import { getGoogleConnect, type GoogleConnect } from '../../../google/google-connect'
+import type { GoogleConnect } from '../../../google/google-connect'
+import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import type { GoogleStatusView } from '../../../../shared/google/google-connect-types'
 import {
   botAskerKeys,
@@ -22,26 +26,20 @@ import {
   GoogleSignInWaitParams,
   GoogleStatusParams
 } from '../../../../shared/rpc-contract/google-params'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'
-import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
-import {
-  botGoogleAccess,
-  botGoogleAccountFilter,
-  botGoogleDefault,
-  type BotGoogleAccess
-} from '../../../../shared/google/google-bot-accounts'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botGoogleAccess } from '../../../../shared/google/google-bot-accounts'
+import { tellBotCardAnswer } from './bots-offer-answer'
 
-function google(): GoogleConnect {
-  const installed = getGoogleConnect()
+const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
+
+async function google(): Promise<GoogleConnect> {
+  const installed = await resolveGoogleConnect()
   if (!installed) {
-    throw new Error('Google is not available on this computer. Update Orca on it.')
+    throw new Error(GOOGLE_UNAVAILABLE)
   }
   return installed
 }
@@ -58,31 +56,6 @@ function refuseFromBot(botToken: string | undefined, context: RpcContext): void 
   if (botOfToken(context.runtime, botToken, context.pairedDeviceId).kind !== 'owner') {
     throw new InvalidArgumentError(GOOGLE_OWNER_ONLY)
   }
-}
-
-async function statusView(
-  runtime: OrcaRuntimeService,
-  connect: GoogleConnect
-): Promise<Omit<GoogleStatusView, 'accounts'>> {
-  return {
-    client: await connect.client(),
-    bots: runtime.bots.enabled()
-      ? runtime.bots
-          .list()
-          .filter((bot) => bot.google === true)
-          .map((bot) => ({
-            id: bot.id,
-            name: bot.name,
-            ...(bot.googleAccounts ? { accounts: bot.googleAccounts } : {})
-          }))
-      : []
-  }
-}
-
-/** The account a bot's calls without --account use, read once from this computer's default. */
-async function botDefaultAccount(access: BotGoogleAccess): Promise<string | null> {
-  const read = botGoogleDefault(access, await readGoogleDefaultAccount())
-  return 'email' in read ? read.email : null
 }
 
 async function pickAccount(connect: GoogleConnect, wanted: string | undefined): Promise<string> {
@@ -135,57 +108,58 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.status',
     permission: 'workspace',
+    share: SHARE_SCOPED,
     params: GoogleStatusParams,
-    handler: async (
-      { check, botToken },
-      { runtime, pairedDeviceId }
-    ): Promise<GoogleStatusView> => {
-      const connect = google()
-      // A bot without every account sees (and a check reads tokens of) only its own accounts, none
-      // while Google is off for it, and the default its own calls use; the owner sees them all.
-      const caller = botOfToken(runtime, botToken, pairedDeviceId)
-      const access = caller.kind === 'bot' ? botGoogleAccess(caller.bot) : null
-      const only = access ? botGoogleAccountFilter(access) : undefined
-      const [accounts, clientKey] = check
-        ? await Promise.all([connect.checkAccounts(only), connect.checkClient()])
-        : [await connect.accounts(), await connect.clientCheck()]
-      const defaultAccount =
-        access && only ? await botDefaultAccount(access) : await connect.defaultAccount()
-      return {
-        ...(await statusView(runtime, connect)),
-        accounts: only ? accounts.filter((account) => only(account.email)) : accounts,
-        defaultAccount,
-        ...(clientKey ? { clientKey } : {})
+    handler: async (params, context): Promise<GoogleStatusView> => {
+      const connect = await google()
+      const share = botShareScopedView(context)?.['google.status']
+      if (!share) {
+        return readGoogleStatus(
+          connect,
+          params,
+          context.runtime,
+          botOfToken(context.runtime, params.botToken, context.pairedDeviceId)
+        )
       }
+      // A teammate reads it as the shared bot does, without running a check of its tokens.
+      if (!share.bot) {
+        throw new InvalidArgumentError('bot_not_found')
+      }
+      return share.view(
+        await readGoogleStatus(connect, {}, context.runtime, { kind: 'bot', bot: share.bot })
+      )
     }
   }),
   defineMethod({
     name: 'google.client.import',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleClientImportParams,
     handler: async ({ botToken, file }, ctx) => {
       refuseFromBot(botToken, ctx)
-      return { client: await google().importClient(file) }
+      return { client: await (await google()).importClient(file) }
     }
   }),
   defineMethod({
     name: 'google.client.export',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleClientExportParams,
     handler: async ({ botToken }, ctx) => {
       refuseFromBot(botToken, ctx)
-      return { file: await google().exportClient() }
+      return { file: await (await google()).exportClient() }
     }
   }),
   defineMethod({
     name: 'google.signIn.start',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleSignInStartParams,
     handler: async ({ botToken, callerLoopbackPort, account, services, currentApp }, ctx) => {
       refuseFromBot(botToken, ctx)
       // Only a person at this host sees a browser opened here; a paired device opens its own.
       const here = ctx.caller?.kind === 'local-cli' || ctx.caller?.kind === 'desktop'
-      return google().startSignIn(flowOwner(ctx), {
+      return (await google()).startSignIn(flowOwner(ctx), {
         ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {}),
         ...(account ? { loginHint: account } : {}),
         ...(services ? { services } : {}),
@@ -197,36 +171,41 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.signIn.wait',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
-      google().waitSignIn(flowOwner(ctx), flowId, afterRevision, ctx.signal)
+      (await google()).waitSignIn(flowOwner(ctx), flowId, afterRevision, ctx.signal)
   }),
   defineMethod({
     name: 'google.finishSignIn',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleFinishSignInParams,
     handler: async ({ flowId, address }, ctx) =>
-      google().finishSignIn(flowOwner(ctx), flowId, address)
+      (await google()).finishSignIn(flowOwner(ctx), flowId, address)
   }),
   defineMethod({
     name: 'google.signIn.cancel',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleSignInFlowParams,
-    handler: async ({ flowId }, ctx) => google().cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx) => (await google()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'google.disconnect',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleDisconnectParams,
     handler: async ({ botToken, account, revoke }, ctx) => {
       refuseFromBot(botToken, ctx)
-      const connect = google()
+      const connect = await google()
       return connect.disconnect(await pickAccount(connect, account), revoke === true)
     }
   }),
   defineMethod({
     name: 'google.default.set',
     permission: 'workspace',
+    share: 'not-shared',
     params: GoogleDefaultSetParams,
     // A bot with Google on may switch the default when its owner asks; it only picks among connected accounts.
     handler: async ({ botToken, account }, ctx) => {
@@ -236,12 +215,13 @@ export const GOOGLE_METHODS = [
       }
       // A bot limited to some accounts may only pick among them.
       await googleCallerAccount({ botToken, account }, ctx)
-      return { defaultAccount: await google().setDefaultAccount(account) }
+      return { defaultAccount: await (await google()).setDefaultAccount(account) }
     }
   }),
   defineMethod({
     name: 'google.bot.set',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: GoogleBotAccessSetParams,
     handler: async (
       { botToken, botId, on, accounts, allAccounts, basedOn, confirmedAskers },
@@ -282,6 +262,7 @@ export const GOOGLE_METHODS = [
   defineMethod({
     name: 'google.bot.connected',
     permission: 'workspace',
+    share: SHARE_BY_BOT,
     params: GoogleBotConnectedParams,
     handler: async ({ botToken, botId, account, sessionId }, ctx) => {
       refuseFromBot(botToken, ctx)
@@ -290,24 +271,27 @@ export const GOOGLE_METHODS = [
         throw new InvalidArgumentError(GOOGLE_OWNER_ONLY)
       }
       ctx.runtime.bots.assertEnabled()
-      const connect = google()
-      if (!(await connect.accounts()).some((entry) => entry.email === account)) {
-        throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
+      // Nothing reaches the bot before tellBotCardAnswer, so a failure here is a refusal: the card can
+      // be pressed again.
+      let line: string
+      try {
+        const connect = await resolveGoogleConnect()
+        if (!connect) {
+          throw new InvalidArgumentError(GOOGLE_UNAVAILABLE)
+        }
+        if (!(await connect.accounts()).some((entry) => entry.email === account)) {
+          throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
+        }
+        // Read now, not at the click: the sign-in can take minutes.
+        line = googleConnectedLine(account, await connect.defaultAccount())
+      } catch (error) {
+        if (error instanceof InvalidArgumentError) {
+          throw error
+        }
+        console.warn('[google] Connected card answer not sent:', error)
+        return { sent: false }
       }
-      // Read now, not at the click: the sign-in can take minutes.
-      const line = googleConnectedLine(account, await connect.defaultAccount())
-      if (sessionId) {
-        // The host may have restarted during the sign-in; an absent one would read every chat as no bot's.
-        await ctx.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-      }
-      if (sessionId && botOfSession(ctx.runtime.bots, sessionId)?.id !== botId) {
-        throw new InvalidArgumentError("That chat isn't one of this bot's.")
-      }
-      const chats = runtimeBotChats(ctx.runtime)
-      const { outcome } = sessionId
-        ? await chats.sendToSession(botId, sessionId, line, undefined, 'card-answer')
-        : await chats.sendToChat(botId, line, 'card-answer')
-      return { sent: outcome.kind !== 'refused' }
+      return tellBotCardAnswer(ctx.runtime, botId, sessionId, line)
     }
   })
 ] as const

@@ -5,27 +5,30 @@ import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'nod
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
+import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
   openCodeTakesConfigDirInstructions,
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
-  /** `_meta` on `session/new`, and on a reopen only with `sessionMetaOnReopen`. */
+  /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
-  /** The agent keeps none across its own restarts, so every reopen sends `sessionMeta` again. */
-  sessionMetaOnReopen?: true
+  /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
+  resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -58,6 +61,8 @@ export type AcpInstructionsDelivery = {
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
   launch: AcpInstructionsLaunchInput
+  /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
+  resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
 type AcpInstructionsLaunchInput = (input: {
@@ -93,26 +98,33 @@ export const deliverGrokInstructions = keptWithSession(async ({ text }) => ({
   sessionMeta: { rules: text }
 }))
 
-const AntigravitySystemPromptCapability = z.object({
-  antigravity: z.object({ systemPrompt: z.object({ append: z.literal(true) }) })
-})
+const AntigravitySystemPromptCapability = lazyZodSchema(() =>
+  z.object({
+    antigravity: z.object({ systemPrompt: z.object({ append: z.literal(true) }) })
+  })
+)
 
 /** Whether the Antigravity server appends `_meta.antigravity.systemPrompt.append` to its system prompt. */
 export function antigravityTakesSystemPrompt(initialized: InitializeResponse): boolean {
   return AntigravitySystemPromptCapability.safeParse(initialized.agentCapabilities?._meta).success
 }
 
-// Orca's managed server forgets it when it restarts, and a re-sent text replaces the old one.
-export const deliverAntigravityInstructions = givenEachStart(async ({ text, cwd }) => {
-  // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-  // Orca's old copy of these instructions.
-  await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
-  return {
-    sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    sessionMetaOnReopen: true,
-    takesSessionMeta: antigravityTakesSystemPrompt
-  }
-})
+// agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
+// in a new process too (checked live on 1.5.20).
+export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
+  ...keptWithSession(async ({ text, cwd }) => {
+    // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
+    // Antigravity left Orca's copy of these instructions.
+    await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    return {
+      sessionMeta: { antigravity: { systemPrompt: { append: text } } },
+      takesSessionMeta: antigravityTakesSystemPrompt
+    }
+  }),
+  resumeVisualsMeta: (folder) => ({
+    antigravity: { systemPrompt: { append: nativeChatVisualsScratchNote(folder) } }
+  })
+}
 
 /** OpenCode 1.x and its forks: appended to the user's own inline instructions in `variable`, never
  *  replacing them. */
@@ -199,6 +211,13 @@ export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => 
   return {}
 })
 
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
+})
+
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
 // (checked live on 0.28.0), so every launch rewrites it with the current text.
 export const deliverQwenCodeInstructions = givenEachStart(async ({ text, cwd }) => {
@@ -243,18 +262,28 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
 })
 
-const cleared = new Map<string, Promise<void>>()
-
-/** Stdio children never outlive the host, and one host holds a profile, so the folder is cleared
- *  on its first use in a run. */
-async function instructionsRoot(dataDirectory: string): Promise<string> {
-  const root = join(dataDirectory, 'acp-instructions')
-  let clearing = cleared.get(root)
-  if (!clearing) {
-    clearing = rm(root, { recursive: true, force: true }).catch(() => undefined)
-    cleared.set(root, clearing)
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+  const dir = await emptyFolder()
+  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  try {
+    const pluginPath = join(dir, 'orca-instructions.mjs')
+    const patchPath = join(dir, 'orca-instructions.patch.json')
+    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
+    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
+    await writeFile(pluginPath, plugin, { mode: 0o600 })
+    await writeFile(patchPath, patch, { mode: 0o600 })
+    return { args: ['--patch', patchPath], release }
+  } catch (error: unknown) {
+    await release()
+    throw error
   }
-  await clearing
+})
+
+async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
+  const root = join(dataDirectory, 'acp-instructions')
+  await clearEarlierRunsOnce(root, sessionId, (path) => rm(path, { recursive: true, force: true }))
   await mkdir(root, { recursive: true, mode: 0o700 })
   return root
 }
@@ -273,7 +302,7 @@ export async function writeAcpInstructionsFile(
   text: string
 ): Promise<string> {
   const path = join(
-    await instructionsRoot(dataDirectory),
+    await instructionsRoot(dataDirectory, sessionId),
     `${nativeChatScratchFolderName(sessionId)}.md`
   )
   await replaceFile(path, text)
@@ -287,7 +316,10 @@ export async function writeAcpInstructionsFolder(
   path: string,
   content: string
 ): Promise<string> {
-  const dir = join(await instructionsRoot(dataDirectory), nativeChatScratchFolderName(sessionId))
+  const dir = join(
+    await instructionsRoot(dataDirectory, sessionId),
+    nativeChatScratchFolderName(sessionId)
+  )
   const target = join(dir, path)
   await mkdir(dirname(target), { recursive: true, mode: 0o700 })
   await replaceFile(target, content)
@@ -310,8 +342,6 @@ async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
   await rmdir(path).catch(() => undefined)
 }
 
-const clearedFolders = new Map<string, Promise<void>>()
-
 /** A new folder per launch, so a child still running from an earlier one keeps reading its own.
  *  Folders may link into the user's files, so clearing never follows a link (#1083). */
 export async function makeAcpInstructionsFolder(
@@ -319,13 +349,9 @@ export async function makeAcpInstructionsFolder(
   sessionId: string
 ): Promise<string> {
   const root = join(dataDirectory, 'acp-instructions-folders')
-  let clearing = clearedFolders.get(root)
-  if (!clearing) {
-    clearing = removeTreeKeepingLinkTargets(root)
-    clearedFolders.set(root, clearing)
-  }
-  await clearing
-  const path = join(root, `${nativeChatScratchFolderName(sessionId)}-${randomUUID()}`)
+  const name = `${nativeChatScratchFolderName(sessionId)}-${randomUUID()}`
+  await clearEarlierRunsOnce(root, sessionId, removeTreeKeepingLinkTargets, name)
+  const path = join(root, name)
   await mkdir(path, { recursive: true, mode: 0o700 })
   return path
 }

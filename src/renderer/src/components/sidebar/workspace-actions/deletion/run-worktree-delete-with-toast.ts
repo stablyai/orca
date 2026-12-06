@@ -141,6 +141,9 @@ export function runWorktreeDeleteWithToast(
           failed(result.error)
           return
         }
+        if (result.replacementCheckoutAtPath) {
+          return
+        }
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
@@ -154,6 +157,9 @@ export function runWorktreeDeleteWithToast(
   return removal
     .then((result) => {
       if (result.ok) {
+        if (result.replacementCheckoutAtPath) {
+          return false
+        }
         if (result.preservedBranch) {
           options.onPreservedBranch?.({
             worktreeId,

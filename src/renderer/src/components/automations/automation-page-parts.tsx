@@ -45,11 +45,13 @@ export function formatAutomationRelativeTime(
   if (absMs < minuteMs) {
     return t('auto.components.automations.automationPageParts.now', 'now')
   }
-  if (absMs < hourMs) {
-    return formatUiNarrowRelativeTime(sign * Math.round(absMs / minuteMs), 'minute', intlLocale)
+  const minutes = Math.round(absMs / minuteMs)
+  if (minutes < 60) {
+    return formatUiNarrowRelativeTime(sign * minutes, 'minute', intlLocale)
   }
-  if (absMs < dayMs) {
-    return formatUiNarrowRelativeTime(sign * Math.round(absMs / hourMs), 'hour', intlLocale)
+  const hours = Math.round(absMs / hourMs)
+  if (hours < 24) {
+    return formatUiNarrowRelativeTime(sign * hours, 'hour', intlLocale)
   }
   return formatUiNarrowRelativeTime(sign * Math.round(absMs / dayMs), 'day', intlLocale)
 }
@@ -58,9 +60,13 @@ export function formatAutomationRelativeTime(
 export function formatAutomationNextRun(
   value: number | null | undefined,
   now = Date.now(),
-  t?: Translate,
+  t: Translate = translate,
   intlLocale?: string
 ): string {
+  // Why: a passed next run waits on its scheduler; "20h ago" would read as history.
+  if (value && now - value >= 60 * 1000) {
+    return t('auto.components.automations.automationPageParts.nextRunDue', 'Due')
+  }
   return (
     formatAutomationRelativeTime(value, now, t, intlLocale) ??
     formatAutomationDateTime(value, t, intlLocale)

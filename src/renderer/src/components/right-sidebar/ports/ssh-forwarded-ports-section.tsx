@@ -13,6 +13,7 @@ import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
 import type { PortForwardDialogState } from './ssh-port-forward-dialog'
 import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
+import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 
 const NO_FORWARDS: readonly PortForwardEntry[] = []
 const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
@@ -48,14 +49,19 @@ export function SshForwardedPortsSection({
           onClick={() => setCollapsed((value) => !value)}
           aria-expanded={!collapsed}
         >
-          <ChevronRight
-            size={12}
-            className={cn('text-muted-foreground transition-transform', !collapsed && 'rotate-90')}
-          />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
           </span>
-          {count > 0 && <span className="ml-1 text-[10px] text-muted-foreground/60">{count}</span>}
+          {count > 0 && (
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">{count}</span>
+          )}
+          <ChevronRight
+            size={12}
+            className={cn(
+              'shrink-0 text-muted-foreground transition-transform',
+              !collapsed && 'rotate-90'
+            )}
+          />
         </button>
         <Button
           type="button"
@@ -79,7 +85,11 @@ export function SshForwardedPortsSection({
                 onEdit={() => onOpenDialog({ mode: 'edit', owner, entry })}
                 // Use the system browser: this forward listens locally, while Orca’s browser may run on another host.
                 onOpenInBrowser={() =>
-                  void window.api.shell.openUrl(browserUrlForPortForwardEntry(entry))
+                  void openForwardedUrlInSystemBrowser(
+                    browserUrlForPortForwardEntry(entry),
+                    entry,
+                    owner.kind === 'ssh' ? 'ssh' : 'paired'
+                  )
                 }
               />
             ))}

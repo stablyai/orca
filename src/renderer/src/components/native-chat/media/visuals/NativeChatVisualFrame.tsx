@@ -1,13 +1,4 @@
-import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -27,6 +18,20 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
+const KEPT_VISUAL_HEIGHTS = 64
+const keptVisualHeights = new Map<string, number>()
+
+function rememberVisualHeight(revision: string, height: number): void {
+  keptVisualHeights.delete(revision)
+  keptVisualHeights.set(revision, height)
+  while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {
+    const oldest = keptVisualHeights.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    keptVisualHeights.delete(oldest)
+  }
+}
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
 
@@ -53,14 +58,27 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const revisionRef = useRef(visual.revision)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
-  }, [onReaderGesture, theme])
-  const [height, setHeight] = useState(NATIVE_CHAT_VISUAL_RESERVED_HEIGHT)
+    revisionRef.current = visual.revision
+  }, [onReaderGesture, theme, visual.revision])
+  const [height, setHeight] = useState(
+    () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+  )
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+
+  // Fail closed: only visuals explicitly verified to have no host-resolved local images get CDN access.
+  const allowExternalOrigins = visual.hasLocalImages === false
+  const staticLinksRef = useRef(visual.staticLinks)
+  const allowExternalOriginsRef = useRef(allowExternalOrigins)
+  useLayoutEffect(() => {
+    staticLinksRef.current = visual.staticLinks
+    allowExternalOriginsRef.current = allowExternalOrigins
+  }, [allowExternalOrigins, visual.staticLinks])
 
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
@@ -70,95 +88,98 @@ export function NativeChatVisualFrame({
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
-        theme: themeRef.current
+        theme: themeRef.current,
+        allowExternalOrigins
       })
     }
-  }, [visual.html])
+  }, [allowExternalOrigins, visual.html])
 
-  useNativeChatPaneLifetimeEffect(
-    useCallback(() => {
-      const frame = frameRef.current
-      loadsRef.current = 0
-      const governor = createNativeChatVisualHeightGovernor()
-      let deferred: ReturnType<typeof setTimeout> | null = null
-      let latestReported: number | null = null
-      let lastLinkAt = -Infinity
-      const applyHeight = (): void => {
-        deferred = null
-        if (latestReported === null) {
-          return
-        }
-        const decision = governor.decide(latestReported, performance.now())
-        if (decision.kind === 'apply') {
-          setHeight(decision.height)
-        } else if (decision.kind === 'defer') {
-          deferred = setTimeout(applyHeight, decision.retryInMs)
-        }
+  useEffect(() => {
+    const frame = frameRef.current
+    loadsRef.current = 0
+    const governor = createNativeChatVisualHeightGovernor()
+    let deferred: ReturnType<typeof setTimeout> | null = null
+    let latestReported: number | null = null
+    let lastLinkAt = -Infinity
+    const applyHeight = (): void => {
+      deferred = null
+      if (latestReported === null) {
+        return
       }
-      const onMessage = (event: MessageEvent): void => {
-        if (!frame || event.source !== frame.contentWindow) {
-          return
-        }
-        const pong = readNativeChatVisualPong(event.data, built.channel)
-        if (pong !== null) {
-          if (pong === unansweredRef.current?.id) {
-            clearTimeout(unansweredRef.current.timer)
-            unansweredRef.current = null
-          }
-          return
-        }
-        const message = readNativeChatVisualFrameMessage(event.data, built.channel)
-        if (!message) {
-          return
-        }
-        if (message.kind === 'size') {
-          latestReported = message.height
-          if (!deferred) {
-            applyHeight()
-          }
-          return
-        }
-        if (message.kind === 'reader-scroll') {
-          onReaderGestureRef.current?.(
-            message.input === 'wheel'
-              ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
-              : { kind: 'touch-drag' }
-          )
-          return
-        }
-        // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
-        const now = performance.now()
-        if (
-          window.document.activeElement !== frame ||
-          navigator.userActivation?.isActive !== true ||
-          now - lastLinkAt < LINK_COOLDOWN_MS
-        ) {
-          return
-        }
-        lastLinkAt = now
-        openHttpLink(message.url, { forceSystemBrowser: true })
+      const decision = governor.decide(latestReported, performance.now())
+      if (decision.kind === 'apply') {
+        rememberVisualHeight(revisionRef.current, decision.height)
+        setHeight(decision.height)
+      } else if (decision.kind === 'defer') {
+        deferred = setTimeout(applyHeight, decision.retryInMs)
       }
-      window.addEventListener('message', onMessage)
-      return () => {
-        window.removeEventListener('message', onMessage)
-        if (deferred) {
-          clearTimeout(deferred)
-        }
+    }
+    const onMessage = (event: MessageEvent): void => {
+      if (!frame || event.source !== frame.contentWindow) {
+        return
       }
-    }, [built.channel])
-  )
-
-  // A frame rebuilt for a new revision, or unmounted, owes no answer.
-  useNativeChatPaneLifetimeEffect(
-    useCallback(
-      () => () => {
-        if (unansweredRef.current) {
+      const pong = readNativeChatVisualPong(event.data, built.channel)
+      if (pong !== null) {
+        if (pong === unansweredRef.current?.id) {
           clearTimeout(unansweredRef.current.timer)
           unansweredRef.current = null
         }
-      },
-      [built.channel]
-    )
+        return
+      }
+      const message = readNativeChatVisualFrameMessage(event.data, built.channel)
+      if (!message) {
+        return
+      }
+      if (message.kind === 'size') {
+        latestReported = message.height
+        if (!deferred) {
+          applyHeight()
+        }
+        return
+      }
+      if (message.kind === 'reader-scroll') {
+        onReaderGestureRef.current?.(
+          message.input === 'wheel'
+            ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
+            : { kind: 'touch-drag' }
+        )
+        return
+      }
+      // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+      // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
+      // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
+      if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
+        return
+      }
+      const now = performance.now()
+      if (
+        window.document.activeElement !== frame ||
+        navigator.userActivation?.isActive !== true ||
+        now - lastLinkAt < LINK_COOLDOWN_MS
+      ) {
+        return
+      }
+      lastLinkAt = now
+      openHttpLink(message.url, { forceSystemBrowser: true })
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      if (deferred) {
+        clearTimeout(deferred)
+      }
+    }
+  }, [built.channel])
+
+  // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
+  useEffect(
+    () => () => {
+      if (unansweredRef.current) {
+        clearTimeout(unansweredRef.current.timer)
+        unansweredRef.current = null
+      }
+    },
+    [built.channel]
   )
 
   useEffect(() => {

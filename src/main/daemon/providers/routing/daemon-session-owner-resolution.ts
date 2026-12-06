@@ -50,6 +50,12 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     this.forgetRoutesOf(provider)
   }
 
+  /** Remove a cleanly retired legacy provider from all future inventory and routing lookups. */
+  dropProvider(provider: T): void {
+    this.forgetProvider(provider)
+    this.invalidateInventory()
+  }
+
   private forgetRoutesOf(provider: T): void {
     for (const [sessionId, routed] of this.routes) {
       if (routed === provider) {

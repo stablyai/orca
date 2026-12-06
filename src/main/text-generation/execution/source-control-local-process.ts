@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
@@ -106,11 +107,12 @@ export function runLocalSourceControlPlan(
     const deadline = Date.now() + timeoutMs
     let stdout = ''
     let stderr = ''
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let stdoutBytes = 0
     let stderrBytes = 0
     let outputLimitExceeded = false
     let settled = false
-    let canceledByUser = false
     const laneKey = localGenerationLaneKey(operation, cwd, laneId)
     let timer: ReturnType<typeof setTimeout> | null = null
     let terminal = false
@@ -145,7 +147,6 @@ export function runLocalSourceControlPlan(
       markClosedAfterTermination()
     }
     const cancel = (): void => {
-      canceledByUser = true
       startTermination()
       finalize({
         success: false,
@@ -171,7 +172,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stdout += chunk.toString('utf-8')
+      stdout += stdoutDecoder.write(chunk)
     }
     const onStderrData = (chunk: Buffer): void => {
       if (settled) {
@@ -183,7 +184,7 @@ export function runLocalSourceControlPlan(
         startTermination()
         return
       }
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {
       if (!child.pid) {
@@ -209,12 +210,7 @@ export function runLocalSourceControlPlan(
       stop.abort()
       child.off?.('close', onClose)
       markClosedAfterTermination()
-      if (canceledByUser) {
-        finalize({
-          success: false,
-          error: 'Generation canceled.',
-          canceled: true
-        })
+      if (settled) {
         return
       }
       if (outputLimitExceeded) {
@@ -225,8 +221,11 @@ export function runLocalSourceControlPlan(
         finalize({ success: false, ...agentHostFailure(plan.label) })
         return
       }
-      finalize(
-        finalizeFromAgentOutput({
+      let outputResult: InternalTextGenerationResult
+      try {
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
+        outputResult = finalizeFromAgentOutput({
           code,
           stdout,
           stderr,
@@ -234,7 +233,14 @@ export function runLocalSourceControlPlan(
           outputFormat: plan.outputFormat,
           operation
         })
-      )
+      } catch (error) {
+        console.error('[commit-message] Failed to parse local generator output:', error)
+        outputResult = {
+          success: false,
+          ...textGenerationFailure('agentReportedError', labelValue)
+        }
+      }
+      finalize(outputResult)
     }
     child.stdin?.on?.('error', (error: Error) => {
       if (active()) {

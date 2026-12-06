@@ -1,14 +1,13 @@
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentHostName } from '../../../shared/agent-launch/catalog/agent-host-name'
 import {
   isManagedAgentCli,
   managedAgentCli
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export function acpAgentName(agent: string): string {
-  return isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent
+  return agentHostName(agent)
 }
 
 export const ACP_HANDLE_TRANSPORT = 'acp'
@@ -26,20 +25,24 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     handleTransport: ACP_HANDLE_TRANSPORT,
     ...spec.account.pin,
     instructionsEachStart: spec.instructions?.eachStart ?? false,
+    ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
+      ? { wakesOnBackgroundExit: 'fallback' as const }
+      : {}),
     capabilities: {
-      // ACP has no stable rewind or goal methods.
-      rewind: false,
+      // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
+      rewind: true,
+      portableRewind: true,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
       ...(spec.transcriptImport && ['omp', 'opencode', 'opencode2'].includes(spec.agent)
-        ? { fork: 'tip' as const }
-        : {}),
+        ? { fork: 'tip' as const, portableFork: true as const }
+        : { fork: 'portable' as const }),
       compact: spec.compaction === true,
       compactInstructions: spec.compactionInstructions === true,
       threadGoal: false,
       contextUsage: true,
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,
-      steering: 'queue',
+      steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
       approvalEnforcement: 'orca'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),

@@ -5,6 +5,8 @@
 # Prune after removing reads: pnpm check:focus-read-ratchet --prune
 3 src/renderer/src/app-shell/ActiveWorkspaceSyncGate.tsx # existing watch selector now visible through useCallback; includes its import-path occurrence
 2 src/renderer/src/app-shell/use-app-shell-services.ts
+1 src/renderer/src/attention/unread/UnreadDockBadgeSync.tsx # Dock count follows the sidebar's default host
+3 src/renderer/src/attention/unread/unread-badge-count-selector.ts # Dock count follows the sidebar's default host
 1 src/renderer/src/component-fixtures/component-fixture-explorer.tsx # dev-only fixture page seeds default settings
 1 src/renderer/src/components/activity/ActivityPrototypePage.tsx
 1 src/renderer/src/components/activity/sidebar/SidebarAgentsList.tsx
@@ -16,6 +18,9 @@
 1 src/renderer/src/components/automations/authoring/use-automations-page-destination-form.ts
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
+1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
+1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
+1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -37,7 +42,6 @@
 2 src/renderer/src/components/feature-wall/setup/integrations/use-integration-connection-status.ts
 1 src/renderer/src/components/floating-terminal/state/use-floating-terminal-panel-store-state.ts
 1 src/renderer/src/components/floating-terminal/use-floating-terminal-panel-controller.ts
-1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-integration-card.tsx
 3 src/renderer/src/components/integrations/source-control/cli-source-control-integration-cards.tsx
 1 src/renderer/src/components/integrations/source-control/source-control-preflight-card-status.ts
@@ -61,7 +65,6 @@
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-history-commit-context-menu.tsx
 2 src/renderer/src/components/settings/Settings.tsx
 2 src/renderer/src/components/settings/browser/BrowserPane.tsx
-1 src/renderer/src/components/settings/general/GeneralPane.tsx
 1 src/renderer/src/components/settings/general/WorkspaceDirectorySetting.tsx
 1 src/renderer/src/components/settings/integrations/IntegrationsPane.tsx
 1 src/renderer/src/components/settings/navigation/SettingsSidebar.tsx
@@ -93,10 +96,9 @@
 1 src/renderer/src/components/sidebar/workspace-actions/deletion/use-delete-worktree-status-hydration.ts
 1 src/renderer/src/components/sidebar/workspace-board/projection/use-workspace-kanban-board-projection.ts
 4 src/renderer/src/components/sidebar/workspace-board/projection/workspace-board-task-status-sync.ts
-1 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanDrawer.tsx
+1 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanDrawerContent.tsx
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts
 1 src/renderer/src/components/sidebar/workspace-card/controller/use-worktree-card-controller.ts
-1 src/renderer/src/components/sidebar/workspace-card/details/use-worktree-card-review-details.ts
 1 src/renderer/src/components/sidebar/workspace-card/review/WorkspaceAttachmentSearch.tsx
 1 src/renderer/src/components/sidebar/workspace-card/review/use-workspace-reference-details.ts
 2 src/renderer/src/components/sidebar/workspace-card/review/workspace-reference-details.ts
@@ -313,7 +315,7 @@
 3 src/renderer/src/web/preload-api/preferences/web-preference-normalization.ts
 18 src/renderer/src/web/preload-api/preferences/web-preferences-store.ts
 13 src/renderer/src/web/preload-api/preferences/web-settings-api.ts
-9 src/renderer/src/web/preload-api/preferences/web-ui-api.ts
+8 src/renderer/src/web/preload-api/preferences/web-ui-api.ts
 1 src/renderer/src/web/preload-api/preferences/web-ui-state.ts
 3 src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
 3 src/renderer/src/web/web-preload-api.ts

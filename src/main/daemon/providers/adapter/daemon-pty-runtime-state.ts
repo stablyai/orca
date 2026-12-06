@@ -96,7 +96,6 @@ export abstract class DaemonPtyRuntimeState {
   protected respawnAdoptionClosed = false
   protected idleRetirementAdmissionClosed = false
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
-  protected idleRetirementPromise: Promise<DaemonIdleRetirementResult> | null = null
   protected respawnPromise: Promise<void> | null = null
   protected staleBundleReplacementPromise: Promise<void> | null = null
   protected writeRecoveryPromise: Promise<void> | null = null

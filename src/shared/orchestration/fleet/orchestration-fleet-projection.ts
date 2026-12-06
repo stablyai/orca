@@ -85,11 +85,15 @@ export type FleetLiveness =
     }
   | { verdict: 'exited'; source: 'resource_release' | 'worker_stop' | 'execution_host' }
 
+/** A live worker's turn is open but its model has sent nothing since `since`, past the model-wait
+ *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
+export type FleetModelWait = { since: number; toolReturnedAt?: number }
+
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
-  | { status: 'exited' }
+  | { status: 'exited'; canResume?: true }
   | { status: 'unverifiable'; detail: string }
 
 export type FleetResourceProjection =
@@ -103,7 +107,7 @@ export type FleetResourceProjection =
   | { state: 'absent'; reason: 'unsupervised' | 'not_materialized' }
 
 export type FleetNextAction = {
-  /** `recover` = proven exit with no worker outcome; read the transcript, then stop or abandon. */
+  /** `recover` = proven exit with no worker outcome; resume an addressable chat or inspect the transcript. */
   kind: 'inspect' | 'release' | 'recover' | 'none'
   argv: string[]
 }
@@ -126,6 +130,9 @@ export type OrchestrationFleetWorker = {
     /** Its turn ended while its own background tasks still run, as its last status row says. Absent
      *  otherwise, and from older hosts. */
     backgroundWait?: AgentBackgroundWait
+    /** Working, but its model has been silent past the model-wait limit. Absent otherwise, after an
+     *  Orca restart until the silence is seen again, and from older hosts. */
+    modelWait?: FleetModelWait
   }
   outcome: FleetWorkerOutcome
   liveness: FleetLiveness
@@ -171,6 +178,8 @@ export function projectOrchestrationFleet(args: {
   statuses: readonly FleetAgentStatusEvidence[]
   /** Chat-mode workers' host verdicts; undefined selects the terminal path. */
   observeSession?: (worker: FleetDurableWorker) => FleetSessionObservation | undefined
+  /** The worker's current model-wait stall, from the watch that measured it. */
+  modelWaitFor?: (dispatchId: string) => FleetModelWait | undefined
   now?: number
   cursor?: string
   limit?: number
@@ -191,7 +200,8 @@ export function projectOrchestrationFleet(args: {
       worker,
       statusForFleetWorker(worker, statusIndex),
       now,
-      args.observeSession?.(worker)
+      args.observeSession?.(worker),
+      args.modelWaitFor
     )
   )
   const hasMore = start + workers.length < args.workers.length
