@@ -473,6 +473,32 @@ describe('external app launches from a saved "Always allow"', () => {
     expect(fresh.memory.get(SITE, 'external-app:chat')).toBeUndefined()
   })
 
+  it('lets no opaque frame’s permission request borrow the tab’s answer, even on a click', () => {
+    // Chromium's openExternal permission request names the frame that asked; an opaque or
+    // unreadable one reaches attribution as null.
+    const opaque = { kind: 'open-external-permission', requestingUrl: null } as const
+    const allowed = tab(`${SITE}/a`)
+    allowed.allow()
+    allowed.click()
+    allowed.request(opaque)
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(allowed.prompts()).toHaveLength(1)
+    expect(allowed.prompts()[0].details).toEqual({
+      appName: SHOWN_APP_NAME,
+      scheme: 'chat',
+      origin: null,
+      rememberSite: null,
+      alreadyAllowed: false
+    })
+    // A popup opened without a referrer is still credited to the tab that opened it.
+    const attribute = m.attribution.attributeBrowserExternalAppRequest
+    expect(attribute({ kind: 'window-open', referrerUrl: null }, `${SITE}/a`)).toEqual({
+      origin: null,
+      site: SITE,
+      autoAdmissible: false
+    })
+  })
+
   it('always asks for a streamed page, whatever the grant or click', () => {
     const t = tab(`${SITE}/a`)
     t.allow()

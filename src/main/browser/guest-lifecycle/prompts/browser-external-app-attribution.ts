@@ -97,11 +97,10 @@ export function attributeBrowserExternalAppRequest(
     const origin = browserPagePromptOrigin(
       source.kind === 'window-open' ? source.referrerUrl : source.requestingUrl
     )
-    return {
-      origin,
-      site: rememberable(origin ?? browserSitePermissionOrigin(tabUrl)),
-      autoAdmissible: false
-    }
+    // A frame with an opaque or unreadable origin may be any site's, so it never borrows the tab's
+    // answer. A popup opened without a referrer is still credited to the tab that opened it.
+    const fallback = source.kind === 'window-open' ? browserSitePermissionOrigin(tabUrl) : null
+    return { origin, site: rememberable(origin ?? fallback), autoAdmissible: false }
   }
   const { origin, site } = fromNavigation(source.initiator)
   const autoAdmissible =
