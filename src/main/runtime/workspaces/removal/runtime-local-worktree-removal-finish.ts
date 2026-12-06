@@ -38,8 +38,6 @@ export async function finishRuntimeLocalWorktreeRemoval(
   const { repo, localOptions } = args
   const canonicalPath = refreshed.path
   const native = usesNativeWindowsRemoval(canonicalPath, localOptions)
-  const hasInlineGuard =
-    markerOptions.expectedMarker !== undefined || markerOptions.forbidAnyMarker === true
   let removalResult: RemoveWorktreeResult | undefined
   let completed = false
   let registration: CheckoutRegistrationAfterTrash = 'absent'
@@ -85,16 +83,13 @@ export async function finishRuntimeLocalWorktreeRemoval(
         signal: checkoutDeleteSignal,
         onTrashed,
         ...markerOptions,
-        ...(!hasInlineGuard && beforeCheckoutDelete
-          ? { beforeLeftoverDelete: beforeCheckoutDelete }
-          : {})
+        ...(beforeCheckoutDelete ? { beforeLeftoverDelete: beforeCheckoutDelete } : {})
       })
       if (recovered) {
         removalResult = recovered
         registration = await checkReplacedAfterTrash()
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
-        await beforeCheckoutDelete?.()
         await cleanupLocalOrphanedWorktreeDirectory(
           repo.path,
           canonicalPath,
@@ -102,7 +97,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
           args.closeWatchers,
           checkoutDeleteSignal,
           markerOptions,
-          onTrashed
+          onTrashed,
+          beforeCheckoutDelete
         )
         await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
           () => {}

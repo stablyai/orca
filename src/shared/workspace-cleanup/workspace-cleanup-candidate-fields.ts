@@ -6,6 +6,10 @@ export function shortWorkspaceCleanupBranchName(branch: string): string {
   return branch.replace(/^refs\/heads\//, '') || 'HEAD'
 }
 
+export function workspaceCleanupCheckoutRef(branch: string): string | null {
+  return branch === '' || branch === 'HEAD' ? null : branch
+}
+
 export function getNewestWorkspaceCleanupDiffCommentAt(
   diffComments: WorkspaceCleanupDiffCommentTimes | undefined
 ): number | null {

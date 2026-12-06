@@ -9,6 +9,8 @@ import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
+  workspaceCleanupRulesEqual,
+  WORKSPACE_CLEANUP_RULES_CHANGED,
   type WorkspaceCleanupRules,
   type WorkspaceCleanupRulesInput
 } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -161,6 +163,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'floatingTerminalNewTabMenuLayout'
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
+  expectedWorkspaceCleanupPolicy?: WorkspaceCleanupRulesInput
+  workspaceCleanupKeepWorktreeIds?: string[]
   hostNotifications?: Partial<HostNotificationSettings>
 } & Partial<HostOwnedSettings>
 
@@ -182,8 +186,19 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultEnv,
     hostNotifications,
     workspaceCleanupPolicy,
+    expectedWorkspaceCleanupPolicy,
+    workspaceCleanupKeepWorktreeIds: _keep,
     ...otherUpdates
   } = updates
+  if (
+    expectedWorkspaceCleanupPolicy !== undefined &&
+    !workspaceCleanupRulesEqual(
+      beforeSettings.workspaceCleanupPolicy,
+      expectedWorkspaceCleanupPolicy
+    )
+  ) {
+    throw new Error(WORKSPACE_CLEANUP_RULES_CHANGED)
+  }
   return {
     ...otherUpdates,
     ...(workspaceCleanupPolicy !== undefined

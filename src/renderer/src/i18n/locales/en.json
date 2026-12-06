@@ -348,7 +348,8 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
-    }
+    },
+    "projectOrder": {}
   },
   "app": {
     "saving": {
@@ -1141,6 +1142,9 @@
       "worktreeCardStyle": {
         "prFocused": "PR focused",
         "minimal": "Minimal"
+      },
+      "holdQuit": {
+        "keyword": {}
       }
     },
     "browser": {
@@ -1466,7 +1470,8 @@
       "defaultAgentTitle": "Default agent",
       "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
-      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
+      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+      "claudeFlaggedRequest": {}
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -2890,6 +2895,11 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "orchestration": {
+      "roles": {
+        "keyword": {}
+      }
     }
   },
   "menu": {
@@ -12218,7 +12228,8 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "sidebarView": {}
           }
         },
         "auto": {
@@ -24326,6 +24337,9 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "children": {
+        "metadata": {}
       }
     },
     "tab": {
@@ -25166,7 +25180,10 @@
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.",
+          "discardLocalChangesDescription": "After the inactive period, permanently delete uncommitted and untracked files when removing the checkout. Local branches are retained.",
+          "alwaysKeptCore": "Pinned workspaces, running agents or terminals, and unsaved editor changes are always protected. Uncommitted files and unpushed commits also protect a workspace unless discarding abandoned local changes is enabled.",
+          "discardLocalChanges": "Discard local changes in abandoned workspaces"
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -25195,6 +25212,7 @@
           "chatsFailed_other": "{{count}} chats couldn't be deleted"
         },
         "runFailed": "Couldn't run cleanup.",
+        "reviewUpdateHost": "Update Orca on this host to apply reviewed cleanup changes safely.",
         "updateFailed": "Couldn't save the cleanup rules.",
         "enable": {
           "title": "Turn on {{rule}}?",
@@ -25281,7 +25299,10 @@
           "justNow": "just now",
           "inUnderAMinute": "in under a minute",
           "lastRunChats_one": "Last run {{when}} deleted 1 chat from a deleted workspace.",
-          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces."
+          "lastRunChats_other": "Last run {{when}} deleted {{count}} chats from deleted workspaces.",
+          "lastRunRemovedData": "Last run {{when}} removed {{count}} workspaces containing approximately {{size}} of data.",
+          "lastRunRemovedData_one": "Last run {{when}} removed 1 workspace containing approximately {{size}} of data.",
+          "lastRunRemovedData_other": "Last run {{when}} removed {{count}} workspaces containing approximately {{size}} of data."
         },
         "change": {
           "title": "Change {{rule}}?",
@@ -25332,6 +25353,27 @@
           "off": "Off",
           "runningButton": "Running…",
           "runNow": "Run rules now"
+        },
+        "discard": {
+          "title": "Allow discarding abandoned local changes?",
+          "description": "After {{days}} days of inactivity, cleanup may permanently discard uncommitted and untracked files. Local branches are retained, but these files cannot be recovered. This also applies to future cleanup runs.",
+          "confirm": "Allow discarding local changes"
+        },
+        "storage": {
+          "reclaim": {}
+        },
+        "schedule": {},
+        "draft": {
+          "unsaved": "Changes have not been applied. Rules keep their saved values until you apply them.",
+          "reset": "Reset changes",
+          "saving": "Saving…",
+          "checking": "Checking matches…",
+          "apply": "Apply changes",
+          "applyFailed": "Couldn't apply the cleanup changes.",
+          "reviewTitle": "Apply cleanup rules?",
+          "reviewDescription": "{{count}} workspaces match these rules right now. The host will recheck protections before removing eligible workspaces on its next cleanup run.",
+          "reviewDescription_one": "1 workspace matches these rules right now. The host will recheck protections before removing it on its next cleanup run.",
+          "reviewDescription_other": "{{count}} workspaces match these rules right now. The host will recheck protections before removing eligible workspaces on its next cleanup run."
         }
       },
       "repository": {
@@ -25789,7 +25831,9 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
-    }
+    },
+    "tab-bar": {},
+    "sessionLink": {}
   },
   "dashboardPopout": {
     "recoverableError": {
@@ -28657,6 +28701,25 @@
       "events_other": "{{count}} events",
       "sessions_other": "{{count}} sessions",
       "turns_other": "{{count}} turns"
+    },
+    "usage": {
+      "account": {},
+      "estimate": {},
+      "history": {},
+      "activity": {},
+      "daily": {},
+      "projects": {},
+      "coverage": {},
+      "models": {},
+      "quota": {},
+      "format": {},
+      "period": {},
+      "source": {},
+      "cache": {},
+      "session": {},
+      "accounts": {},
+      "filter": {},
+      "breakdown": {}
     }
   },
   "github": {
@@ -33182,5 +33245,7 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
-  }
+  },
+  "holdQuit": {},
+  "projectConversations": {}
 }

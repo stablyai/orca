@@ -79,6 +79,8 @@ export async function removeWindowsCheckout(
     },
     options.checkoutDeleteSignal,
     async (): Promise<boolean> => {
+      await options.beforeCheckoutDelete?.()
+      throwIfSignalAborted(options.checkoutDeleteSignal)
       if (forbidMarker) {
         if (!(await nativeWindowsMarkerMissing(root, options))) {
           throw differentCheckoutAtPathError(root)

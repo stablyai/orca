@@ -168,6 +168,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           })
         ]
       },
+      discardLocalChanges: {
+        title: translate(
+          'components.settings.workspaceCleanup.protection.discardLocalChanges',
+          'Discard local changes in abandoned workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.protection.discardLocalChangesDescription',
+          'After the inactive period, permanently delete uncommitted and untracked files when removing the checkout. Local branches are retained.'
+        ),
+        keywords: cleanupKeywords()
+      },
       activity: {
         title: translate('components.settings.workspaceCleanup.activity.title', 'Activity'),
         description: translate(

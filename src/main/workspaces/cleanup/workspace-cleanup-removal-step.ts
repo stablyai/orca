@@ -24,6 +24,7 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
+import { createWorkspaceCleanupDiscardGuard } from './workspace-cleanup-discard-guard'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldChecker
@@ -268,7 +269,31 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         workspace: entry.workspace,
         recheck: entry.evaluation,
         readAutomationIndex,
-        signal
+        signal,
+        verifyDiscard: createWorkspaceCleanupDiscardGuard({
+          workspace: entry.workspace,
+          now: args.now,
+          signal,
+          readCurrent: () =>
+            collectWorkspaceCleanupWorkspaces({
+              store,
+              runtime,
+              globalRules: args.globalRules(),
+              now: args.now(),
+              reviewNow: args.now,
+              worktreeId: workspace.ref.worktreeId,
+              withFolderSiblings: true,
+              readPairedFolderChildren: () => readPairedFolderChildren(runtime),
+              readAutomationIndex,
+              signal
+            }),
+          decide: (current) =>
+            decideWorkspaceCleanups(runtime, current, args.now(), {
+              store,
+              signal,
+              usageLimitChecker
+            })
+        })
       })
       results.push({ ref, reason, outcome })
     }

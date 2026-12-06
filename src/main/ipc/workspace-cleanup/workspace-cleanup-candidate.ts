@@ -23,7 +23,8 @@ import {
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import {
   getNewestWorkspaceCleanupDiffCommentAt,
-  shortWorkspaceCleanupBranchName
+  shortWorkspaceCleanupBranchName,
+  workspaceCleanupCheckoutRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -121,6 +122,13 @@ export async function buildWorkspaceCleanupCandidate(args: {
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,
       checkedAt: gitEvidence.checkedAt,
+      ...(worktree.branch.startsWith('refs/heads/') && worktree.head
+        ? { localBranch: { ref: worktree.branch, head: worktree.head } }
+        : {}),
+      ...(workspaceCleanupCheckoutRef(worktree.branch) === null &&
+      /^[0-9a-f]{40}$/.test(worktree.head)
+        ? { detachedHead: worktree.head }
+        : {}),
       ...(gitEvidence.dirtyFileCount !== undefined
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
@@ -193,9 +201,13 @@ export function buildWorkspaceCleanupLocalContext(
 
 export function isWorkspaceInactiveForCleanup(
   workspace: Pick<Worktree, 'isArchived' | 'lastActivityAt'>,
-  scannedAt: number
+  scannedAt: number,
+  minimumIdleMs?: number
 ): boolean {
-  return isWorkspaceOldForCleanup(workspace, scannedAt)
+  return (
+    isWorkspaceOldForCleanup(workspace, scannedAt) ||
+    (minimumIdleMs !== undefined && scannedAt - workspace.lastActivityAt >= minimumIdleMs)
+  )
 }
 
 export function getWorkspaceCleanupInactivityReasonsForWorkspace(
