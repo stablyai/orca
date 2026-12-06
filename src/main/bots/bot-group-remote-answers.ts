@@ -21,7 +21,7 @@ const PAGE_ANSWER_MAX = 16_000
 export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGroupMessage[] {
   let budget = PAGE_ANSWER_BUDGET
   const take = (text: string) => {
-    const kept = text.slice(0, Math.max(0, Math.min(PAGE_ANSWER_MAX, budget)))
+    const kept = sliceAtCodeUnitLimit(text, Math.min(PAGE_ANSWER_MAX, budget))
     budget -= kept.length
     return kept
   }
