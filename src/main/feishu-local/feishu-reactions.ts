@@ -36,7 +36,7 @@ export async function addFeishuAckReaction(
 /** Best effort: a failed delete stays pending for the next connection wake. */
 export async function removeFeishuAckReaction(
   api: Pick<FeishuTransport, 'removeReaction'>,
-  inbox: Pick<FeishuStore, 'reactionState' | 'reactionRemoved'>,
+  inbox: Pick<FeishuStore, 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'>,
   account: string,
   mid: string
 ): Promise<boolean> {
@@ -53,13 +53,17 @@ export async function removeFeishuAckReaction(
     await inbox.reactionRemoved(account, mid)
     return true
   } catch {
+    await inbox.reactionCleanupFailed(account, mid, Date.now())
     return false
   }
 }
 
 export async function clearFeishuAckReactions(
   api: Pick<FeishuTransport, 'removeReaction'>,
-  inbox: Pick<FeishuStore, 'reactionCandidates' | 'reactionState' | 'reactionRemoved'>,
+  inbox: Pick<
+    FeishuStore,
+    'reactionCandidates' | 'reactionState' | 'reactionRemoved' | 'reactionCleanupFailed'
+  >,
   account: string,
   now: number,
   limit = 32,

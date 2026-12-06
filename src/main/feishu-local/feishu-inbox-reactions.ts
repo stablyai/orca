@@ -1,4 +1,5 @@
 import type Database from '../sqlite/sync-database'
+import { FEISHU_REACTION_CLEANUP_MAX_AGE_MS } from './feishu-resource-limits'
 
 export function startFeishuInboxReaction(
   db: Database.Database,
@@ -77,4 +78,16 @@ export function markFeishuInboxReactionRemoved(
   db.prepare(
     "UPDATE inbox SET reaction_id=NULL,reaction_state='removed' WHERE account=? AND mid=?"
   ).run(account, mid)
+}
+
+/** A reaction that cannot be removed before the deadline must not pin inbox retention forever. */
+export function markFeishuInboxReactionCleanupFailed(
+  db: Database.Database,
+  account: string,
+  mid: string,
+  now: number
+): void {
+  db.prepare(
+    "UPDATE inbox SET reaction_state=CASE WHEN reaction_at<=? THEN 'orphaned' ELSE reaction_state END WHERE account=? AND mid=? AND reaction_state IN ('adding','added')"
+  ).run(now - FEISHU_REACTION_CLEANUP_MAX_AGE_MS, account, mid)
 }
