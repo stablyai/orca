@@ -1,13 +1,22 @@
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
+/** A createOrAttach reply and the connection that answered it, which orders it against endpoint losses. */
+export type CreateOrAttachReply = CreateOrAttachResult & { answeringConnection?: number }
+
 export function providerSequenceFromCreateOrAttach(
-  result: CreateOrAttachResult
+  result: CreateOrAttachReply
 ): PtySpawnResult['providerSequence'] {
   if (result.isNew) {
     return { value: 0, generation: 'reset' }
   }
   return typeof result.snapshot?.outputSequence === 'number'
-    ? { value: result.snapshot.outputSequence, generation: 'continued' }
+    ? {
+        value: result.snapshot.outputSequence,
+        generation: 'continued',
+        ...(result.answeringConnection !== undefined
+          ? { connection: result.answeringConnection }
+          : {})
+      }
     : undefined
 }

@@ -171,15 +171,15 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
 
   protected translateProviderSnapshotSequence(
     ptyId: string,
-    providerSeq: number,
+    snapshot: { value: number; connection?: number },
     runtimeSequenceAtSpawnStart?: number
   ): number {
     return translateSnapshotSequence({
       providerOffset: this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0,
-      providerSeq,
+      providerSeq: snapshot.value,
       currentSequence: this.getPtyOutputSequence(ptyId),
-      // The earliest pending loss: a later one may postdate the snapshot being translated.
-      lossSequence: this.providerSequenceEndpointLossByPtyId.get(ptyId)?.firstSequence,
+      losses: this.providerSequenceEndpointLossesByPtyId.get(ptyId),
+      answeringConnection: snapshot.connection,
       runtimeSequenceAtSpawnStart
     })
   }
@@ -187,7 +187,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
   /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
   resolveProviderSnapshotSequence(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset' },
+    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
     runtimeSequenceAtSpawnStart?: number
   ): number | undefined {
     if (
@@ -200,16 +200,15 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     }
     return this.translateProviderSnapshotSequence(
       ptyId,
-      providerSequence.value,
+      providerSequence,
       runtimeSequenceAtSpawnStart
     )
   }
 
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset' },
-    runtimeSequenceAtSpawnStart?: number,
-    endpointLossEpochAtSpawnStart?: number
+    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    runtimeSequenceAtSpawnStart?: number
   ): number {
     const spawnStart = runtimeSequenceAtSpawnStart ?? 0
     if (
@@ -225,10 +224,10 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     const sequenceAtSpawnStart = Math.min(currentSequence, Math.floor(spawnStart))
     const postSpawnSequence = currentSequence - sequenceAtSpawnStart
     const wasInitialized = this.providerSequenceInitializedPtys.has(ptyId)
-    const pendingLoss = takeEndpointLossesForAttach(
-      this.providerSequenceEndpointLossByPtyId,
+    const lossBeforeSnapshot = takeEndpointLossesForAttach(
+      this.providerSequenceEndpointLossesByPtyId,
       ptyId,
-      endpointLossEpochAtSpawnStart
+      providerSequence.connection
     )
     const replacesExistingRuntimeGeneration = wasInitialized || sequenceAtSpawnStart > 0
     const continued =
@@ -238,7 +237,7 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
             baseline,
             currentSequence,
             wasInitialized,
-            lossSequence: pendingLoss?.firstSequence,
+            lossSequence: lossBeforeSnapshot?.sequence,
             runtimeSequenceAtSpawnStart
           })
         : null

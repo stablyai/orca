@@ -89,7 +89,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       }
       const reconciledSnapshot = this.preferTrackedLastTitle(ptyId, {
         ...snapshot,
-        seq: this.translateProviderSnapshotSequence(ptyId, snapshot.seq),
+        seq: this.translateProviderSnapshotSequence(ptyId, { value: snapshot.seq }),
         ...(effectiveAlternateScreen !== undefined
           ? { alternateScreen: effectiveAlternateScreen }
           : {})

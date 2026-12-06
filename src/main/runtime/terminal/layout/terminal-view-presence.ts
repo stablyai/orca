@@ -118,21 +118,15 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
-  /** Capture with the attach's start sequence so a loss landing mid-attach is ordered against it. */
-  getProviderEndpointLossEpoch(): number {
-    return this.providerEndpointLossEpoch
-  }
-
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
-  notePtyEndpointLoss(ptyId: string): void {
+  notePtyEndpointLoss(ptyId: string, lostConnection?: number): void {
     if (this.providerSequenceInitializedPtys.has(ptyId)) {
-      this.providerSequenceEndpointLossByPtyId.set(
+      this.providerSequenceEndpointLossesByPtyId.set(
         ptyId,
-        recordEndpointLoss(
-          this.providerSequenceEndpointLossByPtyId.get(ptyId),
-          this.getPtyOutputSequence(ptyId),
-          ++this.providerEndpointLossEpoch
-        )
+        recordEndpointLoss(this.providerSequenceEndpointLossesByPtyId.get(ptyId), {
+          sequence: this.getPtyOutputSequence(ptyId),
+          connection: lostConnection
+        })
       )
     }
     this.mainDaemonAttachments.noteEndpointLoss(ptyId)

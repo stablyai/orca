@@ -13,57 +13,57 @@ export function resolveEndpointLossAnchorSequence(
     : currentSequence
 }
 
-/** Endpoint losses since the last re-anchor; epochs order them against an attach's start. */
-export type PendingEndpointLoss = {
-  firstSequence: number
-  firstEpoch: number
-  latestSequence: number
-  latestEpoch: number
-}
+/** Main's sequence at an endpoint loss and the daemon connection that dropped, if one did. */
+export type EndpointLoss = { sequence: number; connection?: number }
+
+// Older losses only matter to an attach answered on a connection that old.
+const MAX_PENDING_ENDPOINT_LOSSES = 8
 
 export function recordEndpointLoss(
-  pending: PendingEndpointLoss | undefined,
-  sequence: number,
-  epoch: number
-): PendingEndpointLoss {
-  return pending
-    ? { ...pending, latestSequence: sequence, latestEpoch: epoch }
-    : { firstSequence: sequence, firstEpoch: epoch, latestSequence: sequence, latestEpoch: epoch }
+  pending: readonly EndpointLoss[] | undefined,
+  loss: EndpointLoss
+): EndpointLoss[] {
+  const previous = pending ?? []
+  const last = previous.at(-1)
+  const kept =
+    last && last.connection === loss.connection ? previous.slice(0, -1) : previous.slice()
+  kept.push(loss)
+  return kept.slice(-MAX_PENDING_ENDPOINT_LOSSES)
 }
 
-/** The loss an attach must leave pending because it dropped the stream that attach just made. */
-export function endpointLossAfterAttachCapture(
-  pending: PendingEndpointLoss | undefined,
-  epochAtAttachStart: number | undefined
-): PendingEndpointLoss | undefined {
-  // Why: the daemon re-reports a loss only after the attach reply clears recovery, so a loss
-  // later than both the attach start and an earlier pending loss came after the snapshot.
-  if (
-    !pending ||
-    epochAtAttachStart === undefined ||
-    pending.latestEpoch <= epochAtAttachStart ||
-    pending.latestEpoch === pending.firstEpoch
-  ) {
-    return undefined
+/** Splits pending losses at the connection that answered an attach: older drops precede its snapshot, its own drop ended the stream it made. */
+export function splitEndpointLossesAtAttach(
+  pending: readonly EndpointLoss[] | undefined,
+  answeringConnection: number | undefined
+): { lastBeforeSnapshot: EndpointLoss | undefined; afterSnapshot: EndpointLoss[] } {
+  if (answeringConnection === undefined) {
+    return { lastBeforeSnapshot: pending?.at(-1), afterSnapshot: [] }
   }
-  return recordEndpointLoss(undefined, pending.latestSequence, pending.latestEpoch)
+  const before: EndpointLoss[] = []
+  const after: EndpointLoss[] = []
+  for (const loss of pending ?? []) {
+    // A live connection that refused input dropped no stream.
+    if (loss.connection !== undefined) {
+      ;(loss.connection < answeringConnection ? before : after).push(loss)
+    }
+  }
+  return { lastBeforeSnapshot: before.at(-1), afterSnapshot: after }
 }
 
-/** Takes the pending losses an attach reconciles, leaving one that dropped the stream it made. */
+/** Takes the losses an attach reconciles, leaving the drops that ended its own stream pending. */
 export function takeEndpointLossesForAttach(
-  pendingByPtyId: Map<string, PendingEndpointLoss>,
+  pendingByPtyId: Map<string, EndpointLoss[]>,
   ptyId: string,
-  epochAtAttachStart: number | undefined
-): PendingEndpointLoss | undefined {
-  const pending = pendingByPtyId.get(ptyId)
-  const lossAfterCapture = endpointLossAfterAttachCapture(pending, epochAtAttachStart)
-  if (lossAfterCapture) {
-    // The re-attach that loss triggers still has to re-anchor past its detached output.
-    pendingByPtyId.set(ptyId, lossAfterCapture)
+  answeringConnection: number | undefined
+): EndpointLoss | undefined {
+  const losses = splitEndpointLossesAtAttach(pendingByPtyId.get(ptyId), answeringConnection)
+  if (losses.afterSnapshot.length > 0) {
+    // The re-attach those drops force still has to re-anchor past their detached output.
+    pendingByPtyId.set(ptyId, losses.afterSnapshot)
   } else {
     pendingByPtyId.delete(ptyId)
   }
-  return pending
+  return losses.lastBeforeSnapshot
 }
 
 // Cap only while endpoint loss is pending: detached bytes never cross main's stream, whereas warm attaches can legitimately lead for in-flight frames.
@@ -71,16 +71,21 @@ export function translateProviderSnapshotSequence(params: {
   providerOffset: number
   providerSeq: number
   currentSequence: number
-  lossSequence: number | undefined
+  losses: readonly EndpointLoss[] | undefined
+  answeringConnection?: number
   runtimeSequenceAtSpawnStart?: number
 }): number {
   const translated = params.providerOffset + Math.floor(params.providerSeq)
-  if (params.lossSequence === undefined) {
+  const loss = splitEndpointLossesAtAttach(
+    params.losses,
+    params.answeringConnection
+  ).lastBeforeSnapshot
+  if (!loss) {
     return translated
   }
   const anchor = resolveEndpointLossAnchorSequence(
     params.currentSequence,
-    params.lossSequence,
+    loss.sequence,
     params.runtimeSequenceAtSpawnStart
   )
   return Math.min(translated, anchor)
