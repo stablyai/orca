@@ -73,7 +73,7 @@ export function getSharedAiMemoryConfigStore(userDataPath: string): AiMemoryConf
 
 export class AiMemoryConfigStore {
   private cached: AiMemoryGlobalConfig | null = null
-  private readonly preservedSealedTokens = new Map<string, string>()
+  private preservedSealedTokens = new Map<string, { sealedToken: string; serverUrl: string }>()
   private readonly configPath: string
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
@@ -142,13 +142,18 @@ export class AiMemoryConfigStore {
           continue
         }
         const base = mergedProviders[id] ?? defaultProviderConfig
+        const resolvedServerUrl =
+          typeof value.serverUrl === 'string' ? value.serverUrl : base.serverUrl
         const rawSealed =
           typeof value.sealedAuthToken === 'string' && value.sealedAuthToken.trim()
             ? value.sealedAuthToken
             : undefined
         const sealedToken = unsealAuthToken(rawSealed)
         if (rawSealed && !sealedToken) {
-          this.preservedSealedTokens.set(id, rawSealed)
+          this.preservedSealedTokens.set(id, {
+            sealedToken: rawSealed,
+            serverUrl: resolvedServerUrl
+          })
         } else {
           this.preservedSealedTokens.delete(id)
         }
@@ -157,7 +162,7 @@ export class AiMemoryConfigStore {
             ? value.authToken
             : undefined
         mergedProviders[id] = {
-          serverUrl: typeof value.serverUrl === 'string' ? value.serverUrl : base.serverUrl,
+          serverUrl: resolvedServerUrl,
           dataDir: typeof value.dataDir === 'string' ? value.dataDir : base.dataDir,
           binaryPath: typeof value.binaryPath === 'string' ? value.binaryPath : base.binaryPath,
           authToken: sealedToken ?? legacyToken ?? base.authToken,
@@ -214,20 +219,19 @@ export class AiMemoryConfigStore {
       string,
       Omit<AiMemoryProviderConfig, 'authToken'> & { sealedAuthToken?: string }
     > = {}
+    const nextPreserved = new Map(this.preservedSealedTokens)
     for (const [id, providerConfig] of Object.entries(config.providers)) {
       const { authToken, ...rest } = providerConfig
       const trimmedToken = authToken?.trim()
+      const preserved = nextPreserved.get(id)
       if (trimmedToken) {
-        this.preservedSealedTokens.delete(id)
+        nextPreserved.delete(id)
         sanitizedProviders[id] = { ...rest, sealedAuthToken: sealAuthToken(trimmedToken) }
-      } else if (authToken === '' || !this.preservedSealedTokens.has(id)) {
-        this.preservedSealedTokens.delete(id)
+      } else if (authToken === '' || !preserved || preserved.serverUrl !== rest.serverUrl) {
+        nextPreserved.delete(id)
         sanitizedProviders[id] = rest
       } else {
-        sanitizedProviders[id] = {
-          ...rest,
-          sealedAuthToken: this.preservedSealedTokens.get(id)
-        }
+        sanitizedProviders[id] = { ...rest, sealedAuthToken: preserved.sealedToken }
       }
     }
 
@@ -249,6 +253,7 @@ export class AiMemoryConfigStore {
       // Best-effort on Windows.
     }
     await rename(tempPath, this.configPath)
+    this.preservedSealedTokens = nextPreserved
     this.cached = config
     return config
   }
