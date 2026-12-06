@@ -107,9 +107,9 @@ export function parseStampedGitConfigList(
       rawKey.endsWith('.textconv') &&
       rawKey.length > 'diff..textconv'.length
     ) {
-      // Subsection names are case-sensitive in Git; last value wins, matching `git config --get`.
+      // Subsection names are case-sensitive in Git; bare valueless keys are not valid textconv strings.
       const driver = ownRetainedString(rawKey.slice('diff.'.length, -'.textconv'.length))
-      if (rawValue.trim() !== '') {
+      if (newline !== -1 && rawValue.trim() !== '') {
         diffTextconvDrivers.add(driver)
       } else {
         diffTextconvDrivers.delete(driver)

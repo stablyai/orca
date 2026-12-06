@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { shutdownGitCatFileBatchPool, tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { GitCatFileBatchParser } from './git-cat-file-batch-framing'
 import { hasTextconvDriver } from './textconv-driver'
 import {
   _resetRemoteVerboseCache,
@@ -154,5 +155,22 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('main')
     git(dir, ['update-ref', 'refs/remotes/origin/main', 'HEAD'])
     expect(await readDefaultBaseRefWithLocalGit({ cwd: dir })).toBe('origin/main')
+
+    // Parser must treat submodule/excluded status lines as clean fallbacks without desyncing.
+    const parser = new GitCatFileBatchParser()
+    parser.push(
+      Buffer.from(
+        '0123456789abcdef0123456789abcdef01234567 submodule\n' +
+          'deadbeef missing\n' +
+          '0123456789abcdef0123456789abcdef01234567 blob 3\nabc\n'
+      )
+    )
+    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
+    expect(parser.step(1024)).toEqual({ kind: 'resolved', outcome: { kind: 'fallback' } })
+    const third = parser.step(1024)
+    expect(third.kind).toBe('resolved')
+    if (third.kind === 'resolved' && third.outcome.kind === 'blob') {
+      expect(third.outcome.buffer.toString('utf8')).toBe('abc')
+    }
   })
 })

@@ -21,7 +21,12 @@ function parseBatchHeader(
   | { kind: 'object'; objectType: string; size: number }
   | { kind: 'fallback' }
   | { kind: 'desync' } {
-  if (line.endsWith(' missing') || line.endsWith(' ambiguous')) {
+  if (
+    line.endsWith(' missing') ||
+    line.endsWith(' ambiguous') ||
+    line.endsWith(' submodule') ||
+    line.endsWith(' excluded')
+  ) {
     return { kind: 'fallback' }
   }
   const parts = line.split(' ')
