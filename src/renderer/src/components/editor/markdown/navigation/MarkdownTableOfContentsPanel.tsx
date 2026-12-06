@@ -12,6 +12,10 @@ import {
 } from './markdown-toc-collapse-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
+import {
+  markdownTocCollapsedIdsCache,
+  setWithLRU
+} from '../../model-lifetime/retention/editor-view-state-cache'
 import { useAppStore } from '@/store/index'
 import { MARKDOWN_TOC_RESIZE_HANDLE_CLASS_NAME } from './markdown-toc-resize-handle'
 import {
@@ -21,6 +25,8 @@ import {
 } from '../../../../../../shared/editor/markdown/markdown-toc-panel-width'
 
 type MarkdownTableOfContentsPanelProps = {
+  stateKey: string
+  itemsReady?: boolean
   virtualized?: boolean
   items: MarkdownTocItem[]
   onClose: () => void
@@ -31,13 +37,17 @@ const TOC_LEVELS: MarkdownTocLevel[] = [1, 2, 3, 4, 5]
 const TOC_EXPAND_ALL_LEVEL: MarkdownTocLevel = 5
 
 export function MarkdownTableOfContentsPanel({
+  stateKey,
+  itemsReady = true,
   virtualized = false,
   items,
   onClose,
   onNavigate
 }: MarkdownTableOfContentsPanelProps): React.JSX.Element {
   const t = useTranslate()
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
+    () => markdownTocCollapsedIdsCache.get(stateKey) ?? new Set()
+  )
   const markdownTocPanelWidth = useAppStore((s) => s.markdownTocPanelWidth)
   const setMarkdownTocPanelWidth = useAppStore((s) => s.setMarkdownTocPanelWidth)
   const [layoutWidth, setLayoutWidth] = useState<number | null>(null)
@@ -56,8 +66,8 @@ export function MarkdownTableOfContentsPanel({
   })
 
   // Prune on change, not in a derivation, so a heading that is retyped does not resurrect its collapse.
-  const [prevItems, setPrevItems] = useState(items)
-  if (prevItems !== items) {
+  const [prevItems, setPrevItems] = useState<MarkdownTocItem[] | null>(null)
+  if (itemsReady && prevItems !== items) {
     setPrevItems(items)
     setCollapsedIds((current) => pruneMarkdownTocCollapsedIds(current, items))
   }
@@ -80,6 +90,12 @@ export function MarkdownTableOfContentsPanel({
     observer.observe(layout)
     return () => observer.disconnect()
   }, [containerRef])
+
+  useEffect(() => {
+    if (itemsReady) {
+      setWithLRU(markdownTocCollapsedIdsCache, stateKey, collapsedIds)
+    }
+  }, [stateKey, collapsedIds, itemsReady])
 
   const collapseToLevel = (level: MarkdownTocLevel): void => {
     const apply = (): void => {
@@ -139,6 +155,7 @@ export function MarkdownTableOfContentsPanel({
                 variant="ghost"
                 size="icon-xs"
                 className="markdown-toc-level-button"
+                disabled={!itemsReady}
                 aria-label={
                   level === TOC_EXPAND_ALL_LEVEL
                     ? t(
