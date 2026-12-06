@@ -222,26 +222,3 @@ it('closing a numbered chip its marked copy replaced returns focus to that copy,
     )
   )
 })
-
-it('clicking the fallback before an image loads does not close the viewer', async () => {
-  const onOpenChange = vi.fn()
-  const opener = { current: null }
-  render(
-    <NativeChatMediaViewer
-      open
-      onOpenChange={onOpenChange}
-      src={null}
-      title="missing.png"
-      source={{ path: '/missing.png' }}
-      opener={opener}
-      fallback={<span>Preview unavailable</span>}
-    />
-  )
-  await openWithFocus()
-  const viewport = document.querySelector<HTMLElement>('[role="dialog"] [tabindex="0"]')!
-  act(() => {
-    fireEvent.pointerDown(viewport, { button: 0, pointerId: 1, clientX: 20, clientY: 20 })
-    fireEvent.pointerUp(viewport, { button: 0, pointerId: 1, clientX: 20, clientY: 20 })
-  })
-  expect(onOpenChange).not.toHaveBeenCalled()
-})

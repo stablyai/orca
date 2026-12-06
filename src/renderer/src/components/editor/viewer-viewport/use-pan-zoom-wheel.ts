@@ -73,6 +73,7 @@ export function usePanZoomViewportSize(canvas: HTMLDivElement | null): PanZoomSi
     const observer = new ResizeObserver(() =>
       setViewport({ width: canvas.clientWidth, height: canvas.clientHeight })
     )
+    // observe() delivers the initial size, so no synchronous measure is needed.
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [canvas])

@@ -88,6 +88,7 @@
   --color-media-note-hover: var(--media-note-hover);
   --color-media-note-foreground: var(--media-note-foreground);
   --color-media-note-edge: var(--media-note-edge);
+  --color-media-note-halo: var(--media-note-halo);
   --color-media-note-ring: var(--media-note-ring);
   --color-media-note-selected: var(--media-note-selected);
   --color-media-paper: var(--media-paper);
@@ -1061,6 +1062,7 @@ body[data-modal-overlay-open]
   --media-note-hover: #244bb5;
   --media-note-foreground: #ffffff;
   --media-note-edge: #121212;
+  --media-note-halo: #8fb0ff;
   --media-note-selected: #ffd54a;
 }
 

@@ -156,9 +156,14 @@ export function NativeChatMediaViewerDock({
   const zoomInLabel = t('components.native-chat.notes.zoomIn', 'Zoom in')
   const zoomLabel = panZoom.isFitted ? fitLabel : `${zoomPercent}%`
   // WCAG 2.5.3: accessible name includes the visible label text.
-  const zoomActionLabel = panZoom.isFitted
-    ? `${fitLabel} — ${zoomInLabel}`
-    : `${zoomPercent}% — ${fitLabel}`
+  const zoomActionLabel = t(
+    'components.native-chat.notes.zoomToggleLabel',
+    '{{current}} — {{action}}',
+    {
+      current: zoomLabel,
+      action: panZoom.isFitted ? zoomInLabel : fitLabel
+    }
+  )
   const annotateLabel = annotating
     ? t('components.native-chat.notes.done', 'Done')
     : t('components.native-chat.notes.annotate', 'Annotate')
@@ -173,7 +178,7 @@ export function NativeChatMediaViewerDock({
     >
       <div
         role="group"
-        aria-label={title}
+        aria-label={t('components.native-chat.notes.controls', 'Image controls')}
         className={cn(
           'pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md transition-opacity duration-200',
           !annotating && 'can-hover:opacity-75 hover:opacity-100 focus-within:opacity-100'

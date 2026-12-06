@@ -41,6 +41,7 @@ const CURSOR_CLASS: Record<PanZoomCursor, string> = {
   grabbing: 'cursor-grabbing'
 }
 const NOOP = (): void => {}
+// Clears the h-11 (44px) top bar and bottom floating dock (~40px bar + bottom-4 margin).
 const MEDIA_VIEWER_PAN_INSETS: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
 
 type ViewerDialogActions = {
@@ -150,15 +151,21 @@ function ViewerBody({
   } | null>(null)
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   const broken = src !== null && brokenSrc === src
+  // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
   const afterPrompt = useRef<'close' | 'clear' | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const menuOpenAtPointerDownRef = useRef(false)
   const t = useTranslate()
+  // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches
   const annotateReason = nativeChatAnnotateReason(t, annotatable, loaded?.size)
   const canAnnotate = annotateReason === null && Boolean(loaded) && !phone
+  // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
+  const showWidePanel = annotating && !panelHidden && !narrow
+  const showNarrowSheet = annotating && !panelHidden && narrow
   const { notes } = editor
+  // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
   const focusMedia = useCallback(
     (): void => viewportRef.current?.focus({ preventScroll: true }),
     []
@@ -174,6 +181,7 @@ function ViewerBody({
     showPanel,
     onRestored: resumeAnnotating
   })
+  // A click outside closes through the same guard as Close, never dropping notes without a word.
   const handleScrimClick = useCallback((): void => {
     if (menuOpenAtPointerDownRef.current) {
       menuOpenAtPointerDownRef.current = false
@@ -184,16 +192,18 @@ function ViewerBody({
   const panZoom = usePanZoomViewport({
     content: loaded?.size ?? null,
     contain: true,
-    fitPadding: 64,
+    fitPadding: showNarrowSheet ? 16 : 64,
     insets: MEDIA_VIEWER_PAN_INSETS,
     actualSizeClickZoom: 2,
     zoomedDragPans: !annotating,
     metaWheelZooms: true,
     onClickOutsideContent: !loaded ? undefined : annotating ? NOOP : handleScrimClick
   })
+  // ⌘+ ⌘− ⌘0 zoom here as in Orca's other image viewers.
   useViewerZoomCommands(panZoom, 'popup')
   const { setCanvas, canvasHandlers, cursor, scale, offset: viewOffset } = panZoom
   const imageCursor = !annotating && (cursor === 'zoom-in' || cursor === 'zoom-out')
+  // Stepping away would drop notes in progress, so it waits until there are none.
   const stepping = notes.length === 0 && !editor.pending
   const step =
     position && position.count > 1 && (onPrevious !== undefined || onNext !== undefined)
@@ -218,6 +228,7 @@ function ViewerBody({
 
   useEffect(() => {
     const action = afterPrompt.current
+    // While Close holds the notes, an answered Clear waits for them to be released.
     if (action && !editor.hasUnadded && !editor.confirm && !editor.locked) {
       afterPrompt.current = null
       if (action === 'close') {
@@ -274,9 +285,6 @@ function ViewerBody({
     }
   })
 
-  const showWidePanel = annotating && !panelHidden && !narrow
-  const showNarrowSheet = annotating && !panelHidden && narrow
-
   return (
     <>
       <NativeChatMediaViewerTopBar
@@ -299,7 +307,7 @@ function ViewerBody({
           }}
           onPointerDownCapture={() => {
             menuOpenAtPointerDownRef.current = Boolean(
-              document.querySelector('[data-native-chat-context-menu]')
+              document.querySelector('[data-native-chat-context-menu][data-state="open"]')
             )
           }}
           {...canvasHandlers}

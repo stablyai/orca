@@ -74,9 +74,11 @@ export function usePanZoomViewport({
   /** A click (not a drag) beside the content runs this instead of toggling zoom. */
   onClickOutsideContent?: () => void
 }): PanZoomViewport {
+  // State, not a ref: a dialog's portal canvas mounts after this component's first effects.
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const gestureRef = useRef<PointerGesture | null>(null)
   const viewport = usePanZoomViewportSize(canvas)
+  // null is the fitted view, so it follows the canvas as it resizes.
   const [manualView, setManualView] = useState<PanZoomView | null>(null)
   const [dragging, setDragging] = useState(false)
   const [altHeld, setAltHeld] = usePanZoomAltHeld(canvas !== null)
