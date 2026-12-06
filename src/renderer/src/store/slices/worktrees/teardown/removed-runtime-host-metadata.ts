@@ -1,5 +1,9 @@
 import type { AppState } from '../../../types'
-import { omitRuntimeHostedRecordEntries } from '../../../host-catalog/removed-runtime-host-rows'
+import {
+  isRemovedRuntimeHostId,
+  omitRuntimeHostedRecordEntries
+} from '../../../host-catalog/removed-runtime-host-rows'
+import { omitRecordKeys } from './record-key-omission'
 
 type RuntimeHostMetadataState = Pick<
   AppState,
@@ -56,5 +60,61 @@ export function pruneRemovedRuntimeHostMetadata(
     ...(visibilitySourceSupportChanged
       ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
       : {})
+  }
+}
+
+/** Drop removed runtime hosts from session-partition ownership and browser close-intent maps. */
+export function pruneRemovedHostSessionOwnership(
+  state: AppState,
+  removed: ReadonlySet<string>
+): Partial<AppState> | null {
+  let nextContestedPrimary = state.contestedPrimaryHostBySessionKey
+  for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
+    if (!isRemovedRuntimeHostId(hostId, removed)) {
+      continue
+    }
+    if (nextContestedPrimary === state.contestedPrimaryHostBySessionKey) {
+      nextContestedPrimary = { ...state.contestedPrimaryHostBySessionKey }
+    }
+    delete nextContestedPrimary[key]
+  }
+  const contestedPrimaryChanged = nextContestedPrimary !== state.contestedPrimaryHostBySessionKey
+  const nextContestedSessions = omitRuntimeHostedRecordEntries(
+    state.contestedHostWorkspaceSessions,
+    removed
+  )
+  const contestedSessionsChanged = nextContestedSessions !== state.contestedHostWorkspaceSessions
+  const nextHydratedHosts = state.hydratedRuntimeSessionHostIds?.some((hostId) =>
+    isRemovedRuntimeHostId(hostId, removed)
+  )
+    ? state.hydratedRuntimeSessionHostIds.filter(
+        (hostId) => !isRemovedRuntimeHostId(hostId, removed)
+      )
+    : state.hydratedRuntimeSessionHostIds
+  const hydratedHostsChanged = nextHydratedHosts !== state.hydratedRuntimeSessionHostIds
+  const nextCloseIntents = omitRecordKeys(
+    state.clientHostedBrowserCloseIntentsByEnvironment,
+    removed
+  )
+  const closeIntentsChanged =
+    nextCloseIntents !== state.clientHostedBrowserCloseIntentsByEnvironment
+  const clearActiveHost = isRemovedRuntimeHostId(state.activeWorkspaceExecutionHostId, removed)
+  if (
+    !contestedPrimaryChanged &&
+    !contestedSessionsChanged &&
+    !hydratedHostsChanged &&
+    !closeIntentsChanged &&
+    !clearActiveHost
+  ) {
+    return null
+  }
+  return {
+    ...(contestedPrimaryChanged ? { contestedPrimaryHostBySessionKey: nextContestedPrimary } : {}),
+    ...(contestedSessionsChanged ? { contestedHostWorkspaceSessions: nextContestedSessions } : {}),
+    ...(hydratedHostsChanged ? { hydratedRuntimeSessionHostIds: nextHydratedHosts } : {}),
+    ...(closeIntentsChanged
+      ? { clientHostedBrowserCloseIntentsByEnvironment: nextCloseIntents }
+      : {}),
+    ...(clearActiveHost ? { activeWorkspaceExecutionHostId: null } : {})
   }
 }

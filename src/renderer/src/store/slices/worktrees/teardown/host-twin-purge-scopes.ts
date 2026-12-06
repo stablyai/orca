@@ -101,6 +101,12 @@ function resolvePurgedPublishers(
           : LOCAL_EXECUTION_HOST_ID)
     )
   }
+  for (const [purgedHost, attributedHostId] of attributedHostIds) {
+    // Why: a surviving copy sharing the SSH host makes the SSH stamp ambiguous, so keep attribution on the removed runtime.
+    if (attributedHostId !== purgedHost && survivors.has(attributedHostId)) {
+      attributedHostIds.set(purgedHost, purgedHost)
+    }
+  }
   return {
     survivors: [...survivors].filter((hostId) => !purgedHosts.has(hostId)),
     attributedHostIds

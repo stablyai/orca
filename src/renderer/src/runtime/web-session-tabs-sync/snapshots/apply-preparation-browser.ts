@@ -7,6 +7,7 @@ import {
   browserWorkspaceHasRemoteEnvironmentPage,
   browserWorkspaceHasClientHostedEnvironmentPage
 } from '../tab-projection/mirrored-browser-tabs'
+import { browserWorkspaceOwnedByRemovedEnvironment } from '../tab-projection/removed-environment-browser-retirement'
 import { findMergedMirroredBrowserEntry } from '../tab-projection/mirrored-browser-tab-dedupe'
 import type { MirroredBrowserTab } from '../state'
 import { buildMirroredEditorTabs } from '../tab-projection/tab-builders'
@@ -119,19 +120,21 @@ export function prepareWebSessionTabsSnapshotBrowser(
       .filter((tab) => {
         if (
           mirroredBrowserWorkspaceIds.has(tab.id) ||
-          mergedBrowserWorkspaceToMirrored.has(tab.id)
+          mergedBrowserWorkspaceToMirrored.has(tab.id) ||
+          browserWorkspaceOwnedByRemovedEnvironment(state, tab, environmentId)
         ) {
           return true
         }
         if (!browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId)) {
           return false
         }
+        const pages = state.browserPagesByWorkspace[tab.id] ?? []
+        const handles = state.remoteBrowserPageHandlesByPageId
         // Staged/restored handles predate host proof; absence cannot cull optimistic creates or recovering pages before publication.
         if (
-          (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
-            const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-            return handle?.staged === true || handle?.restoredFromSession === true
-          })
+          pages.some(
+            (p) => handles[p.id]?.staged === true || handles[p.id]?.restoredFromSession === true
+          )
         ) {
           return false
         }
@@ -142,12 +145,9 @@ export function prepareWebSessionTabsSnapshotBrowser(
         ) {
           return false
         }
-        return !(state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
-          const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-          return (
-            handle?.environmentId === environmentId &&
-            nextRemoteBrowserPageIds.has(handle.remotePageId)
-          )
+        return !pages.some((p) => {
+          const h = handles[p.id]
+          return h?.environmentId === environmentId && nextRemoteBrowserPageIds.has(h.remotePageId)
         })
       })
       .map((tab) => tab.id)
