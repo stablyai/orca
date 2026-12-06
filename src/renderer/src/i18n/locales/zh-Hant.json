@@ -23936,6 +23936,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "無法載入此主機的設定。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。"
       },
