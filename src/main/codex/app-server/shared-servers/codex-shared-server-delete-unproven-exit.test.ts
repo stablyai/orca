@@ -13,6 +13,7 @@ import {
 import {
   forgetListedProviderRelayChat,
   keptProviderRelay,
+  listProviderRelayInstance,
   rememberKeptProviderRelay
 } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
@@ -595,21 +596,41 @@ it.skipIf(process.platform === 'win32').each([
     let listed = [info]
     const { client, requests } = useListedDaemon(() => listed)
     const request = client.request.bind(client)
+    let capturePreCloseList = false
+    let preCloseListing: ReturnType<typeof listProviderRelayInstance> | undefined
+    const answerPreCloseList = Promise.withResolvers<void>()
     vi.spyOn(client, 'request').mockImplementation(async (type, payload, timeout) => {
       if (type !== 'relayClose') {
-        return request(type, payload, timeout)
+        const response = request(type, payload, timeout)
+        if (capturePreCloseList) {
+          capturePreCloseList = false
+          await answerPreCloseList.promise
+        }
+        return response
       }
       requests.push(type)
       expect(payload).toEqual({ relayId: RUN.relayId })
       expect(keptProviderRelay(SESSION)?.info).toEqual(info)
       if (reaped) {
+        capturePreCloseList = true
+        preCloseListing = listProviderRelayInstance(client, DAEMON.instance, true, true)
         listed = []
+        // The pre-close snapshot stays in flight when the nested delete gate asks.
+        setImmediate(answerPreCloseList.resolve)
       }
       return { closed: reaped }
     })
 
-    expect(await endDuringDelete(kept, kept.remove)).toBe(reaped)
-    expect(requests).toEqual(['relayList', 'relayClose', 'relayList'])
+    const stopped = await endDuringDelete(kept, kept.remove)
+    if (reaped) {
+      expect((await preCloseListing)?.get(RUN.relayId)).toEqual(info)
+    }
+    expect(stopped).toBe(reaped)
+    expect(requests).toEqual(
+      reaped
+        ? ['relayList', 'relayClose', 'relayList', 'relayList']
+        : ['relayList', 'relayClose', 'relayList']
+    )
     expect(keptProviderRelay(SESSION)?.info).toEqual(reaped ? undefined : info)
     expect(scriptedRelays()).toHaveLength(1)
   }

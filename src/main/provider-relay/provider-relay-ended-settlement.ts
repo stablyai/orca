@@ -5,6 +5,7 @@ import {
   forgetKeptProviderRelay,
   forgetProviderRelayListingEntry,
   forgetProviderRelayRunVerdict,
+  invalidateProviderRelayLookup,
   keptProviderRelay,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
@@ -143,7 +144,11 @@ export async function settleEndedKeptProviderRelayForDelete(
       throw new KeptProviderRelayUnreachableError(chatKey)
     }
     await channel.close(info.relayId).catch(() => null)
-    if (!sameRun() || (await providerRelayDeleteRunGate(chatKey, captured)) !== 'gone') {
+    if (!sameRun()) {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
+    invalidateProviderRelayLookup(captured.daemon.instance, info.relayId)
+    if ((await providerRelayDeleteRunGate(chatKey, captured)) !== 'gone') {
       throw new KeptProviderRelayUnreachableError(chatKey)
     }
   }
