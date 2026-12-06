@@ -132,9 +132,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           '[data-testid="source-control-commit-view-all"]'
         )
         if (event.target === commitViewAll) {
-          event.currentTarget
-            .querySelector<HTMLButtonElement>('[data-testid="source-control-change-scope-trigger"]')
-            ?.focus({ preventScroll: true })
+          // The filter row replaces the trigger when expanded, so the bar itself takes focus.
+          const focusTarget =
+            event.currentTarget.querySelector<HTMLElement>(
+              '[data-testid="source-control-change-scope-trigger"]'
+            ) ??
+            event.currentTarget.querySelector<HTMLElement>(
+              '[data-testid="source-control-change-scope"]'
+            )
+          focusTarget?.focus({ preventScroll: true })
         }
         model.setChangeScope(nextScope)
       }
