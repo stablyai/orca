@@ -168,16 +168,12 @@ export async function backfillControllerBotLinkOwners(
   },
   owner: BotLinkOwner
 ): Promise<void> {
-  let changed = false
   for (const bot of bots.list()) {
     if (backfillBotLinkOwners(bot, owner)) {
       await bots.update(bot.id, (saved) => backfillBotLinkOwners(saved, owner))
-      changed = true
     }
   }
-  if (changed) {
-    await bots.flush()
-  }
+  await bots.flush()
 }
 
 /** The accounts this bot's links were made under; null stands for a link with no recorded owner. */

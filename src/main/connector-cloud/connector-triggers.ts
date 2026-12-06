@@ -14,6 +14,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { legacySubjectOf } from '../../shared/connector-place-names'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
@@ -40,8 +41,6 @@ export type ConnectorTriggerOwnerFilter = {
   accountUserId: string | null
 }
 
-const LEGACY_SLACK_SUBJECT = /^([A-Z0-9]+):[CGD][A-Z0-9]+:\d+\.\d+$/i
-
 function refWorkspaceId(source: 'slack' | 'linear', raw: string): string | null {
   const [prefix, ...rest] = raw.trim().split(':')
   if (prefix !== source || rest.length < 2 || rest.length > 4 || !rest[0] || !rest[1]) {
@@ -66,11 +65,10 @@ function triggerWorkspaceIds(trigger: AutomationConnectorEventTrigger): string[]
     }
   }
   if (trigger.subject) {
+    const legacy = trigger.source === 'slack' ? legacySubjectOf('slack', trigger.subject) : null
     const workspaceId =
       refWorkspaceId(trigger.source, trigger.subject) ??
-      (trigger.source === 'slack'
-        ? (LEGACY_SLACK_SUBJECT.exec(trigger.subject.trim())?.[1] ?? null)
-        : null)
+      (legacy ? legacy.slice(0, legacy.indexOf(':')).toUpperCase() : null)
     if (workspaceId) {
       ids.add(workspaceId)
     }
@@ -94,7 +92,11 @@ function triggerOwnedByAccount(
     const workspaces = triggerWorkspaceIds(trigger)
     return workspaces.length > 0
       ? workspaces.every((teamId) =>
-          apps.some((app) => app.teamId === teamId && linkOwnedByAccount(app, accountUserId))
+          apps.some(
+            (app) =>
+              app.teamId.toUpperCase() === teamId.toUpperCase() &&
+              linkOwnedByAccount(app, accountUserId)
+          )
         )
       : apps.some((app) => linkOwnedByAccount(app, accountUserId))
   }
@@ -173,10 +175,9 @@ function fromPeople(
  */
 export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
-  bots: readonly (Pick<Bot, 'id'> & Partial<TriggerOwnerBot>)[],
+  bots: readonly Pick<Bot, 'id'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
-    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>,
-  accountUserId?: string | null
+    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
   // The PR's head is not part of the run's event.
   const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
@@ -188,23 +189,6 @@ export function triggerRunEvent(
       : undefined
   // The cloud never has a Google rule, so it can't deliver one.
   if (!trigger || !bot || isGoogleTrigger(trigger)) {
-    return null
-  }
-  if (
-    accountUserId !== undefined &&
-    !triggerOwnedByAccount(
-      {
-        id: bot.id,
-        slack: bot.slack ?? null,
-        slackApps: bot.slackApps,
-        linear: bot.linear ?? null,
-        linearWorkspaces: bot.linearWorkspaces,
-        github: bot.github ?? null
-      },
-      trigger,
-      accountUserId
-    )
-  ) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)
@@ -254,14 +238,13 @@ export function triggerRunEvent(
 export async function runTriggerDelivery(
   deps: {
     automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[]
-    bots: readonly (Pick<Bot, 'id'> & Partial<TriggerOwnerBot>)[]
-    accountUserId?: string | null
+    bots: readonly Pick<Bot, 'id'>[]
     webhook: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean | Promise<boolean>
     run: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
   },
   delivery: TriggerDelivery
 ): Promise<boolean> {
-  const event = triggerRunEvent(deps.automations, deps.bots, delivery, deps.accountUserId)
+  const event = triggerRunEvent(deps.automations, deps.bots, delivery)
   if (!event) {
     return false
   }

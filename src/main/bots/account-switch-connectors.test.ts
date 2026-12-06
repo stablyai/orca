@@ -25,8 +25,7 @@ import {
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import {
   CONNECT_ACCOUNT_CHANGED,
-  CONNECTOR_PATHS,
-  ConnectorDelivery
+  CONNECTOR_PATHS
 } from '../../shared/connectors/connector-cloud-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
@@ -35,7 +34,7 @@ import { SIGNED_OUT } from '../connector-cloud/connector-cloud-request'
 import { connectorBots } from '../connector-cloud/connector-places'
 import { hostNeedsConnector } from '../connector-cloud/connector-connection-need'
 import { connectorAccountOwner } from '../connector-cloud/connector-token-mint'
-import { connectorTriggers, runTriggerDelivery } from '../connector-cloud/connector-triggers'
+import { connectorTriggers } from '../connector-cloud/connector-triggers'
 import { FakeConnectorCloud } from '../connector-cloud/fake-connector-cloud.test-fixture'
 import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 import { FakeWakeSockets } from '../connector-cloud/fake-wake-socket.test-fixture'
@@ -199,8 +198,8 @@ describe('connector ownership, legacy data, and backfill', () => {
     ).toBeNull()
   })
 
-  it('flushes bot store after backfilling and propagates flush errors', async () => {
-    const bot = makeBot({
+  it('flushes bot store every time (including retries after a failed flush) and propagates flush errors', async () => {
+    let saved = makeBot({
       slack: { appId: 'A1', teamId: 'T1' },
       slackApps: [{ appId: 'A1', teamId: 'T1' }],
       linear: null,
@@ -208,32 +207,33 @@ describe('connector ownership, legacy data, and backfill', () => {
       github: null
     })
     const events: string[] = []
-    await backfillControllerBotLinkOwners(
-      {
-        list: () => [bot],
-        update: async () => {
-          events.push('update')
-        },
-        flush: async () => {
-          events.push('flush')
+    let failFirstFlush = true
+    const controller = {
+      list: () => [saved],
+      update: async (_id: string, patch: (bot: Bot) => Partial<Bot> | null) => {
+        events.push('update')
+        const next = patch(saved)
+        if (next) {
+          saved = { ...saved, ...next }
         }
       },
-      { userId: 'user-a', email: 'jane@acme.com' }
-    )
-    expect(events).toEqual(['update', 'flush'])
+      flush: async () => {
+        events.push('flush')
+        if (failFirstFlush) {
+          failFirstFlush = false
+          throw new Error('sqlite_full')
+        }
+      }
+    }
 
     await expect(
-      backfillControllerBotLinkOwners(
-        {
-          list: () => [bot],
-          update: async () => {},
-          flush: async () => {
-            throw new Error('sqlite_full')
-          }
-        },
-        { userId: 'user-a', email: 'jane@acme.com' }
-      )
+      backfillControllerBotLinkOwners(controller, { userId: 'user-a', email: 'jane@acme.com' })
     ).rejects.toThrow('sqlite_full')
+    expect(events).toEqual(['update', 'flush'])
+
+    // Retry when already stamped in memory must still flush so stamps reach disk before B commits.
+    await backfillControllerBotLinkOwners(controller, { userId: 'user-a', email: 'jane@acme.com' })
+    expect(events).toEqual(['update', 'flush', 'flush'])
   })
 })
 
@@ -277,7 +277,7 @@ describe('B hello, trigger, and wantsConnection filtering', () => {
     expect(hostNeedsConnector([bot], aTriggers, 'user-a')).toBe(true)
   })
 
-  it('scopes Slack members and Slack/Linear triggers to the signed-in account’s workspaces', async () => {
+  it('scopes Slack members and Slack/Linear triggers to the signed-in account’s workspaces', () => {
     const bot = makeBot({
       members: [
         { id: 'U_LEGACY', name: 'Legacy', source: 'slack' },
@@ -341,29 +341,66 @@ describe('B hello, trigger, and wantsConnection filtering', () => {
       accountUserId: 'user-b'
     })
     expect(bTriggers.map((t) => t.automationId)).toEqual(['auto-slack-b', 'auto-linear-b'])
+  })
 
-    // Incoming trigger delivery also drops A's workspace rule while B is signed in.
-    const delivery = ConnectorDelivery.parse({
-      kind: 'trigger',
-      deliveryId: 'del-a',
-      expiresAt: 2_000_000,
-      conversation: { source: 'slack', externalId: 'T1:C1:1.1' },
-      automationId: 'auto-slack-a',
-      triggerId: 'ts-a',
-      botId: bot.id,
-      event: { key: 'T1:C1:1.1', occurredAt: 1_000_000, actorId: 'UA', place: '#general' }
+  it('keeps legacy non-ref triggers working for the signed-in owner, including lowercase Slack thread team ids', () => {
+    const bot = makeBot({
+      slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'user-a' },
+      slackApps: [
+        { appId: 'A1', teamId: 'T1', ownerUserId: 'user-a' },
+        { appId: 'A2', teamId: 'T2', ownerUserId: 'user-b' }
+      ],
+      linear: { workspaceId: 'L1', workspaceName: 'Globex', ownerUserId: 'user-a' },
+      linearWorkspaces: [
+        { workspaceId: 'L1', workspaceName: 'Globex', ownerUserId: 'user-a' },
+        { workspaceId: 'L2', workspaceName: 'Initech', ownerUserId: 'user-b' }
+      ]
     })
-    if (delivery.kind !== 'trigger') {
-      throw new Error('expected trigger delivery')
-    }
-    const run = vi.fn(async () => ({ id: 'run-1' }))
+    const legacyAutomations: Automation[] = [
+      makeAutomation('legacy-slack-channel', 'Bare channel', [
+        { id: 'ls1', source: 'slack', event: 'message', in: ['C0123ABCD'] }
+      ]),
+      makeAutomation('legacy-slack-thread', 'Old thread', [
+        { id: 'ls2', source: 'slack', event: 'message', subject: 'T1:C0123:1712.0001' }
+      ]),
+      makeAutomation('legacy-slack-thread-lower', 'Old thread lowercase team', [
+        { id: 'ls3', source: 'slack', event: 'message', subject: 't1:c0123:1712.0001' }
+      ]),
+      makeAutomation('legacy-linear-team', 'Linear team key', [
+        { id: 'll1', source: 'linear', event: 'issue_created', in: ['ENG'] }
+      ]),
+      makeAutomation('legacy-linear-issue', 'Linear issue key', [
+        { id: 'll2', source: 'linear', event: 'mentioned', subject: 'ENG-123' }
+      ])
+    ]
+
+    const asA = connectorTriggers(legacyAutomations, () => false, {
+      bots: [bot],
+      accountUserId: 'user-a'
+    })
+    expect(asA.map((t) => t.automationId)).toEqual([
+      'legacy-slack-channel',
+      'legacy-slack-thread',
+      'legacy-slack-thread-lower',
+      'legacy-linear-team',
+      'legacy-linear-issue'
+    ])
+
+    // B owns T2/L2, so workspace-scoped T1/t1 thread rules are excluded while unscoped legacy rules still fall back to B's owned links.
+    const asB = connectorTriggers(legacyAutomations, () => false, {
+      bots: [bot],
+      accountUserId: 'user-b'
+    })
+    expect(asB.map((t) => t.automationId)).toEqual([
+      'legacy-slack-channel',
+      'legacy-linear-team',
+      'legacy-linear-issue'
+    ])
+
+    // An account with no owned links on this bot gets none of them.
     expect(
-      await runTriggerDelivery(
-        { automations, bots: [bot], accountUserId: 'user-b', webhook: () => false, run },
-        delivery
-      )
-    ).toBe(false)
-    expect(run).not.toHaveBeenCalled()
+      connectorTriggers(legacyAutomations, () => false, { bots: [bot], accountUserId: 'user-c' })
+    ).toEqual([])
   })
 })
 
@@ -455,10 +492,7 @@ describe('account switch goes through sign-out path for connectors and received 
     }
   }
 
-  async function runScenario(
-    directSwitch: boolean,
-    options: { failBackfill?: boolean; failSignOutBackfill?: boolean } = {}
-  ) {
+  async function runScenario(directSwitch: boolean, options: { failBackfill?: boolean } = {}) {
     installMemorySealing()
     const userDataPath = tempDir(`orca-switch-${directSwitch ? 'direct' : 'signout'}-`)
     const active = ensureActiveOrcaProfile(userDataPath)
@@ -552,7 +586,7 @@ describe('account switch goes through sign-out path for connectors and received 
             connectorAccount: connector.signedInAccount(),
             diskAccount: connectorAccountOwner(userDataPath)?.userId ?? null
           })
-          if (options.failBackfill || options.failSignOutBackfill) {
+          if (options.failBackfill) {
             throw new Error('disk_write_failed')
           }
           const patch = backfillBotLinkOwners(bot, leaving)
@@ -595,11 +629,9 @@ describe('account switch goes through sign-out path for connectors and received 
     await sharedHosts.refresh()
     expect(sharedHosts.listed().map((entry) => entry.shareId)).toEqual(['share-a'])
 
-    if (options.failBackfill || options.failSignOutBackfill) {
+    if (options.failBackfill) {
       hookOrder.length = 0
-      const failed: unknown = options.failSignOutBackfill
-        ? await account.signOut().catch((error: unknown) => error)
-        : await signIn('user-b', 'bob@acme.com')
+      const failed = await signIn('user-b', 'bob@acme.com')
       const connectorAccountAfterFailure = connector.signedInAccount()
       fenced = true
       connector.fence()
@@ -693,20 +725,6 @@ describe('account switch goes through sign-out path for connectors and received 
     expect(outcome.diskAccountAfterFailure).toBe('user-a')
     expect(outcome.fakeCloud.minted.some((entry) => entry.account === 'user-b')).toBe(false)
     // onAuthMutation runs right after onAfterSignOut so A's phone relay restarts with A's connector.
-    expect(outcome.hookOrder).toEqual([
-      'beforeSignOut',
-      'leave:user-a',
-      'afterSignOut',
-      'authMutation'
-    ])
-  })
-
-  it('stops sign-out and preserves A on disk if sign-out backfill fails', async () => {
-    const outcome = await runScenario(false, { failSignOutBackfill: true })
-
-    expect(outcome.failed).toBeInstanceOf(Error)
-    expect(outcome.diskAccountAfterFailure).toBe('user-a')
-    expect(outcome.connectorAccountAfterFailure).toBe('user-a')
     expect(outcome.hookOrder).toEqual([
       'beforeSignOut',
       'leave:user-a',

@@ -233,35 +233,16 @@ export class OrcaAccountService {
 
   async signOut(): Promise<SignOutCurrentOrcaProfileResult> {
     const previous = this.getAuthStatus().cloud ?? null
-    let signedOut = false
     for (const listener of this.signOutListeners) {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    try {
-      if (previous) {
-        try {
-          await this.hooks.onBeforeAccountLeave?.({
-            userId: previous.userId,
-            ...(previous.email ? { email: previous.email } : {})
-          })
-        } catch (error) {
-          console.warn('[orca-account] could not backfill connector owners before sign-out', error)
-          throw new Error(
-            "Couldn't save which account owns your agents' connectors, so sign-out was stopped. Try again."
-          )
-        }
-      }
-      const result = await signOutCurrentOrcaProfile(this.userDataPath())
-      signedOut = true
-      return result
-    } finally {
-      this.hooks.onAfterSignOut?.()
-      if (!signedOut) {
-        // Restart A's phone relay alongside A's connector when sign-out stopped before clearing A.
-        this.hooks.onAuthMutation?.()
-      }
+    if (previous) {
+      await Promise.resolve(this.hooks.onBeforeAccountLeave?.(previous)).catch((error: unknown) =>
+        console.warn('[orca-account] could not backfill connector owners before sign-out', error)
+      )
     }
+    return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
   }
 }
 

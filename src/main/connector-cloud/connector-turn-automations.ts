@@ -20,18 +20,16 @@ export type TurnAutomations = {
  */
 export function turnAutomations(
   automations: readonly Pick<Automation, 'id' | 'name' | 'prompt' | 'bot' | 'on'>[],
-  bots: readonly (Pick<Bot, 'id'> &
-    Partial<Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>>)[],
+  bots: readonly Pick<Bot, 'id'>[],
   entries: readonly ConnectorTurnAutomation[],
   deps: {
-    accountUserId?: string | null
     takes: (automationId: string, event: AutomationRunEvent) => boolean
     run: (automationId: string, event: AutomationRunEvent, inTurn: EventInTurn) => Promise<unknown>
   }
 ): TurnAutomations | null {
   const taken = entries.flatMap((entry) => {
     const automation = automations.find((candidate) => candidate.id === entry.automationId)
-    const event = triggerRunEvent(automations, bots, entry, deps.accountUserId)
+    const event = triggerRunEvent(automations, bots, entry)
     return automation && event && deps.takes(automation.id, event) ? [{ automation, event }] : []
   })
   if (taken.length === 0) {
