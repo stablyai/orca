@@ -11,6 +11,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { selectOpenSessionTarget } from '../../../../../shared/plugins/workers/plugin-open-session-target'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -81,6 +85,41 @@ export function openFolderWorkspace(
     return fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
   state.setActiveFolderWorkspace(folderWorkspaceId)
+  return { requestId, ok: true }
+}
+
+export function focusOpenAgentSession(
+  request: Extract<PluginViewRequest, { kind: 'focus-open-agent-session' }>
+): PluginViewReply {
+  const { requestId, workspaceId, orcaSessionId } = request
+  const workspace = resolveWorkspace(workspaceId)
+  if (!workspace) {
+    return fail(requestId, 'workspace_not_found', 'This window does not list that workspace.')
+  }
+  const state = useAppStore.getState()
+  const target = selectOpenSessionTarget(
+    {
+      tabs: state.unifiedTabsByWorktree[workspace.id] ?? [],
+      statuses: [...state.agentStatusByPaneKey.values()]
+    },
+    workspace.id,
+    orcaSessionId
+  )
+  if (!target) {
+    return fail(requestId, 'action_unavailable', 'That session has no open tab in this window.')
+  }
+  if (target.kind === 'chat') {
+    if (
+      activateAndRevealWorkspace(workspace.id) === false ||
+      !activateStructuredAgentSessionById({ worktreeId: workspace.id, sessionId: orcaSessionId })
+    ) {
+      return fail(requestId, 'action_unavailable', 'That chat tab is no longer open.')
+    }
+  } else {
+    activateWorktreeAgentPane(workspace.id, target.tabId, target.paneKey, undefined, {
+      revealInSidebar: true
+    })
+  }
   return { requestId, ok: true }
 }
 
