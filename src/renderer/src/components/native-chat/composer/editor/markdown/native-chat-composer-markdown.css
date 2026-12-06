@@ -32,10 +32,10 @@
   text-underline-offset: 0.25em;
 }
 
-/* Table source lines up in a monospace face; the cells stay as typed. */
+/* Table source lines up in a monospace face, at the chat's code step; the cells stay as typed. */
 :is(.nc-md-table, .nc-md-table-header, .nc-md-table-separator) {
   font-family: var(--font-mono);
-  font-size: 0.9285714286em;
+  font-size: var(--text-chat-code);
 }
 
 .nc-md-table-header {

@@ -176,6 +176,10 @@ function insertBlock(
   selectedOffset: number,
   selectedLength: number
 ): MarkdownFormatEdit {
+  // Inside a code block the new block would only be code.
+  if (cutsCode(text, start, end)) {
+    return edit(start, start, '', start, end)
+  }
   const prefix = blockPrefix(text, start)
   const selectionStart = start + prefix.length + selectedOffset
   return edit(start, end, `${prefix}${block}`, selectionStart, selectionStart + selectedLength)
@@ -310,7 +314,8 @@ export function markdownFormatEdit(
     case 'codeBlock':
       return codeBlockEdit(text, start, end)
     case 'horizontalRule':
-      return insertBlock(text, start, end, '---\n', 3, 0)
+      // The caret goes to the line after the rule: typed on its line, text would end it.
+      return insertBlock(text, start, end, '---\n', 4, 0)
     case 'tableInsertRowAbove':
     case 'tableInsertRowBelow':
     case 'tableInsertColumnLeft':

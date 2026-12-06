@@ -84,8 +84,9 @@ export function pairTakesHold(
   const typed = (inside: string): string => text.slice(0, at) + inside + text.slice(at)
   const before = shownText(text)
   const plain = shownText(typed('x'))
-  const shows = [...plain].some(
-    (char, index) => char === 'x' && plain.slice(0, index) + plain.slice(index + 1) === before
+  // By code units, as `slice` counts them, so an emoji before the caret moves nothing.
+  const shows = Array.from({ length: plain.length }, (_, index) => index).some(
+    (index) => plain[index] === 'x' && plain.slice(0, index) + plain.slice(index + 1) === before
   )
   const paired = typed(`${open}x${close}`)
   return (

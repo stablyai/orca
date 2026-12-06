@@ -1,6 +1,7 @@
 import {
   renderTableRow,
-  splitTableCells
+  splitTableCells,
+  trimSpace
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-tables'
 import {
   applyMarkdownTextEdit,
@@ -66,7 +67,7 @@ function cellIndexAt(line: string, offset: number): number {
     }
     backslashes = char === '\\' ? backslashes + 1 : 0
   }
-  return Math.max(0, pipes - (line.trimStart().startsWith('|') ? 1 : 0))
+  return Math.max(0, pipes - (trimSpace(line).startsWith('|') ? 1 : 0))
 }
 
 function planRowInsert(table: Table, caret: number, above: boolean): RowPlan | null {
@@ -139,7 +140,7 @@ function caretInCell(body: string, column: number): number {
   if (from < to) {
     return to
   }
-  const spaces = from - body.slice(0, from).trimEnd().length
+  const spaces = from - body.slice(0, from).replace(/[ \t]+$/, '').length
   return from - Math.max(0, spaces - 1)
 }
 
@@ -147,15 +148,15 @@ function caretInCell(body: string, column: number): number {
 function cellRanges(body: string): { from: number; to: number }[] {
   // An escaped character is consumed with its backslash, so `\|` splits nothing.
   const pipes = [...body.matchAll(/\\[\s\S]|\|/g)].filter((m) => m[0] === '|').map((m) => m.index)
-  const first = body.trimStart().startsWith('|') ? pipes.shift()! : -1
+  const first = trimSpace(body).startsWith('|') ? pipes.shift()! : -1
   const edges = [first, ...pipes, body.length]
   const ranges = edges.slice(1).map((end, index) => {
     const cell = body.slice(edges[index] + 1, end)
-    const from = edges[index] + 1 + cell.length - cell.trimStart().length
-    return { from, to: from + cell.trim().length }
+    const from = edges[index] + 1 + cell.length - cell.replace(/^[ \t]+/, '').length
+    return { from, to: from + trimSpace(cell).length }
   })
   // A closing pipe leaves nothing after it, which is not a cell.
-  const closed = ranges.length > 1 && body.slice(edges.at(-2)! + 1).trim() === ''
+  const closed = ranges.length > 1 && trimSpace(body.slice(edges.at(-2)! + 1)) === ''
   return closed ? ranges.slice(0, -1) : ranges
 }
 

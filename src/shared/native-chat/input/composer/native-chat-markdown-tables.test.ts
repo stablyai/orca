@@ -60,6 +60,10 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| h |\n| --- |\n-^')).toBeNull()
   })
 
+  it('reads a no-break space as cell text, so that row is not empty', () => {
+    expect(lineBreak('| a |\n| --- |\n|   |^')).toBe('| a |\n| --- |\n|   |\n| ^ |')
+  })
+
   it('makes no table under pipe rows whose delimiter row does not match', () => {
     expect(lineBreak('| a | b |\n| --- |^')).toBeNull()
     expect(lineBreak('| a |\n| b |^')).toBeNull()

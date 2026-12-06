@@ -9,6 +9,11 @@ import {
   parseListItem
 } from './native-chat-markdown-lines'
 
+/** Markdown trims spaces and tabs only; a no-break space is text. */
+export function trimSpace(text: string): string {
+  return text.replace(/^[ \t]+|[ \t]+$/g, '')
+}
+
 const DELIMITER_CELL = /^:?-+:?$/
 const OUTER_ROW = /^[ \t]*\|.*\|[ \t]*$/
 const BARE_MARKER = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]*$/
@@ -17,13 +22,13 @@ const OTHER_BLOCK = /^ {0,3}(?:>|#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*
 
 /** Cell texts of a row, without the outer pipes; a pipe after an odd run of backslashes is text. */
 export function splitTableCells(line: string): string[] {
-  const trimmed = line.trim()
+  const trimmed = trimSpace(line)
   const cells: string[] = []
   let current = ''
   let backslashes = 0
   for (const char of trimmed.startsWith('|') ? trimmed.slice(1) : trimmed) {
     if (char === '|' && backslashes % 2 === 0) {
-      cells.push(current.trim())
+      cells.push(trimSpace(current))
       current = ''
     } else {
       current += char
@@ -32,7 +37,7 @@ export function splitTableCells(line: string): string[] {
   }
   // A closing pipe leaves nothing after it, which is not a cell.
   if (current !== '' || cells.length === 0) {
-    cells.push(current.trim())
+    cells.push(trimSpace(current))
   }
   return cells
 }
@@ -57,7 +62,7 @@ function isDelimiterFor(header: string, row: string): boolean {
 /** Whether the line could be a header or a row: not blank, another block, or indented code. */
 function canBeRow(line: string): boolean {
   return (
-    line.trim() !== '' &&
+    trimSpace(line) !== '' &&
     columns(leadingSpace(line)) < 4 &&
     !OTHER_BLOCK.test(line) &&
     !htmlOpening(line) &&
@@ -116,7 +121,7 @@ export function tableLineBreak(text: string, caret: number, structure: MarkdownS
       selection: { start: after, end: after }
     }
   }
-  if (text.slice(caret, line.end).trim() !== '') {
+  if (trimSpace(text.slice(caret, line.end)) !== '') {
     return null
   }
   const emptyRow = (count: number): string => indent + renderTableRow(Array<string>(count).fill(''))

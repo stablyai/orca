@@ -201,7 +201,10 @@ function parseBlock(source: string, skip: number): ParsedBlock {
       // after the rest of the text.
       const escape = (value: string): string => value.replace(/[\\<>"]/g, '\\$&')
       const title = node.title == null ? '' : ` "${escape(node.title)}"`
-      block.definitions.push(`[${node.label ?? node.identifier}]: <${escape(node.url)}>${title}`)
+      // The label as written: decoded, `[a&amp;b]` would match `[a&b]`, which it does not.
+      const written = /^\[((?:\\[^\n]|[^\\\]\n])*)\]:/.exec(source.slice(from))?.[1]
+      const label = written ?? node.label ?? node.identifier
+      block.definitions.push(`[${label}]: <${escape(node.url)}>${title}`)
       return
     }
     if (node.type === 'inlineCode') {

@@ -26,6 +26,8 @@ export function containerPrefix(line: string, column: number): number {
 }
 
 export const QUOTE_MARKER = /^ {0,3}>[ \t]?/
+// Lines that start a block of their own rather than going on with a paragraph.
+const UNLAZY = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|`{3,}|~{3,}|<)/
 /** The lines of a quote or list item around the caret, with the characters that hold each one
  *  in it, and what starts the lines a break adds. A list item's text starts at `column`, which a
  *  tab in its indent may reach past; a quote's lines start where their markers end. */
@@ -166,11 +168,13 @@ function quoteAround(text: string, caret: number): Container | null {
   let first = line
   for (let at = line; at.start > 0;) {
     at = lineAt(text, at.start - 1)
-    if (at.text.trim() === '') {
-      break
-    }
     if (QUOTE_MARKER.test(at.text)) {
       first = at
+      continue
+    }
+    // Only paragraph text goes on lazily; a rule, heading, fence, HTML or list item ends the quote.
+    if (at.text.trim() === '' || UNLAZY.test(at.text) || parseListItem(at.text)) {
+      break
     }
   }
   let last = line

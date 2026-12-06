@@ -108,6 +108,10 @@ describe('markdown line edits', () => {
     )
   })
 
+  it('ends an empty quote that a rule parts from the quote above', () => {
+    expect(lineBreak('> ```\n> x\n---\n> |')).toBe('> ```\n> x\n---\n|')
+  })
+
   it('keeps a quoted code line tab on the next line', () => {
     expect(lineBreak('> ```make\n> \tcc|')).toBe('> ```make\n> \tcc\n> \t|')
   })

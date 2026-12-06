@@ -124,6 +124,11 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(short, markdownFormatEdit(short, 6, 6, 'tableDeleteColumn'))).toBe(
       '| a |\n| --- |\n| x |'
     )
+    // A no-break space is cell text, which Markdown does not trim.
+    const spaced = '| a | b |\n| --- | --- |\n|  x  | y |'
+    expect(applyEdit(spaced, markdownFormatEdit(spaced, 6, 6, 'tableDeleteColumn'))).toBe(
+      '| a |\n| --- |\n|  x  |'
+    )
     expect(applyEdit('tail', markdownTableInsert('tail', 0, 0, 1, 1))).toBe(
       '| Column 1 |\n| --- |\n\ntail'
     )
@@ -302,6 +307,16 @@ describe('markdown formatting round trips', () => {
     expect(at('abc\\^', 'link')).toBe('abc\\')
     expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
     expect(at('ab^', 'bold')).toBe('ab****')
+    expect(at('😀^', 'bold')).toBe('😀****')
+    expect(at('```js\nlet x = 1;^\n```', 'horizontalRule')).toBe('```js\nlet x = 1;\n```')
+  })
+
+  it('puts the caret on the line after an inserted rule', () => {
+    const edit = markdownFormatEdit('hello', 5, 5, 'horizontalRule')
+    const next = applyEdit('hello', edit)
+    expect(`${next.slice(0, edit.selectionStart)}world${next.slice(edit.selectionStart)}`).toBe(
+      'hello\n\n---\nworld'
+    )
   })
 
   it('keeps a bare caret bare, on its line, after a block command', () => {
