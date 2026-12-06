@@ -48,6 +48,7 @@ import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordan
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+import { renderGroupHeaderTint } from '../viewport/ProjectGroupBackgrounds'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -58,6 +59,7 @@ export function renderWorktreeSectionHeaderRow(
     hasStickyHost: boolean
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
+    groupTint?: React.CSSProperties
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
   t?: Translate
@@ -205,6 +207,7 @@ export function renderWorktreeSectionHeaderRow(
       )}
       style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
     >
+      {renderGroupHeaderTint(args.groupTint, isProjectGroupHeader, isHeaderCollapsed)}
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
@@ -368,7 +371,7 @@ export function renderWorktreeSectionHeaderRow(
                   groupId={projectGroupIdForHeader}
                   hostId={projectGroupHostIdForHeader}
                   label={label}
-                  projectGroup={folderBackedProjectGroup}
+                  projectGroup={row.projectGroup?.id ? row.projectGroup : null}
                   onRefreshProjectGroup={ctx.onRefreshProjectGroup}
                   onRename={ctx.onRenameProjectGroup}
                   onDelete={ctx.onDeleteProjectGroup}

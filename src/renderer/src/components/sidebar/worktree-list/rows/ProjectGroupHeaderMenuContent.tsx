@@ -11,6 +11,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { ProjectGroupColorMenu } from './ProjectGroupColorMenu'
 
 export function ProjectGroupHeaderMenuContent({
   groupId,
@@ -76,6 +77,7 @@ export function ProjectGroupHeaderMenuContent({
       onClick={stopRepoHeaderMenuEvent}
       onKeyDown={stopRepoHeaderMenuEvent}
     >
+      {projectGroup ? <ProjectGroupColorMenu group={projectGroup} /> : null}
       {canUpgradeToMultiRepo ? (
         <DropdownMenuItem onSelect={handleUpgrade}>
           <Layers className="size-3.5" />
