@@ -129,6 +129,18 @@ export type LinearProjectListRequest = {
   workspaceId?: (string & {}) | 'all'
 }
 
+export type LinearProjectCreateRequest = {
+  name: string
+  /** Team keys or ids; every team must be in one workspace. */
+  teamInputs: string[]
+  description?: string
+  content?: string
+  priority?: number
+  startDate?: string
+  targetDate?: string
+  workspaceId?: string
+}
+
 export type LinearStatusSetRequest = LinearWriteTargetRequest & {
   to: string
 }

@@ -2,7 +2,6 @@ import type {
   LinearAttachRequest,
   LinearCreateRequest,
   LinearIssueListRequest,
-  LinearProjectListRequest,
   LinearIssueTaskUpdateRequest,
   LinearStatusSetRequest
 } from '../../shared/linear/agent-access'
@@ -11,7 +10,6 @@ import type {
   LinearCreateResult,
   LinearIssueListResult,
   LinearIssueContextResult,
-  LinearProjectListResult,
   LinearIssueTaskUpdateResult,
   LinearSearchResult,
   LinearStatusSetResult,
@@ -50,7 +48,6 @@ import {
   formatLinearCreate,
   formatLinearIssue,
   formatLinearIssueList,
-  formatLinearProjectList,
   formatLinearTaskUpdate,
   formatLinearSearch,
   formatLinearStatusSet,
@@ -60,10 +57,10 @@ import {
   formatLinearTeamStates,
   printLinearIssueWarnings,
   printLinearListWarnings,
-  printLinearProjectListWarnings,
   printLinearSearchWarnings
 } from './linear-format'
 import { LINEAR_COMMENT_WRITE_HANDLERS } from './linear-comment-write'
+import { LINEAR_PROJECT_HANDLERS } from './linear-project'
 import { runLinearListIssues } from './linear-list-issues'
 import { linearRelationWriteHandler } from './linear-relation-write'
 import { runLinearSaveIssue } from './linear-save-issue'
@@ -131,18 +128,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(response, json, formatLinearTeamLabels)
   },
-  'linear project list': async ({ flags, client, json }) => {
-    const request: LinearProjectListRequest = {
-      query: getOptionalStringFlag(flags, 'query'),
-      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
-    }
-    const response = await client.call<LinearProjectListResult>('linear.agentProjectList', request)
-    if (!json) {
-      printLinearProjectListWarnings(response.result)
-    }
-    printResult(response, json, formatLinearProjectList)
-  },
+  ...LINEAR_PROJECT_HANDLERS,
   'linear list': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const filter = getLinearListFilter(flags)

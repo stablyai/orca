@@ -24,6 +24,7 @@ const LINEAR_COMMAND_NAMES = [
   'linearTeamStatesForAgents',
   'linearTeamLabelsForAgents',
   'linearProjectListForAgents',
+  'linearProjectCreateForAgents',
   'linearIssueListForAgents',
   'linearMcpIssueList',
   'linearListIssues',
