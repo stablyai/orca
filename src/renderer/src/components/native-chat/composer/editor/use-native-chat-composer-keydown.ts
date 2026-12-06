@@ -31,7 +31,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   mentionKey?: (event: KeyboardEvent<HTMLElement>, activeSuggestion: number) => boolean
   activeSuggestion: number
   draft: string
-  /** Image chips count as composer content, like typed text. */
+  /** Non-text content counts as composer content, like typed text. */
   hasAttachments?: boolean
   recall?: NativeChatComposerRecall | undefined
   isComposing: () => boolean
