@@ -25,7 +25,8 @@ type LiveDetails = {
 
 export function getWorkspaceHoverAttachments(
   workspace: Worktree,
-  details: LiveDetails
+  details: LiveDetails,
+  referenceDetails?: WorkspaceReferenceDetailsMap
 ): {
   items: WorkspaceAttachment[]
   activeKey: string | null
@@ -45,10 +46,13 @@ export function getWorkspaceHoverAttachments(
     if (item.provider === 'jira') {
       return (item.identifier ?? item.jiraIdentifier) === details.jiraIssue?.identifier
     }
+    // A link saved without a URL is the live review only if the review it loaded is the same one.
     return (
       item.type !== 'issue' &&
-      item.provider === details.review?.provider &&
-      item.number === details.review?.number
+      details.review != null &&
+      item.provider === details.review.provider &&
+      item.number === details.review.number &&
+      isStoredLinkForReview(item, details.review, referenceDetails)
     )
   }
   const enriched = items.map((item) => {
@@ -126,7 +130,8 @@ export function getWorkspaceLinkedItemRows(
 ): WorkspaceLinkedItemRow[] {
   const { items, activeKey, storedItems, liveMatched } = getWorkspaceHoverAttachments(
     workspace,
-    details
+    details,
+    referenceDetails
   )
   const review = details.review
   // Why: references are stored in link order; surfaces list the newest first.
