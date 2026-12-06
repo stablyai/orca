@@ -15,11 +15,10 @@ pub fn import_state(conn: &Connection, operation: &Value) -> Result<Value, ReadE
 }
 
 fn current_epoch(conn: &Connection, session: &str) -> rusqlite::Result<Option<String>> {
-    conn.query_row(
+    conn.prepare_cached(
         "SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL",
-        [session],
-        |row| row.get(0),
-    )
+    )?
+    .query_row([session], |row| row.get(0))
     .optional()
 }
 

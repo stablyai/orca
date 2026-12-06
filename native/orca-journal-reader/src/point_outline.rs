@@ -1,3 +1,4 @@
+use crate::database_read::index_exists;
 use crate::ipc::ReadError;
 use crate::journal_item::{json_bytes, submission_key};
 use crate::journal_rules::{
@@ -11,17 +12,6 @@ use std::collections::{HashMap, HashSet};
 
 const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS: usize = 200;
 const DEGRADED_PREVIEW_MAX_CHARS: usize = 60;
-
-fn has_index(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
-    let exists: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM sqlite_schema WHERE type='index' AND name=?",
-            [name],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(exists.is_some())
-}
 
 pub fn read_conversation_outline(
     conn: &Connection,
@@ -52,7 +42,7 @@ pub fn read_conversation_outline(
         }
     }
 
-    let sources_sql = if has_index(conn, "journal_items_outline_source")? {
+    let sources_sql = if index_exists(conn, "journal_items_outline_source")? {
         "SELECT outline_source_json FROM journal_items INDEXED BY journal_items_outline_source
          WHERE session_id=? AND epoch=? AND hidden=0 AND (kind IS NULL OR kind NOT IN ('tool-call','diff'))
            AND outline_source_json IS NOT NULL
@@ -111,7 +101,7 @@ pub fn read_conversation_outline(
         &replies_by_id,
     );
     let cursor = context_head(conn, session, epoch)?;
-    let outline = bound_outline(session, &cursor, &entries, budget_bytes.max(0) as usize);
+    let outline = bound_outline(session, &cursor, entries, budget_bytes.max(0) as usize);
     let outline_json = serde_json::to_string(&outline).unwrap_or_else(|_| "{}".to_owned());
 
     Ok(json!({
@@ -673,69 +663,62 @@ fn compute_turn_keys(
         .collect()
 }
 
-fn truncate_preview(text: &str, max_chars: usize) -> String {
-    if text.encode_utf16().count() <= max_chars {
-        return text.to_owned();
+fn cap_previews(entries: &mut [Value], max_chars: usize) {
+    for entry in entries {
+        let preview = entry["preview"].as_str().unwrap_or("");
+        if preview.encode_utf16().count() > max_chars {
+            entry["preview"] = json!(slice_utf16(preview, max_chars).trim_end());
+        }
     }
-    slice_utf16(text, max_chars).trim_end().to_owned()
 }
 
-fn with_preview_cap(entries: &[Value], max_chars: usize) -> Vec<Value> {
-    entries
-        .iter()
-        .map(|entry| {
-            let orig = entry["preview"].as_str().unwrap_or("");
-            let capped = truncate_preview(orig, max_chars);
-            if capped == orig {
-                entry.clone()
-            } else {
-                let mut c = entry.clone();
-                c["preview"] = json!(capped);
-                c
-            }
-        })
-        .collect()
+fn outline_sizes(entries: &[Value]) -> Vec<usize> {
+    entries.iter().map(|entry| json_bytes(entry) + 1).collect()
 }
 
-fn entry_bytes(entry: &Value) -> usize {
-    json_bytes(entry) + 1
-}
-
-fn total_bytes(entries: &[Value]) -> usize {
-    entries.iter().map(entry_bytes).sum()
-}
-
-fn bound_outline(session: &str, cursor: &Value, projected: &[Value], budget_bytes: usize) -> Value {
-    let mut entries = with_preview_cap(projected, AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS);
-    if total_bytes(&entries) > budget_bytes {
-        for e in &mut entries {
-            if let Some(obj) = e.as_object_mut() {
+fn bound_outline(
+    session: &str,
+    cursor: &Value,
+    mut entries: Vec<Value>,
+    budget_bytes: usize,
+) -> Value {
+    cap_previews(&mut entries, AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS);
+    let mut sizes = outline_sizes(&entries);
+    let mut total: usize = sizes.iter().sum();
+    if total > budget_bytes {
+        for entry in &mut entries {
+            if let Some(obj) = entry.as_object_mut() {
                 obj.remove("reply");
             }
         }
+        sizes = outline_sizes(&entries);
+        total = sizes.iter().sum();
     }
     for cap in [DEGRADED_PREVIEW_MAX_CHARS, 0] {
-        if total_bytes(&entries) <= budget_bytes {
+        if total <= budget_bytes {
             break;
         }
-        entries = with_preview_cap(&entries, cap);
+        cap_previews(&mut entries, cap);
+        sizes = outline_sizes(&entries);
+        total = sizes.iter().sum();
     }
-    let mut total = total_bytes(&entries);
-    let mut first = 0usize;
-    while total > budget_bytes && first < entries.len() {
-        total -= entry_bytes(&entries[first]);
-        first += 1;
-    }
-    let final_entries = if first == 0 {
-        entries
-    } else {
-        entries[first..].to_vec()
-    };
-    json!({
+    let first = sizes
+        .into_iter()
+        .take_while(|size| {
+            if total <= budget_bytes {
+                return false;
+            }
+            total -= size;
+            true
+        })
+        .count();
+    entries.drain(..first);
+    let mut outline = json!({
         "sessionId": session,
         "humanMessagesOnly": true,
         "cursor": cursor,
-        "entries": final_entries,
-        "omittedEntries": first,
-    })
+    });
+    outline["entries"] = Value::Array(entries);
+    outline["omittedEntries"] = json!(first);
+    outline
 }

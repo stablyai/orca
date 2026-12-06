@@ -144,9 +144,11 @@ fn same_cursor(val: &Value, epoch: &str, sequence: i64) -> bool {
 
 fn read_head(conn: &Connection, session_id: &str) -> Result<Head, ReadError> {
     let row = conn
-        .query_row(
+        .prepare_cached(
             "SELECT epoch, last_sequence, retained_sequence, context_boundary FROM journal_chat_state
              WHERE session_id=? AND epoch IS NOT NULL",
+        )?
+        .query_row(
             [session_id],
             |r| {
                 Ok((

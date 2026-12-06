@@ -1,3 +1,4 @@
+use crate::database_read::{index_exists, table_exists};
 use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
 use crate::journal_item::{
@@ -76,28 +77,6 @@ fn decode_hydrated_item(
         )?);
     }
     Ok(val)
-}
-
-fn has_table(conn: &Connection, name: &str) -> Result<bool, ReadError> {
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
-            params![name],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
-
-fn has_index(conn: &Connection, name: &str) -> Result<bool, ReadError> {
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM sqlite_schema WHERE type='index' AND name=?",
-            params![name],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
 }
 
 fn latest_clear_floor(conn: &Connection, session: &str, epoch: &str) -> Result<i64, ReadError> {
@@ -195,7 +174,7 @@ fn read_find_texts(
         .as_array()
         .ok_or_else(|| ReadError::Message("itemIds must be an array".to_owned()))?;
     let folded_query = op["foldedQuery"].as_str().unwrap_or("");
-    let tail_table = has_table(conn, "journal_text_tail")?;
+    let tail_table = table_exists(conn, "journal_text_tail")?;
     let tail_bytes = if tail_table {
         "+ COALESCE((SELECT SUM(octet_length(text)) FROM journal_text_tail AS tail
           WHERE tail.session_id=item.session_id AND tail.epoch=item.epoch
@@ -1556,7 +1535,7 @@ fn read_ended_turn_count(
     session: &str,
     epoch: &str,
 ) -> Result<Value, ReadError> {
-    let count: i64 = if has_table(conn, "journal_ended_turn_counts")? {
+    let count: i64 = if table_exists(conn, "journal_ended_turn_counts")? {
         conn.query_row(
             "SELECT count FROM journal_ended_turn_counts WHERE session_id=? AND epoch=?",
             params![session, epoch],
@@ -1780,7 +1759,7 @@ fn read_send_heads(
     limit: Option<usize>,
 ) -> Result<Vec<WinSend>, ReadError> {
     let idx = if let Some(idx_name) = index {
-        if has_index(conn, idx_name)? {
+        if index_exists(conn, idx_name)? {
             format!("INDEXED BY {idx_name}")
         } else {
             String::new()

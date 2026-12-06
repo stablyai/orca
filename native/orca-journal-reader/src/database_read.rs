@@ -368,13 +368,16 @@ fn is_deleted_chat(value: &Value) -> bool {
 }
 
 pub fn table_exists(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-        [name],
-        |_| Ok(true),
-    )
-    .optional()
-    .map(|v| v.is_some())
+    schema_entry_exists(conn, "table", name)
+}
+
+pub fn index_exists(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
+    schema_entry_exists(conn, "index", name)
+}
+
+fn schema_entry_exists(conn: &Connection, kind: &str, name: &str) -> rusqlite::Result<bool> {
+    conn.prepare_cached("SELECT 1 FROM sqlite_schema WHERE type=? AND name=?")?
+        .exists([kind, name])
 }
 
 pub fn row_string_0(row: &Row<'_>) -> rusqlite::Result<Option<String>> {

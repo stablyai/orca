@@ -1,3 +1,4 @@
+use crate::database_read::index_exists;
 use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
 use crate::journal_item::{
@@ -168,17 +169,6 @@ pub fn read_queue_eligible_input_card(
 }
 
 // ---------- SQLite & StatusContext ----------
-
-fn has_index(conn: &Connection, name: &str) -> Result<bool, ReadError> {
-    Ok(conn
-        .query_row(
-            "SELECT 1 FROM sqlite_schema WHERE type='index' AND name=?",
-            params![name],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
 
 #[derive(Clone)]
 struct CachedItem {
@@ -3051,7 +3041,7 @@ fn read_status_state(
         .unwrap_or(0);
 
     let turns = if floor > 0 {
-        let idx = if has_index(ctx.conn, "journal_items_root_turn_position")? {
+        let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
             "INDEXED BY journal_items_root_turn_position"
         } else {
             "INDEXED BY journal_items_status_turn"
@@ -3066,7 +3056,7 @@ fn read_status_state(
             None,
         )?
     } else {
-        let idx = if has_index(ctx.conn, "journal_items_root_turn_position")? {
+        let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
             "INDEXED BY journal_items_root_turn_position"
         } else {
             "INDEXED BY journal_items_status_turn"
@@ -3927,7 +3917,7 @@ fn latest_cut_turn(
         return Ok(CutScan::None);
     }
     let max_rows = budget.as_ref().map(|b| **b);
-    let idx = if has_index(ctx.conn, "journal_items_root_turn_position")? {
+    let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
         "INDEXED BY journal_items_root_turn_position"
     } else {
         "INDEXED BY journal_items_status_turn"
@@ -4051,7 +4041,7 @@ fn turn_usage_limit(
     floor: i64,
     between: Option<(Pos, Pos)>,
 ) -> Result<Option<Value>, ReadError> {
-    let idx = if has_index(ctx.conn, "journal_items_usage_limit_status")? {
+    let idx = if index_exists(ctx.conn, "journal_items_usage_limit_status")? {
         "INDEXED BY journal_items_usage_limit_status"
     } else {
         "INDEXED BY journal_items_stop_turn"
@@ -4207,7 +4197,7 @@ fn read_usage_limit_chain(
             break;
         }
         let max_rows = budget.as_ref().map(|b| **b);
-        let idx = if has_index(ctx.conn, "journal_items_root_turn_position")? {
+        let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
             "INDEXED BY journal_items_root_turn_position"
         } else {
             "INDEXED BY journal_items_status_turn"

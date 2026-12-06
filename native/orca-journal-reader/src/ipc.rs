@@ -145,6 +145,7 @@ fn serve(
                     original: None,
                     conversions: HashMap::new(),
                 };
+                let mut bytes = Vec::new();
                 let mut shrunk = false;
                 let mut active_generation = 0;
                 loop {
@@ -167,12 +168,13 @@ fn serve(
                                 continue;
                             }
                             shrunk = false;
-                            if send_reply(&mut state, &message, writer).is_err() {
+                            if send_reply(&mut state, &message, &mut bytes, writer).is_err() {
                                 break;
                             }
                         }
                         Err(RecvTimeoutError::Timeout) => {
                             if !shrunk && state.fork.is_none() && state.conversions.is_empty() {
+                                bytes = Vec::new();
                                 let _ = state.conn.execute_batch("PRAGMA shrink_memory;");
                                 if let Some(ref orig) = state.original {
                                     let _ = orig.conn.execute_batch("PRAGMA shrink_memory;");
@@ -215,6 +217,7 @@ fn serve(
 fn send_reply(
     state: &mut LaneState,
     message: &Value,
+    bytes: &mut Vec<u8>,
     writer: &Mutex<impl Write>,
 ) -> io::Result<()> {
     let Some(id) = message["id"].as_i64() else {
@@ -249,7 +252,8 @@ fn send_reply(
         }
     };
 
-    let mut bytes = serde_json::to_vec(&reply)?;
+    bytes.clear();
+    serde_json::to_writer(&mut *bytes, &reply)?;
     if reply["result"]["kind"] != "records-snapshot"
         && bytes.len() > JOURNAL_READER_REPLY_BYTE_LIMIT
     {
@@ -262,14 +266,18 @@ fn send_reply(
                 "message": format!("journal read reply ({reply_type}) exceeds {JOURNAL_READER_REPLY_BYTE_LIMIT} bytes")
             }
         });
-        bytes = serde_json::to_vec(&oversized)?;
+        *bytes = serde_json::to_vec(&oversized)?;
     }
     bytes.push(b'\n');
     let mut writer = writer
         .lock()
         .map_err(|_| io::Error::other("journal reply writer lock poisoned"))?;
-    writer.write_all(&bytes)?;
-    writer.flush()
+    writer.write_all(bytes)?;
+    writer.flush()?;
+    if bytes.capacity() > 256 * 1024 {
+        *bytes = Vec::new();
+    }
+    Ok(())
 }
 
 fn handle_operation(state: &mut LaneState, id: i64, operation: &Value) -> Result<Value, ReadError> {
