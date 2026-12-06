@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
-import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { executePluginKeybindingCommand } from '@/lib/plugins/commands/plugin-command-message'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import {
   findPluginCommandForKeybinding,
@@ -217,7 +217,7 @@ export function useGlobalKeybindings(args: {
         )
         if (pluginCommand) {
           input.preventDefault()
-          void executePluginCommand(pluginCommand, 'plugin-keybinding').catch(() => {
+          void executePluginKeybindingCommand(pluginCommand, activeWorktreeId).catch(() => {
             toast.error(
               translate('auto.App.pluginCommandFailed', 'Could not run the plugin command.')
             )

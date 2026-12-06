@@ -3,6 +3,7 @@ import { Blocks, FilePlus } from 'lucide-react'
 import { isWorkspaceScopedPluginContext } from '../../../../shared/plugins/contributions/plugin-command-contribution'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { showPluginCommandMessage } from '@/lib/plugins/commands/plugin-command-message'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActivePluginNewFile } from '@/store/plugins/file-creation/plugin-new-files'
@@ -39,6 +40,7 @@ export function buildPluginNewFileQuickActions(
   }))
 }
 
+/** Cmd+J actions for active plugin commands; workspace commands need an active workspace. */
 export function buildPluginQuickActions(
   commands: readonly ActivePluginCommand[],
   floatingWorkspaceShortcutsActive = false,
@@ -68,8 +70,12 @@ export function buildPluginQuickActions(
         isWorkspaceScopedPluginContext(command.context) && !context.activeWorktreeId
           ? { available: false, reason: 'no-active-workspace' }
           : { available: true },
-      run: async () => {
-        await executePluginCommand(command, 'plugin-palette')
+      run: async (ctx) => {
+        showPluginCommandMessage(
+          await executePluginCommand(command, 'plugin-palette', {
+            worktreeId: ctx.activeWorktreeId
+          })
+        )
         return { status: 'ok' }
       }
     }))
