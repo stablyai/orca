@@ -31,6 +31,7 @@ import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import { STATUS_METHODS } from '../../host-management/status'
+import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session/journal/answer-sender-snapshot'
 import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
 
 // Retries run at once so a recovering pull loop is observable without waiting out its backoff.
@@ -546,7 +547,17 @@ describe('agent mail between paired Orca servers', () => {
     expect(mailFor(b, 'term_b')).toHaveLength(1)
   })
 
-  it('returns a chat agent reply to the chat on the opening server', async () => {
+  it('returns a chat agent reply to the chat on the opening server, named where it runs', async () => {
+    for (const [side, name] of [
+      [a, 'Release notes'],
+      [b, 'Build doctor']
+    ] as const) {
+      vi.spyOn(side.runtime.orchestrationSenderNames, 'snapshotOf').mockReturnValue({
+        name,
+        agent: 'claude'
+      })
+      vi.spyOn(side.runtime, 'readStoreInstallationId').mockResolvedValue(`install-${name}`)
+    }
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
     await send.handler({ from: CHAT_ON_A, on: 'devB', to: 'term_b', subject: 'Plan?' }, {
@@ -560,6 +571,8 @@ describe('agent mail between paired Orca servers', () => {
     } as unknown as RpcContext)
     const [onB] = mailFor(b, 'term_b')
     expect(onB!.from_handle).toBe(`${CHAT_ON_A} on Jinwoo's Mac`)
+    const origin = { hostId: 'install-Release notes', address: CHAT_ON_A }
+    expect(readAnswerSenderSnapshot(onB!.answer_sender_snapshot)?.origin).toEqual(origin)
 
     await chatReply(b, CHAT_ON_B, { id: onB!.id, body: 'Plan attached.' })
 
@@ -570,6 +583,8 @@ describe('agent mail between paired Orca servers', () => {
       body: 'Plan attached.'
     })
     expect(a.db.getPeerMailMessage(mailFor(a, CHAT_ON_A)[0]!.id)?.remote_party).toBe(CHAT_ON_B)
+    const back = readAnswerSenderSnapshot(mailFor(a, CHAT_ON_A)[0]!.answer_sender_snapshot)
+    expect(back).toMatchObject({ name: 'Build doctor', origin: { address: CHAT_ON_B } })
   })
 
   it('delivers a reply queued before both servers restart exactly once', async () => {

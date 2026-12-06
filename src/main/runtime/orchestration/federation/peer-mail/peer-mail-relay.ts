@@ -337,7 +337,9 @@ export class PeerMailRelay {
         deletedChat: deletedCoordinatorChat
       })
     }
-    const stored = storePulledPeerReply(this.runtime, db, environmentId, item)
+    // An unknown identity drops the sender's link, not the reply.
+    const own = await this.runtime.readStoreInstallationId().catch(() => undefined)
+    const stored = storePulledPeerReply(this.runtime, db, environmentId, item, own)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined
   }
 }
