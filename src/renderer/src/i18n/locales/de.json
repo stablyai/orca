@@ -22299,7 +22299,8 @@
         "showLessRows": "Weniger anzeigen",
         "moreRows": "+{{value0}} weitere",
         "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
-        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen.",
+        "sendAll": "Alle senden"
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",
@@ -31318,5 +31319,19 @@
     "toDo": "Offen",
     "rowCount_one": "{{count}} Eintrag",
     "rowCount_other": "{{count}} Einträge"
+  },
+  "queueBatch": {
+    "changed": "Die Warteschlange hat sich geändert. Prüfe die aktuellen Nachrichten und versuche es erneut.",
+    "command": "Slash-Befehle in der Warteschlange müssen einzeln gesendet werden.",
+    "editing": "Schließe die Bearbeitung der Nachricht in der Warteschlange ab, bevor du die Warteschlange sendest.",
+    "held": "Eine Nachricht in der Warteschlange wurde zurückgehalten und muss einzeln gesendet werden.",
+    "incomplete": "Die gesamte Warteschlange muss geladen sein, um alle Nachrichten zu senden.",
+    "limits": "Die Nachrichten in der Warteschlange überschreiten die Grenzen für eine einzelne Nachricht.",
+    "prompt": "Beantworte die offene Anfrage, bevor du die Warteschlange sendest.",
+    "separate": "Eine Nachricht in der Warteschlange muss separat zugestellt werden.",
+    "settings": "Die Nachrichten in der Warteschlange verwenden unterschiedliche Einstellungen.",
+    "stopping": "Warte, bis der Agent gestoppt ist, bevor du die Warteschlange sendest.",
+    "unavailable": "Warte, bis die Unterhaltung bereit ist, bevor du die Warteschlange sendest.",
+    "working": "Warte, bis der Agent fertig ist, bevor du die Warteschlange sendest."
   }
 }

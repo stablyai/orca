@@ -22304,7 +22304,8 @@
         "queuedCount_one": "{{count}} kuyrukta",
         "queuedCount_other": "{{count}} kuyrukta",
         "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
-        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın."
+        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın.",
+        "sendAll": "Tümünü gönder"
       },
       "thought": "Düşündü",
       "thoughtForDuration": "{{duration}} boyunca düşündü",
@@ -31750,5 +31751,19 @@
     "toDo": "Yapılacak",
     "rowCount_one": "{{count}} öğe",
     "rowCount_other": "{{count}} öğe"
+  },
+  "queueBatch": {
+    "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
+    "command": "Kuyruktaki eğik çizgi komutlarını ayrı göndermeniz gerekir.",
+    "editing": "Kuyruktaki mesajları göndermeden önce düzenlediğiniz mesajı tamamlayın.",
+    "held": "Kuyrukta gönderimi durdurulmuş bir mesaj var. Bu mesajı ayrı göndermeniz gerekir.",
+    "incomplete": "Tüm mesajları göndermek için kuyruğun tamamı yüklenmelidir.",
+    "limits": "Kuyruktaki mesajlar tek bir mesaj için geçerli sınırları aşıyor.",
+    "prompt": "Kuyruktaki mesajları göndermeden önce bekleyen isteği yanıtlayın.",
+    "separate": "Kuyruktaki bir mesajın ayrı iletilmesi gerekiyor.",
+    "settings": "Kuyruktaki mesajların ayarları farklı.",
+    "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
+    "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
+    "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   }
 }

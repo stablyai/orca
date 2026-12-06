@@ -579,7 +579,8 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息"
+      "resumeSending": "继续发送排队的消息",
+      "sendAll": "全部发送"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -8906,5 +8907,19 @@
     "hostUnavailable": "无法连接到那台电脑",
     "cloneAccessFailed": "找不到此仓库，或它是私有的。请在 {{host}} 上登录 {{service}} 后重试。",
     "cloneFailedLine": "无法克隆 {{name}}。"
+  },
+  "queueBatch": {
+    "changed": "队列已更改。请查看最新消息后重试",
+    "command": "队列中的斜杠命令必须单独发送",
+    "editing": "请先编辑完队列中的消息，再发送",
+    "held": "队列中有一条暂停发送的消息，必须单独发送",
+    "incomplete": "必须加载完整队列，才能发送所有消息",
+    "limits": "队列中的消息超出了单条消息的限制",
+    "prompt": "请先回复待处理的请求，再发送队列中的消息",
+    "separate": "队列中有一条消息必须单独投递",
+    "settings": "队列中的消息使用不同的设置",
+    "stopping": "请等待智能体停止，再发送队列中的消息",
+    "unavailable": "请等待对话就绪，再发送队列中的消息",
+    "working": "请等待智能体完成任务，再发送队列中的消息"
   }
 }
