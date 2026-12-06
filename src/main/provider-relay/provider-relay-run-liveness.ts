@@ -7,7 +7,8 @@ import {
   type AgentSessionRunPlacement
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { providerRelayChannel } from './provider-relay-channel'
+import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
+import { hasAttachedProviderRelayId } from './provider-relay-attached-agents'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import {
   fenceOlderProviderRelayRunPlacements,
@@ -129,8 +130,12 @@ async function decide(
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
+      const locallyBound =
+        providerRelayChannelBound(client, info.relayId) ||
+        hasAttachedProviderRelayId(info.chatKey, info.relayId)
       const heldByOther =
-        providerRelayAttachedByOther(info) && keptProviderRelayAttachable(info, reportsOutputEnded)
+        providerRelayAttachedByOther(info, locallyBound) &&
+        keptProviderRelayAttachable(info, reportsOutputEnded)
       if (ask !== null) {
         if (usable && !heldByOther) {
           await placeKeptProviderRelay(
