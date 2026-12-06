@@ -154,6 +154,7 @@ export const EXECUTION_HOST_METHODS = [
   'git.push',
   'git.rebaseFromBase',
   'git.remoteCommitUrl',
+  'git.remotes',
   'git.resolveConflict',
   'git.stage',
   'git.status',

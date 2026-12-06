@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
+import type { PluginGitHostDeps } from '../workers/host-api/plugin-git-host-router'
+import { callGitOnWorkspace } from '../workers/host-api/plugin-git-host-router'
+import {
+  createPluginGitHostRelay,
+  PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+  type PluginGitHostRelayDeps
+} from './plugin-git-host-relay'
+
+const userDataPath = '/tmp/orca-user-data'
+
+type RelayCall = PluginGitHostRelayDeps['callRuntimeEnvironment']
+
+function reply(result: unknown): RuntimeRpcResponse<unknown> {
+  return { id: 'req-1', ok: true, result, _meta: { runtimeId: 'rt-1' } }
+}
+
+function refusal(message: string): RuntimeRpcResponse<unknown> {
+  return { id: 'req-1', ok: false, error: { code: 'boom', message, data: undefined } }
+}
+
+function relay(options: { paired?: Record<string, string>; call?: RelayCall }): PluginGitHostRelay {
+  const paired = options.paired ?? {}
+  return createPluginGitHostRelay({
+    userDataPath,
+    resolvePairedWorktreeId: async (environmentId, instanceId) => {
+      const worktreeId = paired[`${environmentId}\0${instanceId}`]
+      return worktreeId ? { worktreeId, pairingRevision: 3 } : null
+    },
+    callRuntimeEnvironment: options.call ?? (async () => reply(null))
+  })
+}
+
+describe('createPluginGitHostRelay', () => {
+  it('TC-RELAY-1 正常：按环境与 instanceId 找到配对行的原始 id 与配对修订', async () => {
+    const found = relay({
+      paired: {
+        'env-1\0inst-9': 'repo1::/home/dev/app',
+        'env-1\0inst-10': 'repo1::/home/dev/other'
+      }
+    })
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-10')).resolves.toEqual({
+      worktreeId: 'repo1::/home/dev/other',
+      pairingRevision: 3
+    })
+  })
+
+  it('TC-RELAY-2 边界：环境或 instanceId 未命中时回答 null，不猜', async () => {
+    const found = relay({ paired: { 'env-1\0inst-9': 'repo1::/home/dev/app' } })
+    await expect(found.resolvePairedWorktreeId('env-2', 'inst-9')).resolves.toBeNull()
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-missing')).resolves.toBeNull()
+  })
+
+  it('TC-RELAY-3 正常：转发成功时返回 result，并带上 15 秒超时与取消信号', async () => {
+    const call = vi.fn<RelayCall>(async () => reply({ items: [] }))
+    const found = relay({ call })
+    const signal = new AbortController().signal
+    await expect(
+      found.callRuntimeEnvironment('env-1', 'git.history', { worktree: 'id:a' }, signal)
+    ).resolves.toEqual({ items: [] })
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:a' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      undefined,
+      undefined,
+      { signal },
+      undefined
+    )
+  })
+
+  it('TC-RELAY-6 正常：配对修订作为期望修订传给底层调用', async () => {
+    const call = vi.fn<RelayCall>(async () => reply(null))
+    const found = relay({ call })
+
+    await found.callRuntimeEnvironment('env-1', 'git.history', { worktree: 'id:a' }, undefined, 7)
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:a' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      7,
+      undefined,
+      {},
+      undefined
+    )
+  })
+
+  it('TC-RELAY-7 正常：插件调用链把解析出的配对修订原样送到底层调用', async () => {
+    const call = vi.fn<RelayCall>(async () => reply({ items: [] }))
+    const found = relay({ paired: { 'env-1\0inst-9': 'repo::/home/dev/app' }, call })
+    // The deps the binding builds: router -> relay -> transport.
+    const deps: PluginGitHostDeps = {
+      callLocal: async () => {
+        throw new Error('a paired workspace must never run locally')
+      },
+      resolvePairedWorktreeId: found.resolvePairedWorktreeId,
+      callRuntimeEnvironment: found.callRuntimeEnvironment
+    }
+
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.history',
+      params: {}
+    })
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      { worktree: 'id:repo::/home/dev/app' },
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      3,
+      undefined,
+      {},
+      undefined
+    )
+  })
+
+  it('TC-RELAY-8 正常：插件身份随转发调用原样传到底层', async () => {
+    const call = vi.fn<RelayCall>(async () => reply(null))
+    const found = relay({ call })
+    const plugin = { key: 'acme.git', name: 'Acme Git' }
+
+    await found.callRuntimeEnvironment('env-1', 'git.history', {}, undefined, 3, plugin)
+
+    expect(call).toHaveBeenCalledWith(
+      userDataPath,
+      'env-1',
+      'git.history',
+      {},
+      PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+      3,
+      undefined,
+      {},
+      plugin
+    )
+  })
+
+  it('TC-RELAY-4 异常：服务端拒绝时抛 PluginHostCallError(unavailable)', async () => {
+    const found = relay({ call: async () => refusal('server refused') })
+    await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toMatchObject({
+      code: 'unavailable',
+      message: 'server refused'
+    })
+  })
+
+  it('TC-RELAY-5 异常：传输失败原样抛出，不回落本机', async () => {
+    const failure = new Error('unreachable')
+    const found = relay({
+      call: async () => {
+        throw failure
+      }
+    })
+    await expect(found.callRuntimeEnvironment('env-1', 'git.history', {})).rejects.toBe(failure)
+  })
+})

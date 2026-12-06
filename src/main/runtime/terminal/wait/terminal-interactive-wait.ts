@@ -1,6 +1,7 @@
 import { heldLaunchConfig } from '../launch/launch-evidence'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import type {
   RuntimeTerminalAgentStatus,
@@ -150,6 +151,13 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
   setPairedWorkspaceContextSource(source: PairedWorkspaceContextSource | null): void {
     this.pairedWorkspaceContexts = source
   }
+
+  /**
+   * The raw worktree id a paired server knows the row carrying `instanceId` by, with the pairing
+   * revision its rows were read under; null when unknown.
+   */
+  readonly pairedWorktreeIdResolved = async (hostId: ExecutionHostId, instanceId: string) =>
+    (await this.pairedWorkspaceContexts?.pairedWorktreeIdResolved?.(hostId, instanceId)) ?? null
 
   /** The workspace the stored session focuses; null on the start screen, never another tab's. */
   async resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {

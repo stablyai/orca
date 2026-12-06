@@ -56,6 +56,20 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     this.emitClientEvent({ type: 'gitStatusChanged', repoId, ...(worktreeIds && { worktreeIds }) })
   }
 
+  /**
+   * Every checkout id of a local repo the catalog already listed. A consumer uses it when a Git
+   * move arrives unattributed: naming all of the repo's checkouts is a superset, not a guess.
+   * Null when the repo is not local or has no listing — the caller then names no checkout.
+   */
+  repoWorktreeIds(repoId: string): string[] | null {
+    const repo = this.soleLocalRepo(repoId)
+    const listing = repo ? this.peekRepoWorktreeListing(repo) : undefined
+    if (!repo || !listing) {
+      return null
+    }
+    return listing.worktrees.map((worktree) => composeWorktreeId(repo.id, worktree.path))
+  }
+
   // Watcher events carry only a repo id, so one shared with an SSH repo would be owner-blind.
   private soleLocalRepo(repoId: string): Repo | null {
     const matchingRepos = this.store?.getRepos().filter((repo) => repo.id === repoId) ?? []

@@ -14,8 +14,14 @@ export const WorktreeSelector = lazyZodSchema(() =>
   })
 )
 
+/** A repository inside the worktree, as a root-relative path; absent reads the worktree itself.
+ *  Why: a workspace may hold several independent repositories (a nested checkout, a vendored
+ *  tree), and a plugin must read each of them without the worktree selector naming it. */
+export const OptionalRepoPath = lazyZodSchema(() => z.string().max(4096).optional())
+
 export const GitStatusParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     admissionTier: OptionalGitAdmissionTier,
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
@@ -73,6 +79,7 @@ const GitDiffEncoding = lazyZodSchema(() =>
 
 export const GitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    repoPath: OptionalRepoPath,
     staged: z.boolean(),
     compareAgainstHead: z.boolean().optional(),
     encoding: GitDiffEncoding.optional(),
@@ -108,6 +115,7 @@ export const FullGitObjectId = lazyZodSchema(() =>
 
 export const GitCommitCompare = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     commitId: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
@@ -146,15 +154,21 @@ export const GitHistoryRefName = lazyZodSchema(() =>
 )
 
 export const GitRefs = lazyZodSchema(() =>
-  WorktreeSelector.extend({ query: z.string().max(1000).optional() })
+  WorktreeSelector.extend({ query: z.string().max(1000).optional(), repoPath: OptionalRepoPath })
+)
+
+export const GitRemotes = lazyZodSchema(() =>
+  WorktreeSelector.extend({ repoPath: OptionalRepoPath })
 )
 
 export const GitHistory = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    repoPath: OptionalRepoPath,
     limit: z.number().int().min(1).max(200).optional(),
     baseRef: z.string().nullable().optional(),
     branchOnly: z.boolean().optional(),
     branchListOnly: z.boolean().optional(),
+    includeStatistics: z.boolean().optional(),
     refs: z
       .union([z.literal('head'), z.literal('all'), z.array(GitHistoryRefName).max(1000)])
       .optional(),
@@ -178,6 +192,7 @@ export const GitBranchDiff = lazyZodSchema(() =>
 
 export const GitCommitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    repoPath: OptionalRepoPath,
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),
