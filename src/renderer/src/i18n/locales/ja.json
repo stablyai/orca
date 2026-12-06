@@ -1728,7 +1728,9 @@
     "taskSearchRetry": "再試行",
     "websiteBadge": "Webサイト",
     "openWebsiteInNewTab": "新規ブラウザタブで開く",
-    "goToWebsite": "{{value0}} に移動"
+    "goToWebsite": "{{value0}} に移動",
+    "noMatches": "一致する結果はありません",
+    "loadingResults": "検索結果を読み込み中"
   },
   "auto": {
     "App": {
@@ -1954,6 +1956,7 @@
           "removeProjectFailed": "プロジェクトの削除に失敗しました",
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
           "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
+          "moveProjectFailed": "プロジェクトを移動できませんでした",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
           "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
           "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残っています",
@@ -20629,6 +20632,8 @@
         "chooseInAgentPicker": "Agent の選択画面で選ぶ…",
         "searchModels": "モデルを検索…",
         "noModelsMatch": "検索に一致するモデルはありません。",
+        "noEffortLevels": "利用できる推論レベルがありません",
+        "notSet": "未設定",
         "toggleOption": "{{value0}}を切り替える",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Agent に送信済み — 未確認",
@@ -20807,6 +20812,7 @@
         "responding": "Agent が応答中です",
         "working": "処理中…",
         "stopping": "停止中…",
+        "waitingFor": "{{agent}} の応答を待っています…",
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",
@@ -21234,6 +21240,7 @@
       },
       "contextUsage": {
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
+        "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
         "deferredNote": "必要時に読み込まれます。使用量には含まれません。"
@@ -27030,6 +27037,7 @@
     "noModels": "検索に一致するモデルがありません。",
     "argumentsTerminalHint": "ターミナル（CLI）からの起動にのみ適用",
     "searchAgentModels": "{{agent}} のモデルを検索…",
+    "searchAllModelsAndAgents": "すべてのモデルと Agent を検索",
     "moreModelsWithCount": "その他のモデル ({{total}})",
     "select": "Agent を選択",
     "promptPlaceholder": "プロンプトを追加 (オプション): / でスキル、@ でファイル",

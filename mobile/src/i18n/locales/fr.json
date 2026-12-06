@@ -661,6 +661,7 @@
       "speed": "Vitesse",
       "standard": "Standard",
       "thinking": "Réflexion",
+      "noEffortLevels": "Aucun niveau d’effort disponible",
       "toggleOption": "Basculer {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra élevé",
@@ -838,6 +839,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Interrompu après {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "En attente : {{agent}}…",
       "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
       "responding": "L'agent répond",
       "seconds_many": "{{count}} s",
@@ -881,6 +883,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
+      "imageCountLimit": "Vous pouvez joindre jusqu’à {{max}} images par message. Retirez d’autres images ou scindez la capture d’écran.",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
       "permissionDenied": "Accès aux photos refusé"
