@@ -46,9 +46,7 @@ export type BotToolOAuthEntry = {
 let rootOverride: string | null = null
 
 /** Tests point the store at a temporary folder. */
-export function useBotToolCredentialsRoot(root: string | null): void {
-  rootOverride = root
-}
+export const useBotToolCredentialsRoot = (root: string | null): void => void (rootOverride = root)
 
 const credentialsRoot = (): string =>
   rootOverride ?? join(homedir(), '.orca', 'bot-tool-credentials')
