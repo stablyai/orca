@@ -127,6 +127,36 @@ function literalEscapes(node: Nodes, text: string): Change[] {
     .map((match) => ({ from: from + match.index, to: from + match.index, insert: '\\' }))
 }
 
+const STYLED = new Set(['strong', 'emphasis', 'delete', 'inlineCode'])
+
+/** The selection grown over the markers of every style whose text it covers whole: double-clicking a
+ *  bold word selects the word, without its stars. */
+function withMarkers(
+  text: string,
+  nodes: readonly Nodes[],
+  start: number,
+  end: number
+): [number, number] {
+  for (let grown = start < end; grown;) {
+    grown = false
+    for (const { type, position } of nodes) {
+      const [from, to] = [position!.start.offset!, position!.end.offset!]
+      const markers = (part: string) => /^[*_~` ]*$/.test(part)
+      if (
+        STYLED.has(type) &&
+        (from < start || to > end) &&
+        from <= start &&
+        to >= end &&
+        markers(text.slice(from, start)) &&
+        markers(text.slice(end, to))
+      ) {
+        ;[start, end, grown] = [from, to, true]
+      }
+    }
+  }
+  return [start, end]
+}
+
 /**
  * Removes the markers of the inline styles wholly inside the selection. Code blocks, escapes,
  * pills and anything else the parser does not read as formatting stay as they are. What is left
@@ -134,11 +164,12 @@ function literalEscapes(node: Nodes, text: string): Change[] {
  */
 export function clearInlineEdit(
   text: string,
-  start: number,
-  end: number,
+  selectionStart: number,
+  selectionEnd: number,
   pills: readonly TextRange[]
 ): MarkdownFormatEdit {
   const nodes = markdownNodes(text)
+  const [start, end] = withMarkers(text, nodes, selectionStart, selectionEnd)
   const tables = nodes.filter(({ type }) => type === 'table')
   const selected = nodes.filter(
     ({ position }) => position!.start.offset! >= start && position!.end.offset! <= end
@@ -169,5 +200,5 @@ export function clearInlineEdit(
       return edit(start, end, cleared, start, start + cleared.length)
     }
   }
-  return edit(start, start, '', start, end)
+  return edit(selectionStart, selectionStart, '', selectionStart, selectionEnd)
 }

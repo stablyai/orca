@@ -12,7 +12,8 @@ import {
   linesOf,
   literalValues,
   MARKS,
-  unmarkableLines
+  unmarkableLines,
+  withoutEmptyTasks
 } from './native-chat-markdown-literal-lines'
 
 /** Replaces text in [from, to) with `insert`, then selects [selectionStart, selectionEnd). */
@@ -31,8 +32,11 @@ export type LinePrefixCommand = 'bulletList' | 'numberedList' | 'taskList' | 'qu
 // A space or a tab ends a list marker; a quote's `>` needs neither. Whether a `[x]` is a task's
 // checkbox or text is the parser's call, made before these are tried. A list marker alone at the
 // line's end opens an empty item.
-// A box with only spaces after it is a task only by the text below, so it stays as the item's text.
-const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+(?=[^ \t])/
+// A box with only spaces after it is the row Shift+Enter leaves under a task: a task to be typed.
+const TASK_PREFIX = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\](?:[ \t]+(?=[^ \t])|[ \t]*$)/
+const EMPTY_ROW = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/
+// A task whose text is on its own line: one whose text is below, `- [ ]\nnext`, keeps its box.
+const TEXT_AFTER_BOX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]+[^ \t]/
 const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
   bulletList: /^([ \t]*)[-*+](?:[ \t]+|$)/,
   numberedList: /^([ \t]*)\d{1,9}[.)](?:[ \t]+|$)/,
@@ -43,9 +47,9 @@ const LINE_PREFIX: Record<LinePrefixCommand, RegExp> = {
 // A tenth digit makes a number text, not a list marker.
 const ANY_LINE_PREFIX = /^([ \t]*)(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]?)/
 
-/** What the parser reads at a line's start: a task's marker and checkbox, another list or quote
- *  marker, or none, when what looks like one is text. */
-type ParsedMarker = 'task' | 'marker' | null
+/** What the parser reads at a line's start: a task's marker and checkbox, an empty task row,
+ *  another list or quote marker, or none, when what looks like one is text. */
+type ParsedMarker = 'task' | 'row' | 'marker' | null
 
 const LINE_MARKERS: Record<Exclude<LinePrefixCommand, 'numberedList'>, string> = {
   bulletList: '- ',
@@ -118,9 +122,11 @@ function addLinePrefix(
     }
     // Only a marker the parser reads is replaced; one that is text stays in the line. A task
     // keeps its checkbox when it stays a task.
-    const kind = parsedMarker(index)
-    // A box alone at the line's end, a task only by the text below it, stays as the item's text.
-    const boxed = kind === 'task' && command !== 'taskList' && TASK_PREFIX.test(line)
+    // A task in a quote starts after the quote, which is the marker replaced here.
+    const quoted = /^[ \t]*>/.test(line)
+    const kind = quoted && parsedMarker(index) ? 'marker' : parsedMarker(index)
+    const boxed =
+      command !== 'taskList' && (kind === 'row' || (kind === 'task' && TEXT_AFTER_BOX.test(line)))
     const strip = boxed ? TASK_PREFIX : ANY_LINE_PREFIX
     const prefix = kind ? strip.exec(line) : null
     // Markdown indents with spaces and tabs only; a no-break space is text.
@@ -138,15 +144,22 @@ function addLinePrefix(
     }
     // Nesting goes by columns, as markdown counts a tab.
     const column = columns(indent)
-    const marker =
-      command === 'numberedList'
+    // A quoted item of the kind asked for loses only its quote: `> - a` makes `- a`, not `- - a`.
+    const unquoted = quoted && LINE_PREFIX[command].test(rest)
+    const marker = unquoted
+      ? ''
+      : command === 'numberedList'
         ? number(column)
-        : kind === 'task' && command === 'taskList'
+        : (kind === 'task' || kind === 'row') && command === 'taskList'
           ? LINE_MARKERS.bulletList
           : LINE_MARKERS[command]
     const moved = nest.indent(column)
     // A task's checkbox is its text; only the bullet sets where nested items go.
-    const width = command === 'numberedList' ? marker.length : LINE_MARKERS.bulletList.length
+    const width = unquoted
+      ? (contentColumn(rest) ?? 0)
+      : command === 'numberedList'
+        ? marker.length
+        : LINE_MARKERS.bulletList.length
     nest.push({ indent: column, content: contentColumn(line), movedContent: moved + width })
     return `${' '.repeat(moved)}${marker}${rest}`
   })
@@ -247,21 +260,32 @@ export function linePrefixEdit(
   // `2. x` under a paragraph is text, as a list may break into one only at `1.`.
   const itemNodes = nodes.filter((node) => node.type === 'listItem')
   const items = new Set(itemNodes.map(({ position }) => position!.start.line - 1))
-  // `- [x] ` with nothing after it is an item holding the text `[x]`, not a task.
+  // `- [x] ` with nothing after it parses as an item holding the text `[x]`, but it is the row a
+  // task's Shift+Enter leaves: a task whose text is still to be typed.
   const tasks = taskLines(nodes)
+  const rows = new Set(
+    block.lines.flatMap((line, index) =>
+      items.has(first + index) && !tasks.has(first + index) && EMPTY_ROW.test(line)
+        ? [first + index]
+        : []
+    )
+  )
+  const taskish = (line: number): boolean => tasks.has(line) || rows.has(line)
   const parsedMarker = (index: number): ParsedMarker =>
     tasks.has(first + index)
       ? 'task'
-      : items.has(first + index) || quoted.has(first + index)
-        ? 'marker'
-        : null
+      : rows.has(first + index)
+        ? 'row'
+        : items.has(first + index) || quoted.has(first + index)
+          ? 'marker'
+          : null
   const marked = (line: string, index: number): boolean =>
     pattern.test(line) &&
     (quote
       ? quoted.has(first + index)
       : items.has(first + index) &&
         !literal(index) &&
-        tasks.has(first + index) === (command === 'taskList'))
+        taskish(first + index) === (command === 'taskList'))
   // An underlined heading goes into a quote whole: apart, its text and underline read otherwise.
   const last = first + block.lines.length - 1
   const cut = nodes.some(({ type, position }) => {
@@ -275,9 +299,12 @@ export function linePrefixEdit(
   }
   const above = text.slice(0, block.start).split('\n').slice(0, -1)
   const below = block.end < text.length ? text.slice(block.end + 1).split('\n') : []
-  const removing = block.lines.every(
-    (line, index) => marked(line, index) || (!quote && literal(index))
-  )
+  // Blank lines between the marked ones, as in a loose list, stay blank either way.
+  const removing =
+    block.lines.some((line, index) => marked(line, index)) &&
+    block.lines.every(
+      (line, index) => marked(line, index) || (!quote && literal(index)) || line.trim() === ''
+    )
   const { selected, moved } = removing
     ? removeLinePrefix(block.lines, below, pattern, marked, !quote)
     : addLinePrefix(command, block.lines, above, below, literal, parsedMarker, (line) =>
@@ -287,17 +314,15 @@ export function linePrefixEdit(
   const insert = [...selected, ...moved].join('\n')
   // A marker never changes what is shown: `- [ ] # Heading` would show its hash as text.
   const next = text.slice(0, block.start) + insert + text.slice(block.end + replaced)
-  // A new empty task shows its box as text until its text is typed, so that box is left out here,
-  // and on both sides, so an empty task already in the draft compares as itself.
-  const boxless = (source: string) =>
-    command === 'taskList' && !removing ? source.replace(EMPTY_TASK, '$1') : source
   // Nor does it change code, whose every space and tab counts, HTML, rules or headings.
   const after = markdownNodes(next)
   const same = literalValues(after, MARKS) === literalValues(nodes, MARKS)
   // A task outside the selection stays one: `- [x]` loses its task with the text line below it.
   const tasksAfter = taskLines(after)
   const kept = [...tasks].every((line) => (line >= first && line <= last) || tasksAfter.has(line))
-  if (!same || !kept || shownText(boxless(next)) !== shownText(boxless(text))) {
+  // An empty task shows its box as text until its text is typed, so both sides go without it.
+  const shown = (source: string) => shownText(withoutEmptyTasks(source))
+  if (!same || !kept || shown(next) !== shown(text)) {
     return edit(start, start, '', start, end)
   }
   const caret = start === end ? caretInLines(text, start, block.start, selected) : null
@@ -312,6 +337,3 @@ const taskLines = (nodes: readonly Nodes[]): Set<number> =>
       node.type === 'listItem' && node.checked != null ? [node.position!.start.line - 1] : []
     )
   )
-
-// A task with nothing after its box, inside any quotes.
-const EMPTY_TASK = /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/gm

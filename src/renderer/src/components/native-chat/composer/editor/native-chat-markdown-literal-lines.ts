@@ -113,6 +113,17 @@ export const blockLines = (nodes: readonly Nodes[], paragraphs = false): string 
     )
     .join()
 
+/** A task row with nothing after its box, inside any quotes: its box shows as text until its text
+ *  is typed, so edits compare the row without it. */
+export const EMPTY_TASK = /^([ \t]*(?:>[ \t]?)*[ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\][ \t]*$/gm
+
+/** The text with the empty task rows from `from` to `to` without their markers and boxes. */
+export const withoutEmptyTasks = (text: string, from = 0, to = text.length): string => {
+  const [start, end] = [text.lastIndexOf('\n', from - 1) + 1, text.indexOf('\n', to)]
+  const stop = end < 0 ? text.length : end
+  return text.slice(0, start) + text.slice(start, stop).replace(EMPTY_TASK, '$1') + text.slice(stop)
+}
+
 /** The numbers, from 0, of the lines headings start on. */
 export const headingStarts = (nodes: readonly Nodes[]): number[] =>
   nodes.flatMap(({ type, position }) => (type === 'heading' ? [position!.start.line - 1] : []))

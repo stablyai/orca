@@ -1,6 +1,6 @@
 import type { Nodes } from 'mdast'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
-import { linesOf } from './native-chat-markdown-literal-lines'
+import { linesOf, withoutEmptyTasks } from './native-chat-markdown-literal-lines'
 
 export type Range = [from: number, to: number]
 
@@ -83,11 +83,13 @@ export function pairTakesHold(
   type: Nodes['type']
 ): boolean {
   const typed = (inside: string): string => text.slice(0, at) + inside + text.slice(at)
-  const before = shownText(text)
+  // An empty task row shows its box as text until its text is typed.
+  const before = [shownText(text), shownText(withoutEmptyTasks(text, at, at))]
   const plain = shownText(typed('x'))
   // By code units, as `slice` counts them, so an emoji before the caret moves nothing.
   const shows = Array.from({ length: plain.length }, (_, index) => index).some(
-    (index) => plain[index] === 'x' && plain.slice(0, index) + plain.slice(index + 1) === before
+    (index) =>
+      plain[index] === 'x' && before.includes(plain.slice(0, index) + plain.slice(index + 1))
   )
   const paired = typed(`${open}x${close}`)
   return (

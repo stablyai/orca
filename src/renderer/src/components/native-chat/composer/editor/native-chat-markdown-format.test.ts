@@ -270,6 +270,45 @@ describe('markdown formatting round trips', () => {
     expect(task('x\n- [ ]', 0)).toBe('- [ ] x\n- [ ]')
   })
 
+  it('reads the row Shift+Enter leaves under a task as a task to be typed', () => {
+    const run = (text: string, start: number, end: number, command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, start, end, command))
+    const row = '- [ ] a\n- [ ] '
+    expect(run(row, row.length, row.length, 'bold')).toBe('- [ ] a\n- [ ] ****')
+    expect(run(row, row.length, row.length, 'italic')).toBe('- [ ] a\n- [ ] **')
+    expect(run(row, row.length, row.length, 'inlineCode')).toBe('- [ ] a\n- [ ] ``')
+    expect(run('- [ ] ', 6, 6, 'bulletList')).toBe('- ')
+    expect(run('- [ ] ', 6, 6, 'numberedList')).toBe('1. ')
+    expect(run('- [ ] ', 6, 6, 'quote')).toBe('> ')
+    expect(run('- [ ] ', 6, 6, 'taskList')).toBe('')
+    expect(run(row, 0, row.length, 'taskList')).toBe('a\n')
+  })
+
+  it('clears a style whose text alone is selected, as a double-click selects it', () => {
+    const run = (text: string, start: number, end: number) =>
+      applyEdit(text, markdownFormatEdit(text, start, end, 'clearFormatting'))
+    expect(run('**a**', 2, 3)).toBe('a')
+    expect(run('x ***ab*** y', 5, 7)).toBe('x ab y')
+    expect(run('`a`', 1, 2)).toBe('a')
+    expect(run('**ab**', 2, 3)).toBe('**ab**')
+  })
+
+  it('takes markers off a selection with blank lines between its items', () => {
+    const run = (text: string, command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(run('- a\n\n- b', 'bulletList')).toBe('a\n\nb')
+    expect(run('1. a\n\n2. b', 'numberedList')).toBe('a\n\nb')
+    expect(run('- [ ] a\n\n- [ ] b', 'taskList')).toBe('a\n\nb')
+    expect(run('\n- a\n- b', 'bulletList')).toBe('\na\nb')
+  })
+
+  it('replaces only the quote of a quoted item of the kind asked for', () => {
+    const run = (text: string, command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, text.length, text.length, command))
+    expect(run('> - [ ] a', 'taskList')).toBe('- [ ] a')
+    expect(run('> - a', 'bulletList')).toBe('- a')
+  })
+
   it('switches between bullets and a task list, and toggles each off', () => {
     const run = (text: string, command: 'bulletList' | 'taskList') =>
       applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
@@ -304,7 +343,8 @@ describe('markdown formatting round trips', () => {
   it('reads a task by the parser: a bare `[x]` is text, and a task keeps one checkbox', () => {
     const all = (text: string, command: MarkdownFormatCommand) =>
       applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
-    expect(all('- [x] ', 'bulletList')).toBe('[x] ')
+    // A box with nothing after it is the row Shift+Enter leaves under a task.
+    expect(all('- [x] ', 'bulletList')).toBe('- ')
     expect(all('1. [x] task', 'taskList')).toBe('task')
     expect(all('- a\n1. [x] b', 'taskList')).toBe('- [ ] a\n- [x] b')
     expect(all('- [x] done', 'numberedList')).toBe('1. done')
