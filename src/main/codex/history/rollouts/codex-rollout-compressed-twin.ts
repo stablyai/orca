@@ -14,6 +14,12 @@ export function rolloutTwinPath(path: string): string {
     : `${path}${COMPRESSED_ROLLOUT_SUFFIX}`
 }
 
+/** Codex keeps both forms of a rollout in one folder and reads the plain one first. */
+export async function preferPlainRolloutTwin(path: string): Promise<string> {
+  const twin = path.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ? rolloutTwinPath(path) : null
+  return twin && (await lstatIfPresent(twin)) ? twin : path
+}
+
 // Codex compresses a cold rollout keeping its mtime and appends to the `.jsonl` when both exist,
 // so a `.jsonl` no newer than a non-empty `.zst` holds nothing the `.zst` lacks.
 export function plainWins(plain: BigIntStats, compressed: BigIntStats): boolean {
@@ -53,12 +59,7 @@ export async function isRolloutTwinKeptFromStore(from: string, to: string): Prom
 }
 
 /** Plain-form paths of the rollouts under `folder` present in both forms, at most `limit`. */
-export async function listRolloutTwinPairs(
-  folder: string,
-  limit = Infinity,
-  /** Ends the walk early, with what it found so far. */
-  shouldStop: () => boolean = () => false
-): Promise<string[]> {
+export async function listRolloutTwinPairs(folder: string, limit = Infinity): Promise<string[]> {
   let entries: Dirent[]
   try {
     entries = await readdir(folder, { withFileTypes: true })
@@ -71,13 +72,11 @@ export async function listRolloutTwinPairs(
   const names = new Set(entries.map((entry) => entry.name))
   const pairs: string[] = []
   for (const entry of entries) {
-    if (pairs.length >= limit || shouldStop()) {
+    if (pairs.length >= limit) {
       break
     }
     if (entry.isDirectory()) {
-      pairs.push(
-        ...(await listRolloutTwinPairs(join(folder, entry.name), limit - pairs.length, shouldStop))
-      )
+      pairs.push(...(await listRolloutTwinPairs(join(folder, entry.name), limit - pairs.length)))
     } else if (
       entry.name.endsWith(COMPRESSED_ROLLOUT_SUFFIX) &&
       names.has(rolloutTwinPath(entry.name)) &&

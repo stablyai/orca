@@ -13,6 +13,8 @@ type SortableTabModel = Pick<
 
 export type SortableTabProps = {
   tab: SortableTabModel
+  /** Raw live title before folder-name fallback, so agent identity and activity read shell/default resets instead of a folder name. */
+  signalTitle?: string
   /** The tab's agent, resolved by the caller from its own source of truth (pane signals or the chat's provider). */
   agent: TerminalAgent | null
   unifiedTabId: string
@@ -35,7 +37,6 @@ export type SortableTabProps = {
   onToggleExpand: (tabId: string) => void
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
-  includeTopTabBorder?: boolean
   /** True when this agent terminal can switch between the terminal and native chat views; surfaces the "Switch view" context-menu item. */
   canToggleViewMode?: boolean
   isChatView?: boolean
@@ -46,8 +47,10 @@ export type SortableTabProps = {
   namingFailure?: StructuredChatTabNamingFailure | null
   /** False for a tab that stays open, such as a bot's Home; it also cannot be pinned or renamed. */
   closable?: boolean
-  /** 'content' fits the title like editor and browser tabs, as the Home chat; 'terminal' reserves 300px for a title that keeps changing. */
-  sizing?: 'content' | 'terminal'
+  /** False for a bot's side chats: only its Home holds the left. A pinned one can still be unpinned. */
+  canPin?: boolean
+  /** A bot's Home: marked so it reads as the one chat that stays first. */
+  isBotHome?: boolean
   /** False for a bot's chats, which stay native chats. */
   canContinueInTerminal?: boolean
   /** Shown in place of the agent's icon, as a bot's picture on its chats. */

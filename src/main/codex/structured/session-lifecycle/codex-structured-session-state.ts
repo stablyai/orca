@@ -51,14 +51,22 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   /** Command values that must survive the user's shell environment policy. */
   commandEnv?: Record<string, string>
   visuals?: NativeChatVisualsLaunch
+  /** What this launch's `codex --version` reported, when it could be read. */
+  codexVersion?: string
+  /** Launched through the user's Command setting rather than the stock CLI. */
+  customCommand?: boolean
+  /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
+  appBoundGrants?: true
 }
 
-/** Boundaries retain host receipt time through buffering and retries. */
+/** Boundaries, and the error frame a person's Stop judges against its turn's end, retain host
+ *  receipt time through buffering and retries. */
 export const CODEX_RECEIPT_TIMED_METHODS: ReadonlySet<string> = new Set([
   'turn/started',
   'turn/completed',
   'item/started',
-  'item/completed'
+  'item/completed',
+  'error'
 ])
 
 export type CodexStructuredSessionEvent =
@@ -70,7 +78,7 @@ export type CodexStructuredSessionEvent =
       params: unknown
       /** Original host receipt time for CODEX_RECEIPT_TIMED_METHODS boundaries. */
       observedAt?: number
-      /** Highest dispatch sequence armed when this turn-start was first received. */
+      /** Latest dispatch sequence when this turn or item notification was first received. */
       dispatchSequenceAtReceipt?: number
     }
   | { type: 'server-request'; sessionId: string; threadId: string; method: string; params: unknown }
@@ -104,7 +112,11 @@ export type CodexStructuredSessionAdapterDeps = {
   /** The provider's exact receipt or explicit refusal for a send admitted earlier. */
   onDispatchSettledLate?: (
     input: { sessionId: string; clientMessageId: string } & (
-      | { providerIdentity: AgentJournalItemIdentity }
+      | {
+          providerIdentity: AgentJournalItemIdentity
+          /** The running turn it joined, which another send opened. */
+          answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        }
       | ({
           state: 'rejected'
           answeredInTurn?: AgentJournalAnsweredTurnIdentity
@@ -114,6 +126,10 @@ export type CodexStructuredSessionAdapterDeps = {
   /** The sends Codex holds (`CodexDispatchEchoes.heldSends`) changed with no journal row. */
   onHeldSendsChanged?: (input: { sessionId: string }) => void
   openConnection?: typeof openCodexAppServerConnection
+  /** Read per start: true leases a thread on a shared, capped app-server. */
+  sharedServers?: () => boolean
+  /** This desktop's current Codex selection is the real System Default, read without side effects. */
+  systemDefaultHomeSelected?: () => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string
@@ -126,9 +142,11 @@ export type CodexStructuredSessionAdapterDeps = {
     verifiedOnly?: boolean
   ) => ReturnType<AgentModelCatalogStore['get']>
   demandModelCatalog?: (sessionId: string, legacy?: boolean) => Promise<unknown>
+  /** The host's Suggested prompts setting; off means no `thread/sample` requests. */
+  promptSuggestions?: () => boolean
 }
 
-export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'> & {
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */

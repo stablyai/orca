@@ -22,7 +22,8 @@ import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNat
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+// unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
+export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
 
 export type MobileNativeChatViewProps = MobileNativeChatSendProps &
   Omit<ComponentProps<typeof MobileNativeChatPromptCard>, 'answering' | 'requiresTerminal'> & {
@@ -49,6 +50,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     workingStartedAt?: number | null
     settledTurns?: NativeChatSettledTurns | null
     turnJournal?: NativeChatTurnJournal | null
+    /** A stored copy or the first read, until a live frame confirms the transcript. */
+    transcriptLoading?: boolean
     receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
     actionablePromptIds?: readonly string[]
     onStop?: () => void
@@ -59,6 +62,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onLoadEarlier?: () => void
     // Fence send completion by route identity after tab/view switches.
     sendSurfaceId: string
+    /** The structured session this chat shows, where its cards' answers go; null before it has one. */
+    sessionId?: string | null
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
@@ -82,6 +87,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     onDismissSendError?: () => void
     filePaths?: string[]
     onNeedFiles?: (query: string) => void
+    /** How a picked file is written when the chat runs in a workspace sub-folder. */
+    fileReference?: (path: string) => string | undefined
     skillDiscovery?: NativeChatSkillDiscoverySnapshot
     onNeedSkills?: () => void
     sessionOptions?: MobileNativeChatSessionOptionPickersProps | null

@@ -1,4 +1,6 @@
 // Which Needs you rows show: approvals first and never hidden, then the first five, then a footer.
+import { shownRowCount, visibleWithOverflow } from '../list-overflow'
+
 export const NEEDS_YOU_CAP = 5
 
 export type NeedsYouFold<Row> = {
@@ -28,11 +30,12 @@ export function needsYouFold<Row extends { key: string; approval: boolean }>(
   const approvals = rows.filter((row) => row.approval)
   const ordered = [...approvals, ...rows.filter((row) => !row.approval)]
   const shown = Math.max(NEEDS_YOU_CAP, approvals.length)
-  // One hidden row isn't worth a footer.
-  const folds = !showAll && ordered.length - shown >= 2
+  const folds = !showAll && shownRowCount(ordered.length, shown) < ordered.length
   // A row holding keyboard focus stays, so a row sorting above it never hides the control in use.
-  const visible = ordered
-    .filter((row, index) => !folds || expanded || index < shown || row.key === focusedKey)
-    .map((row) => row.key)
-  return { ordered, visible, hidden: ordered.length - visible.length, folds }
+  const page = visibleWithOverflow(
+    ordered,
+    folds && !expanded ? shown : ordered.length,
+    (row) => row.key === focusedKey
+  )
+  return { ordered, visible: page.visible.map((row) => row.key), hidden: page.hiddenCount, folds }
 }

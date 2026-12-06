@@ -21,11 +21,16 @@ import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalSqlInput } from './journal-sql-input-reads'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlUsageLimitCut, readJournalSqlOrcaStopCut } from './journal-sql-status-cuts'
+import {
+  readJournalSqlUsageLimitCut,
+  readJournalSqlUsageLimitCutBounded,
+  readJournalSqlOrcaStopCut
+} from './journal-sql-status-cuts'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
-import { readJournalSqlQueue } from './journal-sql-queued-messages'
+import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
+import { readJournalFindRows, readJournalFindTexts } from './journal-domain-find'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
@@ -48,6 +53,10 @@ function read(
   operation: JournalSqlPointRead['operation']
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
+    case 'find-rows':
+      return readJournalFindRows(scope, operation)
+    case 'find-texts':
+      return readJournalFindTexts(scope, operation)
     case 'mail-observation':
       return {
         kind: operation.kind,
@@ -88,6 +97,7 @@ function read(
     case 'bot-memory-sources':
     case 'automation-result-notes':
     case 'operation-window':
+    case 'turn-attribution':
     case 'prompt-item':
     case 'latest-task-list':
     case 'run-mentions':
@@ -153,8 +163,15 @@ function read(
       }
     }
     case 'usage-limit-cut':
+    case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
+      if (operation.kind === 'usage-limit-cut-bounded') {
+        return {
+          kind: 'usage-limit-cut-bounded',
+          ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
+        }
+      }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
@@ -170,6 +187,7 @@ function read(
     case 'named-turn':
     case 'message-options':
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
     case 'restart-cut':
     case 'history-items':

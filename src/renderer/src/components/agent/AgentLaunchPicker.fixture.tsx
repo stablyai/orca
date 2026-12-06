@@ -61,13 +61,13 @@ function entry(
 }
 
 const claudeModels = [
-  model('claude-opus-5-5', 'Claude Opus 5.5', CLAUDE_EFFORTS, {
+  model('claude-opus-5-5', 'Opus 5.5', CLAUDE_EFFORTS, {
     isDefault: true,
     supportsFastMode: true
   }),
-  model('claude-sonnet-5-5', 'Claude Sonnet 5.5', CLAUDE_EFFORTS, { supportsFastMode: true }),
-  model('claude-fable-5', 'Claude Fable 5', CLAUDE_EFFORTS),
-  model('claude-haiku-5-5', 'Claude Haiku 5.5', CLAUDE_EFFORTS.slice(0, 3))
+  model('claude-sonnet-5-5', 'Sonnet 5.5', CLAUDE_EFFORTS, { supportsFastMode: true }),
+  model('claude-fable-5', 'Fable 5', CLAUDE_EFFORTS),
+  model('claude-haiku-5-5', 'Haiku 5.5', CLAUDE_EFFORTS.slice(0, 3))
 ]
 const fastTier = [{ value: 'fast', label: 'Fast' }]
 const codexModels = [
@@ -148,6 +148,16 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
+// The prompt composer is lazy; wait for it so the card has its full height.
+const composerLoaded = async () => {
+  for (
+    let i = 0;
+    i < 50 && !document.querySelector('[data-agent-launch-setup] [contenteditable]');
+    i++
+  ) {
+    await settle()
+  }
+}
 const openDropdown = async () => {
   const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -190,6 +200,62 @@ export const dropdownModelsFailed = defineFixture({
     click('[role="tab"][aria-label="Antigravity"]')
     await settle()
   }
+})
+
+const AGY_LEVELS = [level('low', 'low'), level('medium', 'medium'), level('high', 'high')]
+// Rows a live agy chat reported, kept beside a shorter `agy models` run; Refresh lists again.
+const AGY_ENTRIES: AgentPickerEntry[] = [
+  ENTRIES[0],
+  {
+    ...entry(
+      'antigravity',
+      'Antigravity',
+      ['chat', 'terminal'],
+      [
+        ['gemini-4-neon', 'Gemini 4 Neon'],
+        ['gemini-4-argon', 'Gemini 4 Argon'],
+        ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+        ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+        ['claude-opus-5-5', 'Claude Opus 5.5'],
+        ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+        ['gpt-oss-120b-medium', 'GPT-OSS 120B (Medium)']
+      ].map(([id, label]) => model(id, label, id.startsWith('gpt') ? [] : AGY_LEVELS))
+    ),
+    ownerKey: 'fixture'
+  }
+]
+
+export const dropdownAntigravityRefresh = defineFixture({
+  width: 460,
+  render: () => <HandOffField entries={AGY_ENTRIES} />,
+  interact: async () => {
+    await openDropdown()
+    click('[role="tab"][aria-label="Antigravity"]')
+    await settle()
+  }
+})
+
+// Hand off from a conversation saved in a workspace sub-folder: no agent starts a chat there.
+function chatInSubfolder(
+  agent: TuiAgent,
+  label: string,
+  models: AgentSessionModelOption[]
+): AgentPickerEntry {
+  const base = entry(agent, label, ['terminal'], models)
+  return { ...base, rows: [...base.rows, { kind: 'chat-unavailable', agent, reason: 'subfolder' }] }
+}
+
+export const dropdownChatInSubfolder = defineFixture({
+  width: 460,
+  render: () => (
+    <HandOffField
+      entries={[
+        chatInSubfolder('claude', 'Claude', claudeModels),
+        chatInSubfolder('codex', 'Codex', codexModels)
+      ]}
+    />
+  ),
+  interact: openDropdown
 })
 
 export const dropdownSearch = defineFixture({
@@ -289,13 +355,35 @@ export const newTabSubmenuCodex = defineFixture({
   }
 })
 
-/** Antigravity isn't installed, so its chat offers to install it. */
+/** Antigravity's card at full height: models, effort, prompt and both Launch buttons. */
+export const newTabSubmenuAntigravity = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  interact: async () => {
+    click('[aria-label="Configure Antigravity"]')
+    await composerLoaded()
+  }
+})
+
+/** A short window caps the card: the model list gives up room, the Launch row keeps its padding. */
+export const newTabSubmenuShortWindow = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  interact: async () => {
+    click('[aria-label="Configure Antigravity"]')
+    await composerLoaded()
+    const card = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-content"]')
+    card?.style.setProperty('max-height', '320px')
+    await settle()
+  }
+})
+
+/** No agent is ready, so the list holds the ones to install: Antigravity's chat offers to. */
 export const newTabSetupChat = defineFixture({
   width: 320,
   render: () => (
     <NewTabMenu
       entries={[
-        ...ENTRIES.slice(0, 3),
         {
           ...entry('antigravity', 'Antigravity', ['chat']),
           rows: [{ kind: 'chat', agent: 'antigravity', setup: true }],

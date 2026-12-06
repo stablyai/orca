@@ -53,6 +53,24 @@ export function getTitle(
           "{{repo}}'s setup script changed — run the new version?",
           repo
         )
+      case 'initialize':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.initializeChangedTitle',
+          "{{repo}}'s initialize script changed — run the new version?",
+          repo
+        )
+      case 'refresh':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.refreshChangedTitle',
+          "{{repo}}'s refresh script changed — run the new version?",
+          repo
+        )
+      case 'commands':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.commandsChangedTitle',
+          "{{repo}}'s project commands changed — run the new version?",
+          repo
+        )
       case 'archive':
         return t(
           'auto.components.sidebar.OrcaYamlTrustDialog.archiveChangedTitle',
@@ -80,6 +98,24 @@ export function getTitle(
         'Run setup script from {{repo}}?',
         repo
       )
+    case 'initialize':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.initializeRunTitle',
+        'Run initialize script from {{repo}}?',
+        repo
+      )
+    case 'refresh':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.refreshRunTitle',
+        'Run refresh script from {{repo}}?',
+        repo
+      )
+    case 'commands':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.commandsRunTitle',
+        'Run project command from {{repo}}?',
+        repo
+      )
     case 'archive':
       return t(
         'auto.components.sidebar.OrcaYamlTrustDialog.archiveRunTitle',
@@ -101,18 +137,45 @@ export function getTitle(
   }
 }
 
-// Templates embed <code>orca.yaml</code> and a <repo/> slot filled by the component.
+// Templates embed <code>orca.yaml</code> and <repo/> and <folder/> slots filled by the component.
 export function getDescription(
   kind: ScriptKind,
   previouslyApproved: boolean,
-  t: Translate = translate
+  t: Translate = translate,
+  sharedFolder = false
 ): string {
+  if (kind === 'archive' && sharedFolder) {
+    return previouslyApproved
+      ? t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderChangedBody',
+          '<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.'
+        )
+      : t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderRunBody',
+          "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>."
+        )
+  }
   if (previouslyApproved) {
     switch (kind) {
       case 'setup':
         return t(
           'auto.components.sidebar.OrcaYamlTrustDialog.setupChangedBody',
           '<code>orca.yaml</code> changed since you last approved. Re-review before it runs when this workspace is created.'
+        )
+      case 'initialize':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.initializeChangedBody',
+          '<code>orca.yaml</code> changed since you last approved. Re-review before it initializes a fresh checkout.'
+        )
+      case 'refresh':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.refreshChangedBody',
+          '<code>orca.yaml</code> changed since you last approved. Re-review before it refreshes this checkout.'
+        )
+      case 'commands':
+        return t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.commandsChangedBody',
+          '<code>orca.yaml</code> changed since you last approved. Re-review before running project commands.'
         )
       case 'archive':
         return t(
@@ -136,6 +199,21 @@ export function getDescription(
       return t(
         'auto.components.sidebar.OrcaYamlTrustDialog.setupRunBody',
         "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>."
+      )
+    case 'initialize':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.initializeRunBody',
+        "This repository's <code>orca.yaml</code> initializes fresh checkouts on your machine. Only run if you trust <repo/>."
+      )
+    case 'refresh':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.refreshRunBody',
+        "This repository's <code>orca.yaml</code> refreshes updated checkouts on your machine. Only run if you trust <repo/>."
+      )
+    case 'commands':
+      return t(
+        'auto.components.sidebar.OrcaYamlTrustDialog.commandsRunBody',
+        "This repository's <code>orca.yaml</code> defines commands that run on your machine. Only run if you trust <repo/>."
       )
     case 'archive':
       return t(
@@ -165,6 +243,21 @@ export function getScriptHeading(
       return previouslyApproved
         ? t('auto.components.sidebar.OrcaYamlTrustDialog.newSetupScript', 'New setup script')
         : t('auto.components.sidebar.OrcaYamlTrustDialog.setupScript', 'Setup script')
+    case 'initialize':
+      return previouslyApproved
+        ? t(
+            'auto.components.sidebar.OrcaYamlTrustDialog.newInitializeScript',
+            'New initialize script'
+          )
+        : t('auto.components.sidebar.OrcaYamlTrustDialog.initializeScript', 'Initialize script')
+    case 'refresh':
+      return previouslyApproved
+        ? t('auto.components.sidebar.OrcaYamlTrustDialog.newRefreshScript', 'New refresh script')
+        : t('auto.components.sidebar.OrcaYamlTrustDialog.refreshScript', 'Refresh script')
+    case 'commands':
+      return previouslyApproved
+        ? t('auto.components.sidebar.OrcaYamlTrustDialog.newCommands', 'New project commands')
+        : t('auto.components.sidebar.OrcaYamlTrustDialog.commands', 'Project commands')
     case 'archive':
       return previouslyApproved
         ? t('auto.components.sidebar.OrcaYamlTrustDialog.newArchiveScript', 'New archive script')

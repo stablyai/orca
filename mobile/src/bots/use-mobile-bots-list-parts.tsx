@@ -1,13 +1,19 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import type {
   Section,
   Worktree,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
-import { MobileBotsListEnd, MobileBotsSectionHeader } from './MobileBotsSectionHeader'
+import {
+  MobileBotsListEnd,
+  MobileBotsSectionHeader,
+  MobileBotsShowMore
+} from './MobileBotsSectionHeader'
+import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
-import { MobileBotChatLoading, MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
+import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
@@ -20,14 +26,14 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
-      view.botChatLoading)
+      view.botsShowMore)
   )
 }
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
 export function useMobileBotsListParts(controller: HostScreenController) {
   const groupEditor = useMobileBotGroupEditor(controller)
-  const { newBot } = controller
+  const { newBot, hostId } = controller
   /** The Bots header for its section; null for every other section. */
   const header = (
     section: Section,
@@ -41,21 +47,29 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     const collapseKey = section.collapseKey ?? section.key
     const newBotHostId = section.newBotHostId
     // One "+" for every computer: New bot picks where it runs; New group is this computer's.
-    const onNew = () =>
-      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0)
+    const onNew = (anchor: RefObject<HostInstance | null>) =>
+      groupEditor.chooseNew(() => newBot.open(newBotHostId ?? null), section.botCount ?? 0, anchor)
     return (
       <MobileBotsSectionHeader
         section={section}
         collapsed={collapsedKeys.has(collapseKey)}
         pending={pendingKeys.has(collapseKey)}
-        onToggle={() => toggle(collapseKey)}
+        onToggle={() => {
+          toggle(collapseKey)
+          // Folding is the way back to the first bots: it opens again capped.
+          if (hostId) {
+            setHostBotsShownAll(hostId, false)
+          }
+        }}
         onNew={newBotHostId ? onNew : null}
       />
     )
   }
-  /** The Bots list's end lines, unless it is folded; null for every other section. */
+  /** The Bots list's end lines, unless it is folded (a list with no bot can't fold); null for
+   *  every other section. */
   const footer = (section: Section, collapsedKeys: ReadonlySet<string>): ReactElement | null =>
-    section.endLines && !collapsedKeys.has(section.collapseKey ?? section.key) ? (
+    section.endLines &&
+    !((section.count ?? 0) > 0 && collapsedKeys.has(section.collapseKey ?? section.key)) ? (
       <MobileBotsListEnd lines={section.endLines} underRows={section.data.length > 0} />
     ) : null
   /** A bot group's row, or a bot's chat or paging row; null for every other row. */
@@ -75,11 +89,16 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         />
       )
     }
+    if (view.botsShowMore) {
+      return (
+        <MobileBotsShowMore
+          hidden={view.botsShowMore.hidden}
+          onPress={() => hostId && setHostBotsShownAll(hostId, true)}
+        />
+      )
+    }
     if (view.botChatPaging) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
-    }
-    if (view.botChatLoading) {
-      return <MobileBotChatLoading dimmed={view.dimmed === true} />
     }
     const groupFacts = view.botGroupFacts
     return groupFacts ? (
@@ -88,8 +107,8 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
-        onPress={() => groupEditor.open(groupFacts.group)}
-        onLongPress={() => groupEditor.showActions(groupFacts.group)}
+        onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
+        onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null
   }

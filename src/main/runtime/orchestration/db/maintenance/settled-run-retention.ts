@@ -20,6 +20,10 @@ export const RETIRED_RUN_SQL = `
   AND NOT EXISTS (
     SELECT 1 FROM remote_owned_questions WHERE remote_owned_questions.run_id = r.id)
   AND NOT EXISTS (
+    SELECT 1 FROM undecided_gone_workers owed
+    JOIN worker_presence p ON p.dispatch_id = owed.dispatch_id
+    WHERE owed.run_id = r.id AND p.presence = 'gone' AND p.report IS NOT NULL)
+  AND NOT EXISTS (
     SELECT 1 FROM tasks t WHERE t.run_id = r.id
       AND (t.status IN ('pending', 'ready', 'dispatched', 'blocked')
         OR ${recent('t.created_at')} OR ${recent('t.completed_at')}))

@@ -1,6 +1,6 @@
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import React from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectAgentLaunchRouteView } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import {
@@ -9,6 +9,7 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -22,6 +23,7 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AutomationEventTrigger } from '../../../../../shared/automation-event-triggers'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -54,6 +56,8 @@ export type AutomationDraft = {
   extraAgentArgs: string
   /** Set when the automation runs as a bot; the project, workspace, session and agent are then the bot's. */
   bot: AutomationBotTarget | null
+  /** The host listing the picked bot: ids are random per host, so the id alone can name two. */
+  botHostId?: ExecutionHostId
   launchPreferences?: AutomationLaunchPreferences
   agentArgs?: string | null
   launchSetupPatch?: AutomationLaunchSetupPatch & { legacyOnly?: true }
@@ -166,6 +170,7 @@ export function AutomationEditorDialog({
     editBaseline !== null &&
     (editBaseline.hostKey !== hostKey || editBaseline.draftKey !== automationDraftKey(draft))
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
+  const handleManageProjects = useManageProjectsSettingsAction(isDirty)
   const markUserEdit = (): void => {
     setEditBaseline((current) => current ?? { draftKey: automationDraftKey(draft), hostKey })
   }
@@ -186,7 +191,7 @@ export function AutomationEditorDialog({
   }
   const launchWorkspace = automationLaunchWorkspace(draft, destination?.resolution)
   useChatProgramFacts(launchWorkspace, open)
-  const routeState = useAppStore(selectAgentLaunchRouteView)
+  const routeState = useAppStoreWithHostStatuses(selectAgentLaunchRouteView)
   const chatSupported = automationChatSupport(routeState, draft, launchWorkspace)
   const surface = automationDraftSurface(draft, settings, chatSupported)
   const visibleAgents = React.useMemo(() => {
@@ -204,7 +209,8 @@ export function AutomationEditorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1080px]"
+        surface="panel"
+        className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
         ref={dialogContentRef}
         onPointerDownOutside={guardOutsideDismiss}
@@ -242,7 +248,7 @@ export function AutomationEditorDialog({
           }}
         />
 
-        <div className="flex min-h-0 flex-1 flex-row">
+        <div className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row">
           <AutomationEditorPromptSection
             draft={draft}
             onDraftChange={handleDraftChange}
@@ -272,6 +278,7 @@ export function AutomationEditorDialog({
             bots={bots}
             isEditing={isEditing}
             onClose={() => onOpenChange(false)}
+            onManageProjects={handleManageProjects}
           />
         </div>
 

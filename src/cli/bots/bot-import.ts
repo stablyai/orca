@@ -12,10 +12,12 @@ import {
 import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 function requireCaller(): string {
   const callerSessionId = readInjectedAgentSessionId()
@@ -26,10 +28,11 @@ function requireCaller(): string {
 }
 
 /** The --file JSON, checked here so a mistake names the field rather than failing on the host. */
-async function readCardFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-  const text = await readFile(resolve(path), 'utf8').catch(() => {
+async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>): Promise<T> {
+  const bytes = await readFile(resolveCallerFilePath(path, cwd)).catch(() => {
     throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
   })
+  const text = decodeInputText(bytes, path)
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -134,20 +137,30 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot import read': async ({ flags, cwd }) => {
     const path = getRequiredStringFlag(flags, 'path')
-    process.stdout.write(`${await readForImport(path === '-' ? path : resolve(cwd, path))}\n`)
+    process.stdout.write(
+      `${await readForImport(path === '-' ? path : resolveCallerFilePath(path, cwd))}\n`
+    )
   },
-  'bot import plan': async ({ flags, client, json }) => {
+  'bot import plan': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const plan = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportPlanInputSchema)
+    const plan = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportPlanInputSchema
+    )
     const result = await callBots<{ message: string }>(client, 'bots.import.plan', {
       callerSessionId,
       plan
     })
     printResult(result, json, (value) => value.message)
   },
-  'bot import done': async ({ flags, client, json }) => {
+  'bot import done': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const done = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportDoneInputSchema)
+    const done = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportDoneInputSchema
+    )
     const result = await callBots<{ message: string }>(client, 'bots.import.done', {
       callerSessionId,
       done

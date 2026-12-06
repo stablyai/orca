@@ -197,15 +197,23 @@ function BrowserPasswordsProfile({
       title: t('common.delete', 'Delete'),
       description: t(
         'settings.browser.passwords.deleteAllConfirmDescription',
-        'Every saved password in the {{profile}} profile is permanently deleted. This can’t be undone.',
+        'All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.',
         { profile: profileLabel }
       ),
       confirmLabel: t('common.delete', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteAll({ browserProfileId }))) {
+    if (!confirmed) {
+      return
+    }
+    const result = await api.deleteAll({ browserProfileId })
+    if (result.ok) {
       toast.success(t('settings.browser.passwords.deletedAll', 'Password data deleted'))
       await refresh()
+    } else if (result.reason === 'auth-failed') {
+      authFailed()
+    } else {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
     }
   }
 

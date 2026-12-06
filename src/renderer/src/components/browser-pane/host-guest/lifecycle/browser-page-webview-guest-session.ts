@@ -18,7 +18,11 @@ import {
   createBrowserPageGuestRecovery,
   type BrowserPageGuestRecovery
 } from '../recovery/browser-page-guest-recovery'
-import { registeredWebContentsIds, webviewRegistry } from '../webview-registry'
+import {
+  isBrowserGuestDiscardPending,
+  registeredWebContentsIds,
+  webviewRegistry
+} from '../webview-registry'
 import { replacePersistentWebview } from '../browser-webview-disposal'
 import { browserPageExists } from '../../describe-page/browser-page-load-error'
 import {
@@ -29,6 +33,7 @@ import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
+import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -145,7 +150,8 @@ export function createBrowserPageWebviewGuestSession({
   const guestRecovery = createBrowserPageGuestRecovery({
     webview,
     browserPageExists: () => browserPageExists(browserTabId),
-    shouldValidate: () => isPaintableRef.current,
+    // A page still waiting for its profile's extensions has no guest yet; that is not a crash.
+    shouldValidate: () => isPaintableRef.current && !isBrowserPageAttachWaiting(webview),
     isCurrentWebview: () => webviewRef.current === webview,
     isPending: () => guestRecoveryPendingRef.current,
     setPending: (pending) => {
@@ -281,7 +287,7 @@ export function createBrowserPageWebviewGuestSession({
 
   const handleGuestDestroyed = (): void => {
     // Guest close or detach races can destroy without render-process-gone; recover only while still connected, excluding intentional teardown.
-    if (webview.isConnected) {
+    if (webview.isConnected && !isBrowserGuestDiscardPending(webview)) {
       guestRecovery.recoverRenderer()
     }
   }

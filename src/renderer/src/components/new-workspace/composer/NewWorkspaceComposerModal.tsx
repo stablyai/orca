@@ -1,4 +1,5 @@
-import type { ComposerModalData } from './composer-modal-data'
+import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
+import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -8,12 +9,19 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { DirectWorkItemSetupDialog } from '../setup/DirectWorkItemSetupDialog'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useManageHostsSettingsAction,
+  useManageProjectsSettingsAction
+} from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  AgentSettingsDialog,
+  DirectWorkItemSetupDialog,
+  HostedAddRepoDialog
+} from './composer-lazy-dialogs'
 import {
   Dialog,
   DialogContent,
@@ -22,9 +30,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
-import AgentSettingsDialog, {
-  restoreAgentSettingsInvoker
-} from '@/components/agent/AgentSettingsDialog'
+import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
@@ -47,14 +54,6 @@ import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/works
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
-// Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
-const HostedAddRepoDialog = lazyWithRetry(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
-  {
-    reloadKey: 'composer-add-repo'
-  }
-)
-
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
   const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
@@ -63,10 +62,11 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   if (!visible) {
     return null
   }
-
   if (modalData?.directSetup) {
     return (
-      <DirectWorkItemSetupDialog key={modalData.directSetup.id} request={modalData.directSetup} />
+      <Suspense fallback={null}>
+        <DirectWorkItemSetupDialog key={modalData.directSetup.id} request={modalData.directSetup} />
+      </Suspense>
     )
   }
 
@@ -92,9 +92,9 @@ function ComposerModalBody({
     <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
       <DialogContent
         ref={dialogRef}
-        className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-lg"
+        className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          if (dialogRef.current?.querySelector('[data-sparse-preset-editor]')) {
+          if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
           }
         }}
@@ -161,6 +161,7 @@ function QuickTabBody({
   })
   // Layer agent settings over the composer so edits retain the typed workspace/repo selection.
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
+  const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
   // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
@@ -173,11 +174,19 @@ function QuickTabBody({
   const detected = cardProps.detectedAgentIds ? [...cardProps.detectedAgentIds] : null
   const choicePending = (agent: TuiAgent): boolean =>
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
+  const observation = useAgentMenuObservation(
+    cardProps.agentRows?.target ?? null,
+    active && Boolean(cardProps.agentRows),
+    cardProps.agentRows?.detectionTarget,
+    { wakeOnOpen: true }
+  )
+  // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
+  const disabledTuiAgents = observation.preferences.disabledTuiAgents
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
     settings?.defaultTuiAgent,
     cardProps.detectedAgentIds,
-    settings?.disabledTuiAgents,
+    observation.preferencesInherited ? settings?.disabledTuiAgents : disabledTuiAgents,
     offeredAgentIds,
     choicePending
   )
@@ -188,7 +197,7 @@ function QuickTabBody({
     detectedAgentIds: cardProps.detectedAgentIds,
     offeredAgentIds,
     selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents: settings?.disabledTuiAgents
+    disabledTuiAgents
   })
   if (resolvedQuickAgentSelection.quickAgentOverride !== quickAgentOverride) {
     // Repair invalid picks before children render an unavailable option.
@@ -202,12 +211,6 @@ function QuickTabBody({
   const [quickAgentPick, setQuickAgentPick] = useState<
     Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
   >(modalData.recovery ?? { agent: null })
-  const observation = useAgentMenuObservation(
-    cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
-    cardProps.agentRows?.detectionTarget,
-    { wakeOnOpen: true }
-  )
   const pickerDraft =
     quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
       ? quickAgentPick.draft
@@ -337,6 +340,10 @@ function QuickTabBody({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
+  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
+  const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
+
   return (
     <>
       <DialogHeader className="gap-1">
@@ -357,8 +364,7 @@ function QuickTabBody({
       </DialogHeader>
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
-        // Keep focus rings and the Advanced hover highlight inside the scroll padding.
-        containerClassName="px-2"
+        // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         composerRef={composerRef}
         onComposerNodeChange={onComposerNodeChange}
@@ -394,16 +400,22 @@ function QuickTabBody({
         onAddProjectOverride={handleOpenAddProject}
         onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
         onNestedDialogOpenChange={handleNestedDialogOpenChange}
+        onManageProjects={handleManageProjects}
+        onManageHosts={handleManageHosts}
       />
-      <AgentSettingsDialog
-        open={agentSettingsOpen}
-        onOpenChange={setAgentSettingsOpen}
-        onCloseAutoFocus={(event) => {
-          const invoker = agentSettingsInvoker.current
-          agentSettingsInvoker.current = null
-          restoreAgentSettingsInvoker(event, invoker)
-        }}
-      />
+      {agentSettingsMounted ? (
+        <Suspense fallback={null}>
+          <AgentSettingsDialog
+            open={agentSettingsOpen}
+            onOpenChange={setAgentSettingsOpen}
+            onCloseAutoFocus={(event) => {
+              const invoker = agentSettingsInvoker.current
+              agentSettingsInvoker.current = null
+              restoreAgentSettingsInvoker(event, invoker)
+            }}
+          />
+        </Suspense>
+      ) : null}
       {addProjectMounted ? (
         <Suspense fallback={null}>
           <HostedAddRepoDialog hosted={addProjectController} />

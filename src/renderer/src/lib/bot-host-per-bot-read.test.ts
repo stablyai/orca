@@ -1,156 +1,135 @@
 // @vitest-environment happy-dom
-
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-
-type Call = { botIds?: string[] }
-const calls: Call[] = []
-let answers: Record<string, string>
-let gate: Promise<void> = Promise.resolve()
-let failNext = false
-
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, _method: string, params?: Call) => {
-    calls.push(params ?? {})
-    await gate
-    if (failNext) {
-      failNext = false
-      throw new Error('timed out')
-    }
-    const named = params?.botIds
-    return {
-      values: Object.fromEntries(
-        Object.entries(answers).filter(([botId]) => !named || named.includes(botId))
-      )
-    }
-  }
-}))
-vi.mock('./bot-hosts', () => ({
-  botHostTarget: () => ({ kind: 'local' }),
-  forEachBotHost: async (each: (host: { hostId: 'local' }) => Promise<void>) =>
-    each({ hostId: 'local' })
-}))
-
+// A read outside React (peek) knows a bot's value only while it is current; anything else is unknown.
+import { act, renderHook } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { createBotHostPerBotRead } from './bot-host-per-bot-read'
+import type * as BotHosts from './bot-hosts'
 
-const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
-
-function mount(botCount: number, scoped = true, maxIds = 500) {
-  answers = Object.fromEntries(
-    Array.from({ length: botCount }, (_, i) => [`bot-${i}`, `value-${i}`])
-  )
-  calls.splice(0)
-  const reader = createBotHostPerBotRead<string, { values: Record<string, string> }>({
-    method: 'bots.test',
-    kinds: ['chats'],
-    pick: (answer) => answer.values,
-    same: (a, b) => a === b,
-    ...(scoped ? { scoped: { maxIds } } : {})
-  })
-  const hook = renderHook(({ id }) => reader.useValue({ id, hostId: 'local' }), {
-    initialProps: { id: 'bot-3' }
-  })
-  return hook
+// The host answers each read from here; a read waits until the test settles it. While offline it
+// is not among the hosts read when listening starts.
+type Host = {
+  pending: { resolve: (answer: unknown) => void; reject: (error: Error) => void }[]
+  online: boolean
 }
-
-afterEach(() => {
-  cleanup()
-  gate = Promise.resolve()
-  failNext = false
+const host = vi.hoisted((): Host => ({ pending: [], online: true }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: () => new Promise((resolve, reject) => host.pending.push({ resolve, reject }))
+}))
+vi.mock('./bot-hosts', async (actual) => {
+  const real = await actual<typeof BotHosts>()
+  return {
+    ...real,
+    forEachBotHost: async (fn: Parameters<typeof real.forEachBotHost>[0]) =>
+      host.online ? [{ value: await fn({ hostId: 'local', target: { kind: 'local' } }) }] : []
+  }
 })
 
-describe('createBotHostPerBotRead', () => {
-  it('reads only the bot a notice names', async () => {
-    const hook = mount(10)
-    await flush()
-    expect(calls).toEqual([{}])
-    expect(hook.result.current).toBe('value-3')
-
-    calls.splice(0)
-    answers['bot-3'] = 'renamed'
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-3'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-3'] }])
-    expect(hook.result.current).toBe('renamed')
-
-    // A bot whose value is gone drops out; the others are kept.
-    calls.splice(0)
-    delete answers['bot-3']
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-3'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-3'] }])
-    expect(hook.result.current).toBeUndefined()
-    hook.rerender({ id: 'bot-4' })
-    expect(hook.result.current).toBe('value-4')
-
-    // A notice naming no bot reads every bot.
-    calls.splice(0)
-    emitBotsChangedWindowEvent('local', { kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{}])
+function createRead() {
+  return createBotHostPerBotRead<string, { values: Record<string, string> }>({
+    method: 'test.values',
+    kinds: ['chats'],
+    pick: (reply) => reply.values,
+    same: (a, b) => a === b
   })
+}
 
-  it('joins notices heard while a read is in flight into one read after it', async () => {
-    const hook = mount(10)
-    await flush()
-    calls.splice(0)
-    let release!: () => void
-    gate = new Promise((resolve) => (release = resolve))
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-1'], kinds: ['chats'] })
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-2'], kinds: ['chats'] })
-    answers['bot-3'] = 'renamed'
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-3'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-1'] }])
-    release()
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-1'] }, { botIds: ['bot-2', 'bot-3'] }])
-    // The change heard mid-read still reaches the row.
-    expect(hook.result.current).toBe('renamed')
-  })
+const bot = { hostId: 'local', id: 'bot' } as const
+const other = { hostId: 'local', id: 'other' } as const
 
-  it('reads every bot from a method that takes no names', async () => {
-    mount(10, false)
-    await flush()
-    calls.splice(0)
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-3'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{}])
-  })
+async function answer(values: Record<string, string>): Promise<void> {
+  await act(async () => host.pending.shift()?.resolve({ values }))
+}
+async function fail(): Promise<void> {
+  // As a host refuses while it can't tell.
+  await act(async () => host.pending.shift()?.reject(new Error('runtime_unavailable')))
+}
 
-  it('reads every bot when joined notices name more bots than one read may', async () => {
-    mount(10, true, 2)
-    await flush()
-    calls.splice(0)
-    let release!: () => void
-    gate = new Promise((resolve) => (release = resolve))
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-1'], kinds: ['chats'] })
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-2', 'bot-3'], kinds: ['chats'] })
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-4'], kinds: ['chats'] })
-    await flush()
-    release()
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-1'] }, {}])
-  })
+it('peeks a value only while it is current: answered, listened to, not failed, no change being read', async () => {
+  const read = createRead()
+  // Nothing listens yet, so nothing is known.
+  expect(read.peek(bot)).toBeUndefined()
 
-  it('reads every bot after a failed read, so the bot it missed is not left stale', async () => {
-    const hook = mount(10)
-    await flush()
-    calls.splice(0)
-    failNext = true
-    answers['bot-3'] = 'renamed'
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-3'], kinds: ['chats'] })
-    await flush()
-    expect(hook.result.current).toBe('value-3')
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-1'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-3'] }, {}])
-    expect(hook.result.current).toBe('renamed')
-    // Healed: the next notice reads only its bot again.
-    calls.splice(0)
-    emitBotsChangedWindowEvent('local', { botIds: ['bot-1'], kinds: ['chats'] })
-    await flush()
-    expect(calls).toEqual([{ botIds: ['bot-1'] }])
-  })
+  const row = renderHook(() => read.useValue(bot))
+  // Asked, not answered.
+  expect(read.peek(bot)).toBeUndefined()
+  await answer({ bot: 'one' })
+  expect(read.peek(bot)).toEqual({ value: 'one' })
+  // A host lists only bots that have a value: another bot's is known to be none.
+  expect(read.peek(other)).toEqual({ value: undefined })
+
+  // A change is being read again: what was read may be stale.
+  act(() => emitBotsChangedWindowEvent('local'))
+  expect(read.peek(bot)).toBeUndefined()
+  await answer({ bot: 'two' })
+  expect(read.peek(bot)).toEqual({ value: 'two' })
+
+  // A second change arrives while the first is being read: the first answer may predate it, so
+  // only the read after it makes the value known again.
+  act(() => emitBotsChangedWindowEvent('local'))
+  act(() => emitBotsChangedWindowEvent('local'))
+  await answer({ bot: 'stale' })
+  expect(read.peek(bot)).toBeUndefined()
+  await answer({ bot: 'two' })
+  expect(read.peek(bot)).toEqual({ value: 'two' })
+
+  // The host is unavailable: the row keeps its last value, but it is not known.
+  act(() => emitBotsChangedWindowEvent('local'))
+  await fail()
+  expect(row.result.current).toBe('two')
+  expect(read.peek(bot)).toBeUndefined()
+  expect(read.peek(other)).toBeUndefined()
+  act(() => emitBotsChangedWindowEvent('local'))
+  await answer({ bot: 'three' })
+  expect(read.peek(bot)).toEqual({ value: 'three' })
+
+  // Nothing listens: the host's changes go unheard, so the last value is not known.
+  row.unmount()
+  expect(read.peek(bot)).toBeUndefined()
+
+  // Listening again: the last value stays unknown until a fresh read answers, and a failed one
+  // leaves it unknown.
+  const again = renderHook(() => read.useValue(bot))
+  expect(read.peek(bot)).toBeUndefined()
+  await fail()
+  expect(read.peek(bot)).toBeUndefined()
+  act(() => emitBotsChangedWindowEvent('local'))
+  await answer({ bot: 'four' })
+  expect(read.peek(bot)).toEqual({ value: 'four' })
+  again.unmount()
+})
+
+it('a value read before nothing listened is not current after listening resumes', async () => {
+  const read = createRead()
+  let row = renderHook(() => read.useValue(bot))
+  await answer({ bot: 'zero' })
+  expect(read.peek(bot)).toEqual({ value: 'zero' })
+
+  // The row goes away and comes back while the host is offline, so nothing reads it again.
+  row.unmount()
+  host.online = false
+  row = renderHook(() => read.useValue(bot))
+  expect(read.peek(bot)).toBeUndefined()
+  host.online = true
+  act(() => emitBotsChangedWindowEvent('local'))
+  await answer({ bot: 'one' })
+  expect(read.peek(bot)).toEqual({ value: 'one' })
+
+  // A change is being read when the row goes away; its answer lands in the gap.
+  act(() => emitBotsChangedWindowEvent('local'))
+  row.unmount()
+  await answer({ bot: 'two' })
+
+  // Listening resumes while the host is offline, so nothing reads it again: what it said before
+  // the gap may have changed unheard.
+  host.online = false
+  const again = renderHook(() => read.useValue(bot))
+  expect(read.peek(bot)).toBeUndefined()
+
+  // Back online, its next change is read in full and the value is current again.
+  host.online = true
+  act(() => emitBotsChangedWindowEvent('local'))
+  await answer({ bot: 'three' })
+  expect(read.peek(bot)).toEqual({ value: 'three' })
+  again.unmount()
 })

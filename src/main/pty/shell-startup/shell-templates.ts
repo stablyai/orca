@@ -29,12 +29,7 @@ export const ZSH_ZDOTDIR_HANDBACK_BLOCK = `__orca_usable_zdotdir() {
   [[ -n "\${1:-}" ]] || return 1
   [[ "$1" != */shell-ready/zsh ]] || return 1
   [[ ! -f "$1/${ZSH_WRAPPER_DIR_MARKER_FILE}" ]] || return 1
-  # Reject empty config roots so stale wrapper state cannot hide the user's real .zshenv.
-  local _orca_startup_file
-  for _orca_startup_file in .zshenv .zshrc .zprofile .zlogin; do
-    [[ -r "$1/$_orca_startup_file" ]] && return 0
-  done
-  return 1
+  [[ -d "$1" ]]
 }
 if __orca_usable_zdotdir "\${ORCA_ORIG_ZDOTDIR:-}"; then
   builtin export ZDOTDIR="$ORCA_ORIG_ZDOTDIR"
@@ -62,11 +57,11 @@ export function getZshShellReadyMarkerRegistrationBlock(
   escapedMarker: string,
   supportsStartupCommand = false
 ): string {
-  const markerBlock = supportsStartupCommand
-    ? `  if [[ "\${__orca_emit_ready_marker-1}" == 1 ]]; then
+  // Emit the shell-ready marker once on the first prompt so subsequent redraws stay clean.
+  const markerBlock = `  if [[ "\${__orca_emit_ready_marker-1}" == 1 ]]; then
+    builtin typeset -g __orca_emit_ready_marker=0
     printf "${escapedMarker}"
   fi`
-    : `  printf "${escapedMarker}"`
   const startupCommandBlock = supportsStartupCommand
     ? `
   if (( \${+${POSIX_SHELL_STARTUP_COMMAND_ENV}} )); then

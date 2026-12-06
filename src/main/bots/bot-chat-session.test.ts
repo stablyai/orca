@@ -1,320 +1,471 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { makeTestBot } from './bot.test-fixture'
 import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+  botHome,
+  botHomeOfSession,
+  withBotHome,
+  type BotHomeOf
+} from '../../shared/bots/bot-home-of'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
-  BOT_CREATED_KICKOFF,
-  botMessageBody,
-  botChatSessions,
-  botWorkspaceSelector,
-  type BotChatHost
-} from './bot-chat-session'
-import { BOT_CHAT_NAME, releaseReplacedHomes, type BotHomeHost } from './bot-home-chat-name'
+  conversationRecordReader,
+  readAgentSessionRecordStore
+} from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readBotOwnWork } from './bot-own-chat-panes'
+import { searchBotChats } from './bot-chat-search-host'
+import { readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
+import { BotShareNameChanges } from './bot-share-name-changes'
+import { retitleTeammateHomes } from './bot-view-change-publication'
+import { createBotChatTreeIndex } from './bot-chat-tree-index'
+import { readBotChatInputs } from './bot-chat-tree-base'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentSessionNamingSnapshot } from '../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
+import { answerBotShare, resolveBotShareInvite } from './bot-team-share-deliveries'
+import { botShareAsker } from './team-share/bot-share-chats'
+import { isBotHomeTab } from '../../shared/bots/bot-home-tab'
+import { botShareListedBots } from './team-share/bot-share-access'
+import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_SESSION,
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
+import { botChatSessions } from './bot-chat-session'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
-function makeBot(overrides: Partial<Bot> = {}): Bot {
+const ALICE = { accountId: 'acct-alice' }
+const BO = { accountId: 'acct-bo' }
+const ALICE_HOME = '00000000-0000-4000-8000-00000000a11c'
+const BO_HOME = 'bo-home'
+
+function share(accountId: string, name: string, homeSessionId: string): BotAccountShare {
   return {
-    id: 'bot-1',
-    name: 'Reviewer',
-    hostId: 'local',
-    folder: 'reviewer',
-    folderWorkspaceId: 'fw-1',
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    permissionMode: 'ask',
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members: [],
-    slack: null,
-    chatSessionId: null,
-    linear: null,
-    github: null,
-    createdAt: 1,
-    updatedAt: 1,
-    ...overrides
+    kind: 'account',
+    shareId: `share-${name}`,
+    accountId,
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    addedAt: 1,
+    acceptedAt: 2,
+    homeSessionId
   }
 }
 
-type FakeChat = {
-  sessionId: string
-  provider: Bot['agent']
-  location: { workspaceId: string }
-  conversationName?: string
-  conversationNameSource?: 'user'
-  /** What naming would call it from its first message. */
-  content?: string
-  visible: boolean
-}
+describe('a Home Chat for each person', () => {
+  let rig: QueuedMessageTestRig | undefined
+  afterEach(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig?.dispose()
+    rig = undefined
+  })
 
-function setup(initial: Bot = makeBot()) {
-  let bot = initial
-  // Chats the host knows, by session id: the provider each runs, its name, and whether its tab shows.
-  const records = new Map<string, FakeChat>()
-  const host = {
-    send: vi.fn(async () => ({
-      ok: true as const,
-      value: { clientMessageId: 'm1', queued: { position: 1 } }
-    })),
-    waitForSendSettlement: vi.fn(),
-    // As naming does: 'release' drops the name, and the chat is named again from its content.
-    setUserConversationName: vi.fn(async (sessionId: string, name: string, write: string) => {
-      const chat = records.get(sessionId)!
-      if (write !== 'release') {
-        Object.assign(chat, { conversationName: name, conversationNameSource: 'user' })
-      } else if (chat.conversationName === name && chat.conversationNameSource === 'user') {
-        Object.assign(chat, { conversationName: chat.content, conversationNameSource: undefined })
-      }
+  /** `aliceHomeName`: what an older build saved on Alice's Home; null for none, as this one saves.
+   *  `loaded`: whether the runtime's bots are readable yet when the record store first reads. */
+  async function setup(aliceHomeName: string | null = null, loaded = true) {
+    let bot: Bot = makeTestBot({
+      id: 'bot-1',
+      agent: 'codex',
+      chatSessionId: HOST_TEST_SESSION,
+      folderWorkspaceId: 'home',
+      shares: [share(ALICE.accountId, 'Alice', ALICE_HOME), share(BO.accountId, 'Bo', BO_HOME)]
+    })
+    let bots = loaded ? [bot] : []
+    // The record store reads the runtime's bots for teammates' Home titles, as its openers pass them.
+    rig = await createQueuedMessageTestRig({ teammateHomeBots: () => bots })
+    const current = rig
+    // The rig's host names nothing; names go through the record store's own write rule.
+    const host: StructuredAgentSessionHost = Object.create(current.host)
+    host.setUserConversationName = async (sessionId, name, write) => {
+      await current.store.setUserConversationName(sessionId, name, write)
       return null
-    }),
-    isSessionTabVisible: (sessionId: string) => records.get(sessionId)?.visible ?? false,
-    setSessionTabVisibility: vi.fn(async (sessionId: string, visible: boolean) => {
-      records.get(sessionId)!.visible = visible
-    }),
-    deps: {
-      store: {
-        getConversation: (sessionId: string) => records.get(sessionId) ?? null,
-        listConversations: () => [...records.values()],
-        lineageRevision: () => records,
-        requireWritableRecord: () => ({ lease: { runtimeFence: 7 } })
+    }
+    const attach = async (sessionId: string) => {
+      const attached = await current.host.attach(
+        QUEUED_RIG_CALLER,
+        hostTestAttachParams(null, {
+          envelope: {
+            sessionId,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: null,
+            payloadFingerprint: ''
+          },
+          providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` },
+          // In the agent's home, as its chats are.
+          location: { ...HOST_TEST_LOCATION, workspaceId: 'folder:home', workspaceKind: 'folder' }
+        })
+      )
+      expect(attached).toMatchObject({ ok: true })
+    }
+    await attach(ALICE_HOME)
+    if (aliceHomeName) {
+      await host.setUserConversationName(ALICE_HOME, aliceHomeName, 'rename')
+    }
+    const shareNames = new BotShareNameChanges()
+    const retitled = vi.fn()
+    shareNames.listen((change) =>
+      retitleTeammateHomes(
+        { botShareDevices: null, refreshStructuredConversationTabTitle: retitled },
+        change
+      )
+    )
+    // Every bot write, as BotController.update and setHome save it.
+    const save = (next: Bot) => {
+      const before = bots.find((entry) => entry.id === next.id) ?? { ...next, shares: [] }
+      bot = next
+      bots = [next]
+      shareNames.saved(before, next)
+    }
+    const created: { sessionId: string; of: BotHomeOf }[] = []
+    const showTab = vi.fn(async () => {})
+    const chats = botChatSessions({
+      bots: {
+        list: () => [bot],
+        setHome: async (_id, of, sessionId) => {
+          save({ ...bot, ...withBotHome(bot, of, sessionId) })
+          return bot
+        }
+      },
+      host: async () => host,
+      createChat: async (_bot, sessionId, of) => {
+        created.push({ sessionId, of })
+        await attach(sessionId)
+      },
+      showTab,
+      closeChat: async (sessionId) => {
+        await current.host.close(sessionId, 'user-close')
+        return { stopped: true }
+      },
+      dropUnreadMail: async () => {}
+    })
+    return {
+      chats,
+      host,
+      created,
+      showTab,
+      retitled,
+      bot: () => bot,
+      // The bots becoming readable, through the save that signals their share rows' titles.
+      load: () => save(bot),
+      // BotController.update, as share deliveries write through it.
+      bots: {
+        list: () => [bot],
+        update: async (
+          _id: string,
+          edit: (saved: Bot) => Partial<Pick<Bot, 'shares'>>
+        ): Promise<void> => {
+          save({ ...bot, ...edit(bot) })
+        }
+      },
+      remove: (accountId: string) => {
+        save({
+          ...bot,
+          shares: bot.shares?.filter(
+            (entry) => entry.kind !== 'account' || entry.accountId !== accountId
+          )
+        })
       }
     }
   }
-  const createChat = vi.fn(async (forBot: Bot, sessionId: string) => {
-    records.set(sessionId, {
-      sessionId,
-      provider: forBot.agent,
-      location: { workspaceId: folderWorkspaceKey(forBot.folderWorkspaceId) },
-      visible: true
-    })
+
+  it('resets only that person’s Home, leaving the owner’s and other teammates’ pointers as they were', async () => {
+    const { chats, created, showTab, bot } = await setup()
+    const before = JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })
+    const next = await chats.reset('bot-1', ALICE)
+    expect(next).not.toBe(ALICE_HOME)
+    expect(botHome(bot(), ALICE)).toBe(next)
+    expect(JSON.stringify({ owner: bot().chatSessionId, bo: botHome(bot(), BO) })).toBe(before)
+    expect(created).toEqual([{ sessionId: next, of: ALICE }])
+    // A teammate's Home is a side-chat tab on the owner's computer: nothing reopens it.
+    expect(showTab).not.toHaveBeenCalled()
+    // The new Home is stored unnamed and read as hers; the one it replaced is an ordinary chat.
+    expect(raw(next)?.conversationName).toBeUndefined()
+    expect(rig!.store.getConversation(next)?.conversationName).toBe('Alice’s Home')
+    expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
   })
-  const closeChat = vi.fn(
-    async (_sessionId: string): Promise<{ stopped: boolean; reason?: string }> => ({
-      stopped: true
-    })
-  )
-  const showTab = vi.fn(async () => undefined)
-  const chats = botChatSessions({
-    bots: {
-      list: () => [bot],
-      setChatSession: vi.fn(async (_botId: string, chatSessionId: string) => {
-        bot = { ...bot, chatSessionId }
-        return bot
-      })
-    },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host member the Chat reads; record reads return only the fields it uses.
-    host: async () => host as unknown as BotChatHost,
-    createChat,
-    showTab,
-    closeChat
-  })
-  return {
-    chats,
-    host,
-    createChat,
-    showTab,
-    closeChat,
-    records,
-    bot: () => bot,
-    setBot: (next: Bot) => (bot = next)
+
+  // The record as stored, not as reads title it.
+  const raw = (sessionId: string) => {
+    const selected = rig!.store.selectWritableRecord(sessionId)
+    return selected.kind === 'writable' ? selected.record : null
   }
-}
-
-describe('bot Chat', () => {
-  it('creates the Chat once, names it, and keeps it on the bot', async () => {
-    const { chats, host, createChat, bot } = setup()
-
-    const [first, second] = await Promise.all([chats.ensure('bot-1'), chats.ensure('bot-1')])
-
-    expect(second).toBe(first)
-    expect(createChat).toHaveBeenCalledTimes(1)
-    expect(createChat).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-1' }), first)
-    expect(host.setUserConversationName).toHaveBeenCalledWith(first, BOT_CHAT_NAME, 'rename')
-    expect(bot().chatSessionId).toBe(first)
+  // The cloud's share_resolved for Alice, carrying `name`, as the connector hands it over.
+  // The cloud's share_resolved for Alice, carrying `name`, as the connector hands it over.
+  const nameArrives = async (bots: Parameters<typeof resolveBotShareInvite>[0], name: string) => {
+    const delivery: Parameters<typeof resolveBotShareInvite>[1] = {
+      kind: 'share_resolved',
+      deliveryId: `share-named:${name}`,
+      expiresAt: Number.MAX_SAFE_INTEGER,
+      conversation: { source: 'orca', externalId: 'share-Alice' },
+      shareId: 'share-Alice',
+      botId: 'bot-1',
+      email: 'alice@example.com',
+      accountId: ALICE.accountId,
+      name
+    }
+    expect(await resolveBotShareInvite(bots, delivery)).toBe(true)
+  }
+  const unnamed = async (bots: Parameters<typeof nameArrives>[0]) =>
+    bots.update('bot-1', (saved) => ({
+      shares: saved.shares?.map((entry) =>
+        entry.kind === 'account' && entry.accountId === ALICE.accountId
+          ? { ...entry, name: undefined }
+          : entry
+      )
+    }))
+  // The owner's chat host as bots.chatTree, bots.chats.own and bots.chats.search read it, through the
+  // runtime's chats-tree index (kept for the whole test, as the runtime keeps one).
+  let treeHost: BotChatTreeHost | null = null
+  let directory = ''
+  let db: OrchestrationDb | null = null
+  afterEach(() => {
+    db?.close()
+    db = null
+    treeHost = null
+    if (directory) {
+      rmSync(directory, { recursive: true, force: true })
+      directory = ''
+    }
   })
-
-  it('resumes the saved Chat after a restart', async () => {
-    const { chats, createChat, showTab, records } = setup(makeBot({ chatSessionId: 'saved-chat' }))
-    records.set('saved-chat', {
-      sessionId: 'saved-chat',
-      provider: 'claude',
-      location: { workspaceId: folderWorkspaceKey('fw-1') },
-      visible: true
-    })
-
-    expect(await chats.ensure('bot-1')).toBe('saved-chat')
-    expect(createChat).not.toHaveBeenCalled()
-    expect(showTab).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-1' }), 'saved-chat')
-  })
-
-  it('starts a new Chat when the saved one is gone or runs another agent', async () => {
-    const { chats, closeChat, setBot, bot } = setup(makeBot({ chatSessionId: 'gone' }))
-    const replaced = await chats.ensure('bot-1')
-    expect(replaced).not.toBe('gone')
-
-    expect(closeChat).not.toHaveBeenCalled()
-
-    setBot({ ...bot(), agent: 'codex' })
-    expect(await chats.ensure('bot-1')).not.toBe(replaced)
-    expect(closeChat).toHaveBeenCalledWith(replaced)
-  })
-
-  it('keeps one Home across two agent switches; each replaced one becomes an ordinary closed chat', async () => {
-    const { chats, records, setBot, bot } = setup()
-    const first = await chats.ensure('bot-1')
-    records.get(first)!.content = 'Why does the app beachball?'
-
-    setBot({ ...bot(), agent: 'codex' })
-    const second = await chats.ensure('bot-1')
-    records.get(second)!.content = 'Set up the stall monitor'
-    // The stop won, but its tab bookkeeping lost a race: restore would reopen a still-listed tab.
-    records.get(second)!.visible = true
-    setBot({ ...bot(), agent: 'claude' })
-    const third = await chats.ensure('bot-1')
-
-    const homes = [...records.values()].filter((chat) => chat.conversationName === BOT_CHAT_NAME)
-    expect(homes.map((chat) => chat.sessionId)).toEqual([third])
-    expect(records.get(first)).toMatchObject({
-      conversationName: 'Why does the app beachball?',
-      visible: false
-    })
-    expect(records.get(second)).toMatchObject({
-      conversationName: 'Set up the stall monitor',
-      visible: false
-    })
-  })
-
-  it('renames a Home replaced before replaced Homes were renamed, but never the Chat', async () => {
-    const { host, records, bot } = setup(makeBot({ chatSessionId: 'current' }))
-    const home = { workspaceId: folderWorkspaceKey('fw-1') }
-    const named = { conversationName: BOT_CHAT_NAME, conversationNameSource: 'user' as const }
-    records.set('current', {
-      sessionId: 'current',
-      provider: 'claude',
-      location: home,
-      visible: true,
-      ...named
-    })
-    records.set('earlier', {
-      sessionId: 'earlier',
-      provider: 'claude',
-      location: home,
-      visible: true,
-      content: 'Memory crunch',
-      ...named
-    })
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host member the renaming reads.
-    await releaseReplacedHomes(host as unknown as BotHomeHost, bot())
-
-    expect(records.get('current')?.conversationName).toBe(BOT_CHAT_NAME)
-    expect(records.get('earlier')?.conversationName).toBe('Memory crunch')
-  })
-
-  it('keeps the old Chat when it cannot be shown stopped, so a retry still finds it', async () => {
-    const { chats, closeChat, createChat, bot } = setup()
-    const before = await chats.ensure('bot-1')
-    closeChat.mockResolvedValueOnce({ stopped: false, reason: 'still attached' })
-
-    await expect(chats.reset('bot-1')).rejects.toThrow('still attached')
-
-    expect(createChat).toHaveBeenCalledTimes(1)
-    expect(bot().chatSessionId).toBe(before)
-  })
-
-  it('reset starts a new Chat and closes the old one, keeping its history', async () => {
-    const { chats, closeChat, showTab } = setup()
-    const before = await chats.ensure('bot-1')
-
-    const after = await chats.reset('bot-1')
-
-    expect(after).not.toBe(before)
-    expect(closeChat).toHaveBeenCalledWith(before)
-    expect(showTab).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'bot-1' }), after)
-    expect(await chats.ensure('bot-1')).toBe(after)
-  })
-
-  it('sends to the Chat that is current when the send is admitted, never one a reset retired', async () => {
-    const { chats, host } = setup()
-    const before = await chats.ensure('bot-1')
-
-    const [after] = await Promise.all([chats.reset('bot-1'), chats.sendToChat('bot-1', 'hi')])
-
-    expect(after).not.toBe(before)
-    expect(host.send).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ envelope: expect.objectContaining({ sessionId: after }) })
-    )
-  })
-
-  it('sends into the Chat, queued behind a running turn', async () => {
-    const { chats, host } = setup()
-
-    const { sessionId, outcome } = await chats.sendToChat('bot-1', 'hello')
-
-    expect(sessionId).toBe(await chats.ensure('bot-1'))
-    expect(outcome.kind).toBe('queued')
-    expect(host.send).toHaveBeenCalledWith(
-      { callerKey: 'bot-chat:bot-1' },
-      expect.objectContaining({
-        envelope: expect.objectContaining({ sessionId, expectedRuntimeFence: 7 }),
-        delivery: 'queue-if-active',
-        personsMessage: true,
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+  const hostOf = (bot: () => Bot): BotChatTreeHost => {
+    if (treeHost) {
+      return treeHost
+    }
+    directory = mkdtempSync(join(tmpdir(), 'teammate-home-names-'))
+    const opened = new OrchestrationDb(join(directory, 'orchestration.db'))
+    db = opened
+    const reads = {
+      bots: () => [bot()],
+      sessionRecords: async () => conversationRecordReader(rig!.store),
+      db: () => opened,
+      backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+      externalConversations: () => [],
+      chatTabs: async () => [],
+      statusRows: () => [],
+      automations: () => [],
+      automationRuns: () => new Map(),
+      recordedWorkers: async () => [],
+      dispatchWorkers: async () => []
+    }
+    treeHost = {
+      ...reads,
+      index: createBotChatTreeIndex({
+        bots: reads.bots,
+        records: () => conversationRecordReader(rig!.store),
+        db: reads.db,
+        backgroundRuns: reads.backgroundRuns,
+        inputs: (entry) => readBotChatInputs(reads, entry),
+        changed: () => {}
       })
-    )
-  })
-
-  it("marks Orca's first turn to a new bot as its own, not the person's", async () => {
-    const { chats, host } = setup()
-
-    await chats.sendToChat('bot-1', BOT_CREATED_KICKOFF, 'bot-created')
-
-    expect(host.send).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.not.objectContaining({ personsMessage: expect.anything() })
-    )
-    expect(host.send).toHaveBeenLastCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        body: { ...botMessageBody(BOT_CREATED_KICKOFF), origin: 'bot-created' }
-      })
-    )
-  })
-
-  it("opens the Chat while a new bot's first turn waits for its agent to start", async () => {
-    const { chats, host } = setup()
-    let started = (): void => {}
-    host.send.mockResolvedValueOnce({
-      ok: true as const,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Chat reads only the answer's submission state.
-      value: {
-        clientMessageId: 'm1',
-        submission: { clientMessageId: 'm1', dispatchState: 'pending' }
+    }
+    return treeHost
+  }
+  // What every reader shows the owner for Alice's Home: records (Items, chat lists, tab titles), the
+  // host's naming feed (tab switcher, Cmd+K, the board, usage-limit stops), the chats tree, the agent
+  // row's line and search.
+  const shown = async (bot: () => Bot) => {
+    const feed = structuredAgentSessionNamingSnapshot(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the naming snapshot reads only these two.
+      {
+        getConversation: (id: string) => rig!.store.getConversation(id),
+        listConversations: () => rig!.store.listConversations()
       } as never
-    })
-    host.waitForSendSettlement.mockImplementationOnce(
-      () => new Promise((resolve) => (started = () => resolve(undefined)))
     )
-
-    const kickoff = chats.sendToChat('bot-1', BOT_CREATED_KICKOFF, 'bot-created')
-    const opened = await chats.ensure('bot-1')
-
-    expect(host.waitForSendSettlement).toHaveBeenCalledTimes(1)
-    started()
-    expect((await kickoff).sessionId).toBe(opened)
+    const host = hostOf(bot)
+    const parts = await readBotChatTreeParts(host, { botId: 'bot-1' })
+    const found = await searchBotChats(
+      { ...host, treeParts: async () => parts, contentMatches: async () => [] },
+      { botId: 'bot-1', query: 'alice' }
+    )
+    return {
+      record: rig!.store.getRecord(ALICE_HOME)?.conversationName,
+      listed: rig!.store.listRecords().find((entry) => entry.sessionId === ALICE_HOME)
+        ?.conversationName,
+      feed:
+        feed.type === 'snapshot'
+          ? feed.conversationNames?.find((entry) => entry.sessionId === ALICE_HOME)
+              ?.conversationName
+          : undefined,
+      tree: parts.tree.chats.find((chat) => chat.chatId === ALICE_HOME)?.title,
+      line: (await readBotOwnWork(host)).chats['bot-1']?.map((chat) => chat.title),
+      search: found.chats.find((chat) => chat.chatId === ALICE_HOME)?.title
+    }
+  }
+  const everywhere = (name: string) => ({
+    record: name,
+    listed: name,
+    feed: name,
+    tree: name,
+    line: expect.arrayContaining([name]),
+    search: name
   })
 
-  it('refuses an unknown bot', async () => {
-    await expect(setup().chats.ensure('nope')).rejects.toThrow('bot_not_found')
+  it('shows an older build’s email-named Home by no email, then by the name that arrives, writing nothing', async () => {
+    const { bot, bots } = await setup('alice@example.com’s Home')
+    await unnamed(bots)
+    // Searching "alice" finds no unnamed teammate's Home: it is named by no email.
+    expect(await shown(bot)).toEqual({ ...everywhere('Teammate’s Home'), search: undefined })
+    const stored = raw(ALICE_HOME)
+    await nameArrives(bots, 'Alice Lee')
+    expect(await shown(bot)).toEqual(everywhere('Alice Lee’s Home'))
+    // The same stored row, untouched: nothing was written, so a quit mid-update loses nothing.
+    expect(raw(ALICE_HOME)).toBe(stored)
   })
 
-  it('addresses the home the way native chat resolves a folder workspace', () => {
-    const selector = botWorkspaceSelector(makeBot({ folderWorkspaceId: 'fw-9' }))
-    expect(selector.startsWith('id:')).toBe(true)
-    expect(parseWorkspaceKey(selector.slice('id:'.length))).toEqual({
-      type: 'folder',
-      folderWorkspaceId: 'fw-9'
-    })
+  it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {
+    const { bot, bots, host, retitled } = await setup()
+    expect(await shown(bot)).toEqual(everywhere('Alice’s Home'))
+    // Closed: nothing to tell; the next read, cached tree included, is already right.
+    await nameArrives(bots, 'Alice Lee')
+    expect(await shown(bot)).toEqual(everywhere('Alice Lee’s Home'))
+    // Open: what holds the title in memory hears of it, from the one share-names signal.
+    setStructuredAgentSessionHost(host)
+    const published = vi.spyOn(host, 'publishConversationName').mockImplementation(() => {})
+    await nameArrives(bots, 'Alice Kim')
+    expect(published).toHaveBeenCalledWith(ALICE_HOME)
+    expect(retitled).toHaveBeenCalledWith('folder:home', ALICE_HOME)
+    expect(await shown(bot)).toEqual(everywhere('Alice Kim’s Home'))
+    // Bot Items' chat title reads the installed host's records.
+    expect(readAgentSessionRecordStore()?.getRecord(ALICE_HOME)?.conversationName).toBe(
+      'Alice Kim’s Home'
+    )
+    expect(raw(ALICE_HOME)?.conversationName).toBeUndefined()
+  })
+
+  it('titles a Home read before the bots load once they load, through the share-names signal', async () => {
+    const { bot, host, retitled, load } = await setup(null, false)
+    setStructuredAgentSessionHost(host)
+    const published = vi.spyOn(host, 'publishConversationName').mockImplementation(() => {})
+    expect(rig!.store.getConversation(ALICE_HOME)?.conversationName).not.toBe('Alice’s Home')
+    load()
+    expect(published).toHaveBeenCalledWith(ALICE_HOME)
+    expect(retitled).toHaveBeenCalledWith('folder:home', ALICE_HOME)
+    expect(await shown(bot)).toEqual(everywhere('Alice’s Home'))
+  })
+
+  it.each(['removed', 'declined'] as const)(
+    'drops the title everywhere once the share is %s, telling an open host',
+    async (end) => {
+      const { bot, bots, host, retitled, remove } = await setup()
+      expect(await shown(bot)).toEqual(everywhere('Alice’s Home'))
+      setStructuredAgentSessionHost(host)
+      const published = vi.spyOn(host, 'publishConversationName').mockImplementation(() => {})
+      if (end === 'removed') {
+        remove(ALICE.accountId)
+      } else {
+        // Not accepted yet (the first answer stands), so the teammate may still decline.
+        await bots.update('bot-1', (saved) => ({
+          shares: saved.shares?.map((entry) => ({ ...entry, acceptedAt: undefined }))
+        }))
+        await answerBotShare(
+          bots,
+          {
+            botId: 'bot-1',
+            shareId: 'share-Alice',
+            accountId: ALICE.accountId,
+            answer: 'declined'
+          },
+          3
+        )
+      }
+      expect(published).toHaveBeenCalledWith(ALICE_HOME)
+      expect(retitled).toHaveBeenCalledWith('folder:home', ALICE_HOME)
+      const after = await shown(bot)
+      expect(after.record).toBeUndefined()
+      expect(after.feed ?? null).toBeNull()
+      expect(after.tree).not.toBe('Alice’s Home')
+    }
+  )
+
+  it('keeps a name the owner gave the Home, and never names it from its content', async () => {
+    const { bot, bots, host } = await setup()
+    expect(
+      await rig!.store.compareAndSetConversationName(ALICE_HOME, 'Fix the build', null)
+    ).toBeNull()
+    expect(raw(ALICE_HOME)?.conversationName).toBeUndefined()
+    await host.setUserConversationName(ALICE_HOME, 'Pairing with Alice', 'rename')
+    await nameArrives(bots, 'Alice Lee')
+    expect(await shown(bot)).toEqual(everywhere('Pairing with Alice'))
+    expect(
+      botShareAsker(bot(), { kind: 'bot-share', botId: 'bot-1', accountId: ALICE.accountId })
+    ).toMatchObject({ name: 'Alice Lee' })
+  })
+
+  it('a replaced Home gives up the name an older build saved by email', async () => {
+    const { chats, bots } = await setup('alice@example.com’s Home')
+    await nameArrives(bots, 'Alice Lee')
+    const next = await chats.reset('bot-1', ALICE)
+    expect(rig!.store.getConversation(next)?.conversationName).toBe('Alice Lee’s Home')
+    expect(raw(ALICE_HOME)?.conversationName).toBeUndefined()
+  })
+
+  it('opens a teammate’s Home as it is, with no tab shown, and the owner’s with its tab', async () => {
+    const { chats, showTab } = await setup()
+    expect(await chats.ensure('bot-1', ALICE)).toBe(ALICE_HOME)
+    expect(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId)).toBe(ALICE_HOME)
+    expect(showTab).not.toHaveBeenCalled()
+    expect(await chats.ensure('bot-1', 'owner')).toBe(HOST_TEST_SESSION)
+    expect(showTab).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the very id the share projects as their Home, so their tab is the Home tab', async () => {
+    const { chats, bot } = await setup()
+    // The ids bots.chat.open hands the teammate's tab: on a first open, and after a reset.
+    const isTheirHomeTab = (opened: string) => {
+      const [projected] = botShareListedBots([bot()], {
+        botId: 'bot-1',
+        accountId: ALICE.accountId
+      })
+      expect(projected.chatSessionId).toBe(opened)
+      // The tab opened for it is keyed by that id: the pin, accent and banner read it so.
+      const tab = { contentType: 'agent-session' as const, entityId: opened }
+      expect(isBotHomeTab(tab, projected)).toBe(true)
+      expect(botHomeOfSession(projected, opened)).toBe('owner')
+    }
+    isTheirHomeTab(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId))
+    isTheirHomeTab(await chats.reset('bot-1', ALICE))
+  })
+
+  it('makes no chat for a removed teammate', async () => {
+    const { chats, created, remove } = await setup()
+    remove(ALICE.accountId)
+    await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
+    await expect(chats.ensure('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
+    expect(created).toEqual([])
+  })
+})
+
+describe('whose Home New Home Chat resets', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the choice reads only these fields.
+  const bot = {
+    id: 'bot-1',
+    chatSessionId: 'owner-home',
+    shares: [share(ALICE.accountId, 'Alice', 'alice-home'), share(BO.accountId, 'Bo', 'bo-home')]
+  } as Bot
+  // `alice-home-2` is her Home continued by /clear; its root is the pointer.
+  const rootOf = (id: string) => (id === 'alice-home-2' ? 'alice-home' : id)
+  const of = (input: Partial<Parameters<typeof newHomeChatOf>[0]>) =>
+    newHomeChatOf({ scope: null, bot, caller: undefined, callerBot: null, rootOf, ...input })
+
+  it('a teammate’s share names their own Home, whatever chat the call names', () => {
+    expect(of({ scope: ALICE, caller: 'bo-home', callerBot: bot })).toEqual(ALICE)
+    expect(of({ scope: ALICE, caller: 'owner-home', callerBot: bot })).toEqual(ALICE)
+  })
+
+  it('the agent resets the Home it runs in, by /clear root, and refuses from any other chat', () => {
+    expect(of({ caller: 'alice-home-2', callerBot: bot })).toEqual(ALICE)
+    expect(of({ caller: 'owner-home', callerBot: bot })).toBe('owner')
+    expect(() => of({ caller: 'alice-side', callerBot: bot })).toThrow('own Home Chat')
+    expect(of({})).toBe('owner')
   })
 })

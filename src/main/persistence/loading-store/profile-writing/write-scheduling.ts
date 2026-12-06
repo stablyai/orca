@@ -1,4 +1,5 @@
 import type { StoreRuntimeState } from '../store-runtime-state'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { enqueueWrite } from './primary-state-writes'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -8,13 +9,64 @@ import {
   type WorkspaceSessionOperationListener,
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
-import { ptyBindingGenerationOf } from '../terminal-bindings/pty-binding-generations'
-import type { PartitionEditorViews } from '../workspace-sessions/layout-editor-views'
+import {
+  ptyBindingGenerationOf,
+  ptyBindingGenerationVersion
+} from '../terminal-bindings/pty-binding-generations'
+import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
+
+export type StateWriteOptions = {
+  /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
+  preservesExternalConversationLinks?: boolean
+  /** Set when only this single workspace's external conversation links could have changed. */
+  externalConversationLinksUpdate?: {
+    workspace: { worktreeId: string; sshHostId: ExecutionHostId | null }
+    externalConversations: unknown
+  }
+  /** A folder write changed only its links and write timestamp. */
+  onlyExternalConversationLinks?: true
+  /** Set only when the write leaves every workspace's unread and archived flags unchanged. */
+  preservesUnreadState?: boolean
+  /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
+  preservesWorktreeMetaKeys?: boolean
+}
+
+type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
+
+/** Marks a one-record write that kept its unread and archived flags; a missing record had neither. */
+export function withUnreadStateHint(
+  options: StateWriteOptions | undefined,
+  previous: UnreadFlags | undefined,
+  next: UnreadFlags
+): StateWriteOptions | undefined {
+  return Boolean(previous?.isUnread) === Boolean(next.isUnread) &&
+    Boolean(previous?.isArchived) === Boolean(next.isArchived)
+    ? { ...options, preservesUnreadState: true }
+    : options
+}
+
+export function workspaceLinkWriteOptions(
+  workspace: { worktreeId: string; sshHostId: ExecutionHostId | null },
+  changedExternalConversations: boolean,
+  externalConversations: unknown,
+  orderPreserved = true
+): StateWriteOptions | undefined {
+  if (!orderPreserved) {
+    return undefined
+  }
+  return changedExternalConversations
+    ? { externalConversationLinksUpdate: { workspace, externalConversations } }
+    : { preservesExternalConversationLinks: true }
+}
 
 /** Undefined means any domain may have changed. */
-export type StateWriteListener = (dirtyDomains: readonly string[] | undefined) => void
+export type StateWriteListener = (
+  dirtyDomains: readonly string[] | undefined,
+  options?: StateWriteOptions
+) => void
 /** One host's worktree metadata row before and after a write. */
 export type WorktreeMetaWriteListener = (write: {
   worktreeId: string
@@ -30,7 +82,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
   | 'automationListProjectionCache'
-  | 'pendingAutomationRunsAfter'
+  | 'automationRunsChanges'
   | 'dirtyProfileStateDomains'
   | 'firstPendingSaveAt'
   | 'pendingWrite'
@@ -45,7 +97,7 @@ type WriteSchedulingOperationsRuntime = Pick<
   | 'worktreeMetaWriteListeners'
   | 'workspaceMetadataCursor'
   | 'ptyBindingGenerations'
-  | 'layoutEditorViews'
+  | 'heldLayouts'
   | 'state'
 >
 
@@ -85,12 +137,16 @@ export class WriteSchedulingOperations {
     }
   }
 
-  getPtyBindingGeneration(hostId: ExecutionHostId, leafId: string): number | undefined {
+  getPtyBindingGeneration(hostId: WorkspaceSessionPartitionId, leafId: string): number | undefined {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
   }
 
-  getLayoutEditorViews(hostId: ExecutionHostId): PartitionEditorViews | undefined {
-    return this[writeSchedulingOperationsContext].runtime.layoutEditorViews.get(hostId)
+  getPtyBindingGenerationVersion(): number {
+    return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime)
+  }
+
+  getHeldLayouts(hostId: WorkspaceSessionPartitionId): PartitionHeldLayout | undefined {
+    return this[writeSchedulingOperationsContext].runtime.heldLayouts.get(hostId)
   }
 
   /** Observe save-scheduling writes; callbacks must not throw or block. */
@@ -129,10 +185,11 @@ export class WriteSchedulingOperations {
 export function scheduleSave(
   owner: WriteSchedulingOperations,
   domains: ProfileSaveDomains,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope
+  writtenHostId?: WorkspaceSessionPartitionId,
+  written?: WrittenWorkspaceScope,
+  options?: StateWriteOptions
 ): void {
-  scheduleDomainSave(owner, domains, writtenHostId, written)
+  scheduleDomainSave(owner, domains, writtenHostId, written, options)
 }
 
 /** Startup load, migration and maintenance resume only: their changes span the profile. */
@@ -143,8 +200,9 @@ export function scheduleFullProfileSave(owner: WriteSchedulingOperations): void 
 function scheduleDomainSave(
   owner: WriteSchedulingOperations,
   dirtyDomains: readonly string[] | undefined,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope
+  writtenHostId?: WorkspaceSessionPartitionId,
+  written?: WrittenWorkspaceScope,
+  options?: StateWriteOptions
 ): void {
   const { runtime, writes } = owner[writeSchedulingOperationsContext]
   notifyWorkspaceSessionWritten(
@@ -156,19 +214,25 @@ function scheduleDomainSave(
   )
   for (const listener of runtime.stateWriteListeners) {
     try {
-      listener(dirtyDomains)
+      listener(dirtyDomains, options)
     } catch (error) {
       // The state already changed; one observer's failure must not hide it from the rest or skip its save.
       console.error('[store] state write listener failed:', error)
     }
   }
   runtime.automationListProjectionCache = null
-  // A run list replaced outside the run-delta path saves as a whole row; an older pending delta is stale.
   if (
-    dirtyDomains?.includes('automationRuns') &&
-    runtime.pendingAutomationRunsAfter !== runtime.state.automationRuns
+    !options?.preservesWorktreeMetaKeys &&
+    (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta'))
   ) {
-    runtime.pendingAutomationRunsAfter = undefined
+    invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+  }
+  // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
+  if (
+    (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&
+    !runtime.automationRunsChanges.isTracking(runtime.state.automationRuns)
+  ) {
+    runtime.automationRunsChanges.markReplace()
   }
   const trackedDomains = runtime.dirtyProfileStateDomains
   if (dirtyDomains === undefined) {

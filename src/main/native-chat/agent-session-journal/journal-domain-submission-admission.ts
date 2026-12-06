@@ -20,8 +20,10 @@ import type {
 import {
   journalDomainAdmittedPersonal,
   journalDomainQueueRow,
-  replaceJournalDomainQueueRow
+  replaceJournalDomainQueueRow,
+  type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
+import { retainQueueBatchFallback } from './journal-domain-queue-batch'
 import {
   journalDomainEditLeaseDeadline,
   retireJournalDomainEditHolds
@@ -34,7 +36,11 @@ import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
 } from './journal-domain-submission-columns'
-import { recordJournalConnectorReplies } from './connector-replies/journal-connector-replies'
+import {
+  claimJournalConnectorReplies,
+  recordJournalConnectorReplies,
+  repointJournalConnectorClaim
+} from './connector-replies/journal-connector-replies'
 
 /** Accepted input, queue ownership and attachment claims precede provider dispatch atomically. */
 export function applyJournalDomainSubmission(
@@ -43,7 +49,8 @@ export function applyJournalDomainSubmission(
   target: JournalDomainSubmissionTarget,
   operation: Extract<JournalWriterOperation, { kind: 'submission' }>,
   facts: JournalDomainSubmissionFacts,
-  savedAt: number
+  savedAt: number,
+  batch?: readonly JournalDomainQueueRow[]
 ): JournalDomainSubmissionCommit<AgentJournalCursor> {
   if (!db.isTransaction) {
     throw new Error('journal submission requires its writer transaction')
@@ -72,16 +79,18 @@ export function applyJournalDomainSubmission(
       `a submission ${input.clientMessageId} is already recorded`
     )
   }
-  const selected = operation.consume
-    ? selectJournalDomainSubmissionCard(db, target, operation, facts, savedAt)
-    : input.queuedMessageId === undefined
-      ? null
-      : journalDomainQueueRow(db, target, input.queuedMessageId)
+  const selected =
+    batch?.[0] ??
+    (operation.consume
+      ? selectJournalDomainSubmissionCard(db, target, operation, facts, savedAt)
+      : input.queuedMessageId === undefined
+        ? null
+        : journalDomainQueueRow(db, target, input.queuedMessageId))
   const claims = claimAgentSessionAttachmentsInTransaction(db, {
     stateDirectory,
     sessionId: target.sessionId,
     body: input.body,
-    required: input.origin === 'client' && !operation.consume,
+    required: input.origin === 'client' && !operation.consume && !batch,
     now: savedAt
   })
   const initial = { epoch: target.epoch, sequence: Number(head.last_sequence) }
@@ -132,6 +141,9 @@ export function applyJournalDomainSubmission(
     ...(input.handoverRecorded ? { handoverRecorded: true, acceptedSequence: sequence } : {}),
     ...(familyId !== undefined ? { queuedMessageId: familyId } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
+    ...(input.usageLimitContinuation
+      ? { usageLimitContinuation: input.usageLimitContinuation }
+      : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
     ...(options ? { options } : {})
   }
@@ -160,9 +172,14 @@ export function applyJournalDomainSubmission(
       familyId
     )
   }
-  // A queued card's rows were written with the card; a direct send's are written here.
+  // A queued card's rows were written with the card; a direct send's are written here. A card's
+  // claim moves to the send it was handed over as, and a send again after its claim was released
+  // claims again.
   if (familyId === undefined) {
     recordJournalConnectorReplies(db, target, input.clientMessageId, false, input.body)
+  } else {
+    repointJournalConnectorClaim(db, target, familyId, input.clientMessageId)
+    claimJournalConnectorReplies(db, target, input.clientMessageId, input.body)
   }
   const payload = JSON.stringify(submission)
   advanceJournalDomainSubmissionRevision(db, target, input.clientMessageId, payload)
@@ -200,7 +217,8 @@ export function applyJournalDomainSubmission(
         scope: null,
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
-        options: input.options ?? null
+        options: input.options ?? null,
+        ...(batch ? { batchMessageIds: batch.map(({ card }) => card.messageId) } : {})
       },
       handover: null,
       handoverPlace: null,
@@ -224,20 +242,30 @@ export function applyJournalDomainSubmission(
       ownerFence: input.fence
     })
   }
-  if (selected) {
+  if (batch && selected && familyId !== undefined) {
+    retainQueueBatchFallback(db, target, input, familyId, selected.card)
+  }
+  for (const row of batch ?? (selected ? [selected] : [])) {
     const card = {
-      ...selected.card,
+      ...row.card,
       state: 'dispatched' as const,
       consumedAs: input.clientMessageId,
       holdReason: null,
       returnedReason: null,
       returnedRejection: null
     }
-    replaceJournalDomainQueueRow(db, target, selected, card)
+    replaceJournalDomainQueueRow(db, target, row, card)
     result.cards.push(card)
-    if (retireJournalDomainEditHolds(db, target, [card.messageId])) {
-      result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
-    }
+  }
+  if (
+    result.cards.length &&
+    retireJournalDomainEditHolds(
+      db,
+      target,
+      result.cards.map((card) => card.messageId)
+    )
+  ) {
+    result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
   }
   appendJournalSqlEvent(
     db,

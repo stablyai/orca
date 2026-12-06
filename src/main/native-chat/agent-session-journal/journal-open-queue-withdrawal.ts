@@ -15,7 +15,7 @@ export function withdrawOpeningDerivedQueue(
   let after: [number, string] | undefined
   for (;;) {
     const rows = db
-      .prepare(`SELECT position,message_id,state,revision,payload_json FROM journal_queue_cards
+      .prepare(`SELECT position,message_id,state,revision,payload_json,item_owner_json FROM journal_queue_cards
       INDEXED BY journal_queue_order WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
       ${after ? 'AND (position,message_id)>(?,?)' : ''}
       ORDER BY position,message_id LIMIT 64`)

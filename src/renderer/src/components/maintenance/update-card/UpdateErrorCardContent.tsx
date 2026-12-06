@@ -7,7 +7,8 @@ import {
   Minus,
   Network,
   RotateCw,
-  ShieldAlert
+  ShieldAlert,
+  X
 } from 'lucide-react'
 import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
@@ -25,6 +26,10 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
+  /** 'dismiss' for cards with no status-bar entry to minimize to. */
+  closeKind?: 'minimize' | 'dismiss'
+  /** Label-width actions aligned to the end, with the defer action before the primary. */
+  compactActions?: boolean
   title: string
   summary: string
   /** Optional guidance box between the summary and the raw error output. */
@@ -72,6 +77,8 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
+  closeKind = 'minimize',
+  compactActions = false,
   title,
   summary,
   explainer,
@@ -88,6 +95,11 @@ export function UpdateErrorCardContent({
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
+  const deferButton = deferLabel ? (
+    <Button variant="outline" size="sm" onClick={onClose} className="flex-1">
+      {deferLabel}
+    </Button>
+  ) : null
   const isCompatibility = variant === 'http1Compatibility'
   const isSecurity = variant === 'security'
   const Icon = isCompatibility
@@ -118,9 +130,13 @@ export function UpdateErrorCardContent({
           size="icon"
           className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
           onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+          aria-label={
+            closeKind === 'dismiss'
+              ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
+              : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
+          }
         >
-          <Minus className="size-3.5" />
+          {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
         </Button>
       </div>
 
@@ -166,12 +182,12 @@ export function UpdateErrorCardContent({
             aria-expanded={showDetails}
             aria-controls={detailId}
           >
-            <ChevronRight
-              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
-            />
             {showDetails
               ? t('auto.components.UpdateCard.5194358929', 'Hide details')
               : t('auto.components.UpdateCard.8bc9e17d8f', 'Show details')}
+            <ChevronRight
+              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+            />
           </Button>
           {showDetails ? (
             <div id={detailId} className="rounded-md bg-muted/40 px-3 py-2">
@@ -187,7 +203,8 @@ export function UpdateErrorCardContent({
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <div className="flex gap-2">
+        <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
+          {compactActions && deferButton}
           {primaryAction && (
             <ActionButton
               action={primaryAction}
@@ -195,11 +212,7 @@ export function UpdateErrorCardContent({
               leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
             />
           )}
-          {deferLabel && (
-            <Button variant="outline" size="sm" onClick={onClose} className="flex-1">
-              {deferLabel}
-            </Button>
-          )}
+          {!compactActions && deferButton}
           {secondaryAction && <ActionButton action={secondaryAction} variant="outline" />}
           {releaseUrl && (
             <Button

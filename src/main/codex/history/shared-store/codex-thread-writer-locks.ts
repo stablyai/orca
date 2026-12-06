@@ -26,48 +26,64 @@ type LockHold =
       answer: 'ready'
       stillHeld: () => boolean
       releaseFirst: () => Promise<boolean>
-      release: () => Promise<void>
+      release: (killAfterMs?: number) => Promise<void>
     }
 
 // `no-flock`: the sh helper found no flock(1) to run.
 const HELPER_ANSWERS = new Set(['held', 'idle', 'unknown', 'ready', 'released', 'no-flock'])
 
-async function perlProgram(): Promise<string> {
-  // Not every distro ships /usr/bin/perl (NixOS keeps it elsewhere); the spawn then searches PATH.
-  return (await access('/usr/bin/perl', constants.X_OK).then(
-    () => true,
-    () => false
-  ))
-    ? '/usr/bin/perl'
-    : 'perl'
-}
+// Not every distro ships /usr/bin/perl (NixOS keeps it elsewhere); the spawn then searches PATH.
+const perlProgram = (): Promise<string> =>
+  access('/usr/bin/perl', constants.X_OK).then(
+    () => '/usr/bin/perl',
+    () => 'perl'
+  )
 
-type ProbeSpec = { program: string; args: string[]; env?: NodeJS.ProcessEnv }
+type ProbeSpec = { program: string; args: string[]; env?: NodeJS.ProcessEnv; stdin?: string }
 
 // null when a helper started but gave no usable answer (a timeout, a crash, a spawn error that
 // may pass); `unavailable` only when no helper program exists here.
-async function startProbe(dirs: string[], hold: boolean): Promise<LockHold | null> {
+async function startProbe(
+  dirs: string[],
+  hold: boolean,
+  threadIds: readonly string[] = [],
+  onSpawn?: (pid: number) => void,
+  sweepIds: readonly string[] = [],
+  options: {
+    allowShellFallback?: boolean
+    signal?: AbortSignal
+    perlPath?: string
+    sweepViaStdin?: boolean
+  } = {}
+): Promise<LockHold | null> {
+  options.signal?.throwIfAborted()
+  const sweepViaStdin = !hold && options.sweepViaStdin === true
+  const stdin = sweepViaStdin ? `${sweepIds.map((id) => id.toLowerCase()).join('\n')}\n` : undefined
+  const env = {
+    ...process.env,
+    ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase(),
+    ORCA_CODEX_SWEEP_IDS: sweepViaStdin ? '' : sweepIds.join(',').toLowerCase(),
+    ...(sweepViaStdin ? { ORCA_CODEX_SWEEP_STDIN: '1' } : {})
+  }
+  const run = (spec: ProbeSpec): Promise<LockHold | null> =>
+    runProbe(spec, hold, onSpawn, options.signal)
   if (process.platform === 'win32') {
-    return runProbe(
-      {
-        program: windowsPowerShellPath(),
-        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE],
-        env: {
-          ...process.env,
-          ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
-          ORCA_CODEX_HOLD: hold ? '1' : '0'
-        }
-      },
-      hold
-    )
+    return run({
+      program: windowsPowerShellPath(),
+      args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE],
+      env: { ...env, ORCA_CODEX_THREAD_LOCKS: dirs.join('|'), ORCA_CODEX_HOLD: hold ? '1' : '0' },
+      stdin
+    })
   }
   const args = [hold ? 'hold' : 'sweep', ...dirs]
-  const perl = await runProbe(
-    { program: await perlProgram(), args: ['-e', PERL_PROBE, '--', ...args] },
-    hold
-  )
-  return perl?.answer === 'unavailable'
-    ? runProbe({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args] }, hold)
+  const perl = await run({
+    program: options.perlPath ?? (await perlProgram()),
+    args: ['-e', PERL_PROBE, '--', ...args],
+    env,
+    stdin
+  })
+  return perl?.answer === 'unavailable' && options.allowShellFallback !== false
+    ? run({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env, stdin })
     : perl
 }
 
@@ -77,12 +93,21 @@ function isMissingProgram(error: unknown): boolean {
   return code === 'ENOENT' || code === 'EACCES'
 }
 
-async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null> {
+async function runProbe(
+  spec: ProbeSpec,
+  hold: boolean,
+  onSpawn?: (pid: number) => void,
+  signal?: AbortSignal
+): Promise<LockHold | null> {
+  signal?.throwIfAborted()
   let child: ChildProcessWithoutNullStreams
   try {
-    child = spawnProcess({ ...spec, stdio: 'pipe' })
+    child = spawnProcess({ program: spec.program, args: spec.args, env: spec.env, stdio: 'pipe' })
   } catch (error) {
     return isMissingProgram(error) ? { answer: 'unavailable' } : null
+  }
+  if (child.pid !== undefined) {
+    onSpawn?.(child.pid)
   }
   let failedToStart = false
   const closed = new Promise<null>((resolve) => {
@@ -95,9 +120,12 @@ async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null
   for (const stream of [child.stdin, child.stdout, child.stderr]) {
     stream.on('error', () => {})
   }
+  if (spec.stdin !== undefined) {
+    child.stdin.end(spec.stdin)
+  }
   child.stderr.resume()
-  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
-  // Skips anything a shell profile or warning printed before the helper's own answer.
+  const rl = createInterface({ input: child.stdout })
+  const lines = rl[Symbol.asyncIterator]()
   const nextLine = async (): Promise<string | null> => {
     for (;;) {
       const line = await Promise.race([lines.next(), closed])
@@ -110,25 +138,37 @@ async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null
       }
     }
   }
-  const stop = async (): Promise<void> => {
+  const stop = async (killAfterMs = PROBE_TIMEOUT_MS): Promise<void> => {
+    rl.close()
     child.stdin.end()
-    // One that won't exit is killed, so a later pass never waits on it.
-    const kill = setTimeout(() => child.kill(), PROBE_TIMEOUT_MS)
+    const kill = setTimeout(() => child.kill(), killAfterMs)
     kill.unref?.()
     await closed
     clearTimeout(kill)
   }
-  // Killing the helper releases all it holds, so one that never answers can't keep Codex waiting.
-  // Never once it's ready: a move in progress must not lose its hold.
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
     child.kill()
   }, PROBE_TIMEOUT_MS)
   timer.unref?.()
-  const answer = await nextLine()
-  clearTimeout(timer)
-  // A `ready` read after the kill (still buffered) holds nothing anymore.
+  const onAbort = (): boolean => child.kill()
+  signal?.addEventListener('abort', onAbort, { once: true })
+  let answer: string | null
+  try {
+    answer = await nextLine()
+  } catch (error) {
+    child.kill()
+    await stop()
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+  if (signal?.aborted) {
+    await stop()
+    signal.throwIfAborted()
+  }
   const stillHeld = (): boolean =>
     !timedOut && !child.killed && child.exitCode === null && child.signalCode === null
   if (answer === 'ready' && hold && stillHeld()) {
@@ -137,12 +177,13 @@ async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null
       stillHeld,
       releaseFirst: async () => {
         child.stdin.write('first\n')
-        // Before any move starts, so killing one that never acknowledges loses nothing.
         const ack = setTimeout(() => child.kill(), PROBE_TIMEOUT_MS)
         ack.unref?.()
-        const released = (await nextLine()) === 'released' && stillHeld()
-        clearTimeout(ack)
-        return released
+        try {
+          return (await nextLine()) === 'released' && stillHeld()
+        } finally {
+          clearTimeout(ack)
+        }
       },
       release: stop
     }
@@ -155,6 +196,28 @@ async function runProbe(spec: ProbeSpec, hold: boolean): Promise<LockHold | null
     return null
   }
   return answer === 'held' || answer === 'idle' || answer === 'unknown' ? { answer } : null
+}
+
+export type ThreadLockSweepResult = 'swept' | 'unavailable' | 'unknown'
+
+/** Sweeps named stale locks via stdin under `.coordination.lock`; skips per-lock shell fallback. */
+export async function sweepCodexThreadLockFolder(
+  locksDir: string,
+  sweepIds: readonly string[],
+  options: { signal?: AbortSignal; perlPath?: string } = {}
+): Promise<ThreadLockSweepResult> {
+  if (sweepIds.length === 0) {
+    return 'swept'
+  }
+  const probe = await startProbe([locksDir], false, [], undefined, sweepIds, {
+    allowShellFallback: false,
+    sweepViaStdin: true,
+    ...options
+  })
+  if (probe?.answer === 'unavailable') {
+    return 'unavailable'
+  }
+  return probe?.answer === 'idle' || probe?.answer === 'held' ? 'swept' : 'unknown'
 }
 
 /**
@@ -222,6 +285,31 @@ export async function moveIdleThreadLockFolder(
   } finally {
     await hold.release()
   }
+}
+
+export type ThreadLockFoldersHold = {
+  stillHeld: () => boolean
+  /** Killing the helper also lets go, so `killAfterMs` bounds the release. */
+  release: (killAfterMs?: number) => Promise<void>
+}
+
+// Matches no thread lock's name, so the helper counts none as held.
+const NO_THREAD = '-'
+
+/**
+ * Holds Codex's coordination in every folder, after deleting free thread locks there as Codex does.
+ * No Codex can take a thread lock while it lasts, so any thread lock file left in a folder is held,
+ * or was let go since; callers check each thread's file themselves. Null when it can't be taken.
+ */
+export async function holdThreadLockFolders(
+  locksDirs: string[],
+  /** Gets the helper's PID: killing it lets go of everything it holds. */
+  onSpawn?: (pid: number) => void,
+  /** Only these threads' locks are swept (all when empty), so other threads' are never tried. */
+  sweepIds: readonly string[] = []
+): Promise<ThreadLockFoldersHold | null> {
+  const hold = await startProbe(locksDirs, true, [NO_THREAD], onSpawn, sweepIds)
+  return hold && 'release' in hold && hold.stillHeld() ? hold : null
 }
 
 // A Codex that started meanwhile: a file it opened (Windows) or the folder it recreated mid-swap.

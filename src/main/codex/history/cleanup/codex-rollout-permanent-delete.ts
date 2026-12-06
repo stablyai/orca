@@ -1,312 +1,311 @@
-import { lstat, realpath, rm, stat, unlink } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
-import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { join } from 'node:path'
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { codexDatedRolloutRelativePath } from '../resume/codex-session-resume-home'
+import { codexRolloutThreadId, rolloutNames, rolloutStem } from './codex-rollout-names'
+import {
+  checkFoundRolloutNamesEligible,
+  freedBytesOf,
+  readNames,
+  removeRolloutCopyMarker,
+  unlinkVerifiedRolloutNames,
+  type NameState
+} from './codex-rollout-name-states'
 import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-guard'
+import { legacyCopyAsideNames } from './codex-rollout-legacy-copy-names'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
 import {
-  isOutsideProtectedRoots,
-  resolveProtectedRoots,
-  type ProtectedRoot,
-  type RolloutHomes
-} from './codex-rollout-protected-roots'
+  createCodexWriterLockSession,
+  extractCodexLockIds,
+  type CodexWriterLockSession
+} from './codex-rollout-writer-lock'
+import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import type { RolloutHistoryMode } from './codex-rollout-history-base-header'
+import {
+  createCodexRolloutHistoryReferences,
+  type CodexRolloutHistoryReferences
+} from './codex-rollout-history-references'
+import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
+import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
+import {
+  createBackfillUnlinkGuard,
+  referencedByChild,
+  type RolloutWaitKey
+} from './codex-rollout-unlink-guard'
+import {
+  createCodexRolloutDeleteKeptCounts,
+  resolveCodexSweepReferences,
+  type CodexRolloutDeleteKeptCounts,
+  type RolloutTarget
+} from './codex-rollout-workspace-references'
 
-type RolloutTarget = { agent: AiVaultAgent; filePath: string }
-type DeleteResult = { deleted: number; failed: number; freedBytes: number }
+export { createCodexRolloutDeleteKeptCounts, type CodexRolloutDeleteKeptCounts, type RolloutTarget }
 
-type RolloutName = { path: string; root: string }
+export type DeleteResult = { deleted: number; failed: number; freedBytes: number }
 
-const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
-
-/** One name as found: what it reads (a link's target), and enough to tell if it changed. */
-type NameState = {
-  name: RolloutName
-  path: string
-  isHardLink: boolean
-  /** dev:ino of the file it reads; null for a dangling link. */
-  content: string | null
-  version: string
-  size: number
-  nlink: bigint
+export type CodexRolloutDeleteOptions = {
+  referenceScope?: 'workspace' | 'backfill'
+  writerLocks?: CodexWriterLockSession
+  kept?: CodexRolloutDeleteKeptCounts
+  signal?: AbortSignal
 }
 
-/** The `YYYY/MM/DD/rollout-*.jsonl` stem in one of these homes; archived `.zst` maps to its `.jsonl`. */
-function rolloutStem(homes: readonly string[], filePath: string): string | null {
-  for (const home of homes) {
-    const relativePath = codexDatedRolloutRelativePath(join(home, 'sessions'), filePath)
-    if (relativePath) {
-      return relativePath.replace(/\.zst$/, '')
-    }
-  }
-  return null
-}
+type DeleteOutcome = 'done' | { waitOn: RolloutWaitKey }
 
-/** Codex compresses idle rollouts and history passes link them across homes, so match by name. */
-function rolloutNames(homes: readonly string[], stem: string): RolloutName[] {
-  const parts = stem.split('/')
-  const fileName = parts.at(-1) ?? stem
-  return homes.flatMap((home) => {
-    const sessions = join(home, 'sessions')
-    const archived = join(home, 'archived_sessions')
-    return [
-      { path: join(sessions, ...parts), root: sessions },
-      { path: `${join(sessions, ...parts)}.zst`, root: sessions },
-      { path: join(archived, fileName), root: archived },
-      { path: `${join(archived, fileName)}.zst`, root: archived }
-    ]
-  })
-}
-
-/** Null when absent; throws when it can't be proven absent, is no file, or leaves its home. */
-async function readName(name: RolloutName): Promise<NameState | null> {
-  let entry
-  try {
-    entry = await lstat(name.path, { bigint: true })
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  }
-  if (!entry.isFile() && !entry.isSymbolicLink()) {
-    throw new Error(`Not a rollout file: ${name.path}`)
-  }
-  // A dated folder linked elsewhere puts the name outside this home.
-  const [realFolder, realRoot] = await Promise.all([
-    realpath(dirname(name.path)),
-    realpath(name.root)
-  ])
-  if (!isPathInsideOrEqual(realRoot, realFolder)) {
-    throw new Error(`Rollout outside its Codex home: ${name.path}`)
-  }
-  const target = entry.isSymbolicLink()
-    ? await stat(name.path, { bigint: true }).catch((error: unknown) => {
-        if (isDefinitiveAbsence(error)) {
-          return null
-        }
-        throw error
-      })
-    : entry
-  return {
-    name,
-    path: name.path,
-    isHardLink: entry.isFile(),
-    // Some filesystems report inode 0 for every file: those names are checked one by one.
-    content: target
-      ? target.ino === 0n
-        ? `path:${name.path}`
-        : `${target.dev}:${target.ino}`
-      : null,
-    version: [
-      entry.ino,
-      entry.size,
-      entry.mtimeNs,
-      target?.ino,
-      target?.size,
-      target?.mtimeNs
-    ].join(':'),
-    size: Number(target?.size ?? 0n),
-    nlink: entry.nlink
-  }
-}
-
-async function readNames(names: readonly RolloutName[]): Promise<NameState[]> {
-  const states: NameState[] = []
-  for (const name of names) {
-    const state = await readName(name)
-    if (state) {
-      states.push(state)
-    }
-  }
-  return states
-}
-
-async function removeName(
-  path: string,
-  protectedRoots: readonly ProtectedRoot[]
-): Promise<boolean> {
-  try {
-    if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
-      return false
-    }
-    // Unlink only ever removes the name: never a folder, never a link's target.
-    await unlink(path)
-    return true
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return false
-    }
-    throw error
-  }
-}
-
-/** Space returns only when a file's last link goes, so each file counts once and only then. */
-function freedBytesOf(removed: readonly NameState[]): number {
-  const linksByContent = new Map<string, { state: NameState; removed: number }>()
-  for (const state of removed) {
-    if (state.isHardLink && state.content) {
-      const tally = linksByContent.get(state.content) ?? { state, removed: 0 }
-      tally.removed += 1
-      linksByContent.set(state.content, tally)
-    }
-  }
-  let bytes = 0
-  for (const { state, removed: count } of linksByContent.values()) {
-    if (BigInt(count) >= state.nlink) {
-      bytes += state.size
-    }
-  }
-  return bytes
-}
-
-/**
- * Codex holds `thread-writer-locks/<thread id>.lock` while a process has the thread open, also
- * after a resume that hasn't written a turn yet; deleting then would cut off every later turn.
- * Codex versions that keep no locks give no such proof, so their rollouts are kept.
- */
-async function isOpenInCodex(homes: readonly string[], stem: string): Promise<boolean> {
-  // A reverted thread's name carries its thread id and its rollout id: either can be the lock's.
-  const ids = basename(stem).toLowerCase().match(UUID_PATTERN) ?? []
-  if (ids.length === 0) {
-    return true
-  }
-  let keepsLocks = false
-  for (const home of homes) {
-    const locks = join(home, 'thread-writer-locks')
-    for (const id of ids) {
-      try {
-        await lstat(join(locks, `${id}.lock`))
-        return true
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          return true
-        }
-      }
-    }
-    keepsLocks ||= await lstat(locks).then(
-      (entry) => entry.isDirectory(),
-      () => false
-    )
-  }
-  return !keepsLocks
-}
-
-async function removeCopyMarker(
-  path: string,
-  protectedRoots: readonly ProtectedRoot[]
-): Promise<void> {
-  if (await isOutsideProtectedRoots(path, protectedRoots)) {
-    await rm(path, { force: true })
-  }
+type DeleteRolloutContext = {
+  listHomes: () => Promise<RolloutHomes>
+  shouldDelete: (target: RolloutTarget) => Promise<boolean>
+  stillAllowed: () => Promise<boolean>
+  writerLocks: CodexWriterLockSession
+  references: CodexRolloutHistoryReferences | null
+  historyModes: ReadonlyMap<string, RolloutHistoryMode>
+  result: DeleteResult
+  kept: CodexRolloutDeleteKeptCounts
+  deletedPaths: string[]
+  released: RolloutWaitKey[]
+  signal?: AbortSignal
 }
 
 async function deleteRollout(
   target: RolloutTarget,
-  listHomes: () => Promise<RolloutHomes>,
-  shouldDelete: (target: RolloutTarget) => Promise<boolean>,
-  result: DeleteResult,
-  deletedPaths: string[]
-): Promise<void> {
+  ctx: DeleteRolloutContext
+): Promise<DeleteOutcome> {
+  ctx.signal?.throwIfAborted()
   const release = await holdCodexRolloutForDeletion(target.filePath)
   try {
-    // Listed under the hold: an account added since the sweep began may already hold a link.
-    const listed = await listHomes()
+    ctx.signal?.throwIfAborted()
+    const listed = await ctx.listHomes()
     const { homes } = listed
     const stem = rolloutStem(homes, target.filePath)
     if (!stem) {
-      result.failed += 1
-      return
+      ctx.kept.invalidStem += 1
+      ctx.result.failed += 1
+      return 'done'
     }
-    const names = rolloutNames(homes, stem)
-    if (await isOpenInCodex(homes, stem)) {
-      return
+    if (await ctx.writerLocks.isOpen(homes, stem, ctx.signal)) {
+      ctx.kept.openInCodex += 1
+      return 'done'
     }
-    // After the open check: a chat still open never reads the import folder (which can start WSL).
+    const names = [
+      ...rolloutNames(homes, stem),
+      ...legacyCopyAsideNames(resolveOrcaManagedCodexHomePath(), stem)
+    ]
     const protectedRoots = await resolveProtectedRoots(listed, stem)
+    const rolloutId = codexPhysicalRolloutId(stem)
+    const threadId = codexRolloutThreadId(stem)
+    if (!rolloutId) {
+      ctx.kept.invalidStem += 1
+      return 'done'
+    }
+    const references = ctx.historyModes.get(rolloutId) === 'legacy' ? null : ctx.references
+    if (references) {
+      if (!(await references.scan(homes))) {
+        const reasons = (await references.getIncompleteReasons?.()) ?? []
+        if (reasons.includes('emptyPlainWithCompressedSibling')) {
+          ctx.kept.emptyPlainWithCompressedSibling += 1
+        }
+        if (reasons.includes('archiveRestoredDuringScan')) {
+          ctx.kept.archiveRestoredDuringScan += 1
+        }
+        if (reasons.length === 0 || reasons.includes('readError')) {
+          ctx.kept.forkIndexIncomplete += 1
+        }
+        return 'done'
+      }
+      const waiting = await referencedByChild(references, rolloutId, threadId)
+      if (waiting) {
+        return waiting
+      }
+    }
     const found = await readNames(names)
-    // Every name, every extension: a chat resumed or still written anywhere keeps them all.
-    const checked = new Set<string>()
-    for (const state of found) {
-      if (state.content === null || checked.has(state.content)) {
-        continue
+    const eligibility = await checkFoundRolloutNamesEligible(found, (filePath) =>
+      ctx.shouldDelete({ agent: 'codex', filePath })
+    )
+    if (eligibility !== 'eligible') {
+      if (eligibility === 'ineligible') {
+        ctx.kept.ineligible += 1
+      } else if (found.length > 0) {
+        ctx.kept.unreadable += 1
       }
-      checked.add(state.content)
-      if (!(await shouldDelete({ agent: 'codex', filePath: state.path }))) {
-        return
-      }
+      return 'done'
     }
-    if (checked.size === 0) {
-      return
-    }
-    // Reading takes a while: a name that appeared or changed meanwhile means the chat is in use.
     const current = await readNames(names)
     const versions = new Map(found.map((state) => [state.path, state.version]))
     if (
       current.length !== found.length ||
       current.some((state) => versions.get(state.path) !== state.version)
     ) {
-      return
+      ctx.kept.changedMidCheck += 1
+      return 'done'
+    }
+    const unlinkGuard = references?.refresh
+      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
+      : undefined
+    if (!unlinkGuard && !(await ctx.stillAllowed())) {
+      ctx.kept.stillAllowedFalse += 1
+      return 'done'
     }
     const removed: NameState[] = []
-    // Links first: removing a link's target first would read as the link having changed.
-    const order = [...found].sort((a, b) => Number(a.isHardLink) - Number(b.isHardLink))
-    try {
-      for (const { name } of order) {
-        const state = await readName(name)
-        if (!state) {
-          continue
-        }
-        // Checked once more right before its own unlink: a resume opens or writes one name.
-        if (state.version !== versions.get(name.path) || (await isOpenInCodex(homes, stem))) {
-          return
-        }
-        // A name reached into the import folder stays: the user's copy survives there anyway.
-        if (await removeName(state.path, protectedRoots)) {
-          removed.push(state)
-          deletedPaths.push(state.path)
-        }
+    const { outcome } = await unlinkVerifiedRolloutNames({
+      found,
+      versions,
+      protectedRoots,
+      isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
+      ...unlinkGuard,
+      signal: ctx.signal,
+      onRemoved: (state) => {
+        removed.push(state)
+        ctx.deletedPaths.push(state.path)
       }
-    } finally {
-      result.freedBytes += freedBytesOf(removed)
+    }).finally(() => {
+      ctx.result.freedBytes += freedBytesOf(removed)
+    })
+    if (typeof outcome === 'object') {
+      return outcome
+    }
+    if (outcome !== 'ok' && outcome !== 'protected') {
+      ctx.kept[outcome] += 1
+      return 'done'
     }
     if (removed.length === 0) {
-      return
+      if (outcome === 'protected') {
+        ctx.kept.protectedRoot += 1
+      }
+      return 'done'
     }
-    result.deleted += 1
-    // A name another process links meanwhile is a fresh candidate for the next sweep's full checks.
-    await removeCopyMarker(
+    ctx.result.deleted += 1
+    if (ctx.references && (await readNames(names)).length === 0) {
+      const { base, attachedParent } = await ctx.references.forget(rolloutId, threadId)
+      if (base) {
+        ctx.released.push(`rollout:${base}`)
+      }
+      if (attachedParent) {
+        ctx.released.push(`attached:${attachedParent}`)
+      }
+    }
+    await removeRolloutCopyMarker(
       join(resolveOrcaManagedCodexHomePath(), '.orca-session-copies', `${stem}.json`),
       protectedRoots
     ).catch(() => undefined)
   } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
     console.warn('[workspace-cleanup] Failed to delete Codex rollout:', target.filePath, error)
-    result.failed += 1
+    ctx.result.failed += 1
   } finally {
     release()
   }
+  return 'done'
 }
 
-/**
- * Deletes each Codex rollout under every name it has in the listed homes, for good. `shouldDelete` is
- * asked once per distinct file right before removal; false keeps every name of that rollout.
- */
+/** Deletes one deleted workspace's Codex rollouts per workspace/thread with zero global walk. */
+export function deleteWorkspaceCodexRollouts(
+  targets: readonly RolloutTarget[],
+  shouldDelete: (target: RolloutTarget) => Promise<boolean>,
+  listHomes: () => Promise<RolloutHomes>,
+  stillAllowed: () => Promise<boolean> = async () => true,
+  options: Omit<CodexRolloutDeleteOptions, 'referenceScope'> = {}
+): Promise<DeleteResult> {
+  return deleteCodexRolloutsPermanently(targets, shouldDelete, listHomes, undefined, stillAllowed, {
+    ...options,
+    referenceScope: 'workspace'
+  })
+}
+
+/** Deletes Codex rollouts across owned homes (`workspace` local check or `backfill` one-shot scan). */
 export async function deleteCodexRolloutsPermanently(
   targets: readonly RolloutTarget[],
   shouldDelete: (target: RolloutTarget) => Promise<boolean>,
-  listHomes: () => Promise<RolloutHomes>
+  listHomes: () => Promise<RolloutHomes>,
+  sweepReferences?: CodexRolloutHistoryReferences,
+  stillAllowed: () => Promise<boolean> = async () => true,
+  options: CodexRolloutDeleteOptions = {}
 ): Promise<DeleteResult> {
   const result: DeleteResult = { deleted: 0, failed: 0, freedBytes: 0 }
-  const deletedPaths: string[] = []
-  for (const target of targets) {
-    await deleteRollout(target, listHomes, shouldDelete, result, deletedPaths)
+  if (targets.length === 0) {
+    return result
   }
-  await invalidateDeletedAiVaultSessionPaths(deletedPaths)
-  if (deletedPaths.length > 0) {
-    forgetCodexHistoryDiskUsage()
+  const deletedPaths: string[] = []
+  const kept = options.kept ?? createCodexRolloutDeleteKeptCounts()
+  const referenceScope = options.referenceScope ?? 'backfill'
+  const writerLocks = options.writerLocks ?? createCodexWriterLockSession()
+  const historyModes = new Map<string, RolloutHistoryMode>()
+  let ownedReferences: CodexRolloutHistoryReferences | null = null
+
+  try {
+    const initialHomes: readonly string[] = await listHomes()
+      .then(({ homes }) => homes)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        return []
+      })
+    if (initialHomes.length > 0) {
+      const sweepIds = targets.flatMap((target) => extractCodexLockIds(target.filePath))
+      await writerLocks.prepare(initialHomes, sweepIds, options.signal)
+    }
+    const resolved = await resolveCodexSweepReferences({
+      referenceScope,
+      targets,
+      homes: initialHomes,
+      historyModes,
+      sweepReferences,
+      isOpen: async (homes, filePath) => {
+        const stem = rolloutStem(homes, filePath)
+        return !stem || writerLocks.isOpen(homes, stem, options.signal)
+      },
+      createBackfillReferences: () =>
+        createCodexRolloutHistoryReferences(codexRolloutHistoryCachePath(), options.signal),
+      signal: options.signal
+    })
+    ownedReferences = resolved.ownedReferences
+
+    let pending = [...targets]
+    const waiting = new Map<RolloutWaitKey, RolloutTarget[]>()
+    while (pending.length > 0) {
+      const released: RolloutWaitKey[] = []
+      const ctx: DeleteRolloutContext = {
+        listHomes,
+        shouldDelete,
+        stillAllowed,
+        writerLocks,
+        references: resolved.references,
+        historyModes,
+        result,
+        kept,
+        deletedPaths,
+        released,
+        signal: options.signal
+      }
+      for (const target of pending) {
+        const outcome = await deleteRollout(target, ctx)
+        if (outcome !== 'done') {
+          const list = waiting.get(outcome.waitOn) ?? []
+          list.push(target)
+          waiting.set(outcome.waitOn, list)
+        }
+      }
+      const next = new Set<RolloutTarget>()
+      for (const key of released) {
+        for (const target of waiting.get(key) ?? []) {
+          next.add(target)
+        }
+        waiting.delete(key)
+      }
+      pending = [...next]
+    }
+    for (const [key, stillWaiting] of waiting) {
+      kept[key.startsWith('attached:') ? 'attachedChild' : 'forkReferenced'] += stillWaiting.length
+    }
+  } finally {
+    if (ownedReferences) {
+      await ownedReferences.save()
+    }
+    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
+    if (deletedPaths.length > 0) {
+      forgetCodexHistoryDiskUsage()
+    }
   }
   return result
 }

@@ -1,18 +1,20 @@
 import { toast } from 'sonner'
-import { Lightbulb } from 'lucide-react'
+import { ArrowRight, Lightbulb } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { getEffectiveBrowserMemorySaverHours } from '../../../../shared/browser/guest-lifecycle/browser-memory-saver'
-import { withPerfNoticeOff } from '../../../../shared/perf-notices/perf-notice-settings'
 import { recordPerfNoticeShown, snoozePerfNotice } from './perf-notice-ledger'
+import { setPerfNoticeOff } from './perf-notice-opt-out'
 
-export type PerfNotice = { id: 'hidden-browser-tabs'; count: number; hours: number }
+export type PerfNotice =
+  | { id: 'hidden-browser-tabs'; count: number; hours: number }
+  | { id: 'disk-almost-full' }
 
 type Copy = {
   title: string
   description: string
-  action?: { label: string; onClick: () => void }
+  action?: { label: React.ReactNode; onClick: () => void }
 }
 
 /** The hours Memory Saver will use once on, so the copy matches what the button does. */
@@ -57,6 +59,33 @@ function copyFor(notice: PerfNotice): Copy {
               .updateSettings({ browserGuestWorktreeRetentionBudget: true })
         }
       }
+    case 'disk-almost-full':
+      return {
+        title: translate('perfNotices.disk.title', 'Your disk is almost full'),
+        description: translate(
+          'perfNotices.disk.description',
+          'Find workspaces you no longer need in Settings > Workspace Cleanup.'
+        ),
+        action: {
+          // Why: the arrow marks a button that opens another page, as Orca's other "go to" buttons do.
+          label: (
+            <span className="inline-flex items-center gap-1.5">
+              {translate('perfNotices.disk.reviewOld', 'Review old workspaces')}
+              <ArrowRight className="size-3.5" aria-hidden />
+            </span>
+          ),
+          onClick: () => {
+            const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+            // Why: the full disk is this machine's, even when Settings last showed a remote host.
+            openSettingsTarget({
+              pane: 'workspace-cleanup',
+              repoId: null,
+              hostScope: { kind: 'local' }
+            })
+            openSettingsPage()
+          }
+        }
+      }
   }
 }
 
@@ -78,10 +107,7 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     action: copy.action,
     cancel: {
       label: translate('perfNotices.dontShowAgain', "Don't show again"),
-      onClick: () => {
-        const { settings, updateSettings } = useAppStore.getState()
-        void updateSettings({ perfNoticesOff: withPerfNoticeOff(settings, id, true) })
-      }
+      onClick: () => setPerfNoticeOff(id, true)
     },
     // Why: the close button is "not now": the notice stays quiet for its snooze window.
     onDismiss: () => snoozePerfNotice(id, Date.now())

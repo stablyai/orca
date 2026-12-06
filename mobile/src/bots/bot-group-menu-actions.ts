@@ -1,4 +1,5 @@
-import { Bot as BotIcon, Users } from 'lucide-react-native'
+import type { ReactNode } from 'react'
+import { ArrowUpDown, Bot as BotIcon, Users } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -6,15 +7,20 @@ type Translate = ReturnType<typeof useMobileTranslation>
 
 // Each choice opens another sheet or alert, so it runs once this menu's native modal has unmounted.
 
-/** The Bots "+" menu, as the desktop's: New bot, and New group once this computer has two bots. */
+/** Whether a host's Bots "+" offers New group, on Home and on the computer's page alike. `botCount` is the
+ *  host's whole roster, not the search-filtered rows: search never changes who can join. */
+export function canCreateBotGroup(host: { takesGroups: boolean; botCount: number }): boolean {
+  // A group needs two bots to talk to each other.
+  return host.takesGroups && host.botCount >= 2
+}
+
+/** The Bots "+" menu, as the desktop's: New bot, and New group where `canCreateBotGroup` (hidden, not dimmed). */
 export function botCreateMenuActions(input: {
   t: Translate
-  /** The host's whole roster, not the search-filtered rows: search never changes who can join. */
-  botCount: number
-  /** The paired computer: groups are its bots' alone. */
-  hostLabel: string
   onNewBot: () => void
-  onNewGroup: () => void
+  onNewGroup: (() => void) | null
+  /** Only while the computer sorts its bots Manual, as the desktop drags only then. */
+  onReorder: (() => void) | null
 }): ActionSheetAction[] {
   const { t } = input
   return [
@@ -24,32 +30,48 @@ export function botCreateMenuActions(input: {
       closeBeforePress: true,
       onPress: input.onNewBot
     },
-    {
-      label: t('bots.groups.newGroup', 'New group'),
-      icon: Users,
-      // A group needs two bots to talk to each other.
-      disabled: input.botCount < 2,
-      ...(input.botCount < 2
-        ? {
-            hint: t('bots.groups.needsTwoBots', 'Needs 2 bots on {{host}}', {
-              host: input.hostLabel
-            })
+    ...(input.onNewGroup
+      ? [
+          {
+            label: t('bots.groups.newGroup', 'New group'),
+            icon: Users,
+            closeBeforePress: true,
+            onPress: input.onNewGroup
           }
-        : {}),
-      closeBeforePress: true,
-      onPress: input.onNewGroup
-    }
+        ]
+      : []),
+    ...(input.onReorder
+      ? [
+          {
+            label: t('bots.section.reorder', 'Reorder…'),
+            icon: ArrowUpDown,
+            closeBeforePress: true,
+            onPress: input.onReorder
+          }
+        ]
+      : [])
   ]
 }
 
-/** A group row's long-press menu, as the desktop's row menu. */
+/** A group row's long-press menu, as the desktop's row menu; in the room, New thread leads it as on
+ *  the desktop's + menu. */
 export function botGroupMenuActions(input: {
   t: Translate
+  newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, onDelete } = input
+  const { t, newThread, onDelete } = input
   return [
+    ...(newThread
+      ? [
+          {
+            label: t('bots.groups.newThreadTab', 'New thread'),
+            status: t('bots.groups.newThreadHint', 'starts fresh'),
+            ...newThread
+          }
+        ]
+      : []),
     {
       label: t('bots.groups.manageMembersMenu', 'Manage members…'),
       closeBeforePress: true,

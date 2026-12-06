@@ -37,6 +37,12 @@
   background-color: transparent;
 }
 
+/* Why: under forced colors the theme already paints OS colors; opting out keeps the DOM renderer's
+   ANSI colors and cursor, matching the WebGL canvas the browser cannot recolor. */
+.xterm .xterm-screen {
+  forced-color-adjust: none;
+}
+
 /* Round DOM scrollbar thumbs; xterm’s square default has no configuration option. */
 .xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
   border-radius: 4px;
@@ -57,12 +63,46 @@
   visibility: hidden;
 }
 
-/* Divider: the element is a wide transparent hit area; the visible line is
-   drawn by ::after so that setting `background` on the element never hides it. */
-.pane-divider.is-vertical,
+/* Divider (pre-E′ look): a line between split terminal panes, drawn by ::after so that setting
+   `background` on the element never hides it. Settings own the color (--orca-terminal-divider-color, set on
+   the terminal container) and thickness (--orca-terminal-divider-thickness, set on the pane root); the values
+   here are the defaults. ::before is an invisible grab area reaching into one
+   neighbor: right of a vertical line (the left pane's scrollbar is on its right edge) and above a
+   horizontal line (the lower pane's drag handle is on its top edge). */
+:root {
+  --orca-terminal-divider-color: #d4d4d8;
+}
+
+.dark {
+  --orca-terminal-divider-color: #3f3f46;
+}
+
+.pane-divider {
+  --divider-thickness: var(--orca-terminal-divider-thickness, 3px);
+  z-index: 11;
+  background: transparent;
+}
+
+.pane-divider.is-vertical {
+  width: var(--divider-thickness);
+}
+
 .pane-divider.is-horizontal {
-  --divider-thickness: 4px;
-  background: transparent !important;
+  height: var(--divider-thickness);
+}
+
+.pane-divider::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.pane-divider.is-vertical::before {
+  right: calc(-1 * var(--divider-grab-reach, 7px));
+}
+
+.pane-divider.is-horizontal::before {
+  top: calc(-1 * var(--divider-grab-reach, 7px));
 }
 
 .pane-divider::after {
@@ -71,36 +111,135 @@
   /* The line extends into perpendicular dividers for the visual join; the parent divider owns those hits. */
   pointer-events: none;
   border-radius: 1px;
-  background: var(--orca-terminal-divider-color, transparent);
+  background: var(--orca-terminal-divider-color);
   transition: background 100ms ease;
 }
 
+/* Negative insets on the cross axis extend the line into perpendicular dividers so that intersecting
+   splits visually connect (├ not |-). */
 .pane-divider.is-vertical::after {
-  /* Negative insets on the cross axis extend the line into perpendicular
-     divider hit zones so that intersecting splits visually connect (├ not |-). */
-  top: calc(-1 * var(--divider-extension, 5px));
-  bottom: calc(-1 * var(--divider-extension, 5px));
-  left: 50%;
-  width: var(--divider-thickness);
-  transform: translateX(-50%);
+  top: calc(-0.5 * var(--divider-thickness));
+  bottom: calc(-0.5 * var(--divider-thickness));
+  left: 0;
+  right: 0;
 }
 
 .pane-divider.is-horizontal::after {
-  left: calc(-1 * var(--divider-extension, 5px));
-  right: calc(-1 * var(--divider-extension, 5px));
-  top: 50%;
-  height: var(--divider-thickness);
-  transform: translateY(-50%);
+  left: calc(-0.5 * var(--divider-thickness));
+  right: calc(-0.5 * var(--divider-thickness));
+  top: 0;
+  bottom: 0;
 }
 
-.pane-divider.is-vertical:hover::after,
-.pane-divider.is-vertical.is-dragging::after,
-.pane-divider.is-horizontal:hover::after,
-.pane-divider.is-horizontal.is-dragging::after {
-  background: var(
-    --orca-terminal-divider-color-strong,
-    var(--orca-terminal-divider-color, transparent)
-  );
+/* Crossing a divider should not flash it; the highlight waits for a resting pointer, a drag shows it at once. */
+.pane-divider:hover::after {
+  background: var(--orca-terminal-divider-color-strong, var(--orca-terminal-divider-color));
+  transition-delay: var(--divider-hover-delay, 200ms);
+}
+
+/* Dropping the transition also cancels a hover delay still pending from a quick grab. */
+.pane-divider.is-dragging::after {
+  background: var(--orca-terminal-divider-color-strong, var(--orca-terminal-divider-color));
+  transition: none;
+}
+
+/* Each tab group is one square card; split terminal panes inside it share that card and divide
+   with the divider lines above. A zoomed terminal pane fills the root edge to edge instead. */
+.terminal-pane-root {
+  background: var(--orca-pane-surface);
+}
+
+/* Split panes paint their own surface so one pane (a native chat) can clear it while its neighbors keep theirs;
+   the root paints once for a lone or zoomed pane. One paint per pixel: a translucent surface must not stack. */
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+  background: transparent;
+}
+
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
+  background: var(--orca-pane-surface);
+}
+
+.pane-card-slot {
+  background: transparent;
+}
+
+/* Pre-E′ look: groups draw no visible card border; split lines and tab-group seams separate them. The 1px box stays
+   (transparent) because the flush-edge overhang and the grid fit count it (terminal-group-grid-sizes.ts). */
+.pane-card,
+.terminal-pane-root:not([data-pane-zoomed]) {
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+
+.terminal-pane-root:not([data-pane-zoomed]) {
+  overflow: hidden;
+}
+
+/* Forced colors collapse border tints to one color, so distinguish the focused card/pane with Highlight. */
+@media (forced-colors: active) {
+  .pane-card[data-active-pane],
+  .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes),
+  .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane[data-active-pane] {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  [data-unfocused-split-group]
+    :is(
+      .pane-card[data-active-pane],
+      .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes),
+      .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane[data-active-pane]
+    ) {
+    border-color: CanvasText;
+    outline: none;
+  }
+
+  /* One group: focus is unambiguous, so no outline. Split groups keep it to mark the focused group. */
+  [data-single-group-frame]
+    :is(
+      .pane-card[data-active-pane],
+      .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes)
+    ) {
+    border-color: transparent;
+    outline: none;
+  }
+
+  /* The themed divider color is forced to Canvas, which matches the panes; keep the line visible. */
+  .pane-divider::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  /* Flush groups overhang their clip by 1px on the right, bottom and left (below), so inset the outline past
+     that overhang to keep all 2px of it visible. */
+  [data-flush-edges]
+    :is(
+      .pane-card[data-active-pane],
+      .terminal-pane-root:not([data-pane-zoomed]):not(.has-multiple-panes)
+    ) {
+    outline-offset: -3px;
+  }
+
+  /* Hover and drag would otherwise restore a configured color that can match the OS canvas. */
+  .pane-divider:is(:hover, .is-dragging)::after {
+    background: Highlight;
+  }
+}
+
+/* Every group's borderless card overhangs its clip by its border on the right, bottom and left edges, so no
+   double border shows at seams (tab-group-frame.ts). The grid fit counts this overhang (terminal-group-grid-sizes.ts). */
+[data-flush-edges] :is(.pane-card, .terminal-pane-root:not([data-pane-zoomed])) {
+  margin-right: -1px;
+  margin-bottom: -1px;
+  margin-left: -1px;
+}
+
+/* Activity is a full app page: its portaled terminal sits flush, not in a pane card. */
+[data-activity-terminal-slot-id] .terminal-pane-root:not([data-pane-zoomed]) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .pane-drag-handle {
@@ -136,11 +275,6 @@
   opacity: 1;
 }
 
-/* An open orchestration panel (z 15) would otherwise hide this pane's drag strip. */
-.pane:has(> [data-orchestration-crew] > aside) .pane-drag-handle {
-  z-index: 16;
-}
-
 .pane-drag-handle:active {
   cursor: grabbing;
 }
@@ -163,20 +297,10 @@
   animation: pane-focus-rim-flash 1.5s ease-out forwards;
 }
 
-.pane[data-terminal-attention] .xterm-container {
-  box-shadow: none;
-}
-
-.pane[data-terminal-attention] .xterm-container::after {
-  content: '';
-  position: absolute;
+.pane-card.pane-focus-rim-flash::before,
+.terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
   inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  border-radius: 2px;
-  box-shadow:
-    inset 0 0 0 1.5px color-mix(in srgb, var(--terminal-pane-locate) 64%, transparent),
-    inset 0 0 0 3px color-mix(in srgb, var(--terminal-pane-locate) 18%, transparent);
+  border-radius: 0;
 }
 
 @keyframes pane-focus-rim-flash {
@@ -210,7 +334,7 @@
   z-index: 9999;
   background: rgba(59, 130, 246, 0.2);
   border: 2px solid rgba(59, 130, 246, 0.5);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   pointer-events: none;
 }
 
@@ -227,8 +351,25 @@
 }
 
 :root {
-  --orca-pane-title-height: 24px;
+  --orca-pane-title-height: var(--pane-card-header-height);
+}
+
+:root {
   --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-dark-active-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-dark-placeholder);
+  --orca-pane-title-input-fg: var(--terminal-pane-title-on-dark-input-fg);
+  --orca-pane-title-placeholder: var(--terminal-pane-title-on-dark-placeholder);
+  --orca-pane-title-button-fg: var(--terminal-pane-title-on-dark-button-fg);
+  --orca-pane-title-button-hover-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
+  --orca-pane-title-input-bg: var(--terminal-pane-title-on-dark-input-bg);
+  --orca-pane-title-separator: var(--terminal-pane-title-on-dark-separator);
+}
+
+[data-pane-title-surface='dark'] {
+  --orca-pane-title-fg: var(--terminal-pane-title-on-dark-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-dark-active-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-dark-placeholder);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-dark-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-dark-placeholder);
   --orca-pane-title-button-fg: var(--terminal-pane-title-on-dark-button-fg);
@@ -239,6 +380,8 @@
 
 [data-pane-title-surface='light'] {
   --orca-pane-title-fg: var(--terminal-pane-title-on-light-fg);
+  --orca-pane-title-active-fg: var(--terminal-pane-title-on-light-active-fg);
+  --orca-pane-title-sub-label: var(--terminal-pane-title-on-light-placeholder);
   --orca-pane-title-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --orca-pane-title-placeholder: var(--terminal-pane-title-on-light-placeholder);
   --orca-pane-title-button-fg: var(--terminal-pane-title-on-light-button-fg);
@@ -264,14 +407,95 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  font-size: 13px;
-  font-family: var(--font-mono);
-  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.52));
-  background: var(--orca-pane-title-bg, #000);
-  border-bottom: 1px solid var(--orca-pane-title-separator, rgb(255 255 255 / 0.06));
+  padding: 0 8px 0 var(--pane-padding-x, 4px);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-family: var(--font-sans);
+  color: var(--orca-pane-title-fg, rgb(255 255 255 / 0.49));
   pointer-events: auto;
   user-select: none;
+  /* Narrow panes drop the sub-label and actions first, then the title (kept in its tooltip). */
+  container-type: inline-size;
+}
+
+.pane-title-bar[data-split] {
+  --orca-pane-title-button-fg: var(--orca-pane-title-fg);
+}
+
+.pane-title-bar[data-split] .pane-title-main {
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+
+.pane-title-labels {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  column-gap: 6px;
+  row-gap: 4px;
+  min-width: 0;
+  height: var(--orca-pane-title-height);
+  overflow: hidden;
+}
+
+.pane-title-bar[data-split] .pane-title-labels:has(~ .pane-title-recent-images) {
+  flex: 1 1 auto;
+  min-width: min(40%, calc(var(--spacing) * 16));
+}
+
+.pane-title-bar[data-split] .pane-title-text {
+  flex: 0 1 auto;
+  max-width: 100%;
+  height: var(--orca-pane-title-height);
+}
+
+/* currentColor agent icons in the lead follow the title's color. */
+.pane-title-bar[data-active-pane] :is(.pane-title-text, .pane-title-lead) {
+  color: var(--orca-pane-title-active-fg);
+}
+
+.pane-title-lead {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.78;
+}
+
+.pane-title-sub {
+  /* Wraps onto the clipped second line once fewer than 48px remain, so the sub-label drops out whole instead of shrinking to a stub or stealing space from the title. */
+  flex: 1 0 calc(var(--spacing) * 12);
+  min-width: 0;
+  height: var(--orca-pane-title-height);
+  line-height: var(--orca-pane-title-height);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--orca-pane-title-sub-label);
+}
+
+@container (max-width: 120px) {
+  .pane-title-sub,
+  .pane-title-actions,
+  .pane-title-recent-images {
+    display: none;
+  }
+}
+
+@container (max-width: 64px) {
+  .pane-title-bar[data-split] .pane-title-lead + .pane-title-labels,
+  .pane-title-bar[data-split] .pane-title-drag-handle {
+    display: none;
+  }
+
+  .pane-title-lead {
+    gap: 2px;
+  }
 }
 
 .pane-title-drag-handle {
@@ -364,8 +588,6 @@
 }
 
 .pane-title-bar[data-chromeless] {
-  background: transparent;
-  border-bottom: none;
   padding: 0 2px;
   pointer-events: none;
 }
@@ -475,6 +697,7 @@
 /* Remove title padding while editing; the input supplies edge-to-edge padding. */
 .pane-title-bar[data-editing] {
   padding: 0;
+  border-radius: 0;
 }
 
 .pane-title-input {
@@ -483,15 +706,18 @@
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 0 var(--pane-padding-x, 4px);
   margin: 0;
   border: 1px solid transparent;
-  border-radius: 0;
+  /* Follows the title bar's corners. */
+  border-radius: inherit;
   background: var(--orca-pane-title-input-bg, rgb(255 255 255 / 0.04));
   outline: none;
-  font-size: 13px;
-  line-height: 20px;
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: calc(var(--orca-pane-title-height) - 2px);
+  font-family: var(--font-sans);
   color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
   caret-color: var(--orca-pane-title-input-fg, rgb(255 255 255 / 0.7));
 }
@@ -504,7 +730,7 @@
   border-color: var(--ring);
 }
 
-/* Use CSS variables for Ghostty-imported window padding, retaining the legacy 4px fallback. */
+/* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */
 .xterm-container {
   box-sizing: border-box;
   position: relative;
@@ -518,10 +744,18 @@
   contain: paint;
 }
 
-/* Reserve the header row for titles and image chips. */
-.pane:is([data-has-title], [data-has-recent-images]) .xterm-container {
-  margin-top: var(--orca-pane-title-height);
-  height: calc(100% - var(--orca-pane-title-height) - var(--pane-padding-y, 4px));
+/* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  .xterm-container {
+  margin-top: calc(var(--orca-pane-title-height) + max(var(--pane-padding-y, 4px), 1px));
+  height: calc(
+    100% - var(--orca-pane-title-height) - max(var(--pane-padding-y, 4px), 1px) -
+      var(--pane-padding-y, 4px)
+  );
 }
 
 /* A pane-top banner takes real height: the terminal starts below it and refits. */
@@ -533,8 +767,34 @@
   z-index: 5;
 }
 
-.pane:is([data-has-title], [data-has-recent-images]) .pane-top-banner {
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  .pane-top-banner {
   top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-offset, 0px));
+}
+
+/* A quiet banner sits on the terminal's own surface, so it takes the pane header's colours, which
+   follow that surface rather than the app theme. */
+.pane > .pane-top-banner[data-tone='quiet'] {
+  background: transparent;
+  border-color: var(--orca-pane-title-separator);
+  color: var(--orca-pane-title-fg);
+}
+
+.pane > .pane-top-banner[data-tone='quiet'] > p {
+  color: inherit;
+}
+
+.pane > .pane-top-banner[data-tone='quiet'] > button {
+  color: var(--orca-pane-title-input-fg);
+}
+
+.pane > .pane-top-banner[data-tone='quiet'] > button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--orca-pane-title-button-fg) 10%, transparent);
+  color: var(--orca-pane-title-button-hover-fg);
 }
 
 .pane:has(> .pane-top-banner) .xterm-container {
@@ -542,11 +802,19 @@
   height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
 }
 
-.pane:is([data-has-title], [data-has-recent-images]):has(> .pane-top-banner) .xterm-container {
-  margin-top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
+:is(
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  ):has(> .pane-top-banner)
+  .xterm-container {
+  margin-top: calc(
+    var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
+      max(var(--pane-padding-y, 4px), 1px)
+  );
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -
-      var(--pane-padding-y, 4px)
+      max(var(--pane-padding-y, 4px), 1px) - var(--pane-padding-y, 4px)
   );
 }
 

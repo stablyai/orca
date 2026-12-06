@@ -4,6 +4,7 @@ import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '../.
 import {
   refreshOrchestrationFleetLivenessAttention,
   type FleetDurableWorker,
+  type FleetModelWait,
   type OrchestrationFleetPage
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
@@ -29,6 +30,7 @@ export type FederatedFleetObservation = {
   /** Hosts that release settled workers on their own report it; older hosts omit both. */
   released?: boolean
   autoReleaseAt?: string
+  modelWait?: FleetModelWait
 }
 
 export type FederatedFleetHostError = {
@@ -50,6 +52,7 @@ export async function readFederatedFleetSnapshots(args: {
   dispatchIds: readonly string[]
   /** Their federated rows, when the caller already read them. */
   rows?: readonly FederatedDispatchRow[]
+  includeModelWait?: boolean
 }): Promise<{
   observations: Map<string, FederatedFleetObservation>
   errors: FederatedFleetHostError[]
@@ -97,10 +100,11 @@ export async function readFederatedFleetSnapshots(args: {
       if (snapshotRemainingMs <= 0) {
         return { observations: [], error: error('home_budget_exhausted') }
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationFleetSnapshot response shape.
       const snapshot = (await args.runtime.callOrchestrationWorkerServer(
         server.environmentId,
         'orchestration.federationFleetSnapshot',
-        { dispatchIds },
+        { dispatchIds, ...(args.includeModelWait ? { includeModelWait: true } : {}) },
         Math.min(timeoutMs, snapshotRemainingMs),
         undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
@@ -241,6 +245,7 @@ export function applyFederatedFleetObservations(
         worker.liveness = { verdict: 'unverifiable', reason: unavailableReason }
         worker.evidence.liveStatus = 'unavailable'
         worker.evidence.lastObservedAt = null
+        delete worker.stage.modelWait
         refreshFleetWorkerVerdict(worker, durable)
       }
       continue
@@ -256,6 +261,11 @@ export function applyFederatedFleetObservations(
           : { verdict: 'unverifiable', reason: hostReportedReason(observation.reason) }
     worker.evidence.liveStatus = observation.status === 'live' ? 'fresh' : 'unavailable'
     worker.evidence.lastObservedAt = observation.status === 'unverifiable' ? null : observedAt
+    if (observation.status === 'live' && observation.modelWait) {
+      worker.stage.modelWait = observation.modelWait
+    } else {
+      delete worker.stage.modelWait
+    }
     refreshFleetWorkerVerdict(worker, durable)
   }
   for (const worker of fleet.workers) {

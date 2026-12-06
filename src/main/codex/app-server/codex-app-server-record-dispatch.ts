@@ -31,6 +31,8 @@ export function createCodexAppServerRecordDispatcher(input: {
   handlers: CodexAppServerConnectionHandlers
   writeResponse: (payload: Record<string, unknown>) => void
   onProtocolFailure: (error: Error) => void
+  /** Replies through this id answer a previous app's requests (a reattach's replay): not ours. */
+  previousAppRequestsThrough?: number
 }): {
   addPending: (id: number, waiter: CodexPendingRequest) => void
   deletePending: (id: number) => void
@@ -42,6 +44,7 @@ export function createCodexAppServerRecordDispatcher(input: {
   const pending = new Map<number, CodexPendingRequest>()
   const timedOutMethods = new Map<number, string>()
   let highestIssued = -1
+  const answersPreviousApp = (id: number): boolean => id <= (input.previousAppRequestsThrough ?? 0)
 
   const timeOutPending = (id: number): void => {
     const waiter = pending.get(id)
@@ -85,6 +88,9 @@ export function createCodexAppServerRecordDispatcher(input: {
       return
     }
     const waiter = pending.get(message.id)
+    if (!waiter && answersPreviousApp(message.id)) {
+      return
+    }
     if (!waiter) {
       // Late/unmatched replies belong in diagnostics; no waiting call can interpret them.
       const timedOutMethod = timedOutMethods.get(message.id)
@@ -140,6 +146,7 @@ export function createCodexAppServerRecordDispatcher(input: {
       if (waiter) {
         pending.delete(classification.id)
         clearTimeout(waiter.timer)
+        waiter.onReply?.()
         waiter.reject(
           new CodexAppServerFrameSizeError(
             waiter.method,
@@ -147,8 +154,8 @@ export function createCodexAppServerRecordDispatcher(input: {
             rejected.maxLineBytes
           )
         )
-      } else if (classification.id <= highestIssued) {
-        // Ids only grow, so this answers a request that timed out; dropped like any late reply.
+      } else if (classification.id <= highestIssued || answersPreviousApp(classification.id)) {
+        // Ids only grow, so this answers a timed-out or previous app's request; dropped like any late reply.
         timedOutMethods.delete(classification.id)
       } else {
         // No request ever had this id, so nothing can take the blame alone.

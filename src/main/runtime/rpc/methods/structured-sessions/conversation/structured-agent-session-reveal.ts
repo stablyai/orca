@@ -1,4 +1,5 @@
 import { assertBotLinkOpenAuthority } from '../../../../../bots/bot-link-open-authority'
+import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { StructuredWorkspaceUnavailable } from '../../../../session-tabs/chat/structured-workspace-authority'
@@ -14,7 +15,7 @@ import {
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
-import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
   requireStructuredCapability,
@@ -31,9 +32,10 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.reveal',
     permission: 'workspace',
+    share: 'not-shared',
     params: RevealParams,
     handler: async (params, ctx) => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
@@ -52,6 +54,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         })
       }
       let publication: StructuredSessionSurface | null = null
+      let personList: string | undefined
       let revealed: StructuredAgentSessionReveal
       try {
         const host = requireStructuredHost(ctx)
@@ -124,6 +127,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           }
         }
         await ctx.runtime.publishStructuredAgentSessionTab({
+          person: callerTabPerson(ctx.callerScope),
           workspaceAuthority: {
             writerFence: publicationFence?.fence,
             check,
@@ -140,12 +144,15 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           agent: revealed.agent,
           capture: (surface) => {
             publication = surface
+            personList = surface.personList
           },
           activate: params.navigation !== 'caller',
           ...(params.navigation ? { navigation: params.navigation } : {})
         })
         check()
+        // A teammate's own list holds the tab; the host's tab, open or not, is someone else's.
         if (
+          !personList &&
           !structuredSessionSurfaceIsCurrent(
             requireStructuredHost(ctx),
             revealed.sessionId,
@@ -158,7 +165,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         if (
           caller?.kind === 'paired-device' &&
           !(await ctx.runtime.reopenMobileSessionTabForClient(
-            revealed.workspaceId,
+            personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId
           ))
@@ -166,9 +173,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           throw new Error('Could not publish the chat to its caller.')
         }
         check()
-        // A bot thread is no longer new once opened anywhere.
+        // A thread is no longer new once its owner opens it anywhere.
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
-          ctx.runtime.markBotThreadSeen(id)
+          ctx.runtime.markBotThreadSeen(id, ctx.callerScope)
         }
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
@@ -188,7 +195,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
                 : 'agent_session_operation_unknown',
             message: removed
               ? 'This workspace is no longer available.'
-              : 'The structured agent session is not available yet. Retry in a moment.',
+              : "Couldn't open this chat.",
             ...(removed && !effects && error.workspaceKind
               ? {
                   details: {

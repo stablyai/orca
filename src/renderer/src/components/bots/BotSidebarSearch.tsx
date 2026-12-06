@@ -222,7 +222,7 @@ function BotSidebarSearchPanel({
       data-bot-sidebar-search={entries.length <= 1 ? 'single-row' : 'multiple-rows'}
     >
       {/* Insets match the list's and a row's, so the field's glyph sits over the bots' pictures.
-          The gap below clears the focus ring off the first row. */}
+          The gap below separates the field from the first row. */}
       <div className="relative shrink-0 px-2 pt-1 pb-1.5">
         <Search className="pointer-events-none absolute top-1/2 left-[22px] size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -279,7 +279,7 @@ function BotSidebarSearchPanel({
       {hasQuery ? (
         <div
           className={cn(
-            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 pl-1',
+            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 px-1',
             // Results start at the top as a list; a no-match line sits in the middle of the held box.
             empty && 'grow justify-center-safe'
           )}
@@ -382,10 +382,12 @@ function BotSearchAnnouncement({
             defaultValue_one: '{{count}} paused match'
           })
         : null
-    const timer = window.setTimeout(
-      () => setText([message, paused].filter(Boolean).join('. ')),
-      ANNOUNCE_DELAY_MS
-    )
+    // One message when both are spoken, so a language can order and join them its own way.
+    const announcement =
+      message && paused
+        ? t('bots.search.announcement', '{{matches}}. {{paused}}', { matches: message, paused })
+        : message || paused || ''
+    const timer = window.setTimeout(() => setText(announcement), ANNOUNCE_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [active, count, pausedCount, t])
   return (

@@ -1,3 +1,4 @@
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
@@ -5,14 +6,13 @@ import type {
   ClaudeCliFlagFact
 } from '../cli-capabilities/claude-cli-flag-support'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
   ClaudeStreamJsonConnection,
   openClaudeStreamJsonConnection
 } from '../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from './launch/claude-structured-launch-resolution'
+import type { ClaudeLiveFullAccess } from './permissions/claude-structured-inbound-control'
 import type { StructuredLaunchRequest } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { ClaudeJournalTranslator } from './journal/claude-journal-translator-contract'
 import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
@@ -33,24 +33,31 @@ import type { ClaudeInitializeFacts } from './startup/claude-structured-session-
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 
-export type ClaudeStartedSend = { clientMessageId: string; requestedAt?: number }
+import type {
+  ClaudeDispatchWaiter,
+  ClaudeLateDispatchOutcome
+} from './claude-structured-dispatch-state'
 
-export type ClaudeLateDispatchOutcome =
-  | {
-      clientMessageId: string
-      providerIdentity: AgentJournalItemIdentity
-    }
-  /** `unrun`: the CLI reported it removed the send without running it. */
-  | ({ clientMessageId: string; state: 'rejected'; unrun?: true } & AgentJournalDispatchRejection)
-  /** The CLI took the send and let it go unanswered: it may have run, so it is never re-sent. */
-  | { clientMessageId: string; state: 'unknown'; reason: string }
+export type ClaudeBypassRefusal = 'settings' | 'restricted' | 'not-launched'
 
+/** Why a Full access chat runs another mode, for its warning. */
+export type ClaudeFullAccessRefusalReason = ClaudeBypassRefusal | 'started-outside'
+
+/** `retryAt` for refusals that pass with time; `model` / `fastMode` hold the choice Claude refused under. */
+export type ClaudeAutoUnsettled =
+  | { kind: 'time'; retryAt: number }
+  | { kind: 'model'; model: string | undefined }
+  | { kind: 'fast-mode'; fastMode: string | undefined }
 export type ClaudeStructuredSessionAdapterDeps = {
   namingInputs?: (record: AgentSessionRecord) => Promise<ClaudeNamingInputs>
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
+  bindAccountRateLimits?: (
+    home: string,
+    accountId: string
+  ) => ((event: ClaudeStatusLineRateLimits) => void) | undefined
   /** The user renamed the session with Claude's own command; delivered after the frame's journaling. */
   onUserRenamed?: (sessionId: string, name: string) => void
   /** Direct settlement path for provider-proven late dispatch outcomes. */
@@ -81,31 +88,6 @@ export type ClaudeStructuredSessionAdapterDeps = {
     leafUuid: string
     fence: number
   }) => Promise<void>
-}
-
-export type ClaudeDispatchWaiter = {
-  resolve: (uuid: string | null) => void
-  acceptsResult: boolean
-  /** Submission settled by the replay, or null for provider-control turns. */
-  clientMessageId: string | null
-  /** Client uuid echoed by Claude so a replay is tied to its own dispatch. */
-  sentUuid: string
-  /** Sequence used to identify the latest pending dispatch for control ownership. */
-  dispatchSequence: number
-  /** Host submission instant owned by this exact dispatch. */
-  requestedAt: number | null
-  /** Set when the provider replay settled this waiter before send returned. */
-  settledUuid?: string
-  /** Sent with priority `now`: the step it interrupts hands its open turn to this send. */
-  steers?: true
-  /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
-  retired?: boolean
-  /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */
-  commandLifecycle?: 'queued' | 'started'
-  /** Sent as Claude's rename command; only its started window carries the user's new title. */
-  renamesSession?: true
-  /** Bounded digest/summary for compatibility CLIs that mint UUIDs. */
-  replayContentKey: string
 }
 
 export type ClaudeSession = {
@@ -141,15 +123,45 @@ export type ClaudeSession = {
   fastModePerSessionOptIn?: boolean
   /** Mutation sequence of the last model report; newer writes outrank it. */
   reportedModelMutation: number
+  /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
+  modelFallback?: { model: string; replaced: string; picked?: true }
   /** Options whose recorded value the provider reported, not merely accepted. */
   confirmedOptions: Set<string>
   /** Inputs carried by launch or accepted controls, independent of provider reports. */
   appliedInputOptions: Map<string, string>
-  /** What Orca put on this process's command line, and the first root init's answer; this process only. */
+  /** What Orca put on this process's command line, and the mode it opened in; this process only. */
   launchIntent?: { permissionMode?: string; model?: string }
+  /** The chat was saved in Plan when this process was acquired. */
+  savedPlan?: boolean
+  /** A kept agent's mode for its next message: picked since it launched, or never written yet. */
+  keptModeOwed?: string
+  /** The number of the chat's latest live pick (`claude-permission-picks`); none before one. */
+  permissionPick?: number
   firstRootInit?: { permissionMode: string | null }
+  /** Claude's own effective settings turn bypass off for this process (startup `get_settings`). */
+  bypassDisabled?: boolean
+  /** Claude accepted a bypass switch in this process, which overrules a start outside it. */
+  bypassAccepted?: boolean
+  /** Why Claude refused a bypass switch, where one told; a settings read or start says settings. */
+  bypassRefusal?: ClaudeBypassRefusal
+  /** The Full access refusal warning this process last wrote; a change gets a new row. */
+  fullAccessRefusalNoticeId?: string
+  /** This process's warning rows: a random id and a count, so each is a new row at the bottom. */
+  fullAccessRefusalNotices?: { process: string; count: number }
+  /** Counts permission mode requests, so a fallback written after Claude answers never lands
+   *  over a newer request. */
+  permissionModeRequests?: number
+  /** The startup `get_settings` read; settles once its facts are recorded, never rejects. */
+  startupSettings?: Promise<void>
+  /** Claude's settings turn auto mode off for this process (startup `get_settings`, or a refusal). */
+  autoDisabled?: boolean
+  /** Claude last refused auto for a reason that can pass (availability, model, Fast mode), or
+   *  left the switch unanswered; says when asking again can get a different answer. */
+  autoUnsettled?: ClaudeAutoUnsettled
   /** Full access processes only: Claude's mode in wire order, ahead of `reportedOptions`. */
   orderedPermissionMode?: (() => string | null | undefined) | null
+  /** This process's auto-approval, told each live pick. */
+  liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
@@ -170,6 +182,8 @@ export type ClaudeSession = {
   optionMutationSequence: number
   /** Latest resume point written at a turn end; close and exit persist after it settles. */
   resumePointWrite?: { leafUuid: string; settled: Promise<void> }
+  /** Last `{ providerSessionId, leafUuid }` durably saved for this session. */
+  persistedHandle?: { providerSessionId: string; leafUuid: string | null }
   /** Shared durable-close write; a failed write clears this for a retry. */
   closePersistence?: Promise<void>
   /** Shared full close/finalization operation; a failed operation clears this for a retry. */
@@ -222,8 +236,11 @@ export type ClaudeAcquisitionAttempt = {
   exitProven: boolean
   finished: Promise<void>
   finish: () => void
-  /** The resolved launch's account, read by the translator to word a sign-in failure. */
-  account?: ClaudeStructuredLaunch['account']
+  /** The resolved launch: its account words a sign-in failure, its Command a start that exited. */
+  launch?: Pick<
+    ClaudeStructuredLaunch,
+    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs'
+  >
 }
 
 export function createClaudeAcquisitionAttempt(
@@ -339,5 +356,6 @@ export type ClaudeAcquireCallbacks = {
   handleExit: (sessionId: string, attempt: ClaudeAcquisitionAttempt, error: Error) => void
   /** The root exited during a close Orca began: finishes that close for this exact child. */
   finishClose: (sessionId: string, attempt: ClaudeAcquisitionAttempt) => void
+  trackBackgroundWrite?: (write: Promise<void>) => void
   settleExit: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
 }

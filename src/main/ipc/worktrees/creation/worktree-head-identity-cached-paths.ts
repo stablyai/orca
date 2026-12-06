@@ -9,7 +9,12 @@ export function cachedWorktreePathsForScope(
   cache: WorktreeHeadIdentityCache,
   scope: WorktreeHeadIdentityScope
 ): string[] | null {
-  if (scope.all || scope.listing || (!scope.primary && scope.entryNames.size === 0)) {
+  if (
+    scope.all ||
+    scope.listing ||
+    scope.packedRefs ||
+    (!scope.primary && scope.entryNames.size === 0)
+  ) {
     return null
   }
   const paths: string[] = []

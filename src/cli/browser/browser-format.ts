@@ -24,7 +24,9 @@ export function formatSnapshot(result: BrowserSnapshotResult): string {
     ...(location ? [location] : []),
     ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
   ].join('\n')
-  return `${header}\n${formatSnapshotBody(result.snapshot)}`
+  const body = formatSnapshotBody(result.snapshot)
+  const fallback = result.domFallback ? `\n\n${result.domFallback}` : ''
+  return `${header}\n${body}${fallback}`
 }
 
 function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {
@@ -229,4 +231,13 @@ export function formatBrowserActionEffects(result: unknown): string {
     lines.push('The page was still changing when this was read.')
   }
   return lines.length > 0 ? `\n${lines.join('\n')}` : ''
+}
+
+/** Servers name the pages a paired desktop renders, which this host's setting never reaches. */
+export function withClientHostedPagesNote(text: string, result: unknown): string {
+  const note =
+    result && typeof result === 'object' && 'clientHostedPagesNote' in result
+      ? result.clientHostedPagesNote
+      : undefined
+  return typeof note === 'string' && note ? `${text}\n${note}` : text
 }

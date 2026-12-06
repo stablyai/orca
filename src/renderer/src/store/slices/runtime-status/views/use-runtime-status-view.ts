@@ -1,11 +1,32 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { runtimeStatusSubscriptionsFor } from './runtime-status-subscriptions'
 import { isDisconnectedRuntimeHostState } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { useAppStore } from '../../../index'
 import { useAppStateView, useAppStateViewActive } from '../../../retained-views/app-state-view'
+import { runtimeHostStatusEntry } from './runtime-status-subscriptions'
+import {
+  appRuntimeStatusSubscriptions,
+  readRuntimeStatuses as readStatuses,
+  readRuntimeStatusesForView
+} from './runtime-status-owner'
 
-const runtimeStatusSubscriptions = runtimeStatusSubscriptionsFor(useAppStore)
+export {
+  useAppStoreWithHostStatuses,
+  useAppStateValueWithHostStatuses
+} from './use-app-store-with-host-statuses'
+
+const runtimeStatusSubscriptions = {
+  getConnectionSnapshot: (environmentId: string | null) =>
+    appRuntimeStatusSubscriptions().getConnectionSnapshot(environmentId),
+  subscribeConnection: (environmentId: string | null, listener: () => void) =>
+    appRuntimeStatusSubscriptions().subscribeConnection(environmentId, listener),
+  getParkingSnapshot: () => appRuntimeStatusSubscriptions().getParkingSnapshot(),
+  subscribeParking: (listener: () => void) =>
+    appRuntimeStatusSubscriptions().subscribeParking(listener),
+  subscribeEntry: (environmentId: string | null, listener: () => void) =>
+    appRuntimeStatusSubscriptions().subscribeEntry(environmentId, listener),
+  subscribeStatuses: (listener: () => void) =>
+    appRuntimeStatusSubscriptions().subscribeStatuses(listener)
+}
 
 export function useRuntimeHostDisconnected(environmentId: string | null) {
   const subscribe = useCallback(
@@ -22,8 +43,6 @@ export function useRuntimeHostDisconnected(environmentId: string | null) {
   )
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
-
-const readStatuses = () => useAppStore.getState().runtimeStatusByEnvironmentId
 
 /** Every host's status; wakes on host status changes only. */
 export function useRuntimeStatusByEnvironmentId(): ReturnType<typeof readStatuses> {
@@ -45,7 +64,7 @@ export function useRuntimeHostStatusSelector<T>(
     [id]
   )
   const read = useCallback(
-    () => select(id === null ? undefined : readStatuses().get(id)),
+    () => select(id === null ? undefined : runtimeHostStatusEntry(readStatuses(), id)),
     [id, select]
   )
   return useSyncExternalStore(subscribe, read, read)
@@ -65,7 +84,10 @@ export function useRuntimeHostStatusViewSelector<T>(
     [live, id]
   )
   const read = useCallback(
-    () => select(id === null ? undefined : store.getState().runtimeStatusByEnvironmentId.get(id)),
+    () =>
+      select(
+        id === null ? undefined : runtimeHostStatusEntry(readRuntimeStatusesForView(store), id)
+      ),
     [store, id, select]
   )
   return useSyncExternalStore(subscribe, read, read)

@@ -1,11 +1,18 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getNewWorktreeCardStyleSearchEntry } from './new-worktree-card-style-search-entry'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
+import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
-import { getWslHostsExperimentalSearchEntry } from '../wsl/hosts/wsl-hosts-experimental-search'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+
+/** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
+ *  never reaches. */
+export function sharedCodexServersSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
 
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
@@ -95,14 +102,14 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      terminalAttention: {
+      sharedCodexServers: {
         title: translate(
-          'auto.components.settings.experimental.search.9e4ddf776d',
-          'Terminal attention'
+          'auto.components.settings.experimental.search.sharedCodexServers.title',
+          'Shared Codex servers'
         ),
         description: translate(
-          'auto.components.settings.experimental.search.11877246fc',
-          'Persistent pane highlight for terminal bell and agent-completion events.'
+          'auto.components.settings.experimental.search.sharedCodexServers.description',
+          'Codex chats with the same setup share one background process instead of starting one per chat.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -110,40 +117,12 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
             'experimental'
           ),
           ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.9bb3bd5098',
-            'terminal'
+            'auto.components.settings.experimental.search.sharedCodexServers.codex',
+            'codex'
           ),
           ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.01567f19ca',
-            'attention'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.268e99d957',
-            'highlight'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.edc49480a1',
-            'pane'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.8facf10138',
-            'bell'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.7695fd30e9',
-            'notification'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.5f067ba0f9',
-            'agent'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.f10d307468',
-            'completion'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.7b79081695',
-            'unread'
+            'auto.components.settings.experimental.search.sharedCodexServers.memory',
+            'memory'
           )
         ]
       },
@@ -183,18 +162,87 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      newWorktreeCardStyle: getNewWorktreeCardStyleSearchEntry(),
+      rustTerminalHost: {
+        title: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.title',
+          'Rust terminal host'
+        ),
+        description: translate(
+          'auto.components.settings.experimental.search.rustTerminalHost.description',
+          'Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.rust',
+            'rust'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.terminal',
+            'terminal'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.pty',
+            'pty'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.host',
+            'host'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.rustTerminalHost.shell',
+            'shell'
+          )
+        ]
+      },
       appRail: getAppRailSearchEntry(),
+      activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry()
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
-export const getExperimentalPaneSearchEntries = createLocalizedCatalog(
-  (): SettingsSearchEntry[] => [
-    ...Object.values(getExperimentalSearchEntry()),
-    // Index WSL toggles only on Windows desktops that expose them.
-    ...(typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts
-      ? [getWslHostsExperimentalSearchEntry()]
-      : [])
-  ]
+/** Experiments new users no longer see. Their rows and search entries stay only for people who
+ *  already turned them on, so nobody loses a feature they use. */
+export type OptInOnlyExperimentKey = 'agentDashboard'
+
+export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
+
+export function getOptInOnlyExperimentVisibility(
+  settings:
+    | Partial<
+        Pick<
+          GlobalSettings,
+          'experimentalAgentDashboardPopout' | 'experimentalAgentDashboardEverEnabled'
+        >
+      >
+    | null
+    | undefined
+): OptInOnlyExperimentVisibility {
+  return {
+    agentDashboard:
+      settings?.experimentalAgentDashboardPopout === true ||
+      settings?.experimentalAgentDashboardEverEnabled === true
+  }
+}
+
+function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
+  return key === 'agentDashboard'
+}
+
+const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
+  (): [string, SettingsSearchEntry][] =>
+    Object.entries(getExperimentalSearchEntry()).filter(
+      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+    )
 )
+
+export function getExperimentalPaneSearchEntries(
+  optInOnlyVisibility: OptInOnlyExperimentVisibility
+): SettingsSearchEntry[] {
+  return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
+    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+  )
+}
