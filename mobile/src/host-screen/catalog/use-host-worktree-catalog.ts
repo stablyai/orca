@@ -14,12 +14,11 @@ import type { HostSidebarFeedTriggers } from '../sidebar-feed/host-sidebar-feed-
 import { retainLiveSleptWorktreeIdentities } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { useDisplayedWorktreeCatalog } from './use-displayed-worktree-catalog'
 import type { WorktreeCatalogModalAnswer } from './host-worktree-display'
-import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
 import {
   canAutomaticallyReadHostCatalog,
-  hostWorktreeCatalogLoad,
   useHostWorktreeCatalogLoad
 } from './host-worktree-catalog-load'
+import { useHostCatalogRecovery } from './host-worktree-catalog-recovery'
 import type { HostScreenState } from '../use-host-screen-state'
 import { relaysToServers } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import {
@@ -70,6 +69,7 @@ export function useHostWorktreeCatalog(args: {
   } = args
   const { clientRef, setServerWorkspaces, setSleptIds } = state
   const queryClient = useQueryClient()
+  const recoverCatalog = useHostCatalogRecovery(hostId, client)
   // Embedded sidebars never receive route focus; a routed list reads only while it is on top.
   const [focused, setFocused] = useState(true)
   useFocusEffect(
@@ -175,23 +175,8 @@ export function useHostWorktreeCatalog(args: {
       }
       if (options.allowDuringModal) {
         const ownerToken = modalTokenRef.current
-        const match = { queryKey: query.queryKey, exact: true }
-        await queryClient.cancelQueries(match)
-        const connection = client ? pageConnectionStamp(client) : undefined
-        const before = query.state
-        const clearIntent = client && hostWorktreeCatalogLoad(client, hostId).requestIntent('retry')
-        try {
-          await queryClient.refetchQueries({ ...match, type: 'active' })
-        } finally {
-          clearIntent?.()
-        }
-        const { dataUpdateCount, errorUpdateCount } = query.state
-        if (
-          clientRef.current === client &&
-          (!client || pageConnectionStamp(client) === connection) &&
-          (dataUpdateCount > before.dataUpdateCount || errorUpdateCount > before.errorUpdateCount)
-        ) {
-          const answer = { hostId, connection, dataUpdateCount, errorUpdateCount }
+        const answer = await recoverCatalog({ intent: 'retry', fresh: false })
+        if (answer) {
           setModal((current) =>
             current.open && current.token === ownerToken ? { ...current, answer } : current
           )
@@ -201,7 +186,7 @@ export function useHostWorktreeCatalog(args: {
       // After any read in flight: it may predate the change this read is for.
       refetchHostQueryAfterInFlight(queryClient, query)
     },
-    [client, clientRef, hostId, queryClient]
+    [hostId, queryClient, recoverCatalog]
   )
 
   const startWorktreeRefresh = useCallback(() => {
@@ -229,10 +214,12 @@ export function useHostWorktreeCatalog(args: {
   useEffect(() => (embedded ? startWorktreeRefresh() : undefined), [embedded, startWorktreeRefresh])
 
   // A read stuck on a replaced client must not hold the list back: TanStack joins a read in flight.
-  const readClientRef = useRef(client)
+  const readOwnerRef = useRef({ hostId, client })
   useEffect(() => {
-    const replaced = readClientRef.current !== null && readClientRef.current !== client
-    readClientRef.current = client
+    const previous = readOwnerRef.current
+    const replaced =
+      previous.hostId === hostId && previous.client !== null && previous.client !== client
+    readOwnerRef.current = { hostId, client }
     if (!replaced || !hostId) {
       return
     }
@@ -257,19 +244,8 @@ export function useHostWorktreeCatalog(args: {
         setRefreshing(true)
         setRefreshGeneration((count) => count + 1)
       }
-      const match = { queryKey: hostWorktreeCatalogKey(hostId), exact: true } as const
-      await queryClient.cancelQueries(match)
-      if (clientRef.current !== client || client?.getState() !== 'connected') {
-        if (intent === 'pull') {
-          setRefreshing(false)
-        }
-        return
-      }
-      const clearIntent = client && hostWorktreeCatalogLoad(client, hostId).requestIntent(intent)
       try {
-        const catalogRefresh = queryClient
-          .refetchQueries({ ...match, type: 'active' })
-          .finally(() => clearIntent?.())
+        const catalogRefresh = recoverCatalog({ intent, fresh: intent === 'retry' })
         if (intent === 'pull') {
           await Promise.all([
             catalogRefresh,
@@ -298,7 +274,7 @@ export function useHostWorktreeCatalog(args: {
         }
       }
     },
-    [client, connState, hostId, queryClient]
+    [clientRef, connState, hostId, queryClient, recoverCatalog]
   )
   const onRefresh = useCallback(() => refresh('pull'), [refresh])
   const onRetry = useCallback((refetchRepos = false) => refresh('retry', refetchRepos), [refresh])

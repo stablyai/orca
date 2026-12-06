@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { expect, it, vi } from 'vitest'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHostScreenState } from '../use-host-screen-state'
+import { hostWorktreeCatalogKey } from './host-worktree-catalog-query'
+import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
+
+const CAPABILITIES: string[] = []
+const noSettings = async () => {}
+
+function Screen({ hostId, client }: { hostId: string; client: RpcClient }) {
+  const state = useHostScreenState(hostId)
+  useHostWorktreeCatalog({
+    hostId,
+    client,
+    connState: 'connected',
+    embedded: false,
+    hostCapabilities: CAPABILITIES,
+    hostStatusReadable: true,
+    sidebarFeed: null,
+    state,
+    syncViewSettingsFromDesktop: noSettings
+  })
+  return (
+    <output
+      data-source={state.worktreeDisplay.source}
+      data-history={state.lastKnownWorktrees.length}
+      data-error={state.worktreeDisplay.failure?.code ?? ''}
+    >
+      {state.worktrees.map((row) => row.displayName).join(',')}
+    </output>
+  )
+}
+
+function row(name: string) {
+  return {
+    worktreeId: `seed::/${name}`,
+    repoId: 'seed',
+    repo: 'Seed',
+    displayName: name,
+    path: `/${name}`,
+    branch: 'main',
+    liveTerminalCount: 0,
+    hasAttachedPty: false,
+    unread: false,
+    isPinned: false,
+    linkedPR: null
+  }
+}
+
+it('paints the native prefix only while its own cold full read is pending', async () => {
+  vi.useFakeTimers()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const first = createFakeRpcClient()
+  const second = createFakeRpcClient()
+  const third = createFakeRpcClient()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const render = (hostId: string, client: RpcClient) =>
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <Screen hostId={hostId} client={client} />
+        </QueryClientProvider>
+      )
+    })
+  const answer = async (respond: () => void) => {
+    await act(async () => {
+      respond()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+  }
+  const facts = () => {
+    const output = container.querySelector('output')
+    return {
+      source: output?.getAttribute('data-source'),
+      history: output?.getAttribute('data-history'),
+      error: output?.getAttribute('data-error') ?? ''
+    }
+  }
+  const params = (client: typeof first) => client.requests.map(({ args }) => args[1])
+  try {
+    await render('first', first)
+    expect(params(first)).toEqual([expect.objectContaining({ limit: 10_000 }), { limit: 60 }])
+    await answer(() =>
+      first.requests[1]?.resolve(
+        rpcSuccess('prefix', { snapshotId: 'p', worktrees: [row('prefix only')] })
+      )
+    )
+    expect(container.textContent).toBe('prefix only')
+    expect(facts()).toMatchObject({ source: 'transient', history: '0', error: '' })
+    expect(queryClient.getQueryData(hostWorktreeCatalogKey('first'))).toBeUndefined()
+    let fullRequest = first.requests[0]
+    for (let failures = 0; ; failures++) {
+      await answer(() => fullRequest?.reject(new Error('seeded failure')))
+      if (queryClient.getQueryState(hostWorktreeCatalogKey('first'))?.status === 'error') {
+        break
+      }
+      expect(failures).toBeLessThan(3)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_001)
+      })
+      fullRequest = first.requests.at(-1)
+      expect(fullRequest?.args[1]).toMatchObject({ limit: 10_000 })
+    }
+    expect(container.textContent).toBe('')
+    expect(facts()).toMatchObject({ source: 'restored', history: '0', error: 'network_error' })
+
+    await render('second', second)
+    expect(params(second)).toHaveLength(2)
+    await render('third', third)
+    expect(params(third)).toHaveLength(2)
+    await answer(() =>
+      second.requests[1]?.resolve(
+        rpcSuccess('late-switch', { snapshotId: 'f', worktrees: [row('wrong host')] })
+      )
+    )
+    expect(container.textContent).toBe('')
+    await answer(() =>
+      third.requests[0]?.resolve(
+        rpcSuccess('full', { snapshotId: 'f', worktrees: [row('full only')] })
+      )
+    )
+    await answer(() =>
+      third.requests[1]?.resolve(
+        rpcSuccess('late-prefix', { snapshotId: 'p', worktrees: [row('too late')] })
+      )
+    )
+    expect(container.textContent).toBe('full only')
+    expect(facts()).toMatchObject({ source: 'legacy', history: '1', error: '' })
+
+    const unmounted = createFakeRpcClient()
+    await render('unmounted', unmounted)
+    expect(params(unmounted)).toHaveLength(2)
+    const options = unmounted.requests[1]?.args[2]
+    await act(() => root.render(null))
+    expect(options).toMatchObject({ signal: { aborted: true } })
+    await answer(() =>
+      unmounted.requests[1]?.resolve(
+        rpcSuccess('late-unmount', { snapshotId: 'p', worktrees: [row('unmounted')] })
+      )
+    )
+    expect(container.textContent).toBe('')
+    expect(queryClient.getQueryData(hostWorktreeCatalogKey('unmounted'))).toBeUndefined()
+  } finally {
+    await act(() => root.unmount())
+    queryClient.clear()
+    vi.useRealTimers()
+  }
+})

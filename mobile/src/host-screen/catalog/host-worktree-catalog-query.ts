@@ -79,16 +79,23 @@ export const hostedHostWorktreeCatalogQuery = defineHostQuery<
     }
     const load = hostWorktreeCatalogLoad(client, read.hostId).start(
       pageConnectionStamp(client),
-      read.signal
+      read.signal,
+      read.fetchMeta
     )
     let admitted = false
     let failure: unknown
     try {
-      const snapshot = await readHostedWorktreeCatalogSnapshot(client, held, read.signal, {
-        scope: JSON.stringify([read.hostId, target, 'host-list']),
-        onAttempt: load.beginAttempt,
-        onFirstPage: held ? undefined : load.paint
-      })
+      const snapshot = await readHostedWorktreeCatalogSnapshot(
+        client,
+        load.fresh ? undefined : held,
+        read.signal,
+        {
+          freshRetry: load.fresh,
+          scope: JSON.stringify([read.hostId, target, 'host-list']),
+          onAttempt: load.beginAttempt,
+          onFirstPage: held || load.fresh ? undefined : load.paint
+        }
+      )
       admitted = !read.signal?.aborted
       return withHostWorktreeCatalogHistory(snapshot, previous)
     } catch (error) {

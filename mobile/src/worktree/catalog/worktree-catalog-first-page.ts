@@ -15,14 +15,14 @@ export const WORKTREE_FIRST_PAGE_LIMIT = 60
 export async function readWorktreeFirstPage(
   client: RpcClient,
   options: SendRequestOptions,
-  onReply: (reply: RpcResponse) => void
+  onReply?: (reply: RpcResponse) => void
 ): Promise<Worktree[] | null> {
   const reply = await worktreeCatalogRead.request(
     client,
     { limit: WORKTREE_FIRST_PAGE_LIMIT },
     options
   )
-  onReply(reply)
+  onReply?.(reply)
   const catalog = worktreeCatalogRead.interpret(reply)
   if (!catalog.accepted) {
     return null

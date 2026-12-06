@@ -1,11 +1,26 @@
 import { useSyncExternalStore } from 'react'
+import type { HostQueryFetchMeta } from '../../query/host-query'
 import { readViewBase } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { pageConnectionStamp } from '../../worktree/catalog/worktree-page-capability'
-import { isTerminalWorktreeCatalogError } from '../../worktree/catalog/worktree-catalog-read-error'
+import {
+  isTerminalWorktreeCatalogError,
+  WorktreeCatalogReadError
+} from '../../worktree/catalog/worktree-catalog-read-error'
 
-type Intent = 'background' | 'retry' | 'pull'
+export type CatalogRecoveryIntent = 'retry' | 'pull'
+type Intent = 'background' | CatalogRecoveryIntent
+
+type CatalogRecovery = {
+  load: CatalogLoad
+  connection: string
+  intent: CatalogRecoveryIntent
+  fresh: boolean
+  started: boolean
+  isCurrent: () => boolean
+}
+const explicitReads = new WeakMap<HostQueryFetchMeta, CatalogRecovery>()
 type Load = {
   phase: 'idle' | 'loading'
   intent: Intent
@@ -18,7 +33,6 @@ const idleSnapshot = () => IDLE
 
 class CatalogLoad {
   private state = IDLE
-  private pending?: { intent: Intent }
   private active?: symbol
   private terminal?: { error: unknown; connection: string }
   private readonly listeners = new Set<() => void>()
@@ -29,31 +43,34 @@ class CatalogLoad {
     return () => this.listeners.delete(listener)
   }
 
-  requestIntent(intent: 'retry' | 'pull'): () => void {
-    const request = { intent }
-    this.pending = request
-    return () => {
-      if (this.pending === request) {
-        this.pending = undefined
-      }
-    }
-  }
-
   allowsAutomaticRead(connection: string): boolean {
     return this.terminal?.connection !== connection
   }
 
-  start(connection: string, signal: AbortSignal | undefined) {
-    if (this.terminal && !this.allowsAutomaticRead(connection) && this.pending === undefined) {
+  start(connection: string, signal: AbortSignal | undefined, fetchMeta?: HostQueryFetchMeta) {
+    const recovery = fetchMeta ? explicitReads.get(fetchMeta) : undefined
+    if (
+      recovery &&
+      (recovery.started ||
+        recovery.load !== this ||
+        recovery.connection !== connection ||
+        !recovery.isCurrent())
+    ) {
+      throw new WorktreeCatalogReadError('not_connected')
+    }
+    if (this.terminal && !this.allowsAutomaticRead(connection) && !recovery) {
       throw this.terminal.error
     }
+    if (recovery) {
+      recovery.started = true
+    }
     const token = Symbol()
-    const intent = this.pending?.intent ?? 'background'
-    this.pending = undefined
+    const intent = recovery?.intent ?? 'background'
     this.active = token
     let currentConnection = connection
     this.publish({ phase: 'loading', intent, failure: this.state.failure })
     return {
+      fresh: recovery?.fresh === true,
       beginAttempt: (owner: string) => {
         currentConnection = owner
         if (this.active === token && this.state.transient) {
@@ -111,6 +128,31 @@ export function hostWorktreeCatalogLoad(client: RpcClient, hostId: string): Cata
     loads.set(hostId, load)
   }
   return load
+}
+
+export function armHostCatalogRecovery(
+  client: RpcClient,
+  hostId: string,
+  connection: string,
+  intent: CatalogRecoveryIntent,
+  fresh: boolean,
+  isCurrent: () => boolean
+) {
+  const meta: HostQueryFetchMeta = {}
+  const recovery = {
+    load: hostWorktreeCatalogLoad(client, hostId),
+    connection,
+    intent,
+    fresh,
+    started: false,
+    isCurrent
+  }
+  explicitReads.set(meta, recovery)
+  return {
+    meta,
+    started: () => recovery.started,
+    clear: () => explicitReads.delete(meta)
+  }
 }
 
 export function canAutomaticallyReadHostCatalog(client: RpcClient, hostId: string): boolean {

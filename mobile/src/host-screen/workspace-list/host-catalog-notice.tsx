@@ -14,6 +14,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { legacyListingOmissions } from '../../worktree/catalog/hosted-worktree-catalog-listing'
 import {
+  canRetryHostCatalogFailure,
   worktreeDisplayAdmitted,
   type HostCatalogFailure,
   type HostWorktreeDisplay
@@ -116,7 +117,7 @@ export function useHostCatalogNotice({
           )
         : t('worktree.hostWorkspaceListStates.loadIncomplete', "Couldn't load all workspaces"),
       details,
-      retryable: failure ? failure.retryable : !listing?.truncated
+      retryable: failure ? canRetryHostCatalogFailure(failure) : !listing?.truncated
     }
   }, [owner, listing, failure, dependencies, hostLabelById, hostName, t])
 

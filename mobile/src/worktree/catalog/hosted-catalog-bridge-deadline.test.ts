@@ -112,14 +112,20 @@ it('types the page-local timeout and frees the bridge slot without replaying the
   }
 })
 
-it.each([false, true])(
-  'replays a continuation only within the same bridge authority (changed: %s)',
-  async (changed) => {
+it.each([
+  { changed: false, freshRetry: false },
+  { changed: false, freshRetry: true },
+  { changed: true, freshRetry: false }
+])(
+  'replays a continuation only within the same bridge authority ($changed, fresh: $freshRetry)',
+  async ({ changed, freshRetry }) => {
     const pair = await bridgeFixture()
     const controller = new AbortController()
     const stop = new Error('cancel fixture read')
     try {
-      const answer = readHostedWorktreeCatalogSnapshot(pair.client, undefined, controller.signal)
+      const answer = readHostedWorktreeCatalogSnapshot(pair.client, undefined, controller.signal, {
+        freshRetry
+      })
       const outcome = changed
         ? expect(answer).resolves.toMatchObject({ snapshotId: 'replacement', worktrees: [] })
         : expect(answer).rejects.toBe(stop)
