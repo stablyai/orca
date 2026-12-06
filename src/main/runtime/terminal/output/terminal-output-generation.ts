@@ -13,9 +13,9 @@ import {
   retainedFrameIsProven
 } from '../wait/reattached-paint-ledger'
 import {
+  rebaseEndpointLosses,
   reconcileContinuedProviderOffset,
-  takeEndpointLossesForAttach,
-  translateProviderSnapshotSequence as translateSnapshotSequence
+  takeEndpointLossesForAttach
 } from './provider-sequence-reconciliation'
 
 export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector {
@@ -169,42 +169,6 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     })
   }
 
-  protected translateProviderSnapshotSequence(
-    ptyId: string,
-    snapshot: { value: number; connection?: number },
-    runtimeSequenceAtSpawnStart?: number
-  ): number {
-    return translateSnapshotSequence({
-      providerOffset: this.providerSequenceOffsetByPtyId.get(ptyId) ?? 0,
-      providerSeq: snapshot.value,
-      currentSequence: this.getPtyOutputSequence(ptyId),
-      losses: this.providerSequenceEndpointLossesByPtyId.get(ptyId),
-      answeringConnection: snapshot.connection,
-      runtimeSequenceAtSpawnStart
-    })
-  }
-
-  /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
-  resolveProviderSnapshotSequence(
-    ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
-    runtimeSequenceAtSpawnStart?: number
-  ): number | undefined {
-    if (
-      providerSequence.generation !== 'continued' ||
-      !this.providerSequenceInitializedPtys.has(ptyId) ||
-      !Number.isFinite(providerSequence.value) ||
-      providerSequence.value < 0
-    ) {
-      return undefined
-    }
-    return this.translateProviderSnapshotSequence(
-      ptyId,
-      providerSequence,
-      runtimeSequenceAtSpawnStart
-    )
-  }
-
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
     providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
@@ -273,6 +237,12 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
           ? currentSequence
           : providerBaseline + postSpawnSequence
     this.ptyOutputSequenceById.set(ptyId, synchronizedSequence)
+    // A first continued attach renumbers main's stream; pending losses move with it.
+    rebaseEndpointLosses(
+      this.providerSequenceEndpointLossesByPtyId,
+      ptyId,
+      synchronizedSequence - currentSequence
+    )
     if (providerSequence.generation === 'continued' && !wasInitialized) {
       this.reattachedProviderSequenceByPtyId.set(ptyId, baseline)
     } else if (providerSequence.generation === 'reset') {

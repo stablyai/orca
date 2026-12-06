@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  rebaseEndpointLosses,
   recordEndpointLoss,
   splitEndpointLossesAtAttach,
   type EndpointLoss
@@ -48,5 +49,20 @@ describe('splitEndpointLossesAtAttach', () => {
     expect(pending).toHaveLength(8)
     expect(pending.at(-1)).toEqual({ sequence: big + 19, connection: big + 9 })
     expect(new Set(pending.map((loss) => loss.connection)).size).toBe(8)
+  })
+
+  it('moves pending losses with a rebased stream and never below zero', () => {
+    const pending = new Map([
+      ['pty', losses({ sequence: 10, connection: 1 }, { sequence: 4, connection: 2 })]
+    ])
+    rebaseEndpointLosses(pending, 'pty', 15)
+    expect(pending.get('pty')).toEqual([
+      { sequence: 25, connection: 1 },
+      { sequence: 19, connection: 2 }
+    ])
+    rebaseEndpointLosses(pending, 'pty', -20)
+    expect(pending.get('pty')?.map((loss) => loss.sequence)).toEqual([5, 0])
+    rebaseEndpointLosses(pending, 'other', 7)
+    expect(pending.has('other')).toBe(false)
   })
 })

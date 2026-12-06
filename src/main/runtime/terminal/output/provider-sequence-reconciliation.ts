@@ -63,6 +63,21 @@ export function takeEndpointLossesForAttach(
   return losses.lastBeforeSnapshot
 }
 
+/** Moves pending losses into main's renumbered stream after a first continued attach rebases it. */
+export function rebaseEndpointLosses(
+  pendingByPtyId: Map<string, EndpointLoss[]>,
+  ptyId: string,
+  delta: number
+): void {
+  const pending = pendingByPtyId.get(ptyId)
+  if (pending && delta !== 0) {
+    pendingByPtyId.set(
+      ptyId,
+      pending.map((loss) => ({ ...loss, sequence: Math.max(0, loss.sequence + delta) }))
+    )
+  }
+}
+
 // Cap only while endpoint loss is pending: detached bytes never cross main's stream, whereas warm attaches can legitimately lead for in-flight frames.
 export function translateProviderSnapshotSequence(params: {
   providerOffset: number

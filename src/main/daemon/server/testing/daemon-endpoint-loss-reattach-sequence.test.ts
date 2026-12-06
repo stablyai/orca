@@ -543,6 +543,19 @@ describe.skipIf(process.platform === 'win32')(
       ).toBe(postOutput)
     })
 
+    /** Spawns the session with 15 chars main has seen; returns the endpoint-loss count. */
+    async function spawnWithInitialOutput(receivedChunks: PublishedChunk[]): Promise<() => number> {
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      return () => writeUnavailableCount
+    }
+
     function adoptPane(provider: IPtyProvider) {
       return completePaneAdoption({
         runtime,
@@ -574,17 +587,10 @@ describe.skipIf(process.platform === 'win32')(
 
     it('anchors at the pending loss, not a newer loss that dropped the attach after its snapshot', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       destroyActiveDaemonSockets(server, 'stream')
-      await expect.poll(() => writeUnavailableCount).toBe(1)
+      await expect.poll(lossCount).toBe(1)
       sub.emitOutput('DETACHED_BEFORE_ATTACH_20') // 25 chars -> daemon 40, main 15
 
       const postCapture = 'POST_SNAP!' // 10 chars on the new stream -> main 25
@@ -597,7 +603,7 @@ describe.skipIf(process.platform === 'win32')(
             sub.emitOutput(postCapture)
             await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
-            await expect.poll(() => writeUnavailableCount).toBe(2)
+            await expect.poll(lossCount).toBe(2)
             sub.emitOutput(secondDetached)
           }
         )
@@ -623,14 +629,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it('anchors at the first of two drops in one attach window and keeps the later drop pending', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       const postCapture = 'POST_SNAP!' // 10 chars
       const largeDetached = 'x'.repeat(50_000)
@@ -641,7 +640,7 @@ describe.skipIf(process.platform === 'win32')(
             sub.emitOutput('LIVE_BYTES') // main 25
             await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
-            await expect.poll(() => writeUnavailableCount).toBe(1)
+            await expect.poll(lossCount).toBe(1)
             sub.emitOutput('DETACHED_BEFORE_SNAPSHOT') // 24 chars -> daemon 49
           },
           async () => {
@@ -649,7 +648,7 @@ describe.skipIf(process.platform === 'win32')(
             sub.emitOutput(postCapture) // main 35
             await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(35)
             destroyActiveDaemonSockets(server, 'stream')
-            await expect.poll(() => writeUnavailableCount).toBe(2)
+            await expect.poll(lossCount).toBe(2)
             sub.emitOutput(largeDetached)
           }
         )
@@ -673,17 +672,10 @@ describe.skipIf(process.platform === 'win32')(
 
     it('consumes a second drop that lands before the snapshot so the live stream keeps its offset', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       destroyActiveDaemonSockets(server, 'stream')
-      await expect.poll(() => writeUnavailableCount).toBe(1)
+      await expect.poll(lossCount).toBe(1)
       sub.emitOutput('DETACHED_BEFORE_ATTACH_20') // 25 chars -> daemon 40, main 15
 
       const adopted = await adoptPane(
@@ -692,7 +684,7 @@ describe.skipIf(process.platform === 'win32')(
             // The reconnected connection drops again before the attach is answered.
             await expect.poll(() => isAdapterConnected(adapter)).toBe(true)
             destroyActiveDaemonSockets(server, 'stream')
-            await expect.poll(() => writeUnavailableCount).toBe(2)
+            await expect.poll(lossCount).toBe(2)
           },
           async () => {}
         )
@@ -720,14 +712,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it('keeps a single drop after the snapshot pending so the re-attach it forces re-anchors', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       const postCapture = 'POST_SNAP!' // 10 chars -> main 25
       const detached = 'DETACHED_AFTER_SNAPSHOT' // 23 chars -> daemon 48, main 25
@@ -739,7 +724,7 @@ describe.skipIf(process.platform === 'win32')(
             sub.emitOutput(postCapture)
             await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
-            await expect.poll(() => writeUnavailableCount).toBe(1)
+            await expect.poll(lossCount).toBe(1)
             sub.emitOutput(detached)
           }
         )
@@ -763,14 +748,7 @@ describe.skipIf(process.platform === 'win32')(
 
     it('keeps a drop of the connection that answered a reset reply pending for the next attach', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       // The process exits and a respawn starts a new provider generation under the same id.
       sub.handle.forceKill()
@@ -782,7 +760,7 @@ describe.skipIf(process.platform === 'win32')(
       sub.emitOutput('NEW_OUTPUT') // 10 chars -> main 25, daemon 10
       await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
       destroyActiveDaemonSockets(server, 'stream')
-      await expect.poll(() => writeUnavailableCount).toBe(1)
+      await expect.poll(lossCount).toBe(1)
       const detached = 'DETACHED_AFTER_RESET_REPLY_25' // 29 chars -> daemon 39
       sub.emitOutput(detached)
       runtime.synchronizePtyOutputSequenceFromProvider(ptyId, respawned.providerSequence!, 15)
@@ -802,18 +780,11 @@ describe.skipIf(process.platform === 'win32')(
 
     it('does not cap a hidden-tab snapshot on a refusal that dropped no connection', async () => {
       const receivedChunks: PublishedChunk[] = []
-      let writeUnavailableCount = 0
-      bindAdapterOutput(receivedChunks, () => {
-        writeUnavailableCount++
-      })
-      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
-      sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      const lossCount = await spawnWithInitialOutput(receivedChunks)
 
       // A drop and main re-attach make hidden-tab restore read the provider snapshot.
       destroyActiveDaemonSockets(server, 'stream')
-      await expect.poll(() => writeUnavailableCount).toBe(1)
+      await expect.poll(lossCount).toBe(1)
       sub.emitOutput('DETACHED_OUTPUT_WHILE_OFF') // 25 chars -> daemon 40, main 15
       const seqBefore = runtime.getPtyOutputSequence(ptyId)
       const attachResult = await adapter.attach(ptyId)
@@ -856,6 +827,73 @@ describe.skipIf(process.platform === 'win32')(
       }
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(25)
       expect(filterChunksAfterSnapshotBaseline(snapshot, receivedChunks)).toBe('')
+    })
+
+    it('records a drop before a new PTY first reconciles its spawn reply', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      // The answering connection carries output and drops before main reconciles the reply.
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      destroyActiveDaemonSockets(server, 'stream')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+      const detached = 'DETACHED_BEFORE_FIRST_SYNC' // 26 chars -> daemon 41
+      sub.emitOutput(detached)
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+
+      const recovered = await adoptPane(adapter)
+      expect(recovered?.result.snapshot).toContain(detached)
+      expect(recovered?.result.snapshotSeq).toBe(15)
+      receivedChunks.length = 0
+      const afterRecovery = 'AFTER_RECOVERY' // 14 chars
+      sub.emitOutput(afterRecovery)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(29)
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
+      ).toBe(afterRecovery)
+    })
+
+    it('records a drop before the first continued attach of a running PTY reconciles', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+      bindAdapterOutput(receivedChunks, () => {
+        writeUnavailableCount++
+      })
+      // A running daemon session this runtime has not reconciled yet, as after a restart.
+      await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      const detached = 'DETACHED_AFTER_FIRST_ATTACH' // 27 chars
+      const adopted = await adoptPane(
+        providerWithAttachWindow(
+          async () => {},
+          async () => {
+            sub.emitOutput('POST_SNAP!') // 10 chars -> main 25
+            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+            destroyActiveDaemonSockets(server, 'stream')
+            await expect.poll(() => writeUnavailableCount).toBe(1)
+            sub.emitOutput(detached)
+          }
+        )
+      )
+      expect(adopted).not.toBeNull()
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(25)
+
+      const recovered = await adoptPane(adapter)
+      expect(recovered?.result.snapshot).toContain(detached)
+      expect(recovered?.result.snapshotSeq).toBe(25)
+      receivedChunks.length = 0
+      const afterRecovery = 'AFTER_RECOVERY' // 14 chars
+      sub.emitOutput(afterRecovery)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(39)
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
+      ).toBe(afterRecovery)
     })
   }
 )
