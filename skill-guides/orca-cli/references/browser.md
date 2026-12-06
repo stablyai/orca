@@ -35,6 +35,8 @@ ORCA click --page <browserPageId> --selector '<css|xpath=...>' --json
 ORCA mouse click --page <browserPageId> --x <n> --y <n> --json
 ORCA fill --page <browserPageId> --element <ref> --value <text> --json
 <secret reader> | ORCA fill --page <browserPageId> --element <ref> --value-stdin --json
+ORCA browser logins --page <browserPageId> --json
+ORCA browser login --page <browserPageId> [--entry <id> | --username <name>] [--submit] --json
 ORCA type --page <browserPageId> --input <text> --json
 ORCA select --page <browserPageId> --element <ref> --value <value> --json
 ORCA check --page <browserPageId> --element <ref> --json
@@ -89,6 +91,7 @@ Browser rules:
 - `upload` takes the file input itself or the button that opens a file picker, in any frame, including cross-origin iframes; Orca catches the picker and sets the files on its input. Use `ORCA upload`, not `ORCA exec --command "upload ..."`. On server-hosted pages pass the file input's ref.
 - `fill` sets a field's whole value in one step, at any size. `type` presses real keys into the focused element, so `minlength`/`maxlength`, key handlers, Enter and Tab act as they would for a person; `ORCA focus` the element first. Use `type` when the page reacts to keystrokes.
 - Fill passwords and other secrets with `--value-stdin`, not `--value`: argv is visible to `ps` and shell history. One trailing newline is dropped.
+- For a site whose login is saved in Orca's own password vault, run `ORCA browser login --page <browserPageId> --submit --json` on the sign-in page instead of asking for the password: the user confirms with Touch ID or a dialog (unless the login lists your bot as allowed without asking) and Orca fills it without showing it to you. `ORCA browser logins` lists the saved accounts (no passwords). On `ambiguous` pass `--entry <id>`; on `needs_human`, `denied` or `failed` stop and tell the user, never retry a failed login. Run it before any `eval` on that page and before any `exec` in that tab: `exec` marks the whole tab, even after it loads another page, so if one ran there, open the sign-in page in a new tab (`ORCA tab create --url <url> --json`) and log in there. After a fill, until the page loads a new document, `eval`, `exec`, `wait --fn`, `wait --text`, `wait --url` and `get value`, `get html` or `get text` (any `get` but title, url, count and box) are refused, and `get count`, `get box`, `is` and `wait <selector>` take only a snapshot ref or a tag, id or class selector (no attribute, `:has()`, text or XPath selector). If reads stay refused after the page moved on, reload it or open another page.
 - On server-hosted pages `fill` and `type` still insert text the engine's own way. If either does nothing on a custom input there, try `ORCA focus --page <browserPageId> --element @e1 --json` then `ORCA inserttext --page <browserPageId> --text "text" --json`.
 - A client-hosted page renders in the paired desktop's browser engine, so every command against it needs that desktop online and returns `browser_host_unavailable` while it is closed, asleep, or disconnected. Server-hosted pages run with no desktop attached; prefer them for long or unattended automation. On a Linux server, WSL or SSH host, `tab create` fails when no Orca desktop can show the tab; `ORCA tab create --headless` opens it in the host's own headless browser instead, which nobody sees.
 
