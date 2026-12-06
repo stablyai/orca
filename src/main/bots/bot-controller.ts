@@ -317,12 +317,16 @@ export class BotController {
   }
 
   delete(
-    { botId, deleteFolder }: BotDeleteParams,
+    { botId, deleteFolder, expectedUpdatedAt }: BotDeleteParams,
     includePending = false
   ): Promise<{ deleted: boolean }> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId, includePending)
+      // Inside the update queue: a bot edited after its card was checked must not go.
+      if (expectedUpdatedAt !== undefined && bot.updatedAt !== expectedUpdatedAt) {
+        throw new Error('bot_changed')
+      }
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)

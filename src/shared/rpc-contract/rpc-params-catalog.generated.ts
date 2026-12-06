@@ -240,6 +240,7 @@ import {
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotDeleteOfferRequest,
   BotSkillProjectsScan,
   BotUpdate,
   WorktreeReleaseBotHome
@@ -1433,6 +1434,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.deleteOffer': BotDeleteOfferRequest,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,

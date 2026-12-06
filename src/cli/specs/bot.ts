@@ -39,6 +39,32 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'delete'],
+    summary:
+      'Preview deleting a bot, then delete it after your owner confirms; its home folder and worktrees stay by default',
+    usage:
+      'orca bot delete [<bot>] [--bot <name|id:<id>>] [--nuke-files|--delete-home] [--offer] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'nuke-files',
+      'delete-home',
+      'offer',
+      'confirm',
+      'confirm-name'
+    ],
+    booleanFlags: ['nuke-files', 'delete-home'],
+    positionalArgs: ['bot'],
+    notes: [
+      "Run it from a bot's chat to delete a retired bot. With no --offer it only reads and prints the impact; nothing is deleted.",
+      'The preview lists the bot id, home folder, every linked worktree with its open agent or terminals, the workers, open items and chats. --offer then puts an approval card in this chat.',
+      'Only the owner can press Delete bot on that card. The host refuses every agent caller of `bots.delete`, and it recomputes the impact fingerprint before deleting, so a stale card deletes nothing.',
+      'By default the home folder, SOUL.md and memory stay, and every git worktree stays registered and on disk. --nuke-files (or --delete-home) asks the card to remove the home folder too.',
+      'A bot cannot delete itself or confirm by token; --confirm is refused. Worktrees are never removed by this command. --json returns the preview, or the offer id and fingerprint after --offer.'
+    ],
+    examples: ['orca bot delete retired-bot', 'orca bot delete --bot id:<uuid> --offer']
+  },
+  {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
     usage: 'orca bot list [--json]',
