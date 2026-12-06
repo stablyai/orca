@@ -60,6 +60,7 @@ export async function writeInstalledCatalogOffer(
   )
 }
 
+// One receipt is deliberate; callers fail closed to review when a rollback identity mismatches.
 export function readInstalledCatalogOffer(pluginDir: string): Promise<PluginLockEntry | null> {
   return readPluginInstallEntry(join(pluginDir, INSTALLED_OFFER_FILE))
 }

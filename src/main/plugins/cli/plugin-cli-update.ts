@@ -146,6 +146,7 @@ export async function updatePluginFromCli(
 export type PluginCliUpdateAllResult = {
   updates: PluginCliUpdateOutcome[]
   approvals: PluginApprovalRequest[]
+  installedCopies?: Pick<PluginLockEntry, 'pluginKey' | 'version' | 'contentHash'>[]
   failed: { pluginKey: string; code: string; message: string }[]
 }
 
@@ -179,6 +180,20 @@ export async function updateAllPluginsFromCli(
       }
     }
   }
+  if (result.approvals.some((request) => !request.installed)) {
+    const current = await deps.catalogs.installer.readInstallLockfile().catch(() => null)
+    const installedCopies = result.approvals.flatMap((request) => {
+      const entry = current?.plugins[request.pluginKey]
+      return !request.installed &&
+        entry &&
+        entry.contentHash !== lock.plugins[request.pluginKey]?.contentHash
+        ? [{ pluginKey: entry.pluginKey, version: entry.version, contentHash: entry.contentHash }]
+        : []
+    })
+    if (installedCopies.length > 0) {
+      result.installedCopies = installedCopies
+    }
+  }
   return result
 }
 
@@ -194,8 +209,16 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
     return null
   }
   // Why split: an install that landed but still owes approval is not "waiting before it installs".
+  const installedCopies = new Map(
+    (result.installedCopies ?? []).map((copy) => [copy.pluginKey, copy])
+  )
   const landed = result.approvals.filter((request) => request.installed)
-  const waiting = result.approvals.filter((request) => !request.installed)
+  const separateSubjects = result.approvals.filter(
+    (request) => !request.installed && installedCopies.has(request.pluginKey)
+  )
+  const waiting = result.approvals.filter(
+    (request) => !request.installed && !installedCopies.has(request.pluginKey)
+  )
   const updated = result.updates.filter((outcome) => outcome.status === 'updated')
   const lines = [
     ...(waiting.length > 0
@@ -214,6 +237,15 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
             (request) =>
               `- ${request.pluginKey} ${request.installed?.version ?? request.version} is installed. ${approvalReasonOf(request)} Fingerprint: ${request.approvalFingerprint}`
           )
+        ]
+      : []),
+    ...(separateSubjects.length > 0
+      ? [
+          `${separateSubjects.length} plugin update(s) installed, with a separate approval request:`,
+          ...separateSubjects.map((request) => {
+            const copy = installedCopies.get(request.pluginKey)!
+            return `- ${copy.pluginKey} ${copy.version} is installed. Approval is required for ${request.isDev ? 'the development copy ' : ''}${request.pluginKey} ${request.version}. ${approvalReasonOf(request)} Fingerprint: ${request.approvalFingerprint}`
+          })
         ]
       : []),
     ...(updated.length > 0
