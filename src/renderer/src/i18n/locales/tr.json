@@ -5530,15 +5530,6 @@
             "2f7b4d1e95": "Tümünün kontrolünü geri al",
             "3a9c5f7e12": "Simge durumuna küçült"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Bağlamı kopyala",
-            "0c8a8629b1": "Fork, iç içe bir alt öğe olarak değil, kendi çalışma alanı olarak görünür. Yeni ajan, düzenlenebilir bir taslak olarak sınırlı bir döküm alır.",
-            "620461df22": "Üst düzey fork",
-            "619b5a35d2": "Üst düzey bir çalışma alanı fork'u oluşturun ve yakalanan bağlamla yeni bir ajan sekmesi başlatın.",
-            "64e292e8e3": "Ajan Oturumunu Fork'la",
-            "9d25de2920": "Fork oluştur",
-            "2b10412cfc": "Oluşturuluyor..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Ekranı Temizle",
             "resetTerminal": "Terminali Sıfırla",
@@ -5684,11 +5675,6 @@
               "session": {
                 "fork": {
                   "2317900211": "Fork bağlamı kopyalanamadı.",
-                  "88e34d00eb": "Üst düzey oturum fork'u yeni bir çalışma alanında açıldı",
-                  "fd3d12a1e1": "Fork çalışma alanı oluşturulamadı.",
-                  "38e41edc6e": "Bu çalışma alanı bir git worktree'sine fork'lanamaz.",
-                  "f867385bb5": "Bu fork için kaynak çalışma alanı bulunamadı.",
-                  "046e8d853c": "Fork'lanacak terminal bağlamı yok",
                   "c00421d320": "Fork bağlamı kopyalandı. Fork'u başlatmak için bir ajan başlatın ve yapıştırın.",
                   "f62b40e2c7": "Kopyalanacak terminal bağlamı yok",
                   "373a3103e7": "Bağlam kopyalandı",

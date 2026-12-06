@@ -56,6 +56,7 @@ export type UISliceContextual = {
     | 'bot-templates'
     | 'feature-tips'
     | 'new-workspace-composer'
+    | 'agent-session-fork'
     | 'confirm-orca-yaml-hooks'
     | 'diagram-viewer'
     | 'agent-session-history'

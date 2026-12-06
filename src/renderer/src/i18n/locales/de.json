@@ -5521,15 +5521,6 @@
             "2f7b4d1e95": "Steuerung für alle zurücknehmen",
             "3a9c5f7e12": "Minimieren"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Kontext kopieren",
-            "0c8a8629b1": "Die Abzweigung erscheint als eigener Arbeitsbereich, nicht als untergeordneter Arbeitsbereich. Der neue Agent erhält ein begrenztes Protokoll als bearbeitbaren Entwurf.",
-            "620461df22": "Abzweigung auf oberster Ebene",
-            "619b5a35d2": "Einen Arbeitsbereich auf oberster Ebene abzweigen und einen neuen Agenten-Tab mit dem erfassten Kontext starten.",
-            "64e292e8e3": "Agentensitzung abzweigen",
-            "9d25de2920": "Abzweigung erstellen",
-            "2b10412cfc": "Wird erstellt…"
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Bildschirm leeren",
             "resetTerminal": "Terminal zurücksetzen",
@@ -5675,11 +5666,6 @@
               "session": {
                 "fork": {
                   "2317900211": "Der Kontext der Abzweigung konnte nicht kopiert werden.",
-                  "88e34d00eb": "Abzweigung der Sitzung auf oberster Ebene in einem neuen Arbeitsbereich geöffnet",
-                  "fd3d12a1e1": "Der Arbeitsbereich für die Abzweigung konnte nicht erstellt werden.",
-                  "38e41edc6e": "Dieser Arbeitsbereich kann nicht in einen Git-Worktree abgezweigt werden.",
-                  "f867385bb5": "Der ursprüngliche Arbeitsbereich für diese Abzweigung konnte nicht gefunden werden.",
-                  "046e8d853c": "Kein Terminal-Kontext zum Abzweigen vorhanden",
                   "c00421d320": "Kontext der Abzweigung kopiert. Einen Agenten starten und den Kontext einfügen, um die Abzweigung zu starten.",
                   "f62b40e2c7": "Kein Terminal-Kontext zum Kopieren vorhanden",
                   "373a3103e7": "Kontext kopiert",
