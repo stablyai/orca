@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The 2x2 picker entry; everything but its starting size and sample matches orca_usage_widget_info. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/orca_usage_widget_empty"
+    android:widgetCategory="home_screen"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="450dp"
+    android:previewLayout="@layout/orca_usage_widget_preview_small"
+    android:description="@string/orca_usage_widget_description_small"
+    android:configure="expo.modules.orcausagewidget.OrcaUsageWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

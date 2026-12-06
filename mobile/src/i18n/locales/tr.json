@@ -2551,7 +2551,26 @@
       "updatedJustNow": "Az önce güncellendi",
       "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
       "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
+      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar",
+      "widgetAutomaticDesktop": "En son güncellenen",
+      "widgetResetsIn": "{{duration}} içinde sıfırlanır",
+      "widgetLimitAutomatic": "En yüksek kullanım",
+      "widgetNoAgentsTitle": "Seçili ajan yok",
+      "widgetNoAgents": "Bu widget'ın ayarlarından ajan seçin.",
+      "widgetAgents": "Ajanlar",
+      "widgetAgentsAutomatic": "Otomatik (en çok kullanılan)",
+      "widgetAgentsChoose": "Seç",
+      "widgetMoveAgentUp": "{{agent}} öğesini yukarı taşı",
+      "widgetMoveAgentDown": "{{agent}} öğesini aşağı taşı",
+      "widgetUsageWindow": "Kullanım aralığı",
+      "widgetWindowBoth": "{{session}} ve {{weekly}}",
+      "widgetLayout": "Düzen",
+      "widgetLayoutStandard": "Standart",
+      "widgetLayoutSingleBar": "Tek çubuk",
+      "widgetResetTime": "Sıfırlanma süresi",
+      "widgetResetAuto": "Otomatik",
+      "widgetResetShow": "Göster",
+      "widgetResetHide": "Gizle"
     },
     "bottomBar": {
       "newWorkspace": "Yeni çalışma alanı"

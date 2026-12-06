@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">Utilisation des agents</string>
+  <string name="orca_usage_widget_label_small">Utilisation des agents (compact)</string>
+  <string name="orca_usage_widget_description">Limites des comptes d\'agent de vos ordinateurs appairés.</string>
+  <string name="orca_usage_widget_description_small">Limites de compte de vos agents les plus utilisés.</string>
+  <string name="orca_usage_widget_open_app">Ouvrez Orca pour charger l\'utilisation.</string>
+</resources>

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One limit of one agent. wrap_content with a weight: each row takes its own height plus an equal share of what is left. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/orca_usage_widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+  <FrameLayout
+      android:layout_width="32dp"
+      android:layout_height="32dp">
+
+    <ImageView
+        android:id="@+id/orca_usage_widget_icon"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/orca_usage_widget_tile"
+        android:importantForAccessibility="no"
+        android:padding="7dp"
+        android:scaleType="fitCenter" />
+
+    <TextView
+        android:id="@+id/orca_usage_widget_letter"
+        style="@style/OrcaUsageWidgetTitle"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/orca_usage_widget_tile"
+        android:gravity="center"
+        android:textColor="@color/orca_usage_widget_text_secondary" />
+  </FrameLayout>
+
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="12dp"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+      <TextView
+          android:id="@+id/orca_usage_widget_title"
+          style="@style/OrcaUsageWidgetTitle"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_value"
+          style="@style/OrcaUsageWidgetValue"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <FrameLayout
+        style="@style/OrcaUsageWidgetBar"
+        android:layout_marginTop="6dp">
+
+      <ImageView
+          android:id="@+id/orca_usage_widget_fill"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:importantForAccessibility="no"
+          android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:orientation="horizontal">
+
+      <TextView
+          android:id="@+id/orca_usage_widget_caption"
+          style="@style/OrcaUsageWidgetCaption"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content" />
+
+      <!-- The agent's other limit, quiet at the end of the line; when both can't fit, its name gives way, not the reset time. -->
+      <LinearLayout
+          android:id="@+id/orca_usage_widget_second"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:layout_weight="1"
+          android:orientation="horizontal"
+          android:visibility="gone">
+
+        <TextView
+            android:id="@+id/orca_usage_widget_second_label"
+            style="@style/OrcaUsageWidgetCaption"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_second_value"
+            style="@style/OrcaUsageWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/orca_usage_widget_text_secondary" />
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

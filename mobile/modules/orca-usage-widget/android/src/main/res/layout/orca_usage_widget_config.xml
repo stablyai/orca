@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The title and Done stay put while the settings scroll: Done overlays the room the list's bottom margin keeps free. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:padding="16dp">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium"
+        android:paddingStart="16dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="2dp"
+        android:text="@string/orca_usage_widget_label"
+        android:textColor="@color/orca_usage_widget_text_primary"
+        android:textSize="17sp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="64dp"
+        android:fadingEdgeLength="16dp"
+        android:requiresFadingEdge="vertical"
+        android:scrollbars="none">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/orca_usage_widget_config_desktops_title"
+            style="@style/OrcaUsageWidgetConfigSection" />
+
+        <RadioGroup
+            android:id="@+id/orca_usage_widget_config_desktops"
+            style="@style/OrcaUsageWidgetConfigGroup" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_config_agent_mode_title"
+            style="@style/OrcaUsageWidgetConfigSection" />
+
+        <RadioGroup
+            android:id="@+id/orca_usage_widget_config_agent_mode"
+            style="@style/OrcaUsageWidgetConfigGroup" />
+
+        <!-- Shown while agents are chosen: a check per agent, and arrows to order the checked ones. -->
+        <LinearLayout
+            android:id="@+id/orca_usage_widget_config_agents"
+            style="@style/OrcaUsageWidgetConfigGroup"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_config_windows_title"
+            style="@style/OrcaUsageWidgetConfigSection" />
+
+        <RadioGroup
+            android:id="@+id/orca_usage_widget_config_windows"
+            style="@style/OrcaUsageWidgetConfigGroup" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_config_layouts_title"
+            style="@style/OrcaUsageWidgetConfigSection" />
+
+        <RadioGroup
+            android:id="@+id/orca_usage_widget_config_layouts"
+            style="@style/OrcaUsageWidgetConfigGroup" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_config_resets_title"
+            style="@style/OrcaUsageWidgetConfigSection" />
+
+        <RadioGroup
+            android:id="@+id/orca_usage_widget_config_resets"
+            style="@style/OrcaUsageWidgetConfigGroup" />
+      </LinearLayout>
+    </ScrollView>
+  </LinearLayout>
+
+  <Button
+      android:id="@+id/orca_usage_widget_config_done"
+      android:layout_width="match_parent"
+      android:layout_height="48dp"
+      android:layout_gravity="bottom"
+      android:background="@drawable/orca_usage_widget_config_done"
+      android:fontFamily="sans-serif-medium"
+      android:stateListAnimator="@null"
+      android:textAllCaps="false"
+      android:textColor="@color/orca_usage_widget_on_primary"
+      android:textSize="15sp" />
+</FrameLayout>

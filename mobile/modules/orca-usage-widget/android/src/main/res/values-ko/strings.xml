@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">에이전트 사용량</string>
+  <string name="orca_usage_widget_label_small">에이전트 사용량(작게)</string>
+  <string name="orca_usage_widget_description">페어링한 데스크톱의 에이전트 계정 한도</string>
+  <string name="orca_usage_widget_description_small">가장 많이 쓴 에이전트의 계정 한도</string>
+  <string name="orca_usage_widget_open_app">사용량을 불러오려면 Orca를 여세요.</string>
+</resources>
