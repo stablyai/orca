@@ -68,13 +68,17 @@ export function inCodeSpan(text: string, start: number): boolean {
   )
 }
 
-/** Every code block, code span and piece of HTML, in order, as the parser reads them. */
+/** Every code block, code span and piece of HTML, in order, as the parser reads them, with every
+ *  heading and rule: a line put under a heading's text, or taken from above an underline, would
+ *  turn a setext heading into a paragraph and a rule, or a paragraph into a heading. */
 export function literalText(text: string): string {
   return JSON.stringify(
     placedNodes(text).flatMap(({ node }) =>
       node.type === 'code' || node.type === 'inlineCode' || node.type === 'html'
         ? [`${node.type}:${node.value}`]
-        : []
+        : node.type === 'heading' || node.type === 'thematicBreak'
+          ? [node.type]
+          : []
     )
   )
 }

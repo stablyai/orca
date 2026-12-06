@@ -308,6 +308,13 @@ describe('markdown formatting round trips', () => {
     // Before an indented code line's text, a link would turn the code into a paragraph.
     expect(at('^    x', 'link')).toBe('    x')
     expect(at('a ^b', 'link')).toBe('a [text](https://)b')
+    // The link goes after the item's indent, so the paragraph stays in the item.
+    expect(at('- a\n\n^  b', 'link')).toBe('- a\n\n  [text](https://)b')
+    // Above `---`, a pair or link would make the rule a heading's underline.
+    expect(at('^\n---', 'link')).toBe('\n---')
+    expect(at('^\n---', 'italic')).toBe('\n---')
+    expect(at('> ^\n> ---', 'inlineCode')).toBe('> \n> ---')
+    expect(at('^', 'bold')).toBe('****')
     expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
     expect(at('ab^', 'bold')).toBe('ab****')
     expect(at('😀^', 'bold')).toBe('😀****')

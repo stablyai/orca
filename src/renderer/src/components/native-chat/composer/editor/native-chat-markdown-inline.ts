@@ -296,8 +296,12 @@ export function wrapEdit(
     }
     const open = pair.insert.slice(0, pair.selectionStart - pair.from)
     const close = pair.insert.slice(open.length)
-    // Left empty, the pair must not take the text in: `~~~~` at a line's start opens a fence.
-    const kept = literalValues(markdownNodes(applied(text, [pair]))) === literalValues(nodes)
+    // Left empty, the pair must not take the text in: `~~~~` at a line's start opens a fence, and
+    // `**` above `---` makes the rule an underline. A `****` rule goes once its text is typed.
+    const after = markdownNodes(applied(text, [pair]))
+    const rules = (list: readonly Nodes[]) => list.filter(({ type }) => type === 'thematicBreak')
+    const kept =
+      literalValues(after) === literalValues(nodes) && rules(after).length >= rules(nodes).length
     return kept && pairTakesHold(text, pair.from, [open, close], STYLE_NODES[command])
       ? pair
       : unchanged

@@ -169,6 +169,15 @@ describe('markdown line edits', () => {
     expect(lineBreak('- a\n  > m|\nx')).toBeNull()
     expect(lineBreak('- > m|\n- n')).toBe('- > m\n  > |\n- n')
     expect(lineBreak('- a\n  - > m|\n    > n')).toBe('- a\n  - > m\n    > |\n    > n')
+    // A new line under a setext heading's text would leave its underline a paragraph or a rule.
+    expect(lineBreak('> m|\n> ===')).toBeNull()
+    expect(lineBreak('> m|\n> ---')).toBeNull()
+    expect(lineBreak('- m|\n  ===')).toBeNull()
+    expect(lineBreak('> # m|')).toBe('> # m\n> |')
+  })
+
+  it('moves no item where a lazy line below would turn into an underline', () => {
+    expect(shiftTab('>\n  - c|\n  ===')).toBeNull()
   })
 
   it('stops renumbering before a tenth digit', () => {

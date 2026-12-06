@@ -4,7 +4,7 @@ import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { wrapEdit } from './native-chat-markdown-inline'
-import { insideLine, pairTakesHold } from './native-chat-markdown-places'
+import { caretPlace, insideLine, pairTakesHold } from './native-chat-markdown-places'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -205,13 +205,15 @@ function insertBlock(
 
 function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit {
   if (start === end) {
-    const link = `[text](${LINK_TARGET})`
-    const next = markdownNodes(text.slice(0, start) + link + text.slice(start))
+    const [link, nodes] = [`[text](${LINK_TARGET})`, markdownNodes(text)]
+    // Like a style's pair, the link goes after the line's markers and its item's indent.
+    const at = caretPlace(text, start, nodes) ?? -1
+    const next = markdownNodes(text.slice(0, at) + link + text.slice(at))
     // After a backslash, in a code span or a link's address, the brackets would be characters;
-    // before an indented code line's text, the link would turn that code into a paragraph.
-    const kept = literalValues(next) === literalValues(markdownNodes(text))
-    return kept && pairTakesHold(text, start, ['[', `](${LINK_TARGET})`], 'link')
-      ? edit(start, end, link, start + 1, start + 5)
+    // before indented code the link would end it, and above `---` it would make a heading.
+    const kept = at >= 0 && literalValues(next, true) === literalValues(nodes, true)
+    return kept && pairTakesHold(text, at, ['[', `](${LINK_TARGET})`], 'link')
+      ? edit(at, at, link, at + 1, at + 5)
       : edit(start, start, '', start, end)
   }
   // On one line the link goes after the heading, list or quote markers.
