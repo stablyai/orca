@@ -28,6 +28,7 @@ export { settleListedEndedProviderRelay } from './provider-relay-ended-settlemen
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute, withRelaySpawnAdmission } from './provider-relay-route'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
+import { chatStartsAloneOn, type ProviderRelayProvenEnd } from './provider-relay-ended-agent-proof'
 import {
   forgetProviderRelayRunPlacement,
   noteProviderRelayRunPlacement
@@ -230,7 +231,11 @@ async function launchRelayed(
   }
   const { chatKey, markers, keep } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
-  const verdict = await providerRelayRunGate(chatKey, 'gone', { restart: true })
+  const proof: { ended: ProviderRelayProvenEnd | null } = { ended: null }
+  const verdict = await providerRelayRunGate(chatKey, 'gone', {
+    restart: true,
+    endedByProof: (run) => void (proof.ended = run)
+  })
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
   if (verdict === 'unknown' || (verdict === 'kept' && !keptProviderRelay(chatKey))) {
     throw new KeptProviderRelayUnreachableError(chatKey)
@@ -256,6 +261,10 @@ async function launchRelayed(
         return null
       }
       const client = await current()
+      // Admitted by proof, not by a daemon's word: the daemon it spawns on must list no other writer.
+      if (proof.ended && !(await chatStartsAloneOn(client, chatKey, proof.ended))) {
+        throw new KeptProviderRelayUnreachableError(chatKey)
+      }
       // An agent given one daemon start's tool front never runs under another start.
       await refuseMovedProviderRelayFront(chatKey, front, client?.getDaemonIdentity()?.launchNonce)
       const prepared = await prepareProviderRelaySpawn(launch, client, installed.appVersion, relay)

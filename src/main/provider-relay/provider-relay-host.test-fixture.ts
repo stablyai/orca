@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
@@ -159,13 +160,18 @@ export async function createTestHost(options: {
     options.clientId ?? 'client-1',
     options.instance ?? INSTANCE
   )
+  routeTestRelayClients(daemon.client)
+  return { dir, host, ...daemon }
+}
+
+/** The app's daemons: new agents start under `current`; `older` ones only keep what they ran. */
+export function routeTestRelayClients(current: DaemonClient, older: DaemonClient[] = []): void {
   installProviderRelayRoute({
     appVersion: '1.4.288',
     idleStopMs: () => null,
-    current: async () => daemon.client,
-    all: async () => [daemon.client]
+    current: async () => current,
+    all: async () => [current, ...older]
   })
-  return { dir, host, ...daemon }
 }
 
 export function relayedRecord(

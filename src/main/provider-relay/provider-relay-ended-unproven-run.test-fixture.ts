@@ -86,26 +86,32 @@ export async function agentWithGroupSurvivor(): Promise<TestAgent> {
 /**
  * A Claude chat whose last agent its own daemon start lists as ended, with the tree close
  * unproven. The daemon is a live process launched for the app's runtime folder under the nonce,
- * pid and start time the run recorded (`launchedAs`: under the nonce it makes of that one), and
- * the chat's run gate is the app's own liveness read of that record.
+ * pid and start time the run recorded (`launchedAs`: under the nonce it makes of that one;
+ * `protocolVersion`: as a daemon of that protocol), and the chat's run gate is the app's own
+ * liveness read of that record.
  */
 export async function endedUnprovenRun(
   name: string,
   agent: TestAgent,
   chatKey = `chat-${name}-${randomUUID()}`,
-  launchedAs: (nonce: string) => string = (nonce) => nonce
+  launchedAs: (nonce: string) => string = (nonce) => nonce,
+  protocolVersion?: number
 ) {
   registerReattachableProviderRelayAgent('claude-code', { provider: 'claude', endsWithGroup: true })
   chatKeys.push(chatKey)
   const instance = `daemon-start-${name}-${randomUUID()}`
-  /** The input of each agent the daemon started, oldest first. */
+  /** The input and the output of each agent the daemon started, oldest first. */
   const inputs: PassThrough[] = []
+  const outputs: PassThrough[] = []
   const rig = await createTestHost({
     prefix: `orca-relay-${name}-`,
     instance,
     agentPid: agent.pid,
     closeResults: Array.from({ length: 16 }, () => NEVER_PROVEN),
-    onCreated: (_stdout, stdin) => inputs.push(stdin)
+    onCreated: (stdout, stdin) => {
+      inputs.push(stdin)
+      outputs.push(stdout)
+    }
   })
   const relayId = await spawnTestRelay(rig.host, rig.dir, chatKey)
   await expect(rig.host.close(relayId, undefined)).resolves.toBe(false)
@@ -114,7 +120,7 @@ export async function endedUnprovenRun(
     treeCloseUnproven: true
   })
   expect(rig.host.list([relayId]).relays[0].exit).not.toBeNull()
-  const daemon = await startTestDaemon(launchedAs(instance))
+  const daemon = await startTestDaemon(launchedAs(instance), protocolVersion)
   const startedAtMs = (await readProcessStartTimeMs(daemon.pid)) ?? 1
   rig.setDaemonProcess(daemon)
   rig.setStartedAtMs(startedAtMs)
@@ -150,7 +156,7 @@ export async function endedUnprovenRun(
     expect(rig.calls).not.toContain('relaySpawn')
     expect(rig.calls).not.toContain('relayAttach')
   }
-  return { ...rig, chatKey, relayId, record, placement, launch, refused, inputs, daemon }
+  return { ...rig, chatKey, relayId, record, placement, launch, refused, inputs, outputs, daemon }
 }
 
 /** Ends what the runs above left: surviving groups, relay hosts and the run gate. */

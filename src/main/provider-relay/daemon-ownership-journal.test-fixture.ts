@@ -95,14 +95,18 @@ export async function openTestDaemonOwnershipJournal(): Promise<{
 /**
  * A process standing in for a daemon start of this test's app: its command line is a daemon's,
  * launched for the runtime folder's socket and token with `launchNonce`. Ends with the journal.
+ * `protocolVersion`: an older one makes it a daemon an earlier build of the app left running.
  */
-export async function startTestDaemon(launchNonce: string): Promise<TestDaemon> {
+export async function startTestDaemon(
+  launchNonce: string,
+  protocolVersion = PROTOCOL_VERSION
+): Promise<TestDaemon> {
   const journal = current
   if (!journal) {
     throw new Error('no test ownership journal in use')
   }
-  const socketPath = getDaemonSocketPath(journal.runtimeDir)
-  const tokenPath = getDaemonTokenPath(journal.runtimeDir)
+  const socketPath = getDaemonSocketPath(journal.runtimeDir, protocolVersion)
+  const tokenPath = getDaemonTokenPath(journal.runtimeDir, protocolVersion)
   // Two commands, so the shell stays as the process that carries the arguments.
   const daemon = spawn(
     '/bin/sh',
@@ -135,7 +139,7 @@ export async function startTestDaemon(launchNonce: string): Promise<TestDaemon> 
     pid,
     socketPath,
     tokenPath,
-    protocolVersion: PROTOCOL_VERSION,
+    protocolVersion,
     end: async () => {
       const exited = once(daemon, 'exit')
       process.kill(-pid, 'SIGKILL')

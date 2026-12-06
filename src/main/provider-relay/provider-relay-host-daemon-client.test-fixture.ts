@@ -27,13 +27,17 @@ export function createHostDaemonClient(
     }
   })
   const calls: string[] = []
+  /** The command line of each agent the daemon was asked to start, oldest first. */
+  const spawnCommands: string[][] = []
   const listPayloads: (Record<string, unknown> | undefined)[] = []
   let activeInstance = instance
   let startedAtMs = 1
   let daemonPid = process.pid
-  let loseSpawnReply = false
+  let loseSpawnReply: 'registered' | 'registers-later' | null = null
+  let lostSpawn: (() => Promise<unknown>) | null = null
   let heldList: { chatKey: string; reached: () => void; until: Promise<void> } | null = null
   let omitCloseFlag = false
+  let chatListing: 'answered' | 'unanswered' | { as: string } = 'answered'
   let advertiseClosesFinished = true
   const raw = {
     socketPath: '',
@@ -61,16 +65,27 @@ export function createHostDaemonClient(
       calls.push(type)
       switch (type) {
         case 'relaySpawn': {
-          const spawned = await host.spawn(
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes valid ProviderRelaySpawnSpec.
-            payload?.spec as never,
-            payload?.chatKey,
-            payload?.policy,
-            payload?.agent,
-            payload?.keep
+          const asked: { command?: unknown; args?: unknown } = payload?.spec ?? {}
+          spawnCommands.push(
+            [asked.command, ...(Array.isArray(asked.args) ? asked.args : [])].map(String)
           )
-          if (loseSpawnReply) {
-            loseSpawnReply = false
+          const spawn = () =>
+            host.spawn(
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes valid ProviderRelaySpawnSpec.
+              payload?.spec as never,
+              payload?.chatKey,
+              payload?.policy,
+              payload?.agent,
+              payload?.keep
+            )
+          const lose = loseSpawnReply
+          loseSpawnReply = null
+          if (lose === 'registers-later') {
+            lostSpawn = spawn
+            throw new DaemonRequestTimeoutError('relaySpawn timed out')
+          }
+          const spawned = await spawn()
+          if (lose) {
             throw new DaemonRequestTimeoutError('relaySpawn timed out')
           }
           return 'relayId' in spawned ? { ...spawned, daemonInstance: activeInstance } : spawned
@@ -115,12 +130,18 @@ export function createHostDaemonClient(
             held.reached()
             await held.until
           }
+          if (Array.isArray(chats) && chatListing === 'unanswered') {
+            throw new DaemonRequestTimeoutError('relayList timed out')
+          }
           return {
             ...host.list(
               Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
               payload?.chatKeys
             ),
-            daemonInstance: activeInstance,
+            daemonInstance:
+              Array.isArray(chats) && typeof chatListing === 'object'
+                ? chatListing.as
+                : activeInstance,
             ...(advertiseClosesFinished ? { closesFinishedRelays: true as const } : {})
           }
         }
@@ -133,6 +154,7 @@ export function createHostDaemonClient(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test implements the DaemonClient surface used by ProviderRelayChannel.
     client: raw as unknown as DaemonClient,
     calls,
+    spawnCommands,
     listPayloads,
     setInstance: (next: string) => {
       activeInstance = next
@@ -163,9 +185,25 @@ export function createHostDaemonClient(
       heldList = { chatKey, reached: reached.resolve, until: until.promise }
       return { answer: until.resolve, reached: reached.promise }
     },
-    /** The daemon starts the next spawn's agent, and its reply never arrives. */
-    loseNextSpawnReply: () => {
-      loseSpawnReply = true
+    /** How the daemon answers a listing of chats: not at all, or under another start's name. */
+    setChatListing: (next: 'answered' | 'unanswered' | { as: string }) => {
+      chatListing = next
+    },
+    /**
+     * The next spawn's reply never arrives. The daemon starts its agent at once, or with
+     * `registersLater` only when `registerLostSpawn` is called: a slow daemon still serving a
+     * request its app gave up on.
+     */
+    loseNextSpawnReply: (registersLater = false) => {
+      loseSpawnReply = registersLater ? 'registers-later' : 'registered'
+    },
+    registerLostSpawn: async (): Promise<void> => {
+      const spawn = lostSpawn
+      lostSpawn = null
+      if (!spawn) {
+        throw new Error('no spawn lost its reply')
+      }
+      await spawn()
     },
     setOmitCloseFlag: (omit: boolean) => {
       omitCloseFlag = omit

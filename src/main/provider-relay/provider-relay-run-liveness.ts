@@ -32,7 +32,8 @@ import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
 import {
   chatListsNoOtherWriter,
-  endedAgentGroupProvenGone
+  endedAgentGroupProvenGone,
+  type ProviderRelayProvenEnd
 } from './provider-relay-ended-agent-proof'
 import { providerRelayAgentEndsWithGroup } from './provider-relay-agent-capabilities'
 import { providerRelayRunAskUnfenced } from './provider-relay-run-verdicts'
@@ -61,7 +62,15 @@ export type ProviderRelayRunRecord = {
  * ask takes an ended agent's proven-gone process group for the run's end; every other caller (a
  * deletion, a cleanup, a rewind) waits for the daemon's word that the whole tree closed.
  */
-export type ProviderRelayRunPurpose = { restart?: boolean }
+export type ProviderRelayRunPurpose = {
+  restart?: boolean
+  /**
+   * Told when the ask answers `gone` on that proof rather than on the daemon's word. The run's own
+   * daemon start then spoke only for itself, so the caller's start still asks the daemon it spawns
+   * on (`chatStartsAloneOn`).
+   */
+  endedByProof?: (run: ProviderRelayProvenEnd) => void
+}
 
 const DEFAULT_WAIT_MS = 3_000
 const CONNECT_WAIT_MS = 1_000
@@ -79,14 +88,13 @@ export async function providerRelayRunLiveness(
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
   const fresh = options.fresh === true
-  const restart = options.restart === true
   if (options.observe === true) {
-    return decide(record, waitMs, fresh, null, restart)
+    return decide(record, waitMs, fresh, null, options)
   }
   const ask = beginProviderRelayRunAsk(record.sessionId)
   let verdict: ProviderRelayRunLiveness | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask, restart)
+    verdict = await decide(record, waitMs, fresh, ask, options)
     return verdict
   } finally {
     noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
@@ -99,7 +107,7 @@ async function decide(
   fresh: boolean,
   /** The ask's number; null observes only. */
   ask: number | null,
-  restart: boolean
+  purpose: ProviderRelayRunPurpose
 ): Promise<ProviderRelayRunLiveness> {
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
@@ -145,7 +153,7 @@ async function decide(
       // later close can: for a restart, the run is over once the agent's own process group is
       // proven gone.
       if (
-        restart &&
+        purpose.restart === true &&
         info.exit !== null &&
         info.treeCloseUnproven === true &&
         !info.attached &&
@@ -177,6 +185,10 @@ async function decide(
               .close(placement.relayId)
               .catch(() => {})
           }
+          purpose.endedByProof?.({
+            daemonInstance: placement.daemon.instance,
+            relayId: placement.relayId
+          })
           forget()
           return 'gone'
         }

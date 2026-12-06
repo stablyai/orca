@@ -2,6 +2,7 @@ import { lstat, readdir } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { readProcessCommandLine } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/launch/daemon-spawner'
@@ -31,14 +32,21 @@ import { agentProvenGone } from './provider-relay-exit-probes'
 
 type RelayedPlacement = Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
 
-/** A daemon start that owns its agents' groups does for good; any other answer is asked again. */
+/**
+ * A daemon start that owns its agents' groups does for good; any other answer is asked again, no
+ * sooner than this after the scan that gave it ended.
+ */
 const OWNED_GROUPS_RETRY_MS = 2_000
 /** The most journal records one check reads (one per agent a daemon runs); more gives no answer. */
 const JOURNAL_RECORDS_READ = 512
 /** This boot's id, read once without blocking the app; one that couldn't be read is read again. */
 let bootIdRead: Promise<string | undefined> | null = null
-/** By exact daemon start: launch nonce, pid and start time. */
-const ownedGroups = new Map<string, { at: number; owned: Promise<boolean>; proven: boolean }>()
+/**
+ * By exact daemon start: launch nonce, pid and start time. `settledAt`: null while its one scan is
+ * still under way, however long that takes.
+ */
+type OwnedGroups = { owned: Promise<boolean>; settledAt: number | null; proven: boolean }
+const ownedGroups = new Map<string, OwnedGroups>()
 
 /**
  * A run its daemon start lists as ended, kept only because the agent's tree close is unproven, is
@@ -103,13 +111,57 @@ export async function chatListsNoOtherWriter(
   }
   return listed.relays.every(
     (info) =>
+      info.chatKey !== chatKey || info.relayId === placement.relayId || relayCanWriteNoMore(info)
+  )
+}
+
+/** The run a restart ask took for ended on this proof: the relay, and the daemon start listing it. */
+export type ProviderRelayProvenEnd = { daemonInstance: string; relayId: string }
+
+/** How long a proven restart's start waits for the listing of the daemon it spawns on. */
+const DESTINATION_LISTING_WAIT_MS = 3_000
+
+/**
+ * The proof speaks for the run's own daemon start, and a newer app spawns on another one. So a
+ * start it admitted asks, just before it spawns, the daemon start it spawns on: that start must
+ * answer a listing of the chat under its own name, and list nothing for the chat that can still
+ * write to it (an earlier start's agent whose spawn reply was lost shows here). No daemon, no
+ * answer, or an answer under another start's name admits nothing.
+ */
+export async function chatStartsAloneOn(
+  destination: DaemonClient | null,
+  chatKey: string,
+  ended: ProviderRelayProvenEnd
+): Promise<boolean> {
+  const instance = destination?.getDaemonIdentity()?.launchNonce
+  if (!destination || !instance || process.platform === 'win32') {
+    return false
+  }
+  const listed = await providerRelayChannel(destination)
+    .listChats([chatKey], DESTINATION_LISTING_WAIT_MS)
+    .catch(() => null)
+  if (
+    listed?.daemonInstance !== instance ||
+    destination.getDaemonIdentity()?.launchNonce !== instance
+  ) {
+    return false
+  }
+  return listed.relays.every(
+    (info) =>
       info.chatKey !== chatKey ||
-      info.relayId === placement.relayId ||
-      (info.exit !== null &&
-        !info.attached &&
-        info.pid !== null &&
-        providerOwnerPidAbsent(info.pid) &&
-        providerGroupAbsent(info.pid))
+      (instance === ended.daemonInstance && info.relayId === ended.relayId) ||
+      relayCanWriteNoMore(info)
+  )
+}
+
+/** A listed relay that ended, that no app holds, with no process under its pid or in its group. */
+function relayCanWriteNoMore(info: ProviderRelayInfo): boolean {
+  return (
+    info.exit !== null &&
+    !info.attached &&
+    info.pid !== null &&
+    providerOwnerPidAbsent(info.pid) &&
+    providerGroupAbsent(info.pid)
   )
 }
 
@@ -143,23 +195,27 @@ function daemonOwnsAgentGroups(
 ): Promise<boolean> {
   const key = `${daemon.instance}\0${daemon.pid}\0${daemon.startedAtMs}`
   const now = Date.now()
+  const settled = (entry: OwnedGroups): boolean =>
+    entry.settledAt !== null && !entry.proven && now - entry.settledAt >= OWNED_GROUPS_RETRY_MS
   const cached = ownedGroups.get(key)
-  if (cached && (cached.proven || now - cached.at < OWNED_GROUPS_RETRY_MS)) {
+  // A scan under way answers every ask until it ends: a slow one is never started a second time.
+  if (cached && !settled(cached)) {
     return cached.owned
   }
   for (const [other, old] of ownedGroups) {
-    if (!old.proven && now - old.at >= OWNED_GROUPS_RETRY_MS) {
+    if (settled(old)) {
       ownedGroups.delete(other)
     }
   }
-  const entry = {
-    at: now,
+  const entry: OwnedGroups = {
     owned: journalNamesDaemon(client, daemon).catch(() => false),
+    settledAt: null,
     proven: false
   }
   ownedGroups.set(key, entry)
   void entry.owned.then((owned) => {
     entry.proven = owned
+    entry.settledAt = Date.now()
   })
   return entry.owned
 }
