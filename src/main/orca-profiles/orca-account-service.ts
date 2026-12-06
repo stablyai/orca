@@ -237,12 +237,13 @@ export class OrcaAccountService {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    if (previous) {
-      await Promise.resolve(this.hooks.onBeforeAccountLeave?.(previous)).catch((error: unknown) =>
-        console.warn('[orca-account] could not backfill connector owners before sign-out', error)
-      )
-    }
-    return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
+    return signOutCurrentOrcaProfile(this.userDataPath(), async () => {
+      if (previous) {
+        await Promise.resolve(this.hooks.onBeforeAccountLeave?.(previous)).catch((error: unknown) =>
+          console.warn('[orca-account] could not backfill connector owners before sign-out', error)
+        )
+      }
+    }).finally(this.hooks.onAfterSignOut)
   }
 }
 

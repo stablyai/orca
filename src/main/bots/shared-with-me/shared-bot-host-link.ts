@@ -203,3 +203,17 @@ export function sharedBotHostLink(deps: {
 export function endSharedBotHostConnections(environmentId: string): void {
   closeRemoteRuntimeRequestConnection(environmentId)
 }
+
+/** Closes every active share link and ends every host connection, leaving persisted entries untouched. */
+export function closeSharedBotHostLinks(
+  links: Map<string, SharedBotHostLink>,
+  entries: readonly { environmentId: string }[]
+): void {
+  for (const link of links.values()) {
+    link.close()
+  }
+  links.clear()
+  for (const entry of entries) {
+    endSharedBotHostConnections(entry.environmentId)
+  }
+}

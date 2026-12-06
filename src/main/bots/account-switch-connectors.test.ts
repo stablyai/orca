@@ -6,7 +6,7 @@ import type * as ProfileCloudClient from '../orca-profiles/cloud-auth/profile-cl
 
 const { mockExchange, mockRevoke } = vi.hoisted(() => ({
   mockExchange: vi.fn(),
-  mockRevoke: vi.fn(async () => {})
+  mockRevoke: vi.fn(async (_config?: unknown, _session?: unknown) => {})
 }))
 
 vi.mock('../orca-profiles/cloud-auth/profile-cloud-client', async (importOriginal) => ({
@@ -40,6 +40,8 @@ import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.te
 import { FakeWakeSockets } from '../connector-cloud/fake-wake-socket.test-fixture'
 import { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import * as ProfileCloudAuthConfig from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { readCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import {
   beginCloudConnectAttempt,
@@ -50,8 +52,10 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_GITHUB_METHODS } from '../runtime/rpc/methods/bots-github'
 import { BOT_LINEAR_METHODS } from '../runtime/rpc/methods/bots-linear'
 import { SharedBotHosts } from './shared-with-me/shared-bot-hosts'
+import * as RuntimeEnvConnections from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import type { MineShare } from './shared-with-me/shared-bot-pairing'
 import type { SharedBotsCloud } from './shared-with-me/shared-bots-cloud'
+import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
 
 const dirs: string[] = []
 function tempDir(prefix: string): string {
@@ -68,6 +72,13 @@ afterEach(() => {
 })
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
+  const linear = {
+    workspaceId: 'L1',
+    workspaceName: 'Globex',
+    ownerUserId: 'user-a',
+    ownerEmail: 'jane@acme.com'
+  }
+  const slack = { appId: 'A1', teamId: 'T1', ownerUserId: 'user-a', ownerEmail: 'jane@acme.com' }
   return {
     id: 'bot-cos',
     name: 'CoS',
@@ -79,22 +90,10 @@ function makeBot(overrides: Partial<Bot> = {}): Bot {
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [{ id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }],
-    slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'user-a', ownerEmail: 'jane@acme.com' },
-    slackApps: [{ appId: 'A1', teamId: 'T1', ownerUserId: 'user-a', ownerEmail: 'jane@acme.com' }],
-    linear: {
-      workspaceId: 'L1',
-      workspaceName: 'Globex',
-      ownerUserId: 'user-a',
-      ownerEmail: 'jane@acme.com'
-    },
-    linearWorkspaces: [
-      {
-        workspaceId: 'L1',
-        workspaceName: 'Globex',
-        ownerUserId: 'user-a',
-        ownerEmail: 'jane@acme.com'
-      }
-    ],
+    slack,
+    slackApps: [slack],
+    linear,
+    linearWorkspaces: [linear],
     github: { ownerUserId: 'user-a', ownerEmail: 'jane@acme.com' },
     chatSessionId: null,
     createdAt: 1,
@@ -763,5 +762,110 @@ describe('account switch goes through sign-out path for connectors and received 
     })
     expect(racing).toEqual({ status: 'cancelled' })
     expect(connectorAccountOwner(userDataPath)?.userId).toBe('user-a')
+  })
+
+  it('clears previous account’s received shares synchronously on switch while keeping entries on disk', async () => {
+    const userDataPath = tempDir('orca-switch-shares-sync-')
+    let currentAccount: string | null = 'user-a'
+    const published: SharedBotHostsState[] = []
+    const endConnections = vi.spyOn(RuntimeEnvConnections, 'closeRemoteRuntimeRequestConnection')
+    let releaseBRead: () => void = () => {}
+    const bReadPending = new Promise<void>((resolve) => {
+      releaseBRead = resolve
+    })
+    const cloud: SharedBotsCloud = {
+      mine: async () =>
+        currentAccount === 'user-a'
+          ? { ok: true, value: { v: 1, shares: [shareFor('share-a', 'Ada')] } }
+          : (await bReadPending,
+            { ok: false, status: 503, error: 'unavailable', retryAfterMs: null }),
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const hosts = new SharedBotHosts({
+      userDataPath,
+      account: () => currentAccount,
+      cloud: () => cloud,
+      publish: (state) => published.push(state),
+      now: () => 1_000
+    })
+    try {
+      await hosts.refresh()
+      expect(hosts.listed().map((entry) => entry.shareId)).toEqual(['share-a'])
+      const envId = hosts.store.list()[0]!.environmentId
+      currentAccount = 'user-b'
+      endConnections.mockClear()
+      const bRead = hosts.refresh()
+      expect(hosts.listed()).toEqual([])
+      expect(hosts.views()).toEqual([])
+      expect(published.at(-1)?.hosts).toEqual([])
+      expect(endConnections).toHaveBeenCalledWith(envId)
+      expect(hosts.store.list().map((entry) => entry.shareId)).toEqual(['share-a'])
+      releaseBRead()
+      await bRead
+      expect(hosts.listed()).toEqual([])
+      expect(hosts.store.list().map((entry) => entry.shareId)).toEqual(['share-a'])
+    } finally {
+      endConnections.mockRestore()
+      hosts.stop()
+      await hosts.flushed()
+    }
+  })
+
+  it('does not revoke or sign out a fresh same-account sign-in that commits during sign-out backfill', async () => {
+    installMemorySealing()
+    const userDataPath = tempDir('orca-signout-race-')
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const authSpy = vi.spyOn(ProfileCloudAuthConfig, 'getOrcaCloudAuthConfig').mockReturnValue({
+      configured: true,
+      config: authConfig
+    })
+    let releaseBackfill = () => {}
+    let finishBackfill = () => {}
+    const backfillStarted = new Promise<void>((r) => (releaseBackfill = r))
+    const backfillGate = new Promise<void>((r) => (finishBackfill = r))
+    const account = new OrcaAccountService({
+      openBrowser: async () => {},
+      userDataPath: () => userDataPath,
+      activeProfileId: () => active.profile.id,
+      hooks: {
+        onBeforeAccountLeave: async () => {
+          releaseBackfill()
+          await backfillGate
+        }
+      }
+    })
+    try {
+      mockExchange.mockResolvedValueOnce({
+        ...exchangeFor('user-a', 'jane@acme.com'),
+        refreshToken: 'refresh-old-a'
+      })
+      expect((await account.signInWithCode(authConfig, dummyCode)).status).toBe('connected')
+      mockRevoke.mockClear()
+      const signOutPromise = account.signOut()
+      await backfillStarted
+      mockExchange.mockResolvedValueOnce({
+        ...exchangeFor('user-a', 'jane@acme.com'),
+        refreshToken: 'refresh-fresh-a'
+      })
+      expect((await account.signInWithCode(authConfig, dummyCode)).status).toBe('connected')
+      finishBackfill()
+      await signOutPromise
+      expect(connectorAccountOwner(userDataPath)?.userId).toBe('user-a')
+      const saved = readCloudSession(active.profile.id, userDataPath)
+      expect(saved.status === 'found' ? saved.session.refreshToken : null).toBe('refresh-fresh-a')
+      expect(
+        mockRevoke.mock.calls.some(
+          ([, session]) =>
+            typeof session === 'object' &&
+            session !== null &&
+            'refreshToken' in session &&
+            session.refreshToken === 'refresh-fresh-a'
+        )
+      ).toBe(false)
+    } finally {
+      authSpy.mockRestore()
+    }
   })
 })

@@ -35,7 +35,7 @@ export function createDesktopOrcaAccountService(
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()
         mainProcessConnectorCloud()?.signOutStarted()
-        // Sharing hides and clears synchronously in refresh(), not once the logout request returns.
+        // Sharing stops listing, closes links, and ends connections synchronously in refresh().
         refreshSharedBotHosts()
       },
       onAfterSignOut: () => {
