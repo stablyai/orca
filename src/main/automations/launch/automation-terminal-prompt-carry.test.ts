@@ -153,7 +153,7 @@ describe.each<Mode>(['existing', 'new_per_run'])(
           expect.objectContaining({ terminalCreation: expect.anything() })
         )
         expect(launchCommands).toHaveLength(1)
-        expect(launchCommands[0]).not.toContain('run the tests')
+        expect(launchCommands[0]).not.toContain(prompt.split(/[\r\n]/)[0])
       }
     )
 
