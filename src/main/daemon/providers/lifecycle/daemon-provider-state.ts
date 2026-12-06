@@ -225,11 +225,16 @@ export function isDaemonTerminalAdmissionClosed(): boolean {
   )
 }
 
+/** The current daemon generation's last authenticated identity, even while disconnected. */
+export function getCurrentDaemonLastAuthenticatedIdentity() {
+  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity?.() ?? null)
+    : null
+}
+
 /** The pid the current daemon generation last authenticated as, if it ever did. */
 export function getCurrentDaemonPid(): number | null {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity()?.pid ?? null)
-    : null
+  return getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
 }
 
 /** Reopens terminal admission when an idle-retirement attempt did not retire the daemon. */

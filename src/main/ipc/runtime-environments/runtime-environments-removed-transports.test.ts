@@ -9,7 +9,7 @@ import type { Store } from '../../persistence/loading-store/store'
 
 const { getPathMock, reads, browserRelease } = vi.hoisted(() => ({
   getPathMock: vi.fn(),
-  reads: { settled: 0 },
+  reads: { started: 0, settled: 0 },
   browserRelease: { fail: false }
 }))
 vi.mock('electron', () => ({
@@ -22,11 +22,13 @@ vi.mock('./catalog/runtime-environment-saved-ids', async (importOriginal) => {
   return {
     readSavedRuntimeEnvironmentIds: (
       ...args: Parameters<typeof actual.readSavedRuntimeEnvironmentIds>
-    ) =>
-      actual.readSavedRuntimeEnvironmentIds(...args).then((saved) => {
+    ) => {
+      reads.started += 1
+      return actual.readSavedRuntimeEnvironmentIds(...args).then((saved) => {
         reads.settled += 1
         return saved
       })
+    }
   }
 })
 // Unrelated IPC registrations and recorders; the removal path itself runs for real.
@@ -224,6 +226,9 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
       // Removed, then re-added under the same id, both while the shares load. No scan can finish
       // while they load, so these waits only prove each write reached the watch (its session
       // cleanup read settles); the scan after loading is proved by the sentinel.
+      // A pass a late watch event started (Linux reports one write as truncate + write) may be past
+      // the old shares' gate; its saved-list read must land before the removal, not after it.
+      await vi.waitFor(() => expect(reads.settled).toBe(reads.started), { timeout: 5_000 })
       let before = reads.settled
       remove('readd')
       await vi.waitFor(() => expect(reads.settled).toBeGreaterThan(before), { timeout: 5_000 })

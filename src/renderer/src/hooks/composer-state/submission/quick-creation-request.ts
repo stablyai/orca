@@ -25,6 +25,7 @@ export type QuickCreationRequestInput = {
   displayNameKind?: 'generated' | 'user'
   selectedRepoIsGit: boolean
   baseBranch: string | undefined
+  memberBaseBranches?: Record<string, string>
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
   sparseDirectories: string[] | null
@@ -93,6 +94,9 @@ export function buildQuickCreationRequest(
     ...(input.displayName ? { displayName: input.displayName } : {}),
     ...(input.displayNameKind ? { displayNameKind: input.displayNameKind } : {}),
     ...(input.selectedRepoIsGit && input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+    ...(input.memberBaseBranches && Object.keys(input.memberBaseBranches).length > 0
+      ? { memberBaseBranches: input.memberBaseBranches }
+      : {}),
     ...(input.selectedRepoIsGit && input.compareBaseRef
       ? { compareBaseRef: input.compareBaseRef }
       : {}),

@@ -10,6 +10,7 @@ import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from './catalog/worktree-scan-failure'
 import type { LinkedPluginTask } from '../plugins/tasks/plugin-task-link'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
+import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
 export type WorkspaceAttachmentOrigin = {
   kind: 'observed'
@@ -170,6 +171,10 @@ export type Worktree = {
   mobileDiffReview?: MobileDiffReviewState
   automationProvenance?: AutomationWorkspaceProvenance
   cliProvenance?: CliWorkspaceProvenance
+  /** Multi-repo TaskFolder root directory when created from a multi-member Project. */
+  taskFolderId?: string
+  taskFolderRoot?: string
+  taskFolderMembers?: TaskFolderMemberCheckout[]
 } & GitWorktreeInfo
 
 /** Only CLI-created workspaces carry this; missing means not CLI-created, including older rows. */
