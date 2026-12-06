@@ -156,8 +156,8 @@ export async function openFeishuSdk(
     async addReaction(mid, emoji) {
       return addFeishuReaction(client, mid, emoji, signal)
     },
-    async removeReaction(mid, reactionId) {
-      return removeFeishuReaction(client, mid, appId, reactionId, signal)
+    async removeReaction(mid, reactionId, reactionSignal = signal) {
+      return removeFeishuReaction(client, mid, appId, reactionId, reactionSignal)
     },
     async upload(name: string, bytes: Uint8Array) {
       const dir = await mkdtemp(join(tmpdir(), 'orca-feishu-'))
