@@ -12,6 +12,9 @@ Rules:
   steps is handled exactly as for a single start. A missing or cut-off receipt is an unknown
   outcome: check `ORCA orchestration worker-list --environment local` before anything else, and
   never start that spec again blindly.
+- Exit status 4 is `capacity_exceeded`: the host that runs the worker is at its own worker limit
+  (`ORCA orchestration capacity-show`). Nothing was started; start that spec again once a worker
+  finishes or is released.
 - Use the form for the shell that runs the CLI. `ORCA` stands for the executable path you resolved;
   quote it if it contains spaces.
 

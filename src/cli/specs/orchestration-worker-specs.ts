@@ -180,6 +180,27 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request']
   },
   {
+    path: ['orchestration', 'capacity-show'],
+    summary: "Show this host's worker limits and its live workers",
+    usage: 'orca orchestration capacity-show [--repo <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo'],
+    notes: [
+      'Reads the Orca this command reaches: pass --environment <server> to read a paired server, which keeps its own limits.',
+      'Live workers are those started on this host whose Dispatch is still open and whose process has not exited, including starts still in flight. Workers from before this host restarted count only while it sees them running.'
+    ]
+  },
+  {
+    path: ['orchestration', 'capacity-set'],
+    summary: "Set or remove this host's limit on live workers",
+    usage: 'orca orchestration capacity-set --max <n|none> [--repo <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'max', 'repo'],
+    notes: [
+      'Without --repo the limit covers every worker on this host; with --repo it covers that project only, and both apply.',
+      'worker-start past a limit is refused with capacity_exceeded (exit code 4) before any Run, worktree or terminal is created; its error data names live, maxLive and repo. With --on, the server that runs the worker applies its own limits.',
+      "The limit is stored in this host's settings. To set a paired server's, run this with --environment <server>."
+    ]
+  },
+  {
     path: ['orchestration', 'worker-list'],
     summary: 'List supervised worker terminal resource accounting',
     usage:
