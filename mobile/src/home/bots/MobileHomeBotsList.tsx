@@ -16,6 +16,7 @@ import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import {
+  groupUnpinnedHomeBotRowsByComputer,
   homeBotOrderKey,
   partitionHomeBotRows,
   reorderPinnedHomeBots,
@@ -24,7 +25,7 @@ import {
   useHomeBotOrder
 } from './home-bot-order'
 import type { HomeBotRow } from './home-bot-rows'
-import { homeBotRowsByComputer, MobileHomeBotRow, MobileHomeBotRows } from './MobileHomeBotRow'
+import { MobileHomeBotRow, MobileHomeBotRows } from './MobileHomeBotRow'
 
 // Matches MobileBotRowView's title inset: row horizontal padding + 32 pt avatar + gap.
 const BOT_ROW_SEPARATOR_INSET = spacing.lg + 32 + spacing.md
@@ -100,8 +101,8 @@ export function MobileHomeBotsList(props: {
     [grouped, pinnedRows]
   )
   const computers = useMemo(
-    () => (grouped ? homeBotRowsByComputer(unpinnedRows) : []),
-    [grouped, unpinnedRows]
+    () => (grouped ? groupUnpinnedHomeBotRowsByComputer(rows, order) : []),
+    [grouped, rows, order]
   )
 
   const renderDraggableRow = useCallback(
