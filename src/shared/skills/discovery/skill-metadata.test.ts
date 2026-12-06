@@ -81,6 +81,31 @@ describe('skill frontmatter', () => {
       expected: { name: 'block-skill', description: 'Runs checks.' }
     },
     {
+      scenario: 'a folded block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >- # note', '   Runs checks.', '   Twice.'],
+      expected: { name: 'checks', description: 'Runs checks. Twice.' }
+    },
+    {
+      scenario: 'a folded block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  >-', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header with a comment on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  | # note', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a literal block scalar header on the line below its key',
+      frontmatter: ['name: checks', 'description:', '  |', '   Runs checks.'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
+      scenario: 'a key after a block scalar header on the line below its key',
+      frontmatter: ['description:', '  >- # note', '   Runs checks.', 'name: checks'],
+      expected: { name: 'checks', description: 'Runs checks.' }
+    },
+    {
       scenario: 'a comment-only header before an indented scalar',
       frontmatter: ['name: next-line-scalar', 'description: # maintainer note', '  Runs checks.'],
       expected: { name: 'next-line-scalar', description: 'Runs checks.' }

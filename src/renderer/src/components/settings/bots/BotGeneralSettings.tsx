@@ -115,6 +115,7 @@ export function BotPermissionSettings({
       type="button"
       role="radio"
       aria-checked={on}
+      data-inset-row=""
       data-row-icon={row.icon ? '' : undefined}
       disabled={asksNoApprovals}
       onClick={select}
