@@ -11,6 +11,7 @@ import {
   nativeChatToolInputText
 } from './native-chat-tool-input-text'
 import {
+  createNormalizedToolInputDisplay,
   createToolInputDisplay,
   normalizeToolInput,
   summarizeToolInput
@@ -82,20 +83,47 @@ function phaseVerb<T extends NativeChatToolRowVerb>(
 
 const FINISHED_PLAN_STEP_STATUSES = new Set(['done', 'completed', 'skipped', 'failed'])
 
-/** The titled step a plan update is on: the in-progress one, else the first unfinished one. */
+// Reuse parsed plan step across re-renders (e.g. result arrival or BotLookSteps) for immutable input objects.
+const planStepByInput = new WeakMap<object, string | null>()
+
+/** The titled step a plan update is on: the in-progress one, else the first unfinished one, or '' for a finished/empty list. */
 function currentPlanStep(input: Record<string, unknown>): string | null {
+  const cached = planStepByInput.get(input)
+  if (cached !== undefined) {
+    return cached
+  }
   // Antigravity's transcript sends `steps` as the list's JSON text.
   const steps = normalizeToolInput(input.steps)
-  if (!Array.isArray(steps)) {
-    return null
+  let result: string | null = null
+  if (Array.isArray(steps)) {
+    let firstUnfinished: string | null = null
+    for (const entry of steps) {
+      if (!isRecord(entry)) {
+        continue
+      }
+      const status = entry.status
+      if (status === 'in_progress') {
+        const title = extractString(entry.title)
+        if (title !== null) {
+          firstUnfinished = title
+          break
+        }
+        continue
+      }
+      if (
+        firstUnfinished === null &&
+        (typeof status !== 'string' || !FINISHED_PLAN_STEP_STATUSES.has(status))
+      ) {
+        const title = extractString(entry.title)
+        if (title !== null) {
+          firstUnfinished = title
+        }
+      }
+    }
+    result = firstUnfinished ?? ''
   }
-  const titled = steps.filter(isRecord).filter((entry) => extractString(entry.title) !== null)
-  const current =
-    titled.find((entry) => entry.status === 'in_progress') ??
-    titled.find(
-      (entry) => typeof entry.status !== 'string' || !FINISHED_PLAN_STEP_STATUSES.has(entry.status)
-    )
-  return current ? extractString(current.title) : null
+  planStepByInput.set(input, result)
+  return result
 }
 
 function taskIdOrAction(input: Record<string, unknown>): string | null {
@@ -128,8 +156,6 @@ export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
   result?: NativeChatToolResultBlock
 ): NativeChatToolLineLabel {
-  const input = normalizeToolInput(call.input)
-  const display = createToolInputDisplay(input)
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
   const taskRow =
@@ -142,6 +168,38 @@ export function nativeChatToolLineLabel(
     !result?.isError &&
     (call.state === 'completed' || result !== undefined)
   const failed = call.state === 'failed' || result?.isError === true
+
+  if (taskRow) {
+    const verb = running ? taskRow.running : completed ? taskRow.completed : null
+    const input = normalizeToolInput(call.input)
+    const taskTarget = isRecord(input) ? taskRow.target(input) : null
+    if (taskTarget !== null) {
+      const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
+      return {
+        verb,
+        target,
+        title: target,
+        command: false,
+        filePath: null,
+        fullCommand: null,
+        commandDetail: null,
+        commandLanguage: null
+      }
+    }
+    const fallback = createNormalizedToolInputDisplay(input)
+    return {
+      verb,
+      target: fallback.label,
+      title: fallback.filePath ?? fallback.label,
+      command: false,
+      filePath: null,
+      fullCommand: null,
+      commandDetail: null,
+      commandLanguage: null
+    }
+  }
+
+  const display = createToolInputDisplay(call.input)
   const phase = { running, completed, failed }
   let fullCommand: string | null = null
   let commandDetail: string | null = null
@@ -183,13 +241,6 @@ export function nativeChatToolLineLabel(
       verb = read ? 'read' : 'edited'
     }
     target = (filePath && getRuntimePathBasename(filePath)) || target
-  } else if (taskRow) {
-    verb = running ? taskRow.running : completed ? taskRow.completed : null
-    const taskTarget = isRecord(input) ? taskRow.target(input) : null
-    if (taskTarget) {
-      target = clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH)
-      title = target
-    }
   } else if (category === 'subAgentActivity') {
     verb = 'subagent'
     target = nativeChatToolInputText(call.input, 'description') ?? target

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nativeChatToolLineLabel } from './native-chat-tool-line-label'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
-import { createToolInputDisplay } from './native-chat-tool-summary'
 import { nativeChatToolRunClauses } from './native-chat-tool-run-sentence'
 
 function row(name: string, input: unknown, state: 'running' | 'completed' = 'completed') {
@@ -35,15 +34,27 @@ describe('Antigravity task rows', () => {
     expect(row('update_steps', { steps: JSON.stringify(steps) }).target).toBe('flash the device')
   })
 
-  it('falls back to the first unfinished step, then to no step', () => {
+  it('falls back to the first unfinished step, then to a standalone plan verb when all steps finish or empty', () => {
     const waiting = steps.map((step) =>
       step.status === 'done' ? step : { ...step, status: 'pending' }
     )
     expect(row('update_steps', { steps: waiting }).target).toBe('flash the device')
     const finished = steps.map((step) => ({ ...step, status: 'done' }))
-    expect(row('update_steps', { steps: finished }).target).toBe(
-      createToolInputDisplay({ steps: finished }).label
-    )
+    expect(row('update_steps', { steps: finished })).toMatchObject({
+      verb: 'updatedPlan',
+      target: '',
+      title: ''
+    })
+    expect(row('update_steps', { steps: JSON.stringify(finished) })).toMatchObject({
+      verb: 'updatedPlan',
+      target: '',
+      title: ''
+    })
+    expect(row('update_steps', { steps: [] })).toMatchObject({
+      verb: 'updatedPlan',
+      target: '',
+      title: ''
+    })
   })
 
   it('skips an untitled current step for the next titled one', () => {
