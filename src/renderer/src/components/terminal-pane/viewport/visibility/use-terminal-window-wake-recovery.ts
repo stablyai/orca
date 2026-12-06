@@ -7,7 +7,10 @@ import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-r
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
 import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
-import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+import {
+  activePaneIsCoveredByNativeChat,
+  paneIsCoveredByNativeChat
+} from '../../chat/native-chat-covered-pane'
 
 type UseTerminalWindowWakeRecoveryArgs = {
   isVisible: boolean
@@ -170,6 +173,9 @@ export function useTerminalWindowWakeRecovery({
       let deferred = false
       let repaired = false
       for (const pane of manager.getPanes?.() ?? []) {
+        if (paneIsCoveredByNativeChat(pane)) {
+          continue
+        }
         const state = repairPaneWebglCanvasDpr(pane)
         deferred = deferred || state === 'deferred'
         if (state === 'repaired') {

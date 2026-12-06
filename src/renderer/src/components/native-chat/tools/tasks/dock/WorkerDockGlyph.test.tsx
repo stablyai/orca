@@ -9,7 +9,10 @@ import { WorkerDockGlyph } from './WorkerDockGlyph'
 afterEach(cleanup)
 
 // The stylesheet as written: the test runner stubs CSS imports, and happy-dom computes no media queries.
-const css = readFileSync(join(import.meta.dirname, '../../../../../assets/main.css'), 'utf8')
+const css = readFileSync(
+  join(import.meta.dirname, '../../../../../assets/main.css'),
+  'utf8'
+).replace(/\r\n/g, '\n')
 const rule = (opening: string, end = '}'): string => {
   const start = css.indexOf(opening)
   expect(start).toBeGreaterThan(-1)
@@ -59,12 +62,14 @@ it('anchors all nine cells to the shared clock as soon as the first cell starts'
   expect(other.startTime).toBe(1234)
 })
 
-it('animates opacity only, drops the wave offscreen and holds every cell lit under reduced motion', () => {
+it('animates opacity only in discrete steps, drops the wave offscreen and holds every cell lit under reduced motion', () => {
   expect(rule('@keyframes worker-dock-dot-wave', '\n}').replace(/opacity/g, '')).not.toMatch(
     /[a-z-]+:/
   )
   expect(rule('.worker-dock-dot-grid[data-animation-offscreen] > * {')).toMatch(/animation: none;/)
-  expect(rule('.worker-dock-dot-grid > * {')).toMatch(/opacity: 0\.9;/)
+  const cellRule = rule('.worker-dock-dot-grid > * {')
+  expect(cellRule).toMatch(/opacity: 0\.9;/)
+  expect(cellRule).toMatch(/animation: worker-dock-dot-wave [^;]*steps\(/)
   expect(
     rule('@media (prefers-reduced-motion: reduce) {\n  .agent-working-spinner', '\n}')
   ).toMatch(/\.worker-dock-dot-grid > \* \{\s*animation: none;/)

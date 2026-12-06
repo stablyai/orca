@@ -1,4 +1,5 @@
 import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
+import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
 import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
 import { requestFullViewportPresent } from './terminal-render-pause-release'
 
@@ -56,7 +57,7 @@ function schedulePresentWhenDisplayed(pane: ManagedPaneInternal): void {
       return
     }
     if (isManagedPaneDisplayNone(pane)) {
-      if (retry.frames === 1) {
+      if (paneIsCoveredByNativeChat(pane) || retry.frames === 1) {
         finish()
         return
       }
@@ -79,6 +80,9 @@ export function presentPaneViewport(pane: ManagedPane): void {
   try {
     // Visible reveal can beat IntersectionObserver unpause; force a full present (refresh fallback if internals are absent). No-box panes must remain paused with full-refresh/resize latches intact: the observer may never re-pause, and clearing them loses reveal’s owed repaint.
     if (isManagedPaneDisplayNone(pane)) {
+      if (paneIsCoveredByNativeChat(pane)) {
+        return
+      }
       pane.terminal.refresh(0, pane.terminal.rows - 1)
       // Reveal can run before the overlay has a box; retry when measurable or missed IntersectionObserver events leave stale pixels until resize.
       schedulePresentWhenDisplayed(internal)

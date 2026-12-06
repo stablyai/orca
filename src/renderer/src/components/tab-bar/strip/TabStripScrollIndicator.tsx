@@ -220,7 +220,7 @@ export function TabStripScrollIndicator({
       <div
         ref={thumbRef}
         data-testid="tab-strip-scroll-thumb"
-        className={`absolute bottom-0 left-0 h-full rounded-full will-change-transform transition-colors duration-150 ease-out ${
+        className={`absolute bottom-0 left-0 h-full rounded-full ${isVisible ? 'will-change-transform ' : ''}transition-colors duration-150 ease-out ${
           isDragging
             ? 'bg-foreground/70 cursor-grabbing'
             : isHovered

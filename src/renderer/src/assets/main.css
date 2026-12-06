@@ -55,6 +55,9 @@
   --text-settings-heading--line-height: 1.4;
   --text-chat-code: 0.75rem;
   --text-chat-code--line-height: calc(1 / 0.75);
+  /* One-day stepped spin matches .agent-working-spinner (12 steps/s, avoids per-second animationiteration wakeups). */
+  --animate-spin: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+  --animate-pulse: pulse 2s steps(12, end) infinite;
 }
 
 @theme inline {
@@ -3204,7 +3207,11 @@ html.native-shell .app-layout {
 
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
-[data-animation-offscreen] * {
+[data-animation-offscreen]::before,
+[data-animation-offscreen]::after,
+[data-animation-offscreen] *,
+[data-animation-offscreen] *::before,
+[data-animation-offscreen] *::after {
   animation-play-state: paused;
 }
 
@@ -3228,7 +3235,7 @@ html.native-shell .app-layout {
 
 .worker-dock-dot-grid > * {
   opacity: 0.9;
-  animation: worker-dock-dot-wave 2s ease-in-out infinite both;
+  animation: worker-dock-dot-wave 2s steps(4, end) infinite both;
 }
 
 /* Offscreen, the cells drop the wave instead of pausing it, so the reveal re-anchors their phase. */
@@ -5492,7 +5499,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   }
 }
 
-/* The descendant pause above doesn't reach pseudo-elements. */
+/* Kept for (0,2,1) specificity over [data-agent-active]::before above. */
 [data-animation-offscreen] .browser-agent-cursor-layer::before {
   animation-play-state: paused;
 }
