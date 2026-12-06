@@ -20,6 +20,8 @@ import type { WorkspaceLinkedItem } from '../../../../../../shared/worktree/type
 /** Trailing bag for `createWorktree` args that outgrew its positional list. */
 export type CreateWorktreeCallOptions = {
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
+  memberBaseBranches?: Record<string, string>
   /** Captured before background preparation so navigation cannot retarget creation. */
   executionHostId?: ExecutionHostId
   linkedWorkItem?: WorkspaceLinkedItem | null
@@ -93,6 +95,9 @@ function sharedCreateFields(
     name: attempt.name,
     ...(options?.nameWasGenerated ? { nameWasGenerated: true } : {}),
     baseBranch: request.baseBranch,
+    ...(options?.memberBaseBranches && Object.keys(options.memberBaseBranches).length > 0
+      ? { memberBaseBranches: options.memberBaseBranches }
+      : {}),
     ...(request.compareBaseRef ? { compareBaseRef: request.compareBaseRef } : {}),
     ...(attempt.branchNameOverride ? { branchNameOverride: attempt.branchNameOverride } : {}),
     ...(request.branchIntent ? { branchIntent: request.branchIntent } : {}),

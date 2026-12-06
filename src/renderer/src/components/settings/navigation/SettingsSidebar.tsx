@@ -235,6 +235,7 @@ export function SettingsSidebar({
 
   return (
     <aside
+      data-settings-sidebar=""
       className="flex w-[280px] shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
       style={leftSidebarStyle}
     >

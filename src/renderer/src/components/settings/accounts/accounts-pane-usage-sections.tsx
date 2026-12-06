@@ -2,6 +2,7 @@ import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limi
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
+import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
@@ -63,7 +64,10 @@ export function renderAccountsUsageSections(options: {
         usageSettings={usageHostSettings}
       />
     ) : null,
-    matchesSettingsSearch(searchQuery, getAccountsDeepSeekSearchEntries()) ? (
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsDeepSeekSearchEntries(),
+      getAccountsDeepSeekBalanceRowSearchEntry()
+    ]) ? (
       <DeepSeekAccountsSection
         key={`deepseek:${accountOwnerKey}`}
         host={usageCredentialHost}
