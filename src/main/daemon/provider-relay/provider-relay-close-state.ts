@@ -55,6 +55,15 @@ export class ProviderRelayCloseState {
     return proven
   }
 
+  /**
+   * A reaper re-check after the root's exit proved the descendants are gone: the close settles
+   * and the relay may leave the listing again.
+   */
+  settleReprovedTree(): boolean {
+    this.treeUnproven = false
+    return this.settled
+  }
+
   async close(
     wasLive: boolean,
     managed: ManagedProviderProcess,

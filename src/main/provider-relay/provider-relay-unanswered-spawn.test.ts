@@ -9,6 +9,18 @@ import {
   KeptProviderRelayUnreachableError,
   launchRelayedProviderProcess
 } from './app-provider-relays'
+// The Windows refusal path (daemonMayRelayIn) resolves app paths; tests stay Electron-free.
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+
+setAppEnvironment({
+  getPath: () => '.',
+  getAppPath: () => process.cwd(),
+  getVersion: () => '0.0.0-test',
+  isPackaged: () => false,
+  onWillQuit: () => {},
+  exit: () => {},
+  getAppMetrics: () => []
+})
 
 afterEach(() => {
   installProviderRelayRoute(null)

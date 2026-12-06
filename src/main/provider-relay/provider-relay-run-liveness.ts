@@ -12,6 +12,7 @@ import { retainProviderRelay, settleProviderRelay } from './provider-relay-owner
 import {
   fenceOlderProviderRelayRunPlacements,
   forgetListedProviderRelayChat,
+  keptProviderRelay,
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
   lookupProviderRelayInstance,
@@ -153,6 +154,15 @@ async function decide(
     forget()
     return 'gone'
   }
+  // Terminal case: its start can't answer, and this app's own kept row for the same relay under
+  // that same unreachable start already records the root's exit. The start saw the exit before it
+  // died; where the process proof can never complete (no start-time table, a reused pid, a probe
+  // past its deadline) the recorded exit converges the run instead of holding it at 'unknown'.
+  if (client === null && keptSnapshotRecordsExit(record, placement)) {
+    settleProviderRelay(placement.daemon.instance, placement.relayId)
+    forget()
+    return 'gone'
+  }
   // Its daemon start can't answer: only both processes proven gone end the run. A daemon can lose
   // its endpoint and keep its agents, and a supervised agent may outlive its daemon for a grace.
   if (
@@ -197,6 +207,24 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
     return null
   }
   return placement
+}
+
+/**
+ * The app's kept row for this run's relay names the same relay under the now-unreachable start
+ * and its snapshot already records the agent root's exit: that start saw the exit before it
+ * died.
+ */
+function keptSnapshotRecordsExit(
+  record: ProviderRelayRunRecord,
+  placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
+): boolean {
+  const kept = keptProviderRelay(record.sessionId)
+  return (
+    kept !== undefined &&
+    kept.daemonInstance === placement.daemon.instance &&
+    kept.info.relayId === placement.relayId &&
+    kept.info.exit !== null
+  )
 }
 
 /** The connected client whose hello names this daemon start, if any answers in time. */
