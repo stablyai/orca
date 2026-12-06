@@ -83,11 +83,16 @@ export class UnlistedCatalogReclaimer {
   private async attempt(): Promise<void> {
     clearTimeout(this.retry)
     this.retry = undefined
+    // Why caught here: a failed listing must still schedule the retry, which also carries any
+    // prune still due from an earlier attempt.
     const { reclaimed, failed } = await reclaimUnlistedCatalogs(
       this.store,
       this.policy,
       this.refreshes
-    )
+    ).catch((error: unknown): ReclaimResult => {
+      console.warn('[plugins] could not list catalogs to reclaim:', error)
+      return { reclaimed: 0, failed: 1 }
+    })
     if (reclaimed > 0) {
       this.reclaimedGeneration++
     }

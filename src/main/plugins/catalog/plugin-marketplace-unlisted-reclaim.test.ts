@@ -160,6 +160,24 @@ it('retries a transient removal failure in the same session and prunes after it'
   expect(await f.snapshots()).toEqual([])
 })
 
+it('retries in the same session when listing snapshots fails', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const f = await fixture(['alpha'])
+  vi.spyOn(f.store, 'snapshotSourceIds').mockRejectedValueOnce(new Error('directory busy'))
+  const prune = vi.fn(async () => undefined)
+  const reclaimer = new UnlistedCatalogReclaimer(f.store, f.policy, f.refreshes, prune, [1_000])
+
+  await reclaimer.reconcile()
+  expect(await f.snapshots()).toEqual([ALPHA])
+  expect(vi.getTimerCount()).toBe(1)
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(prune).toHaveBeenCalledTimes(1))
+  expect(await f.snapshots()).toEqual([])
+})
+
 it('retries a failed prune after the snapshot that needed it is gone', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
