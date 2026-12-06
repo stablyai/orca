@@ -849,7 +849,15 @@
       "workedFor": "A travaillé pendant {{value0}}",
       "working": "Traitement…",
       "workingFor": "En cours depuis {{value0}}",
-      "compacting": "Compaction du contexte…"
+      "compacting": "Compaction du contexte…",
+      "rateLimitedRetryingInAttempts": "Limite de débit atteinte · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Limite de débit atteinte · nouvelle tentative dans {{duration}}",
+      "rateLimitedRetryingAttempts": "Limite de débit atteinte · nouvelle tentative ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Limite de débit atteinte · nouvelle tentative",
+      "serverBusyRetryingInAttempts": "Serveur occupé · nouvelle tentative dans {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Serveur occupé · nouvelle tentative dans {{duration}}",
+      "serverBusyRetryingAttempts": "Serveur occupé · nouvelle tentative ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Serveur occupé · nouvelle tentative"
     },
     "usageLimit": {
       "reached": "{{agent}} a atteint sa limite d’utilisation.",
@@ -2477,7 +2485,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Retour aux fichiers",
-      "chooseWorkspaceFile": "Choisissez un fichier dans cet espace de travail.",
       "discard": "Abandonner",
       "discardMessage": "Les modifications non enregistrées seront perdues.",
       "discardMessageSaving": "L'enregistrement en cours risque de ne pas aboutir. Les modifications non enregistrées seront perdues.",

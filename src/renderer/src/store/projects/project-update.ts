@@ -10,6 +10,11 @@ import {
   mergeUpdatedProjectCompatibilityProject
 } from '../../../../shared/project/catalog/project-compatibility-merge'
 import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
+import {
+  adoptEndpointProject,
+  preserveLocalDiskMembersAfterEndpointUpdate,
+  translateProjectMembersForEndpoint
+} from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 
 export function createProjectUpdateActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -20,6 +25,10 @@ export function createProjectUpdateActions(
       try {
         // Why: the caller names the host whose project row it edits; focus never picks it.
         const target = getProjectSetupRuntimeTarget(hostId)
+        const outboundUpdates =
+          target.kind !== 'local' && updates.members
+            ? { ...updates, members: translateProjectMembersForEndpoint(target, updates.members) }
+            : updates
         const updatedProject =
           target.kind === 'local'
             ? await window.api.projects.update({ projectId, updates })
@@ -27,7 +36,7 @@ export function createProjectUpdateActions(
                 await callRuntimeRpc<{ project: Project }>(
                   target,
                   'project.update',
-                  { projectId, updates },
+                  { projectId, updates: outboundUpdates },
                   { timeoutMs: 15_000 }
                 )
               ).project
@@ -35,14 +44,19 @@ export function createProjectUpdateActions(
           return false
         }
         // Why: the merge spreads updatedProject.sourceRepoIds, which throws if the host sent a non-array.
-        const normalizedProject = normalizeProjectRow(updatedProject)
+        const normalizedProject = adoptEndpointProject(target, normalizeProjectRow(updatedProject))
         const runtimePreferenceChanged = 'localWindowsRuntimePreference' in updates
         set((state) => ({
           projects: state.projects.map((project) =>
             project.id === projectId
               ? mergeUpdatedProjectCompatibilityProject(
                   project,
-                  normalizedProject,
+                  target.kind === 'local'
+                    ? normalizedProject
+                    : preserveLocalDiskMembersAfterEndpointUpdate(
+                        project.members,
+                        normalizedProject
+                      ),
                   updates,
                   getReposById(state.repos)
                 )

@@ -38,6 +38,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
+import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
@@ -228,6 +229,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   instructions: deliverAntigravityInstructions,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
+  reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,

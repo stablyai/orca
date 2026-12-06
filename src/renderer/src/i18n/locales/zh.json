@@ -800,7 +800,6 @@
       "keywordShare": "分享"
     },
     "groupHooks": {
-      "title": "项目设置 > {{name}}",
       "example": "示例：在每个仓库中创建一个工作树（仅限此计算机）",
       "useExample": "使用此示例",
       "description": "创建工作区时在此文件夹中运行的脚本，所有工作区共享此文件夹。本地脚本保存在此计算机上；`orca.yaml` 脚本会与你的团队共享",
@@ -2073,7 +2072,8 @@
           "freebuff_label": "Freebuff",
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
-          "qoder_cn_label": "Qoder CLI 中国版"
+          "qoder_cn_label": "Qoder CLI 中国版",
+          "minimax_code_label": "MiniMax Code"
         },
         "skill": {
           "cli": {
@@ -6661,11 +6661,7 @@
           "a32bef9516": "停止扫描",
           "2f8298f3c3": "停止扫描",
           "8db50afe1a": "从文件夹导入存储库",
-          "fb33359f69": "将这些仓库分组吗？",
-          "d75170194e": "如果这些项目应放在一起(可以是 Monorepo，也可以只是一组相关仓库)，请选择此项，Orca 会将它们分组，并让你从父文件夹开始工作",
-          "39d51212cc": "组名称",
           "aa0247680d": "单独导入",
-          "a0bc4d1f8e": "是，作为组导入",
           "24eda6c8b2": "正在扫描... {{value0}}",
           "6149d5203f": "未选择任何仓库，改为打开父文件夹，即可在没有 Git 功能的情况下使用编辑器、终端和搜索",
           "e52454b7f6": "作为文件夹打开",
@@ -9471,7 +9467,6 @@
           "hostStateWorkspaceWindowClosed": "工作区窗口已关闭",
           "07deadaa00": "显示名称",
           "41ccd99b57": "项目运行时",
-          "04eebebbea": "移除项目",
           "38df44846b": "默认工作树基础",
           "077dc18a4a": "使用全局",
           "5ff7788414": "工作树位置",
@@ -9630,7 +9625,6 @@
           "unusedLinkExpires": "未使用的链接将于 {{time}} 过期"
         },
         "Settings": {
-          "3bf149e873": "项目设置 > {{value0}}",
           "075341c763": "仍在完善中的新功能，欢迎试用",
           "8b017f2506": "实验性",
           "499c1cd7f9": "排查问题用的底层兼容性设置",
@@ -20784,7 +20778,15 @@
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
         "toggleDetails": "切换回合详情",
-        "compacting": "正在压缩上下文…"
+        "compacting": "正在压缩上下文…",
+        "rateLimitedRetryingInAttempts": "已达到速率限制 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "已达到速率限制 · {{duration}}后重试",
+        "rateLimitedRetryingAttempts": "已达到速率限制 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "已达到速率限制 · 正在重试",
+        "serverBusyRetryingInAttempts": "服务器繁忙 · {{duration}}后重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "服务器繁忙 · {{duration}}后重试",
+        "serverBusyRetryingAttempts": "服务器繁忙 · 正在重试 ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "服务器繁忙 · 正在重试"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -26004,7 +26006,6 @@
       "reviews": "评审",
       "tasks": "议题与任务",
       "openItem": "打开 {{label}}",
-      "open": "打开链接",
       "unlinkItem": "取消关联 {{label}}",
       "unlink": "取消与工作区的关联",
       "details": "工作区详情",

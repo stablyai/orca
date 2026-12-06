@@ -91,6 +91,9 @@ export default function WorktreeCreationPanel({
                   'Something went wrong while creating the worktree.'
                 )}
             </span>
+            {entry.errorHelp ? (
+              <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
             <button
               type="button"
               onClick={() => retryBackgroundWorktreeCreation(creationId)}

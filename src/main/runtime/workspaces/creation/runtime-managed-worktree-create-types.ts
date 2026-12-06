@@ -32,6 +32,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   nameWasGenerated?: boolean
   navigation?: RuntimeNavigationTarget
   baseBranch?: string
+  memberBaseBranches?: Record<string, string>
   compareBaseRef?: string
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
