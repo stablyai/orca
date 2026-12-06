@@ -1,0 +1,515 @@
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BrowserWindow, Display } from 'electron'
+import { getDefaultSettings, getDefaultUIState } from '../../shared/orca-profiles/constants'
+import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import type { Store } from '../persistence/loading-store/store'
+import type {
+  GatedUsageProvider,
+  ProviderUsagePolicy,
+  ProviderUsagePolicyContext
+} from '../rate-limits/service/service-types'
+
+type FakeDisplay = Pick<Display, 'id' | 'bounds' | 'workArea' | 'scaleFactor'>
+type IpcHandler = (event: { sender: FakeWebContents }, ...args: unknown[]) => unknown
+
+const mocks = vi.hoisted(
+  (): {
+    displays: FakeDisplay[]
+    handlers: Map<string, IpcHandler>
+    onListeners: Map<string, ((...args: unknown[]) => void)[]>
+    rebuildAppMenuCalls: number
+  } => ({
+    displays: [],
+    handlers: new Map<string, IpcHandler>(),
+    onListeners: new Map<string, ((...args: unknown[]) => void)[]>(),
+    rebuildAppMenuCalls: 0
+  })
+)
+
+vi.mock('electron', () => ({
+  app: { on: vi.fn(), removeListener: vi.fn() },
+  BrowserWindow: { getFocusedWindow: () => null },
+  ipcMain: {
+    handle: (channel: string, handler: IpcHandler) => {
+      mocks.handlers.set(channel, handler)
+    },
+    removeHandler: (channel: string) => {
+      mocks.handlers.delete(channel)
+    },
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      const list = mocks.onListeners.get(channel) ?? []
+      list.push(listener)
+      mocks.onListeners.set(channel, list)
+    },
+    removeAllListeners: (channel: string) => {
+      mocks.onListeners.delete(channel)
+    }
+  },
+  screen: {
+    getAllDisplays: () => mocks.displays,
+    getDisplayMatching: () => mocks.displays[0]
+  }
+}))
+
+vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
+  scheduleRebuildAppMenu: () => {
+    mocks.rebuildAppMenuCalls += 1
+  }
+}))
+
+import { installStatusBarUsagePolicySync } from '../providers/accounts/provider-account-services'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests,
+  type AppWindowKind
+} from '../window/app-window-registry'
+import { AppWindowListCoordinator } from '../window/window-list/app-window-list-coordinator'
+import { createDesktopStatusBarVisibilitySource } from '../window/window-list/window-status-bar-visibility'
+import { registerUIHandlers } from './ui'
+
+const PRIMARY_DISPLAY: FakeDisplay = {
+  id: 1,
+  bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+  workArea: { x: 0, y: 25, width: 1920, height: 1055 },
+  scaleFactor: 2
+}
+
+let nextWebContentsId = 500
+
+class FakeWebContents extends EventEmitter {
+  readonly id = nextWebContentsId++
+  destroyed = false
+  readonly sent: { channel: string; payload: unknown }[] = []
+
+  isDestroyed = (): boolean => this.destroyed
+  send = (channel: string, payload: unknown): void => {
+    this.sent.push({ channel, payload })
+  }
+}
+
+class FakeBrowserWindow extends EventEmitter {
+  readonly webContents = new FakeWebContents()
+  destroyed = false
+  maximized = false
+  fullScreen = false
+  minimized = false
+  visible = true
+  bounds = { x: 40, y: 40, width: 1200, height: 800 }
+
+  isDestroyed = (): boolean => this.destroyed
+  isMaximized = (): boolean => this.maximized
+  isFullScreen = (): boolean => this.fullScreen
+  isMinimized = (): boolean => this.minimized
+  isVisible = (): boolean => this.visible
+  getBounds = () => ({ ...this.bounds })
+  getNormalBounds = () => ({ ...this.bounds })
+}
+
+function asBrowserWindow(win: FakeBrowserWindow): BrowserWindow {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeBrowserWindow implements the BrowserWindow surface exercised by window-list and registry tests.
+  return win as unknown as BrowserWindow
+}
+
+function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
+  const settings = getDefaultSettings('/tmp')
+  let ui: PersistedUIState = {
+    ...getDefaultUIState(),
+    sidebarOpen: true,
+    sidebarWidth: 280,
+    rightSidebarOpen: true,
+    rightSidebarWidth: 350,
+    rightSidebarTab: 'explorer',
+    rightSidebarExplorerView: 'files',
+    activityBarPosition: 'top',
+    statusBarVisible: true,
+    statusBarItems: ['deepseek'],
+    markdownTocPanelWidth: 240,
+    combinedDiffFileTreeWidth: 256,
+    groupBy: 'repo',
+    sortBy: 'recent',
+    collapsedGroups: [],
+    hideSleepingWorkspaces: false,
+    alwaysShowDefaultBranchWorkspace: true,
+    hideDefaultBranchWorkspace: false,
+    hideAutomationGeneratedWorkspaces: false,
+    hideCliCreatedWorkspaces: false,
+    hideDetachedHeadWorkspaces: false,
+    hideWorkspacesFromOtherDevices: false,
+    petVisible: true,
+    ...initial
+  }
+  const listeners = new Set<(next: PersistedUIState) => void>()
+  const fakeStore: Pick<
+    Store,
+    'getSettings' | 'getUI' | 'updateUI' | 'onUIChanged' | 'recordFeatureInteraction'
+  > = {
+    getSettings: () => settings,
+    getUI: () => ({ ...ui, collapsedGroups: [...ui.collapsedGroups] }),
+    updateUI: (updates: Partial<PersistedUIState>) => {
+      ui = { ...ui, ...updates }
+      const snapshot = { ...ui, collapsedGroups: [...ui.collapsedGroups] }
+      for (const listener of listeners) {
+        listener(snapshot)
+      }
+    },
+    onUIChanged: (listener: (next: PersistedUIState) => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    recordFeatureInteraction: vi.fn()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise the Store methods implemented by fakeStore.
+  return fakeStore as unknown as Store
+}
+
+function openRegisteredWindow(kind: AppWindowKind, windowKey: string): FakeBrowserWindow {
+  const win = new FakeBrowserWindow()
+  registerAppWindow(asBrowserWindow(win), {
+    kind,
+    restore: 'window-list',
+    windowKey
+  })
+  return win
+}
+
+function isPersistedUIState(value: unknown): value is PersistedUIState {
+  return typeof value === 'object' && value !== null && 'rightSidebarOpen' in value
+}
+
+function expectPersistedUIState(value: unknown): PersistedUIState {
+  if (!isPersistedUIState(value)) {
+    throw new Error('Expected PersistedUIState payload')
+  }
+  return value
+}
+
+function invokeGetUI(win: FakeBrowserWindow): PersistedUIState {
+  const handler = mocks.handlers.get('ui:get')
+  if (!handler) {
+    throw new Error('Missing handler for ui:get')
+  }
+  return expectPersistedUIState(handler({ sender: win.webContents }))
+}
+
+function invokeSetUI(win: FakeBrowserWindow, payload: Partial<PersistedUIState>): void {
+  const handler = mocks.handlers.get('ui:set')
+  if (!handler) {
+    throw new Error('Missing handler for ui:set')
+  }
+  handler({ sender: win.webContents }, payload)
+}
+
+describe('multi-window per-window UI state isolation and restore', () => {
+  let profileDir: string
+
+  beforeEach(() => {
+    mocks.displays = [PRIMARY_DISPLAY]
+    mocks.handlers.clear()
+    mocks.onListeners.clear()
+    mocks.rebuildAppMenuCalls = 0
+    resetAppWindowRegistryForTests()
+    profileDir = mkdtempSync(join(tmpdir(), 'orca-mw-ui-'))
+  })
+
+  afterEach(() => {
+    resetAppWindowRegistryForTests()
+    rmSync(profileDir, { recursive: true, force: true })
+  })
+
+  const PER_WINDOW_TOGGLES: readonly {
+    readonly key: keyof PersistedUIState
+    readonly nextValue: unknown
+    readonly initialValue: unknown
+  }[] = [
+    { key: 'rightSidebarOpen', initialValue: true, nextValue: false },
+    { key: 'rightSidebarWidth', initialValue: 350, nextValue: 460 },
+    { key: 'rightSidebarTab', initialValue: 'explorer', nextValue: 'source-control' },
+    { key: 'rightSidebarExplorerView', initialValue: 'files', nextValue: 'search' },
+    { key: 'activityBarPosition', initialValue: 'top', nextValue: 'side' },
+    { key: 'sidebarOpen', initialValue: true, nextValue: false },
+    { key: 'sidebarWidth', initialValue: 280, nextValue: 340 },
+    { key: 'statusBarVisible', initialValue: true, nextValue: false },
+    { key: 'markdownTocPanelWidth', initialValue: 240, nextValue: 310 },
+    { key: 'combinedDiffFileTreeWidth', initialValue: 256, nextValue: 330 }
+  ]
+
+  const APP_WIDE_SIDEBAR_TOGGLES: readonly {
+    readonly key: keyof PersistedUIState
+    readonly nextValue: unknown
+  }[] = [
+    { key: 'groupBy', nextValue: 'workspace-status' },
+    { key: 'sortBy', nextValue: 'name' },
+    { key: 'collapsedGroups', nextValue: ['group-1', 'group-2'] },
+    { key: 'hideSleepingWorkspaces', nextValue: true },
+    { key: 'alwaysShowDefaultBranchWorkspace', nextValue: false },
+    { key: 'hideDefaultBranchWorkspace', nextValue: true },
+    { key: 'hideAutomationGeneratedWorkspaces', nextValue: true },
+    { key: 'hideCliCreatedWorkspaces', nextValue: true },
+    { key: 'hideDetachedHeadWorkspaces', nextValue: true },
+    { key: 'hideWorkspacesFromOtherDevices', nextValue: true }
+  ]
+
+  it('isolates all 10 per-window chrome fields across secondary and main windows', async () => {
+    const store = createFakeStore()
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await coordinator.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: coordinator.ui })
+
+    const mainWin = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const winA = openRegisteredWindow('project', 'proj-a')
+    const winB = openRegisteredWindow('workspace', 'ws-b')
+
+    invokeGetUI(mainWin)
+    invokeGetUI(winA)
+    invokeGetUI(winB)
+
+    for (const { key, initialValue, nextValue } of PER_WINDOW_TOGGLES) {
+      invokeSetUI(winA, { [key]: nextValue })
+      expect(invokeGetUI(winA)[key], `window A updated ${key}`).toEqual(nextValue)
+      expect(invokeGetUI(winB)[key], `window B unchanged for ${key}`).toEqual(initialValue)
+      expect(invokeGetUI(mainWin)[key], `main unchanged for ${key}`).toEqual(initialValue)
+    }
+
+    expect(mainWin.webContents.sent).toEqual([])
+    expect(winB.webContents.sent).toEqual([])
+    expect(mocks.rebuildAppMenuCalls).toBe(1)
+
+    for (const { key, initialValue, nextValue } of PER_WINDOW_TOGGLES) {
+      invokeSetUI(mainWin, { [key]: nextValue })
+      expect(invokeGetUI(mainWin)[key], `main updated ${key}`).toEqual(nextValue)
+      expect(invokeGetUI(winB)[key], `window B unchanged for main ${key}`).toEqual(initialValue)
+    }
+
+    expect(mainWin.webContents.sent.length).toBe(PER_WINDOW_TOGGLES.length)
+    expect(winB.webContents.sent).toEqual([])
+    coordinator.dispose()
+  })
+
+  it('keeps sidebar view/filter fields app-wide while preserving each window’s own chrome on broadcast', async () => {
+    const store = createFakeStore()
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await coordinator.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: coordinator.ui })
+
+    const mainWin = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const winA = openRegisteredWindow('project', 'proj-a')
+    const winB = openRegisteredWindow('workspace', 'ws-b')
+
+    invokeGetUI(mainWin)
+    invokeGetUI(winA)
+    invokeGetUI(winB)
+
+    invokeSetUI(winA, {
+      rightSidebarOpen: false,
+      rightSidebarWidth: 440,
+      activityBarPosition: 'side'
+    })
+    invokeSetUI(winB, {
+      rightSidebarOpen: true,
+      rightSidebarWidth: 290,
+      rightSidebarTab: 'checks'
+    })
+
+    // App-wide sidebar view/filter writes from a secondary window update main and broadcast everywhere.
+    const sharedPatch: Partial<PersistedUIState> = Object.fromEntries(
+      APP_WIDE_SIDEBAR_TOGGLES.map(({ key, nextValue }) => [key, nextValue])
+    )
+    invokeSetUI(winA, { ...sharedPatch, rightSidebarTab: 'ports' })
+
+    for (const { key, nextValue } of APP_WIDE_SIDEBAR_TOGGLES) {
+      expect(store.getUI()[key], `store shared ${key}`).toEqual(nextValue)
+    }
+    expect(store.getUI().rightSidebarTab).toBe('explorer')
+
+    const mainPush = expectPersistedUIState(mainWin.webContents.sent.at(-1)?.payload)
+    const aPush = expectPersistedUIState(winA.webContents.sent.at(-1)?.payload)
+    const bPush = expectPersistedUIState(winB.webContents.sent.at(-1)?.payload)
+
+    for (const { key, nextValue } of APP_WIDE_SIDEBAR_TOGGLES) {
+      expect(mainPush[key]).toEqual(nextValue)
+      expect(aPush[key]).toEqual(nextValue)
+      expect(bPush[key]).toEqual(nextValue)
+    }
+    expect(mainPush.rightSidebarTab).toBe('explorer')
+    expect(aPush.rightSidebarOpen).toBe(false)
+    expect(aPush.rightSidebarWidth).toBe(440)
+    expect(aPush.rightSidebarTab).toBe('ports')
+    expect(aPush.activityBarPosition).toBe('side')
+    expect(bPush.rightSidebarWidth).toBe(290)
+    expect(bPush.rightSidebarTab).toBe('checks')
+
+    coordinator.dispose()
+  })
+
+  it('keeps provider usage polling active while any status-bar-capable window shows the status bar', async () => {
+    const store = createFakeStore({ statusBarVisible: true, statusBarItems: ['deepseek'] })
+    const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await coordinator.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: coordinator.ui })
+
+    let policyResolver:
+      | ((provider: GatedUsageProvider, context: ProviderUsagePolicyContext) => ProviderUsagePolicy)
+      | null = null
+    const reconcileProviderUsage = vi.fn()
+    const unsubscribeSync = installStatusBarUsagePolicySync(
+      store,
+      {
+        setProviderUsagePolicyResolver: (resolver) => {
+          policyResolver = resolver
+        },
+        reconcileProviderUsage
+      },
+      createDesktopStatusBarVisibilitySource(coordinator.ui)
+    )
+
+    const evalDeepSeekPolicy = (): ProviderUsagePolicy => {
+      if (!policyResolver) {
+        throw new Error('Missing policy resolver')
+      }
+      return policyResolver('deepseek', { hasPairedViewer: false })
+    }
+
+    const mainWin = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const projWin = openRegisteredWindow('project', 'proj-usage')
+    invokeGetUI(mainWin)
+    invokeGetUI(projWin)
+    reconcileProviderUsage.mockClear()
+
+    // Main hides its status bar while project window still shows it -> polling must stay enabled.
+    invokeSetUI(mainWin, { statusBarVisible: false })
+    expect(evalDeepSeekPolicy()).toBe('enabled')
+    expect(reconcileProviderUsage).not.toHaveBeenCalled()
+
+    // Project window hides its status bar -> no window shows it, polling disables.
+    invokeSetUI(projWin, { statusBarVisible: false })
+    expect(evalDeepSeekPolicy()).toBe('disabled')
+    expect(reconcileProviderUsage).toHaveBeenCalledTimes(1)
+
+    // Project window turns its status bar back on -> polling re-enables.
+    invokeSetUI(projWin, { statusBarVisible: true })
+    expect(evalDeepSeekPolicy()).toBe('enabled')
+    expect(reconcileProviderUsage).toHaveBeenCalledTimes(2)
+
+    // Single-workspace pop-out never renders a status bar, so closing project window disables polling.
+    const wsWin = openRegisteredWindow('workspace', 'ws-no-bar')
+    coordinator.ui.seed('ws-no-bar', { statusBarVisible: true })
+    projWin.destroyed = true
+    projWin.emit('closed')
+    expect(evalDeepSeekPolicy()).toBe('disabled')
+    expect(reconcileProviderUsage).toHaveBeenCalledTimes(3)
+
+    wsWin.destroyed = true
+    wsWin.emit('closed')
+    unsubscribeSync()
+    coordinator.dispose()
+  })
+
+  it('persists and restores each window’s own chrome state across relaunch without altering main persistence', async () => {
+    const store = createFakeStore()
+
+    const session1 = new AppWindowListCoordinator({ saveDebounceMs: 10 })
+    await session1.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: session1.ui })
+
+    const main1 = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const projA1 = openRegisteredWindow('project', 'proj-a')
+    const wsB1 = openRegisteredWindow('workspace', 'ws-b')
+
+    invokeGetUI(main1)
+    invokeGetUI(projA1)
+    invokeGetUI(wsB1)
+
+    invokeSetUI(main1, {
+      rightSidebarOpen: false,
+      rightSidebarWidth: 320,
+      rightSidebarTab: 'explorer',
+      sidebarOpen: true,
+      sidebarWidth: 260,
+      activityBarPosition: 'top',
+      statusBarVisible: true
+    })
+    invokeSetUI(projA1, {
+      rightSidebarOpen: true,
+      rightSidebarWidth: 480,
+      rightSidebarTab: 'source-control',
+      sidebarOpen: false,
+      sidebarWidth: 360,
+      activityBarPosition: 'side',
+      statusBarVisible: false,
+      markdownTocPanelWidth: 300,
+      combinedDiffFileTreeWidth: 340
+    })
+    invokeSetUI(wsB1, {
+      rightSidebarOpen: false,
+      rightSidebarWidth: 295,
+      rightSidebarTab: 'checks',
+      activityBarPosition: 'top',
+      markdownTocPanelWidth: 210
+    })
+
+    session1.freezeAndFlushForQuit()
+    session1.dispose()
+    resetAppWindowRegistryForTests()
+
+    const session2 = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      firstPaintFallbackMs: 5,
+      yieldAfterPaint: () => Promise.resolve()
+    })
+    await session2.initialize(profileDir)
+    registerUIHandlers(store, { windowUIStore: session2.ui })
+
+    const restoredByKey = new Map<string, FakeBrowserWindow>()
+    session2.registerSecondaryWindowOpener('project', (planned) => {
+      const win = openRegisteredWindow('project', planned.windowKey)
+      restoredByKey.set(planned.windowKey, win)
+      return asBrowserWindow(win)
+    })
+    session2.registerSecondaryWindowOpener('workspace', (planned) => {
+      const win = openRegisteredWindow('workspace', planned.windowKey)
+      restoredByKey.set(planned.windowKey, win)
+      return asBrowserWindow(win)
+    })
+
+    const main2 = openRegisteredWindow('main', MAIN_WINDOW_KEY)
+    const restoreResult = await session2.restoreSecondaryWindowsAfterPrimary(asBrowserWindow(main2))
+    expect(restoreResult.restoredKeys).toEqual(['proj-a', 'ws-b'])
+
+    const mainUI = invokeGetUI(main2)
+    const projAUI = invokeGetUI(restoredByKey.get('proj-a')!)
+    const wsBUI = invokeGetUI(restoredByKey.get('ws-b')!)
+
+    expect(mainUI.rightSidebarOpen).toBe(false)
+    expect(mainUI.rightSidebarWidth).toBe(320)
+    expect(mainUI.rightSidebarTab).toBe('explorer')
+    expect(mainUI.sidebarOpen).toBe(true)
+    expect(mainUI.sidebarWidth).toBe(260)
+    expect(mainUI.activityBarPosition).toBe('top')
+    expect(mainUI.statusBarVisible).toBe(true)
+
+    expect(projAUI.rightSidebarOpen).toBe(true)
+    expect(projAUI.rightSidebarWidth).toBe(480)
+    expect(projAUI.rightSidebarTab).toBe('source-control')
+    expect(projAUI.sidebarOpen).toBe(false)
+    expect(projAUI.sidebarWidth).toBe(360)
+    expect(projAUI.activityBarPosition).toBe('side')
+    expect(projAUI.statusBarVisible).toBe(false)
+    expect(projAUI.markdownTocPanelWidth).toBe(300)
+    expect(projAUI.combinedDiffFileTreeWidth).toBe(340)
+
+    expect(wsBUI.rightSidebarOpen).toBe(false)
+    expect(wsBUI.rightSidebarWidth).toBe(295)
+    expect(wsBUI.rightSidebarTab).toBe('checks')
+    expect(wsBUI.activityBarPosition).toBe('top')
+    expect(wsBUI.markdownTocPanelWidth).toBe(210)
+
+    session2.dispose()
+  })
+})

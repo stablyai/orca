@@ -1,10 +1,12 @@
 import type { BrowserWindow } from 'electron'
+import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import {
   isFullAppWindowKind,
   type AppWindowEntry,
   type FullAppWindowKind
 } from '../app-window-registry'
 import type { WindowRect } from '../presentation/window-bounds-validation'
+import type { WindowListMetadata } from './window-list-metadata'
 import { displayForBounds } from './window-list-restore-plan'
 import {
   minimumSizeForAppWindowKind,
@@ -19,29 +21,6 @@ export function isTrackedWindowListEntry(entry: AppWindowEntry): entry is Tracke
   return (
     entry.trust === 'full' && entry.restore === 'window-list' && isFullAppWindowKind(entry.kind)
   )
-}
-
-export type WindowListMetadata = {
-  payload?: unknown
-  hasPayload: boolean
-  parentWindowKey?: string
-}
-
-export function updateWindowListMetadata(
-  metadataByKey: Map<string, WindowListMetadata>,
-  windowKey: string,
-  payload: unknown,
-  options?: { parentWindowKey?: string }
-): void {
-  const parentWindowKey =
-    options && Object.hasOwn(options, 'parentWindowKey')
-      ? options.parentWindowKey
-      : metadataByKey.get(windowKey)?.parentWindowKey
-  metadataByKey.set(windowKey, {
-    payload,
-    hasPayload: payload !== undefined,
-    ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
-  })
 }
 
 export type TrackedWindowState = {
@@ -112,7 +91,10 @@ export function buildWindowListSnapshot(
       ...(tracked.maximized ? { maximized: true } : {}),
       ...(tracked.fullScreen ? { fullScreen: true } : {}),
       ...(meta?.parentWindowKey !== undefined ? { parentWindowKey: meta.parentWindowKey } : {}),
-      ...(meta?.hasPayload ? { payload: meta.payload } : {})
+      ...(meta?.hasPayload ? { payload: meta.payload } : {}),
+      ...(entry.kind !== 'main' && meta?.ui && Object.keys(meta.ui).length > 0
+        ? { ui: cloneWindowChromeUIState(meta.ui) }
+        : {})
     })
   }
   return [...byKey.values()]

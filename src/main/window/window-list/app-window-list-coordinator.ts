@@ -1,7 +1,8 @@
 import type { BrowserWindow } from 'electron'
 import { appWindows, onAppWindowsChanged, type AppWindowEntry } from '../app-window-registry'
 import * as boundsTracker from './window-list-bounds-tracker'
-import type { TrackedWindowState, WindowListMetadata } from './window-list-bounds-tracker'
+import type { TrackedWindowState } from './window-list-bounds-tracker'
+import { WindowListMetadataStore, type WindowListUIStore } from './window-list-metadata'
 import { WindowListPersistence, windowListFilePath } from './window-list-persistence'
 import { planWindowRestore } from './window-list-restore-plan'
 import {
@@ -33,7 +34,12 @@ export class AppWindowListCoordinator {
   private startupSnapshot: PersistedWindowRecord[] = []
   private startupLoadPromise: Promise<PersistedWindowRecord[]> = Promise.resolve([])
   private readonly trackedByWebContentsId = new Map<number, TrackedWindowState>()
-  private readonly metadataByKey = new Map<string, WindowListMetadata>()
+  private readonly metadata = new WindowListMetadataStore((windowKey) => {
+    if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
+      this.schedulePersist()
+    }
+  })
+  readonly ui: WindowListUIStore = this.metadata
   private readonly restoredSeedByKey = new Map<string, PlannedSecondaryRestoreWindow>()
   private readonly paintedWindows = new WeakSet<BrowserWindow>()
   private readonly secondaryOpeners = new Map<SecondaryAppWindowKind, SecondaryWindowOpener>()
@@ -98,14 +104,14 @@ export class AppWindowListCoordinator {
     payload: unknown,
     options?: { parentWindowKey?: string }
   ): void {
-    boundsTracker.updateWindowListMetadata(this.metadataByKey, windowKey, payload, options)
+    this.metadata.setPayload(windowKey, payload, options)
     if (boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), windowKey)) {
       this.schedulePersist()
     }
   }
 
   getWindowPayload(windowKey: string): unknown {
-    return this.metadataByKey.get(windowKey)?.payload
+    return this.metadata.getPayload(windowKey)
   }
 
   registerRestoreFilter(filter: WindowRestoreFilter): () => void {
@@ -231,7 +237,7 @@ export class AppWindowListCoordinator {
   snapshot(): PersistedWindowRecord[] {
     return boundsTracker.buildWindowListSnapshot(
       this.trackedByWebContentsId.values(),
-      this.metadataByKey
+      this.metadata.asReadonlyMap()
     )
   }
 
@@ -241,7 +247,7 @@ export class AppWindowListCoordinator {
     this.unsubscribeRegistry?.()
     this.unsubscribeRegistry = null
     boundsTracker.disposeTrackedWindowMap(this.trackedByWebContentsId)
-    this.metadataByKey.clear()
+    this.metadata.clearAll()
     this.restoredSeedByKey.clear()
     this.secondaryOpeners.clear()
     this.restoreFilter = null
@@ -272,14 +278,7 @@ export class AppWindowListCoordinator {
       return null
     }
     this.restoredSeedByKey.set(planned.windowKey, planned)
-    if (Object.hasOwn(planned, 'payload') || planned.parentWindowKey !== undefined) {
-      boundsTracker.updateWindowListMetadata(
-        this.metadataByKey,
-        planned.windowKey,
-        planned.payload,
-        { parentWindowKey: planned.parentWindowKey }
-      )
-    }
+    this.metadata.applyRestoredSecondary(planned)
     try {
       return await opener(planned)
     } finally {
@@ -322,7 +321,7 @@ export class AppWindowListCoordinator {
     tracked.disposeListeners()
     this.trackedByWebContentsId.delete(entry.webContentsId)
     if (!boundsTracker.hasTrackedWindowKey(this.trackedByWebContentsId.values(), entry.windowKey)) {
-      this.metadataByKey.delete(entry.windowKey)
+      this.metadata.delete(entry.windowKey)
     }
     if (!this.frozenForQuit) {
       this.schedulePersist()

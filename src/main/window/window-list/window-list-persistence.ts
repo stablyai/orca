@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parseWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isFullAppWindowKind } from '../app-window-registry'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -98,6 +99,7 @@ export function parsePersistedWindowList(raw: unknown): PersistedWindowRecord[] 
       item.parentWindowKey !== windowKey
         ? item.parentWindowKey
         : undefined
+    const ui = kind !== 'main' ? parseWindowChromeUIState(item.ui) : undefined
     windows.push({
       windowKey,
       kind,
@@ -108,7 +110,8 @@ export function parsePersistedWindowList(raw: unknown): PersistedWindowRecord[] 
       ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
       ...(Object.hasOwn(item, 'payload') && item.payload !== undefined
         ? { payload: item.payload }
-        : {})
+        : {}),
+      ...(ui ? { ui } : {})
     })
   }
   return windows

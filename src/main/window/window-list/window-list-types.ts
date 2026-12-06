@@ -1,3 +1,4 @@
+import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import type { FullAppWindowKind } from '../app-window-registry'
 import { MIN_HEIGHT, MIN_WIDTH } from '../main-window/main-window-visual-lifecycle'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -29,6 +30,8 @@ export type PersistedWindowRecord = {
   readonly parentWindowKey?: string
   /** Opaque JSON-serializable payload owned by higher layers (for example ownership claims). */
   readonly payload?: unknown
+  /** Per-window chrome state for secondary windows. */
+  readonly ui?: WindowChromeUIState
 }
 
 export type PersistedWindowListFile = {
@@ -45,6 +48,7 @@ export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowK
   readonly fullScreen: boolean
   readonly parentWindowKey?: string
   readonly payload?: unknown
+  readonly ui?: WindowChromeUIState
 }
 
 export type PlannedPrimaryRestoreWindow = PlannedRestoreWindow<'main'>
