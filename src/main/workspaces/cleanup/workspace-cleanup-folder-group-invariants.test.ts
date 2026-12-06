@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -210,5 +213,28 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
       cause: 'folder-workspace-sibling',
       reason: 'merged'
     })
+  })
+
+  it('keeps a checkout whose own orca.yaml adds an archive script and removes one without', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-cleanup-archive-'))
+    try {
+      writeFileSync(join(dir, 'orca.yaml'), 'scripts:\n  archive: ./teardown.sh\n')
+      const store = createStubStore()
+      const scripted = summary('wt-scripted', 'f-1')
+      const plain = summary('wt-plain', 'f-2')
+      const membership = buildFolderMembership(store, [scripted, plain])
+      const workspace = makeWorkspace(scripted, membership)
+
+      const verdicts = await decideWorkspaceCleanups(
+        createStubRuntime(),
+        [{ ...workspace, ref: { ...workspace.ref, path: dir } }, makeWorkspace(plain, membership)],
+        10_000_000
+      )
+
+      expect(verdicts[0]).toEqual({ action: 'keep', cause: 'archive-script', reason: 'merged' })
+      expect(verdicts[1].action).not.toBe('keep')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
