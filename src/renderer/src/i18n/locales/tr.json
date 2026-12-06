@@ -29423,7 +29423,6 @@
       "namePlaceholder": "Grubunuza ad verin",
       "useSuggestion": "“{{name}}” adını kullan",
       "picked": "{{count}} seçildi",
-      "filter": "Botları filtrele",
       "pickTwo": "En az 2 bot seçin",
       "sameComputer": "Bir gruptaki botların aynı bilgisayarda olması gerekir.",
       "homeUnavailable": "{{host}} üzerinde “{{name}}” için tanımlanan ana çalışma alanına erişilemiyor.",

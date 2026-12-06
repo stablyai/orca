@@ -29853,7 +29853,6 @@
       "namePlaceholder": "为你的群组命名",
       "useSuggestion": "使用“{{name}}”",
       "picked": "已选择 {{count}} 个",
-      "filter": "筛选 bots",
       "pickTwo": "请至少选择 2 个 bot",
       "sameComputer": "群组中的 bots 必须位于同一台电脑上",
       "pairedComputersOnly": "群组只能添加来自已配对电脑的 bots",

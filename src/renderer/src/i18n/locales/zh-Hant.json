@@ -29423,7 +29423,6 @@
       "namePlaceholder": "為群組命名",
       "useSuggestion": "使用「{{name}}」",
       "picked": "已選 {{count}} 個",
-      "filter": "篩選機器人",
       "pickTwo": "請選擇 2 個以上的機器人",
       "sameComputer": "群組中的機器人必須在同一台電腦上。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的機器人。",

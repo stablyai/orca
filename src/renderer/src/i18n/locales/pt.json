@@ -30373,7 +30373,6 @@
       "namePlaceholder": "Dê um nome ao grupo",
       "useSuggestion": "Usar “{{name}}”",
       "picked": "{{count}} escolhidos",
-      "filter": "Filtrar bots",
       "pickTwo": "Escolha 2 ou mais bots",
       "sameComputer": "Bots em um grupo precisam estar no mesmo computador.",
       "homeUnavailable": "O espaço de trabalho principal de “{{name}}” em {{host}} não está disponível.",

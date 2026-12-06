@@ -1945,6 +1945,10 @@
       "working_one": "{{count}} working",
       "working_other": "{{count}} working"
     },
+    "picker": {
+      "count_one": "{{count}} bot",
+      "count_other": "{{count}} bots"
+    },
     "row": {
       "reading": "Reading your message",
       "replying": "Replying",

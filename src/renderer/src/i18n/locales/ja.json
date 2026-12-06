@@ -29710,7 +29710,6 @@
       "namePlaceholder": "グループに名前を付ける",
       "useSuggestion": "「{{name}}」を使用",
       "picked": "{{count}} 件選択",
-      "filter": "ボットを絞り込む",
       "pickTwo": "ボットを 2 つ以上選択してください",
       "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",

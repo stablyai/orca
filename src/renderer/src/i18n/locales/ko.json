@@ -30396,7 +30396,6 @@
       "namePlaceholder": "그룹 이름 입력",
       "useSuggestion": "“{{name}}” 사용",
       "picked": "{{count}}개 선택됨",
-      "filter": "봇 필터",
       "pickTwo": "봇을 2개 이상 선택하세요",
       "sameComputer": "그룹의 봇은 같은 컴퓨터에 있어야 합니다.",
       "pairedComputersOnly": "그룹에는 페어링된 컴퓨터의 봇만 추가할 수 있습니다.",

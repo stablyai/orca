@@ -9,12 +9,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
-import {
-  botPurposeSnippet,
-  splitBotSearchText,
-  type BotSearchMatch,
-  type BotSearchRange
-} from '../../../../shared/bots/bot-sidebar-search'
+import { botPurposeSnippet, type BotSearchMatch } from '../../../../shared/bots/bot-sidebar-search'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -23,36 +18,12 @@ import {
   useBotAvatarBadgeSleeping
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
+import { BotSearchMarked } from './BotSearchMarked'
 import { BotGroupFaces } from './BotGroupFaces'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
   | { kind: 'group'; id: string; group: BotGroup; home: FolderWorkspace }
-
-// Find's match color; contrast on both themes: dark text on a light tint, light text on a dim one.
-const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
-
-function Marked({
-  text,
-  ranges
-}: {
-  text: string
-  ranges: readonly BotSearchRange[]
-}): React.JSX.Element {
-  return (
-    <>
-      {splitBotSearchText(text, ranges).map((part, index) =>
-        part.marked ? (
-          <mark key={index} className={MARK_CLASS}>
-            {part.text}
-          </mark>
-        ) : (
-          <React.Fragment key={index}>{part.text}</React.Fragment>
-        )
-      )}
-    </>
-  )
-}
 
 /** A search result: the bot's or group's picture and name, and the purpose words that matched. */
 export const BotSearchResultRow = memo(function BotSearchResultRow({
@@ -71,7 +42,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
-  const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
+  const detail = snippet ? (
+    <BotSearchMarked text={snippet.text} ranges={snippet.ranges} />
+  ) : (
+    purposeLine
+  )
   return (
     <button
       type="button"
@@ -131,7 +106,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             paused ? 'text-muted-foreground' : 'text-foreground'
           )}
         >
-          <Marked text={name} ranges={nameRanges} />
+          <BotSearchMarked text={name} ranges={nameRanges} />
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">

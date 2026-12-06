@@ -24,7 +24,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
 import { useBotPurposes } from './use-bot-purposes'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
-import { BotPickFilter, BotPickRows, FILTER_FROM, filterByName } from './BotPickList'
+import { BotPickRows } from './BotPickList'
+import type { BotPickMatch } from './bot-pick-matches'
+import { useBotPickSearch } from './use-bot-pick-search'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
 import {
   groupMemberKeys,
@@ -42,6 +44,8 @@ import {
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+
+const hostGroupKey = (bot: Bot): string => bot.hostId
 
 export function BotGroupMembersDialog({
   group,
@@ -69,8 +73,6 @@ export function BotGroupMembersDialog({
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
-  const [query, setQuery] = useState('')
-  const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
@@ -98,36 +100,59 @@ export function BotGroupMembersDialog({
   // Editing saves only a real change: a new name, or other members or order.
   const unchanged =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
-  const shownBots = filterByName(allBots, query, (bot) => bot.name)
-  // Keep the controls from moving mid-click after the user has interacted with search.
-  const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
-  const noMatches = shownBots.length === 0 && query.trim() !== ''
-  // Keep each row under the same parent when a computer appears or goes offline.
-  const shownByHost = group ? null : Map.groupBy(shownBots, (bot) => bot.hostId)
   // The host a pick is held to: anywhere a mixed room can reach, else the first pick's computer.
   const pickHost = group?.hostId ?? picked[0]?.hostId ?? null
   const elsewhere = (bot: Bot) =>
     canMix ? !mixable(bot.hostId) : pickHost !== null && bot.hostId !== pickHost
-  const someElsewhere = shownBots.some(elsewhere)
+  const candidates = useMemo(
+    () =>
+      allBots.map((item) => {
+        const key = botRefKey(item)
+        return { item, key, name: item.name, detail: purposes.get(key) }
+      }),
+    [allBots, purposes]
+  )
   const toggle = (bot: Bot) => {
+    if (saving || elsewhere(bot)) {
+      return
+    }
     const key = botRefKey(bot)
     const on = selected.includes(key)
     setSelected(on ? selected.filter((x) => x !== key) : [...selected, key])
     setPopped(on ? null : key)
   }
-  const renderMember = (bot: Bot, hostLabel?: string) => {
-    const key = botRefKey(bot)
+  const search = useBotPickSearch({
+    candidates,
+    multiple: true,
+    groupKey: group ? undefined : hostGroupKey,
+    isPicked: (bot) => !elsewhere(bot) && selected.includes(botRefKey(bot)),
+    isDisabled: (bot) => saving || elsewhere(bot),
+    onPick: toggle,
+    onSubmit: () => void save()
+  })
+  // Idle, keep each row under the same parent when a computer appears or goes offline. A query is one
+  // ranked list across computers, so each row names its own.
+  const shownByHost =
+    group || search.filtering ? null : Map.groupBy(search.results, (row) => row.item.hostId)
+  const someElsewhere = search.results.some((row) => elsewhere(row.item))
+  const renderMember = (row: BotPickMatch<Bot>, hostLabel?: string) => {
+    const { item: bot, key, detail, nameRanges, detailRanges } = row
     const unavailable = elsewhere(bot)
     return (
       <BotGroupMemberRow
         key={key}
+        pickKey={key}
         bot={bot}
-        purpose={purposes.get(key) ?? null}
+        purpose={detail ?? null}
+        nameRanges={nameRanges}
+        detailRanges={detailRanges}
+        active={row.optionId === search.activeId}
+        optionProps={search.searching ? search.optionProps(row) : undefined}
         on={!unavailable && selected.includes(key)}
         pop={!unavailable && popped === key}
         disabled={saving || unavailable}
         describedBy={unavailable ? 'bot-group-same-computer' : undefined}
-        showHost={group !== undefined && manyHosts}
+        showHost={shownByHost === null && manyHosts}
         hostLabel={hostLabel}
         compact={!group}
         onToggle={() => toggle(bot)}
@@ -204,6 +229,7 @@ export function BotGroupMembersDialog({
             ? 'sm:max-w-md'
             : 'w-[calc(100%-2rem)] max-w-md grid-rows-[auto_auto_auto_minmax(3.5rem,1fr)] sm:max-w-md'
         }
+        onEscapeKeyDown={search.onEscapeKeyDown}
         {...(!group && { 'aria-describedby': undefined })}
       >
         <DialogHeader className={group ? undefined : 'shrink-0 text-left'}>
@@ -269,35 +295,18 @@ export function BotGroupMembersDialog({
                   : null}
               </span>
             </div>
-            {showFilter ? (
-              <BotPickFilter
-                value={query}
-                onChange={setQuery}
-                onFocus={group ? undefined : () => setFilterUsed(true)}
-                compact={!group}
-              />
-            ) : null}
           </div>
-          <BotPickRows role="group" labelledBy="bot-group-members" compact={!group}>
-            {!group && showFilter ? (
-              <p
-                role="status"
-                aria-atomic="true"
-                className={noMatches ? 'px-2 py-1.5 text-xs text-muted-foreground' : 'sr-only'}
-              >
-                {noMatches ? t('bots.search.noMatches', 'No matches') : null}
-              </p>
-            ) : null}
+          <BotPickRows search={search} role="group" labelledBy="bot-group-members" compact={!group}>
             {shownByHost
-              ? [...shownByHost].map(([hostId, bots]) => (
+              ? [...shownByHost].map(([hostId, rows]) => (
                   <BotGroupMemberHostGroup
                     key={hostId}
                     hostId={hostId}
                     showLabel={manyHosts}
-                    renderMembers={(hostLabel) => bots.map((bot) => renderMember(bot, hostLabel))}
+                    renderMembers={(hostLabel) => rows.map((row) => renderMember(row, hostLabel))}
                   />
                 ))
-              : shownBots.map((bot) => renderMember(bot))}
+              : search.results.map((row) => renderMember(row))}
           </BotPickRows>
           {someElsewhere ? (
             <p id="bot-group-same-computer" className="mt-2 text-xs text-muted-foreground">

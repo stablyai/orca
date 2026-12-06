@@ -30337,7 +30337,6 @@
       "namePlaceholder": "Name your group",
       "useSuggestion": "Use “{{name}}”",
       "picked": "{{count}} picked",
-      "filter": "Filter bots",
       "pickTwo": "Pick 2 or more bots",
       "sameComputer": "Bots in a group must be on the same computer.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
@@ -30685,6 +30684,16 @@
       "importSetupFile": "Import setup file",
       "stop": "Stop setup"
     },
+    "picker": {
+      "search": "Search bots",
+      "clear": "Clear search",
+      "noMatch": "No bots match “{{query}}”",
+      "count_one": "{{count}} bot",
+      "count_other": "{{count}} bots",
+      "added": "{{name}} added",
+      "removed": "{{name}} removed",
+      "selected": "{{name}} selected"
+    },
     "import": {
       "nudgeOne": "We found a bot in {{app}}.",
       "nudgeMany": "We found {{count}} bots in {{app}}.",
@@ -30693,6 +30702,7 @@
       "nudgeDismiss": "Don't show again",
       "updateDraft": "Bring over anything new from {{name}} in {{app}}.",
       "title": "Import from another app",
+      "bringOver": "Bring over",
       "description": "Your new bot reads the old one and sets itself up.",
       "exportDescription": "Ask your old bot for a copy of itself, then give the copy to your new bot.",
       "importedBefore": "{{bot}} came from this bot",
