@@ -1,4 +1,5 @@
 import React from 'react'
+import { ChatSplitToolbarButton } from '@/components/cross-project-chat-split/ChatSplitToolbarButton'
 import { Kanban } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,6 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
   // The rail owns Settings, Help and Reveal current when it is on.
   const appRailVisible = useAppStore(selectAppRailVisible)
   if (appRailVisible && !workspaceBoardAvailable) {
-    // Nothing left for the footer row, so no empty bordered strip.
     return null
   }
   return (
@@ -39,6 +39,7 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
       <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1">
           {appRailVisible ? null : <SidebarSettingsHelpMenu />}
+          <ChatSplitToolbarButton />
         </div>
         <div className="flex items-center gap-1">
           {appRailVisible ? null : <ScrollToCurrentWorkspaceToolbarButton />}

@@ -1,0 +1,135 @@
+import { expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parseChatSplitState, type ChatSplitReference } from './chat-split-reference'
+import { useChatSplitStore } from './chat-split-state'
+
+it('keeps pane references and focus attached to stable IDs when a sibling is added then removed', () => {
+  const panes = ['a', 'b', 'c', 'd'].map((id) => ({
+    id,
+    reference: {
+      worktreeId: `project-${id}`,
+      tabId: `tab-${id}`,
+      sessionId: `chat-${id}`,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    } satisfies ChatSplitReference
+  }))
+  const initial = parseChatSplitState(
+    JSON.stringify({
+      version: 1,
+      enabled: true,
+      direction: 'horizontal',
+      ratio: 0.4,
+      focusedPane: 0,
+      panes: panes.slice(0, 2).map((pane) => pane.reference)
+    })
+  )!
+  useChatSplitStore.setState({ snapshot: initial })
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', { setItem: (key: string, value: string) => saved.set(key, value) })
+  const third = useChatSplitStore.getState().addPane('pane-0', 'down', panes[2]!.reference)
+  expect(third).toBeTypeOf('string')
+  const fourth = useChatSplitStore.getState().addPane('pane-1', 'up', panes[3]!.reference)
+  expect(fourth).toBeTypeOf('string')
+  const before = useChatSplitStore.getState().snapshot
+  expect(before.panes).toHaveLength(4)
+  expect(useChatSplitStore.getState().addPane('pane-1', 'right', null)).toBeNull()
+  useChatSplitStore.getState().update({ focusedPane: third! })
+  useChatSplitStore.getState().removePane('pane-0')
+  const after = useChatSplitStore.getState().snapshot
+  expect(after.panes.find((pane) => pane.id === third)?.reference).toEqual(panes[2]!.reference)
+  expect(after.focusedPane).toBe(third)
+  expect(after.layout.type === 'split' && after.layout.second).toEqual(
+    before.layout.type === 'split' && before.layout.second
+  )
+  useChatSplitStore.getState().removePane(third!)
+  const final = useChatSplitStore.getState().snapshot
+  expect(final.panes).toHaveLength(2)
+  expect(final.panes.some((pane) => pane.id === final.focusedPane)).toBe(true)
+  expect(parseChatSplitState(JSON.stringify(final))).toEqual(final)
+  useChatSplitStore.getState().setPane('pane-1', panes[3]!.reference)
+  expect(useChatSplitStore.getState().snapshot).toBe(final)
+  expect(parseChatSplitState(saved.get('orca.cross-project-chat-split.v2')!)).toEqual(final)
+  vi.unstubAllGlobals()
+})
+
+it('retains the exact layout while maximizing and clears a removed maximized pane before saving', () => {
+  const initial = parseChatSplitState(
+    JSON.stringify({
+      version: 1,
+      enabled: true,
+      direction: 'horizontal',
+      ratio: 0.37,
+      focusedPane: 0,
+      panes: [null, null]
+    })
+  )!
+  useChatSplitStore.setState({ snapshot: initial })
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', { setItem: (key: string, value: string) => saved.set(key, value) })
+  try {
+    const third = useChatSplitStore.getState().addPane('pane-1', 'down', null)!
+    const layout = useChatSplitStore.getState().snapshot.layout
+    useChatSplitStore.getState().toggleMaximize(third)
+    expect(useChatSplitStore.getState().snapshot.maximizedPane).toBe(third)
+    expect(useChatSplitStore.getState().snapshot.layout).toBe(layout)
+    expect(parseChatSplitState(saved.get('orca.cross-project-chat-split.v2')!)).toEqual(
+      useChatSplitStore.getState().snapshot
+    )
+    useChatSplitStore.getState().toggleMaximize(third)
+    expect(useChatSplitStore.getState().snapshot.maximizedPane).toBeNull()
+    expect(useChatSplitStore.getState().snapshot.layout).toBe(layout)
+    useChatSplitStore.getState().toggleMaximize(third)
+    useChatSplitStore.getState().removePane(third)
+    expect(useChatSplitStore.getState().snapshot.maximizedPane).toBeNull()
+    expect(useChatSplitStore.getState().snapshot.panes).toHaveLength(2)
+    expect(parseChatSplitState(saved.get('orca.cross-project-chat-split.v2')!)).toEqual(
+      useChatSplitStore.getState().snapshot
+    )
+    useChatSplitStore.getState().toggleMaximize('pane-0')
+    useChatSplitStore.getState().setPane('pane-0', null)
+    expect(useChatSplitStore.getState().snapshot.maximizedPane).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('grows occupied panels up to four and refuses an implicit replacement when full', () => {
+  useChatSplitStore.setState({
+    snapshot: parseChatSplitState(
+      JSON.stringify({
+        version: 1,
+        enabled: false,
+        direction: 'horizontal',
+        ratio: 0.5,
+        focusedPane: 0,
+        panes: [null, null]
+      })
+    )!
+  })
+  vi.stubGlobal('localStorage', { setItem: () => {} })
+  const references: ChatSplitReference[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+    worktreeId: id,
+    tabId: `tab-${id}`,
+    sessionId: `chat-${id}`,
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  }))
+  try {
+    for (const reference of references.slice(0, 4)) {
+      expect(useChatSplitStore.getState().placeChat(reference)).toBeTypeOf('string')
+    }
+    const full = useChatSplitStore.getState().snapshot
+    expect(full.panes).toHaveLength(4)
+    expect(useChatSplitStore.getState().placeChat(references[4]!)).toBeNull()
+    expect(useChatSplitStore.getState().snapshot).toBe(full)
+    expect(useChatSplitStore.getState().placeChat(references[4]!, full.panes[1]!.id)).toBe(
+      full.panes[1]!.id
+    )
+    expect(useChatSplitStore.getState().snapshot.panes[1]!.reference).toEqual(references[4])
+    expect(useChatSplitStore.getState().snapshot.panes[0]!.reference).toEqual(references[0])
+    const beforeDuplicate = useChatSplitStore.getState().snapshot
+    expect(useChatSplitStore.getState().placeChat(references[0]!, full.panes[2]!.id)).toBeNull()
+    expect(useChatSplitStore.getState().snapshot).toBe(beforeDuplicate)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

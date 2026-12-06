@@ -38,6 +38,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const portalScope = useId()
   const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
+  const [agentPaneKey, setAgentPaneKey] = useState<string | null>(null)
   const hasOpenedPopup = useLatchedOpen(
     menuOpen || model.createGroupDialogOpen || Boolean(model.parentPicker)
   )
@@ -48,6 +49,9 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
+    const row =
+      event.target instanceof Element ? event.target.closest('[data-workspace-agent-row]') : null
+    setAgentPaneKey(row?.getAttribute('data-workspace-agent-pane-key') ?? null)
     setContextWorktrees(
       fromPortal ? [worktree] : (onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
     )
@@ -90,7 +94,11 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       </WorktreeContextMenuPortalScope.Provider>
       {hasOpenedPopup ? (
         <React.Suspense fallback={null}>
-          <LazyWorktreeContextMenuPopup model={model} openedFromAgentRow={openedFromAgentRow} />
+          <LazyWorktreeContextMenuPopup
+            model={model}
+            openedFromAgentRow={openedFromAgentRow}
+            agentPaneKey={agentPaneKey}
+          />
         </React.Suspense>
       ) : null}
     </div>

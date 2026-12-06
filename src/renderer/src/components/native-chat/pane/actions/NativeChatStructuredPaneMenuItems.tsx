@@ -11,6 +11,7 @@ import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSession
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { ChatSplitAgentMenuItems } from '@/components/cross-project-chat-split/ChatSplitAgentMenuItems'
 
 export function NativeChatStructuredPaneMenuItems({
   pane,
@@ -32,6 +33,7 @@ export function NativeChatStructuredPaneMenuItems({
   return (
     <>
       {leadingSeparator ? <DropdownMenuSeparator /> : null}
+      <ChatSplitAgentMenuItems worktreeId={pane.worktreeId} tabId={pane.tabId} menu="dropdown" />
       <DropdownMenuItem onSelect={actions.onSplitRight}>
         <PanelRightClose />
         {t('components.native-chat.splitRight', 'Split Right')}

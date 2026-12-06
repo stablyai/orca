@@ -2,6 +2,9 @@ import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
+import { useChatSplitStore } from '@/components/cross-project-chat-split/chat-split-state'
+import { createChatSplitEntriesSelector } from '@/components/cross-project-chat-split/chat-split-entries'
+import { focusChatSplitPane } from '@/components/cross-project-chat-split/chat-split-activation'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   sameStructuredAgentSessionOwnerInputs,
@@ -139,11 +142,17 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = useAppStore((state) => state.focusGroup)
   const focusOwningGroup = useCallback(
-    (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
-    [focusGroup, worktreeId]
+    (_targetGroupId: string) => {
+      if (entry.splitPaneId !== undefined) {
+        focusChatSplitPane(entry.splitPaneId)
+      } else {
+        focusGroup(worktreeId, groupId)
+      }
+    },
+    [entry.splitPaneId, focusGroup, worktreeId, groupId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
-  const effectsConnected = isActive || preparingHandoff
+  const effectsConnected = isActive || preparingHandoff || Boolean(entry.retainEffectsWhileHidden)
   const conversationKey = `${owner}:${tab.entityId}`
   const viewTab = useMemo(
     () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: conversationKey }),
@@ -159,7 +168,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   return (
     <RetainedPaneHost
       worktreeId={worktreeId}
-      groupId={groupId}
+      groupId={entry.surfaceGroupId ?? groupId}
       isVisible={isActive}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
@@ -201,10 +210,13 @@ function sameEntry(a: ShownNativeChatSurfaceEntry, b: ShownNativeChatSurfaceEntr
     a.worktreeId === b.worktreeId &&
     a.tab === b.tab &&
     a.groupId === b.groupId &&
+    a.surfaceGroupId === b.surfaceGroupId &&
+    a.splitPaneId === b.splitPaneId &&
     a.owner === b.owner &&
     a.isActive === b.isActive &&
     a.isFocusedGroup === b.isFocusedGroup &&
     a.preparingHandoff === b.preparingHandoff &&
+    a.retainEffectsWhileHidden === b.retainEffectsWhileHidden &&
     a.hasSplitGroups === b.hasSplitGroups &&
     a.handoffId === b.handoffId
   )
@@ -370,8 +382,12 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   isTerminalViewActive: boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
+  const selectSplitEntries = useMemo(() => createChatSplitEntriesSelector(), [])
+  const split = useChatSplitStore((state) => state.snapshot)
   const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
+    split.enabled && isTerminalViewActive
+      ? selectSplitEntries(state, split)
+      : selectEntries(state, activeWorktreeId, isTerminalViewActive)
   )
 
   const [heldSlots, setHeldSlots] = useState<{

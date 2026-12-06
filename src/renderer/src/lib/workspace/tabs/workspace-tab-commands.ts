@@ -4,6 +4,8 @@ import {
   type Tab
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store/index'
+import { useChatSplitStore } from '@/components/cross-project-chat-split/chat-split-state'
+import { focusedChatSplitTab } from '@/components/cross-project-chat-split/chat-split-focused-tab'
 import {
   guardPinnedTabClose,
   resolvePinnedTabLabel
@@ -167,6 +169,7 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
 export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boolean {
   const state = useAppStore.getState()
   if (command.type === 'close') {
+    let closeTarget = command.target
     if (!command.target) {
       if (selectEmptyFloatingWorkspacePanelVisible(state)) {
         window.dispatchEvent(new Event(TOGGLE_FLOATING_TERMINAL_EVENT))
@@ -175,11 +178,24 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       if (isFloatingWorkspacePanelFocused()) {
         return false
       }
+      const splitTab = focusedChatSplitTab()
+      if (splitTab === null) {
+        const split = useChatSplitStore.getState()
+        if (split.snapshot.panes.length > 2) {
+          split.removePane(split.snapshot.focusedPane)
+        } else {
+          split.setPane(split.snapshot.focusedPane, null)
+        }
+        return true
+      }
+      if (splitTab) {
+        closeTarget = { kind: 'tab', worktreeId: splitTab.worktreeId, tabId: splitTab.id }
+      }
       if (closeFocusedSplitLanding(state)) {
         return true
       }
     }
-    const target = resolveCloseTarget(state, command.target)
+    const target = resolveCloseTarget(state, closeTarget)
     if (!target) {
       return false
     }

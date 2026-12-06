@@ -21,6 +21,7 @@ import {
 } from './activity-clear-completed'
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import { ChatSplitAgentMenuItems } from '@/components/cross-project-chat-split/ChatSplitAgentMenuItems'
 
 type CopyTarget = { key: string; label: string; value: string }
 
@@ -170,6 +171,7 @@ function ActivityThreadSingleMenuItems({
           {t('auto.components.activity.ActivityThreadContextMenu.goToWorkspace', 'Go to Workspace')}
         </ContextMenuItem>
       ) : null}
+      <ChatSplitAgentMenuItems worktreeId={thread.worktree.id} tabId={thread.tab.id} />
       <ContextMenuSeparator />
       {getActivityThreadCopyTargets(thread, canJump, t).map((target) => (
         <ContextMenuItem

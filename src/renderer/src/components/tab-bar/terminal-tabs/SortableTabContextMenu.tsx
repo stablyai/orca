@@ -16,6 +16,7 @@ import type { NativeChatTabSession } from '../session-actions/tab-session-histor
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { ChatSplitAgentMenuItems } from '@/components/cross-project-chat-split/ChatSplitAgentMenuItems'
 
 const TAB_COLORS = [
   {
@@ -166,6 +167,7 @@ export function SortableTabContextMenu({
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
     >
+      <ChatSplitAgentMenuItems worktreeId={tab.worktreeId} tabId={unifiedTabId} />
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
