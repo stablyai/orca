@@ -318,6 +318,8 @@ describe('markdown formatting round trips', () => {
     // An empty marker under a paragraph would underline it as a heading.
     expect(at('hello\n^', 'bulletList')).toBe('hello\n')
     expect(at('-^ a\n- ', 'bulletList')).toBe('- a\n- ')
+    // An empty task's box is text, which would take a definition below in as more text.
+    expect(at('^\n[a]: u', 'taskList')).toBe('\n[a]: u')
     expect(at('```js\nalpha^\nbeta\n```', 'codeBlock')).toBe('```js\nalpha\nbeta\n```')
     expect(at('ab^', 'bold')).toBe('ab****')
     expect(at('😀^', 'bold')).toBe('😀****')

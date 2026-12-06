@@ -178,6 +178,14 @@ describe('markdown line edits', () => {
 
   it('moves no item where a lazy line below would turn into an underline', () => {
     expect(shiftTab('>\n  - c|\n  ===')).toBeNull()
+    // One item taken in as text and one made from text would keep the count, not the items.
+    expect(shiftTab('  - b|\n  2. y\n    - c')).toBeNull()
+  })
+
+  it('makes no item of a line that goes on with the text under the new one', () => {
+    expect(lineBreak('- Released in|\n  2024. Next')).toBeNull()
+    expect(lineBreak('1. Released in|\n   2024. Next')).toBeNull()
+    expect(lineBreak('- a|\n  - b')).toBe('- a\n- |\n  - b')
   })
 
   it('stops renumbering before a tenth digit', () => {

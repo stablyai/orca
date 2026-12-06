@@ -1,5 +1,10 @@
 import { lineStructure, type MarkdownStructure } from './native-chat-markdown-structure'
-import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
+import {
+  indentListItem,
+  itemLines,
+  lineNumber,
+  listLineBreak
+} from './native-chat-markdown-list-items'
 import {
   closesFence,
   columns,
@@ -228,7 +233,13 @@ function listBreak(
   // Both the item's line, split or ended, and the line the caret moves to stay items or blank.
   const starts = structure.listItemLineStarts(next)
   const kept = [lineAt(next, lineAt(text, caret).start), lineAt(next, mapOffset(changes, caret))]
-  return kept.every((made) => blank(made.text) || starts.has(made.start)) ? changes : null
+  // Every other line stays what it was: `2024. Next` going on with the text is no item under it.
+  const [own, fresh] = [lineNumber(text, caret), lineNumber(next, mapOffset(changes, caret))]
+  const shift = next.split('\n').length - text.split('\n').length
+  const was = itemLines(text, structure).map((at) => (at > own ? at + shift : at))
+  const same = (lines: number[]) => lines.filter((at) => at !== own && at !== fresh).join()
+  const lines = same(itemLines(next, structure)) === same(was)
+  return lines && kept.every((made) => blank(made.text) || starts.has(made.start)) ? changes : null
 }
 
 /** Tab or Shift+Tab on a list item, kept only when the item stays one: an empty item cannot break
@@ -249,9 +260,9 @@ function movedItem(
   // under it, as a tab after the marker that widens with it can.
   const literal = structure.literalText
   const same = !literal || literal(next) === literal(text)
-  const items = structure.listItemLineStarts(next)
-  const kept = items.size === structure.listItemLineStarts(text).size
-  return same && kept && items.has(moved) ? changes : null
+  // The same lines open items before and after: a count could match with one lost and one gained.
+  const kept = itemLines(next, structure).join() === itemLines(text, structure).join()
+  return same && kept && structure.listItemLineStarts(next).has(moved) ? changes : null
 }
 
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also

@@ -52,7 +52,8 @@ export function unmarkableLines(nodes: readonly Nodes[]): Set<number> {
 }
 
 export const RULES: readonly Nodes['type'][] = ['thematicBreak']
-export const MARKS: readonly Nodes['type'][] = ['thematicBreak', 'heading']
+// A definition, which a new item's lazy text can take in, too.
+export const MARKS: readonly Nodes['type'][] = ['thematicBreak', 'heading', 'definition']
 
 /** The text of every code block, code span and piece of HTML, in order, and of the HTML that stands
  *  as a block: a marker must not move their spaces, split them or make inline HTML a block. With

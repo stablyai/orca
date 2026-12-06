@@ -1,3 +1,4 @@
+import type { MarkdownStructure } from './native-chat-markdown-structure'
 import {
   columns,
   fencedLines,
@@ -228,4 +229,13 @@ function outdentItem(text: string, line: Line, item: ListItem): Move | null {
       ...renumberFollowing(text, line, item, 1)
     ]
   }
+}
+
+export const lineNumber = (text: string, offset: number): number =>
+  text.slice(0, offset).split('\n').length - 1
+
+/** The numbers of the lines that open list items, in order. */
+export function itemLines(text: string, structure: MarkdownStructure): number[] {
+  const starts = [...structure.listItemLineStarts(text)].sort((a, b) => a - b)
+  return starts.map((start) => lineNumber(text, start))
 }
