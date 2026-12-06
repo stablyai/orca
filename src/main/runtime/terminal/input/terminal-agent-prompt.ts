@@ -204,6 +204,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     } finally {
       renderGate?.dispose()
     }
+    // Why: a direct caller's wait is its deadline; orchestration keeps the worker-start cap.
+    const callerWaitMs = options.requestId ? 0 : (options.observationTimeoutMs ?? 0)
     const submits = withheldFor
       ? 0
       : submitWithPaste
@@ -225,17 +227,20 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,
                 this.getPtyAgent(ptyId),
-                activeWrite.pastePayload
+                activeWrite.pastePayload,
+                callerWaitMs
               )
             }
           ))
     const bytesWritten = activeWrite.pasteByteLength + submits
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     if (!options.acceptQueued || !options.requestId) {
+      // Why shared: the caller's wait covers the retry too, so verification gets only what is left.
       await verifyAgentPromptSubmission({
         baseline,
         readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
-        timeoutMs: effectTimeoutMs,
+        timeoutMs:
+          callerWaitMs > 0 ? Math.max(0, callerWaitMs - (Date.now() - pastedAt)) : effectTimeoutMs,
         signal: observationSignal
       })
       return { submits, bytesWritten }

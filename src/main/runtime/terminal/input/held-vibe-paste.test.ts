@@ -56,4 +56,15 @@ describe('Vibe held paste retry (#56913)', () => {
     const taken = await paint([COMPOSER_ROWS[0], '> ', ...COMPOSER_ROWS.slice(2)], 2, 3)
     expect(readVibeComposerDraft(taken.getCursorLineContext())).toBe('')
   })
+
+  it('lets an explicit caller wait extend the held retry past its default window', () => {
+    const big = 'x'.repeat(10_600)
+    // 15 s default for Vibe; 2 x 166 ms of ingest reserved for the write and the recheck.
+    expect(getAgentPromptHeldSubmitBudgetMs('win32', 'mistral-vibe', big)).toBe(15_000)
+    expect(getAgentPromptHeldSubmitBudgetMs('win32', 'mistral-vibe', big, 40_000)).toBe(39_668)
+    // Why: a shorter wait than the default never shrinks the retry.
+    expect(getAgentPromptHeldSubmitBudgetMs('win32', 'mistral-vibe', big, 5_000)).toBe(15_000)
+    // A non-TUI agent never retries, however long the caller waits.
+    expect(getAgentPromptHeldSubmitBudgetMs('win32', null, big, 40_000)).toBe(0)
+  })
 })

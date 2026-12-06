@@ -73,11 +73,13 @@ export function getWindowsInputRecordPasteBurstMs(
     : 0
 }
 
-/** How long a held prompt may still need Enter: an input-record TUI's paste burst, or a composer not yet submit-ready. */
+/** How long a held prompt may still need Enter: an input-record TUI's paste burst, or a composer not yet submit-ready.
+ *  `callerWaitMs` is a deadline the caller named itself (`terminal send --wait-submit`); it replaces the built-in cap. */
 export function getAgentPromptHeldSubmitBudgetMs(
   platform: NodeJS.Platform,
   agent: TerminalAgent | null | undefined,
-  pastePayload: string
+  pastePayload: string,
+  callerWaitMs = 0
 ): number {
   if (!isTuiAgent(agent)) {
     return 0
@@ -87,10 +89,17 @@ export function getAgentPromptHeldSubmitBudgetMs(
   const pasteBurstMs = getWindowsInputRecordPasteBurstMs(platform, agent, pastePayload)
   // Why the cap: with the render gate (<= 8 s + ingest), ingest itself and this wait plus one
   // recheck, delivery stays <= 40 s, inside worker-start's 50 s grace once observation is shortened.
-  const capMs =
-    AGENT_PROMPT_EFFECT_TIMEOUT_MS -
-    2 * getTerminalPasteIngestMs(platform, Buffer.byteLength(pastePayload, 'utf8'))
-  return Math.max(0, Math.min(Math.max(startupMs, pasteBurstMs), capMs))
+  const ingestMs = getTerminalPasteIngestMs(platform, Buffer.byteLength(pastePayload, 'utf8'))
+  const defaultBudgetMs = Math.max(
+    0,
+    Math.min(Math.max(startupMs, pasteBurstMs), AGENT_PROMPT_EFFECT_TIMEOUT_MS - 2 * ingestMs)
+  )
+  if (callerWaitMs <= 0) {
+    return defaultBudgetMs
+  }
+  // Why: the caller named this deadline (`terminal send --wait-submit`) and the retry still ends as
+  // soon as the composer clears, while a slow host can hold a large paste far past the burst estimate.
+  return Math.max(defaultBudgetMs, callerWaitMs - 2 * ingestMs)
 }
 
 // Codex dedupes a repeated placeholder label as `[Pasted Content N chars] #2`, and wraps it at its spaces.
