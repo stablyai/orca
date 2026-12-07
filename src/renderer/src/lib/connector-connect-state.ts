@@ -279,7 +279,8 @@ export async function connectAnotherAccount(
 /** The "Open Orca" fallback's result, redeemed at once on the host whose trip it ended. */
 export async function redeemConnectorLink(
   source: ConnectorConnectSource,
-  result: string
+  result: string,
+  generation?: number
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const route = connectorReturnHost(source)
   const expired = { ok: false, error: EXPIRED } as const
@@ -292,8 +293,10 @@ export async function redeemConnectorLink(
   const pending = trip.latest
   const current = typeof route === 'string' || (await isCurrentPairedConnectorReturn(source, route))
   if (trip.redemption?.request === trip.latest) {
-    return followConnectorRedemption(trip, trip.redemption, result, () =>
-      hasConnectorReturnHost(source, route) ? redeemConnectorLink(source, result) : null
+    return followConnectorRedemption(trip, trip.redemption, result, (activeGeneration) =>
+      hasConnectorReturnHost(source, route)
+        ? redeemConnectorLink(source, result, activeGeneration)
+        : null
     )
   }
   if (!current || trip.latest !== pending) {
@@ -313,7 +316,7 @@ export async function redeemConnectorLink(
       await settle(hostId, source, request, redeemed)
       return redeemed
     })
-  return trackConnectorRedemption(trip, request, result, redemption)
+  return trackConnectorRedemption(trip, request, result, redemption, generation)
 }
 
 /** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */

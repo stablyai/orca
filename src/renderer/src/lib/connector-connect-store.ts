@@ -29,6 +29,7 @@ type Trip = {
   resume: string | null
   redemption?: {
     request: number
+    generation: number
     token: string
     result: Promise<BotSlackResult<ConnectorConnectRedeem>>
   }
@@ -66,14 +67,15 @@ export function trackConnectorRedemption(
   trip: Trip,
   request: number,
   token: string,
-  result: Promise<BotSlackResult<ConnectorConnectRedeem>>
+  result: Promise<BotSlackResult<ConnectorConnectRedeem>>,
+  generation = request
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const settled = result.finally(() => {
     if (trip.redemption?.request === request) {
       trip.redemption = undefined
     }
   })
-  trip.redemption = { request, token, result: settled }
+  trip.redemption = { request, generation, token, result: settled }
   return settled
 }
 
@@ -81,11 +83,15 @@ export async function followConnectorRedemption(
   trip: Trip,
   active: NonNullable<Trip['redemption']>,
   token: string,
-  retry: () => Promise<BotSlackResult<ConnectorConnectRedeem>> | null
+  retry: (generation: number) => Promise<BotSlackResult<ConnectorConnectRedeem>> | null
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const redeemed = await active.result
-  return active.token !== token && !redeemed.ok && trip.latest === active.request
-    ? (retry() ?? redeemed)
+  const next = trip.redemption
+  const sameTrip =
+    trip.latest === active.request ||
+    (next?.request === trip.latest && next.generation === active.generation)
+  return active.token !== token && !redeemed.ok && sameTrip
+    ? (retry(active.generation) ?? redeemed)
     : redeemed
 }
 
