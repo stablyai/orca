@@ -53,14 +53,17 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       execFileAsync('git', args, { cwd: repoPath, env })
 
     execFileSync('git', ['init', '-q', '-b', 'main', repoPath], { env })
-    for (const [k, v] of [
-      ['user.name', 'Orca Test'],
-      ['user.email', 'orca@example.test'],
-      ['commit.gpgSign', 'false'],
-      ['core.hooksPath', '.git/no-hooks']
-    ]) {
-      git('config', k, v)
+    const cfg = (entries: Record<string, string>) => {
+      for (const [k, v] of Object.entries(entries)) {
+        git('config', k, v)
+      }
     }
+    cfg({
+      'user.name': 'Orca Test',
+      'user.email': 'orca@example.test',
+      'commit.gpgSign': 'false',
+      'core.hooksPath': '.git/no-hooks'
+    })
     git('commit', '-q', '--allow-empty', '-m', 'init')
 
     const createBareRepo = (name: string, defaultBranch: string): string => {
@@ -69,23 +72,22 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       git('push', '-q', barePath, `main:${defaultBranch}`)
       return barePath
     }
-    for (const [remote, head] of [
-      ['origin', 'main'],
-      ['upstream', 'main'],
-      ['parent', 'develop'],
-      ['contributor', 'main']
-    ] as const) {
-      const barePath = createBareRepo(remote, head)
-      git('remote', 'add', remote, barePath)
+    const heads = { origin: 'main', upstream: 'main', parent: 'develop', contributor: 'main' }
+    for (const [remote, head] of Object.entries(heads)) {
+      git('remote', 'add', remote, createBareRepo(remote, head))
       if (head !== 'main') {
         git('push', '-q', remote, 'main')
       }
       git('fetch', '-q', remote)
       git('remote', 'set-head', remote, head)
     }
-    git('push', '-q', 'upstream', 'main:release')
-    git('push', '-q', 'origin', 'main:feature')
-    git('push', '-q', 'contributor', 'main:feature')
+    for (const ref of [
+      'upstream main:release',
+      'origin main:feature',
+      'contributor main:feature'
+    ]) {
+      git('push', '-q', ...ref.split(' '))
+    }
     git('fetch', '-q', '--all')
 
     const commit = (message: string): string => {
@@ -140,6 +142,7 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     return {
       repoPath,
       git,
+      cfg,
       runGit,
       commit,
       pushDetachedCommit,
@@ -168,20 +171,45 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   )
 
-  it.each(PUSH_MODES)(
-    '$name refuses local main tracking upstream/release without redirecting into origin/main',
-    async ({ forceWithLease }) => {
-      const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
-      const divergentOriginMain = pushDetachedCommit('origin', 'main', 'origin/main')
-      git('branch', '--quiet', '--set-upstream-to', 'upstream/release', 'main')
-      const upstreamReleaseTip = remoteBranchTip('upstream', 'release')
+  it.each(
+    PUSH_MODES.flatMap((mode) => [
+      {
+        ...mode,
+        label: 'local main tracking upstream/release',
+        divergent: ['origin', 'main'] as const,
+        targetBranch: 'release',
+        config: { 'branch.main.remote': 'upstream', 'branch.main.merge': 'refs/heads/release' }
+      },
+      {
+        ...mode,
+        label: 'HEAD shortcut matching recorded base upstream/main',
+        divergent: ['upstream', 'main'] as const,
+        targetBranch: 'main',
+        config: {
+          'branch.main.remote': 'origin',
+          'branch.main.merge': 'refs/heads/develop',
+          'branch.main.pushRemote': 'upstream',
+          'branch.main.base': 'refs/remotes/upstream/main'
+        }
+      }
+    ])
+  )(
+    '$name refuses $label without overwriting protected refs',
+    async ({ forceWithLease, divergent, targetBranch, config }) => {
+      const { repoPath, cfg, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
+      pushDetachedCommit(divergent[0], divergent[1], `${divergent[0]}/${divergent[1]}`)
+      const [originMainTip, upstreamTargetTip] = [
+        remoteBranchTip('origin', 'main'),
+        remoteBranchTip('upstream', targetBranch)
+      ]
+      cfg(config)
       commit('local main commit')
 
       await expect(gitPush(repoPath, false, undefined, { forceWithLease })).rejects.toThrow(
-        /Refusing to push 'main' to 'upstream\/release'/
+        new RegExp(`Refusing to push 'main' to 'upstream/${targetBranch}'`)
       )
-      expect(remoteBranchTip('origin', 'main')).toBe(divergentOriginMain)
-      expect(remoteBranchTip('upstream', 'release')).toBe(upstreamReleaseTip)
+      expect(remoteBranchTip('origin', 'main')).toBe(originMainTip)
+      expect(remoteBranchTip('upstream', targetBranch)).toBe(upstreamTargetTip)
     }
   )
 
@@ -285,21 +313,50 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
       expect(remoteBranchTip('upstream', 'feat')).toBeNull()
       expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
+      expect(git('config', '--get', 'branch.feat.remote').trim()).toBe('origin')
+      expect(git('config', '--get', 'branch.feat.merge').trim()).toBe('refs/heads/feat')
+      if (!extraConfig) {
+        const nextTip = commit('second companion change')
+        await expect(pushCompanion()).resolves.toMatchObject({ remote: 'origin', branch: 'feat' })
+        expect(remoteBranchTip('origin', 'feat')).toBe(nextTip)
+        expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
+      }
     }
   )
 
-  it('companion push keeps refusing branch.<name>.remote="." even when merge names another branch', async () => {
-    const { git, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
+  it('companion push honors explicit pushRemote outside refs/heads/, keeps fork targets, and refuses "."', async () => {
+    const { git, cfg, commit, remoteBranchTip, pushCompanion } = createMultiRemoteRepo()
+    git('switch', '-q', '-c', 'review-feat')
+    cfg({
+      'branch.review-feat.pushRemote': 'contributor',
+      'branch.review-feat.merge': 'refs/review/review-feat'
+    })
+    const reviewTip = commit('review change')
+    await expect(pushCompanion()).resolves.toMatchObject({
+      remote: 'contributor',
+      branch: 'review-feat'
+    })
+    expect(remoteBranchTip('contributor', 'review-feat')).toBe(reviewTip)
+    expect(remoteBranchTip('origin', 'review-feat')).toBeNull()
+
+    git('switch', '-q', '-c', 'fork-pr', 'contributor/feature')
+    const forkTip = commit('fork change')
+    await expect(pushCompanion()).resolves.toMatchObject({
+      remote: 'contributor',
+      branch: 'feature'
+    })
+    expect(remoteBranchTip('contributor', 'feature')).toBe(forkTip)
+    expect(git('config', '--get', 'branch.fork-pr.merge').trim()).toBe('refs/heads/feature')
+
     git('switch', '-q', '-c', 'local-feat', '--track', 'main')
     commit('local tracking change')
-
     await expect(pushCompanion()).rejects.toThrow(/local repository \("\."\)/)
     expect(remoteBranchTip('origin', 'local-feat')).toBeNull()
   })
 
   type CaseRow = [
     string,
-    string[][],
+    string,
     GitPushTargetResolution['kind'],
     boolean,
     { remote: string; refspec: string }?
@@ -307,82 +364,66 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
   it.each<CaseRow>([
     [
       'rejects non-default upstream branch without redirecting to origin',
-      [['switch', '-q', '-c', 'feat', 'upstream/release']],
+      'switch -q -c feat upstream/release',
       'rejected',
       false
     ],
     [
       'rejects non-upstream default branch via live HEAD when local symref is absent',
-      [
-        ['remote', 'set-head', 'parent', '--delete'],
-        ['switch', '-q', '-c', 'feat', 'parent/develop']
-      ],
+      'remote set-head parent --delete; switch -q -c feat parent/develop',
       'rejected',
       true
     ],
     [
       'rejects non-upstream default branch via live HEAD when local symref is stale',
-      [
-        ['push', '-q', 'parent', 'main:trunk'],
-        ['fetch', '-q', 'parent'],
-        ['remote', 'set-head', 'parent', 'trunk'],
-        ['switch', '-q', '-c', 'feat', 'parent/develop']
-      ],
+      'push -q parent main:trunk; fetch -q parent; remote set-head parent trunk; switch -q -c feat parent/develop',
       'rejected',
       true
     ],
     [
       'rejects parent/main even when local symref is absent or recorded base is on parent',
-      [
-        ['remote', 'set-head', 'parent', '--delete'],
-        ['switch', '-q', '-c', 'hotfix', 'parent/main'],
-        ['config', 'branch.hotfix.base', 'parent/develop']
-      ],
+      'remote set-head parent --delete; switch -q -c hotfix parent/main; config branch.hotfix.base parent/develop',
       'rejected',
       false
     ],
     [
       'routes same-name branch matching recorded base on parent to origin first-publish',
-      [
-        ['push', '-q', 'parent', 'main:release'],
-        ['fetch', '-q', 'parent'],
-        ['switch', '-q', '-c', 'release', 'parent/release'],
-        ['config', 'branch.release.base', 'refs/remotes/parent/release']
-      ],
+      'push -q parent main:release; fetch -q parent; switch -q -c release parent/release; config branch.release.base refs/remotes/parent/release',
       'first-publish',
       false
     ],
     [
       'keeps pushing non-default fork branch when fork has no HEAD symref',
-      [
-        ['remote', 'set-head', 'contributor', '--delete'],
-        ['switch', '-q', '-c', 'pr-123', 'contributor/feature']
-      ],
+      'remote set-head contributor --delete; switch -q -c pr-123 contributor/feature',
       'target',
       true,
       { remote: 'contributor', refspec: 'HEAD:feature' }
     ],
     [
       'keeps pushing fork review targeting contributor/main when base is origin/main',
-      [
-        ['switch', '-q', '-c', 'pr-123', 'contributor/main'],
-        ['config', 'branch.pr-123.base', 'origin/main']
-      ],
+      'switch -q -c pr-123 contributor/main; config branch.pr-123.base origin/main',
       'target',
       true,
       { remote: 'contributor', refspec: 'HEAD:main' }
     ],
     [
       'keeps pushing when local and upstream branch names match without matching base',
-      [['branch', '-q', '--set-upstream-to', 'upstream/main']],
+      'branch -q --set-upstream-to upstream/main',
       'target',
       true,
       { remote: 'upstream', refspec: 'HEAD:main' }
+    ],
+    [
+      'preserves feature branch publication to a separate fork via HEAD shortcut',
+      'switch -q -c feat upstream/main; config branch.feat.pushRemote contributor; config branch.feat.base refs/remotes/upstream/main',
+      'target',
+      false,
+      { remote: 'contributor', refspec: 'HEAD' }
     ]
-  ])('%s', async (_name, commands, expected, configured, target) => {
+  ])('%s', async (_name, setup, expected, configured, target) => {
     const { git, runGit } = createMultiRemoteRepo()
-    for (const args of commands) {
-      git(...args)
+    for (const command of setup.split('; ')) {
+      git(...command.split(' '))
     }
     const branch = git('branch', '--show-current').trim()
 

@@ -17,6 +17,7 @@ const FALLBACK_DEFAULT_BRANCH_NAMES = new Set(['main', 'master'])
 type ConfiguredPushRemote = {
   remote: string
   branchRemote: string | null
+  isExplicitPushRemote: boolean
 }
 
 export async function getGitConfigValue(
@@ -225,18 +226,20 @@ export async function resolveConfiguredPushRemote(
     getGitConfigValue(runGit, 'remote.pushDefault'),
     getGitConfigValue(runGit, `branch.${branch}.remote`)
   ])
-  const remote = pushRemote ?? pushDefault ?? branchRemote
+  const explicitPushRemote = pushRemote ?? pushDefault
+  const remote = explicitPushRemote ?? branchRemote
   if (!remote) {
     return null
   }
+  const isExplicitPushRemote = explicitPushRemote !== null
   const normalizedRemote = await normalizeRemoteName(runGit, remote)
   if (!branchRemote) {
-    return { remote: normalizedRemote, branchRemote: null }
+    return { remote: normalizedRemote, branchRemote: null, isExplicitPushRemote }
   }
   // Reuse the resolved remote when both config values match to avoid a duplicate `git remote -v`.
   const normalizedBranchRemote =
     branchRemote === remote ? normalizedRemote : await normalizeRemoteName(runGit, branchRemote)
-  return { remote: normalizedRemote, branchRemote: normalizedBranchRemote }
+  return { remote: normalizedRemote, branchRemote: normalizedBranchRemote, isExplicitPushRemote }
 }
 
 export async function canPushConfiguredMergeBranchTarget(

@@ -20,23 +20,6 @@ async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promis
   }
 }
 
-function findCompanionGitMember(
-  store: Pick<Store, 'getWorktreeMetaForHost'>,
-  worktreeId: string,
-  memberRootPath: string,
-  notFoundMessage = 'Companion repository not found in this workspace'
-) {
-  const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const targetPath = path.resolve(memberRootPath)
-  const member = (meta?.taskFolderMembers ?? []).find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
-  if (!member) {
-    throw new Error(notFoundMessage)
-  }
-  return member
-}
-
 export async function commitCompanionMember(args: {
   store: Pick<Store, 'getWorktreeMetaForHost'>
   worktreeId: string
@@ -48,7 +31,15 @@ export async function commitCompanionMember(args: {
   if (!trimmedMessage) {
     throw new Error('Commit message is required')
   }
-  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
+  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+  const members = meta?.taskFolderMembers ?? []
+  const targetPath = path.resolve(args.memberRootPath)
+  const member = members.find(
+    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+  )
+  if (!member) {
+    throw new Error('Companion repository not found in this workspace')
+  }
 
   const stagedNames = (
     await runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--name-only'])
@@ -138,10 +129,14 @@ async function readGitConfigValue(checkoutPath: string, key: string): Promise<st
 
 async function resolveFirstPublishRemote(checkoutPath: string, branch: string): Promise<string> {
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
-    if ((await readGitConfigValue(checkoutPath, key)) === '.') {
+    const val = await readGitConfigValue(checkoutPath, key)
+    if (val === '.') {
       throw new Error(
         'Push destination is configured to the local repository ("."); configure a remote to publish.'
       )
+    }
+    if (val) {
+      return val
     }
   }
   if ((await readGitConfigValue(checkoutPath, `branch.${branch}.remote`)) === '.') {
@@ -187,7 +182,15 @@ export async function pushCompanionMember(args: {
   worktreeId: string
   memberRootPath: string
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
-  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
+  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+  const members = meta?.taskFolderMembers ?? []
+  const targetPath = path.resolve(args.memberRootPath)
+  const member = members.find(
+    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+  )
+  if (!member) {
+    throw new Error('Companion repository not found in this workspace')
+  }
   const branch = (
     await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
   ).trim()
@@ -220,18 +223,34 @@ export async function pushCompanionMember(args: {
         (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
       'remote'
     )
-    const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, destinationBranch)
-    const pushArgs = alreadyHasUpstream
-      ? ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
-      : ['push', '-u', '--end-of-options', effectiveRemote, destinationBranch]
+    const shouldSetUpstream =
+      Boolean(resolution.remote) ||
+      !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
+    const pushArgs = shouldSetUpstream
+      ? ['push', '-u', '--end-of-options', effectiveRemote, `HEAD:refs/heads/${destinationBranch}`]
+      : ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
     await runTaskFolderGit(member.checkoutPath, pushArgs)
   }
 
-  const getRemoteUrl = (flags: string[]) =>
-    runTaskFolderGit(member.checkoutPath, ['remote', 'get-url', ...flags, '--', effectiveRemote])
-      .then((out) => out.trim())
-      .catch(() => '')
-  const remoteUrl = (await getRemoteUrl(['--push'])) || (await getRemoteUrl([]))
+  const pushUrl = (
+    await runTaskFolderGit(member.checkoutPath, [
+      'remote',
+      'get-url',
+      '--push',
+      '--',
+      effectiveRemote
+    ]).catch(() => '')
+  ).trim()
+  const remoteUrl =
+    pushUrl ||
+    (
+      await runTaskFolderGit(member.checkoutPath, [
+        'remote',
+        'get-url',
+        '--',
+        effectiveRemote
+      ]).catch(() => '')
+    ).trim()
   return {
     branch: destinationBranch,
     remote: effectiveRemote,
@@ -246,12 +265,15 @@ export async function getCompanionFileDiff(args: {
   filePath: string
   untracked?: boolean
 }): Promise<{ diff: string }> {
-  const member = findCompanionGitMember(
-    args.store,
-    args.worktreeId,
-    args.memberRootPath,
-    'Repository not found in this workspace'
+  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
+  const members = meta?.taskFolderMembers ?? []
+  const targetPath = path.resolve(args.memberRootPath)
+  const member = members.find(
+    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
   )
+  if (!member) {
+    throw new Error('Repository not found in this workspace')
+  }
   const normalizedRel = args.filePath.replaceAll('\\', '/').replace(/^\.\//, '')
   if (
     !normalizedRel ||
