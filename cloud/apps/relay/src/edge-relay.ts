@@ -1330,6 +1330,10 @@ export class EdgeAssignments {
     row: SqlRow | undefined,
     drain: NonNullable<EdgeMoveOptions['drain']>
   ): Promise<void> {
+    // Already on the edge (a concurrent ask moved it after the judgement): the move's on-edge
+    // branch answers it. Deferring would hand an edge row to the later lanes, which re-place it on
+    // a cell with no export or fence.
+    if (row && text(row, 'cell_id') === EDGE_CELL_ID) { return }
     if (!row || text(row, 'cell_id') !== drain.cellId) { throw new EdgeMoveDeferredError('not_draining') }
     const admission = (
       await transaction.query(

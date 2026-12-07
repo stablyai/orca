@@ -366,6 +366,25 @@ describe('regionless asks from a draining cell (regionlessDrainCohort)', () => {
     expect(d.outcomes()).toEqual(['judged', 'deferred_not_draining'])
   })
 
+  it('flag on: a host a concurrent ask moved onto the edge after the judgement is answered there, never re-placed', async () => {
+    const d = await director()
+    await d.connected(lowHost)
+    await d.setCell('roll-isolated')
+    d.judge.mockImplementation(async (...args) => {
+      const judged = await EdgeAssignments.prototype.judgeCohort.apply(d.edge, args)
+      // Another director's drain rebind wins the row first.
+      await EdgeAssignments.prototype.moveToEdge.call(d.edge, { userId: 'user-1', relayHostId: lowHost }, 0, 'asia-east2', undefined, {
+        ownControl: true
+      })
+      return judged
+    })
+    expect(await d.assign(lowHost, rebind)).toBe(EDGE_URL)
+    expect(await d.row(lowHost)).toMatchObject({ cell_id: EDGE_CELL_ID })
+    // One push (the concurrent move's); this ask kept the row as it found it.
+    expect(d.pushes).toEqual([lowHost])
+    expect(d.outcomes()).toEqual(['judged', 'moved'])
+  })
+
   it('flag on: push failures and a full edge call budget defer, a busy row answers 503, each counted', async () => {
     for (const [error, outcome, status] of [
       [new EdgeMoveDeferredError('push_failed'), 'deferred_push_failed', 200],
