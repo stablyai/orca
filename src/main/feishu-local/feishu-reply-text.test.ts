@@ -68,3 +68,22 @@ it('counts the part prefix in the message limit at the boundary', () => {
   }
   expect(chunks.map(bodyOf).join('')).toBe(text)
 })
+
+it('never emits an empty code block or an over-limit part at a fence boundary', () => {
+  const limit = 80
+  const text = `\`\`\`\n${'x'.repeat(69)}\n${'y'.repeat(69)}\n`
+  const chunks = chunkText(text, limit)
+  expect(chunks.length).toBeGreaterThan(1)
+  for (const chunk of chunks) {
+    expect(chunk.length).toBeLessThanOrEqual(limit)
+    expect(bodyOf(chunk)).not.toBe('```\n```\n')
+  }
+  expect(chunks.map(bodyOf).join('')).toContain('y'.repeat(10))
+})
+
+it('terminates when the part prefix is wider than the limit', () => {
+  const text = 'x'.repeat(40)
+  const chunks = chunkText(text, 8)
+  expect(chunks.length).toBeGreaterThan(1)
+  expect(chunks.map(bodyOf).join('')).toBe(text)
+})

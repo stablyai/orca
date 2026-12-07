@@ -90,12 +90,14 @@ function splitText(input: string, limit: number): string[] {
     const closing = fence !== null && start?.marker === fence.marker
     const reserve = fence && !closing ? closeFence(fence).length : 0
 
-    if (current && current.length + line.length + reserve > limit) {
+    // A reopened fence alone is not a part; split this line instead of emitting an empty code block.
+    const fenceOnly = fence !== null && current === openFence(fence)
+    if (current && current.length + line.length + reserve > limit && !fenceOnly) {
       flush(true)
       reopen()
     }
 
-    if (line.length + reserve > limit) {
+    if (current.length + line.length + reserve > limit) {
       let rest = line
       while (rest.length > 0) {
         const room = limit - current.length - (fence && !closing ? closeFence(fence).length : 0)
@@ -137,7 +139,10 @@ export function chunkText(input: string, limit = 4000): string[] {
     if (parts.length <= 1) {
       return parts
     }
-    const nextLimit = Math.max(1, limit - `(${parts.length}/${parts.length}) `.length)
+    const nextLimit = Math.min(
+      bodyLimit,
+      Math.max(1, limit - `(${parts.length}/${parts.length}) `.length)
+    )
     if (nextLimit === bodyLimit) {
       return parts.map((part, index) => `(${index + 1}/${parts.length}) ${part}`)
     }
