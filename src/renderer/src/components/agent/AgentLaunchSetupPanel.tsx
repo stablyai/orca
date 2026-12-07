@@ -14,6 +14,7 @@ import {
   AgentPickerChoiceRows,
   AgentPickerSearchResults,
   choiceMatches,
+  focusAgentPickerSearch,
   setupRowKey,
   useReportAgentSearchMatches,
   type AgentLaunchSetupSearch
@@ -195,13 +196,6 @@ export function AgentLaunchSetupPanel({
       />
     )
   }
-  const focusSearch = () =>
-    (
-      modelList.current?.querySelector<HTMLElement>('[cmdk-input]') ??
-      modelList.current
-        ?.closest('[data-agent-launch-picker]')
-        ?.querySelector<HTMLElement>('[cmdk-input]')
-    )?.focus({ preventScroll: true })
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
@@ -379,7 +373,7 @@ export function AgentLaunchSetupPanel({
             <AgentPickerChoiceRows
               ref={choiceList}
               {...{ choices, disabled }}
-              onLeaveUp={focusSearch}
+              onLeaveUp={() => focusAgentPickerSearch(modelList.current)}
             />
           ) : null}
         </>

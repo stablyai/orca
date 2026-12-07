@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
+import { AgentLaunchOpenAs } from './AgentLaunchOpenAs'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -18,14 +18,12 @@ import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-se
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
 import { agentDefaultsChoice } from './agent-launch-picker-model-rows'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
-import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
-  agentPickerButtonOrder,
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
@@ -395,57 +393,5 @@ function AgentLaunchPickerPane({
         />
       )}
     </AgentLaunchSetupPanel>
-  )
-}
-
-/** Open as chat or terminal: each takes the pane's setup and closes, like the launch buttons. */
-function AgentLaunchOpenAs({
-  entry,
-  disabled,
-  onChoose
-}: {
-  entry: AgentPickerEntry
-  disabled?: boolean
-  onChoose: (surface: AgentPickerSurface) => void
-}) {
-  const t = useTranslate()
-  const order = agentPickerButtonOrder(entry)
-  if (!order.length) {
-    return null
-  }
-  const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
-  // Why this place refuses a chat the agent has; a disabled button can't show it on hover.
-  const chatRefused =
-    !entry.surfaces.includes('chat') && unavailable?.kind === 'chat-unavailable'
-      ? chatUnavailableLabel(unavailable.reason, t)
-      : undefined
-  const reasons: Partial<Record<AgentPickerSurface, string>> = {
-    chat: entry.surfaces.includes('chat')
-      ? undefined
-      : (chatRefused ?? t('agentPicker.noChat', 'No chat for {{agent}}', { agent: entry.label })),
-    terminal: entry.surfaces.includes('terminal')
-      ? undefined
-      : t('agentPicker.noTerminal', 'No terminal for {{agent}}', { agent: entry.label })
-  }
-  // A surface the agent lacks stays as a disabled button that says why.
-  const missing = (['chat', 'terminal'] as const).filter((surface) => !order.includes(surface))
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center">
-        <AgentLaunchSurfaceButtons
-          entry={entry}
-          surfaces={[...missing, ...order]}
-          verb="open"
-          disabled={disabled}
-          unavailable={reasons}
-          primary={entry.defaultSurface}
-          onSelect={onChoose}
-        />
-        {entrySetupLabel(entry, t) ? (
-          <span className="ml-auto text-xs text-muted-foreground">{entrySetupLabel(entry, t)}</span>
-        ) : null}
-      </div>
-      {chatRefused ? <p className="text-xs text-muted-foreground">{chatRefused}</p> : null}
-    </div>
   )
 }

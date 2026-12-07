@@ -264,3 +264,11 @@ export function AgentPickerChoiceRows({
     </div>
   )
 }
+
+/** Focuses the model search from inside a setup's list: its own input, else the picker's shared one. */
+export function focusAgentPickerSearch(from: HTMLElement | null): void {
+  ;(
+    from?.querySelector<HTMLElement>('[cmdk-input]') ??
+    from?.closest('[data-agent-launch-picker]')?.querySelector<HTMLElement>('[cmdk-input]')
+  )?.focus({ preventScroll: true })
+}
