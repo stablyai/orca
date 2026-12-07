@@ -21394,7 +21394,6 @@
         "botToolsNeedStatusHooks": "{{agent}}-Bots brauchen Agentenstatus-Hooks: Über sie handeln die Werkzeuge eines Bots als dieser Bot. Aktiviere sie für {{agent}} unter Einstellungen → Agenten und starte dann einen neuen Chat.",
         "botToolsGatewayOutdated": "Das Gateway von {{agent}} läuft noch mit einer älteren Version des Orca-Plugins, daher können die Werkzeuge dieses Bots nicht als der Bot handeln. Führe `hermes gateway stop` aus und starte dann einen neuen Chat.",
         "launchPreparationFailed": "Orca konnte den Start von {{agent}} auf dem Computer, auf dem dieser Chat läuft, nicht vorbereiten.",
-        "conversationOpenElsewhere": "Codex hält diese Unterhaltung noch offen. In einem Moment erneut versuchen oder andere Codex-Terminals schließen.",
         "conversationOpenInTerminal": "{{agent}} führt diese Unterhaltung bereits in einem anderen Terminal aus. Dort {{agent}} beenden oder das Terminal schließen, um hier fortzufahren.",
         "chooseClaudeAccount": "In den Einstellungen unter Claude-Konten ein Konto auswählen oder hinzufügen.",
         "chooseClaudeAccountThenRunCommand": "In den Einstellungen unter Claude-Konten ein Konto auswählen oder hinzufügen und anschließend /{{command}} erneut ausführen.",
@@ -29493,8 +29492,6 @@
         "note": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an; Orca Cloud gibt die Genehmigung an {{host}} weiter.",
         "noteUntilHere": "Funktioniert einmal, bis {{time}}. Melde dich dort mit deinem eigenen Konto bei Slack an.",
         "noteHere": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an.",
-        "openOn": "Slack auf {{host}} öffnen",
-        "otherDevice": "Auf einem anderen Gerät genehmigen",
         "linkLabel": "Slack-Genehmigungslink",
         "copied": "Kopiert"
       }

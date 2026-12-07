@@ -3712,7 +3712,6 @@
       "compactionFailed": "Не удалось сократить контекст.",
       "compactionFailedQuoted": "Не удалось сократить контекст: {{detail}}.",
       "compactionUnconfirmed": "Сокращение контекста не подтверждено.",
-      "conversationOpenElsewhere": "Codex всё ещё держит этот разговор открытым. Повторите попытку чуть позже или закройте другие терминалы Codex.",
       "conversationOpenInTerminal": "{{agent}} уже работает с этим разговором в другом терминале. Завершите {{agent}} там или закройте этот терминал, чтобы продолжить здесь.",
       "couldNotRestart": "{{agent}}: перезапуск не удался.",
       "couldNotStart": "{{agent}}: запуск не удался.",

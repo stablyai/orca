@@ -31,6 +31,8 @@ import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/
 import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { deleteAntigravitySessionSlot } from '../../antigravity/antigravity-session-store'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -282,6 +284,9 @@ export async function deleteOrcaChat(
     dropListedProviderRelay(record.sessionId)
     // Drop hidden Git checkpoint refs and kept capture indexes owned by this chat.
     void host.deleteSessionCheckpoints(record.sessionId)
+    if (record.provider === 'antigravity') {
+      void deleteAntigravitySessionSlot(getProfileUserDataPath(), record.sessionId)
+    }
   }
   if (bot) {
     for (const record of chat.records) {

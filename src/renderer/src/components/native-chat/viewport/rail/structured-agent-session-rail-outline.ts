@@ -69,8 +69,10 @@ export function selectStructuredRailOutline(
           kind: 'fresh',
           entries: outline.entries.filter(listed).map((entry) => ({
             id: entry.itemId,
+            slotIndex: null,
             text: entry.preview,
             hasImages: entry.imageCount > 0,
+            timestamp: null,
             reply: entry.reply,
             turnKey: entry.turnKey
           }))
