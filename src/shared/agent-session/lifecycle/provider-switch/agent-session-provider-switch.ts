@@ -50,6 +50,13 @@ export type AgentSessionProviderSwitchFields = {
   providerHandoff?: AgentSessionProviderHandoff
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
   providerSwitchedAtFence?: number
+  /** The divider that switch owes the transcript; the journal row is derived from it. */
+  providerSwitchDivider?: AgentSessionHarnessSwitchRow
+}
+
+/** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
+export function providerSwitchDividerItemId(switchedAtFence: number): string {
+  return `harness-switch:fence-${switchedAtFence}`
 }
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
@@ -138,8 +145,11 @@ export function isAgentSessionProviderHandoff(
 export function hasValidOptionalProviderSwitchFields(record: {
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
+  providerSwitchDivider?: unknown
 }): boolean {
   return (
+    (record.providerSwitchDivider === undefined ||
+      isAgentSessionHarnessSwitchRow(record.providerSwitchDivider)) &&
     (record.providerHandoff === undefined ||
       isAgentSessionProviderHandoff(record.providerHandoff)) &&
     (record.providerSwitchedAtFence === undefined ||

@@ -18,6 +18,7 @@ import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
+  AdmittedMessage,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
@@ -51,6 +52,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   ) => Promise<'ready' | 'stop' | 'continue'>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
