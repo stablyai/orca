@@ -194,7 +194,7 @@ describe('Agents tab load order at owner scale', () => {
     ] as const) {
       const sections = listFor(groupBy)
       const paging = settle(null, groupBy === 'status' ? [] : sections)
-      const toggleKey = agentSectionDisclosureKey(groupBy, key)
+      const toggleKey = agentSectionDisclosureKey(groupBy, key, true)
       const closed = windowFor(sections, groupBy, { toggled: (k) => k === toggleKey })
       const entry = closed.sections.find((s) => s.key === key)
       if (!entry) {
@@ -205,6 +205,22 @@ describe('Agents tab load order at owner scale', () => {
       const reopened = windowFor(sections, groupBy, { shown })
       expect(reopened.sections.find((s) => s.key === key)?.data).toHaveLength(25)
     }
+  })
+
+  it('keeps a group as the user left it when the latched three change', () => {
+    const sections = listFor('workspace')
+    const [first, , , fourth] = sections
+    // The user closed the leading group and opened the fourth.
+    const toggled = (key: string) =>
+      key === agentSectionDisclosureKey('workspace', first.key, true) ||
+      key === agentSectionDisclosureKey('workspace', fourth.key)
+    const openOf = (openByDefault: ReadonlySet<string>) => {
+      const view = windowFor(sections, 'workspace', { toggled, openByDefault })
+      return view.sections.slice(0, 4).map((s) => s.open)
+    }
+    expect(openOf(new Set([first.key]))).toEqual([false, false, false, true])
+    // A refresh latches another three: neither group flips.
+    expect(openOf(new Set([fourth.key]))).toEqual([false, false, false, true])
   })
 
   it('gives an offline computer with no rows a header with nothing to fold', () => {
