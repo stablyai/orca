@@ -21,6 +21,7 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
   primarySelectionMiddleClickPaste: 'Middle-click Paste from Selection',
   terminalFocusFollowsMouse: 'Focus Follows Mouse',
   terminalScrollOnUserInput: 'Scroll to Bottom on Input',
+  terminalAgentExitResumePrompt: 'Offer to Resume a Stopped Agent',
   terminalColorOverrides: 'Color Overrides',
   terminalColorOverridesLight: 'Light Color Overrides',
   terminalThemeDark: 'Terminal Theme',

@@ -23313,6 +23313,45 @@
       "signIn": {
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
       },
+      "agentPresence": {
+        "exited": "{{agent}} artık bu terminalde çalışmıyor. Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "exitedWithCode": "{{agent}} çıktı (çıkış {{code}}). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "stoppedBySignal": "{{agent}}, {{signal}} ile durduruldu (çıkış {{code}}). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "killed": "{{agent}} sonlandırıldı (çıkış {{code}}, çoğunlukla bellek yetersizliği). Kabuğa hiçbir şey yazılmaması için gönderme duraklatıldı.",
+        "restartedNewSession": "{{agent}} yeni bir oturumda yeniden başladı. Önceki mesajlar bağlamının parçası değil.",
+        "runningAgain": "{{agent}} yeniden çalışıyor.",
+        "resumeSession": "Oturumu sürdür",
+        "noSessionToResume": "Orca bu sohbet için bir oturum kimliği bilmiyor, bu yüzden sürdürülemez.",
+        "resumePreviousSession": "Önceki oturumu sürdür",
+        "resuming": "{{agent}} sürdürülüyor…",
+        "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+        "failed": {
+          "noResume": "Orca'nın bu terminalde sürdürebileceği bir {{agent}} oturumu yok. Bunun yerine yeni bir oturum başlatın.",
+          "heldElsewhere": "Başka bir terminal bu {{agent}} oturumunu zaten çalıştırıyor.",
+          "paneUnavailable": "Bu terminal bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
+          "noLaunchCommand": "Orca, {{agent}} uygulamasını burada başlatacak bir komut oluşturamadı.",
+          "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin.",
+          "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
+        }
+      },
+      "agentWatchdog": {
+        "killedOom": "Sistemin belleği bittiği için {{agent}} sonlandırıldı.",
+        "killed": "{{agent}} sonlandırıldı (çıkış {{code}}).",
+        "crashed": "{{agent}} beklenmedik şekilde durdu (çıkış {{code}}).",
+        "clean": "{{agent}} çıktı.",
+        "interrupted": "{{agent}} Ctrl+C ile durduruldu.",
+        "gone": "{{agent}} artık çalışmıyor.",
+        "restarting": "{{cause}} Aynı oturumda sürdürülüyor ({{max}} denemeden {{attempt}}.)…",
+        "cannotResume": "{{cause}} Oturumu sürdürülemiyor: geçmiş dosyası yok ya da başka bir hesaba ait.",
+        "gaveUp": "{{cause}} {{minutes}} dakikada {{count}} kez durdu, bu yüzden Orca yeniden başlatmayı bıraktı.",
+        "exited": "{{cause}} Kabuğa bir şey yazılmasın diye gönderim duraklatıldı.",
+        "held": "Bekleyen mesajlarınız {{agent}} yeniden çalışınca gönderilir.",
+        "stopRetrying": "Denemeyi bırak",
+        "restartWithHistory": "Geçmişle yeniden başlat",
+        "startFresh": "Sıfırdan başla",
+        "discardHeld": "Bekleyen mesajları at",
+        "closeChat": "Sohbeti kapat"
+      },
       "reply": {
         "action": "Yanıtla",
         "showOriginal": "Asıl mesajı göster",
@@ -23843,7 +23882,9 @@
         "copyOnSelectDescription": "Terminalde veya sohbette seçtiğiniz metni otomatik olarak panoya kopyalayın.",
         "scrollOnUserInputDescription": "Yukarı kaydırılmışken yazmak veya yapıştırmak en son çıktıya götürür. Konumunuzu korumak için kapatın.",
         "4ed43d5060": "Kopyalarken Kenar Boşluğunu Kırp",
-        "4c690cdfc3": "Girişte en alta kaydır"
+        "4c690cdfc3": "Girişte en alta kaydır",
+        "agentExitResumeTitle": "Duran bir ajanı sürdürmeyi öner",
+        "agentExitResumeDescription": "Bir terminaldeki ajan çöktüğünde, sonlandırıldığında veya terminalini kaybettiğinde konuşmasını sürdürmeyi sor. Normal çıkış bunu yalnızca tek satırda önerir."
       },
       "terminal": {
         "clipboard": {
@@ -23867,6 +23908,10 @@
           "scrollback": "kaydırma geçmişi",
           "snap": "hizala",
           "position": "konum",
+          "resume": "sürdür",
+          "crash": "çökme",
+          "exit": "çıkış",
+          "session": "oturum",
           "bold": "kalın",
           "bright": "parlak",
           "ansi": "ansi"
@@ -23935,7 +23980,12 @@
         "ciResultLinesTitle": "CI sonuç satırları",
         "ciResultLinesCopy": "Ajanın açtığı veya push ettiği bir pull request'te CI tamamlandığında sohbette bir sonuç satırı gösterilir.",
         "ciResultLinesSearchChecks": "kontroller",
-        "ciResultLinesSearchPr": "PR"
+        "ciResultLinesSearchPr": "PR",
+        "agentAutoRestartTitle": "Duran sohbet ajanlarını yeniden başlat",
+        "agentAutoRestartCopy": "Bir sohbetin ajanı sonlandırılır veya çökerse Orca onu aynı ayarlarla aynı oturumda sürdürür; 10 dakikada en fazla 3 kez. /exit veya Ctrl+C sonrasında asla.",
+        "agentAutoRestartToggle": "Sohbet ajanlarının otomatik yeniden başlatılmasını aç/kapat",
+        "agentAutoRestartSearchCrash": "çökme",
+        "agentAutoRestartSearchMemory": "bellek yetersiz"
       },
       "voice": {
         "dictationLanguage": {
@@ -25754,6 +25804,19 @@
       "decline": "Hayır, teşekkürler",
       "failed": "Claude Code tema eşitlemesi açılamadı",
       "failedDescription": "Bu özelliği Ayarlar’dan açın."
+    },
+    "agentExit": {
+      "resumePreviousChat": "Önceki sohbeti sürdür",
+      "terminalEndedTitle": "{{agent}} çalışırken terminal sona erdi",
+      "terminalEndedDetail": "Terminal işlemi {{code}} çıkış koduyla sona erdi. Çıktısı korundu.",
+      "exited": "{{agent}} çıktı.",
+      "resumeBody": "Bu terminalde konuşmaya devam etmek için önceki sohbeti sürdürün.",
+      "killed": "{{agent}} sonlandırıldı (çıkış {{code}}, çoğunlukla bellek yetersizliği)",
+      "stoppedBySignal": "{{agent}}, {{signal}} ile durduruldu",
+      "exitedWithCode": "{{agent}} {{code}} koduyla çıktı",
+      "resuming": "{{agent}} sürdürülüyor…",
+      "starting": "Yeni bir {{agent}} oturumu başlatılıyor…",
+      "startNewSession": "Yeni oturum başlat"
     }
   },
   "fileExplorer": {

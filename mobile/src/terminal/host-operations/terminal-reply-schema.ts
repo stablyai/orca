@@ -49,3 +49,67 @@ export const terminalProcessInspectionSchema = z
     })
   })
   .transform((reply) => reply.process)
+
+// Only an exact boolean answers; a malformed reply leaves the chat's last verdict standing.
+// The host's chat watchdog verdict; a malformed one reads as absent so the running flag still counts.
+const chatAgentWatchdogSchema = z
+  .looseObject({
+    phase: z.enum(['running', 'exited', 'restarting', 'gave-up']),
+    exit: z
+      .looseObject({
+        exitCode: z.number().nullable(),
+        cause: z.enum(['clean', 'interrupted', 'killed', 'crashed', 'gone']),
+        oom: z.boolean()
+      })
+      .optional(),
+    attempts: z.array(z.number()),
+    nextAttemptAt: z.number().optional(),
+    lastFailure: z.string().optional(),
+    sessionId: z.string().nullable().optional(),
+    transcriptPath: z.string().optional(),
+    sessionFileMissing: z.literal(true).optional(),
+    savedHistory: z.literal(true).optional()
+  })
+  .optional()
+  .catch(undefined)
+
+export type MobileChatAgentWatchdog = NonNullable<z.infer<typeof chatAgentWatchdogSchema>>
+
+// Orca's saved history of a chat, for Restart with history once the agent's session file is gone.
+export const terminalChatSavedHistorySchema = z
+  .looseObject({ history: z.string().nullable().optional() })
+  .transform((reply) => reply.history ?? null)
+
+export const terminalAgentRunningSchema = z
+  .looseObject({
+    agentStatus: z.looseObject({ isRunningAgent: z.boolean(), chatAgent: chatAgentWatchdogSchema })
+  })
+  .transform((reply) => ({
+    running: reply.agentStatus.isRunningAgent,
+    chatAgent: reply.agentStatus.chatAgent ?? null
+  }))
+
+const PANE_AGENT_RESTART_REFUSALS = [
+  'no_resume',
+  'held_elsewhere',
+  'suspended',
+  'pane_unavailable',
+  'no_launch_command',
+  'failed'
+] as const
+
+// An unknown refusal from a newer host reads as a plain failure, not as an incompatible reply.
+export const terminalAgentRestartSchema = z
+  .looseObject({
+    restart: z.looseObject({ ok: z.boolean(), reason: z.string().optional() })
+  })
+  .transform((reply) =>
+    reply.restart.ok
+      ? { ok: true as const }
+      : {
+          ok: false as const,
+          reason:
+            PANE_AGENT_RESTART_REFUSALS.find((reason) => reason === reply.restart.reason) ??
+            'failed'
+        }
+  )

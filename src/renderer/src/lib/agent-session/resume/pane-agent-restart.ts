@@ -1,0 +1,283 @@
+import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { useAppStore } from '@/store/index'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { AppState } from '@/store/types'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isResumableTuiAgent,
+  normalizeAgentProviderSession,
+  type AgentProviderSessionMetadata,
+  type SleepingAgentLaunchConfig
+} from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import { isAiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isSessionHeldByAnotherPane } from '../identity/claude-session-pane-holders'
+import { pickPaneAgentRestartSession } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
+import {
+  buildPaneAgentFreshStartup,
+  buildPaneAgentResumeStartup,
+  type PaneAgentRestartStartup
+} from '../accounts/agent-account-restart-startup'
+import type {
+  PaneAgentRestartRefusal,
+  PaneAgentRestartRequest,
+  PaneAgentRestartResult
+} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+
+type PaneAgentRestartSource = {
+  agent: TuiAgent
+  providerSession: AgentProviderSessionMetadata | null
+  launchConfig?: SleepingAgentLaunchConfig
+  /** The recipe of the pane's last sessionless row, for a fresh start once that row is gone. */
+  sessionlessLaunchConfig?: SleepingAgentLaunchConfig
+}
+
+/** The paired host's terminal a pane shows; that host owns its shell and so its restart. */
+type PaneHostTerminal = { environmentId: string; handle: string }
+
+type PaneAgentRestartExecutor = {
+  /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
+  run: (leafId: string, startup: PaneAgentRestartStartup) => boolean
+  hostTerminal: (leafId: string) => PaneHostTerminal | null
+}
+
+const executors = new Map<string, PaneAgentRestartExecutor>()
+
+/** The paired host's terminal behind a pane, or null when this window's own host runs it. */
+export function paneAgentHostTerminal(paneKey: string): PaneHostTerminal | null {
+  const pane = parsePaneKey(paneKey)
+  return pane ? (executors.get(pane.tabId)?.hostTerminal(pane.leafId) ?? null) : null
+}
+// Why: an exit can drop the pane's status row, which held the session and launch recipe.
+const lastRunningByPaneKey = new Map<string, PaneAgentRestartSource>()
+const REMEMBERED_PANES_MAX = 256
+// Inside main's 15 s wait on this window, itself inside the phone's wait.
+const HOST_RESTART_TIMEOUT_MS = 12_000
+
+export function registerPaneAgentRestartExecutor(
+  tabId: string,
+  executor: PaneAgentRestartExecutor
+): () => void {
+  executors.set(tabId, executor)
+  return () => {
+    if (executors.get(tabId) === executor) {
+      executors.delete(tabId)
+    }
+  }
+}
+
+/** Keeps what each pane's agent was last running with, so a restart after its exit can reuse it. */
+export function rememberRunningPaneAgents(
+  state: AppState,
+  previous: AppState['agentStatusByPaneKey']
+): void {
+  for (const [paneKey, entry] of state.agentStatusByPaneKey) {
+    if (previous.get(paneKey) === entry) {
+      continue
+    }
+    if (!isTuiAgent(entry.agentType)) {
+      continue
+    }
+    const providerSession = normalizeAgentProviderSession(entry.providerSession)
+    const launchConfig = state.getAgentLaunchConfigForStatusEntry(entry)
+    const known = lastRunningByPaneKey.get(paneKey)
+    lastRunningByPaneKey.delete(paneKey)
+    lastRunningByPaneKey.set(
+      paneKey,
+      providerSession
+        ? { agent: entry.agentType, providerSession, launchConfig }
+        : // A sessionless row keeps the last session to resume and adds only its own recipe.
+          {
+            ...(known?.agent === entry.agentType ? known : { providerSession: null }),
+            agent: entry.agentType,
+            sessionlessLaunchConfig: launchConfig
+          }
+    )
+  }
+  for (const paneKey of lastRunningByPaneKey.keys()) {
+    if (lastRunningByPaneKey.size <= REMEMBERED_PANES_MAX) {
+      break
+    }
+    lastRunningByPaneKey.delete(paneKey)
+  }
+}
+
+/** The agent a pane runs or last ran, and its conversation, for offering it back once it has gone. */
+export function getLastPaneAgent(
+  state: AppState,
+  paneKey: string
+): { agent: TuiAgent; sessionId: string | null } | null {
+  const entry = state.agentStatusByPaneKey.get(paneKey)
+  if (entry && isTuiAgent(entry.agentType)) {
+    const session = normalizeAgentProviderSession(entry.providerSession)
+    const remembered = lastRunningByPaneKey.get(paneKey)
+    const fallback = remembered?.agent === entry.agentType ? remembered.providerSession : null
+    return { agent: entry.agentType, sessionId: (session ?? fallback)?.id ?? null }
+  }
+  const remembered = lastRunningByPaneKey.get(paneKey)
+  return remembered
+    ? { agent: remembered.agent, sessionId: remembered.providerSession?.id ?? null }
+    : null
+}
+
+function resolveRestartSource(
+  state: AppState,
+  request: PaneAgentRestartRequest
+): PaneAgentRestartSource | null {
+  const entry = state.agentStatusByPaneKey.get(request.paneKey)
+  const sleeping = state.sleepingAgentSessionsByPaneKey[request.paneKey]
+  const remembered = lastRunningByPaneKey.get(request.paneKey)
+  // A named resume belongs to the requested agent, even if the pane has since started another.
+  const agent =
+    request.mode === 'resume' && request.sessionId
+      ? request.agent
+      : (entry?.agentType ?? sleeping?.agent ?? remembered?.agent ?? request.agent)
+  if (!isTuiAgent(agent)) {
+    return null
+  }
+  const named =
+    request.sessionId && isAiVaultAgent(agent)
+      ? getAiVaultAgentProviderSession({
+          agent,
+          sessionId: request.sessionId,
+          ...(request.transcriptPath ? { filePath: request.transcriptPath } : {})
+        })
+      : null
+  const candidates = [
+    entry?.agentType === agent
+      ? {
+          session: normalizeAgentProviderSession(entry.providerSession),
+          launchConfig: state.getAgentLaunchConfigForStatusEntry(entry)
+        }
+      : null,
+    sleeping?.agent === agent
+      ? {
+          session: normalizeAgentProviderSession(sleeping.providerSession),
+          launchConfig: sleeping.launchConfig
+        }
+      : null,
+    remembered?.agent === agent
+      ? { session: remembered.providerSession, launchConfig: remembered.launchConfig }
+      : null
+  ]
+  const providerSession = pickPaneAgentRestartSession(
+    candidates.map((candidate) => candidate?.session ?? null),
+    request.sessionId,
+    named
+  )
+  // The recipe goes with the session it launched; a named fallback borrows no other session's.
+  const launchConfig =
+    candidates.find((candidate) => candidate?.session && candidate.session === providerSession)
+      ?.launchConfig ??
+    // A fresh start names no session: the agent's own sessionless status row still holds its recipe.
+    (request.mode === 'fresh' && !providerSession
+      ? candidates[0] && !candidates[0].session
+        ? candidates[0].launchConfig
+        : remembered?.agent === agent
+          ? remembered.sessionlessLaunchConfig
+          : undefined
+      : undefined) ??
+    // After an Orca restart the pane knows no recipe; the host's saved one launched this same session.
+    (providerSession && providerSession.id === request.sessionId ? request.launchConfig : undefined)
+  return { agent, providerSession, ...(launchConfig ? { launchConfig } : {}) }
+}
+
+/** Whether "Resume session" can name a conversation for this pane's agent. */
+export function canResumePaneAgent(request: Omit<PaneAgentRestartRequest, 'mode'>): boolean {
+  const source = resolveRestartSource(useAppStore.getState(), { ...request, mode: 'resume' })
+  return Boolean(source?.providerSession && isResumableTuiAgent(source.agent))
+}
+
+/** Restarts the pane's agent in its own pane, as an account switch does: resumed or fresh. */
+export async function restartPaneAgent(
+  request: PaneAgentRestartRequest
+): Promise<PaneAgentRestartResult> {
+  const refuse = (reason: PaneAgentRestartRefusal): PaneAgentRestartResult => ({
+    ok: false,
+    reason
+  })
+  const pane = parsePaneKey(request.paneKey)
+  const executor = pane ? executors.get(pane.tabId) : undefined
+  const state = useAppStore.getState()
+  const tabEntry = pane
+    ? Object.entries(state.tabsByWorktree)
+        .map(([worktreeId, tabs]) => ({ worktreeId, tab: tabs.find((t) => t.id === pane.tabId) }))
+        .find((candidate) => candidate.tab)
+    : undefined
+  if (!pane || !executor || !tabEntry?.tab) {
+    return refuse('pane_unavailable')
+  }
+  // Why: restarting here would only reattach to the host's live shell, never stopping it.
+  const hostTerminal = executor.hostTerminal(pane.leafId)
+  if (hostTerminal) {
+    return restartPaneAgentOnHost(hostTerminal, request)
+  }
+  const source = resolveRestartSource(state, request)
+  if (!source) {
+    return refuse('no_launch_command')
+  }
+  const target = {
+    tabId: pane.tabId,
+    leafId: pane.leafId,
+    worktreeId: tabEntry.worktreeId,
+    shellOverride: tabEntry.tab.shellOverride
+  }
+  let startup: PaneAgentRestartStartup | null
+  try {
+    if (request.mode === 'fresh') {
+      startup = buildPaneAgentFreshStartup(source.agent, target, source.launchConfig)
+    } else {
+      const { providerSession, agent } = source
+      if (!providerSession || !isResumableTuiAgent(agent)) {
+        return refuse('no_resume')
+      }
+      if (isSessionHeldByAnotherPane(state, request.paneKey, providerSession.id)) {
+        return refuse('held_elsewhere')
+      }
+      // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
+      if (state.paneForegroundAgentByPaneKey[request.paneKey]?.suspendedAgent) {
+        return refuse('suspended')
+      }
+      // The pane's own Resume relaunches with the model it was started with, not only its session.
+      startup = buildPaneAgentResumeStartup(
+        { agent, providerSession, launchConfig: withLaunchModelArgs(source.launchConfig) },
+        target
+      )
+    }
+  } catch {
+    return refuse('no_launch_command')
+  }
+  if (!startup) {
+    return refuse(request.mode === 'resume' ? 'no_resume' : 'no_launch_command')
+  }
+  try {
+    return executor.run(pane.leafId, startup) ? { ok: true } : refuse('pane_unavailable')
+  } catch {
+    return refuse('failed')
+  }
+}
+
+async function restartPaneAgentOnHost(
+  { environmentId, handle }: PaneHostTerminal,
+  request: PaneAgentRestartRequest
+): Promise<PaneAgentRestartResult> {
+  try {
+    const { restart } = await callRuntimeRpc<{ restart: PaneAgentRestartResult }>(
+      { kind: 'environment', environmentId },
+      'terminal.restartAgent',
+      {
+        terminal: handle,
+        mode: request.mode,
+        agent: request.agent,
+        sessionId: request.sessionId,
+        transcriptPath: request.transcriptPath
+      },
+      { timeoutMs: HOST_RESTART_TIMEOUT_MS }
+    )
+    return restart
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}

@@ -6,7 +6,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { withLaunchModelArgs } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -42,7 +46,14 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    session: {
+      agent: TuiAgent
+      providerSession: AgentProviderSessionMetadata | null
+      /** The launch recipe to resume with when the pane's own was retired by the agent's exit. */
+      launchConfig?: SleepingAgentLaunchConfig
+      /** A chat's own restart resumes with the model it was launched with; account moves keep the recipe as is. */
+      keepLaunchModel?: boolean
+    },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -80,7 +91,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
-                launchConfig: pty.launchConfig ?? undefined
+                launchConfig: session.keepLaunchModel
+                  ? withLaunchModelArgs(session.launchConfig ?? pty.launchConfig ?? undefined)
+                  : (session.launchConfig ?? pty.launchConfig ?? undefined)
               })
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
@@ -110,16 +123,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (await liveElsewhere()) {
         return refuse('busy')
       }
-      const wasActive =
-        this.mobileSessionTabsByWorktree
-          .get(pty.worktreeId)
-          ?.tabs.some(
-            (tab) =>
-              tab.type === 'terminal' &&
-              tab.parentTabId === tabId &&
-              tab.leafId === pane.leafId &&
-              tab.isActive
-          ) === true
+      const shownTab = this.mobileSessionTabsByWorktree
+        .get(pty.worktreeId)
+        ?.tabs.find(
+          (tab) =>
+            tab.type === 'terminal' && tab.parentTabId === tabId && tab.leafId === pane.leafId
+        )
+      const wasActive = shownTab?.isActive === true
+      // A chat stays a chat: the new terminal keeps the pane's view.
+      const viewMode = shownTab?.type === 'terminal' ? shownTab.viewMode : undefined
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords
@@ -214,6 +226,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             launchRuntime: resume.launchRuntime,
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
+            ...(viewMode ? { viewMode } : {}),
             // A desktop window that didn't hold the pane isn't shown or focused to the new terminal.
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },

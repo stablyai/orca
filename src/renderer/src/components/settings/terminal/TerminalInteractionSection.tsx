@@ -6,7 +6,10 @@ import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getTerminalScrollOnUserInputSearchEntry } from './appearance/terminal-pane-appearance-search'
+import {
+  getTerminalAgentExitResumeSearchEntry,
+  getTerminalScrollOnUserInputSearchEntry
+} from './appearance/terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
 import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
@@ -187,6 +190,25 @@ export function TerminalInteractionSection({
               terminalScrollOnUserInput: !resolveTerminalScrollOnUserInput(
                 settings.terminalScrollOnUserInput
               )
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting {...getTerminalAgentExitResumeSearchEntry()[0]}>
+        <SettingsSwitchRow
+          label={t(
+            'components.settings.TerminalInteraction.agentExitResumeTitle',
+            'Offer to resume an agent that stopped'
+          )}
+          description={t(
+            'components.settings.TerminalInteraction.agentExitResumeDescription',
+            'When an agent in a terminal crashes, is killed or loses its terminal, ask to resume its conversation. A normal exit only offers it in one line.'
+          )}
+          checked={settings.terminalAgentExitResumePrompt !== false}
+          onChange={() =>
+            updateSettings({
+              terminalAgentExitResumePrompt: settings.terminalAgentExitResumePrompt === false
             })
           }
         />

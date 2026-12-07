@@ -1,0 +1,94 @@
+import { OrcaRuntimeWithAntigravityRunningPaneAccountMove } from './antigravity-running-pane-account-move'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  isResumableTuiAgent,
+  normalizeAgentProviderSession,
+  type AgentProviderSessionMetadata
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { getAiVaultAgentProviderSession } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import { isAiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { pickPaneAgentRestartSession } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
+import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type {
+  PaneAgentRestartRefusal,
+  PaneAgentRestartRequest,
+  PaneAgentRestartResult
+} from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+
+export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRestartRefusal> = {
+  not_local: 'pane_unavailable',
+  viewer_cannot_follow: 'pane_unavailable',
+  saved_layout_differs: 'pane_unavailable',
+  no_resume_command: 'no_launch_command',
+  busy: 'held_elsewhere',
+  stop_failed: 'failed',
+  create_failed: 'failed'
+}
+
+/** A paired client's Resume or Start new session, run by the host itself when no window of its own
+ *  holds the pane: a serve host has none, and a desktop restarts only panes it has mounted. */
+export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRuntimeWithAntigravityRunningPaneAccountMove {
+  async restartPaneAgentOnHost(
+    handle: string,
+    request: Omit<PaneAgentRestartRequest, 'paneKey'>
+  ): Promise<PaneAgentRestartResult> {
+    const { agent } = request
+    if (!isTuiAgent(agent)) {
+      return { ok: false, reason: 'no_launch_command' }
+    }
+    const pty = this.getLivePtyForHandle(handle)?.pty
+    if (!pty?.connected) {
+      return { ok: false, reason: 'pane_unavailable' }
+    }
+    let providerSession: AgentProviderSessionMetadata | null = null
+    if (request.mode === 'resume') {
+      providerSession = isResumableTuiAgent(agent)
+        ? this.paneAgentRestartSession(pty, agent, request)
+        : null
+      if (!providerSession) {
+        return { ok: false, reason: 'no_resume' }
+      }
+    }
+    // A fresh terminal (after an Orca restart) holds no recipe: the saved one keeps the model and flags.
+    const launchConfig =
+      request.mode === 'resume' && !pty.launchConfig ? request.launchConfig : undefined
+    const result = await this.restartAgentPaneInPlace(pty.ptyId, {
+      agent,
+      providerSession,
+      keepLaunchModel: true,
+      ...(launchConfig ? { launchConfig } : {})
+    })
+    return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
+  }
+
+  /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */
+  protected paneAgentRestartSession(
+    pty: RuntimePtyWorktreeRecord,
+    agent: string,
+    request: Pick<PaneAgentRestartRequest, 'sessionId' | 'transcriptPath'>
+  ): AgentProviderSessionMetadata | null {
+    const paneKey = this.paneOfPty(pty).paneKey
+    const rows = paneKey
+      ? this.getAgentStatusRowsForPane(paneKey).filter((row) => row.agentType === agent)
+      : []
+    const saved = paneKey
+      ? this.getWorkspaceSessionForWorktree(pty.worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+          paneKey
+        ]
+      : undefined
+    const candidates = [
+      ...rows.map((row) => normalizeAgentProviderSession(row.providerSession)),
+      saved?.agent === agent ? normalizeAgentProviderSession(saved.providerSession) : null
+    ]
+    const named =
+      request.sessionId && isAiVaultAgent(agent)
+        ? getAiVaultAgentProviderSession({
+            agent,
+            sessionId: request.sessionId,
+            ...(request.transcriptPath ? { filePath: request.transcriptPath } : {})
+          })
+        : null
+    return pickPaneAgentRestartSession(candidates, request.sessionId, named)
+  }
+}

@@ -594,7 +594,8 @@
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
-      "closed": "Orca が閉じる前に送信されませんでした"
+      "closed": "Orca が閉じる前に送信されませんでした",
+      "waitingForAgent": "Agentが再び実行されると送信されます"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -1389,6 +1390,41 @@
       "stillFailing": "再接続後も失敗しています。",
       "needsNewerOrca": "ここで MCP サーバーを管理するには、{{host}} の Orca を更新してください。",
       "pasteHintCopyLink": "ブラウザを自動で開けませんでした。「リンクをコピー」をタップしてブラウザで開き、最終的なアドレスをここに貼り付けてください。"
+    },
+    "agentPresence": {
+      "exited": "{{agent}} はこのターミナルで実行されていません。シェルに入力されないよう、送信を一時停止しています。",
+      "restartedNewSession": "{{agent}} が新しいセッションで再起動しました。以前のメッセージはそのコンテキストに含まれません。",
+      "runningAgain": "{{agent}} が再び実行中です。",
+      "resumeSession": "セッションを再開",
+      "noSessionToResume": "このチャットのセッション ID が Orca にないため、再開できません。",
+      "resumePreviousSession": "以前のセッションを再開",
+      "resuming": "{{agent}} を再開しています…",
+      "starting": "新しい {{agent}} セッションを開始しています…",
+      "failed": {
+        "noResume": "このターミナルには再開できる {{agent}} セッションがありません。新しいセッションを開始してください。",
+        "heldElsewhere": "別のターミナルがすでにこの {{agent}} セッションを実行しています。",
+        "paneUnavailable": "このターミナルはコンピューター上の Orca ウィンドウで開かれていないため、{{agent}} を再起動できません。",
+        "noLaunchCommand": "ここで {{agent}} を起動するコマンドを作成できませんでした。",
+        "didNotStart": "{{agent}} が起動しませんでした。ターミナルを確認してから、もう一度お試しください。",
+        "suspended": "{{agent}} はこのターミナルで一時停止しています。再開し直す代わりに fg で戻してください。"
+      },
+      "startNewSession": "新しいセッションを開始"
+    },
+    "agentWatchdog": {
+      "killedOom": "システムのメモリ不足により {{agent}} が強制終了されました。",
+      "killed": "{{agent}} が強制終了されました (終了コード {{code}})。",
+      "crashed": "{{agent}} が予期せず停止しました (終了コード {{code}})。",
+      "clean": "{{agent}} が終了しました。",
+      "interrupted": "{{agent}} は Ctrl+C で停止されました。",
+      "gone": "{{agent}} は実行されていません。",
+      "restarting": "{{cause}} 同じセッションで再開しています ({{max}} 回中 {{attempt}} 回目)…",
+      "cannotResume": "{{cause}} このセッションは再開できません。履歴ファイルが存在しないか、別のアカウントのものです。",
+      "gaveUp": "{{cause}} {{minutes}} 分間に {{count}} 回停止したため、Orca は再起動を中止しました。",
+      "exited": "{{cause}} シェルに入力されないよう送信を一時停止しています。",
+      "stopRetrying": "再試行を中止",
+      "restartWithHistory": "履歴付きで再起動",
+      "startFresh": "新しく始める",
+      "closeChat": "チャットを閉じる"
     }
   },
   "common": {
@@ -5601,6 +5637,10 @@
     },
     "webviewReadyWatchdog": {
       "initializeFailed": "ターミナルを初期化できませんでした。ターミナルビューから準備完了の通知がありません。"
+    },
+    "agentExit": {
+      "exited": "{{agent}} はこのターミナルで実行されていません。",
+      "resumePreviousChat": "前回のチャットを再開"
     }
   },
   "webShell": {

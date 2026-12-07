@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
@@ -15,7 +15,12 @@ import { useMobileNativeChatSendError } from './native-chat/composer/delivery/us
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
+import { useMobileNativeChatTrackedAgent } from './native-chat/status/use-mobile-native-chat-agent-restart'
+import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
+import { withMobileNativeChatAgentPresence } from './native-chat/status/mobile-native-chat-agent-exit-controller'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import { useHostAgentExitResumePrompt } from '../terminal/session/agent-exit/use-host-agent-exit-resume-prompt'
+import { useMobileTerminalLastAgent } from '../terminal/session/agent-exit/use-mobile-terminal-last-agent'
 
 export function useMobileSessionNativeChatDictation(
   scope: MobileSessionFeedbackCapabilitiesModel,
@@ -55,7 +60,7 @@ export function useMobileSessionNativeChatDictation(
     activeHandle,
     connected: connState === 'connected'
   })
-  const nativeChatController = useMobileNativeChatController({
+  const baseNativeChatController = useMobileNativeChatController({
     itemLink,
     client,
     pairedHostClient,
@@ -73,13 +78,34 @@ export function useMobileSessionNativeChatDictation(
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
   })
-  const { toggleTabChatView, showNativeChat, showNativeChatRef } = nativeChatController
+  const { toggleTabChatView, showNativeChat, showNativeChatRef } = baseNativeChatController
+  const agentStatus = activeSessionTab?.type === 'terminal' ? activeSessionTab.agentStatus : null
+  const terminalAgent = useMobileTerminalLastAgent(
+    activeSessionTab?.type === 'terminal' ? activeHandle : null,
+    baseNativeChatController.nativeChatAgent ?? agentStatus?.agentType ?? null
+  )
+  const agentExitResumePrompt = useHostAgentExitResumePrompt(client, connState)
+  // The terminal view of an agent's tab watches it too, to offer it back once it exits.
+  const terminalAgentWatched = !showNativeChat && agentExitResumePrompt ? terminalAgent : null
+  const nativeChatAgentPresence = useMobileNativeChatTrackedAgent({
+    client,
+    agent: terminalAgent,
+    terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
+    active: (showNativeChat || terminalAgentWatched !== null) && connState === 'connected',
+    statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
+    sessionId: resolveMobileNativeChatSessionId(activeSessionTab)
+  })
+  const nativeChatController = useMemo(
+    () => withMobileNativeChatAgentPresence(baseNativeChatController, nativeChatAgentPresence),
+    [baseNativeChatController, nativeChatAgentPresence]
+  )
   nativeChatSendError.bannerMountedRef.current = showNativeChat
   nativeChatSendError.keepWhile(nativeChatController.nativeChatCommandRefusalCauses)
   const nativeChatOverlayInputLockReason = mobileNativeChatOverlayInputLockReason(
     activeSessionTab,
     connState,
-    nativeChatInputLockReason
+    nativeChatInputLockReason,
+    nativeChatAgentPresence.presence.exit !== null
   )
   const routeKey = nativeChatScopeKey ?? `${hostId}\0${worktreeId}`
   const getSendCompletionGeneration = useMobileSendCompletionGeneration({
@@ -128,6 +154,7 @@ export function useMobileSessionNativeChatDictation(
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
+    terminalAgentWatched,
     ...sessionDictation
   }
 }
