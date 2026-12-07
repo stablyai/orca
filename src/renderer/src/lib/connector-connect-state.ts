@@ -4,7 +4,7 @@
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
 import { refreshConnectorLinks } from './connector-links-state'
-import { connectorTripCalls } from './bot-connector-host-calls'
+import { connectorTripCalls, waitForConnectorTrip } from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import {
   CONNECT_NO_BOT,
@@ -57,8 +57,6 @@ export {
 const EXPIRED: ConnectorConnectError = 'expired'
 // A trip this window ended, or replaced with a newer one: no error to show.
 const CANCELLED = 'cancelled'
-// A dropped connection to the host retries the wait this often; the trip lives there until it expires.
-const RETRY_MS = 2_000
 const FAILED = { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } as const
 
 // What a trip's link changes on the host: its linked accounts, and Linear's or GitHub's own state.
@@ -88,30 +86,6 @@ async function settle(
   }
 }
 
-/** Waits on the host, slice by slice, until the trip ends or a newer one replaces it here. */
-async function waitOnHost(
-  hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
-  request: number,
-  tripId: string,
-  calls: ReturnType<typeof connectorTripCalls>
-): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
-  const until = Date.now() + CONNECTOR_TRIP_MS
-  while (request === tripOf(hostId, source).latest) {
-    const waited = await calls.wait(tripId).catch(() => null)
-    if (waited?.state === 'done') {
-      return waited.result
-    }
-    if (Date.now() > until) {
-      return { ok: false, error: EXPIRED }
-    }
-    if (!waited) {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
-    }
-  }
-  return { ok: false, error: CANCELLED }
-}
-
 /**
  * Starts the host's trip and opens its page; `switchAccount` is "Not you?", which lets the person
  * pick another account. `bot` lends its workspace for a server's page.
@@ -135,6 +109,7 @@ export async function startConnectorConnect(
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
+  cancelPairedConnectorReturn(source, hostId)
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
@@ -243,7 +218,12 @@ export async function startConnectorConnect(
   if (!pairedReturn) {
     rememberConnectorReturnHost(source, hostId)
   }
-  const result = await waitOnHost(hostId, source, request, started.value.tripId, calls)
+  const result = await waitForConnectorTrip(
+    calls,
+    started.value.tripId,
+    () => request === trip.latest,
+    Date.now() + CONNECTOR_TRIP_MS
+  )
   if (!result.ok) {
     if (pairedReturn && result.error !== CANCELLED) {
       forgetPairedConnectorReturn(source, pairedReturn)
@@ -284,6 +264,7 @@ export async function connectAnotherAccount(
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
+  cancelPairedConnectorReturn(source, hostId)
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })
   const unlinked = await unlink().catch(() => FAILED)
@@ -304,15 +285,25 @@ export async function redeemConnectorLink(
   result: string
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const route = connectorReturnHost(source)
-  if (
-    route === null ||
-    (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn(source, route)))
-  ) {
-    return { ok: false, error: EXPIRED }
+  const expired = { ok: false, error: EXPIRED } as const
+  if (route === null) {
+    return expired
   }
   const hostId = typeof route === 'string' ? route : route.hostId
   const pairingRevision = typeof route === 'string' ? undefined : route.pairingRevision
   const trip = tripOf(hostId, source)
+  const pending = trip.latest
+  if (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn(source, route))) {
+    if (
+      trip.latest === pending &&
+      trip.view.status === 'waiting' &&
+      connectorReturnHost(source) === null
+    ) {
+      trip.latest++
+      setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
+    }
+    return expired
+  }
   const request = ++trip.latest
   setConnectorTrip(trip, { status: 'waiting' })
   const redeemed = await connectorTripCalls(hostId, source, pairingRevision).redeem(result)

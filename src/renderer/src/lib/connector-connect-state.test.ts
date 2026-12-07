@@ -48,6 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   localStorage.clear()
+  sessionStorage.clear()
   replaceRuntimeEnvironmentRevisions([pairing])
   vi.stubGlobal('api', { shell: { openUrl } })
   openUrl.mockResolvedValue(undefined)
@@ -69,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -156,6 +158,40 @@ it('declines a late paired return after the expiry timer clears its saved route'
 
   expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: false, error: 'expired' })
   expect(rpc).not.toHaveBeenCalled()
+})
+
+it('ends the active wait when its paired return is rejected after a pairing change', async () => {
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'github'))
+  await act(() => startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' }))
+  expect(result.current).toEqual({ status: 'waiting' })
+  replaceRuntimeEnvironmentRevisions([{ ...pairing, pairingRevision: 5 }])
+  rpc.mockClear()
+
+  await act(async () => {
+    expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: false, error: 'expired' })
+  })
+
+  expect(result.current).toEqual({ status: 'failed', error: 'expired' })
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('keeps a canceled paired return away from the local fallback across renderer reload', async () => {
+  await startConnectorConnect('local', 'github')
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  cancelConnectorConnect(bot.hostId, 'github')
+  expect(localStorage.length).toBe(0)
+  vi.resetModules()
+  const fresh = await import('./connector-connect-state')
+  rpc.mockClear()
+
+  expect(await fresh.redeemConnectorLink('github', 'result')).toEqual({
+    ok: false,
+    error: 'expired'
+  })
+  expect(rpc).not.toHaveBeenCalled()
+
+  await fresh.startConnectorConnect('local', 'github')
+  expect(await fresh.redeemConnectorLink('github', 'new-result')).toEqual({ ok: true, value: link })
 })
 
 it('rejects a regular-browser trip before an older paired host starts its loopback', async () => {

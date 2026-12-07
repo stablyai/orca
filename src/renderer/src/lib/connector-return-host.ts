@@ -20,6 +20,23 @@ const returnHosts = new Map<ConnectorConnectSource, ReturnHost>()
 const storageKey = (source: ConnectorConnectSource): string =>
   `orca.bots.connectorReturn.v1.${source}`
 
+function rememberEndedReturn(source: ConnectorConnectSource): void {
+  returnHosts.set(source, null)
+  try {
+    sessionStorage.setItem(storageKey(source), 'ended')
+  } catch {
+    // The in-memory marker still covers this renderer.
+  }
+}
+
+function hasEndedReturn(source: ConnectorConnectSource): boolean {
+  try {
+    return sessionStorage.getItem(storageKey(source)) === 'ended'
+  } catch {
+    return false
+  }
+}
+
 function readStoredReturn(
   source: ConnectorConnectSource
 ): PairedConnectorReturn | null | undefined {
@@ -56,7 +73,7 @@ function readStoredReturn(
     }
   }
   if (removeStoredReturn(source)) {
-    returnHosts.set(source, null)
+    rememberEndedReturn(source)
   }
   return null
 }
@@ -82,6 +99,11 @@ export function rememberConnectorReturnHost(
   source: ConnectorConnectSource,
   host: ExecutionHostId | PairedConnectorReturn
 ): void {
+  try {
+    sessionStorage.removeItem(storageKey(source))
+  } catch {
+    // The active route takes precedence where session storage is unavailable.
+  }
   if (typeof host === 'string') {
     removeStoredReturn(source)
     returnHosts.set(source, host)
@@ -102,8 +124,8 @@ export function forgetPairedConnectorReturn(
 ): void {
   const removed = removeStoredReturn(source, record)
   if (removed || returnHosts.get(source) === record) {
-    // A repeated return in this renderer must not be mistaken for the legacy local fallback.
-    returnHosts.set(source, null)
+    // A reload must still distinguish an ended return from the legacy local fallback.
+    rememberEndedReturn(source)
   }
 }
 
@@ -123,7 +145,7 @@ export function cancelPairedConnectorReturn(
 export function connectorReturnHost(source: ConnectorConnectSource): ReturnHost {
   const record = readStoredReturn(source)
   const host = record === undefined ? returnHosts.get(source) : record
-  return host === undefined ? LOCAL_EXECUTION_HOST_ID : host
+  return host === undefined ? (hasEndedReturn(source) ? null : LOCAL_EXECUTION_HOST_ID) : host
 }
 
 export async function isCurrentPairedConnectorReturn(

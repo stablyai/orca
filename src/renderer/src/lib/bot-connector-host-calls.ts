@@ -208,3 +208,26 @@ export function connectorTripCalls(
       )
   }
 }
+
+/** Follows the host's wait slices while this window still owns the trip. */
+export async function waitForConnectorTrip(
+  calls: ReturnType<typeof connectorTripCalls>,
+  tripId: string,
+  isCurrent: () => boolean,
+  until: number
+): Promise<ConnectorTripResult> {
+  while (isCurrent()) {
+    const waited = await calls.wait(tripId).catch(() => null)
+    if (waited?.state === 'done') {
+      return waited.result
+    }
+    if (Date.now() > until) {
+      return { ok: false, error: 'expired' }
+    }
+    if (!waited) {
+      // The host keeps the trip during a dropped connection.
+      await new Promise((resolve) => setTimeout(resolve, 2_000))
+    }
+  }
+  return { ok: false, error: 'cancelled' }
+}
