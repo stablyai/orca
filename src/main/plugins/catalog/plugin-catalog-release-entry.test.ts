@@ -40,7 +40,11 @@ it('reports a Git spawn failure instead of claiming there is no repository', asy
 
 it('reports a timed-out HEAD read instead of asking for a commit', async () => {
   execFileSync('git', ['init', '--quiet', dir])
-  const { runProcess } = await vi.importActual<typeof processHost>('@orca/process-host')
+  // The module mock wraps the real runProcess; reuse it for every call but the HEAD read.
+  const runProcess = vi.mocked(processHost.runProcess).getMockImplementation()
+  if (!runProcess) {
+    throw new Error('runProcess mock lost its real implementation')
+  }
   vi.mocked(processHost.runProcess).mockImplementation((spec) =>
     spec.args?.includes('HEAD^{commit}')
       ? Promise.resolve({ code: null, signal: 'SIGTERM', stdout: '', stderr: '', timedOut: true })
