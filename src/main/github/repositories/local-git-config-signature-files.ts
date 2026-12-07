@@ -88,10 +88,6 @@ type PosixGitPathLookup = { pathEnv: string; expiresAt: number; found: Promise<s
 
 let posixGitPathLookup: PosixGitPathLookup | undefined
 
-export function clearPosixGitPathLookupCache(): void {
-  posixGitPathLookup = undefined
-}
-
 async function scanPathForGit(pathEnv: string): Promise<string | null> {
   for (const dir of pathEnv.split(delimiter)) {
     if (!dir) {

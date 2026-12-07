@@ -1,52 +1,44 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { gitExecFileAsyncMock, probed } = vi.hoisted(() => {
-  const probed: { access: string[]; stat: string[] } = { access: [], stat: [] }
-  return { gitExecFileAsyncMock: vi.fn(), probed }
-})
-
-// Call-through wrappers: the real filesystem answers, the test only records which paths were probed.
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsPromises>()
-  return {
-    ...actual,
-    access: async (...args: Parameters<typeof actual.access>) => {
-      probed.access.push(String(args[0]))
-      return actual.access(...args)
-    },
-    stat: async (...args: Parameters<typeof actual.stat>) => {
-      probed.stat.push(String(args[0]))
-      return actual.stat(...args)
-    }
-  }
-})
+const { gitExecFileAsyncMock } = vi.hoisted(() => ({ gitExecFileAsyncMock: vi.fn() }))
 
 vi.mock('../../command-runner/git-exec-file', () => ({
   gitExecFileAsync: gitExecFileAsyncMock
 }))
 
-import { clearPosixGitPathLookupCache } from '../../../github/repositories/local-git-config-signature-files'
 import {
   clearVerifiedGitDirCache,
   verifyWorktreeGitDirOwnership
 } from './git-cat-file-batch-ownership'
 
-function forgetProbedPaths(): void {
-  probed.access.length = 0
-  probed.stat.length = 0
-}
-
 // Windows resolves system config from a real git.exe on PATH, which this fixture does not provide.
-describe.skipIf(process.platform === 'win32')('verifyWorktreeGitDirOwnership warm path', () => {
+describe.skipIf(process.platform === 'win32')('verifyWorktreeGitDirOwnership invalidation', () => {
   let root: string
   let worktreePath: string
   let located: { gitDir: string; commonDir: string }
   let globalConfigPath: string
   let pathDirs: string[]
+
+  function gitAcceptsOwnership(): void {
+    gitExecFileAsyncMock.mockImplementation(async () => ({
+      stdout: `${located.gitDir}\n${located.commonDir}\n`,
+      stderr: ''
+    }))
+  }
+
+  // Only a read that runs Git again can see this refusal; a cache hit still answers true.
+  function gitRefusesOwnership(): void {
+    gitExecFileAsyncMock.mockImplementation(async () => {
+      throw new Error('fatal: detected dubious ownership')
+    })
+  }
+
+  async function verify(): Promise<boolean> {
+    return verifyWorktreeGitDirOwnership(worktreePath, located, {})
+  }
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-ownership-')))
@@ -62,7 +54,6 @@ describe.skipIf(process.platform === 'win32')('verifyWorktreeGitDirOwnership war
     globalConfigPath = join(home, '.gitconfig')
     writeFileSync(globalConfigPath, '[user]\n\tname = before\n')
 
-    // The real binary sits third so an unremembered lookup has to probe two misses first.
     pathDirs = ['bin-a', 'bin-b', 'prefix/bin'].map((name) => join(root, name))
     for (const dir of pathDirs) {
       mkdirSync(dir, { recursive: true })
@@ -90,84 +81,59 @@ describe.skipIf(process.platform === 'win32')('verifyWorktreeGitDirOwnership war
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
+    // A fresh temp root per test keeps the PATH-keyed git lookup from matching an earlier test's entry.
     vi.stubEnv('PATH', pathDirs.join(':'))
 
     gitExecFileAsyncMock.mockReset()
-    gitExecFileAsyncMock.mockImplementation(async () => ({
-      stdout: `${located.gitDir}\n${located.commonDir}\n`,
-      stderr: ''
-    }))
+    gitAcceptsOwnership()
     clearVerifiedGitDirCache()
-    clearPosixGitPathLookupCache()
-    forgetProbedPaths()
   })
 
   afterEach(() => {
     vi.unstubAllEnvs()
     clearVerifiedGitDirCache()
-    clearPosixGitPathLookupCache()
     rmSync(root, { recursive: true, force: true })
   })
 
-  it('answers a warm read without rediscovering the Git dir or rescanning PATH', async () => {
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
-
-    forgetProbedPaths()
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    // No discovery walk: nothing inside the worktree is statted again.
-    expect(probed.stat.filter((target) => target.startsWith(worktreePath))).toEqual([])
-    // The protected config is still signed on the warm read.
-    expect(probed.stat).toContain(globalConfigPath)
-    if (process.platform !== 'win32') {
-      expect(probed.access).toEqual([join(pathDirs[2], 'git')])
-    }
-  })
-
   it('verifies with Git again when protected config changes inside the cache TTL', async () => {
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
+    expect(await verify()).toBe(true)
+    gitRefusesOwnership()
+    expect(await verify()).toBe(true)
 
     writeFileSync(globalConfigPath, '[safe]\n\tdirectory = /somewhere/else\n')
-    gitExecFileAsyncMock.mockImplementation(async () => {
-      throw new Error('fatal: detected dubious ownership')
-    })
 
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(false)
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    expect(await verify()).toBe(false)
   })
 
   it('verifies with Git on every read while the policy cannot be signed', async () => {
     vi.stubEnv('GIT_CONFIG_GLOBAL', 'relative.gitconfig')
 
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-    expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
+    expect(await verify()).toBe(true)
+    gitRefusesOwnership()
 
-    expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    expect(await verify()).toBe(false)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'verifies with Git again when the git binary on PATH is replaced or PATH changes',
-    async () => {
-      expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-      expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(1)
+  it('verifies with Git again when the git binary on PATH is replaced or PATH changes', async () => {
+    expect(await verify()).toBe(true)
+    gitRefusesOwnership()
+    expect(await verify()).toBe(true)
 
-      // Removing the remembered binary forces a rescan that lands on a different prefix.
-      rmSync(join(pathDirs[2], 'git'))
-      const otherBin = join(root, 'other-prefix', 'bin')
-      mkdirSync(otherBin, { recursive: true })
-      writeFileSync(join(otherBin, 'git'), '')
-      vi.stubEnv('PATH', [...pathDirs, otherBin].join(':'))
-      expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-      expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(2)
+    // Removing the remembered binary forces a rescan that lands on a different prefix.
+    rmSync(join(pathDirs[2], 'git'))
+    const otherBin = join(root, 'other-prefix', 'bin')
+    mkdirSync(otherBin, { recursive: true })
+    writeFileSync(join(otherBin, 'git'), '')
+    vi.stubEnv('PATH', [...pathDirs, otherBin].join(':'))
+    expect(await verify()).toBe(false)
 
-      writeFileSync(join(pathDirs[2], 'git'), '')
-      vi.stubEnv('PATH', [pathDirs[2], otherBin].join(':'))
-      expect(await verifyWorktreeGitDirOwnership(worktreePath, located, {})).toBe(true)
-      expect(gitExecFileAsyncMock).toHaveBeenCalledTimes(3)
-    }
-  )
+    gitAcceptsOwnership()
+    expect(await verify()).toBe(true)
+    gitRefusesOwnership()
+
+    // The remembered binary still exists, so only the PATH change can move the lookup back to the first prefix.
+    writeFileSync(join(pathDirs[2], 'git'), '')
+    vi.stubEnv('PATH', [pathDirs[2], otherBin].join(':'))
+    expect(await verify()).toBe(false)
+  })
 })

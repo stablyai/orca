@@ -2,10 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  clearPosixGitPathLookupCache,
-  resolveGlobalAndSystemGitConfigRoots
-} from './local-git-config-signature-files'
+import { resolveGlobalAndSystemGitConfigRoots } from './local-git-config-signature-files'
 
 describe.skipIf(process.platform === 'win32')(
   'POSIX git PATH lookup for system config roots',
@@ -46,13 +43,12 @@ describe.skipIf(process.platform === 'win32')(
       ]) {
         vi.stubEnv(name, undefined)
       }
-      clearPosixGitPathLookupCache()
+      // Every PATH below lives under this fresh root, so the PATH-keyed git lookup never reuses an earlier test's entry.
     })
 
     afterEach(() => {
       vi.useRealTimers()
       vi.unstubAllEnvs()
-      clearPosixGitPathLookupCache()
       rmSync(root, { recursive: true, force: true })
     })
 
