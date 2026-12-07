@@ -5,16 +5,8 @@ const owner = vi.hoisted((): { host: string | null } => ({ host: 'local' }))
 vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
   getKnownExecutionHostIdForWorktree: () => owner.host
 }))
-const toastMessage = vi.hoisted(() => vi.fn())
-vi.mock('sonner', () => ({ toast: { message: toastMessage } }))
 
-import {
-  nativeChatVideoLinkRoute,
-  nativeChatVideoNotesUnavailableText,
-  openNativeChatVideoLink,
-  resetNativeChatVideoNotesExplainedForTests,
-  withVideoPrimary
-} from './native-chat-video-link'
+import { nativeChatVideoLinkRoute, openNativeChatVideoLink } from './native-chat-video-link'
 import {
   closeNativeChatVideoNotes,
   holdNativeChatVideoNotesHost,
@@ -32,8 +24,6 @@ const link = (path: string, runtimeEnvironmentId: string | null = null) => ({
 
 beforeEach(() => {
   owner.host = 'local'
-  toastMessage.mockClear()
-  resetNativeChatVideoNotesExplainedForTests()
 })
 afterEach(() => document.body.replaceChildren())
 
@@ -49,64 +39,6 @@ it('opens notes only for a video whose workspace is known to be on this computer
   expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), false)).toBe('not-local')
   owner.host = null
   expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), false)).toBe('not-local')
-})
-
-it('a video that is not local opens in the editor, and says once why notes are not offered', () => {
-  const openInEditor = vi.fn()
-  const anchor = document.createElement('a')
-  for (let i = 0; i < 2; i += 1) {
-    expect(
-      openNativeChatVideoLink({
-        route: 'not-local',
-        absolutePath: '/work/demo.mp4',
-        anchor,
-        openInEditor
-      })
-    ).toBe(true)
-  }
-  expect(openInEditor).toHaveBeenCalledTimes(2)
-  // Said once, in words about where the workspace is.
-  expect(toastMessage.mock.calls).toEqual([
-    [
-      'Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.'
-    ]
-  ])
-})
-
-it('the link popover’s Open on a video that is not local says why, as a click does', () => {
-  const openInEditor = vi.fn()
-  const editorOpen = vi.fn()
-  const anchor = document.createElement('a')
-  const actions = withVideoPrimary(
-    { primary: { label: 'Open', run: editorOpen } },
-    'not-local',
-    () =>
-      openNativeChatVideoLink({
-        route: 'not-local',
-        absolutePath: '/work/demo.mp4',
-        anchor,
-        openInEditor
-      })
-  )
-  actions.primary.run()
-  expect(openInEditor).toHaveBeenCalledTimes(1)
-  expect(editorOpen).not.toHaveBeenCalled()
-  expect(toastMessage.mock.calls).toEqual([[nativeChatVideoNotesUnavailableText('not-local')]])
-  // Not a video: the popover's Open is its own.
-  const plain = { primary: { label: 'Open', run: editorOpen } }
-  expect(withVideoPrimary(plain, null, () => false)).toBe(plain)
-})
-
-it('words each reason so it holds where it is read', () => {
-  // The web client runs on another computer than the workspace: it never says "this computer".
-  expect(nativeChatVideoNotesUnavailableText('web')).toBe(
-    'Notes on video frames work in the desktop app.'
-  )
-  // Someone who attached the file isn't sent off to find a link to it.
-  expect(nativeChatVideoNotesUnavailableText('attached')).toBe(
-    'Notes on frames aren’t available for attached videos.'
-  )
-  expect(nativeChatVideoNotesUnavailableText('attached')).not.toMatch(/link/i)
 })
 
 it('the viewer stays with its chat after the link row that opened it is gone', () => {

@@ -23056,6 +23056,8 @@
         "videoNotLocal": "影片畫面備註適用於這台電腦上工作區中的影片，不適用於 SSH 主機或已配對伺服器上的影片。",
         "zoomWhileAnnotating": "備註會加在整個畫面上",
         "seekValue": "{{time}} / {{duration}}",
+        "closeBusy": "正在加入其他備註。請稍後再關閉。",
+        "addingNotes": "正在將備註加入訊息…",
         "seekValueNoted": "{{position}}，有備註的畫面",
         "smallFrame": "加寬視窗可讓畫面更清晰。",
         "captureFull": "沒有空間再擷取畫面了。關閉以加入這些備註，然後重新開啟影片繼續加入。",

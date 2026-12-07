@@ -12,7 +12,8 @@ export async function copyNativeChatNotesText(
     return false
   }
   try {
-    await write(nativeChatNotesText(mediaName, notes))
+    // No image went into the message, so frames are named by their time only.
+    await write(nativeChatNotesText(mediaName, notes, null))
     return true
   } catch {
     return false

@@ -24355,6 +24355,8 @@
         "videoNotLocal": "Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.",
         "zoomWhileAnnotating": "Notes go on the whole frame",
         "seekValue": "{{time}} of {{duration}}",
+        "closeBusy": "Busy adding other notes. Close again in a moment.",
+        "addingNotes": "Adding notes to the message…",
         "seekValueNoted": "{{position}}, noted frame",
         "smallFrame": "Widen the window for a sharper frame.",
         "captureFull": "No room for another frame. Close to add these notes, then open the video again for more.",

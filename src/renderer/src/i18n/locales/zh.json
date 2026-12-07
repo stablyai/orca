@@ -22264,6 +22264,8 @@
         "videoNotLocal": "视频帧备注适用于这台电脑上工作区中的视频，不适用于 SSH 主机或已配对服务器上的视频。",
         "zoomWhileAnnotating": "备注添加在整个画面上",
         "seekValue": "{{time}} / {{duration}}",
+        "closeBusy": "正在添加其他备注。请稍后再关闭。",
+        "addingNotes": "正在将备注添加到消息…",
         "seekValueNoted": "{{position}}，有备注的帧",
         "smallFrame": "加宽窗口可让画面更清晰。",
         "captureFull": "没有空间再截取帧了。关闭以添加这些备注，然后重新打开视频继续添加。",

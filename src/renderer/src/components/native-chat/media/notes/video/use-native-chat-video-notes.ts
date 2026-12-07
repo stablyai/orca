@@ -118,9 +118,9 @@ export function useNativeChatVideoNotes({
   const loaded = useMemo<(NativeChatMediaLoaded & { src: string }) | null>(
     () =>
       active && src && player.size && !player.broken
-        ? { src, size: player.size, frame: frames.frame }
+        ? { src, size: player.size, frame: frames.frame, hold: frames.hold }
         : null,
-    [active, frames.frame, player.broken, player.size, src]
+    [active, frames.frame, frames.hold, player.broken, player.size, src]
   )
 
   /** The notes and the note being written that are on the frame shown. None while it plays: the
@@ -140,6 +140,8 @@ export function useNativeChatVideoNotes({
             annotateReason,
             annotating,
             capturing: capturingSlow,
+            // Play and seek are refused meanwhile: this line says why.
+            adding: editor.locked,
             size: player.size,
             shownScale,
             devicePixelRatio: window.devicePixelRatio
@@ -231,6 +233,7 @@ export function nativeChatVideoNotice(
     annotateReason,
     annotating,
     capturing = false,
+    adding = false,
     size,
     shownScale,
     devicePixelRatio
@@ -239,6 +242,8 @@ export function nativeChatVideoNotice(
     annotating: boolean
     /** A frame is being read: playing, moving and placing wait for it, and say so. */
     capturing?: boolean
+    /** The notes are being added to the message: the video holds still until they are. */
+    adding?: boolean
     size: { width: number; height: number } | null
     shownScale: number
     devicePixelRatio: number
@@ -249,6 +254,9 @@ export function nativeChatVideoNotice(
   }
   if (capturing) {
     return t('components.native-chat.notes.capturing', 'Capturing this frame…')
+  }
+  if (adding) {
+    return t('components.native-chat.notes.addingNotes', 'Adding notes to the message…')
   }
   return annotating && size && nativeChatVideoFrameIsSmall(size, shownScale, devicePixelRatio)
     ? t('components.native-chat.notes.smallFrame', 'Widen the window for a sharper frame.')

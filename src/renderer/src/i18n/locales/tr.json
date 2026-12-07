@@ -23383,6 +23383,8 @@
         "videoNotLocal": "Video karelerine not ekleme, bu bilgisayardaki çalışma alanlarında bulunan videolarda çalışır; SSH sunucularında veya eşlenmiş sunucularda çalışmaz.",
         "zoomWhileAnnotating": "Notlar karenin tamamına eklenir",
         "seekValue": "{{time}} / {{duration}}",
+        "closeBusy": "Başka notlar ekleniyor. Birazdan yeniden kapat.",
+        "addingNotes": "Notlar mesaja ekleniyor…",
         "seekValueNoted": "{{position}}, notlu kare",
         "smallFrame": "Daha net bir kare için pencereyi genişlet.",
         "captureFull": "Başka bir kare için yer yok. Bu notları eklemek için kapat, daha fazlası için videoyu yeniden aç.",

@@ -139,9 +139,10 @@ export type NativeChatFrameCaptureEnv = {
 export function captureNativeChatFrame(
   contents: WebContents,
   rect: NativeChatFrameCaptureRect,
-  env: NativeChatFrameCaptureEnv
+  /** Read once admitted: the window may be resized or moved to another display while waiting. */
+  readEnv: () => NativeChatFrameCaptureEnv
 ): Promise<{ png: Uint8Array; width: number; height: number }> {
-  return admitNativeChatMediaWork(() => captureNow(contents, rect, env))
+  return admitNativeChatMediaWork(() => captureNow(contents, rect, readEnv()))
 }
 
 async function captureNow(
@@ -203,7 +204,7 @@ function copyRows(
   }
 }
 
-/** The sender window's painted area and display scale, read when the capture is asked for. */
+/** The sender window's painted area and display scale, read when the capture runs. */
 function frameCaptureEnv(contents: WebContents): NativeChatFrameCaptureEnv {
   const window = BrowserWindow.fromWebContents(contents)
   if (!window || window.isDestroyed()) {
@@ -222,9 +223,7 @@ export function registerNativeChatFrameCaptureChannel(ipc: IpcHandleRegistrar): 
   ipc.handle('nativeChat:captureFrame', async (event: IpcMainInvokeEvent, rect: unknown) => {
     // The main window's renderer only, as for generated images.
     assertTrustedClipboardSender(event)
-    return captureNativeChatFrame(
-      event.sender,
-      nativeChatFrameCaptureRect(rect),
+    return captureNativeChatFrame(event.sender, nativeChatFrameCaptureRect(rect), () =>
       frameCaptureEnv(event.sender)
     )
   })

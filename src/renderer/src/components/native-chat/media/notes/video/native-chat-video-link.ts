@@ -76,10 +76,6 @@ export function explainNativeChatVideoNotesUnavailable(
   toast.message(nativeChatVideoNotesUnavailableText(reason))
 }
 
-export function resetNativeChatVideoNotesExplainedForTests(): void {
-  explained.clear()
-}
-
 /** The link popover's Open on a video goes where a click goes: the notes viewer for a video on
  *  this computer, or the editor with the reason notes aren't offered. */
 export function withVideoPrimary<T extends { primary: { run: () => void } }>(

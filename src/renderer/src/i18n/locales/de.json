@@ -23373,6 +23373,8 @@
         "videoNotLocal": "Notizen zu Videobildern gibt es für Videos in Workspaces auf diesem Computer, nicht auf SSH-Hosts oder gekoppelten Servern.",
         "zoomWhileAnnotating": "Notizen gelten für das ganze Bild",
         "seekValue": "{{time}} von {{duration}}",
+        "closeBusy": "Andere Notizen werden gerade hinzugefügt. Schließe gleich noch einmal.",
+        "addingNotes": "Notizen werden zur Nachricht hinzugefügt…",
         "seekValueNoted": "{{position}}, Bild mit Notizen",
         "smallFrame": "Für ein schärferes Bild das Fenster verbreitern.",
         "captureFull": "Kein Platz für ein weiteres Bild. Schließe, um diese Notizen hinzuzufügen, und öffne das Video dann erneut für weitere.",

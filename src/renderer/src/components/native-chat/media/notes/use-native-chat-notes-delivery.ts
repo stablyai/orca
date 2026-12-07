@@ -200,7 +200,8 @@ export function useNativeChatNotesDelivery({
         destination,
         mediaName: title,
         notes,
-        frame: loaded.frame
+        frame: loaded.frame,
+        hold: loaded.hold
       })
       handed = true
     } catch (error) {
@@ -295,7 +296,8 @@ async function handOffFromGoneViewer(
       destination,
       mediaName: title,
       notes,
-      frame: loaded.frame
+      frame: loaded.frame,
+      hold: loaded.hold
     })
   } catch (error) {
     console.error('[native-chat] notes hand-off failed', error)

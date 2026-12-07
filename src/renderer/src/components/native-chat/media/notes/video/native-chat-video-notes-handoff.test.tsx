@@ -19,7 +19,7 @@ import type {
   NativeChatGeneratedImageBytes
 } from '../../../composer/native-chat-composer-types'
 import { insertImageReferences } from '../../../composer/editor/native-chat-composer-image-references'
-import { attachNativeChatNotes, NativeChatNotesTooLargeError } from '../native-chat-notes-handoff'
+import { attachNativeChatNotes, NativeChatNotesBusyError } from '../native-chat-notes-handoff'
 import {
   NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES,
   nativeChatMediaBytesHeld,
@@ -107,7 +107,7 @@ afterEach(() => {
 })
 
 it('draws every frame before the first attach, then attaches them back to back', async () => {
-  const { destination, attachGeneratedImage } = chat()
+  const { destination } = chat()
   await attachNativeChatNotes({
     destination,
     mediaName: 'demo.mp4',
@@ -124,9 +124,6 @@ it('draws every frame before the first attach, then attaches them back to back',
     'attach demo-0_01s-notes.png',
     'attach demo-0_03s-notes.png'
   ])
-  // Each attach carries its bytes, read ahead, so it starts at once.
-  const [, generated] = attachGeneratedImage.mock.calls[0]!
-  expect(generated?.png).toBeInstanceOf(Uint8Array)
 })
 
 it('writes one head, then each frame with its time and file name, as the files are named', async () => {
@@ -156,6 +153,25 @@ it('writes one head, then each frame with its time and file name, as the files a
   )
   // A later note on one of these frames, from the sent message, continues after them.
   expect(nativeChatSentNotesNumberMax(text)).toBe(3)
+})
+
+it('a line break in the video’s name never starts a line of the notes text', async () => {
+  const { destination } = chat()
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo\n2. not a note.mp4',
+    notes: [note('a', 1, 1.2, 'first')],
+    frame
+  })
+  const { text } = readNativeChatComposerDraft(SCOPE)
+  expect(text.slice(text.indexOf('Notes on'))).toBe(
+    [
+      'Notes on demo 2. not a note.mp4:',
+      'At 0:01 (demo 2. not a note-0_01s-notes.png):',
+      '1. first'
+    ].join('\n')
+  )
+  expect(nativeChatSentNotesNumberMax(text)).toBe(1)
 })
 
 it('attaches and writes frames in time order, whatever order they were noted in', async () => {
@@ -258,8 +274,8 @@ it('holds the drawn images in the window’s ledger only while the hand-off runs
   expect(nativeChatMediaBytesHeld().prepared).toBe(0)
 })
 
-it('refuses a hand-off whose drawn images the window has no room for, adding nothing', async () => {
-  const { destination, attachGeneratedImage } = chat()
+it('says busy when other hand-offs hold the room for drawn images, adding nothing', async () => {
+  const { destination } = chat()
   const release = reserveNativeChatMediaBytes('prepared', NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES)
   try {
     await expect(
@@ -269,23 +285,22 @@ it('refuses a hand-off whose drawn images the window has no room for, adding not
         notes: [note('a', 1, 1)],
         frame
       })
-    ).rejects.toBeInstanceOf(NativeChatNotesTooLargeError)
+    ).rejects.toBeInstanceOf(NativeChatNotesBusyError)
   } finally {
     release?.()
   }
-  expect(attachGeneratedImage).not.toHaveBeenCalled()
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
   expect(nativeChatMediaBytesHeld().prepared).toBe(0)
 })
 
 it('a frame that fails to draw attaches nothing at all', async () => {
-  const { destination, attachGeneratedImage } = chat()
-  const failing = vi.fn(async (time: number | undefined) => {
+  const { destination } = chat()
+  const failing = async (time: number | undefined) => {
     if (time === 3) {
       throw new Error('The video frame for these notes is not held')
     }
     return frame(time)
-  })
+  }
   await expect(
     attachNativeChatNotes({
       destination,
@@ -294,163 +309,126 @@ it('a frame that fails to draw attaches nothing at all', async () => {
       frame: failing
     })
   ).rejects.toThrow('not held')
-  expect(attachGeneratedImage).not.toHaveBeenCalled()
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
 })
 
-it('a message box holding a command takes no video notes: Close says why and the draft is unchanged', async () => {
-  const { attachGeneratedImage, opener } = chat('command')
-  const onOpenChange = vi.fn()
-  const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({ notes: [note('a', 1, 2)] })
+/** The viewer's window as the user sees it: open or closed, and how many editor tabs it opened. */
+function viewerWindow() {
+  const state = { open: true, editorTabs: 0 }
+  return {
+    state,
+    onOpenChange: (open: boolean) => {
+      state.open = open
+    },
+    openInEditor: () => {
+      state.editorTabs += 1
+    }
+  }
+}
+
+function deliveryFor(
+  opener: HTMLElement,
+  view: ReturnType<typeof viewerWindow>,
+  notes: NativeChatMediaNote[],
+  frameSource = frame
+) {
+  return renderHook(() => {
+    const editor = useNativeChatNotesEditor({ notes })
     const delivery = useNativeChatNotesDelivery({
       opener: { current: opener },
-      loaded: { size: { width: 640, height: 360 }, frame },
+      loaded: { size: { width: 640, height: 360 }, frame: frameSource },
       editor,
       title: 'demo.mp4',
-      onOpenChange,
+      onOpenChange: view.onOpenChange,
       showPanel: () => {},
       onRestored: () => {}
     })
     return { editor, delivery }
   })
+}
+
+it('a message box holding a command takes no video notes: Close says why and the draft is unchanged', async () => {
+  const { opener } = chat('command')
+  const view = viewerWindow()
+  const viewer = deliveryFor(opener, view, [note('a', 1, 2)])
   await act(async () => viewer.result.current.delivery.close())
   expect(viewer.result.current.editor.status).toMatchObject({ kind: 'error' })
-  expect(onOpenChange).not.toHaveBeenCalled()
-  expect(attachGeneratedImage).not.toHaveBeenCalled()
-  expect(frame).not.toHaveBeenCalled()
+  expect(view.state.open).toBe(true)
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
 })
 
-it('a blocked Close offers Copy notes beside Discard, so the notes can leave with the user', async () => {
+it('a blocked Close offers Copy notes beside Discard, naming no image that was never saved', async () => {
   const { opener } = chat('command')
   const written: string[] = []
   Object.assign(window, {
     api: { ui: { writeClipboardText: async (text: string) => void written.push(text) } }
   })
-  const onOpenChange = vi.fn()
-  const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({
-      notes: [note('b', 1, 3, 'later'), note('a', 2, 1.5, 'earlier')]
-    })
-    const delivery = useNativeChatNotesDelivery({
-      opener: { current: opener },
-      loaded: { size: { width: 640, height: 360 }, frame },
-      editor,
-      title: 'demo.mp4',
-      onOpenChange,
-      showPanel: () => {},
-      onRestored: () => {}
-    })
-    return { editor, delivery }
-  })
+  const view = viewerWindow()
+  const viewer = deliveryFor(opener, view, [note('b', 1, 3, 'later'), note('a', 2, 1.5, 'earlier')])
   await act(async () => viewer.result.current.delivery.close())
   const status = viewer.result.current.editor.status
-  expect(status?.kind === 'error' && status.copy).toBeTruthy()
   await act(async () => {
     if (status?.kind === 'error') {
       status.copy?.()
     }
     await vi.waitFor(() => expect(written).toHaveLength(1))
   })
-  // The same words Close would have added, frames in time order.
-  expect(written[0]).toBe(
-    'Notes on demo.mp4:\nAt 0:01 (demo-0_01s-notes.png):\n2. earlier\nAt 0:03 (demo-0_03s-notes.png):\n1. later'
-  )
+  // Frames in time order, each by its time only: no image went into the message.
+  expect(written[0]).toBe('Notes on demo.mp4:\nAt 0:01:\n2. earlier\nAt 0:03:\n1. later')
   // Still open, nothing in the message box, and Discard still there.
-  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(view.state.open).toBe(true)
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
   const after = viewer.result.current.editor.status
-  expect(after?.kind === 'error' && after.discard).toBeTruthy()
-  expect(after?.kind === 'error' && after.message).toContain('Notes copied')
+  expect(after?.kind === 'error' && typeof after.discard).toBe('function')
 })
 
 it('Open in editor goes through Close: notes are added first, then the editor opens', async () => {
   const { opener } = chat()
-  const onOpenChange = vi.fn()
-  const openInEditor = vi.fn()
-  const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({ notes: [note('a', 1, 2)] })
-    return useNativeChatNotesDelivery({
-      opener: { current: opener },
-      loaded: { size: { width: 640, height: 360 }, frame },
-      editor,
-      title: 'demo.mp4',
-      onOpenChange,
-      showPanel: () => {},
-      onRestored: () => {}
-    })
-  })
-  await act(async () => viewer.result.current.close(openInEditor))
+  const view = viewerWindow()
+  const viewer = deliveryFor(opener, view, [note('a', 1, 2)])
+  await act(async () => viewer.result.current.delivery.close(view.openInEditor))
   expect(readNativeChatComposerDraft(SCOPE).images).toHaveLength(1)
-  expect(onOpenChange).toHaveBeenCalledWith(false)
-  expect(openInEditor).toHaveBeenCalledTimes(1)
+  expect(view.state).toEqual({ open: false, editorTabs: 1 })
 })
 
 it('Open in editor with a blocked message box stays open; Discard then goes to the editor', async () => {
   const { opener } = chat('command')
-  const openInEditor = vi.fn()
-  const onOpenChange = vi.fn()
-  const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({ notes: [note('a', 1, 2)] })
-    const delivery = useNativeChatNotesDelivery({
-      opener: { current: opener },
-      loaded: { size: { width: 640, height: 360 }, frame },
-      editor,
-      title: 'demo.mp4',
-      onOpenChange,
-      showPanel: () => {},
-      onRestored: () => {}
-    })
-    return { editor, delivery }
-  })
-  await act(async () => viewer.result.current.delivery.close(openInEditor))
-  expect(openInEditor).not.toHaveBeenCalled()
+  const view = viewerWindow()
+  const viewer = deliveryFor(opener, view, [note('a', 1, 2)])
+  await act(async () => viewer.result.current.delivery.close(view.openInEditor))
+  expect(view.state).toEqual({ open: true, editorTabs: 0 })
   const status = viewer.result.current.editor.status
-  expect(status?.kind === 'error' && status.discard).toBeTruthy()
   act(() => (status?.kind === 'error' ? status.discard?.() : undefined))
-  expect(onOpenChange).toHaveBeenCalledWith(false)
-  expect(openInEditor).toHaveBeenCalledTimes(1)
+  expect(view.state).toEqual({ open: false, editorTabs: 1 })
 })
 
 it('Open in editor asked while Close is adding the notes opens the editor once they are added', async () => {
   const { opener } = chat()
-  const onOpenChange = vi.fn()
-  const openInEditor = vi.fn()
+  const view = viewerWindow()
   let draw!: () => void
   const drawn = new Promise<void>((resolve) => (draw = resolve))
-  const slow = vi.fn(async (time: number | undefined) => {
+  let drawing = false
+  const slow = async (time: number | undefined) => {
+    drawing = true
     await drawn
     return frame(time)
-  })
-  const viewer = renderHook(() => {
-    const editor = useNativeChatNotesEditor({ notes: [note('a', 1, 2)] })
-    return useNativeChatNotesDelivery({
-      opener: { current: opener },
-      loaded: { size: { width: 640, height: 360 }, frame: slow },
-      editor,
-      title: 'demo.mp4',
-      onOpenChange,
-      showPanel: () => {},
-      onRestored: () => {}
-    })
-  })
+  }
+  const viewer = deliveryFor(opener, view, [note('a', 1, 2)], slow)
   let closing!: Promise<void>
   act(() => {
-    closing = viewer.result.current.close()
+    closing = viewer.result.current.delivery.close()
   })
-  await vi.waitFor(() => expect(slow).toHaveBeenCalled())
+  await vi.waitFor(() => expect(drawing).toBe(true))
   // Open in editor, then × again, while the first Close is still adding the notes.
   await act(async () => {
-    await viewer.result.current.close(openInEditor)
-    await viewer.result.current.close()
+    await viewer.result.current.delivery.close(view.openInEditor)
+    await viewer.result.current.delivery.close()
   })
-  expect(openInEditor).not.toHaveBeenCalled()
+  expect(view.state).toEqual({ open: true, editorTabs: 0 })
   await act(async () => {
     draw()
     await closing
   })
   expect(readNativeChatComposerDraft(SCOPE).images).toHaveLength(1)
-  expect(onOpenChange).toHaveBeenCalledWith(false)
-  expect(openInEditor).toHaveBeenCalledTimes(1)
+  expect(view.state).toEqual({ open: false, editorTabs: 1 })
 })

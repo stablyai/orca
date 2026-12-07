@@ -18,6 +18,7 @@ import { drawNativeChatNotesImage } from './native-chat-media-notes-draw'
 import { reserveNativeChatMediaBytes } from './native-chat-media-ledger'
 import {
   NativeChatNotesBlockedError,
+  NativeChatNotesBusyError,
   NativeChatNotesTooLargeError
 } from './native-chat-notes-handoff-errors'
 import {
@@ -44,7 +45,12 @@ import {
   type NativeChatNotesOwnWrites
 } from './native-chat-notes-rollback'
 
-export { NativeChatNotesTooLargeError, takeOutNativeChatNotesHandOff, type NativeChatNotesAdded }
+export {
+  NativeChatNotesBusyError,
+  NativeChatNotesTooLargeError,
+  takeOutNativeChatNotesHandOff,
+  type NativeChatNotesAdded
+}
 export { nativeChatNotesCloseErrorText } from './native-chat-notes-handoff-errors'
 
 /** One captured message box for a viewer: the exact draft scope and mounted element. */
@@ -103,6 +109,9 @@ export type NativeChatNotesFrameSource = (
 export type NativeChatMediaLoaded = {
   size: { width: number; height: number }
   frame: NativeChatNotesFrameSource
+  /** Keeps the frames `frame` reads (and their memory share) for a hand-off until it calls the
+   *  returned end, even if the viewer closes first. */
+  hold?: () => () => void
 }
 
 // One media-work queue for the whole window: drawing marked images and capturing video frames never
@@ -130,6 +139,7 @@ export async function attachNativeChatNotes(args: {
   mediaName: string
   notes: readonly NativeChatMediaNote[]
   frame: NativeChatNotesFrameSource
+  hold?: (() => () => void) | undefined
 }): Promise<NativeChatNotesAdded> {
   const { destination } = args
   const before = readNativeChatComposerDraft(destination.scopeKey)
@@ -156,6 +166,11 @@ export async function attachNativeChatNotes(args: {
   let added: NativeChatNotesAdded | null = null
   // The prepared PNGs' share of the window's media ledger, held until this hand-off ends.
   const held: (() => void)[] = []
+  // The frames drawn from stay, with their share, until this hand-off ends, should the viewer go.
+  const frames = args.hold?.()
+  if (frames) {
+    held.push(frames)
+  }
   try {
     const prepared: PreparedNotesImage[] = []
     // Named as the notes text names them, with the same digits for every frame.
@@ -169,8 +184,9 @@ export async function attachNativeChatNotes(args: {
       )
       taken.add(image.fileName)
       const release = reserveNativeChatMediaBytes('prepared', image.png.byteLength)
+      // The room is held by other hand-offs or open viewers, not taken by this image: it frees.
       if (!release) {
-        throw new NativeChatNotesTooLargeError()
+        throw new NativeChatNotesBusyError()
       }
       held.push(release)
       prepared.push(image)

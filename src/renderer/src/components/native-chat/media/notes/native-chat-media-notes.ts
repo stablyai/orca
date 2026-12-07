@@ -159,28 +159,34 @@ const noteLine = (note: NativeChatMediaNote): string =>
 export function nativeChatNotesText(
   mediaName: string,
   notes: readonly NativeChatMediaNote[],
-  frameNames: readonly (string | undefined)[] = []
+  frameNames: readonly (string | undefined)[] | null = []
 ): string {
   const groups = groupNativeChatNotesByFrame(notes)
+  const media = nativeChatOneLineName(mediaName)
   if (groups.every((group) => group[0]?.time === undefined)) {
     return [
-      `Notes on ${mediaName} (numbered marks in the attached image):`,
+      `Notes on ${media} (numbered marks in the attached image):`,
       ...groups.flat().map(noteLine)
     ].join('\n')
   }
   const digits = nativeChatNoteTimeDigits(notes)
   const frames = groups.flatMap((group, index) => {
     const time = group[0]?.time ?? 0
-    const name = frameNames[index] ?? nativeChatNotesImageName(mediaName, time, digits)
-    return [`At ${formatNativeChatNoteTime(time, digits)} (${name}):`, ...group.map(noteLine)]
+    const at = formatNativeChatNoteTime(time, digits)
+    // Null names: no image was saved (the notes were copied), so the frame goes by its time.
+    const name =
+      frameNames === null
+        ? null
+        : nativeChatOneLineName(frameNames[index] ?? nativeChatNotesImageName(media, time, digits))
+    return [name ? `At ${at} (${name}):` : `At ${at}:`, ...group.map(noteLine)]
   })
-  return [`Notes on ${mediaName}:`, ...frames].join('\n')
+  return [`Notes on ${media}:`, ...frames].join('\n')
 }
 
 /** A head that starts notes text: an image's, or a video frame's "At 0:01.2 (name.png):", whatever
  *  name the image was stored under. */
 const SENT_NOTES_HEAD =
-  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})? \(.+\)):$/
+  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})?(?: \(.+\))?):$/
 
 /** The highest note number already drawn into the marked images of a sent message, read from the
  *  notes text it carries, so new notes on one of those images continue after it. */
@@ -210,7 +216,7 @@ export function nativeChatNotesImageName(
   time: number | undefined,
   digits: NativeChatNoteTimeDigits = 0
 ): string {
-  const stem = mediaName.replace(/\.[^.]+$/, '')
+  const stem = nativeChatOneLineName(mediaName).replace(/\.[^.]+$/, '')
   const marked = /^(.+)-notes(?:-(\d+))?$/.exec(stem)
   const base = marked ? marked[1] : stem
   const generation = marked ? Number(marked[2] ?? 1) + 1 : 1
@@ -232,6 +238,12 @@ export function nativeChatUniqueNotesImageName(name: string, taken: ReadonlySet<
     generation += 1
   }
   return `${base}-${generation}.png`
+}
+
+/** A name as one line: control characters (a newline in a file name, say) become spaces, so a
+ *  name can never start a line of its own in the notes text. */
+export function nativeChatOneLineName(name: string): string {
+  return name.replace(/\p{Cc}+/gu, ' ')
 }
 
 /** The file name at the end of a stored path, on any platform. */

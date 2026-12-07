@@ -22584,6 +22584,8 @@
         "videoNotLocal": "동영상 프레임 메모는 이 컴퓨터의 워크스페이스에 있는 동영상에서 사용할 수 있으며, SSH 호스트나 페어링된 서버에서는 사용할 수 없습니다.",
         "zoomWhileAnnotating": "메모는 프레임 전체에 남깁니다",
         "seekValue": "{{time}} / {{duration}}",
+        "closeBusy": "다른 메모를 추가하는 중입니다. 잠시 후 다시 닫으세요.",
+        "addingNotes": "메시지에 메모를 추가하는 중…",
         "seekValueNoted": "{{position}}, 메모가 있는 프레임",
         "smallFrame": "창을 넓히면 프레임이 더 선명해집니다.",
         "captureFull": "프레임을 더 추가할 공간이 없습니다. 닫아서 이 메모를 추가한 다음, 더 남기려면 동영상을 다시 여세요.",

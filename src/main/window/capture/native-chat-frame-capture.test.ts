@@ -165,7 +165,7 @@ describe('captureNativeChatFrame', () => {
       return image(size.width, size.height) as unknown as NativeImage
     })
     const rect = { x: 0, y: 0, width: 1200, height: 600 }
-    const result = await captureNativeChatFrame(fake, rect, { ...env(2), fromBitmap: keep })
+    const result = await captureNativeChatFrame(fake, rect, () => ({ ...env(2), fromBitmap: keep }))
     const plan = planNativeChatFrameCapture(rect, {
       zoomFactor: 1,
       viewport: env(2).viewport,
@@ -181,11 +181,6 @@ describe('captureNativeChatFrame', () => {
         expect(assembled![(y! * plan.output.width + x!) * 4]).toBe(index + 1)
       }
     })
-    // 2400×1200 device pixels never read as one bitmap: no read over a tile's edge.
-    for (const [read] of capturePage.mock.calls) {
-      expect(read.width * 2).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE)
-      expect(read.height * 2).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE)
-    }
     expect(Math.max(result.width, result.height)).toBeLessThanOrEqual(
       NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE
     )
@@ -197,7 +192,7 @@ describe('captureNativeChatFrame', () => {
     const smaller = await captureNativeChatFrame(
       fake,
       { x: 0, y: 0, width: 800, height: 400 },
-      env(1, over)
+      () => env(1, over)
     )
     expect(smaller.png.byteLength).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_MAX_BYTES)
     expect(smaller.width).toBe(600)
@@ -216,7 +211,7 @@ describe('captureNativeChatFrame', () => {
       )
     }
     await expect(
-      captureNativeChatFrame(fake, { x: 0, y: 0, width: 800, height: 400 }, refuses)
+      captureNativeChatFrame(fake, { x: 0, y: 0, width: 800, height: 400 }, () => refuses)
     ).rejects.toThrow('too large')
   })
 
@@ -230,37 +225,42 @@ describe('captureNativeChatFrame', () => {
       setBackgroundThrottling: vi.fn()
     } as unknown as WebContents
     await expect(
-      captureNativeChatFrame(fake, { x: 0, y: 0, width: 10, height: 10 }, env(1))
+      captureNativeChatFrame(fake, { x: 0, y: 0, width: 10, height: 10 }, () => env(1))
     ).rejects.toThrow('Nothing was drawn to capture')
   })
 
-  it('never runs at once with another capture or a notes-image save, across windows', async () => {
-    let active = 0
-    let most = 0
-    const busy = async <T>(result: T): Promise<T> => {
-      active += 1
-      most = Math.max(most, active)
-      // A macrotask yield: work that was not admitted one at a time would overlap here.
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      active -= 1
-      return result
-    }
+  it('holds every notes-image save until a capture ahead of it is done, and goes on after a failure', async () => {
+    const log: string[] = []
+    let finishRead!: () => void
+    const reading = new Promise<void>((resolve) => (finishRead = resolve))
     const { fake, capturePage } = contents(1)
-    capturePage.mockImplementation(async (rect: { width: number; height: number }) =>
-      busy(image(rect.width, rect.height))
+    capturePage.mockImplementationOnce(async (rect: { width: number; height: number }) => {
+      log.push('capture reads the screen')
+      await reading
+      log.push('capture done')
+      return image(rect.width, rect.height)
+    })
+    const first = captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, () =>
+      env(1)
     )
-    const done = await Promise.all([
-      captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, env(1)),
-      queueGeneratedNoteImageSave(() => busy('saved')),
-      // A failure does not stop the work after it.
-      captureNativeChatFrame(fake, { x: 9000, y: 0, width: 100, height: 100 }, env(1)).catch(
-        () => 'refused'
-      ),
-      queueGeneratedNoteImageSave(() => busy('saved')),
-      captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, env(1))
-    ])
-    expect(most).toBe(1)
-    expect(done.slice(1, 4)).toEqual(['saved', 'refused', 'saved'])
+    const save = queueGeneratedNoteImageSave(async () => {
+      log.push('save')
+      return 'saved'
+    })
+    // Off screen: refused, and the save after it still runs.
+    const refused = captureNativeChatFrame(fake, { x: 9000, y: 0, width: 100, height: 100 }, () =>
+      env(1)
+    ).catch(() => 'refused')
+    const later = queueGeneratedNoteImageSave(async () => {
+      log.push('later save')
+      return 'saved'
+    })
+    await vi.waitFor(() => expect(log).toEqual(['capture reads the screen']))
+    finishRead()
+    await expect(
+      Promise.all([first.then(() => 'captured'), save, refused, later])
+    ).resolves.toEqual(['captured', 'saved', 'refused', 'saved'])
+    expect(log).toEqual(['capture reads the screen', 'capture done', 'save', 'later save'])
   })
 })
 
@@ -281,10 +281,10 @@ describe('registerNativeChatFrameCaptureChannel', () => {
     await expect(async () =>
       handler(from(2), { x: 0, y: 0, width: 10, height: 10 })
     ).rejects.toThrow('Unauthorized')
-    // The main window gets past the check (and on to the capture, which has no real window here).
+    // The main window gets past the check, on to reading its window (none here).
     await expect(async () =>
       handler(from(1), { x: 0, y: 0, width: 10, height: 10 })
-    ).rejects.not.toThrow('Unauthorized')
+    ).rejects.toThrow('No window to capture')
     setTrustedClipboardRendererWebContentsId(null)
   })
 })

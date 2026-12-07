@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { groupNativeChatNotesByFrame } from '../native-chat-media-notes'
 import { nativeChatMediaBytesHeld } from '../native-chat-media-ledger'
 import {
@@ -78,6 +78,9 @@ describe('video note times', () => {
     // A length, but no range reads: it only plays from the start.
     expect(nativeChatVideoSeeksWhole(video(12, ranges()))).toBe(false)
     expect(nativeChatVideoSeeksWhole(video(12, ranges([0, 3])))).toBe(false)
+    // The whole length, but with a hole: a frame in it can't be reached.
+    expect(nativeChatVideoSeeksWhole(video(12, ranges([0, 4], [6, 12])))).toBe(false)
+    expect(nativeChatVideoSeeksWhole(video(12, ranges([0, 6], [6, 12])))).toBe(true)
     expect(nativeChatVideoSeeksWhole(video(Number.POSITIVE_INFINITY, ranges([0, 3])))).toBe(false)
   })
 
@@ -93,7 +96,14 @@ describe('video note times', () => {
     const element = document.createElement('video')
     Object.defineProperty(element, 'readyState', { value: 1 })
     expect(nativeChatVideoHasCurrentFrame(element)).toBe(false)
-    await expect(nativeChatVideoCurrentFrameReady(element, 10)).resolves.toBe(false)
+    vi.useFakeTimers()
+    try {
+      const ready = nativeChatVideoCurrentFrameReady(element, 10)
+      vi.advanceTimersByTime(10)
+      await expect(ready).resolves.toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -187,7 +197,11 @@ describe('NativeChatVideoSnapshots', () => {
     // Dropping a frame gives its bytes back at once (the newest, frame 2, stays as the spare).
     first.prune([0])
     expect(nativeChatMediaBytesHeld().frames).toBe(3 * quarter)
+    // Closed while a hand-off still draws from its frames: they keep their share until it ends.
+    const handOff = first.hold()
     first.leave()
+    expect(nativeChatMediaBytesHeld().frames).toBe(3 * quarter)
+    handOff()
     expect(nativeChatMediaBytesHeld().frames).toBe(quarter)
     expect(second.add(sized(1, 2 * quarter), [0, 1])).toBe(true)
   })

@@ -49,6 +49,10 @@ export class NativeChatVideoSnapshots {
   private readonly frames: NativeChatVideoSnapshot[] = []
   /** This viewer's share of the window's media ledger: exactly the bytes of the frames it keeps. */
   private reservation: (() => void) | null = null
+  /** The viewer has closed. */
+  private left = false
+  /** Hand-offs reading these frames now. */
+  private holds = 0
 
   find(time: number): NativeChatVideoSnapshot | undefined {
     return this.frames.find((frame) => nativeChatSameVideoFrame(frame.time, time))
@@ -81,11 +85,31 @@ export class NativeChatVideoSnapshots {
     this.reserve()
   }
 
-  /** The viewer closed: its share of the ledger goes back now. The frames stay readable for a
-   *  hand-off that outlives the viewer (it closed mid-hand-off), and are freed with it. */
+  /** The viewer closed. Its share of the ledger goes back once no hand-off reads these frames: one
+   *  that outlives the viewer (it closed mid-hand-off) keeps them, and their share, until it ends. */
   leave(): void {
-    this.reservation?.()
-    this.reservation = null
+    this.left = true
+    this.releaseIfDone()
+  }
+
+  /** A hand-off is reading these frames: they and their share stay until the returned end runs. */
+  hold(): () => void {
+    this.holds += 1
+    let ended = false
+    return () => {
+      if (!ended) {
+        ended = true
+        this.holds -= 1
+        this.releaseIfDone()
+      }
+    }
+  }
+
+  private releaseIfDone(): void {
+    if (this.left && this.holds === 0) {
+      this.reservation?.()
+      this.reservation = null
+    }
   }
 
   /** Takes exactly the kept frames' bytes from the ledger; false when they don't fit. */
@@ -150,7 +174,16 @@ export function nativeChatVideoSeeksWhole(
     return false
   }
   // A frame's worth of slack at either end, which containers round differently.
-  return ranges.start(0) <= 0.05 && ranges.end(ranges.length - 1) >= video.duration - 0.05
+  if (ranges.start(0) > 0.05 || ranges.end(ranges.length - 1) < video.duration - 0.05) {
+    return false
+  }
+  // And no gap inside: a frame in a hole between two ranges can't be moved to.
+  for (let index = 1; index < ranges.length; index += 1) {
+    if (ranges.start(index) > ranges.end(index - 1) + 0.05) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Moves `video` to `time` and resolves once that frame is on screen. */

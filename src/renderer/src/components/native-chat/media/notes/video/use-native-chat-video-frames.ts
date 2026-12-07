@@ -59,6 +59,9 @@ async function captureVideoFrame({
       // A seek still decoding shows the previous picture, and a first frame still loading shows
       // none: the capture waits for the picture at this time.
       const pending = video.current
+      // The element and file this capture was asked for: a wait that ends on another file's
+      // picture (the source swapped while it decoded) is not this request's frame.
+      const source = pending?.currentSrc
       if (
         pending &&
         !(
@@ -70,11 +73,12 @@ async function captureVideoFrame({
       }
       const element = onFrame()
       const target = layer.current
-      if (!captureFrame || !element || !target) {
+      if (!captureFrame || !element || !target || element !== pending) {
         return 'failed'
       }
-      // The same file throughout: a source swapped mid-capture is another video's picture.
-      const source = element.currentSrc
+      if (element.currentSrc !== source) {
+        return 'failed'
+      }
       const rect = frameRect(target)
       const showOverlays = hideNativeChatCaptureOverlays()
       let shot: Awaited<ReturnType<typeof captureFrame>>
@@ -128,6 +132,7 @@ export function useNativeChatVideoFrames({
   /** The frame at `time` is held, capturing it now if it isn't. */
   ensure: (time: number) => Promise<NativeChatVideoCaptureResult>
   frame: NativeChatNotesFrameSource
+  hold: () => () => void
 } {
   const snapshots = useRef(new NativeChatVideoSnapshots())
   const [capturing, setCapturing] = useState(false)
@@ -190,5 +195,7 @@ export function useNativeChatVideoFrames({
     return { image, width: image.width, height: image.height, release: () => image.close() }
   }, [])
 
-  return { capturing, ensure, frame }
+  // A hand-off reading these frames keeps them, and their share of the ledger, until it ends.
+  const hold = useCallback((): (() => void) => snapshots.current.hold(), [])
+  return { capturing, ensure, frame, hold }
 }
