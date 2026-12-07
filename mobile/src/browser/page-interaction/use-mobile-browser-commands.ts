@@ -219,7 +219,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     return async (text: string) => {
       if (typeof fieldToken !== 'string') {
         reportTypingFailure(false)
-        return false
+        // The paste was skipped before insertion, so the input queue can keep the keyboard open.
+        return true
       }
       return sendText(text, fieldToken)
     }

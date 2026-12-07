@@ -214,10 +214,10 @@ export function useMobileBrowserLiveTyping({
           if (ready.text === null) {
             onClipboardError()
           }
-          if (!ready.text) {
+          if (!ready.text || !ready.insert) {
             return true
           }
-          return ready.insert ? ready.insert(ready.text) : false
+          return ready.insert(ready.text)
         }
       }
     ])
