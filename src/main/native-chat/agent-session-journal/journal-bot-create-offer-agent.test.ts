@@ -8,8 +8,11 @@ import {
 } from '../../../shared/bots/bot-proposal'
 import {
   BOT_CREATE_OFFER_COPY,
-  botCreateOfferAgent
+  botCreateOfferAgent,
+  botCreateOfferLaunchLine
 } from '../../../shared/bots/bot-create-offer-view'
+import { newBotRecord } from '../../bots/bot-new-record'
+import { botStartOptions } from '../../bots/bot-start-options'
 import { storedItemBody } from './durable-rows/journal-storage-schema'
 
 // The body as it comes back from the journal's storage, which keeps only the keys it declares.
@@ -93,5 +96,127 @@ describe('a card that names no agent', () => {
         warning: null
       }
     )
+    expect(
+      proposalCreateParams(read!.proposal, 'codex', { templatePackages: true })
+    ).not.toHaveProperty('launch')
+  })
+})
+
+describe('a card with model and effort launch settings', () => {
+  const launchOffer = {
+    botId: 'proposer',
+    offerId: 'offer-launch',
+    proposal: {
+      name: 'Design critic',
+      purpose: 'Reviews designs.',
+      agent: 'claude' as const,
+      launch: { model: 'sonnet', options: { effort: 'high' } }
+    },
+    offeredAt: 1
+  }
+
+  it('uses a launch-only envelope so older clients cannot drop launch, and persists through bot creation into initial chat options', () => {
+    const body = botCreateOfferBody(launchOffer, 'Builder')
+    expect('botCreateOffer' in body).toBe(false)
+    expect('botCreateOfferWithAgent' in body).toBe(false)
+    expect('botCreateOfferWithLaunch' in body).toBe(true)
+    expect(body.text).toBe(
+      'Builder suggests a new bot, Design critic: Reviews designs. It would run on Claude (Sonnet, High effort). Create it from New bot in Orca.'
+    )
+
+    const read = botCreateOfferOf(stored(body))
+    expect(read?.proposal.launch).toEqual({ model: 'sonnet', options: { effort: 'high' } })
+    expect(botCreateOfferLaunchLine(read!.proposal, proposer.agent, say)).toBe(
+      'Model: Sonnet · High effort'
+    )
+
+    const createParams = proposalCreateParams(read!.proposal, 'claude', { templatePackages: true })
+    expect(createParams.launch).toEqual({ model: 'sonnet', options: { effort: 'high' } })
+
+    const created = newBotRecord(createParams, 1)
+    expect(created.launch).toEqual({ model: 'sonnet', options: { effort: 'high' } })
+    expect(botStartOptions(() => undefined, created, false)).toEqual({
+      model: 'sonnet',
+      effort: 'high'
+    })
+  })
+
+  it('drops proposal launch when switching to another agent or when caller owns launch', () => {
+    expect(
+      proposalCreateParams(launchOffer.proposal, 'codex', { templatePackages: true })
+    ).not.toHaveProperty('launch')
+    expect(
+      proposalCreateParams(launchOffer.proposal, 'claude', {
+        templatePackages: true,
+        omitProposalLaunch: true
+      })
+    ).not.toHaveProperty('launch')
+  })
+
+  it('preserves launch for an inherited agent and drops it when switching away from the proposer agent', () => {
+    const inherited = {
+      name: 'Design critic',
+      purpose: 'Reviews designs.',
+      launch: { model: 'sonnet', options: { effort: 'high' } }
+    }
+    expect(
+      proposalCreateParams(inherited, 'claude', {
+        templatePackages: true,
+        proposalAgent: 'claude'
+      }).launch
+    ).toEqual({ model: 'sonnet', options: { effort: 'high' } })
+    expect(
+      proposalCreateParams(inherited, 'codex', {
+        templatePackages: true,
+        proposalAgent: 'claude'
+      })
+    ).not.toHaveProperty('launch')
+    // Fail closed when neither proposal.agent nor target.proposalAgent identifies the owning agent.
+    expect(
+      proposalCreateParams(inherited, 'claude', { templatePackages: true })
+    ).not.toHaveProperty('launch')
+  })
+
+  it('rejects invalid launch requests in BotCreateOfferRequest', () => {
+    const base = { callerSessionId: 's', name: 'Design critic', purpose: 'Reviews designs.' }
+    expect(BotCreateOfferRequest.safeParse({ ...base, launch: {} }).success).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({ ...base, launch: { options: { effort: 'high' } } }).success
+    ).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({
+        ...base,
+        agent: 'claude',
+        launch: { model: 'sonnet', options: { fastMode: 'true' } }
+      }).success
+    ).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({
+        ...base,
+        agent: 'claude',
+        launch: { model: ' sonnet ' }
+      }).success
+    ).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({
+        ...base,
+        agent: 'claude',
+        launch: { model: 'sonnet', options: { effort: ' high ' } }
+      }).success
+    ).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({
+        ...base,
+        agent: 'claude',
+        launch: { model: 'haiku', options: { effort: 'high' } }
+      }).success
+    ).toBe(false)
+    expect(
+      BotCreateOfferRequest.safeParse({
+        ...base,
+        agent: 'claude',
+        launch: { model: 'sonnet', options: { effort: 'high' } }
+      }).success
+    ).toBe(true)
   })
 })

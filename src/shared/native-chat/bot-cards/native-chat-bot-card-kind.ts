@@ -4,6 +4,7 @@
 import { parseNativeChatWebhookDirectiveLine } from '../visuals/native-chat-visual-directive'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
+  BOT_CREATE_OFFER_DESTINATION_LAUNCH_FRAME_KIND,
   BotCreateOfferSchema,
   type BotCreateOfferRecord
 } from '../../bots/bot-proposal'
@@ -22,7 +23,11 @@ export type NativeChatBotCardBlock = NativeChatBotCardFields &
 
 function readCreateOffer(block: NativeChatBotCardBlock): BotCreateOfferRecord | undefined {
   const frame = block.providerFrame
-  if (frame?.provider !== 'orca' || frame.kind !== BOT_CREATE_OFFER_DESTINATION_FRAME_KIND) {
+  if (
+    frame?.provider !== 'orca' ||
+    (frame.kind !== BOT_CREATE_OFFER_DESTINATION_FRAME_KIND &&
+      frame.kind !== BOT_CREATE_OFFER_DESTINATION_LAUNCH_FRAME_KIND)
+  ) {
     return block.botCreateOffer
   }
   try {
