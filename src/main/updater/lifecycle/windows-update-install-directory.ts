@@ -46,8 +46,10 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
 const UNINSTALLER_STAGING_DIRECTORY = /[\\/]ns[^\\/]*\.tmp[\\/]old-install$/i
 const WINDOWS_WELL_KNOWN_TEMP_ROOT = /(?:^|[\\/])(?:appdata[\\/]local|windows)[\\/]temp[\\/]/i
 
-function normalizeWindowsPath(path: string): string {
-  return path.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
+function normalizeWindowsPath(value: string): string {
+  // A bare drive ("c:") stays as is: win32.normalize would turn it into the drive-relative "c:.".
+  const resolved = !value || /^[a-z]:$/i.test(value) ? value : win32.normalize(value)
+  return resolved.replace(/\\+$/, '').toLowerCase()
 }
 
 function isPathWithinRoot(normalizedPath: string, root: string): boolean {

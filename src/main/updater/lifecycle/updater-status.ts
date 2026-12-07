@@ -47,8 +47,21 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
   protected cancelInFlightBackgroundUpdateCheck(options?: {
     includeUserInitiated?: boolean
   }): void {
+    // Local and pinned jumps settle through their own handlers, which also restore the release feed.
+    if (
+      this.activeUpdateSource !== 'release' ||
+      this.isPinnedBuildActive ||
+      this.localBuildSelectionInProgress ||
+      this.pinnedBuildSelectionInProgress
+    ) {
+      return
+    }
     const includeUserInitiated = options?.includeUserInitiated === true
-    const isUserInitiated = this.userInitiatedCheck || this.backgroundCheckPromotedToUserInitiated
+    // The checking status keeps a manual check's ownership after its result event clears userInitiatedCheck.
+    const isUserInitiated =
+      this.userInitiatedCheck ||
+      this.backgroundCheckPromotedToUserInitiated ||
+      (this.currentStatus.state === 'checking' && this.currentStatus.userInitiated === true)
     if (isUserInitiated && !includeUserInitiated) {
       return
     }
