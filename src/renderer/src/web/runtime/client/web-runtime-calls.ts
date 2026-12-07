@@ -99,11 +99,13 @@ async function probeRuntimeStatus(
   client: RuntimeClient,
   params: unknown,
   timeoutMs: number | undefined,
-  force?: true
+  force?: true,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<unknown>> {
   const epoch = client.connectionEpoch
   const response = await client.call('status.get', params, {
     timeoutMs,
+    signal,
     ...(force ? { force } : {})
   })
   const runtimeId = responseRuntimeId(response)
@@ -124,7 +126,7 @@ async function callPinnedToRuntime(
   callOptions?: { signal?: AbortSignal; onDispatched?: () => void }
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (method === 'status.get') {
-    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe)
+    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe, callOptions?.signal)
   }
   if (expectedEnvironmentRuntimeId === undefined) {
     return client.call(method, params, {
@@ -134,7 +136,7 @@ async function callPinnedToRuntime(
     })
   }
   if (probedConnections.get(client)?.epoch !== client.connectionEpoch) {
-    await probeRuntimeStatus(client, undefined, timeoutMs)
+    await probeRuntimeStatus(client, undefined, timeoutMs, undefined, callOptions?.signal)
   }
   const probed = probedConnections.get(client)
   if (probed?.runtimeId !== expectedEnvironmentRuntimeId) {
