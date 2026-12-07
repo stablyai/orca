@@ -111,6 +111,23 @@ export const overflowing = defineFixture({
   render: () => <TabWidthFixture count={12} />
 })
 
+export const crowded = defineFixture({
+  width: 1200,
+  render: () => (
+    <TabWidthFixture
+      count={18}
+      titles={[
+        'Voice mailbox setup',
+        'Onboarding flow',
+        'SideShift sync',
+        'SideShift billing',
+        'Android launch',
+        'Unapproved changes'
+      ]}
+    />
+  )
+})
+
 export const mixedTypes = defineFixture({
   width: 620,
   render: () => (
