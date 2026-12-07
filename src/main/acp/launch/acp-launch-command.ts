@@ -5,6 +5,7 @@ import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { readWindowsAppDataEnv } from '../../../shared/shell/command-resolution/windows-roaming-npm-dirs'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommand,
@@ -45,6 +46,7 @@ export function resolveAcpLaunchCommand(
   }
 ): StructuredAgentCommand & { version?: string } {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
+  const appDataEnv = readWindowsAppDataEnv(undefined, env)
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
@@ -53,7 +55,7 @@ export function resolveAcpLaunchCommand(
     resolveStructuredAgentCommand(
       spec.agent,
       settings,
-      { pathEnv: searchPath, homePath },
+      { pathEnv: searchPath, homePath, appDataEnv },
       {
         command: spec.command,
         ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
@@ -86,6 +88,7 @@ export async function resolveAcpLaunchCommandAsync(
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
+  const appDataEnv = readWindowsAppDataEnv(undefined, env)
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
@@ -94,7 +97,7 @@ export async function resolveAcpLaunchCommandAsync(
     resolveStructuredAgentCommandAsync(
       spec.agent,
       settings,
-      { pathEnv: searchPath, homePath },
+      { pathEnv: searchPath, homePath, appDataEnv },
       {
         command: spec.command,
         ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
@@ -203,7 +206,8 @@ export async function findHostProgram(
   const resolve = options?.resolveCommand ?? resolveCliCommandAsync
   const resolved = await resolve(command, {
     pathEnv: stripWslDriveMountDirs(combinedPath, guestMounts, isWslGuest),
-    ...(homePath ? { homePath } : {})
+    ...(homePath ? { homePath } : {}),
+    appDataEnv: readWindowsAppDataEnv(undefined, env)
   })
   if (!isAbsolute(resolved)) {
     return null
