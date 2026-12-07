@@ -194,17 +194,13 @@ export function earliestOtherCoolingDownAccountResetAt(
   settings: Partial<AccountSwitchSettings>,
   now: number,
   rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
-  model?: string,
-  turnEndedAt?: number
+  model?: string
 ): number | undefined {
   if (settings.automaticAccountSwitching !== true) {
     return undefined
   }
   const minUntil = <T>(items: readonly T[], resetFor: (item: T) => number | undefined) => {
-    if (items.length === 0) {
-      return undefined
-    }
-    let earliest = Number.POSITIVE_INFINITY
+    let earliest = items.length ? Number.POSITIVE_INFINITY : 0
     for (const item of items) {
       const until = resetFor(item)
       if (until === undefined) {
@@ -212,20 +208,14 @@ export function earliestOtherCoolingDownAccountResetAt(
       }
       earliest = Math.min(earliest, until)
     }
-    return Number.isFinite(earliest) ? earliest : undefined
+    return earliest > 0 && Number.isFinite(earliest) ? earliest : undefined
   }
   if (provider === 'claude' || provider === 'codex') {
-    if (
-      turnEndedAt !== undefined &&
-      turnEndedAt <= automaticAccountSwitchAfter(settings, provider)
-    ) {
-      return undefined
-    }
     const activeId = hostSelectionId(provider, settings)
-    const roster =
-      (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
     const paused = readPausedAccountIds(settings, provider)
-    const others = roster.filter(
+    const others = (
+      (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
+    ).filter(
       (a) =>
         a.id !== activeId &&
         !paused.has(a.id) &&
@@ -254,12 +244,6 @@ export function earliestOtherCoolingDownAccountResetAt(
     })
   }
   if (provider === 'antigravity') {
-    if (
-      turnEndedAt !== undefined &&
-      turnEndedAt <= automaticAccountSwitchAfter(settings, 'antigravity')
-    ) {
-      return undefined
-    }
     const accounts = rateLimits?.cachedAntigravityAccounts()
     if (!accounts || accounts.length < 2) {
       return undefined
@@ -292,9 +276,16 @@ export function earliestOtherCoolingDownAccountResetAt(
 
 export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
-  rateLimits: () => RateLimitService | null,
+  rateLimits: () => Pick<
+    RateLimitService,
+    'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+  > | null,
   updateSettings?: (patch: Partial<GlobalSettings>) => void
 ) {
+  const cache = new Map<
+    string,
+    { s: unknown; rl: unknown; rev: number; until: number; val?: number }
+  >()
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
@@ -310,14 +301,28 @@ export function usageLimitAutoContinueSwitchDeps(
       record: { provider: string; options?: { model?: string } },
       now: number,
       at?: number
-    ) =>
-      earliestOtherCoolingDownAccountResetAt(
-        record.provider,
-        settings(),
-        now,
-        rateLimits(),
-        record.options?.model,
-        at
-      )
+    ) => {
+      const [s, p] = [settings(), record.provider]
+      if (s.automaticAccountSwitching !== true) {
+        return undefined
+      }
+      if (p !== 'claude' && p !== 'codex' && p !== 'antigravity') {
+        return undefined
+      }
+      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+        return undefined
+      }
+      const rl = rateLimits()
+      const rev = rl?.cachedUsageRevision() ?? 0
+      const key = p === 'antigravity' ? `antigravity:${agyQuotaGroup(record.options?.model)}` : p
+      const hit = cache.get(key)
+      if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
+        return hit.val
+      }
+      const val = earliestOtherCoolingDownAccountResetAt(p, s, now, rl, record.options?.model)
+      const until = val ? Math.min(val, now + STALE_THRESHOLD_MS) : now + 10_000
+      cache.set(key, { s, rl, rev, until, val })
+      return val
+    }
   }
 }

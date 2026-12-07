@@ -45,11 +45,13 @@ function readLocalClaudeSwitchableEvidence(
   })
   const entry = { roster, promise }
   pendingClaude = entry
-  void promise.finally(() => {
-    if (pendingClaude === entry) {
-      pendingClaude = null
-    }
-  })
+  void promise
+    .finally(() => {
+      if (pendingClaude === entry) {
+        pendingClaude = null
+      }
+    })
+    .catch(() => undefined)
   return promise
 }
 

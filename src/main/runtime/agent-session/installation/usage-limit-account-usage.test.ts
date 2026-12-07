@@ -11,7 +11,10 @@ import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/man
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { structuredStatusSummariesEqual } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
-import { earliestOtherCoolingDownAccountResetAt } from './usage-limit-account-usage'
+import {
+  earliestOtherCoolingDownAccountResetAt,
+  usageLimitAutoContinueSwitchDeps
+} from './usage-limit-account-usage'
 
 const NOW = 1_700_000_000_000
 
@@ -262,5 +265,64 @@ describe('lowerSwitchFloorForCut', () => {
         turnEndedAt
       )
     ).toBeUndefined()
+  })
+})
+
+describe('usageLimitAutoContinueSwitchDeps', () => {
+  it('reuses cached switch-reset projection across repeated reads until settings or usage revision changes', () => {
+    let reads = 0
+    let rev = 1
+    let currentSettings = {
+      automaticAccountSwitching: true,
+      activeClaudeManagedAccountId: 'acct-1',
+      claudeManagedAccounts: [
+        {
+          id: 'acct-1',
+          email: 'a@example.test',
+          managedAuthPath: '/tmp/a1',
+          authMethod: 'subscription-oauth' as const,
+          createdAt: NOW,
+          updatedAt: NOW,
+          lastAuthenticatedAt: NOW
+        },
+        {
+          id: 'acct-2',
+          email: 'b@example.test',
+          managedAuthPath: '/tmp/a2',
+          authMethod: 'subscription-oauth' as const,
+          createdAt: NOW,
+          updatedAt: NOW,
+          lastAuthenticatedAt: NOW
+        }
+      ],
+      accountCooldowns: { claude: { 'acct-2': NOW + 600_000 } }
+    }
+    const rl = {
+      cachedAccountUsage: () => {
+        reads += 1
+        return new Map()
+      },
+      cachedAntigravityAccounts: () => [],
+      cachedUsageRevision: () => rev
+    }
+    const deps = usageLimitAutoContinueSwitchDeps(
+      () => currentSettings,
+      () => rl
+    )
+    for (let i = 0; i < 100; i += 1) {
+      expect(deps.earliestSwitchResetAt({ provider: 'claude' }, NOW)).toBe(NOW + 600_000)
+    }
+    expect(reads).toBe(1)
+
+    rev = 2
+    expect(deps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 10_000)).toBe(NOW + 600_000)
+    expect(reads).toBe(2)
+
+    currentSettings = {
+      ...currentSettings,
+      accountCooldowns: { claude: { 'acct-2': NOW + 300_000 } }
+    }
+    expect(deps.earliestSwitchResetAt({ provider: 'claude' }, NOW + 10_000)).toBe(NOW + 300_000)
+    expect(reads).toBe(3)
   })
 })

@@ -282,6 +282,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return this.antigravityAccounts
   }
 
+  cachedUsageRevision(): number {
+    return this.usagePublication.revision
+  }
+
   async getState(): Promise<RateLimitState> {
     return (await this.getStateForAccountStream()).rateLimits
   }
