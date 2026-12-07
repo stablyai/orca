@@ -200,7 +200,7 @@ function readOrcaJournalSessionSync(
           path: buildOrcaJournalSessionPath(args.dbPath, args.orcaSessionId),
           mtimeMs,
           modifiedAt: new Date(mtimeMs).toISOString(),
-          sizeBytes: Math.max(0, Number(header.last_sequence ?? 0))
+          revision: Math.max(0, Number(header.last_sequence ?? 0))
         },
         sessionId: nativeId,
         messages: args.messages

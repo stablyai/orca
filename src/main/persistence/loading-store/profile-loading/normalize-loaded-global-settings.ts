@@ -3,6 +3,7 @@ import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/nat
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
@@ -37,6 +38,7 @@ import { normalizeWslHostsDefaultOn } from '../../../../shared/remote-runtime/ws
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
+import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -217,9 +219,14 @@ export function normalizeLoadedGlobalSettings(
       seedDefaults: true
     }),
     allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
+      claude: parsed.settings?.claudeManagedAccounts,
+      codex: parsed.settings?.codexManagedAccounts
+    }),
     notifications: normalizedNotifications,
     sourceControlAi: migratedSourceControlAi,
     sourceControlGroupOrder: normalizedSourceControlGroupOrder,
+    giteaApiBaseUrl: normalizeGiteaApiBaseUrlSetting(parsed.settings?.giteaApiBaseUrl),
     // Refresh the legacy projection for rollback builds that still read commitMessageAi.
     commitMessageAi: projectSourceControlAiToLegacyCommitMessageAi(
       migratedSourceControlAi,

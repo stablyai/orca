@@ -201,18 +201,12 @@ export function createAcpModelCatalogProbe(
                       operation,
                       selectedModels,
                       model,
-                      spec.dialect.effortChangesModel ? ready : undefined,
-                      (result) =>
-                        publish?.(
-                          {
-                            ...result,
-                            models: [...result.models],
-                            attemptedModels: [...result.attemptedModels],
-                            origin: 'probe',
-                            complete: false
-                          },
-                          true
-                        ),
+                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
+                        ? ready
+                        : undefined,
+                      publish
+                        ? (result) => publish({ ...result, origin: 'probe', complete: false }, true)
+                        : undefined,
                       publish?.defer && publish.demanded
                         ? {
                             defer: (read, known) =>
