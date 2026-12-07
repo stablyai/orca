@@ -162,3 +162,20 @@ export function resolveLinkOpenSidePlacement(input: {
     ? { split: { sourceGroupId, splitDirection: 'right', activate: false } }
     : { groupId: sourceGroupId }
 }
+
+export function resolveWorkspaceLinkOpenSidePlacement(
+  state: {
+    layoutByWorktree?: Record<string, TabGroupLayoutNode | undefined>
+    groupsByWorktree?: Record<string, readonly Pick<TabGroup, 'id' | 'activeTabId'>[]>
+    settings?: { openLinksInAppInSplit?: boolean } | null
+  },
+  worktreeId: string,
+  sourceGroupId: string | undefined
+): { groupId: string } | { split: TabSplitTarget } | null {
+  return resolveLinkOpenSidePlacement({
+    layout: state.layoutByWorktree?.[worktreeId],
+    groups: state.groupsByWorktree?.[worktreeId] ?? [],
+    sourceGroupId,
+    allowSplit: state.settings?.openLinksInAppInSplit !== false
+  })
+}
