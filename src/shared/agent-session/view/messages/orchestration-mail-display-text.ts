@@ -61,17 +61,10 @@ export function orchestrationMailDisplayText(
       continue
     }
     const fieldText = text.slice(start, Math.min(end, limit))
-    if (!fieldText) {
-      continue
-    }
-    const value =
-      field === 'subject'
-        ? collapseRepeatedReplyPrefixes(fieldText)
-        : field === 'payload'
-          ? mailPayloadDisplayText(fieldText, end > limit)
-          : fieldText
-    if (value) {
-      parts.push(value)
+    const value = field === 'subject' ? collapseRepeatedReplyPrefixes(fieldText) : fieldText
+    const shown = value && field === 'payload' ? mailPayloadDisplayText(value) : value
+    if (shown) {
+      parts.push(shown)
     }
   }
   return parts.join('\n\n') + (shortened ? '\n\n…' : '')

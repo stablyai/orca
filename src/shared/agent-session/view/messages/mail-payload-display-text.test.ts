@@ -99,24 +99,11 @@ describe('mail payload on a message card', () => {
     ])
   })
 
-  it('hides a request cut by a shortened message, but keeps a cut payload that is not one', () => {
-    const shown = (payload: string, keep: number): string | undefined => {
-      const { text, mail } = banner('msg_aaaaaaaaaaaa', payload)
-      return orchestrationMailDisplayText(
-        `${text.slice(0, mail.content!.payload![0] + keep)}…`,
-        mail,
-        true
-      )
-    }
-    const withImages = `${AGENT_REQUEST.slice(0, -1)},"images":["img_1","img_2"]}`
-    const hidden = 'Where is the guide\n\nPlease answer.\n\n…'
-    expect([
-      shown(AGENT_REQUEST, 30),
-      shown(AGENT_REQUEST, 47),
-      shown(withImages, AGENT_REQUEST.length + 14)
-    ]).toEqual([hidden, hidden, hidden])
-    expect(shown('{"botRequest":not-json and a long tail of plain text', 30)).toBe(
-      `Where is the guide\n\nPlease answer.\n\n${fenced('{"botRequest":not-json and a l')}\n\n…`
+  it('keeps a payload cut by a shortened message visible', () => {
+    const { text, mail } = banner('msg_aaaaaaaaaaaa', AGENT_REQUEST)
+    const cut = `${text.slice(0, mail.content!.payload![0] + 30)}…`
+    expect(orchestrationMailDisplayText(cut, mail, true)).toBe(
+      `Where is the guide\n\nPlease answer.\n\n${fenced(AGENT_REQUEST.slice(0, 30))}\n\n…`
     )
   })
 })
