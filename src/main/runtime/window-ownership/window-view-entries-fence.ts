@@ -58,53 +58,66 @@ export function fenceWindowSessionEntriesPatch(
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
-  const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
-  const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
-    rawIncomingTabsSet
-  )
-    ? Object.fromEntries(
-        Object.entries(rawIncomingTabsSet).filter(
-          (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
-            Array.isArray(entry[1])
-        )
+  let ownedTabIdsCache: Set<string> | null = null
+  const ownsTab = (tabId: string): boolean => {
+    if (ownedTabIdsCache === null) {
+      const rawIncomingTabsSet = incoming.entries.tabsByWorktree?.set
+      const incomingEntryTabs: WorkspaceSessionState['tabsByWorktree'] | undefined = isPlainRecord(
+        rawIncomingTabsSet
       )
-    : undefined
-  const incomingTabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined =
-    incoming.fields.tabsByWorktree || incomingEntryTabs
-      ? {
-          ...incoming.fields.tabsByWorktree,
-          ...incomingEntryTabs
-        }
-      : undefined
-  const { ownedTabIds } = collectOwnedTabAndLeafIds(
-    stored,
-    ownerOf,
-    senderWindowKey,
-    partition,
-    incomingTabsByWorktree
-  )
-  const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
-  const classifyMarkdownFile = createMarkdownFileOwnershipClassifier(
-    stored,
-    incoming.fields,
-    ownerOf,
-    senderWindowKey,
-    partition
-  )
+        ? Object.fromEntries(
+            Object.entries(rawIncomingTabsSet).filter(
+              (entry): entry is [string, WorkspaceSessionState['tabsByWorktree'][string]] =>
+                Array.isArray(entry[1])
+            )
+          )
+        : undefined
+      const incomingTabsByWorktree: WorkspaceSessionState['tabsByWorktree'] | undefined =
+        incoming.fields.tabsByWorktree || incomingEntryTabs
+          ? {
+              ...incoming.fields.tabsByWorktree,
+              ...incomingEntryTabs
+            }
+          : undefined
+      ownedTabIdsCache = collectOwnedTabAndLeafIds(
+        stored,
+        ownerOf,
+        senderWindowKey,
+        partition,
+        incomingTabsByWorktree
+      ).ownedTabIds
+    }
+    return ownedTabIdsCache.has(tabId)
+  }
+  let markdownClassifierCache: ReturnType<typeof createMarkdownFileOwnershipClassifier> | null =
+    null
+  const isNonForeignMarkdownFile = (fileId: string): boolean => {
+    markdownClassifierCache ??= createMarkdownFileOwnershipClassifier(
+      stored,
+      incoming.fields,
+      ownerOf,
+      senderWindowKey,
+      partition
+    )
+    return markdownClassifierCache(fileId) !== 'foreign'
+  }
 
+  const hasFields = Object.keys(incoming.fields).length > 0
   const {
     patch: fencedFields,
     windowViewUpdate,
     rejectedForeignWrite: fieldsRejected
-  } = fenceWindowSessionPatch(
-    stored,
-    incoming.fields,
-    hostId,
-    senderWindowKey,
-    ownerOf,
-    hasSecondaryClaims,
-    closeIntentProvenance
-  )
+  } = hasFields
+    ? fenceWindowSessionPatch(
+        stored,
+        incoming.fields,
+        hostId,
+        senderWindowKey,
+        ownerOf,
+        hasSecondaryClaims,
+        closeIntentProvenance
+      )
+    : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
   let rejectedForeignWrite = fieldsRejected
   const fencedEntries: WorkspaceSessionEntriesPatch['entries'] = {}
   for (const [field, diff] of Object.entries(incoming.entries)) {
@@ -143,7 +156,7 @@ export function fenceWindowSessionEntriesPatch(
           : field === 'localOnlyScrollbackByTabId' || field === 'terminalLayoutsByTabId'
             ? ownsTab
             : field === 'markdownFrontmatterVisible'
-              ? (fileId: string) => classifyMarkdownFile(fileId) !== 'foreign'
+              ? isNonForeignMarkdownFile
               : null
     if (!keepKey) {
       Object.assign(fencedEntries, { [field]: diff })
