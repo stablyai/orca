@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { parseAntigravityLevelModelId } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type {
   AcpConversationBackend,
   AcpConversationBackendLaunch,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
+import { acpEffortOption, acpSelectByCategory } from '../acp/options/acp-select-choices'
+import type { SessionConfigOption } from '../acp/generated/acp-protocol.generated'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
@@ -105,6 +108,28 @@ function resumeModelInventory(response: Parameters<AcpConversationBackend['recor
   return { ids: modelSelectOptionIds(option), current: option?.currentValue }
 }
 
+function confirmsGroupedResumeModel(
+  model: string,
+  response: Parameters<AcpConversationBackend['record']>[1],
+  configOptions: readonly SessionConfigOption[],
+  resolvedModel: string | undefined
+): boolean {
+  if (!response.models || response.models.currentModelId !== model || !resolvedModel) {
+    return false
+  }
+  const variant = parseAntigravityLevelModelId(model)
+  const initial = response.configOptions ?? []
+  // agy can report a display-name alias and effort alongside the active variant ID on resume.
+  return (
+    variant?.separator === ':' &&
+    !response.models.availableModels.some(({ modelId }) => modelId === resolvedModel) &&
+    acpSelectByCategory(initial, 'model')?.currentValue === resolvedModel &&
+    acpSelectByCategory(configOptions, 'model')?.currentValue === resolvedModel &&
+    acpEffortOption(initial)?.currentValue === variant.level &&
+    acpEffortOption(configOptions)?.currentValue === variant.level
+  )
+}
+
 function replacementReasonBeforeResume(
   cursor: string | undefined,
   launch: AcpConversationBackendLaunch
@@ -164,8 +189,17 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
       ids.length && ((model && !ids.includes(model)) || (current && !ids.includes(current)))
     )
   },
-  offeredResumeModel: (cursor, response) => {
+  resumeModel: (cursor, response, options) => {
     const model = readAgyConversationBackend(cursor)?.model
-    return model && resumeModelInventory(response).ids.includes(model) ? model : undefined
+    if (!model || !resumeModelInventory(response).ids.includes(model)) {
+      return undefined
+    }
+    const current = options.concreteModelId()
+    return {
+      model,
+      confirmed:
+        current === model ||
+        confirmsGroupedResumeModel(model, response, options.configOptions, current)
+    }
   }
 }

@@ -3,12 +3,117 @@ import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-sess
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import {
+  buildAcpHandshakeLink,
+  completeAcpHandshakeLink,
+  syncAcpResumeCursor
+} from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+it.each([
+  ['the saved variant is active', 'copilot/gemini-4-neon:low', 'low', 'low', 'unchanged'],
+  ['a different variant is active', 'copilot/gemini-4-neon:high', 'high', 'high', 'restored'],
+  ['the reported effort disagrees', 'copilot/gemini-4-neon:low', 'high', 'high', 'rejected'],
+  ['the effort changes during setup', 'copilot/gemini-4-neon:low', 'low', 'high', 'rejected'],
+  ['the write drops the model select', 'copilot/gemini-4-neon:low', 'low', 'high', 'model-missing']
+])(
+  'checks grouped Antigravity model proof when %s',
+  async (_, active, initial, latest, outcome) => {
+    const saved = 'copilot/gemini-4-neon:low'
+    const configOptions = (effort: string) => [
+      {
+        id: 'model',
+        category: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon-·-copilot',
+        options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+      },
+      {
+        id: 'thought_level',
+        category: 'thought_level',
+        name: 'Thought Level',
+        type: 'select' as const,
+        currentValue: effort,
+        options: [
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' }
+        ]
+      }
+    ]
+    const response = {
+      models: {
+        currentModelId: active,
+        availableModels: [
+          { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+          { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+        ]
+      },
+      configOptions: configOptions(initial)
+    }
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(response)
+    options.adoptConfigOptions(configOptions(latest))
+    const opened = completeAcpHandshakeLink(
+      {
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          command: 'agy',
+          prefixArgs: [],
+          args: ['acp'],
+          cwd: '/tmp',
+          env: {},
+          envToDelete: [],
+          fullAccess: false,
+          resume: {
+            sessionId: 'native-grouped',
+            key: 'k',
+            cwd: '/tmp',
+            cursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}',
+            mayBeUnsaved: async () => false,
+            lossKeys: []
+          }
+        },
+        connection: {
+          setConfigOption: async (id, value) => {
+            if (outcome === 'unchanged') {
+              throw new Error('the running model should not be reset')
+            }
+            if (id !== 'model' || value !== saved) {
+              throw new Error('unexpected model write')
+            }
+            if (outcome === 'restored') {
+              return { configOptions: [{ ...configOptions('low')[0]!, currentValue: value }] }
+            }
+            return { configOptions: outcome === 'model-missing' ? [] : configOptions('high') }
+          },
+          setModel: async () => ({})
+        },
+        options,
+        acquire: { fence: 2 },
+        deps: {},
+        signal: new AbortController().signal
+      },
+      { kind: 'resume', sessionId: 'native-grouped', response },
+      null
+    )
+    if (outcome === 'rejected' || outcome === 'model-missing') {
+      await expect(opened).rejects.toThrow(`antigravity did not restore the saved model ${saved}`)
+      return
+    }
+    await expect(opened).resolves.toMatchObject({
+      link: { origin: 'resumed', handle: { nativeId: 'native-grouped' } },
+      resumeCursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+    })
+    if (outcome === 'restored') {
+      expect(options.concreteModelId()).toBe(saved)
+    }
+  }
+)
 
 describe('mid-session ACP resumeCursor sync', () => {
   it('syncs resumeCursor.model on model and effort switches so cold resume keeps B when A leaves catalog', async () => {

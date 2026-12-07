@@ -11,6 +11,7 @@ import {
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
+import { acpSelectByCategory } from './acp-select-choices'
 import { applyAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
@@ -31,7 +32,7 @@ type AcpResumeCursorSession = Pick<
 export async function completeAcpHandshakeLink(
   input: {
     launch: AcpStructuredLaunch
-    connection: AcpStructuredConnection
+    connection: Pick<AcpStructuredConnection, 'kept' | 'setConfigOption' | 'setModel'>
     options: AcpStructuredOptions
     acquire: { fence: number }
     deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'now' | 'mintLinkId'>
@@ -47,22 +48,28 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  const restoredModel =
+  const resumeModel =
     !kept && started.kind !== 'new'
-      ? backend?.offeredResumeModel?.(launch.resume?.cursor, started.response)
+      ? backend?.resumeModel?.(launch.resume?.cursor, started.response, options)
       : undefined
-  if (restoredModel && options.concreteModelId() !== restoredModel) {
+  if (resumeModel && !resumeModel.confirmed) {
+    const { model } = resumeModel
+    const writesConfig = acpSelectByCategory(options.configOptions, 'model') !== null
     await applyAcpSessionOption(
       { spec, connection, options },
-      { key: 'model', value: restoredModel },
+      { key: 'model', value: model },
       {
         agent: spec.agent,
         timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
         signal
       }
     )
-    if (options.concreteModelId() !== restoredModel) {
-      throw new Error(`${spec.agent} did not restore the saved model ${restoredModel}`)
+    // Without a model select, concreteModelId would fall back to the startup response.
+    if (
+      options.concreteModelId() !== model ||
+      (writesConfig && !acpSelectByCategory(options.configOptions, 'model'))
+    ) {
+      throw new Error(`${spec.agent} did not restore the saved model ${model}`)
     }
   }
   return buildAcpHandshakeLink({
@@ -71,7 +78,7 @@ export async function completeAcpHandshakeLink(
     launch,
     started,
     options,
-    restoredModel,
+    restoredModel: resumeModel?.model,
     takeover,
     fence: acquire.fence,
     now: (deps.now ?? Date.now)(),

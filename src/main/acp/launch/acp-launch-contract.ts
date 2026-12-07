@@ -19,6 +19,7 @@ import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
+import type { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
@@ -58,10 +59,11 @@ export type AcpConversationBackend = {
     launch: AcpConversationBackendLaunch
   ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
-  offeredResumeModel?(
+  resumeModel?(
     cursor: string | undefined,
-    response: AcpSessionStarted['response']
-  ): string | undefined
+    response: AcpSessionStarted['response'],
+    options: Pick<AcpStructuredOptions, 'configOptions' | 'concreteModelId'>
+  ): { model: string; confirmed: boolean } | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
