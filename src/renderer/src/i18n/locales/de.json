@@ -26489,6 +26489,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Noch kein Update"
+    },
     "installOnQuit": {
       "title": "Update bereit zur Installation",
       "summary": "Orca beenden. Nach der Installation erneut öffnen.",
