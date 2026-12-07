@@ -214,4 +214,40 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(affordance).not.toBeNull()
     expect(actions?.contains(affordance!)).toBe(true)
   })
+
+  it('does not expose role=button, tabIndex, or keyboard interception on empty non-collapsible headers', () => {
+    const toggleGroupWithScrollAnchor = vi.fn()
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({ toggleGroupWithScrollAnchor }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header).not.toBeNull()
+    expect(header?.getAttribute('role')).toBeNull()
+    expect(header?.getAttribute('tabindex')).toBeNull()
+    expect(container.querySelector('[role="button"]')).toBeNull()
+
+    const enterNotPrevented = fireEvent.keyDown(header!, { key: 'Enter' })
+    const spaceNotPrevented = fireEvent.keyDown(header!, { key: ' ' })
+    expect(enterNotPrevented).toBe(true)
+    expect(spaceNotPrevented).toBe(true)
+    expect(toggleGroupWithScrollAnchor).not.toHaveBeenCalled()
+  })
 })

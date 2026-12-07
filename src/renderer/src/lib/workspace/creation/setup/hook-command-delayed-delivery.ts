@@ -69,14 +69,26 @@ function ensurePendingHookCommandSubscription(): void {
   let previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(initial)
   let previousFolderWorkspaces = selectFolderWorkspaces(initial)
   let previousWorktreeLookup = initial.getKnownWorktreeById
+  let previousActiveWorktreeId = initial.activeWorktreeId
+  let previousActiveWorkspaceExecutionHostId = initial.activeWorkspaceExecutionHostId
+  let previousRepos = initial.repos
+  let previousProjectGroups = initial.projectGroups
+  let previousRuntimeEnvironments = initial.runtimeEnvironments
+  let previousRuntimeEnvironmentCatalogHydrated = initial.runtimeEnvironmentCatalogHydrated
   unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state) => {
-    // Only these slices/adapter lookup can change workspace existence or first-tab availability.
+    // Only these slices/adapter lookup can change workspace existence, route ownership, or first-tab availability.
     if (
       state.tabsByWorktree === previousTabsByWorktree &&
       selectWorktreesByRepo(state) === previousWorktreesByRepo &&
       selectDetectedWorktreesByRepo(state) === previousDetectedWorktreesByRepo &&
       selectFolderWorkspaces(state) === previousFolderWorkspaces &&
-      state.getKnownWorktreeById === previousWorktreeLookup
+      state.getKnownWorktreeById === previousWorktreeLookup &&
+      state.activeWorktreeId === previousActiveWorktreeId &&
+      state.activeWorkspaceExecutionHostId === previousActiveWorkspaceExecutionHostId &&
+      state.repos === previousRepos &&
+      state.projectGroups === previousProjectGroups &&
+      state.runtimeEnvironments === previousRuntimeEnvironments &&
+      state.runtimeEnvironmentCatalogHydrated === previousRuntimeEnvironmentCatalogHydrated
     ) {
       return
     }
@@ -85,6 +97,12 @@ function ensurePendingHookCommandSubscription(): void {
     previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(state)
     previousFolderWorkspaces = selectFolderWorkspaces(state)
     previousWorktreeLookup = state.getKnownWorktreeById
+    previousActiveWorktreeId = state.activeWorktreeId
+    previousActiveWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
+    previousRepos = state.repos
+    previousProjectGroups = state.projectGroups
+    previousRuntimeEnvironments = state.runtimeEnvironments
+    previousRuntimeEnvironmentCatalogHydrated = state.runtimeEnvironmentCatalogHydrated
     flushPendingHookCommandDeliveries()
   })
 }
