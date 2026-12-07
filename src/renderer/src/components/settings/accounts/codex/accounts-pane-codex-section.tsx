@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
 import { CodexLoginLinkNotice } from './CodexLoginLinkNotice'
+import { CodexBackendUsageSetting } from './codex-backend-usage-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ACCOUNTS_SECTION_IDS, getAccountsCodexSearchEntries } from '../accounts-search'
 import { renderCodexSystemDefaultButton } from './accounts-pane-codex-system-default'
@@ -272,6 +273,13 @@ export function renderCodexAccountsSection(
             />
           </div>
         </SearchableSetting>
+        {isRemoteAccountScope ? null : (
+          <CodexBackendUsageSetting
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            recordFeatureInteraction={model.recordFeatureInteraction}
+          />
+        )}
       </SettingsGroup>
     </div>
   )

@@ -7,6 +7,8 @@ export type CodexRateLimitFetchOptions = {
   readingAccount?: UsageReadingAccount
   /** Read HTTP usage only: app-server may refresh tokens of a login Orca has not selected. */
   backendUsageOnly?: boolean
+  /** Never call chatgpt.com backend endpoints; read usage through the Codex app-server only. */
+  backendRequestsDisabled?: boolean
   networkProxySettings?: NetworkProxySettings
   signal?: AbortSignal
 }

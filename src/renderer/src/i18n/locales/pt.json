@@ -4622,7 +4622,8 @@
           "wslKimiHomeUnavailable": "Diretório home do Kimi no WSL indisponível para {{distro}}",
           "kimiSessionExpiredLocal": "A sessão do Kimi expirou — execute kimi no computador em que o Orca está rodando e tente consultar o uso novamente.",
           "kimiSessionExpiredWsl": "A sessão do Kimi expirou — execute kimi dentro do WSL ({{distro}}) e tente consultar o uso novamente.",
-          "kimiSessionExpiredWslDefault": "A sessão do Kimi expirou — execute kimi na distribuição padrão do WSL e tente consultar o uso novamente."
+          "kimiSessionExpiredWslDefault": "A sessão do Kimi expirou — execute kimi na distribuição padrão do WSL e tente consultar o uso novamente.",
+          "codexBackendUsageDisabled": "O uso do Codex pelo ChatGPT está desativado nas configurações"
         }
       },
       "executionHostFacts": {
@@ -26493,7 +26494,12 @@
     "codex": {
       "usageSignInLabel": "Desconectado",
       "usageSignInMessage": "Entre para ver o uso.",
-      "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar."
+      "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar.",
+      "backendUsage": {
+        "title": "Uso do Codex pelo ChatGPT",
+        "description": "Usa seu login do Codex para ler do ChatGPT os períodos de uso, os créditos de redefinição e as contas inativas. Desative para ler o uso somente pela CLI do Codex.",
+        "about": "Sobre o uso do Codex pelo ChatGPT"
+      }
     },
     "managedData": {
       "description": "Adicione contas executando este comando em um terminal no host do Orca. A seleção se aplica a novos agentes iniciados explicitamente nesse host; relay SSH direto e agentes iniciados no WSL hospedado no Windows usam suas próprias credenciais.",

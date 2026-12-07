@@ -4015,7 +4015,8 @@
           "workspacesFetchFailed": "Не удалось получить рабочие пространства ({{status}})",
           "wslClaudeConfigUnavailable": "Конфигурация Claude в WSL недоступна для {{distro}}",
           "wslCodexHomeUnavailable": "Домашний каталог Codex в WSL недоступен для {{distro}}",
-          "wslKimiHomeUnavailable": "Домашний каталог Kimi в WSL недоступен для {{distro}}"
+          "wslKimiHomeUnavailable": "Домашний каталог Kimi в WSL недоступен для {{distro}}",
+          "codexBackendUsageDisabled": "Получение использования Codex через ChatGPT отключено в настройках"
         }
       }
     },
@@ -27596,7 +27597,12 @@
     "codex": {
       "usageSignInLabel": "Вход не выполнен",
       "usageSignInMessage": "Войдите, чтобы видеть использование.",
-      "usageSignInSettingsMessage": "Откройте «Настройки → Учётные записи», чтобы войти."
+      "usageSignInSettingsMessage": "Откройте «Настройки → Учётные записи», чтобы войти.",
+      "backendUsage": {
+        "title": "Использование Codex через ChatGPT",
+        "description": "Использует вход в Codex, чтобы получать из ChatGPT периоды использования, кредиты сброса и данные неактивных аккаунтов. Отключите, чтобы получать использование только через Codex CLI.",
+        "about": "Об использовании Codex через ChatGPT"
+      }
     },
     "managedData": {
       "description": "Добавляйте учётные записи этой командой в терминале сервера Orca. Выбор применяется к новым явным запускам агента на этом сервере; прямой SSH-ретранслятор и запуски WSL из Windows используют собственные учётные данные.",

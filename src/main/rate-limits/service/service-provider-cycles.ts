@@ -54,6 +54,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               : fetchCodexRateLimits({
                   codexHomePath,
                   readingAccount: codexHome.readingAccount,
+                  backendRequestsDisabled: !this.isCodexBackendUsageEnabled(),
                   networkProxySettings: this.networkProxySettingsResolver?.(),
                   signal: codexSignal
                 })

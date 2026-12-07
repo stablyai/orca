@@ -1434,6 +1434,7 @@
           "claudeWaitingCredentialRotate": "Claude usage refresh is waiting for the live Claude terminal to rotate its credentials.",
           "cliExitedBeforeStatus": "CLI exited before status was available",
           "cliExitedBeforeUsage": "CLI exited before /usage rendered",
+          "codexBackendUsageDisabled": "Codex usage from ChatGPT is turned off in settings",
           "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH",
           "codexCliNotFound": "Codex CLI not found",
           "codexHomeUnavailable": "Codex home unavailable",

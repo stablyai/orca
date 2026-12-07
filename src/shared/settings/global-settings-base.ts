@@ -47,6 +47,7 @@ import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-cha
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
+import type { CodexUsageSettings } from '../agent-usage/codex-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
 
@@ -64,6 +65,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
   GeminiUsageSettings &
+  CodexUsageSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
   EmulatorOpeningSettings &

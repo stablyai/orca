@@ -3558,7 +3558,8 @@
           "workspacesFetchFailed": "Çalışma alanları alınamadı ({{status}})",
           "wslClaudeConfigUnavailable": "{{distro}} dağıtımında Claude yapılandırmasına erişilemiyor",
           "wslCodexHomeUnavailable": "{{distro}} dağıtımında Codex ana dizinine erişilemiyor",
-          "wslKimiHomeUnavailable": "{{distro}} dağıtımında Kimi ana dizinine erişilemiyor"
+          "wslKimiHomeUnavailable": "{{distro}} dağıtımında Kimi ana dizinine erişilemiyor",
+          "codexBackendUsageDisabled": "ChatGPT üzerinden Codex kullanımı ayarlarda kapalı"
         }
       }
     },
@@ -26061,7 +26062,12 @@
     "codex": {
       "usageSignInLabel": "Oturum kapalı",
       "usageSignInMessage": "Kullanımı görmek için oturum açın.",
-      "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın."
+      "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın.",
+      "backendUsage": {
+        "title": "ChatGPT üzerinden Codex kullanımı",
+        "description": "Codex oturumunuzu kullanarak kullanım dönemlerini, sıfırlama kredilerini ve etkin olmayan hesapları ChatGPT'den okur. Kullanımı yalnızca Codex CLI üzerinden okumak için kapatın.",
+        "about": "ChatGPT üzerinden Codex kullanımı hakkında"
+      }
     },
     "managedData": {
       "description": "Orca ana makinesindeki bir terminalde bu komutu çalıştırarak hesap ekleyin. Seçim, o ana makinede açıkça başlatılan yeni ajanlar için geçerlidir; doğrudan SSH aktarması ve Windows ana makinesindeki WSL başlatmaları kendi kimlik bilgilerini kullanır.",

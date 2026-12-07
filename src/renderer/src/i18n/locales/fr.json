@@ -3187,7 +3187,8 @@
           "workspacesFetchFailed": "Échec de la récupération des espaces de travail ({{status}})",
           "wslClaudeConfigUnavailable": "Configuration Claude WSL indisponible pour {{distro}}",
           "wslCodexHomeUnavailable": "Dossier personnel Codex WSL indisponible pour {{distro}}",
-          "wslKimiHomeUnavailable": "Dossier personnel Kimi WSL indisponible pour {{distro}}"
+          "wslKimiHomeUnavailable": "Dossier personnel Kimi WSL indisponible pour {{distro}}",
+          "codexBackendUsageDisabled": "L'utilisation de Codex via ChatGPT est désactivée dans les paramètres"
         }
       },
       "executionHostFacts": {
@@ -26299,7 +26300,12 @@
     "codex": {
       "usageSignInLabel": "Déconnecté",
       "usageSignInMessage": "Connectez-vous pour voir l’utilisation.",
-      "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter."
+      "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter.",
+      "backendUsage": {
+        "title": "Utilisation de Codex via ChatGPT",
+        "description": "Utilise votre connexion Codex pour lire depuis ChatGPT les périodes d'utilisation, les crédits de réinitialisation et les comptes inactifs. Désactivez cette option pour lire l'utilisation uniquement via la CLI Codex.",
+        "about": "À propos de l'utilisation de Codex via ChatGPT"
+      }
     },
     "hostSignIn": {
       "copied": "Copié",

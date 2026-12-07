@@ -4059,7 +4059,8 @@
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude config unavailable for {{distro}}",
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
-          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}"
+          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
+          "codexBackendUsageDisabled": "Codex usage from ChatGPT is turned off in settings"
         }
       },
       "workspacePortBrowserOpen": {
@@ -27155,7 +27156,12 @@
     "codex": {
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
-      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."
+      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in.",
+      "backendUsage": {
+        "title": "Codex usage from ChatGPT",
+        "description": "Uses your Codex sign-in to read usage windows, reset credits, and inactive accounts from ChatGPT. Turn off to read usage through the Codex CLI only.",
+        "about": "About Codex usage from ChatGPT"
+      }
     },
     "managedData": {
       "description": "Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.",

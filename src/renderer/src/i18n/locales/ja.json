@@ -2749,7 +2749,8 @@
           "workspacesFetchFailed": "ワークスペースの取得に失敗しました（{{status}}）",
           "wslClaudeConfigUnavailable": "{{distro}} の WSL Claude 設定を利用できません",
           "wslCodexHomeUnavailable": "{{distro}} の WSL Codex ホームディレクトリを利用できません",
-          "wslKimiHomeUnavailable": "{{distro}} の WSL Kimi ホームディレクトリを利用できません"
+          "wslKimiHomeUnavailable": "{{distro}} の WSL Kimi ホームディレクトリを利用できません",
+          "codexBackendUsageDisabled": "ChatGPT からの Codex 使用量の取得は設定でオフになっています"
         }
       },
       "workspacePortBrowserOpen": {
@@ -25505,7 +25506,12 @@
     "codex": {
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
-      "usageSignInSettingsMessage": "サインインするには、設定 → アカウントを開いてください。"
+      "usageSignInSettingsMessage": "サインインするには、設定 → アカウントを開いてください。",
+      "backendUsage": {
+        "title": "ChatGPT からの Codex 使用量の取得",
+        "description": "Codex のログイン情報を使って、ChatGPT から使用量の期間、リセットクレジット、非アクティブなアカウントの使用量を取得します。オフにすると、Codex CLI 経由でのみ使用量を取得します。",
+        "about": "ChatGPT からの Codex 使用量の取得について"
+      }
     },
     "hostSignIn": {
       "copied": "コピーしました",

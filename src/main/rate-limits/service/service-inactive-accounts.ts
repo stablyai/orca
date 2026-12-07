@@ -184,6 +184,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         codexHomePath: home.managedHomePath,
         readingAccount: account.readingAccount,
         backendUsageOnly: home.backendUsageOnly,
+        backendRequestsDisabled: !this.isCodexBackendUsageEnabled(),
         networkProxySettings: this.networkProxySettingsResolver?.(),
         signal
       })
@@ -249,5 +250,17 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
     this.pushToRenderer()
+  }
+
+  // Readings and reset credits from the old mode must not outlive a switch flip.
+  async applyCodexBackendUsageSetting(): Promise<void> {
+    this.abortProviderUsage('codex')
+    this.codexFetchGeneration += 1
+    this.inactiveCodexAccountsGeneration += 1
+    this.inactiveCodexCache.clear()
+    this.inactiveCodexFetching.clear()
+    this.lastInactiveCodexFetchAt = 0
+    this.providerUsageGate.clearSuspendedReading('codex')
+    await this.fetchCodexOnly({ force: true })
   }
 }

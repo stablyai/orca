@@ -2702,7 +2702,8 @@
           "workspacesFetchFailed": "工作区列表获取失败 ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude 配置不可用({{distro}})",
           "wslCodexHomeUnavailable": "WSL Codex 主目录不可用({{distro}})",
-          "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})"
+          "wslKimiHomeUnavailable": "WSL Kimi 主目录不可用({{distro}})",
+          "codexBackendUsageDisabled": "设置中已关闭通过 ChatGPT 获取 Codex 用量"
         }
       },
       "ephemeralVm": {
@@ -25608,7 +25609,12 @@
     "codex": {
       "usageSignInLabel": "已退出登录",
       "usageSignInMessage": "登录后即可查看使用量",
-      "usageSignInSettingsMessage": "打开“设置 → 账户”登录"
+      "usageSignInSettingsMessage": "打开“设置 → 账户”登录",
+      "backendUsage": {
+        "title": "通过 ChatGPT 获取 Codex 用量",
+        "description": "使用你的 Codex 登录信息，从 ChatGPT 读取用量周期、重置额度和非活跃账号的用量。关闭后，仅通过 Codex CLI 读取用量。",
+        "about": "关于通过 ChatGPT 获取 Codex 用量"
+      }
     },
     "hostSignIn": {
       "copied": "已复制",

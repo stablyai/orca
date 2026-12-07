@@ -3521,7 +3521,8 @@
           "wslKimiHomeUnavailable": "WSL-Kimi-Home-Verzeichnis für {{distro}} nicht verfügbar",
           "kimiSessionExpiredLocal": "Kimi-Sitzung abgelaufen — führe kimi auf dem Computer aus, auf dem Orca läuft, und rufe dann die Nutzungsdaten erneut ab.",
           "kimiSessionExpiredWsl": "Kimi-Sitzung abgelaufen — führe kimi in WSL ({{distro}}) aus und rufe dann die Nutzungsdaten erneut ab.",
-          "kimiSessionExpiredWslDefault": "Kimi-Sitzung abgelaufen — führe kimi in der Standard-WSL-Distribution aus und rufe dann die Nutzungsdaten erneut ab."
+          "kimiSessionExpiredWslDefault": "Kimi-Sitzung abgelaufen — führe kimi in der Standard-WSL-Distribution aus und rufe dann die Nutzungsdaten erneut ab.",
+          "codexBackendUsageDisabled": "Codex-Nutzung über ChatGPT ist in den Einstellungen deaktiviert"
         }
       },
       "workspacePortBrowserOpen": {
@@ -26051,7 +26052,12 @@
     "codex": {
       "usageSignInLabel": "Abgemeldet",
       "usageSignInMessage": "Anmelden, um die Nutzung zu sehen.",
-      "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten öffnen."
+      "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten öffnen.",
+      "backendUsage": {
+        "title": "Codex-Nutzung über ChatGPT",
+        "description": "Verwendet deine Codex-Anmeldung, um Nutzungszeiträume, Reset-Guthaben und inaktive Konten von ChatGPT abzurufen. Deaktiviere diese Option, um die Nutzung nur über die Codex CLI zu lesen.",
+        "about": "Über Codex-Nutzung über ChatGPT"
+      }
     },
     "managedData": {
       "description": "Zum Hinzufügen von Konten diesen Befehl in einem Terminal auf dem Orca-Host ausführen. Die Auswahl gilt für neue explizite Agentenstarts auf diesem Host; direkte SSH-Weiterleitungen und WSL-Starts auf Windows-Hosts verwenden eigene Anmeldedaten.",

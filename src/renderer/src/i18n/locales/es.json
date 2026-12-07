@@ -2818,7 +2818,8 @@
           "wslKimiHomeUnavailable": "El directorio home de Kimi en WSL no está disponible para {{distro}}",
           "kimiSessionExpiredLocal": "La sesión de Kimi caducó; ejecuta kimi en el equipo donde se ejecuta Orca y vuelve a consultar el uso.",
           "kimiSessionExpiredWsl": "La sesión de Kimi caducó; ejecuta kimi dentro de WSL ({{distro}}) y vuelve a consultar el uso.",
-          "kimiSessionExpiredWslDefault": "La sesión de Kimi caducó; ejecuta kimi en la distribución predeterminada de WSL y vuelve a consultar el uso."
+          "kimiSessionExpiredWslDefault": "La sesión de Kimi caducó; ejecuta kimi en la distribución predeterminada de WSL y vuelve a consultar el uso.",
+          "codexBackendUsageDisabled": "El uso de Codex desde ChatGPT está desactivado en la configuración"
         }
       }
     },
@@ -25566,7 +25567,12 @@
     "codex": {
       "usageSignInLabel": "Sesión cerrada",
       "usageSignInMessage": "Inicia sesión para ver el uso.",
-      "usageSignInSettingsMessage": "Abre Ajustes → Cuentas para iniciar sesión."
+      "usageSignInSettingsMessage": "Abre Ajustes → Cuentas para iniciar sesión.",
+      "backendUsage": {
+        "title": "Uso de Codex desde ChatGPT",
+        "description": "Usa tu inicio de sesión de Codex para leer desde ChatGPT los periodos de uso, los créditos de reinicio y las cuentas inactivas. Desactívalo para leer el uso solo a través de la CLI de Codex.",
+        "about": "Acerca del uso de Codex desde ChatGPT"
+      }
     },
     "hostSignIn": {
       "copied": "Copiado",

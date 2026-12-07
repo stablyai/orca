@@ -2783,7 +2783,8 @@
           "workspacesFetchFailed": "워크스페이스를 가져오지 못했습니다 ({{status}})",
           "wslClaudeConfigUnavailable": "{{distro}}의 WSL Claude 설정을 사용할 수 없습니다",
           "wslCodexHomeUnavailable": "{{distro}}의 WSL Codex 홈을 사용할 수 없습니다",
-          "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다"
+          "wslKimiHomeUnavailable": "{{distro}}의 WSL Kimi 홈을 사용할 수 없습니다",
+          "codexBackendUsageDisabled": "설정에서 ChatGPT를 통한 Codex 사용량 가져오기가 꺼져 있습니다"
         }
       }
     },
@@ -25840,7 +25841,12 @@
     "codex": {
       "usageSignInLabel": "로그아웃됨",
       "usageSignInMessage": "사용량을 보려면 로그인하세요.",
-      "usageSignInSettingsMessage": "로그인하려면 설정 → 계정을 여세요."
+      "usageSignInSettingsMessage": "로그인하려면 설정 → 계정을 여세요.",
+      "backendUsage": {
+        "title": "ChatGPT에서 Codex 사용량 가져오기",
+        "description": "Codex 로그인 정보를 사용해 ChatGPT에서 사용량 기간, 리셋 크레딧, 비활성 계정의 사용량을 읽습니다. 끄면 Codex CLI를 통해서만 사용량을 읽습니다.",
+        "about": "ChatGPT에서 Codex 사용량 가져오기 정보"
+      }
     },
     "hostSignIn": {
       "copied": "복사됨",

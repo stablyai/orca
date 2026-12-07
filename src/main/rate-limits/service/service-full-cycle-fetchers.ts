@@ -120,6 +120,7 @@ export type StartFullCycleProviderFetchesArgs = {
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
+  codexBackendRequestsDisabled: boolean
   codexReadingAccount: UsageReadingAccount | undefined
   missingWslCodexHome: ProviderRateLimits | null
   opencodeSkipped: boolean
@@ -267,6 +268,7 @@ export function startFullCycleProviderFetches(
             : fetchCodexRateLimits({
                 codexHomePath: args.codexHomePath,
                 readingAccount: args.codexReadingAccount,
+                backendRequestsDisabled: args.codexBackendRequestsDisabled,
                 networkProxySettings: args.networkProxySettings,
                 signal: codexSignal
               })
