@@ -8,7 +8,7 @@ import type {
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import {
   fileIdentity,
@@ -116,7 +116,8 @@ export class SessionSearchStore {
   /** A cold list read must not rewrite a complete, unchanged search entry. */
   coversTranscript(candidate: SessionFileCandidate): boolean {
     const file = candidate.file
-    if (this.closed || typeof file.sizeBytes !== 'number') {
+    const stamp = fileVersionStamp(file)
+    if (this.closed || typeof stamp !== 'number') {
       return false
     }
     const identity = fileIdentity(file)
@@ -131,7 +132,7 @@ export class SessionSearchStore {
         this.coversTranscriptStmt.get(
           file.path,
           file.mtimeMs,
-          file.sizeBytes,
+          stamp,
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null

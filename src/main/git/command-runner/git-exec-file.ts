@@ -64,15 +64,28 @@ async function gitExecFileAsyncUnlocked(
         await readEnvironmentReady
       }
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
+      const hostPathBeforeEnvReady =
+        process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
       let resolved = resolveGitCommand(args, options, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
         options.env,
         options.signal
       )
-      const env = environmentReady ? await environmentReady : options.env
-      const effectiveOptions = env === options.env ? options : { ...options, env }
-      resolved = resolveGitCommand(args, effectiveOptions, false, true)
+      let effectiveOptions = options
+      if (environmentReady) {
+        const env = await environmentReady
+        const envChanged = env !== options.env
+        const hostPathChanged =
+          process.platform === 'win32' &&
+          (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+        if (envChanged) {
+          effectiveOptions = { ...options, env }
+        }
+        if (envChanged || hostPathChanged) {
+          resolved = resolveGitCommand(args, effectiveOptions, false, true)
+        }
+      }
       const policy =
         effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
           ? await buildNetworkSshPolicyEnv(effectiveOptions, args)

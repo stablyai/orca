@@ -8,6 +8,7 @@ import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-fil
 import { setMcpServerAgentEnabled } from './mcp-host-list'
 import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 import {
+  createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
@@ -176,5 +177,42 @@ describe('the MCP servers a chat launches with', () => {
     expect(await sessionLaunchToolsChanged(ignoring, 'ignored')).toBe(false)
 
     expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
+  it('isolates empty regular-chat launches so they cannot evict warm chats with MCP servers', async () => {
+    const hostFolder = await hostList()
+    const emptyFolder = tempDir('mcp-host-list-empty-')
+    const store = createSessionLaunchedToolsStore(3)
+
+    const warm = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/w'), '/w', {
+      relay,
+      hostFolder
+    })
+    expect(warm.launched).not.toBeNull()
+    store.set('warm-chat', warm.launched)
+
+    for (let i = 0; i < 6; i += 1) {
+      const empty = await sessionMcpLaunchTools(
+        null,
+        session('claude', `repo-empty-${i}::/w`),
+        '/w',
+        {
+          relay,
+          hostFolder: emptyFolder
+        }
+      )
+      store.set(`empty-chat-${i}`, empty.launched)
+    }
+
+    // Warm chat with actual MCP servers survives unbounded empty regular-chat churn.
+    expect(store.get('warm-chat')).toBe(warm.launched)
+    expect(store.getWithServers('warm-chat')).toBe(warm.launched)
+    // Recent empty launches are still tracked so enabling a server reaches their next turn.
+    const recentEmpty = store.get('empty-chat-5')
+    expect(recentEmpty).toBeDefined()
+    expect(store.getWithServers('empty-chat-5')).toBeUndefined()
+    await changeBotToolEntries(emptyFolder, () => [{ server: linear, extras: { id: 'id-new-1' } }])
+    expect(sessionLaunchToolsOutdated(recentEmpty!)).toBe(true)
+    expect(await sessionLaunchToolsChanged(recentEmpty!, undefined)).toBe(true)
   })
 })
