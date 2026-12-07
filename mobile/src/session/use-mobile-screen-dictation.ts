@@ -313,6 +313,7 @@ export function useMobileScreenDictation(
 
   return {
     dictation,
+    dictationCanStart,
     dictationLeaveHold,
     ...previews,
     startDictation,

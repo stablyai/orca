@@ -78,6 +78,7 @@ export function MobileSessionActiveContent(props: {
     nativeChatOverlayInputLockReason,
     nativeChatController,
     dictation,
+    dictationCanStart,
     chatDictationPreview,
     handleDictationToggle,
     handleDictationPressIn,
@@ -349,6 +350,7 @@ export function MobileSessionActiveContent(props: {
                     images={nativeChatImages}
                     structuredComposer={nativeChatStructuredComposer}
                     onMicPress={dictationEnabled ? handleDictationToggle : undefined}
+                    micDisabled={!dictationCanStart}
                     micActive={dictation.isStarting || dictation.isRecording}
                     micStarting={dictation.isStarting}
                     micProcessing={dictation.isProcessing}

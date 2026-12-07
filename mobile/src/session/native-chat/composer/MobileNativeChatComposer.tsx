@@ -83,6 +83,7 @@ export function MobileNativeChatComposer({
   onRemoveAttachment,
   isAttaching = false,
   onMicPress,
+  micDisabled,
   micActive = false,
   micStarting,
   micProcessing,
@@ -116,7 +117,6 @@ export function MobileNativeChatComposer({
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )
-  const picker = pickerState[0]
   const files = structured?.files ?? NO_FILES
   const attachmentCount = attachments.length + files.length
   const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
@@ -250,7 +250,7 @@ export function MobileNativeChatComposer({
       {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
       {...{ onMicPressIn, onMicPressOut, cancelRef }}
       targetScope={draftScopeKey}
-      disabled={disabled || offline}
+      disabled={disabled || (micDisabled ?? offline)}
       filled
     />
   ) : null
@@ -264,7 +264,7 @@ export function MobileNativeChatComposer({
     !isAttaching &&
     !micLive &&
     !dictationFailed &&
-    picker == null &&
+    pickerState[0] == null &&
     menu.rows.length === 0 &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)

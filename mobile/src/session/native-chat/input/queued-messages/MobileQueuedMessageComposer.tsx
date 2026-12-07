@@ -159,6 +159,7 @@ export function MobileQueuedMessageComposer({
         onPasteImages={editor.imagesCapable ? (paste) => void images.attachImage(paste) : undefined}
         isAttaching={images.isAttaching}
         onMicPress={context?.onMicPress}
+        micDisabled={context?.micDisabled}
         micActive={context?.micActive}
         micStarting={context?.micStarting}
         micProcessing={context?.micProcessing}

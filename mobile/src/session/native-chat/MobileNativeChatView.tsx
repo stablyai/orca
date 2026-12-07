@@ -61,8 +61,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
 
-type Props = ComposerTrayProps & MobileNativeChatMicProps & MobileNativeChatViewProps
-
 export function MobileNativeChatView({
   itemNavigation,
   messages,
@@ -106,6 +104,7 @@ export function MobileNativeChatView({
   onRemoveAttachment,
   isAttaching,
   onMicPress,
+  micDisabled,
   micActive,
   micStarting,
   micProcessing,
@@ -148,7 +147,7 @@ export function MobileNativeChatView({
   composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
   onOpenFile,
   keyboardInset = 0
-}: Props): React.JSX.Element {
+}: ComposerTrayProps & MobileNativeChatMicProps & MobileNativeChatViewProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
@@ -346,7 +345,7 @@ export function MobileNativeChatView({
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
+          {...{ isAttaching, onMicPress, micDisabled, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
           sendDisabled={expandedPromptOwnsSend}

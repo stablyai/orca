@@ -13,6 +13,7 @@ export const MobileQueuedMessageComposerContext = createContext<{
   fileReference?: (path: string) => string | undefined
   onError: (text: string) => void
   onMicPress: (() => void) | undefined
+  micDisabled?: boolean
   micActive: boolean
   micStarting: boolean
   micProcessing: boolean
