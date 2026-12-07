@@ -1,7 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import type { ProjectGroupHeaderDragItem } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -142,7 +141,12 @@ export function SidebarBotsSection({
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const arranged = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
-  const nested = useBotSidebarNesting(arranged, activeWorkspaceId, sortSignals)
+  const nested = useBotSidebarNesting(
+    arranged,
+    activeWorkspaceId,
+    sortSignals,
+    homeWorkersByHostIdentity
+  )
   const entries = nested.entries
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
@@ -169,21 +173,7 @@ export function SidebarBotsSection({
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const { topLevelIndex, botIdsByBucket } = nested
-  const dragItemById = useMemo(
-    () =>
-      new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
-          }
-        ])
-      ),
-    [entries]
-  )
+  const { topLevelIndex, botIdsByBucket, dragItemById } = nested
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       const entry = entries.find((candidate) => candidate.id === id)
@@ -306,7 +296,8 @@ export function SidebarBotsSection({
         open={searchOpen}
         regionRef={search.regionRef}
         panel={{
-          entries,
+          // Bots hidden or folded under a main bot stay findable.
+          entries: arranged,
           allEntries: savedEntries,
           bots,
           onSelect: search.select,

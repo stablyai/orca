@@ -41,10 +41,12 @@ export function BotPlacementMenuItems({ bot }: { bot: Bot }): React.JSX.Element 
   }
   return (
     <>
-      {parent ? (
+      {placement?.parent ? (
         <ContextMenuItem onSelect={() => setPlacement(key, { parent: null })}>
           <CornerLeftUp className="size-3.5" />
-          {t('bots.placement.moveOut', 'Move out of {{name}}', { name: parent.name })}
+          {parent
+            ? t('bots.placement.moveOut', 'Move out of {{name}}', { name: parent.name })
+            : t('bots.placement.moveToTop', 'Move to top level')}
         </ContextMenuItem>
       ) : (
         <ContextMenuSub>
@@ -53,11 +55,14 @@ export function BotPlacementMenuItems({ bot }: { bot: Bot }): React.JSX.Element 
             {t('bots.placement.moveUnder', 'Move under')}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent className="w-48">
-            <BotPlacementMainChoices
-              bot={bot}
-              bots={bots}
-              onPick={(main) => setPlacement(key, { parent: botSidebarEntryKey(main) })}
-            />
+            {/* The sub-content can't take a scrollbar class itself, so long bot lists scroll here. */}
+            <div className="scrollbar-sleek max-h-72 overflow-y-auto">
+              <BotPlacementMainChoices
+                bot={bot}
+                bots={bots}
+                onPick={(main) => setPlacement(key, { parent: botSidebarEntryKey(main) })}
+              />
+            </div>
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}

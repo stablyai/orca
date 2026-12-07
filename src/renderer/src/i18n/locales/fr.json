@@ -34782,7 +34782,8 @@
       "moveUnder": "Ranger sous",
       "unhide": "Afficher dans la liste",
       "hide": "Masquer de la liste",
-      "noMainBots": "Aucun autre bot"
+      "noMainBots": "Aucun autre bot",
+      "moveToTop": "Remettre au premier niveau"
     }
   },
   "plugins": {

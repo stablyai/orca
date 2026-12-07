@@ -47,6 +47,17 @@ describe('nestBotSidebarEntries', () => {
     })
     expect(ids(shown.entries)).toEqual(['main', 'hidden'])
   })
+
+  it('never folds a helper under a hidden main bot, even one listed because it is open', () => {
+    const arranged = ['main', 'helper'].map(bot)
+    const placements = { main: { hidden: true as const }, helper: { parent: 'main' } }
+    const { entries, helpers } = nestBotSidebarEntries(arranged, placements, {
+      showHidden: false,
+      keep: (id) => id === 'main'
+    })
+    expect(ids(entries)).toEqual(['main', 'helper'])
+    expect(helpers.size).toBe(0)
+  })
 })
 
 describe('bot sidebar placements', () => {

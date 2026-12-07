@@ -34148,7 +34148,8 @@
       "moveUnder": "Move under",
       "unhide": "Show in list",
       "hide": "Hide from list",
-      "noMainBots": "No other bots"
+      "noMainBots": "No other bots",
+      "moveToTop": "Move to top level"
     }
   },
   "plugins": {
