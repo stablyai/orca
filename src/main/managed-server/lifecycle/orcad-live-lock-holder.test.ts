@@ -7,13 +7,15 @@ import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-
 import type * as RemoteContext from '../install/orcad-remote-context'
 import type * as RuntimeControl from '../install/orcad-remote-runtime-control'
 import type * as RecordFile from '../install/orcad-remote-record-file'
+import type * as ActivationRecovery from '../activation/orcad-activation-recovery'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   evaluateLiveOrcadLockHolder,
   parsePosixPidAndHostIdentityProbe,
   parseRuntimeMetadataEndpoint,
-  posixPidAndHostIdentityProbeCommand
+  posixPidAndHostIdentityProbeCommand,
+  probeLiveOrcadLockHolder
 } from './orcad-live-lock-holder'
 import {
   readManagedOrcadPublishedPort,
@@ -23,15 +25,23 @@ import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 
 const host = getRemoteHostPlatform('linux-x64')
+const winHost = getRemoteHostPlatform('win32-x64')
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+const LOCK_STARTED_AT_MS = 1_700_000_000_000
+const LOCK_LSTART_UTC = 'Tue Nov 14 22:13:20 2023'
 
 const remoteState = vi.hoisted(() => ({
   activationActive: '0.1.0+a67f' as string | null,
   readinessOutput: '',
   livenessOutput: 'DEAD',
+  fenceProbeOutput: 'OPEN',
+  transactionRecord: { state: 'absent' } as { state: 'absent' } | { state: 'present'; raw: string },
   lockRecord: { state: 'absent' } as { state: 'absent' } | { state: 'present'; raw: string },
   runtimeRecord: { state: 'absent' } as { state: 'absent' } | { state: 'present'; raw: string },
-  pidProbeOutput: 'MACHINE=\nBOOT=\nSTATE=DEAD\n',
+  pidProbeOutput: 'UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=DEAD\n',
+  windowsOwnerAdmissionOutput: 'CLEAR',
+  recoveryResult: { outcome: 'none' } as ActivationRecovery.OrcadActivationRecoveryResult,
+  recoveryCalls: 0,
   commands: [] as string[]
 }))
 
@@ -66,6 +76,9 @@ vi.mock('../install/orcad-remote-record-file', async (importOriginal) => ({
     if (path.endsWith(PRIMARY_RUNTIME_METADATA_FILE)) {
       return remoteState.runtimeRecord
     }
+    if (path.endsWith('orcad-activation.transaction.json')) {
+      return remoteState.transactionRecord
+    }
     if (path.endsWith('orcad-active.json')) {
       return {
         state: 'present' as const,
@@ -82,6 +95,14 @@ vi.mock('../install/orcad-remote-record-file', async (importOriginal) => ({
   }
 }))
 
+vi.mock('../activation/orcad-activation-recovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof ActivationRecovery>()),
+  recoverInterruptedOrcadActivation: async () => {
+    remoteState.recoveryCalls += 1
+    return remoteState.recoveryResult
+  }
+}))
+
 vi.mock('../install/orcad-remote-runtime-control', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeControl>()),
   execOrcadRemote: async (_target: unknown, command: string) => {
@@ -89,11 +110,17 @@ vi.mock('../install/orcad-remote-runtime-control', async (importOriginal) => ({
     if (command.startsWith('head -c ')) {
       return remoteState.readinessOutput
     }
+    if (command.includes('owner-admission')) {
+      return remoteState.windowsOwnerAdmissionOutput
+    }
     if (command.includes("printf 'MACHINE=%s\\n'")) {
       return remoteState.pidProbeOutput
     }
     if (command.includes('orcad_reused()')) {
       return remoteState.livenessOutput
+    }
+    if (command.includes('echo LOCKED') || command.includes('echo OPEN')) {
+      return remoteState.fenceProbeOutput
     }
     return ''
   }
@@ -102,7 +129,7 @@ vi.mock('../install/orcad-remote-runtime-control', async (importOriginal) => ({
 function lockJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     pid: 4242,
-    startedAtMs: 1_700_000_000_000,
+    startedAtMs: LOCK_STARTED_AT_MS,
     identity: '1000',
     version: '0.1.0+a67f',
     acquiredAt: '2026-12-07T10:00:00.000Z',
@@ -121,19 +148,22 @@ function runtimeJson(overrides: Record<string, unknown> = {}): string {
       { kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }
     ],
     authToken: 'token',
-    startedAt: 1_700_000_000_000,
+    startedAt: LOCK_STARTED_AT_MS,
     ...overrides
   })
 }
 
 describe('orcad live lock-holder evaluator', () => {
-  it('recovers live PID and bound WebSocket endpoint from orcad.lock and orca-runtime.json', () => {
+  it('recovers live PID and bound WebSocket endpoint when incarnation matches', () => {
     const result = evaluateLiveOrcadLockHolder({
       lockRecord: { state: 'present', raw: lockJson() },
       runtimeRecord: { state: 'present', raw: runtimeJson() },
       hostMachineId: null,
       hostBootId: null,
-      pidLiveness: (pid) => (pid === 4242 ? 'LIVE' : 'DEAD')
+      pidProbe: (pid) =>
+        pid === 4242
+          ? { liveness: 'LIVE', startedAtMs: LOCK_STARTED_AT_MS, platform: 'darwin' }
+          : { liveness: 'DEAD' }
     })
     expect(result).toEqual({
       state: 'live',
@@ -145,13 +175,58 @@ describe('orcad live lock-holder evaluator', () => {
     })
   })
 
+  it('rejects a reused PID whose start time or Linux start ticks differ from orcad.lock', () => {
+    const darwinReused = evaluateLiveOrcadLockHolder({
+      lockRecord: { state: 'present', raw: lockJson({ pid: 4242 }) },
+      runtimeRecord: { state: 'present', raw: runtimeJson({ pid: 4242 }) },
+      hostMachineId: null,
+      hostBootId: null,
+      pidProbe: () => ({
+        liveness: 'LIVE',
+        startedAtMs: LOCK_STARTED_AT_MS + 60_000,
+        platform: 'darwin'
+      })
+    })
+    expect(darwinReused).toEqual({ state: 'absent' })
+
+    const linuxReused = evaluateLiveOrcadLockHolder({
+      lockRecord: {
+        state: 'present',
+        raw: lockJson({ pid: 4242, linuxStartTicks: '1000', bootId: 'boot-1' })
+      },
+      runtimeRecord: { state: 'present', raw: runtimeJson({ pid: 4242 }) },
+      hostMachineId: 'a'.repeat(32),
+      hostBootId: 'boot-1',
+      pidProbe: () => ({
+        liveness: 'LIVE',
+        linuxStartTicks: '9999',
+        bootId: 'boot-1',
+        platform: 'linux'
+      })
+    })
+    expect(linuxReused).toEqual({ state: 'absent' })
+
+    // Live PID without verifiable incarnation must not be classified as live.
+    const unverifiable = evaluateLiveOrcadLockHolder({
+      lockRecord: { state: 'present', raw: lockJson({ pid: 4242, startedAtMs: null }) },
+      runtimeRecord: { state: 'absent' },
+      hostMachineId: null,
+      hostBootId: null,
+      pidProbe: () => ({ liveness: 'LIVE', startedAtMs: LOCK_STARTED_AT_MS, platform: 'darwin' })
+    })
+    expect(unverifiable.state).toBe('unverifiable')
+  })
+
   it('ignores orca-runtime.json endpoint when its PID does not match the live lock holder', () => {
     const result = evaluateLiveOrcadLockHolder({
       lockRecord: { state: 'present', raw: lockJson({ pid: 4242 }) },
       runtimeRecord: { state: 'present', raw: runtimeJson({ pid: 9999 }) },
       hostMachineId: null,
       hostBootId: null,
-      pidLiveness: (pid) => (pid === 4242 ? 'LIVE' : 'DEAD')
+      pidProbe: (pid) =>
+        pid === 4242
+          ? { liveness: 'LIVE', startedAtMs: LOCK_STARTED_AT_MS, platform: 'darwin' }
+          : { liveness: 'DEAD' }
     })
     expect(result).toEqual({
       state: 'live',
@@ -173,7 +248,7 @@ describe('orcad live lock-holder evaluator', () => {
       runtimeRecord: { state: 'present', raw: runtimeJson({ pid: 4242 }) },
       hostMachineId,
       hostBootId: 'boot-new',
-      pidLiveness: () => 'LIVE'
+      pidProbe: () => ({ liveness: 'LIVE', startedAtMs: LOCK_STARTED_AT_MS, platform: 'linux' })
     })
     expect(result).toEqual({ state: 'absent' })
   })
@@ -188,7 +263,7 @@ describe('orcad live lock-holder evaluator', () => {
         runtimeRecord: { state: 'absent' },
         hostMachineId: 'a'.repeat(32),
         hostBootId: 'boot-local',
-        pidLiveness: () => 'LIVE'
+        pidProbe: () => ({ liveness: 'LIVE', startedAtMs: LOCK_STARTED_AT_MS })
       }).state
     ).toBe('unverifiable')
 
@@ -198,12 +273,34 @@ describe('orcad live lock-holder evaluator', () => {
         runtimeRecord: { state: 'absent' },
         hostMachineId: null,
         hostBootId: null,
-        pidLiveness: () => 'DEAD'
+        pidProbe: () => ({ liveness: 'DEAD' })
       }).state
     ).toBe('unverifiable')
   })
 
-  it('parses legacy singular transport in orca-runtime.json and rejects non-ws endpoints', () => {
+  it('handles malformed transport entries without throwing while preserving valid arrays and legacy transport', () => {
+    expect(parseRuntimeMetadataEndpoint('{"pid":4242,"transports":[null]}')).toEqual({
+      pid: 4242,
+      boundEndpoint: null,
+      boundPort: null,
+      startedAt: null
+    })
+
+    expect(
+      parseRuntimeMetadataEndpoint(
+        JSON.stringify({
+          pid: 4242,
+          transports: [null, 'bad', { kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }],
+          startedAt: LOCK_STARTED_AT_MS
+        })
+      )
+    ).toEqual({
+      pid: 4242,
+      boundEndpoint: 'ws://127.0.0.1:6800',
+      boundPort: 6800,
+      startedAt: LOCK_STARTED_AT_MS
+    })
+
     expect(
       parseRuntimeMetadataEndpoint(
         JSON.stringify({
@@ -214,33 +311,31 @@ describe('orcad live lock-holder evaluator', () => {
           startedAt: 1
         })
       )
-    ).toEqual({ pid: 55, boundEndpoint: 'ws://127.0.0.1:6802', boundPort: 6802 })
+    ).toEqual({ pid: 55, boundEndpoint: 'ws://127.0.0.1:6802', boundPort: 6802, startedAt: 1 })
 
     expect(
       parseRuntimeMetadataEndpoint(
         runtimeJson({ transports: [{ kind: 'websocket', endpoint: 'http://127.0.0.1:6800' }] })
       )
-    ).toEqual({ pid: 4242, boundEndpoint: null, boundPort: null })
+    ).toEqual({ pid: 4242, boundEndpoint: null, boundPort: null, startedAt: LOCK_STARTED_AT_MS })
   })
 
   describeOnPosix('POSIX PID and host-identity probe command', () => {
-    it('reports LIVE for a running process and DEAD for an exited process', () => {
+    it('reports LIVE with start time for a running process and DEAD for an exited process', () => {
       const liveOut = execFileSync(
         '/bin/sh',
         ['-c', posixPidAndHostIdentityProbeCommand(process.pid)],
-        {
-          encoding: 'utf8'
-        }
+        { encoding: 'utf8' }
       )
-      expect(parsePosixPidAndHostIdentityProbe(liveOut).liveness).toBe('LIVE')
+      const parsedLive = parsePosixPidAndHostIdentityProbe(liveOut)
+      expect(parsedLive.liveness).toBe('LIVE')
+      expect(parsedLive.startedAtMs).not.toBeNull()
 
       const dead = spawnSync(process.execPath, ['-e', 'process.exit(0)'])
       const deadOut = execFileSync(
         '/bin/sh',
         ['-c', posixPidAndHostIdentityProbeCommand(dead.pid)],
-        {
-          encoding: 'utf8'
-        }
+        { encoding: 'utf8' }
       )
       expect(parsePosixPidAndHostIdentityProbe(deadOut).liveness).toBe('DEAD')
     })
@@ -275,16 +370,21 @@ describe('desktop fallback discovery when slot markers are empty or stale', () =
     remoteState.activationActive = '0.1.0+a67f'
     remoteState.readinessOutput = ''
     remoteState.livenessOutput = 'DEAD'
+    remoteState.fenceProbeOutput = 'OPEN'
+    remoteState.transactionRecord = { state: 'absent' }
     remoteState.lockRecord = { state: 'absent' }
     remoteState.runtimeRecord = { state: 'absent' }
-    remoteState.pidProbeOutput = 'MACHINE=\nBOOT=\nSTATE=DEAD\n'
+    remoteState.pidProbeOutput = 'UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=DEAD\n'
+    remoteState.windowsOwnerAdmissionOutput = 'CLEAR'
+    remoteState.recoveryResult = { outcome: 'none' }
+    remoteState.recoveryCalls = 0
     remoteState.commands = []
   })
 
   it('recovers bound port 6800 from orcad.lock + orca-runtime.json when .orcad-readiness is empty', async () => {
     remoteState.lockRecord = { state: 'present', raw: lockJson({ pid: 4242 }) }
     remoteState.runtimeRecord = { state: 'present', raw: runtimeJson({ pid: 4242 }) }
-    remoteState.pidProbeOutput = 'MACHINE=\nBOOT=\nSTATE=LIVE\n'
+    remoteState.pidProbeOutput = `UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=LIVE\nLSTART=${LOCK_LSTART_UTC}\n`
 
     const resolved = await resolveManagedOrcadTunnelPort({
       environment,
@@ -303,7 +403,7 @@ describe('desktop fallback discovery when slot markers are empty or stale', () =
   it('falls back to saved remotePort 6768 when both .orcad-readiness and live lock holder are absent', async () => {
     remoteState.lockRecord = { state: 'present', raw: lockJson({ pid: 4242 }) }
     remoteState.runtimeRecord = { state: 'present', raw: runtimeJson({ pid: 4242 }) }
-    remoteState.pidProbeOutput = 'MACHINE=\nBOOT=\nSTATE=DEAD\n'
+    remoteState.pidProbeOutput = 'UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=DEAD\n'
 
     expect(
       await resolveManagedOrcadTunnelPort({ environment, target: sshTarget, connection })
@@ -313,11 +413,25 @@ describe('desktop fallback discovery when slot markers are empty or stale', () =
     ).toBeNull()
   })
 
-  it('wakeStoppedManagedOrcad returns serving without spawning when .orcad-pid is dead but orcad.lock holder is live', async () => {
+  it('Windows probe does not return absent when owner-admission reports a different live PID', async () => {
+    remoteState.lockRecord = { state: 'present', raw: lockJson({ pid: 1111 }) }
+    remoteState.runtimeRecord = { state: 'present', raw: runtimeJson({ pid: 1111 }) }
+    remoteState.windowsOwnerAdmissionOutput = 'LIVE orcad.lock 2222 2026-12-07T10:05:00.000Z'
+
+    const holder = await probeLiveOrcadLockHolder({
+      conn: connection,
+      host: winHost,
+      remoteHome: 'C:\\Users\\dev',
+      userDataDir: 'C:\\Users\\dev\\.orca'
+    })
+    expect(holder.state).toBe('unverifiable')
+  })
+
+  it('wakeStoppedManagedOrcad returns serving without spawning when .orcad-pid is dead, no recovery is pending, and orcad.lock holder is live', async () => {
     remoteState.livenessOutput = 'DEAD'
     remoteState.lockRecord = { state: 'present', raw: lockJson({ pid: 4242 }) }
     remoteState.runtimeRecord = { state: 'present', raw: runtimeJson({ pid: 4242 }) }
-    remoteState.pidProbeOutput = 'MACHINE=\nBOOT=\nSTATE=LIVE\n'
+    remoteState.pidProbeOutput = `UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=LIVE\nLSTART=${LOCK_LSTART_UTC}\n`
 
     const onStarting = vi.fn()
     const slot: OrcadSlotOptions = {
@@ -332,8 +446,67 @@ describe('desktop fallback discovery when slot markers are empty or stale', () =
 
     const wake = await wakeStoppedManagedOrcad(slot, onStarting)
     expect(wake).toEqual({ outcome: 'serving' })
+    expect(remoteState.recoveryCalls).toBe(0)
     expect(onStarting).not.toHaveBeenCalled()
     expect(remoteState.commands.some((cmd) => cmd.includes('nohup'))).toBe(false)
+  })
+
+  it('wakeStoppedManagedOrcad reconciles an interrupted activation before taking the live lock-holder serving shortcut', async () => {
+    remoteState.livenessOutput = 'DEAD'
+    remoteState.fenceProbeOutput = 'LOCKED'
+    remoteState.transactionRecord = {
+      state: 'present',
+      raw: JSON.stringify({
+        schemaVersion: 1,
+        operation: 'activate',
+        transactionId: 'tx-1',
+        startedAt: '2026-12-07T10:00:00.000Z',
+        updatedAt: '2026-12-07T10:00:05.000Z',
+        phase: 'incumbent-stopped',
+        candidateVersion: '0.2.0+new',
+        appVersion: '0.2.0',
+        recordBefore: {
+          schemaVersion: 1,
+          active: '0.1.0+a67f',
+          activatedAt: '2026-12-07T00:00:00.000Z',
+          previous: null,
+          snapshot: null
+        },
+        snapshot: { state: 'captured', dirName: 'snap-1' }
+      })
+    }
+    remoteState.lockRecord = { state: 'present', raw: lockJson({ pid: 4242 }) }
+    remoteState.runtimeRecord = { state: 'present', raw: runtimeJson({ pid: 4242 }) }
+    remoteState.pidProbeOutput = `UNAME=Darwin\nMACHINE=\nBOOT=\nSTATE=LIVE\nLSTART=${LOCK_LSTART_UTC}\n`
+    const recoveredReadiness = {
+      runtimeId: 'rt-b',
+      boundEndpoint: 'ws://127.0.0.1:6800',
+      advertisedEndpoint: null,
+      managedWslCliReconciliation: 'settled' as const,
+      pairing: { available: false as const, reason: 'disabled_by_operator' as const, guidance: '' }
+    }
+    remoteState.recoveryResult = {
+      outcome: 'recovered',
+      resolution: 'committed',
+      activeVersion: '0.2.0+new',
+      readiness: recoveredReadiness
+    }
+
+    const onStarting = vi.fn()
+    const slot: OrcadSlotOptions = {
+      conn: connection,
+      host,
+      remoteHome: '/home/dev',
+      nodePath: 'node',
+      userDataDir: '/home/dev/.orca',
+      bindHost: '127.0.0.1',
+      port: 6768
+    }
+
+    const wake = await wakeStoppedManagedOrcad(slot, onStarting)
+    expect(remoteState.recoveryCalls).toBe(1)
+    expect(wake).toEqual({ outcome: 'started', readiness: recoveredReadiness })
+    expect(onStarting).toHaveBeenCalledTimes(1)
   })
 
   it('wakeStoppedManagedOrcad returns unverifiable when .orcad-pid is dead and orcad.lock is malformed', async () => {

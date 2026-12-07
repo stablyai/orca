@@ -1,14 +1,14 @@
 // Recover live orcad ownership and bound endpoint from data-root records when slot markers are missing or stale (#59592).
-import {
-  findTransport,
-  PRIMARY_RUNTIME_METADATA_FILE,
-  type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
-import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
+import {
+  parseOrcadInstanceLockRecord,
+  type OrcadLockRecord
+} from '../../orcad/instance-lock/orcad-instance-lock-record'
 import { MAX_ORCAD_LOCK_BYTES } from '../../orcad/instance-lock/orcad-instance-lock-reclaim'
-import { posixProcessAliveShellFunction } from '../install/orcad-remote-host-support'
+import { compareOrcadProcessIdentity } from '../../orcad/instance-lock/orcad-process-start-time'
+import { START_TIME_TOLERANCE_MS } from '../../daemon/endpoint/identity/daemon-process-start-time'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import {
   execOrcadRemote,
@@ -16,11 +16,25 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import { orcadWindowsHomeOpCommand } from '../install/orcad-remote-windows-node'
 import { parseInitialOrcadActivationAdmission } from '../activation/orcad-initial-activation-admission'
+import {
+  parsePosixPidAndHostIdentityProbe,
+  parseRuntimeMetadataEndpoint,
+  posixPidAndHostIdentityProbeCommand,
+  type OrcadPidLiveness,
+  type OrcadPidProbe,
+  type ParsedRuntimeMetadataEndpoint
+} from './orcad-live-lock-holder-posix-probe'
+
+export {
+  parsePosixPidAndHostIdentityProbe,
+  parseRuntimeMetadataEndpoint,
+  posixPidAndHostIdentityProbeCommand,
+  type OrcadPidLiveness,
+  type OrcadPidProbe,
+  type ParsedRuntimeMetadataEndpoint
+}
 
 const MAX_RUNTIME_METADATA_BYTES = 64 * 1024
-const LINUX_MACHINE_ID_PATTERN = /^[a-f0-9]{32}$/u
-
-export type OrcadPidLiveness = 'LIVE' | 'DEAD' | 'UNKNOWN'
 
 export type OrcadRemoteRecordSnapshot = { state: 'absent' } | { state: 'present'; raw: string }
 
@@ -40,54 +54,25 @@ export type OrcadLiveLockHolderTarget = OrcadRemoteExecTarget & {
   userDataDir: string
 }
 
-export type ParsedRuntimeMetadataEndpoint = {
-  pid: number
-  boundEndpoint: string | null
-  boundPort: number | null
-}
-
-function parseWebSocketPort(endpoint: string): number | null {
-  try {
-    const parsed = new URL(endpoint)
-    if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
-      return null
-    }
-    const port = Number(parsed.port)
-    return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : null
-  } catch {
-    return null
-  }
-}
-
-export function parseRuntimeMetadataEndpoint(raw: string): ParsedRuntimeMetadataEndpoint | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return null
-  }
-  if (!parsed || typeof parsed !== 'object') {
-    return null
-  }
-  const metadata = parsed as RuntimeMetadata
-  const pid = metadata.pid
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return null
-  }
-  const ws = findTransport(metadata, 'websocket')
-  const endpoint = ws && typeof ws.endpoint === 'string' ? ws.endpoint : null
-  const boundPort = endpoint ? parseWebSocketPort(endpoint) : null
-  return {
-    pid,
-    boundEndpoint: boundPort !== null ? endpoint : null,
-    boundPort
-  }
+function compareRemoteLockHolderIdentity(
+  lock: OrcadLockRecord,
+  probe: OrcadPidProbe,
+  hostBootId: string | null
+): ReturnType<typeof compareOrcadProcessIdentity> {
+  const bootId = probe.bootId ?? hostBootId
+  return compareOrcadProcessIdentity(lock.pid, lock, {
+    startedAtMs: () => probe.startedAtMs ?? null,
+    incarnation: () =>
+      probe.linuxStartTicks && bootId ? { linuxStartTicks: probe.linuxStartTicks, bootId } : null,
+    ownerUid: () => probe.ownerUid ?? null,
+    platform: probe.platform
+  })
 }
 
 function checkRuntimeMetadataOnly(
   runtimeRecord: OrcadRemoteRecordSnapshot,
-  deadLockPid: number | null,
-  pidLiveness: (pid: number) => OrcadPidLiveness
+  stalePid: number | null,
+  pidProbe: (pid: number) => OrcadPidProbe
 ): OrcadLiveLockHolder {
   if (runtimeRecord.state === 'absent') {
     return { state: 'absent' }
@@ -96,24 +81,34 @@ function checkRuntimeMetadataOnly(
   if (!runtime) {
     return { state: 'unverifiable', reason: 'orca-runtime.json is malformed' }
   }
-  if (deadLockPid !== null && runtime.pid === deadLockPid) {
+  if (stalePid !== null && runtime.pid === stalePid) {
     return { state: 'absent' }
   }
-  const liveness = pidLiveness(runtime.pid)
-  if (liveness === 'LIVE') {
+  const probe = pidProbe(runtime.pid)
+  if (probe.liveness === 'DEAD') {
+    return { state: 'absent' }
+  }
+  if (probe.liveness !== 'LIVE') {
+    return { state: 'unverifiable', reason: 'orca-runtime.json holder liveness is unverifiable' }
+  }
+  if (runtime.startedAt === null || probe.startedAtMs == null) {
     return {
-      state: 'live',
-      pid: runtime.pid,
-      boundEndpoint: runtime.boundEndpoint,
-      boundPort: runtime.boundPort,
-      source: 'orca-runtime.json',
-      role: 'orcad'
+      state: 'unverifiable',
+      reason: 'orca-runtime.json holder process incarnation could not be verified'
     }
   }
-  if (liveness === 'DEAD') {
+  // A process started after orca-runtime.json was written cannot be the runtime that wrote it.
+  if (probe.startedAtMs > runtime.startedAt + START_TIME_TOLERANCE_MS) {
     return { state: 'absent' }
   }
-  return { state: 'unverifiable', reason: 'orca-runtime.json holder liveness is unverifiable' }
+  return {
+    state: 'live',
+    pid: runtime.pid,
+    boundEndpoint: runtime.boundEndpoint,
+    boundPort: runtime.boundPort,
+    source: 'orca-runtime.json',
+    role: 'orcad'
+  }
 }
 
 /** Pure evaluator for `orcad.lock` + `orca-runtime.json` liveness and bound endpoint recovery. */
@@ -122,11 +117,11 @@ export function evaluateLiveOrcadLockHolder(input: {
   runtimeRecord: OrcadRemoteRecordSnapshot
   hostMachineId: string | null
   hostBootId: string | null
-  pidLiveness: (pid: number) => OrcadPidLiveness
+  pidProbe: (pid: number) => OrcadPidProbe
 }): OrcadLiveLockHolder {
-  const { lockRecord, runtimeRecord, hostMachineId, hostBootId, pidLiveness } = input
+  const { lockRecord, runtimeRecord, hostMachineId, hostBootId, pidProbe } = input
   if (lockRecord.state === 'absent') {
-    return checkRuntimeMetadataOnly(runtimeRecord, null, pidLiveness)
+    return checkRuntimeMetadataOnly(runtimeRecord, null, pidProbe)
   }
   const lock = parseOrcadInstanceLockRecord(lockRecord.raw)
   if (!lock) {
@@ -137,15 +132,25 @@ export function evaluateLiveOrcadLockHolder(input: {
       return { state: 'unverifiable', reason: 'orcad.lock belongs to another machine' }
     }
     if (lock.bootId && hostBootId && lock.bootId !== hostBootId) {
-      return checkRuntimeMetadataOnly(runtimeRecord, lock.pid, pidLiveness)
+      return checkRuntimeMetadataOnly(runtimeRecord, lock.pid, pidProbe)
     }
   }
-  const liveness = pidLiveness(lock.pid)
-  if (liveness === 'UNKNOWN') {
+  const probe = pidProbe(lock.pid)
+  if (probe.liveness === 'UNKNOWN') {
     return { state: 'unverifiable', reason: 'orcad.lock holder liveness is unverifiable' }
   }
-  if (liveness === 'DEAD') {
-    return checkRuntimeMetadataOnly(runtimeRecord, lock.pid, pidLiveness)
+  if (probe.liveness === 'DEAD') {
+    return checkRuntimeMetadataOnly(runtimeRecord, lock.pid, pidProbe)
+  }
+  const identityVerdict = compareRemoteLockHolderIdentity(lock, probe, hostBootId)
+  if (identityVerdict === 'differs') {
+    return checkRuntimeMetadataOnly(runtimeRecord, lock.pid, pidProbe)
+  }
+  if (identityVerdict !== 'matches') {
+    return {
+      state: 'unverifiable',
+      reason: 'orcad.lock holder process incarnation could not be verified'
+    }
   }
   const runtime =
     runtimeRecord.state === 'present' ? parseRuntimeMetadataEndpoint(runtimeRecord.raw) : null
@@ -158,43 +163,6 @@ export function evaluateLiveOrcadLockHolder(input: {
     source: 'orcad.lock',
     role: lock.role ?? 'orcad'
   }
-}
-
-export function posixPidAndHostIdentityProbeCommand(pid: number): string {
-  if (!Number.isSafeInteger(pid) || pid <= 0) {
-    throw new Error(`orcad_probe_pid_invalid:${String(pid)}`)
-  }
-  return [
-    posixProcessAliveShellFunction({ refuseUnverifiable: true }),
-    `printf 'MACHINE=%s\\n' "$(cat /etc/machine-id 2>/dev/null | tr -d ' \\t\\r\\n')";`,
-    `printf 'BOOT=%s\\n' "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d ' \\t\\r\\n')";`,
-    `printf 'STATE=';`,
-    `if orcad_alive ${String(pid)}; then echo LIVE; else echo DEAD; fi`
-  ].join(' ')
-}
-
-export function parsePosixPidAndHostIdentityProbe(output: string): {
-  hostMachineId: string | null
-  hostBootId: string | null
-  liveness: OrcadPidLiveness
-} {
-  let hostMachineId: string | null = null
-  let hostBootId: string | null = null
-  let liveness: OrcadPidLiveness = 'UNKNOWN'
-  for (const rawLine of output.split(/\r?\n/u)) {
-    const line = rawLine.trim()
-    if (line.startsWith('MACHINE=')) {
-      const value = line.slice('MACHINE='.length).trim()
-      hostMachineId = LINUX_MACHINE_ID_PATTERN.test(value) && !/^0+$/u.test(value) ? value : null
-    } else if (line.startsWith('BOOT=')) {
-      const value = line.slice('BOOT='.length).trim()
-      hostBootId = value.length > 0 ? value : null
-    } else if (line.startsWith('STATE=')) {
-      const value = line.slice('STATE='.length).trim()
-      liveness = value === 'LIVE' || value === 'DEAD' ? value : 'UNKNOWN'
-    }
-  }
-  return { hostMachineId, hostBootId, liveness }
 }
 
 async function probeWindowsLockHolder(
@@ -219,13 +187,32 @@ async function probeWindowsLockHolder(
     return { state: 'unverifiable', reason: admission.reason }
   }
   const livePid = Number(admission.livePid)
-  return evaluateLiveOrcadLockHolder({
+  const parsedLock =
+    lockRecord.state === 'present' ? parseOrcadInstanceLockRecord(lockRecord.raw) : null
+  const parsedRuntime =
+    runtimeRecord.state === 'present' ? parseRuntimeMetadataEndpoint(runtimeRecord.raw) : null
+  const evaluated = evaluateLiveOrcadLockHolder({
     lockRecord,
     runtimeRecord,
     hostMachineId: null,
     hostBootId: null,
-    pidLiveness: (pid) => (pid === livePid ? 'LIVE' : 'DEAD')
+    pidProbe: (pid) => {
+      // Never mark unreported snapshot PIDs DEAD when admission reports a different live owner.
+      if (pid !== livePid) {
+        return { liveness: 'UNKNOWN' }
+      }
+      const startedAtMs =
+        parsedLock?.pid === livePid
+          ? parsedLock.startedAtMs
+          : parsedRuntime?.pid === livePid
+            ? parsedRuntime.startedAt
+            : null
+      return { liveness: 'LIVE', startedAtMs, platform: 'win32' }
+    }
   })
+  return evaluated.state === 'absent'
+    ? { state: 'unverifiable', reason: admission.reason }
+    : evaluated
 }
 
 /** Check `<userDataDir>/orcad.lock` and `<userDataDir>/orca-runtime.json` for a live lock holder and bound endpoint. */
@@ -260,14 +247,14 @@ export async function probeLiveOrcadLockHolder(
   }
   let hostMachineId: string | null = null
   let hostBootId: string | null = null
-  const livenessByPid = new Map<number, OrcadPidLiveness>()
+  const probeByPid = new Map<number, OrcadPidProbe>()
   for (const pid of candidatePids) {
     const probed = parsePosixPidAndHostIdentityProbe(
       await execOrcadRemote(target, posixPidAndHostIdentityProbeCommand(pid))
     )
     hostMachineId ??= probed.hostMachineId
     hostBootId ??= probed.hostBootId
-    livenessByPid.set(pid, probed.liveness)
+    probeByPid.set(pid, probed)
     const previousBootLock = Boolean(
       parsedLock?.machineIdentity &&
       hostMachineId &&
@@ -276,9 +263,15 @@ export async function probeLiveOrcadLockHolder(
       hostBootId &&
       parsedLock.bootId !== hostBootId
     )
-    // Short-circuit once a current-boot lock holder is proven live or unverifiable.
+    // Short-circuit once a current-boot lock holder is live or unverifiable (not dead or reused).
     if (parsedLock && pid === parsedLock.pid && !previousBootLock && probed.liveness !== 'DEAD') {
-      break
+      const verdict =
+        probed.liveness === 'LIVE'
+          ? compareRemoteLockHolderIdentity(parsedLock, probed, hostBootId)
+          : null
+      if (verdict !== 'differs') {
+        break
+      }
     }
   }
   return evaluateLiveOrcadLockHolder({
@@ -286,6 +279,6 @@ export async function probeLiveOrcadLockHolder(
     runtimeRecord,
     hostMachineId,
     hostBootId,
-    pidLiveness: (pid) => livenessByPid.get(pid) ?? 'UNKNOWN'
+    pidProbe: (pid) => probeByPid.get(pid) ?? { liveness: 'UNKNOWN' }
   })
 }

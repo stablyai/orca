@@ -42,7 +42,10 @@ type ReadinessWrite = (output: string) => Promise<void>
 export class ServeReadinessPublisher {
   private state: 'pending' | 'publishing' | 'published' | 'failed' = 'pending'
 
-  constructor(private readonly write: ReadinessWrite = writeStdout) {}
+  constructor(
+    private readonly write: ReadinessWrite = writeStdout,
+    private readonly holdsInstanceLock?: () => boolean
+  ) {}
 
   async publish(readiness: ServeReadiness, output: ServeReadinessOutput): Promise<void> {
     if (this.state !== 'pending') {
@@ -52,7 +55,7 @@ export class ServeReadinessPublisher {
     try {
       const renderedLine = `${renderServeReadiness(readiness, output)}\n`
       await this.write(renderedLine)
-      publishManagedOrcadSlotMetadata(renderedLine, output)
+      publishManagedOrcadSlotMetadata(renderedLine, output, process.env, this.holdsInstanceLock)
       this.state = 'published'
     } catch (error) {
       this.state = 'failed'

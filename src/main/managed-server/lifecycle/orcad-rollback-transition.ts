@@ -244,7 +244,7 @@ export async function rollbackOrcadLocked(
   await writeOrcadActivationTransaction(options, transaction)
 
   const targetDir = orcadSlotDir(options, safety.target)
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
+  const { verdict, launchError, launchId } = await launchAndJudgeOrcadSlot(options, {
     remoteInstallDir: targetDir,
     fullVersion: safety.target,
     buildHash: options.targetBuildHash
@@ -257,6 +257,7 @@ export async function rollbackOrcadLocked(
     const recovered = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: targetDir,
       launchedVersion: safety.target,
+      launchId,
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: rescueVerdict(transaction),

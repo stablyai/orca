@@ -1,6 +1,7 @@
 import { evaluateOrcadActivation, type OrcadActivationVerdict } from './orcad-activation-gate'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
 import type { OrcadReadinessParse } from '../install/orcad-remote-launch'
+import { createOrcadLaunchId } from '../install/orcad-remote-host-support'
 import {
   launchOrcadAndAwaitReadiness,
   type OrcadRemoteExecTarget
@@ -20,19 +21,23 @@ type CandidateLaunchTarget = Parameters<typeof launchOrcadAndAwaitReadiness>[0] 
 export async function launchAndJudgeOrcadSlot(
   options: CandidateLaunchTarget,
   slot: { remoteInstallDir: string; fullVersion: string; buildHash: string }
-): Promise<{ verdict: OrcadActivationVerdict; launchError: unknown }> {
+): Promise<{ verdict: OrcadActivationVerdict; launchError: unknown; launchId: string }> {
+  const launchId = options.launchId ?? createOrcadLaunchId()
   let parsed: OrcadReadinessParse | null = null
   let launchError: unknown
   try {
-    parsed = await launchOrcadAndAwaitReadiness(options, {
-      remoteInstallDir: slot.remoteInstallDir,
-      nodePath: options.nodePath,
-      fullVersion: slot.fullVersion,
-      userDataDir: options.userDataDir,
-      bindHost: options.bindHost,
-      port: options.port,
-      activationRoot: orcadActivationTransactionRoot(options.host, options.remoteHome)
-    })
+    parsed = await launchOrcadAndAwaitReadiness(
+      { ...options, launchId },
+      {
+        remoteInstallDir: slot.remoteInstallDir,
+        nodePath: options.nodePath,
+        fullVersion: slot.fullVersion,
+        userDataDir: options.userDataDir,
+        bindHost: options.bindHost,
+        port: options.port,
+        activationRoot: orcadActivationTransactionRoot(options.host, options.remoteHome)
+      }
+    )
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
@@ -43,5 +48,5 @@ export async function launchAndJudgeOrcadSlot(
     buildHash: slot.buildHash,
     fullVersion: slot.fullVersion
   })
-  return { verdict, launchError }
+  return { verdict, launchError, launchId }
 }

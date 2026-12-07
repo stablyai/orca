@@ -113,10 +113,11 @@ export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
+    launchId?: string
   },
   spec: OrcadLaunchSpec
 ): Promise<OrcadReadinessParse> {
-  const launchId = createOrcadLaunchId()
+  const launchId = target.launchId ?? createOrcadLaunchId()
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,

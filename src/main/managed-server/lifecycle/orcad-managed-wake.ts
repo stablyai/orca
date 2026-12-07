@@ -137,15 +137,12 @@ async function wakeAfterPrior(
     await forgetSettledInterruptedWake(options, host, liveness === 'LIVE')
     return { outcome: liveness === 'LIVE' ? 'serving' : 'unverifiable' }
   }
-  // Check data-root lock/runtime records before spawning a duplicate when `.orcad-pid` is dead or missing (#59592).
-  const holder = await probeLiveOrcadLockHolder(options)
-  if (holder.state !== 'absent') {
-    await forgetSettledInterruptedWake(options, host, holder.state === 'live')
-    return { outcome: holder.state === 'live' ? 'serving' : 'unverifiable' }
-  }
-  if (!(await orcadActivationFenceExists(options))) {
+  // Reconcile any pending interrupted activation before trusting a live lock holder shortcut.
+  const fenceExists = await orcadActivationFenceExists(options)
+  const hasPendingTransaction = Boolean(await readOrcadActivationTransaction(options))
+  if (!fenceExists && !hasPendingTransaction) {
     interruptedWakes.delete(host)
-  } else if (!(await releaseOwnInterruptedWakeFence(options, host))) {
+  } else if (hasPendingTransaction || !(await releaseOwnInterruptedWakeFence(options, host))) {
     // Recovery can relaunch the slot, so a refused launch skips it too.
     if (!mayLaunch()) {
       return { outcome: 'launch-refused' }
@@ -154,6 +151,12 @@ async function wakeAfterPrior(
     if (recovered) {
       return recovered
     }
+  }
+  // Check data-root lock/runtime records before spawning a duplicate when `.orcad-pid` is dead or missing (#59592).
+  const holder = await probeLiveOrcadLockHolder(options)
+  if (holder.state !== 'absent') {
+    await forgetSettledInterruptedWake(options, host, holder.state === 'live')
+    return { outcome: holder.state === 'live' ? 'serving' : 'unverifiable' }
   }
   // Record ownership before acquisition: dropped replies can leave fences only this token can reclaim.
   const token = randomUUID()

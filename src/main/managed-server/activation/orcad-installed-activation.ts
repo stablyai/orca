@@ -234,7 +234,7 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationSnapshot(transaction, captured.state, now())
   await writeOrcadActivationTransaction(options, transaction)
 
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
+  const { verdict, launchError, launchId } = await launchAndJudgeOrcadSlot(options, {
     remoteInstallDir: remoteDir,
     fullVersion,
     buildHash: candidateBuildHash
@@ -250,6 +250,7 @@ export async function activateInstalledOrcad(
     const restored = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: orcadSlotDir(options, transaction.candidateVersion),
       launchedVersion: transaction.candidateVersion,
+      launchId,
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: transaction.snapshot,

@@ -6,6 +6,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import {
+  ORCAD_LAUNCH_ID_FILENAME,
   ORCAD_PID_FILENAME,
   ORCAD_PID_MACHINE_FILENAME,
   ORCAD_READINESS_FILENAME,
@@ -57,6 +58,10 @@ function posixReadinessWaitCommand(
   const canonicalPidMachine = quotePosixShell(
     joinRemotePath(host, remoteInstallDir, ORCAD_PID_MACHINE_FILENAME)
   )
+  const canonicalLaunchId = quotePosixShell(
+    joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCH_ID_FILENAME)
+  )
+  const quotedLaunchId = staged ? quotePosixShell(staged.launchId) : ''
   const file = staged
     ? quotePosixShell(
         joinRemotePath(host, remoteInstallDir, orcadStagedReadinessFilename(staged.launchId))
@@ -90,10 +95,16 @@ function posixReadinessWaitCommand(
   const cleanupStaged = staged
     ? `rm -f ${file} ${pidFile} ${pidMachine}${stagedSession ? ` ${stagedSession}` : ''} 2>/dev/null || true;`
     : ''
+  const readCanonical = `head -c ${ORCAD_READINESS_MAX_BYTES + 1} ${canonicalFile} 2>/dev/null`
+  // Retried waits after a transport drop must still see readiness already promoted for this launchId.
+  const alreadyPromoted = staged
+    ? `if [ ! -e ${file} ] && [ "$(cat ${canonicalLaunchId} 2>/dev/null)" = ${quotedLaunchId} ] && [ -s ${canonicalFile} ]; then ${readCanonical} || true; exit 0; fi;`
+    : ''
   const promoteStaged = staged
     ? [
         `if [ -s ${file} ] && [ "$(${read} | wc -l)" -gt 0 ] && [ "$(${read} | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] && grep -q '"orca_server_ready"' ${file} 2>/dev/null; then`,
-        `mv -f ${file} ${canonicalFile} 2>/dev/null || true;`,
+        `orcad_tmp=${canonicalFile}.promote.$$;`,
+        `cp ${file} "$orcad_tmp" 2>/dev/null && chmod 600 "$orcad_tmp" 2>/dev/null && mv -f "$orcad_tmp" ${canonicalFile} 2>/dev/null || rm -f "$orcad_tmp" 2>/dev/null || true;`,
         `if [ -s ${pidFile} ]; then mv -f ${pidFile} ${canonicalPid} 2>/dev/null || true; else rm -f ${pidFile} 2>/dev/null || true; fi;`,
         `if [ -s ${pidMachine} ]; then mv -f ${pidMachine} ${canonicalPidMachine} 2>/dev/null || true; else rm -f ${pidMachine} 2>/dev/null || true; fi;`,
         ...(stagedSession && canonicalSession
@@ -101,10 +112,13 @@ function posixReadinessWaitCommand(
               `if [ -s ${stagedSession} ]; then mv -f ${stagedSession} ${canonicalSession} 2>/dev/null || true; else rm -f ${stagedSession} 2>/dev/null || true; fi;`
             ]
           : []),
+        `orcad_lid_tmp=${canonicalLaunchId}.promote.$$;`,
+        `printf '%s\\n' ${quotedLaunchId} > "$orcad_lid_tmp" 2>/dev/null && chmod 600 "$orcad_lid_tmp" 2>/dev/null && mv -f "$orcad_lid_tmp" ${canonicalLaunchId} 2>/dev/null && rm -f ${file} 2>/dev/null || rm -f "$orcad_lid_tmp" 2>/dev/null || true;`,
         'fi;'
       ].join(' ')
     : ''
   return [
+    ...(alreadyPromoted ? [alreadyPromoted] : []),
     // Fail early only on proven exit from the launching machine; shared homes and unverified PIDs must keep waiting.
     `orcad_launch_here() { orcad_recorded=$(cat ${pidMachine} 2>/dev/null) && [ -n "$orcad_recorded" ] && [ "$orcad_recorded" = "$(${ORCAD_LAUNCH_MACHINE_COMMAND} 2>/dev/null)" ]; };`,
     `orcad_launch_exited() { orcad_launch_here || return 1; pid=$(cat ${pidFile} 2>/dev/null); case "$pid" in "" | *[!0-9]*) return 1;; esac;`,

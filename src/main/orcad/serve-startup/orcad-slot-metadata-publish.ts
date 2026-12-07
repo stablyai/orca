@@ -6,6 +6,8 @@ import {
   ORCAD_PID_FILENAME,
   ORCAD_READINESS_FILENAME
 } from '../../managed-server/install/orcad-remote-host-support'
+import { holdsOrcadInstanceLock } from '../instance-lock/orcad-instance-lock-hold'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { ServeReadinessOutput } from '../../server/serve-readiness'
 
 function writePrivateAtomicFile(path: string, contents: string): void {
@@ -26,17 +28,23 @@ function writePrivateAtomicFile(path: string, contents: string): void {
   }
 }
 
-/** Atomically publish `.orcad-readiness` and `.orcad-pid` once this process owns `orcad.lock` and is serving. */
+/** Atomically publish `.orcad-readiness` and `.orcad-pid` only while this process still owns `orcad.lock`. */
 export function publishManagedOrcadSlotMetadata(
   renderedLine: string,
   output: ServeReadinessOutput,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  holdsLock: () => boolean = () =>
+    !isHostShuttingDown() && holdsOrcadInstanceLock(env.ORCA_USER_DATA)
 ): void {
   if (output.mode !== 'json') {
     return
   }
-  const slotDir = env[ORCAD_MANAGED_SLOT_DIR_ENV]?.trim()
-  if (!slotDir) {
+  // Preserve exact directory bytes (including leading/trailing whitespace) without trimming.
+  const slotDir = env[ORCAD_MANAGED_SLOT_DIR_ENV]
+  if (!slotDir || slotDir.trim().length === 0) {
+    return
+  }
+  if (!holdsLock()) {
     return
   }
   try {

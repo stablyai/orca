@@ -37,6 +37,9 @@ export const ORCAD_LAUNCH_MACHINE_COMMAND = 'cat /proc/sys/kernel/random/boot_id
 /** Windows pairs PID with creation time because PID reuse alone cannot identify the process. */
 export const ORCAD_WINDOWS_PROCESS_FILENAME = '.orcad-process.json'
 
+/** Records which launch ID promoted the canonical markers so retries and stop can identify it. */
+export const ORCAD_LAUNCH_ID_FILENAME = '.orcad-launch-id'
+
 const ORCAD_LAUNCH_ID_PATTERN = /^[A-Za-z0-9._-]+$/u
 
 export function createOrcadLaunchId(): string {

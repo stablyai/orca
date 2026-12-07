@@ -302,10 +302,14 @@ Object.assign(ops, {
       if (!Number.isSafeInteger(pid) || pid <= 0) return answer('UNVERIFIABLE ' + name)
       const rawStart = typeof record?.acquiredAt === 'string' && record.acquiredAt ? record.acquiredAt : (typeof record?.startedAt === 'string' ? record.startedAt : '')
       const startToken = rawStart && !/\\s/.test(rawStart) ? ' ' + rawStart : ''
-      try { process.kill(pid, 0); return answer('LIVE ' + name + ' ' + pid + startToken) } catch (error) {
-        if (error.code === 'EPERM') return answer('LIVE ' + name + ' ' + pid + startToken)
-        if (error.code !== 'ESRCH') return answer('UNVERIFIABLE ' + name)
+      try { process.kill(pid, 0) } catch (error) {
+        if (error.code === 'ESRCH') continue
+        if (error.code !== 'EPERM') return answer('UNVERIFIABLE ' + name)
       }
+      // Reject a reused Windows PID when kernel creation time disproves the recorded holder.
+      const created = processCreationTime(pid)
+      if (created !== null && typeof record?.startedAtMs === 'number' && Math.abs(created - record.startedAtMs) > 1500) continue
+      return answer('LIVE ' + name + ' ' + pid + startToken)
     }
     answer('CLEAR')
   }

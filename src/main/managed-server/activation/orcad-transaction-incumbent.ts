@@ -140,6 +140,7 @@ export async function restoreAfterRejectedCandidate(
   input: {
     launchedDir: string
     launchedVersion: string
+    launchId?: string
     transactionStartedAt: string
     incumbent: OrcadSlotIdentity | null
     restoreState: OrcadSnapshotVerdict | null
@@ -148,10 +149,13 @@ export async function restoreAfterRejectedCandidate(
     leaveIncumbentStopped?: boolean
   }
 ): Promise<string> {
-  const { launchedDir, leaveIncumbentStopped, ...restore } = input
-  const stopped = await stopOrcadSlot(withoutAbortSignal(options), launchedDir, true).catch(
-    (error: unknown) => `unverifiable: ${errorMessage(error)}`
-  )
+  const { launchedDir, launchId, leaveIncumbentStopped, ...restore } = input
+  const stopped = await stopOrcadSlot(
+    withoutAbortSignal(options),
+    launchedDir,
+    true,
+    launchId
+  ).catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
   if (stopped !== 'stopped' && stopped !== 'already-exited') {
     lock.retain()
     return (
