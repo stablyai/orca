@@ -13,6 +13,7 @@ export function isJiraMobileSetup(method: string): boolean {
 export type JiraSetupDestination = {
   executionHost: ExecutionHostId
   source: ExpectedRuntimeSource
+  /** The destination's own name; empty when it has none, and the phone supplies its name for it. */
   label: string
 }
 export type JiraSetupOpen = JiraSetupDestination & { flowId: string }

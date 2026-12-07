@@ -23,6 +23,10 @@ it('saves only at the selected and verified local, relayed, and separately paire
   const relayedPhone = await phone()
   const local = await setup(relayedPhone, 'desktop')
   expect(local).toMatchObject({ executionHost: 'local', source: desktop.identity })
+  // An unset name setting still labels the destination with the name status publishes.
+  expect(desktop.runtime.getClientSettings().machineName).toBe('')
+  expect(local.label).toBe(desktop.runtime.getStatus().machineName)
+  expect(local.label).not.toBe('This computer')
   expect(await commit(relayedPhone, 'local', local)).toMatchObject({
     ok: true,
     result: { ok: true }
