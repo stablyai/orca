@@ -10,6 +10,7 @@ type FederationSetupStageArgs = {
   db: OrchestrationDb
   dispatchId: string
   worktreeId: string
+  worktreeInstanceId?: string | null
   terminalHandle: string
   setup: WorkerSetupReceipt
   effects: FederationEffect[]
@@ -20,6 +21,7 @@ function recordStage(args: FederationSetupStageArgs, stage: string): void {
     dispatchId: args.dispatchId,
     stage,
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle: args.terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,

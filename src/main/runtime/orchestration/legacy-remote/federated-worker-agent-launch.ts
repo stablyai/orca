@@ -27,7 +27,7 @@ export async function launchFederatedWorkerAgent(args: {
   agent: TuiAgent | undefined
   launchPreferences: AgentLaunchPreferences | undefined
   /** The workspace to start in; absent creates the new top-level worktree the params describe. */
-  worktree?: { id: string }
+  worktree?: { id: string; instanceId?: string }
   /** The paired client that asked, so its own sidebar counts the new worktree as its own. */
   creatorProvenance?: Worktree['creatorProvenance']
   setupSource: string
@@ -36,7 +36,7 @@ export async function launchFederatedWorkerAgent(args: {
   onSetup: (setup: WorkerSetupReceipt) => void
   onStage: (stage: 'worktree_create' | 'terminal_create') => void
 }): Promise<{
-  worktree: { id: string }
+  worktree: { id: string; instanceId?: string }
   terminalHandle: string
   terminalCreation?: RuntimeTerminalCreate
 }> {
@@ -48,7 +48,7 @@ export async function launchFederatedWorkerAgent(args: {
     )
   }
   const agent = args.agent
-  let created: { id: string } | undefined
+  let created: { id: string; instanceId?: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
   const launched = await executeAgentLaunch({
     runtime,
@@ -122,6 +122,7 @@ export async function launchFederatedWorkerAgent(args: {
           kind: 'worktree',
           action: params.crossStoreParent ? 'created_child' : 'created_top_level',
           id: result.worktree.id,
+          ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {}),
           name: result.worktree.displayName
         })
         const setup: WorkerSetupReceipt = {

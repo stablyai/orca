@@ -3,6 +3,8 @@ export type FederationEffect = {
   action?: string
   role?: string
   id?: string
+  /** The bound worktree's stable instance UUID captured at worker-start time. */
+  instanceId?: string
   /** A created worktree's name. */
   name?: string
   state?: string
@@ -14,6 +16,21 @@ export type FederationEffect = {
   hookFound?: boolean
   startupPolicy?: string
   terminalId?: string
+}
+
+export function reusedFederationWorktreeEffects(worktree: {
+  id: string
+  instanceId?: string
+}): FederationEffect[] {
+  return [
+    {
+      kind: 'worktree',
+      action: 'reused',
+      id: worktree.id,
+      ...(worktree.instanceId ? { instanceId: worktree.instanceId } : {})
+    },
+    { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
+  ]
 }
 
 export function appendFederationTerminalEffects(

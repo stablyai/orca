@@ -19,6 +19,13 @@ export type RetainedWorkerAuthority = RetainedWorkerTerminal & {
   hostScope: string
 }
 
+export type RetainedChatStart = {
+  authority: RetainedWorkerAuthority
+  worktreeId: string
+  worktreeInstanceId?: string | null
+  effects: unknown[]
+}
+
 export function refuseUnsettledWorkerTerminalRelease(row: WorkerTerminalResourceRow): void {
   const state = row.release_state
   if (state === 'requested' || state === 'releasing' || state === 'unknown') {

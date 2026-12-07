@@ -43,7 +43,7 @@ import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
-  answeredWorktreeId,
+  answeredWorktree,
   errorData,
   failedBeforeSending,
   inServerTerms,
@@ -267,7 +267,7 @@ export async function startRemoteOwnedWorker(
       requestKey: forward.key,
       peerRunId: started.data.run?.id,
       agent,
-      worktreeId: answeredWorktreeId(receipt)
+      ...answeredWorktree(receipt)
     })
     if (!recorded) {
       // A reset already removed the reservation; a re-made pairing keeps it, so a later start of the Task there is refused here.

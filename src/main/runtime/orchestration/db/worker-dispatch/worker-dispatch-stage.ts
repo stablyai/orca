@@ -9,6 +9,7 @@ export function recordWorkerStage(
     dispatchId: string
     stage: string
     worktreeId?: string
+    worktreeInstanceId?: string | null
     terminalHandle?: string
     setupState?: string
     effects?: unknown[]
@@ -34,6 +35,7 @@ export function recordWorkerStage(
       projection: {
         stage: params.stage,
         worktree_id: params.worktreeId ?? current.worktree_id,
+        worktree_instance_id: params.worktreeInstanceId ?? current.worktree_instance_id,
         agent_terminal_handle: params.terminalHandle ?? current.agent_terminal_handle,
         setup_state: params.setupState ?? current.setup_state,
         effects: params.effects ? JSON.stringify(params.effects) : current.effects,

@@ -17,6 +17,7 @@ export type WorkerSetupStageArgs = {
   db: OrchestrationDb
   dispatchId: string
   worktreeId: string
+  worktreeInstanceId?: string | null
   terminalHandle: string
   setup: WorkerSetupReceipt
   effects: WorkerEffect[]
@@ -27,6 +28,7 @@ export function persistWorkerReadinessStage(args: WorkerSetupStageArgs): void {
     dispatchId: args.dispatchId,
     stage: 'terminal_readying',
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle: args.terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,
@@ -42,6 +44,7 @@ export function persistGatedSetupSpawnFailure(args: WorkerSetupStageArgs): boole
     dispatchId: args.dispatchId,
     stage: 'setup_start',
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle: args.terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,
@@ -61,6 +64,7 @@ export function persistWorkerSetupWaitOutcome(
     dispatchId: args.dispatchId,
     stage: args.setup.state === 'failed' ? 'setup_failed' : 'setup_settled',
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle: args.terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,

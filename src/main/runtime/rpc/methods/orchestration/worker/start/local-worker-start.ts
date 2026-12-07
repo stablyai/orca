@@ -106,7 +106,7 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
+  let resolvedWorktree: { id: string; repoId: string; instanceId?: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
@@ -140,6 +140,7 @@ export async function startLocalWorker(args: {
     createsWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
+    resolvedWorktreeInstanceId: resolvedWorktree?.instanceId ?? null,
     repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt
@@ -207,6 +208,7 @@ export async function startLocalWorker(args: {
       db,
       dispatchId: started.dispatch.id,
       worktreeId: worktree.id,
+      worktreeInstanceId: worktree.instanceId ?? null,
       terminalHandle,
       setup: setupReceipt,
       effects

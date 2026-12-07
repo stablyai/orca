@@ -213,6 +213,8 @@ export const UNCACHED_LINKED_PR_STATE = 'unknown'
 export type RuntimeWorktreeStatus = 'active' | 'working' | 'permission' | 'done' | 'inactive'
 
 export type RuntimeWorktreeRecord = Worktree & {
+  /** Stable UUID minted when this worktree is created and retained for its lifetime. */
+  instanceId?: Worktree['instanceId']
   parentWorktreeId: string | null
   childWorktreeIds: string[]
   lineage: WorktreeLineage | null

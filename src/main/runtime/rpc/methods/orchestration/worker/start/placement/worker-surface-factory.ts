@@ -33,13 +33,15 @@ export function workerSurfaceFactory(
   onTerminalCreation: (terminal: RuntimeTerminalCreate) => void,
   onStructuredSession: (session: WorkerStructuredSession) => void,
   startupPrompt: string | undefined,
-  onStartupPromptCarry: ((carried: boolean) => void) | undefined
+  onStartupPromptCarry: ((carried: boolean) => void) | undefined,
+  worktreeInstanceId?: () => string | null
 ): AgentLaunchSurfaceFactory {
   const recordSurfaceStage = (worktreeId: string): void => {
     args.db.recordWorkerStage({
       dispatchId: args.dispatchId,
       stage: 'terminal_creating',
       worktreeId,
+      worktreeInstanceId: worktreeInstanceId?.() ?? null,
       effects: args.effects
     })
   }

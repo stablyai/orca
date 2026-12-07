@@ -122,6 +122,7 @@ export function recordRemoteAttachmentStage(
     stage: string
     state?: WorkerDispatchState
     worktreeId?: string
+    worktreeInstanceId?: string | null
     terminalHandle?: string
     setupState?: string
     effects?: unknown[]
@@ -139,7 +140,7 @@ export function recordRemoteAttachmentStage(
   this.db
     .prepare(
       `UPDATE remote_dispatch_attachments
-       SET stage = ?, state = ?, worktree_id = ?, terminal_handle = ?, setup_state = ?,
+       SET stage = ?, state = ?, worktree_id = ?, worktree_instance_id = ?, terminal_handle = ?, setup_state = ?,
            effects = ?, residual_resources = ?, last_error = ?, updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -147,6 +148,7 @@ export function recordRemoteAttachmentStage(
       params.stage,
       params.state ?? current.state,
       params.worktreeId ?? current.worktree_id,
+      params.worktreeInstanceId ?? current.worktree_instance_id,
       params.terminalHandle ?? current.terminal_handle,
       params.setupState ?? current.setup_state,
       params.effects ? JSON.stringify(params.effects) : current.effects,

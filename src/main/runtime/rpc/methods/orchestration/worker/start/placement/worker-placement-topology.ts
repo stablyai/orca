@@ -27,6 +27,8 @@ export type WorkerEffect = {
   action?: string
   role?: string
   id?: string
+  /** The bound worktree's stable instance UUID captured at worker-start time. */
+  instanceId?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
   state?: string
@@ -257,6 +259,7 @@ export function createWorkerTerminalBinder(args: {
     db: OrchestrationDb
     dispatchId: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     setup: WorkerSetupReceipt
     effects: WorkerEffect[]
@@ -273,7 +276,8 @@ export function createWorkerTerminalBinder(args: {
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
 }): () => void {
-  const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
+  const { db, dispatchId, worktreeId, worktreeInstanceId, terminalHandle, setup, effects } =
+    args.setupStage
   let bound = false
   return () => {
     if (bound) {
@@ -287,6 +291,7 @@ export function createWorkerTerminalBinder(args: {
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
         worktreeId,
+        worktreeInstanceId: worktreeInstanceId ?? null,
         effects,
         setupState: setup.state,
         terminalOwnership: args.external ? 'external' : 'created',

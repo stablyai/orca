@@ -136,17 +136,20 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
     raw.close()
   }
 
-  it('initializes a fresh database at v55 with both main brief and sharing columns', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'orca-v55-fresh-'))
+  it('initializes a fresh database at v56 with both main brief, sharing, and worktree instance columns', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-v56-fresh-'))
     directories.push(directory)
     const db = new OrchestrationDb(join(directory, 'orchestration.db'))
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(56)
       expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
       expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
+      expect(db.hasColumn('worker_dispatches', 'worktree_instance_id')).toBe(true)
+      expect(db.hasColumn('federated_dispatches', 'remote_worktree_instance_id')).toBe(true)
+      expect(db.hasColumn('remote_dispatch_attachments', 'worktree_instance_id')).toBe(true)
     } finally {
       db.close()
     }
@@ -157,12 +160,12 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       const { path, dispatchId, runId } = seed()
       shape(path, version, drop, dropCoordinator)
       const raw = new Database(path)
-      expect(resolveOrchestrationMigrationStartVersion(raw, version, 55)).toBe(resumesAt)
+      expect(resolveOrchestrationMigrationStartVersion(raw, version, 56)).toBe(resumesAt)
       raw.close()
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(56)
         expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>

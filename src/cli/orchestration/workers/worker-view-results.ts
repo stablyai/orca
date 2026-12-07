@@ -5,7 +5,7 @@ export type WorkerProjection = {
   outcome?: string | null
   provider?: { id: string; model: string | null } | null
   host: { id: string }
-  workspace?: { id: string } | null
+  workspace?: { id: string; instanceId?: string } | null
   /** `backgroundWait`: its turn ended while its own background tasks still run (absent from older hosts). */
   /** `modelWait`: working, but its model has sent nothing since `since` (absent from older hosts). */
   stage: {
@@ -38,6 +38,7 @@ export type WorkerShowResult = {
     stage: string
     agentTerminalHandle: string | null
     worktreeId?: string | null
+    worktreeInstanceId?: string | null
     lastError?: string | null
   }
   projection?: WorkerProjection | null

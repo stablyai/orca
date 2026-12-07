@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS worker_dispatches (
     )),
   stage                  TEXT NOT NULL DEFAULT 'accepted',
   worktree_id            TEXT,
+  worktree_instance_id   TEXT,
   agent_terminal_handle  TEXT,
   setup_state            TEXT NOT NULL DEFAULT 'not_applicable',
   effects                TEXT NOT NULL DEFAULT '[]',

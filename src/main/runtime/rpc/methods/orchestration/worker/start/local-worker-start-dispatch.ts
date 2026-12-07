@@ -35,6 +35,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree,
     mode,
     resolvedWorktreeId,
+    resolvedWorktreeInstanceId,
     repoSelector,
     agent,
     launchReceipt
@@ -44,6 +45,7 @@ export function createLocalWorkerStartDispatch(
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
+    resolvedWorktreeInstanceId?: string | null
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
@@ -81,7 +83,12 @@ export function createLocalWorkerStartDispatch(
   const run = retainedRun ?? bindRun()
   const effects: WorkerEffect[] = resolvedWorktreeId
     ? [
-        { kind: 'worktree', action: 'reused', id: resolvedWorktreeId },
+        {
+          kind: 'worktree',
+          action: 'reused',
+          id: resolvedWorktreeId,
+          ...(resolvedWorktreeInstanceId ? { instanceId: resolvedWorktreeInstanceId } : {})
+        },
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
@@ -138,6 +145,7 @@ export function createLocalWorkerStartDispatch(
       ? {
           authority: retained.authority,
           worktreeId: retained.worktreeId,
+          worktreeInstanceId: resolvedWorktreeInstanceId ?? null,
           effects: [
             ...effects,
             { kind: 'terminal', role: 'agent', action: 'reused', id: retained.authority.handle }

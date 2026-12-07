@@ -24,8 +24,8 @@ import {
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
 
-/** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
-type PlacedWorktree = { id: string; repoId: string }
+/** Name only the required fields so untyped worktree accessors cannot introduce any into unions. */
+type PlacedWorktree = { id: string; repoId: string; instanceId?: string }
 
 export type WorkerAgentPlacement = {
   /** The mode that actually ran; a created worktree can settle it later than the caller could. */
@@ -215,7 +215,8 @@ async function launchWorkerAgent(
           structuredSession = session
         },
         startupPrompt,
-        onStartupPromptCarry
+        onStartupPromptCarry,
+        () => existing?.instanceId ?? created?.worktree.instanceId ?? null
       )
     })
   } catch (error) {

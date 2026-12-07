@@ -31,6 +31,7 @@ type WorkerShowFields = {
   terminalState?: string
   handedOnTo?: string
   workspace?: string
+  worktreeInstanceId?: string
   server?: string
   asOf?: string
   lastReport?: string
@@ -72,6 +73,8 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
         value.projection?.resource?.terminalState ?? ownTerminal?.releaseState ?? undefined,
       handedOnTo: value.handedOnTo ?? undefined,
       workspace: value.projection?.workspace?.id ?? value.worker.worktreeId ?? undefined,
+      worktreeInstanceId:
+        value.worker.worktreeInstanceId ?? value.projection?.workspace?.instanceId ?? undefined,
       server: value.server?.name,
       asOf: value.server?.asOf,
       lastReport: value.lastReport ?? undefined,

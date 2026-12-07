@@ -215,12 +215,14 @@ export async function createWorkerWorktree(args: {
     kind: 'worktree',
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
     id: created.worktree.id,
+    ...(created.worktree.instanceId ? { instanceId: created.worktree.instanceId } : {}),
     name: created.worktree.displayName
   })
   db.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,
+    worktreeInstanceId: created.worktree.instanceId ?? null,
     effects,
     residualResources: effects
   })

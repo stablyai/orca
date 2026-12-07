@@ -206,8 +206,10 @@ export function recordRemoteStart(
     requestKey: string
     peerRunId?: string
     agent?: string | null
-    /** The workspace the server's answer says the start created. */
+    /** The workspace the server's answer says the start created or reused. */
     worktreeId?: string | null
+    /** The bound worktree's stable instance UUID captured at worker-start time. */
+    worktreeInstanceId?: string | null
   }
 ): RemoteDispatchRow | undefined {
   const transaction = beginLifecycleWriteTransaction(db.db, 'record_remote_start')
