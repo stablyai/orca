@@ -523,4 +523,130 @@ describe('Antigravity AI Vault session deletion', () => {
     expect(existsSync(join(hubHome, 'brain', id))).toBe(false)
     expect(existsSync(dbPath)).toBe(false)
   })
+
+  it('accepts delete when selected transcript variant is stale/missing but a surviving sibling or chunk witness passes', async () => {
+    const cliHome = cliHomeOf()
+
+    // 1. Selected transcript.jsonl is missing, surviving transcript_full.jsonl passes witness validation.
+    const idSibling = '12121212-1212-4121-8121-121212121212'
+    const seededSibling = seedConversation(cliHome, idSibling, true)
+    rmSync(seededSibling.transcriptPath)
+    expect(await deleteAgy(seededSibling.transcriptPath, { sessionId: idSibling })).toEqual({
+      outcome: 'deleted'
+    })
+    expect([seededSibling.brainDir, ...seededSibling.companions].filter(existsSync)).toEqual([])
+
+    // 2. Selected transcript_full.jsonl is missing, surviving chunk witness passes validation.
+    const idChunk = '34343434-3434-4343-8343-343434343434'
+    const seededChunk = seedConversation(cliHome, idChunk, false)
+    rmSync(seededChunk.transcriptPath)
+    const chunkDir = join(seededChunk.brainDir, '.system_generated', 'logs', 'chunks', 'transcript')
+    mkdirSync(chunkDir, { recursive: true })
+    writeFileSync(join(chunkDir, '00000001.jsonl'), '{}\n')
+    expect(await deleteAgy(seededChunk.fullTranscriptPath, { sessionId: idChunk })).toEqual({
+      outcome: 'deleted'
+    })
+    expect([seededChunk.brainDir, ...seededChunk.companions].filter(existsSync)).toEqual([])
+
+    // 3. Non-missing invalid witness (directory at transcript.jsonl) still rejects even when sibling exists.
+    const idBadKind = '56565656-5656-4565-8565-565656565656'
+    const seededBad = seedConversation(cliHome, idBadKind, true)
+    rmSync(seededBad.transcriptPath)
+    mkdirSync(seededBad.transcriptPath, { recursive: true })
+    expect(await deleteAgy(seededBad.transcriptPath, { sessionId: idBadKind })).toEqual(
+      rejected('unexpected-target-kind')
+    )
+    expect(existsSync(seededBad.brainDir)).toBe(true)
+
+    // 4. WSL batch delete encodes chunk-directory witnesses alongside file witnesses.
+    const wslRoot = '\\\\wsl.localhost\\Ubuntu\\home\\alice\\.gemini\\antigravity-cli'
+    const wslId = '78787878-7878-4787-8787-787878787878'
+    const wslCmd = containedBatchDeleteCommand(
+      [
+        {
+          target: parseWslUncPath(`${wslRoot}\\brain\\${wslId}`)!,
+          approvedRoots: [`${wslRoot}\\brain`],
+          recursive: true
+        },
+        {
+          target: parseWslUncPath(
+            `${wslRoot}\\brain\\${wslId}\\.system_generated\\logs\\transcript.jsonl`
+          )!,
+          approvedRoots: [`${wslRoot}\\brain\\${wslId}`],
+          recursive: false,
+          witnessOnly: true
+        },
+        {
+          target: parseWslUncPath(
+            `${wslRoot}\\brain\\${wslId}\\.system_generated\\logs\\chunks\\transcript`
+          )!,
+          approvedRoots: [`${wslRoot}\\brain\\${wslId}`],
+          recursive: true,
+          witnessOnly: true
+        }
+      ],
+      parseWslUncPath
+    )
+    expect(wslCmd).toContain('witness file')
+    expect(wslCmd).toContain('witness chunk-dir')
+
+    if (process.platform === 'linux') {
+      const asLinux = (p: string) => ({ distro: 'linux', linuxPath: p })
+      const runBatch = (entries: [string, string, boolean, boolean?][]) => {
+        const batch = containedBatchDeleteCommand(
+          entries.map(([p, r, recursive, witnessOnly]) => ({
+            target: asLinux(p),
+            approvedRoots: [r],
+            recursive,
+            ...(witnessOnly ? { witnessOnly: true } : {})
+          })),
+          asLinux
+        )!
+        execFileSync(batch[0], batch.slice(1))
+      }
+
+      // Empty chunk dir rejects when file witness is missing.
+      const emptyChunkId = 'abababab-abab-4aba-8aba-abababababab'
+      const emptyChunkDir = join(
+        cliHome,
+        'brain',
+        emptyChunkId,
+        '.system_generated',
+        'logs',
+        'chunks',
+        'transcript'
+      )
+      mkdirSync(emptyChunkDir, { recursive: true })
+      expect(() =>
+        runBatch([
+          [join(cliHome, 'brain', emptyChunkId), join(cliHome, 'brain'), true],
+          [transcriptOf(cliHome, emptyChunkId), join(cliHome, 'brain', emptyChunkId), false, true],
+          [emptyChunkDir, join(cliHome, 'brain', emptyChunkId), true, true]
+        ])
+      ).toThrow()
+      expect(existsSync(join(cliHome, 'brain', emptyChunkId))).toBe(true)
+
+      // Symlinked chunk inside chunk dir rejects.
+      const outside = join(root, 'outside-chunk.jsonl')
+      writeFileSync(outside, '{}\n')
+      symlinkSync(outside, join(emptyChunkDir, '00000000.jsonl'))
+      expect(() =>
+        runBatch([
+          [join(cliHome, 'brain', emptyChunkId), join(cliHome, 'brain'), true],
+          [emptyChunkDir, join(cliHome, 'brain', emptyChunkId), true, true]
+        ])
+      ).toThrow()
+      expect(existsSync(join(cliHome, 'brain', emptyChunkId))).toBe(true)
+
+      // Valid regular chunk passes when file witness is missing.
+      rmSync(join(emptyChunkDir, '00000000.jsonl'))
+      writeFileSync(join(emptyChunkDir, '00000001.jsonl'), '{}\n')
+      runBatch([
+        [join(cliHome, 'brain', emptyChunkId), join(cliHome, 'brain'), true],
+        [transcriptOf(cliHome, emptyChunkId), join(cliHome, 'brain', emptyChunkId), false, true],
+        [emptyChunkDir, join(cliHome, 'brain', emptyChunkId), true, true]
+      ])
+      expect(existsSync(join(cliHome, 'brain', emptyChunkId))).toBe(false)
+    }
+  })
 })

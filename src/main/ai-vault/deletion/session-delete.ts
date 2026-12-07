@@ -1,9 +1,15 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type {
   AiVaultDeleteSessionResult,
-  AiVaultSessionDeleteRemoval
+  AiVaultSessionDeleteRemoval,
+  AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import {
+  compareAntigravityChunkFileNames,
+  isAntigravityChunkFileName
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
@@ -23,7 +29,7 @@ export async function deleteAiVaultSessionFile(
   if (!validation.allowed) {
     return { outcome: 'rejected', agent: validation.agent, reason: validation.reason }
   }
-  const { agent, removals, witness } = validation
+  const { agent, removals, witnesses } = validation
 
   try {
     // Batch same-distro WSL removals into one wsl.exe call with atomic pre-validation.
@@ -33,16 +39,12 @@ export async function deleteAiVaultSessionFile(
         recursive: removal.kind === 'directory',
         approvedRoots: removal.roots
       })),
-      ...(witness
-        ? [
-            {
-              path: witness.path,
-              recursive: false,
-              approvedRoots: witness.roots,
-              witnessOnly: true
-            }
-          ]
-        : [])
+      ...(witnesses ?? []).map((witness) => ({
+        path: witness.path,
+        recursive: witness.kind === 'chunk-directory',
+        approvedRoots: witness.roots,
+        witnessOnly: true
+      }))
     ]
     if (await tryDeleteWslUncPaths(wslItems)) {
       return { outcome: 'deleted' }
@@ -60,11 +62,8 @@ export async function deleteAiVaultSessionFile(
       }
       ready.push(removal)
     }
-    if (witness && ready.length > 0) {
-      const witnessInspection = await inspectLocalRemoval(witness, realRootsCache)
-      if (witnessInspection === 'missing') {
-        return { outcome: 'rejected', agent, reason: 'unexpected-target-kind' }
-      }
+    if (witnesses && witnesses.length > 0 && ready.length > 0) {
+      const witnessInspection = await inspectLocalWitnesses(witnesses, realRootsCache)
       if (witnessInspection !== 'ready') {
         return { outcome: 'rejected', agent, reason: witnessInspection }
       }
@@ -89,6 +88,70 @@ export async function deleteAiVaultSessionFile(
       error: error instanceof Error ? error.message : String(error)
     }
   }
+}
+
+async function inspectLocalWitnesses(
+  witnesses: readonly AiVaultSessionDeleteWitness[],
+  realRootsCache: Map<string, Promise<string>>
+): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+  let foundValid = false
+  for (const witness of witnesses) {
+    if (witness.kind !== 'file') {
+      continue
+    }
+    const inspection = await inspectLocalRemoval(witness, realRootsCache)
+    if (inspection === 'missing') {
+      continue
+    }
+    if (inspection !== 'ready') {
+      return inspection
+    }
+    foundValid = true
+  }
+  if (foundValid) {
+    return 'ready'
+  }
+  for (const witness of witnesses) {
+    if (witness.kind !== 'chunk-directory') {
+      continue
+    }
+    const dirInspection = await inspectLocalRemoval(
+      { path: witness.path, kind: 'directory', roots: witness.roots },
+      realRootsCache
+    )
+    if (dirInspection === 'missing') {
+      continue
+    }
+    if (dirInspection !== 'ready') {
+      return dirInspection
+    }
+    let names: string[]
+    try {
+      names = await readdir(witness.path)
+    } catch (error) {
+      if (isENOENT(error)) {
+        continue
+      }
+      throw error
+    }
+    const chunkNames = names
+      .filter(isAntigravityChunkFileName)
+      .sort(compareAntigravityChunkFileNames)
+    for (const name of chunkNames) {
+      const fileInspection = await inspectLocalRemoval(
+        { path: join(witness.path, name), kind: 'file', roots: witness.roots },
+        realRootsCache
+      )
+      if (fileInspection === 'missing') {
+        continue
+      }
+      if (fileInspection !== 'ready') {
+        return fileInspection
+      }
+      return 'ready'
+    }
+  }
+  return 'unexpected-target-kind'
 }
 
 // Missing companions or externally removed transcripts are successful, idempotent removals.

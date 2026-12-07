@@ -12,10 +12,13 @@ missing_entry() { [ -x . ] || reject inspection; [ ! -e "./$1" ] && [ ! -L "./$1
 run_pass() {
   mode=$1; shift
   found_any=0
-  witness_missing=0
+  witness_seen=0
+  witness_found=0
   while [ "$#" -gt 0 ]; do
     expected_kind=$1; root_count=$2; shift 2
-    if [ "$mode" = delete ] && [ "$expected_kind" = 'witness file' ]; then
+    is_witness=0
+    case "$expected_kind" in 'witness file'|'witness chunk-dir') is_witness=1; witness_seen=1 ;; esac
+    if [ "$mode" = delete ] && [ "$is_witness" -eq 1 ]; then
       shift "$root_count"
       rel_count=$1; shift
       shift "$rel_count"
@@ -53,20 +56,32 @@ run_pass() {
     [ "$rel_count" -eq 1 ] || reject containment
     leaf=$1; shift
     if [ "$skip" -eq 1 ]; then
-      [ "$expected_kind" = 'witness file' ] && witness_missing=1
       continue
     fi
     leaf_path=/proc/self/fd/3/$leaf
     s=$(stat -c '%d:%i:%F' -- "$leaf_path" 2>/dev/null) || {
       exec 3<&-
-      missing_entry "$leaf" && { [ "$expected_kind" = 'witness file' ] && witness_missing=1; continue; }
+      missing_entry "$leaf" && continue
       reject inspection
     }
     case "$expected_kind:$(printf '%s' "$s" | cut -d: -f3-)" in
-      'directory:directory'|'regular file:regular file'|'regular file:regular empty file'|'witness file:regular file'|'witness file:regular empty file') ;;
+      'directory:directory'|'regular file:regular file'|'regular file:regular empty file'|'witness file:regular file'|'witness file:regular empty file'|'witness chunk-dir:directory') ;;
       *) reject kind ;;
     esac
-    if [ "$expected_kind" != 'witness file' ]; then
+    if [ "$expected_kind" = 'witness file' ]; then
+      witness_found=1
+    elif [ "$expected_kind" = 'witness chunk-dir' ]; then
+      id=$(printf '%s' "$s" | cut -d: -f1-2)
+      cd -P -- "$leaf_path" || reject inspection
+      [ "$(stat -Lc '%d:%i' -- . 2>/dev/null)" = "$id" ] || reject race
+      cur=$(pwd -P) || reject inspection
+      case "$cur/" in "$root_physical/"*) ;; *) reject containment ;; esac
+      for chunk in ./*.[jJ][sS][oO][nN][lL]; do
+        [ -e "$chunk" ] || [ -L "$chunk" ] || continue
+        cs=$(stat -c '%F' -- "$chunk" 2>/dev/null) || reject inspection
+        case "$cs" in 'regular file'|'regular empty file') witness_found=1 ;; *) reject kind ;; esac
+      done
+    else
       found_any=1
       if [ "$mode" = delete ]; then
         flag=-f; [ "$expected_kind" = directory ] && flag=-rf
@@ -75,7 +90,7 @@ run_pass() {
     fi
     exec 3<&-
   done
-  if [ "$mode" = check ] && [ "$found_any" -eq 1 ] && [ "$witness_missing" -eq 1 ]; then
+  if [ "$mode" = check ] && [ "$found_any" -eq 1 ] && [ "$witness_seen" -eq 1 ] && [ "$witness_found" -eq 0 ]; then
     reject kind
   fi
 }
@@ -117,7 +132,13 @@ export function containedBatchDeleteCommand(
     }
     const rootParts = matchedRoot.split('/').filter(Boolean)
     encoded.push(
-      witnessOnly ? 'witness file' : recursive ? 'directory' : 'regular file',
+      witnessOnly
+        ? recursive
+          ? 'witness chunk-dir'
+          : 'witness file'
+        : recursive
+          ? 'directory'
+          : 'regular file',
       String(rootParts.length),
       ...rootParts,
       String(relativeParts.length),
