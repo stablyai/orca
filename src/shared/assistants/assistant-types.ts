@@ -15,3 +15,13 @@ export type AssistantSettings = {
 
 export type AssistantAddArgs = { agent: TuiAgent; folderPath: string }
 export type AssistantRemoveArgs = { id: string }
+
+/** One conversation in an assistant's folder, listed by its /clear root, newest first. */
+export type AssistantChatRow = {
+  sessionId: string
+  title: string | null
+  lastActivityAt: number
+  lastAsked: string | null
+  /** Has a tab now; a closed one reopens through `assistants:openChat`. */
+  open: boolean
+}
