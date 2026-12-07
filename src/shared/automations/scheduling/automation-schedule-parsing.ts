@@ -35,7 +35,7 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
-  /** No `*` term in minute or hour: each time names one wall-clock moment, so DST must not skip or repeat it. */
+  /** Names wall-clock moments (a non-`*` hour and a minute set that is not every minute), so DST must not skip or repeat them. */
   fixedTime: boolean
 }
 
@@ -119,15 +119,16 @@ export function parseCronExpression(
   }
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
   const strictInput = options.strictInput ?? false
+  const minutes = parseCronField({
+    value: minute,
+    min: 0,
+    max: 59,
+    field: 'minute',
+    strictInput
+  })
   return {
     kind: 'cron',
-    minutes: parseCronField({
-      value: minute,
-      min: 0,
-      max: 59,
-      field: 'minute',
-      strictInput
-    }),
+    minutes,
     hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput }),
     daysOfMonth: parseCronField({
       value: dayOfMonth,
@@ -156,7 +157,8 @@ export function parseCronExpression(
     }),
     dayOfMonthRestricted: isCronFieldRestricted(dayOfMonth),
     dayOfWeekRestricted: isCronFieldRestricted(dayOfWeek),
-    fixedTime: isCronFieldRestricted(minute) && isCronFieldRestricted(hour)
+    // `*/30 2` names 02:00 and 02:30 like `0,30 2` does; `* 2`, `*/1 2` and a `*` hour stay interval walks.
+    fixedTime: isCronFieldRestricted(hour) && (isCronFieldRestricted(minute) || minutes.size < 60)
   }
 }
 
