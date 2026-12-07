@@ -5981,6 +5981,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "вашем компьютере",
+      "distroHost": "дистрибутив WSL {{distro}}",
+      "stopped": "Проекты на хосте {{host}} недоступны: дистрибутив остановлен. Откройте Orca на {{computer}}, чтобы запустить дистрибутив.",
+      "updateNeeded": "Проекты на хосте {{host}} недоступны: нужно обновить сервер Orca. Откройте Orca на {{computer}}, чтобы обновить сервер.",
+      "notConnected": "Проекты на хосте {{host}} недоступны: нет подключения к хосту. Откройте Orca на {{computer}}, чтобы подключиться."
+    },
     "agentRowDisplay": {
       "blocked": "Заблокирован",
       "days_few": "{{count}} д",

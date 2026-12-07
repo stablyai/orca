@@ -5827,6 +5827,13 @@
     }
   },
   "worktree": {
+    "desktopWslHostNotice": {
+      "yourComputer": "seu computador",
+      "distroHost": "distribuição WSL {{distro}}",
+      "stopped": "Os projetos em {{host}} não estão disponíveis porque a distribuição está parada. Abra o Orca em {{computer}} para iniciá-la.",
+      "updateNeeded": "Os projetos em {{host}} não estão disponíveis porque o servidor Orca precisa ser atualizado. Abra o Orca em {{computer}} para atualizá-lo.",
+      "notConnected": "Os projetos em {{host}} não estão disponíveis porque não há conexão com esse host. Abra o Orca em {{computer}} para se conectar."
+    },
     "agentRowDisplay": {
       "blocked": "Bloqueado",
       "days_many": "{{count}}d",
