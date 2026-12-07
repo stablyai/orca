@@ -1,7 +1,6 @@
 import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { getWorktreeGitHubPRUrl } from '../../../../shared/worktree/github-linked-item-url'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -14,7 +13,7 @@ import {
   type HostPRReadRequest
 } from './host-pr-cache-recording'
 import {
-  eligibleHostPRBackfillNumber,
+  eligibleHostPRBackfillTarget,
   noteBoundedBackfillTime,
   readHostPRForBackfill,
   waitBoundedBackfill,
@@ -124,10 +123,11 @@ export function createHostPRCache(deps: {
       if (signal?.aborted) {
         break
       }
-      const linkedPR = eligibleHostPRBackfillNumber(worktree, repo, worktreeIds, prCache)
-      if (!repo || linkedPR === null) {
+      const eligible = eligibleHostPRBackfillTarget(worktree, repo, worktreeIds, prCache)
+      if (!repo || eligible === null) {
         continue
       }
+      const { linkedPR, linkedPRUrl } = eligible
       const key = hostPRCacheKey(repo, worktree.branch)
       if (!key) {
         continue
@@ -156,7 +156,6 @@ export function createHostPRCache(deps: {
         attemptedAt.get(attemptKey) ?? -Infinity,
         checkedAt.get(attemptKey) ?? -Infinity
       )
-      const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
       candidates.push({
         sortAt,
         target: {

@@ -360,14 +360,41 @@ describe('host PR cache backfill', () => {
     expect(started).toEqual(['refs/heads/a', 'refs/heads/b', 'refs/heads/c'])
   })
 
-  it('refreshes stale unlinked cached open/draft PRs while skipping merged, closed, and suppressed ones', async () => {
+  it('refreshes stale unlinked cached open/draft PRs with pinned repository URL while skipping merged, closed, suppressed, and unpinned entries', async () => {
     const readPR = vi.fn(() => Promise.resolve())
     const prCache: PersistedState['githubCache']['pr'] = {
-      'repo-1::open-cli': { data: { ...pr('open'), number: 11 }, fetchedAt: 0 },
-      'repo-1::draft-cli': { data: { ...pr('draft'), number: 12 }, fetchedAt: 0 },
-      'repo-1::merged-cli': { data: { ...pr('merged'), number: 13 }, fetchedAt: 0 },
-      'repo-1::closed-cli': { data: { ...pr('closed'), number: 14 }, fetchedAt: 0 },
-      'repo-1::suppressed-cli': { data: { ...pr('open'), number: 15 }, fetchedAt: 0 }
+      'repo-1::open-cli': {
+        data: {
+          ...pr('open'),
+          number: 11,
+          url: 'https://github.com/upstream/app/pull/11/files'
+        },
+        fetchedAt: 0
+      },
+      'repo-1::draft-cli': {
+        data: {
+          ...pr('draft'),
+          number: 12,
+          url: 'https://ghe.example.com/org/app/pull/12'
+        },
+        fetchedAt: 0
+      },
+      'repo-1::unpinned-cli': {
+        data: { ...pr('open'), number: 16, url: '' },
+        fetchedAt: 0
+      },
+      'repo-1::merged-cli': {
+        data: { ...pr('merged'), number: 13, url: 'https://github.com/upstream/app/pull/13' },
+        fetchedAt: 0
+      },
+      'repo-1::closed-cli': {
+        data: { ...pr('closed'), number: 14, url: 'https://github.com/upstream/app/pull/14' },
+        fetchedAt: 0
+      },
+      'repo-1::suppressed-cli': {
+        data: { ...pr('open'), number: 15, url: 'https://github.com/upstream/app/pull/15' },
+        fetchedAt: 0
+      }
     }
     const hostCache = createHostPRCache({
       store: { getGitHubCache: () => ({ pr: prCache, issue: {} }), setGitHubCache: vi.fn() },
@@ -376,6 +403,7 @@ describe('host PR cache backfill', () => {
           worktrees: [
             worktree('open-cli', null),
             worktree('draft-cli', null),
+            worktree('unpinned-cli', null),
             worktree('merged-cli', null),
             worktree('closed-cli', null),
             worktree('suppressed-cli', null, { suppressedGitHubPR: 15 }),
@@ -388,13 +416,21 @@ describe('host PR cache backfill', () => {
     })
     await hostCache.backfill({ wait: true })
     expect(readPR).toHaveBeenCalledTimes(2)
-    expect(readPR).toHaveBeenCalledWith(repo, 'refs/heads/open-cli', 11, 'open-cli-head', undefined)
+    expect(readPR).toHaveBeenCalledWith(
+      repo,
+      'refs/heads/open-cli',
+      11,
+      'open-cli-head',
+      undefined,
+      'https://github.com/upstream/app/pull/11'
+    )
     expect(readPR).toHaveBeenCalledWith(
       repo,
       'refs/heads/draft-cli',
       12,
       'draft-cli-head',
-      undefined
+      undefined,
+      'https://ghe.example.com/org/app/pull/12'
     )
   })
 
@@ -405,7 +441,14 @@ describe('host PR cache backfill', () => {
       branches.map((branch, i) => [
         `repo-1::${branch}`,
         // Give b19 the oldest fetchedAt so pass 1 prioritizes it over b0..b18.
-        { data: { ...pr('open'), number: 100 + i }, fetchedAt: i === 19 ? 10 : 1_000 }
+        {
+          data: {
+            ...pr('open'),
+            number: 100 + i,
+            url: `https://github.com/upstream/app/pull/${100 + i}`
+          },
+          fetchedAt: i === 19 ? 10 : 1_000
+        }
       ])
     )
     const callsByPass: string[][] = []

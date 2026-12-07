@@ -704,6 +704,21 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       readPairedFolderChildren: () => Promise.resolve({ complete: true, children: [] })
     })
     expect(getRepoPRForBranch).toHaveBeenCalledTimes(1)
+    expect(getRepoPRForBranch).toHaveBeenCalledWith(
+      repo.id,
+      worktree.branch,
+      2219,
+      null,
+      false,
+      headOid,
+      'visible',
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+      'https://github.com/o/r/pull/2219'
+    )
     expect(workspaces).toHaveLength(1)
     expect(workspaces[0]!.input.blockers).not.toContain('open-pr')
     expect(workspaces[0]!.input.reasons).toContain('merged')
