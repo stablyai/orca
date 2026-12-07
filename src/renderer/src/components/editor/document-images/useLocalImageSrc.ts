@@ -18,6 +18,7 @@ import { decodeLocalImageForCache } from './local-image-blob-decode'
 import { enqueueLocalImageLoad } from './local-image-load-queue'
 import {
   localImageSrcStatus,
+  logLocalImageReadFailure,
   type LocalImageSrcOutcome,
   type LocalImageSrcStatus
 } from './local-image-src-status'
@@ -28,8 +29,6 @@ import {
   type LocalImageRuntimeContext
 } from './local-image-src-path'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
-import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { basename } from '@/lib/path'
 
 export {
   getLocalImageCacheKey,
@@ -206,31 +205,6 @@ export async function loadLocalImageSrc(
   return loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
 }
 
-const loggedReadFailures = new Set<string>()
-
-/** Why an image read found nothing, once per image, in the main trace log; names the file, never its bytes. */
-function logLocalImageReadFailure(
-  cacheKey: string,
-  absolutePath: string,
-  reason: 'not-an-image' | 'read-error',
-  error?: unknown
-): void {
-  if (loggedReadFailures.has(cacheKey)) {
-    return
-  }
-  if (loggedReadFailures.size >= 500) {
-    loggedReadFailures.clear()
-  }
-  loggedReadFailures.add(cacheKey)
-  const message = error instanceof Error ? error.message : error === undefined ? '' : String(error)
-  const file = basename(absolutePath)
-  recordRendererCrashBreadcrumb('local_image_read_failed', {
-    file,
-    reason,
-    ...(message ? { error: message.split(absolutePath).join(file).slice(0, 300) } : {})
-  })
-}
-
 export function loadLocalImageAbsolutePath(
   absolutePath: string,
   connectionId?: string | null,
@@ -267,7 +241,8 @@ export function loadLocalImageAbsolutePath(
           if (superseded()) {
             return null
           }
-          if (!result.isBinary || !result.content) {
+          const hasBinaryBytes = Boolean(result.binaryBytes && result.binaryBytes.byteLength > 0)
+          if (!result.isBinary || (!result.content && !hasBinaryBytes)) {
             logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
             return null
           }
