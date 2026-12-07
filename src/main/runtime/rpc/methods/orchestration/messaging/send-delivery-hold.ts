@@ -1,10 +1,13 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentSessionSendBlock } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
 import { readStructuredMailAdmitFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
   describeMailboxDeliveryHold,
   readMailboxDeliveryHold,
+  type ChatMailAdmitFacts,
   type MailboxDeliveryHold
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import {
@@ -12,6 +15,9 @@ import {
   listActiveDispatchesWithUnreadMail
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import type { SendRecipientWarning } from './recipient-routing'
+
+const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
+  hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
 
 type HoldRuntime = Pick<
   OrcaRuntimeService,
@@ -39,8 +45,13 @@ export async function sendDeliveryHoldWarning(
 async function readDeliveryHoldWithWarning(
   runtime: HoldRuntime,
   db: OrchestrationDb,
-  recipient: string
+  recipient: string,
+  readChatAdmit = readStructuredMailAdmitFacts,
+  signal?: AbortSignal
 ): Promise<{ hold: MailboxDeliveryHold; warning: SendRecipientWarning } | null> {
+  if (signal?.aborted) {
+    return null
+  }
   if (recipient.startsWith('dispatch:')) {
     const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
@@ -48,14 +59,18 @@ async function readDeliveryHoldWithWarning(
       return null
     }
   }
+  const sleeping = await runtime.readSleepingMailHold?.(recipient)
+  if (signal?.aborted) {
+    return null
+  }
   const hold =
-    (await runtime.readSleepingMailHold?.(recipient)) ??
+    sleeping ??
     (await readMailboxDeliveryHold(recipient, {
       chatSessionFor: (mailbox) => {
         const custody = structuredMailboxCustody(mailbox, db)
         return typeof custody === 'object' ? custody.sessionId : null
       },
-      readChatAdmit: readStructuredMailAdmitFacts,
+      readChatAdmit,
       readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
     }))
   const warning: SendRecipientWarning | null = hold
@@ -94,13 +109,11 @@ export async function withDeliveryHoldWarning<T>(
   if (!result || typeof sent !== 'object' || sent === null) {
     return sent
   }
-  if (!(result.hold.kind === 'failed-turn' && result.hold.usageLimit?.state === 'scheduled')) {
+  if (!isScheduledUsageLimit(result.hold)) {
     const msg =
-      'message' in sent && typeof sent.message === 'object' && sent.message !== null
-        ? sent.message
-        : null
-    const messageId = msg && 'id' in msg && typeof msg.id === 'string' ? msg.id : undefined
-    armStrandedDispatchMailCheck(runtime, db, recipient, messageId)
+      'message' in sent && sent.message && typeof sent.message === 'object' ? sent.message : null
+    const id = msg && 'id' in msg && typeof msg.id === 'string' ? msg.id : undefined
+    armStrandedDispatchMailCheck(runtime, db, recipient, id)
   }
   const prior = 'warnings' in sent && Array.isArray(sent.warnings) ? sent.warnings : []
   return { ...sent, warnings: [...prior, result.warning] }
@@ -133,17 +146,41 @@ export function relayedDeliveryUnknownWarning(recipient: string): SendRecipientW
   }
 }
 
+function readPublishedChatMailAdmitFacts(sessionId: string): ChatMailAdmitFacts {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return { attached: false }
+  }
+  const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
+  const work = host.publishedWork(sessionId)
+  const summary = host.readStatusSummary(sessionId)
+  const turnRunning = work ? work.activeTurn !== null : summary?.status === 'working'
+  const ul = summary?.usageLimitContinue
+  const failed =
+    !turnRunning &&
+    (!!ul || summary?.turnOutcome === 'failure' || work?.latestTurn?.turn.outcome === 'failure')
+  return {
+    attached: true,
+    fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
+    refusal: block ? block.refusal.message : null,
+    behindPrompt: work ? work.actionablePrompts.length > 0 : summary?.status === 'attention',
+    turnRunning,
+    ...(failed ? { failedTurn: ul ? { usageLimit: ul } : {} } : {})
+  }
+}
+
 export function armStrandedDispatchMailCheck(
   runtime: HoldRuntime,
   db: OrchestrationDb,
   recipient: string,
   messageId?: string
 ): void {
-  const readHold = async (cur: OrchestrationDb) => {
-    const r = await readDeliveryHoldWithWarning(runtime, cur, recipient)
-    const scheduledUsageLimit =
-      r?.hold.kind === 'failed-turn' && r.hold.usageLimit?.state === 'scheduled'
-    return r ? { description: r.warning.message, scheduledUsageLimit } : null
+  const readHold = async (cur: OrchestrationDb, signal: AbortSignal) => {
+    const chat = async (id: string) => (signal.aborted ? null : readPublishedChatMailAdmitFacts(id))
+    const r = await readDeliveryHoldWithWarning(runtime, cur, recipient, chat, signal)
+    return r && !signal.aborted
+      ? { description: r.warning.message, scheduledUsageLimit: isScheduledUsageLimit(r.hold) }
+      : null
   }
   armStrandedDispatchMail(runtime, db, recipient, readHold, messageId)
 }

@@ -27,10 +27,25 @@ export type StrandedWorkerMailRuntime = {
 }
 type BoundaryRow = { id: string; sequence: number; subject: string }
 type SqlStmt = ReturnType<OrchestrationDb['db']['prepare']>
+type HeldCheckResult = { description: string; scheduledUsageLimit?: boolean } | null
+type HoldReader = (db: OrchestrationDb, signal: AbortSignal) => Promise<HeldCheckResult>
+type NotifyFn = (handle: string, messageType: string) => void
+type StrandedMailCheck = {
+  getDb: () => OrchestrationDb | null
+  dispatchId: string
+  messageId?: string
+  readHold: HoldReader
+  notify: NotifyFn
+}
+type Entry = {
+  timer: ReturnType<typeof setTimeout> | null
+  abort: AbortController | null
+  oldestId: string
+  gen: number
+}
 
-const isMessageUnreadBounceable = (db: OrchestrationDb, id: string): boolean =>
+const isUnread = (db: OrchestrationDb, id: string) =>
   db.db.prepare(SQL_PK_UNREAD).get(id) !== undefined
-
 const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | null =>
   BOUNCEABLE_TYPES.reduce<BoundaryRow | null>((best, type) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects id, sequence, subject.
@@ -39,9 +54,12 @@ const pickBoundary = (stmt: SqlStmt, h: string, latest: boolean): BoundaryRow | 
       ? row
       : best
   }, null)
-
-const readOldestUnreadBounceableId = (db: OrchestrationDb, id: string): string | null =>
+const oldestUnreadId = (db: OrchestrationDb, id: string) =>
   pickBoundary(db.db.prepare(SQL_OLDEST), `dispatch:${id}`, false)?.id ?? null
+const isOpen = (db: OrchestrationDb | null, id: string) => {
+  const s = db?.getDispatchContextById(id)?.status
+  return s === 'pending' || s === 'dispatched'
+}
 
 export function listActiveDispatchesWithUnreadMail(db: OrchestrationDb) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow projection selects dispatchId.
@@ -58,7 +76,7 @@ export function bounceUnreadWorkerMail(
   db: OrchestrationDb,
   dispatchId: string,
   reason: string,
-  notify: (handle: string, messageType: string) => void,
+  notify: NotifyFn,
   kind: UnreadWorkerMailBounceKind
 ): boolean {
   const dispatch = db.getDispatchContextById(dispatchId)
@@ -72,148 +90,164 @@ export function bounceUnreadWorkerMail(
   if (!latest) {
     return false
   }
-  const key = JSON.stringify([dispatchId, kind, latest.id])
-  const hash = createHash('sha256').update(key).digest('hex').slice(0, 24)
+  const hash = createHash('sha256')
+    .update(JSON.stringify([dispatchId, kind, latest.id]))
+    .digest('hex')
+    .slice(0, 24)
   const label = `${count} queued message${count === 1 ? '' : 's'} (latest: "${latest.subject}")`
-  const describe = (task: string) => ({
-    subject: BOUNCE_SUBJECT[kind],
-    body:
-      kind === 'stopped'
-        ? `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
-        : kind === 'ended'
-          ? `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
-          : `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
-  })
+  const bodyFor = (task: string) =>
+    kind === 'stopped'
+      ? `The worker of ${task} stopped before reading ${label}. The mail is kept for your next send to dispatch:${dispatchId}.`
+      : kind === 'ended'
+        ? `The worker of ${task} ended (${reason}) before reading ${label}. Review or resend to a replacement worker.`
+        : `${label} for the worker of ${task} ${count === 1 ? 'is' : 'are'} still unread: ${reason} Check or stop the worker (\`orchestration worker-stop --dispatch ${dispatchId}\`), or wait if recovery is expected.`
   const opts = {
     id: `msg_undelivered_${hash}`,
     from: h,
     mailbox: () => dispatchReportMailbox(db, dispatch),
-    describe,
+    describe: (task: string) => ({ subject: BOUNCE_SUBJECT[kind], body: bodyFor(task) }),
     payload: { dispatchId, kind, reason, unreadCount: count, latestMessageId: latest.id }
   }
   return escalateWorkerFailure(db, dispatch, opts, notify) !== null
 }
 
-export function bounceStoppedWorkerUnreadMail(
-  rt: { notifyMessageArrived: (h: string, t: string) => void },
+export const bounceStoppedWorkerUnreadMail = (
+  rt: { notifyMessageArrived: NotifyFn },
   db: OrchestrationDb,
   id: string
-): boolean {
-  const notify = (h: string, t: string) => rt.notifyMessageArrived(h, t)
-  return bounceUnreadWorkerMail(db, id, 'worker was stopped', notify, 'stopped')
-}
+): boolean =>
+  bounceUnreadWorkerMail(
+    db,
+    id,
+    'worker was stopped',
+    (h, t) => rt.notifyMessageArrived(h, t),
+    'stopped'
+  )
 
-type HeldCheckResult = { description: string; scheduledUsageLimit?: boolean } | null
-type StrandedMailCheck = {
-  getDb: () => OrchestrationDb | null
-  dispatchId: string
-  messageId?: string
-  readHold: (db: OrchestrationDb) => Promise<HeldCheckResult>
-  notify: (handle: string, messageType: string) => void
-}
-type MonitorEntry = { timer: ReturnType<typeof setTimeout>; oldestId: string }
-
-const isDispatchOpen = (db: OrchestrationDb | null, id: string): boolean => {
-  const s = db?.getDispatchContextById(id)?.status
-  return s === 'pending' || s === 'dispatched'
-}
-
-/** Per-runtime bounded monitor: one unref'd timer per held active Dispatch; O(1) primary-key batch tracking and disposal fencing. */
+/** Per-runtime bounded monitor: one unref'd timer/in-flight check per held active Dispatch with abort cancellation. */
 export class StrandedWorkerMailMonitor {
-  private readonly timers = new Map<string, MonitorEntry>()
+  private readonly entries = new Map<string, Entry>()
   private generation = 0
   constructor(private readonly delayMs = STRANDED_WORKER_MAIL_BOUNCE_MS) {}
 
   arm(check: StrandedMailCheck, retry = true): void {
     const db = check.getDb()
-    if (!db) {
+    const existing = db ? this.entries.get(check.dispatchId) : undefined
+    if (!db || (existing && isUnread(db, existing.oldestId))) {
       return
     }
-    const existing = this.timers.get(check.dispatchId)
     if (existing) {
-      if (isMessageUnreadBounceable(db, existing.oldestId)) {
-        return
-      }
-      clearTimeout(existing.timer)
-      this.timers.delete(check.dispatchId)
+      this.drop(check.dispatchId)
     }
     const oldestId = check.messageId
-      ? isMessageUnreadBounceable(db, check.messageId)
+      ? isUnread(db, check.messageId)
         ? check.messageId
         : null
-      : readOldestUnreadBounceableId(db, check.dispatchId)
+      : oldestUnreadId(db, check.dispatchId)
     if (!oldestId) {
       return
     }
-    const gen = this.generation
-    const timer = setTimeout(() => {
-      if (this.timers.get(check.dispatchId)?.timer === timer) {
-        this.timers.delete(check.dispatchId)
+    const entry: Entry = { timer: null, abort: null, oldestId, gen: this.generation }
+    entry.timer = setTimeout(() => {
+      if (this.entries.get(check.dispatchId) === entry) {
+        entry.timer = null
+        entry.abort = new AbortController()
+        void this.fire(entry, check, retry).catch((e: unknown) =>
+          console.warn('[orchestration] stranded worker mail check failed', check.dispatchId, e)
+        )
       }
-      void this.fire(check, gen, oldestId, retry).catch((e: unknown) =>
-        console.warn('[orchestration] stranded worker mail check failed', check.dispatchId, e)
-      )
     }, this.delayMs)
-    timer.unref?.()
-    this.timers.set(check.dispatchId, { timer, oldestId })
+    entry.timer.unref?.()
+    this.entries.set(check.dispatchId, entry)
   }
 
   retire(getDb: () => OrchestrationDb | null, dispatchId: string | null): void {
-    const db = this.timers.size > 0 ? getDb() : null
-    for (const id of dispatchId === null ? [...this.timers.keys()] : [dispatchId]) {
-      const entry = this.timers.get(id)
-      if (entry && !isDispatchOpen(db, id)) {
-        clearTimeout(entry.timer)
-        this.timers.delete(id)
+    const db = this.entries.size > 0 ? getDb() : null
+    for (const id of dispatchId === null ? [...this.entries.keys()] : [dispatchId]) {
+      if (this.entries.has(id) && !isOpen(db, id)) {
+        this.drop(id)
       }
     }
   }
 
   dispose(): void {
     this.generation += 1
-    this.timers.forEach(({ timer }) => clearTimeout(timer))
-    this.timers.clear()
+    this.entries.forEach((entry) => {
+      if (entry.timer) {
+        clearTimeout(entry.timer)
+      }
+      entry.abort?.abort()
+    })
+    this.entries.clear()
   }
 
-  private isLiveBatch(
+  private drop(id: string): void {
+    const entry = this.entries.get(id)
+    if (entry) {
+      if (entry.timer) {
+        clearTimeout(entry.timer)
+      }
+      entry.abort?.abort()
+      this.entries.delete(id)
+    }
+  }
+
+  private release(id: string, entry: Entry): void {
+    if (this.entries.get(id) === entry) {
+      this.entries.delete(id)
+    }
+  }
+
+  private liveBatch(
     db: OrchestrationDb | null,
     check: StrandedMailCheck,
-    gen: number,
-    oldestId: string
+    entry: Entry
   ): db is OrchestrationDb {
-    if (this.generation !== gen || !db || !isDispatchOpen(db, check.dispatchId)) {
+    if (
+      entry.abort?.signal.aborted ||
+      this.generation !== entry.gen ||
+      !db ||
+      !isOpen(db, check.dispatchId)
+    ) {
       return false
     }
-    if (isMessageUnreadBounceable(db, oldestId)) {
+    if (isUnread(db, entry.oldestId)) {
       return true
     }
-    const nextId = readOldestUnreadBounceableId(db, check.dispatchId)
+    const nextId = oldestUnreadId(db, check.dispatchId)
     if (nextId) {
+      this.release(check.dispatchId, entry)
       this.arm({ ...check, messageId: nextId })
     }
     return false
   }
 
-  private async fire(check: StrandedMailCheck, gen: number, oldestId: string, retry: boolean) {
-    const db = check.getDb()
-    if (!this.isLiveBatch(db, check, gen, oldestId)) {
-      return
-    }
-    const hold = await check.readHold(db).catch((e: unknown) => {
-      console.warn('[orchestration] stranded worker mail hold read failed', check.dispatchId, e)
-      return 'error' as const
-    })
-    if (check.getDb() !== db || !this.isLiveBatch(db, check, gen, oldestId)) {
-      return
-    }
-    if (hold === 'error') {
-      if (retry) {
-        this.arm({ ...check, messageId: oldestId }, false)
+  private async fire(entry: Entry, check: StrandedMailCheck, retry: boolean) {
+    try {
+      const db = check.getDb()
+      if (!this.liveBatch(db, check, entry)) {
+        return
       }
-      return
-    }
-    if (hold && !hold.scheduledUsageLimit) {
-      bounceUnreadWorkerMail(db, check.dispatchId, hold.description, check.notify, 'held')
+      const signal = entry.abort!.signal
+      const hold = await check.readHold(db, signal).catch((e: unknown) => {
+        if (!signal.aborted) {
+          console.warn('[orchestration] stranded worker mail hold read failed', check.dispatchId, e)
+        }
+        return 'error' as const
+      })
+      if (signal.aborted || check.getDb() !== db || !this.liveBatch(db, check, entry)) {
+        return
+      }
+      if (hold === 'error') {
+        this.release(check.dispatchId, entry)
+        if (retry) {
+          this.arm({ ...check, messageId: entry.oldestId }, false)
+        }
+      } else if (hold && !hold.scheduledUsageLimit) {
+        bounceUnreadWorkerMail(db, check.dispatchId, hold.description, check.notify, 'held')
+      }
+    } finally {
+      this.release(check.dispatchId, entry)
     }
   }
 }
@@ -231,7 +265,7 @@ export function armStrandedDispatchMail(
   runtime: StrandedWorkerMailRuntime,
   db: OrchestrationDb,
   recipient: string,
-  readCurrentHold: (currentDb: OrchestrationDb) => Promise<HeldCheckResult>,
+  readHold: HoldReader,
   messageId?: string
 ): void {
   if (!recipient.startsWith('dispatch:') || !runtime.notifyMessageArrived) {
@@ -243,7 +277,7 @@ export function armStrandedDispatchMail(
     getDb: () => (runtime.getOrchestrationDb ? runtime.getOrchestrationDb() : db),
     dispatchId: recipient.slice(9),
     messageId,
-    readHold: readCurrentHold,
+    readHold,
     notify: (h, t) => runtime.notifyMessageArrived?.(h, t)
   })
 }
