@@ -29,15 +29,6 @@ export function pruneClaudeAgentViewsForCapacity<
       pruned = true
     }
   }
-  if (sessions.size >= MAX_CLAUDE_AGENT_VIEW_SESSIONS) {
-    const oldest = [...sessions]
-      .filter(([, session]) => !session.pending)
-      .sort((left, right) => left[1].seenAt - right[1].seenAt)[0]
-    if (oldest) {
-      sessions.delete(oldest[0])
-      pruned = true
-    }
-  }
   return pruned
 }
 

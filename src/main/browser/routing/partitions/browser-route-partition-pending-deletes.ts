@@ -56,6 +56,7 @@ function writePending(filePath: string, directories: readonly string[]): void {
 }
 
 const asyncWriteQueues = new Map<string, Promise<void>>()
+let asyncTempSeq = 0
 
 async function readPendingAsync(filePath: string): Promise<string[]> {
   try {
@@ -75,7 +76,7 @@ export function queueBrowserRoutePartitionDirectoryDeleteAsync(
     .catch(() => {})
     .then(async () => {
       const directories = [...new Set([...(await readPendingAsync(filePath)), directory])]
-      const temp = `${filePath}.${process.pid}.tmp`
+      const temp = `${filePath}.${process.pid}.${++asyncTempSeq}.async.tmp`
       await writeFile(temp, `${JSON.stringify(directories)}\n`)
       await rename(temp, filePath)
     })

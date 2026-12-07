@@ -41,6 +41,7 @@ const remoteScanControllers = new Map<string, AbortController>()
 
 async function scanLocalHost(
   args: WorkspaceCleanupScanArgs,
+  signal: AbortSignal,
   onProgress?: (progress: WorkspaceCleanupScanProgress) => void
 ): Promise<WorkspaceCleanupScanResult> {
   if (
@@ -55,7 +56,7 @@ async function scanLocalHost(
   let scannedAt = Date.now()
   for (
     let offset = 0;
-    offset < args.worktreeIds.length;
+    offset < args.worktreeIds.length && !signal.aborted;
     offset += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
   ) {
     const batchIds = args.worktreeIds.slice(offset, offset + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
@@ -87,7 +88,7 @@ export async function scanWorkspaceCleanupHosts(
   }
   try {
     const [local, ...remote] = await Promise.all([
-      scanLocalHost(args, onProgress),
+      scanLocalHost(args, controller.signal, onProgress),
       ...listRemoteCleanupHosts(state).map((host) =>
         scanRemoteHost(host, args, state, controller.signal)
       )

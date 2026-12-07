@@ -69,4 +69,51 @@ describe('BrowserClientHostCommandDispatcher', () => {
       await dispatcher.close()
     }
   })
+
+  it('does not evict a retired page when an incoming command fails admission', async () => {
+    const dispatcher = new BrowserClientHostCommandDispatcher({
+      authority: AUTHORITY,
+      maxPages: 1,
+      handler: async (event) => ({
+        status: 'completed',
+        browserPageId: event.browserPageId,
+        pageHostGeneration: event.pageHostGeneration
+      })
+    })
+    try {
+      await dispatcher.dispatch(
+        commandEvent('page-1', 1, 1, {
+          type: 'createPage',
+          browserProfileId: 'profile-1',
+          executionHostKey: 'local',
+          initialUrl: 'https://example.com'
+        })
+      )
+      await dispatcher.dispatch(
+        commandEvent('page-1', 1, 2, {
+          type: 'closePage',
+          targetAuthority: {
+            authorityRuntimeId: AUTHORITY.authorityRuntimeId,
+            authorityEpoch: AUTHORITY.authorityEpoch,
+            browserHostClientId: AUTHORITY.browserHostClientId,
+            browserHostGeneration: AUTHORITY.browserHostGeneration,
+            pageHostGeneration: 1
+          }
+        })
+      )
+      // Rejecting a navigate before createPage must not evict page-1 or raise retiredGenerationFloor.
+      expect(() =>
+        dispatcher.dispatch(
+          commandEvent('page-2', 2, 1, {
+            type: 'navigate',
+            url: 'https://example.com'
+          })
+        )
+      ).toThrow('browser_host_command_create_required')
+      // page-1 must still be present (not forgotten).
+      expect(dispatcher.forgetPage('page-1', 1)).toBe(true)
+    } finally {
+      await dispatcher.close()
+    }
+  })
 })
