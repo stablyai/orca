@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -23,6 +24,8 @@ export function OnboardingStepper({
   onJump
 }: OnboardingStepperProps): React.JSX.Element {
   const t = useTranslate()
+  // Controlled, so a bare bar's tooltip never opens and never points aria-describedby at missing content.
+  const [openStepId, setOpenStepId] = useState<string | null>(null)
   return (
     <>
       {progressSteps.map(({ step, index: realStepIndex }, progressIdx) => {
@@ -31,7 +34,13 @@ export function OnboardingStepper({
         const stepTooltipLabel = stepTooltipLabels[step.id].value
         // One shape on every page: swapping in a bare button would remount the focused bar.
         return (
-          <Tooltip key={step.id}>
+          <Tooltip
+            key={step.id}
+            open={!bare && openStepId === step.id}
+            onOpenChange={(open) =>
+              setOpenStepId((current) => (open ? step.id : current === step.id ? null : current))
+            }
+          >
             <TooltipTrigger asChild>
               <button
                 type="button"

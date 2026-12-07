@@ -54,10 +54,14 @@ export function useOnboardingFlowTelemetry({
   const [initialStepStartedAt] = useState(() => Date.now())
   const stepStartedAtRef = useRef<number>(initialStepStartedAt)
   // Keyed by step number, not page: the Chat/Terminal and agent pages are one step 1 view and duration.
+  // Settings that reload on the same step must not count it as viewed twice.
+  const viewedStepRef = useRef<string | null>(null)
   useEffect(() => {
-    if (waitingForSettings) {
+    const viewed = `${currentStep.stepNumber}:${currentStep.valueKind}`
+    if (waitingForSettings || viewedStepRef.current === viewed) {
       return
     }
+    viewedStepRef.current = viewed
     stepStartedAtRef.current = Date.now()
     track('onboarding_step_viewed', {
       step: currentStep.stepNumber,

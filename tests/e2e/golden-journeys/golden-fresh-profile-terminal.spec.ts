@@ -88,7 +88,7 @@ async function assertHydrationGuard(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(before)
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
   ).toBeVisible()
 }
 
@@ -147,8 +147,8 @@ async function assertBoundaryRetryGuard(page: Page): Promise<void> {
   await expect(settingsError).toBeVisible()
   await page.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
-  ).toHaveAttribute('aria-pressed', 'true')
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-checked', 'true')
 }
 
 async function assertPreferenceWriteFailure(page: Page): Promise<void> {
@@ -169,8 +169,8 @@ async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Set up later' }).click()
   await expect(page.getByText('Could not save progress', { exact: true })).toBeVisible()
   await expect(
-    page.locator('[data-onboarding-modal]').getByRole('button', { name: /^Chat\b/ })
-  ).toHaveAttribute('aria-pressed', 'true')
+    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
+  ).toHaveAttribute('aria-checked', 'true')
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(onboarding)
 }
 
@@ -244,20 +244,23 @@ for (const arm of ['control', 'treatment'] as const) {
         async () => (await window.api.settings.get()).telemetry
       )
       expect(telemetry?.onboardingAgentSurfaceCohort).toBe(arm)
-      const chat = modal.getByRole(arm === 'treatment' ? 'button' : 'radio', { name: /^Chat\b/ })
-      await expect(chat).toHaveAttribute(
-        arm === 'treatment' ? 'aria-pressed' : 'aria-checked',
-        'true'
-      )
+      const chat = modal.getByRole('radio', { name: /^Chat\b/ })
+      await expect(chat).toHaveAttribute('aria-checked', 'true')
       const surfaceBefore = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).agentDefaultSurface
       )
       if (arm === 'treatment') {
         await assertHydrationGuard(orcaPage)
         await assertBoundaryRetryGuard(orcaPage)
+        // One radio group: arrows move and select, and Tab leaves the group.
+        const terminal = modal.getByRole('radio', { name: /^Terminal\b/ })
         await chat.focus()
-        await orcaPage.keyboard.press('Tab')
-        await expect(modal.getByRole('button', { name: /^Terminal\b/ })).toBeFocused()
+        await orcaPage.keyboard.press('ArrowRight')
+        await expect(terminal).toBeFocused()
+        await expect(terminal).toHaveAttribute('aria-checked', 'true')
+        await orcaPage.keyboard.press('ArrowLeft')
+        await expect(chat).toBeFocused()
+        await expect(chat).toHaveAttribute('aria-checked', 'true')
         await orcaPage.keyboard.press('Tab')
         await expect(modal.getByRole('button', { name: 'Set up later' })).toBeFocused()
         await orcaPage.keyboard.press('Tab')
