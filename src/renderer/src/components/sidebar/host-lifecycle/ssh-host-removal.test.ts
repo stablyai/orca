@@ -65,10 +65,14 @@ describe('removeSshHostAndWorkspaces', () => {
   })
 
   it('surfaces a refusal at delete after cleanup, for a host claimed in between', async () => {
+    const order: string[] = []
     const api = fakeApi({
-      removeTarget: vi.fn(async () => {
-        throw MANAGED_HOST_REFUSAL
-      })
+      removeTarget: async () => {
+        order.push('remove')
+        return {
+          refused: { code: 'ssh-remove-managed-active', requiredActions: ['stop', 'forget'] }
+        }
+      }
     })
 
     // The dialog shows this as an error toast; the host stays and can be retried.
@@ -76,10 +80,14 @@ describe('removeSshHostAndWorkspaces', () => {
       removeSshHostAndWorkspaces({
         targetId: 'ssh-1',
         isCancelled: never,
-        clearWorkspaces: async () => ({ failedIds: [] }),
+        clearWorkspaces: async () => {
+          order.push('clear')
+          return { failedIds: [] }
+        },
         api
       })
-    ).rejects.toBe(MANAGED_HOST_REFUSAL)
+    ).rejects.toMatchObject({ code: 'ssh-remove-managed-active' })
+    expect(order).toEqual(['clear', 'remove'])
   })
 
   it('removes a host without asking first when its workspaces stay', async () => {

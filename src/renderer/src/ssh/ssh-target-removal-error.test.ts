@@ -11,16 +11,18 @@ import { sshTargetRemovalErrorMessage } from './ssh-target-removal-error'
 
 const localized = 'Stoppe zuerst den Server, oder vergiss ihn, wenn der Host nicht mehr existiert.'
 const language = i18n.language
+const testLanguage = 'en-x-ssh-removal-test'
 
 beforeAll(async () => {
-  i18n.addResourceBundle('de', 'translation', {
+  i18n.addResourceBundle(testLanguage, 'translation', {
     settings: { ssh: { errors: { removeManagedActive: localized } } }
   })
-  await i18n.changeLanguage('de')
+  await i18n.changeLanguage(testLanguage)
 })
 
 afterAll(async () => {
   await i18n.changeLanguage(language)
+  i18n.removeResourceBundle(testLanguage, 'translation')
 })
 
 function bulkDescription(error: unknown): string | undefined {
