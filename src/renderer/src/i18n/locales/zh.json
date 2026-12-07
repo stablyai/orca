@@ -1622,6 +1622,21 @@
         "switch": "切换",
         "unvetted": "未经验证的版本可能无法运行；允许降级到旧版。"
       }
+    },
+    "integrations": {
+      "gitea": {
+        "invalidServerUrl": "请输入有效的 http:// 或 https:// Gitea 服务器 URL。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 服务器 URL",
+        "saveServerUrl": "保存",
+        "tokenNeedsServerUrlMessage": "已设置 <tokenEnv>{{tokenEnv}}</tokenEnv>。请在下方输入你的 Gitea 服务器 URL（或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），以确保 Orca 仅将令牌发送到你的 Gitea 主机。",
+        "configureServerUrlMessage": "公开仓库会通过其 Git 远程地址自动检测。对于私有仓库，请设置 <tokenEnv>{{tokenEnv}}</tokenEnv> 并在下方输入你的 Gitea 服务器 URL（或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。",
+        "saveFailed": "保存 Gitea 服务器 URL 失败。",
+        "envOverrideNotice": "当前环境已设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>，将覆盖“设置”中保存的 URL。",
+        "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
+        "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
+        "retryLoad": "重试"
+      }
     }
   },
   "menu": {
@@ -20716,7 +20731,10 @@
           "triedSearch": "尝试搜索",
           "triedList": "尝试列出",
           "triedFetch": "尝试获取",
-          "triedSearchWeb": "尝试搜索网页"
+          "triedSearchWeb": "尝试搜索网页",
+          "task": "任务",
+          "scheduling": "正在安排",
+          "scheduled": "已安排"
         },
         "runBrowserOne": "使用了浏览器",
         "runPlanOne": "更新了计划",
@@ -27873,7 +27891,6 @@
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",
       "regularSignIn": "使用默认浏览器中的 {{service}} 登录状态。",
-      "defaultBrowser": "默认",
       "localOrcaBrowser": "此电脑上的 Orca 浏览器",
       "localOrcaSignIn": "使用此电脑的 Orca 浏览器中的 {{service}} 登录状态。",
       "pairedOrcaBrowser": "{{host}} 上的 Orca 浏览器",
@@ -30997,8 +31014,6 @@
         "note": "仅可使用一次。请在那里以你自己的身份登录 Slack；Orca Cloud 会把批准结果传回 {{host}}",
         "noteUntilHere": "仅可使用一次，有效期至 {{time}}。请在那里以你自己的身份登录 Slack",
         "noteHere": "仅可使用一次。请在那里以你自己的身份登录 Slack",
-        "openOn": "在 {{host}} 上打开 Slack",
-        "otherDevice": "在其他设备上批准",
         "linkLabel": "Slack 批准链接",
         "copied": "已复制"
       }

@@ -486,7 +486,10 @@
       "triedList": "尝试列出",
       "triedRead": "尝试读取",
       "triedSearch": "尝试搜索",
-      "triedSearchWeb": "尝试搜索网页"
+      "triedSearchWeb": "尝试搜索网页",
+      "task": "任务",
+      "scheduling": "正在安排",
+      "scheduled": "已安排"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -6455,6 +6458,7 @@
       "memberCount_one": "{{count}} 个 bot",
       "memberCount_other": "{{count}} 个 bot",
       "memberCount": "{{count}} 个 bot",
+      "memberAgents_other": "{{count}} 个智能体",
       "moreCount_one": "还有 {{count}} 个",
       "moreCount_other": "还有 {{count}} 个",
       "moreCount": "还有 {{count}} 个",

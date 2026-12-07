@@ -180,13 +180,21 @@ export function combineInnerSigningBatch({
       if (!existsSync(sourcePath)) {
         throw new Error(`Missing staged PE file for ${arch}: ${sourcePath}`)
       }
+      const stagedPath = `${arch}/${relPath}`
+      if (ALWAYS_STAGE_PER_ARCH.has(relPath)) {
+        const destPath = fromPosixPath(outputDir, stagedPath)
+        mkdirSync(dirname(destPath), { recursive: true })
+        copyFileSync(sourcePath, destPath)
+        archEntries[relPath] = { source: 'signed', stagedPath, cacheFile: null }
+        uniqueFiles += 1
+        continue
+      }
       const sourceBuf = readFileSync(sourcePath)
       const digest = sha256Buffer(sourceBuf)
-      const keepPerArch = ALWAYS_STAGE_PER_ARCH.has(relPath)
       const ext = extname(relPath).toLowerCase()
-      const cacheFile = keepPerArch ? null : `${digest}${ext}`
+      const cacheFile = `${digest}${ext}`
 
-      if (cacheDir && cacheFile) {
+      if (cacheDir) {
         const cachedPath = join(cacheDir, cacheFile)
         if (existsSync(cachedPath)) {
           const cachedBuf = readFileSync(cachedPath)
@@ -207,20 +215,17 @@ export function combineInnerSigningBatch({
         }
       }
 
-      const existingStaged = keepPerArch ? null : seenByHash.get(digest)
+      const existingStaged = seenByHash.get(digest)
       if (existingStaged) {
         archEntries[relPath] = { source: 'signed', stagedPath: existingStaged, cacheFile }
         dedupedFiles += 1
         dedupedBytes += sourceBuf.length
         continue
       }
-      const stagedPath = `${arch}/${relPath}`
       const destPath = fromPosixPath(outputDir, stagedPath)
       mkdirSync(dirname(destPath), { recursive: true })
       copyFileSync(sourcePath, destPath)
-      if (!keepPerArch) {
-        seenByHash.set(digest, stagedPath)
-      }
+      seenByHash.set(digest, stagedPath)
       archEntries[relPath] = { source: 'signed', stagedPath, cacheFile }
       uniqueFiles += 1
       if (ext === '.node') {

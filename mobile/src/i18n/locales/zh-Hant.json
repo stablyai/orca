@@ -488,7 +488,10 @@
       "triedList": "嘗試列出",
       "triedRead": "嘗試讀取",
       "triedSearch": "嘗試搜尋",
-      "triedSearchWeb": "嘗試搜尋網頁"
+      "triedSearchWeb": "嘗試搜尋網頁",
+      "task": "任務",
+      "scheduling": "正在排程",
+      "scheduled": "已排程"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重試載入完整訊息",

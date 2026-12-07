@@ -2760,7 +2760,13 @@
         "invalidServerUrl": "Введите действительный URL сервера Gitea, начинающийся с http:// или https://.",
         "saveServerUrl": "Сохранить",
         "serverUrlLabel": "URL сервера Gitea",
-        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "saveFailed": "Не удалось сохранить URL сервера Gitea.",
+        "envOverrideNotice": "Переменная <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> задана в этой среде и переопределяет URL, сохранённый в Настройках.",
+        "remoteHostUnsupported": "Обновите Orca на этом хосте или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, чтобы настроить URL сервера Gitea.",
+        "loadFailed": "Не удалось загрузить сохранённый URL сервера Gitea для этого хоста.",
+        "retryLoad": "Повторить"
       }
     },
     "deleteAccount": {
@@ -31249,8 +31255,6 @@
         "note": "Срабатывает один раз. Войдите там в Slack под своей учётной записью; Orca Cloud передаст одобрение обратно на {{host}}.",
         "noteUntilHere": "Срабатывает один раз, до {{time}}. Войдите там в Slack под своей учётной записью.",
         "noteHere": "Срабатывает один раз. Войдите там в Slack под своей учётной записью.",
-        "openOn": "Открыть Slack на {{host}}",
-        "otherDevice": "Одобрить на другом устройстве",
         "linkLabel": "Ссылка для одобрения в Slack",
         "copied": "Скопировано"
       },

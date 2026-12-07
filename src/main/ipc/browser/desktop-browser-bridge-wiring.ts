@@ -193,7 +193,7 @@ export function installDesktopBrowserBridge(options: {
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
           resolvePageAlias: async (page) => {
-            if (browserManager.getWorktreeIdForTab(page) !== null) {
+            if (browserManager.getWorktreeIdForTab(page) !== undefined) {
               return page
             }
             const { tabs } = await runtime.browserTabList({})
