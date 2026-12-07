@@ -3832,8 +3832,7 @@
         "workspaceSection": "Espace de travail",
         "noWorkspaceYet": "Aucun pour l'instant",
         "issueDescriptionLabel": "Description de l’issue",
-        "namedUserUpdatedIssue": "{{name}} a mis à jour l’issue · {{time}}",
-        "someoneUpdatedIssue": "Quelqu’un a mis à jour l’issue · {{time}}"
+        "issueUpdated": "Mis à jour {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Démarrer l'espace de travail",
@@ -21213,7 +21212,6 @@
         "botToolsNeedStatusHooks": "Les bots {{agent}} ont besoin des Hooks de statut des agents : c'est grâce à eux que les outils d'un bot agissent en tant que ce bot. Activez-les pour {{agent}} dans Paramètres → Agents, puis démarrez une nouvelle discussion.",
         "botToolsGatewayOutdated": "La passerelle de {{agent}} exécute encore une ancienne version du plugin Orca, donc les outils de ce bot ne peuvent pas agir en tant que ce bot. Exécutez `hermes gateway stop`, puis démarrez une nouvelle discussion.",
         "launchPreparationFailed": "Orca n'a pas pu préparer le démarrage de {{agent}} sur l'ordinateur qui exécute ce chat.",
-        "conversationOpenElsewhere": "Codex maintient encore cette conversation ouverte. Réessayez dans un instant ou fermez les autres terminaux Codex.",
         "conversationOpenInTerminal": "{{agent}} exécute déjà cette conversation dans un autre terminal. Quittez {{agent}} là-bas ou fermez ce terminal pour continuer ici.",
         "chooseClaudeAccount": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude.",
         "chooseClaudeAccountThenRunCommand": "Choisissez-en un ou ajoutez-en un dans les paramètres Comptes Claude, puis relancez /{{command}}.",
@@ -23223,9 +23221,7 @@
         "stepBlocked": "Fermez ou effacez les notes pour changer d’image",
         "title": "Notes",
         "undo": "Annuler",
-        "zoom": "Zoom",
         "zoomIn": "Zoom avant",
-        "zoomOut": "Zoom arrière",
         "annotateTooLarge": "Cette image est trop grande pour y dessiner des notes (plus de 33 mégapixels).",
         "imageNotReady": "L’image n’est pas encore prête.",
         "closeNoMessageBox": "Aucune zone de message.",
@@ -31381,8 +31377,6 @@
         "note": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil ; Orca Cloud transmet l’approbation à {{host}}.",
         "noteUntilHere": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
         "noteHere": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
-        "openOn": "Ouvrir Slack sur {{host}}",
-        "otherDevice": "Approuver sur un autre appareil",
         "linkLabel": "Lien d’approbation Slack",
         "copied": "Copié"
       }

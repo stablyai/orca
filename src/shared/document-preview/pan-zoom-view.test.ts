@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   containPanZoomView,
   getFittedPanZoomView,
+  getPanZoomFitScale,
   getPanZoomViewOffset,
   panView,
   type PanZoomInsets,
@@ -47,5 +48,38 @@ describe('pan-zoom containment insets', () => {
     const offset = getPanZoomViewOffset(fitted, viewport, fitScale)
     expect(offset.y).toBe(120 + (800 - 120 - 30 - 200) / 2)
     expect(offset.x).toBe(20 + (400 - 20 - 10 - 100) / 2)
+  })
+
+  it('fits tall content inside top and bottom chrome insets without clipping', () => {
+    const narrowStage: PanZoomSize = { width: 440, height: 368 }
+    const tallImage: PanZoomSize = { width: 800, height: 1400 }
+    const chromeInsets: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
+    const scale = getPanZoomFitScale(tallImage, narrowStage, 20, false, chromeInsets)
+    const fitted = containPanZoomView(getFittedPanZoomView(tallImage), {
+      content: tallImage,
+      viewport: narrowStage,
+      fitScale: scale,
+      insets: chromeInsets
+    })
+    const offset = getPanZoomViewOffset(fitted, narrowStage, scale)
+    expect(offset.y).toBeGreaterThanOrEqual(chromeInsets.top)
+    expect(offset.y + tallImage.height * scale).toBeLessThanOrEqual(
+      narrowStage.height - chromeInsets.bottom + 1e-6
+    )
+  })
+
+  it('scales monotonically across small stages without snapping to 1:1', () => {
+    const largeImage: PanZoomSize = { width: 1200, height: 800 }
+    const chromeInsets: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
+    let previous = 0
+    for (let height = 112; height <= 368; height += 1) {
+      const scale = getPanZoomFitScale(largeImage, { width: 440, height }, 20, false, chromeInsets)
+      expect(scale).toBeGreaterThanOrEqual(previous)
+      expect(largeImage.height * scale).toBeLessThanOrEqual(height - 108 + 1e-6)
+      previous = scale
+    }
+    expect(
+      getPanZoomFitScale(largeImage, { width: 440, height: 124 }, 20, false, chromeInsets)
+    ).toBeCloseTo(8 / 800, 6)
   })
 })

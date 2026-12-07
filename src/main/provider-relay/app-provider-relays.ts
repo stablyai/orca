@@ -130,7 +130,10 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
   const { channel, info } = relay
   let [endedSince, newerRefused] = [false, false]
   const connected = (await connectedRelayClient(channel.client)) !== null
-  if (keptProviderRelayAttachable(info, relay.reportsOutputEnded) && connected) {
+  if (
+    keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) &&
+    connected
+  ) {
     const child = relayedChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
     const attach = await child.start(info.ackedSeq).catch(() => null)
     // An agent that ended can't answer the chat's open, unless its integration opens ended ones.

@@ -50,10 +50,11 @@ export function NativeChatMediaNotesPanel({
     <section
       aria-label={t('components.native-chat.notes.title', 'Notes')}
       className={cn(
-        // A white card on dark media in both themes, as the media viewer always is.
-        'flex flex-col bg-media-paper text-media-paper-foreground shadow-xl',
+        'flex flex-col bg-media-paper text-media-paper-foreground',
         // The sheet shrinks within its capped holder, so a long list scrolls within it.
-        narrow ? 'min-h-0 rounded-t-xl' : 'max-h-[calc(100%-7rem)] w-80 rounded-xl'
+        narrow
+          ? 'min-h-0 rounded-t-xl border-t border-media-paper-border'
+          : 'max-h-[calc(100%-7rem)] w-80 rounded-xl shadow-floating'
       )}
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">

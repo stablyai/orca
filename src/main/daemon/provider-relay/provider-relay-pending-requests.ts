@@ -111,10 +111,8 @@ export class ProviderRelayPendingRequests {
 
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
-    return (
-      this.pending.size >= MAX_PENDING_REQUESTS ||
-      this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
-    )
+    // Kept lines enforce their own cap in ProviderRelayKeptState; counting them here would pause stdout forever on shared servers.
+    return this.pending.size >= MAX_PENDING_REQUESTS || this.pendingChars >= MAX_PENDING_CHARS
   }
 
   private release(key: string): void {
@@ -143,8 +141,13 @@ export class ProviderRelayPendingRequests {
         this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
         this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
       (oldest) => {
-        this.writing.delete(oldest)
+        const writing = this.writing.delete(oldest)
         this.release(oldest)
+        if (!writing) {
+          this.toAgent?.(
+            `{"type":"extension_ui_response","id":${oldest.slice(2)},"cancelled":true}\n`
+          )
+        }
       }
     )
     this.hold(key, record)

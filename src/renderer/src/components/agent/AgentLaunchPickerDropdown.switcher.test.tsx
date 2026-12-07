@@ -62,16 +62,22 @@ function renderDropdown(props: { variant?: 'launch' | 'switcher'; entries?: Agen
 it('keeps the launch picker identical to main when variant is omitted', async () => {
   renderDropdown({})
   expect(document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style.height).toContain(
-    'calc(max(17rem,'
+    'calc(17rem +'
   )
   const selected = screen.getByRole('tab', { name: 'Claude' })
-  expect(selected.className).toContain('w-full rounded-l-md rounded-r-none bg-muted/55')
-  expect(screen.getByRole('tab', { name: 'Codex' }).className).toContain(
-    'w-[42px] rounded-md text-muted-foreground'
-  )
+  const other = screen.getByRole('tab', { name: 'Codex' })
+  for (const tab of [selected, other]) {
+    expect(tab.className).toContain('size-[30px]')
+    expect(tab.className).toContain('rounded-[8px]')
+    expect(tab.className).toContain('mx-auto')
+  }
+  expect(selected.classList).toContain('bg-foreground/8')
+  expect(other.className).toContain('text-muted-foreground')
   const rail = selected.closest('[role="tablist"]')?.parentElement
   const pane = rail?.nextElementSibling
-  expect(rail?.classList).toContain('w-12')
+  expect(rail?.classList).toContain('w-[46px]')
+  expect(rail?.parentElement?.classList).toContain('pr-2')
+  expect(rail?.parentElement?.classList).not.toContain('pl-2')
   expect(pane?.className).toMatch(/rounded-lg.*bg-muted\/55|bg-muted\/55.*rounded-lg/)
   expect(pane?.className).not.toContain('border-l')
   const input = search()

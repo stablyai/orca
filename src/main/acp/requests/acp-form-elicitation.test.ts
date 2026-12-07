@@ -74,6 +74,42 @@ describe('acpFormElicitationPresentation', () => {
       }
     })
   })
+
+  it('sends write-in text only to the companion field when a choice field has one', () => {
+    // Copilot write-ins meet a forwarded MCP form that pairs its choice fields with text companions.
+    const presentation = acpFormElicitationPresentation(
+      {
+        mode: 'form',
+        message: 'Configure the deploy',
+        requestedSchema: {
+          properties: {
+            region: { type: 'string', title: 'Region', enum: ['us', 'eu'] },
+            region_other: { type: 'string', title: 'Other region' },
+            colors: { type: 'array', title: 'Colors', items: { anyOf: [...options, otherOption] } },
+            colors_other: { type: 'string', title: 'Other color' }
+          },
+          required: ['colors']
+        }
+      },
+      { writeIns: true }
+    )
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: [], other: 'ap-southeast' },
+          { questionId: 'q2', optionIds: ['o2'], other: 'Teal' }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        region_other: 'ap-southeast',
+        colors: ['option_1', 'other'],
+        colors_other: 'Teal'
+      }
+    })
+  })
 })
 
 function form(required: string[]) {
