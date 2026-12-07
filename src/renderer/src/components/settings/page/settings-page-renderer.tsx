@@ -151,6 +151,7 @@ export function renderSettingsPage(
                 : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
+          scrollElement={interactions.contentScrollElement}
           hostPicker={
             !model.isWebClient &&
             !isBotsSettingsSection(model.activeSectionId) &&

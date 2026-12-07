@@ -37,6 +37,7 @@ import {
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 
 export async function removeUnregisteredWorktree(
   context: WorktreeIpcContext,
@@ -121,7 +122,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
+      : {}
   }
   if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {
     if (!args.force && !removedMeta) {
@@ -159,7 +162,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   if (
     removedMeta &&
@@ -207,7 +212,9 @@ export async function removeUnregisteredWorktree(
       })
     )
     notifyWorktreesChanged(mainWindow, repoId)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
 }

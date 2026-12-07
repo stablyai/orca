@@ -38,11 +38,7 @@ export function createMainCompileCacheEnableBanner(): string {
         if (!readOnly(dir) || tags.some((entry) => !readOnly(path.join(dir, entry.name)))) return
       }
     }
-    mod.enableCompileCache(
-      generating
-        ? { directory: dir, portable: true, eager: true }
-        : { directory: dir, portable: true }
-    )
+    mod.enableCompileCache({ directory: dir, portable: true })
   } catch {}
 })();
 `

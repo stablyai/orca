@@ -2,14 +2,14 @@
 // reads the cloud, lists a share or keeps a link up, and the kept shares stay on disk as they are.
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
-import { PairedSharedBotHosts, type PairedSharedBotHostsDeps } from './paired-shared-bot-hosts'
+import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'
 import { teamSharingForcedForRigs } from '../team-share/team-sharing-switch'
 
 const SHARING_OFF: SharedBotHostsState = { hosts: [], sharing: false, requests: [] }
 
-export class SwitchedSharedBotHosts extends PairedSharedBotHosts {
+export class SwitchedSharedBotHosts extends SharedBotHosts {
   constructor(
-    deps: PairedSharedBotHostsDeps,
+    deps: SharedBotHostsDeps,
     private readonly switchedOn: () => boolean
   ) {
     super(deps)
@@ -35,7 +35,7 @@ export class SwitchedSharedBotHosts extends PairedSharedBotHosts {
     return { ...state, sharing: teamSharingForcedForRigs() || (state.sharing ?? true) }
   }
 
-  override listed(withHidden?: boolean): SharedBotHostEntry[] {
-    return this.switchedOn() ? super.listed(withHidden) : []
+  override listed(): SharedBotHostEntry[] {
+    return this.switchedOn() ? super.listed() : []
   }
 }

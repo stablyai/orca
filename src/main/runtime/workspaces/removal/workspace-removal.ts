@@ -21,6 +21,7 @@ import {
   isWslMoveSourceHost
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -56,12 +57,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     worktreeSelector: string,
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
-    const {
-      force = false,
-      runHooks = false,
-      allowUnverifiedPtyStop = false,
-      allowFailedArchiveHook = false
-    } = options
+    const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
+    const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
     const removalTarget =
@@ -236,7 +233,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.clearFailedWorktreeRemovalRecord(removalTarget.id)
           await purgeRemovedWorktree()
           this.notifyWorktreesChanged(repo!.id)
-          return removalResult ?? {}
+          return (await hasEffectiveArchiveScriptAsync(repo!))
+            ? { ...removalResult, archiveHookSkipped: { reason: 'checkout-missing' as const } }
+            : (removalResult ?? {})
         }
         // Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance.
         const canReusePrelisted =

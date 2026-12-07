@@ -44,7 +44,7 @@ export async function generateMainCompileCache(options: {
   const api = options.api ?? module
   const cacheDir = resolvePackagedMainCompileCacheDir(options.mainDir)
   const activeDir = api.getCompileCacheDir?.()
-  if (!isPathInside(cacheDir, activeDir ?? '')) {
+  if (!activeDir || !isPathInside(cacheDir, activeDir)) {
     throw new Error(
       `Compile cache is not active under ${cacheDir} (active: ${activeDir ?? 'none'})`
     )
@@ -68,6 +68,11 @@ export async function generateMainCompileCache(options: {
     throw new Error('node:module.flushCompileCache is unavailable')
   }
   api.flushCompileCache()
+  // Node renames temporary writes to eight-digit hex filenames after persisting them.
+  const cacheEntries = await readdir(activeDir, { withFileTypes: true })
+  if (!cacheEntries.some((entry) => entry.isFile() && /^[0-9a-f]{8}$/.test(entry.name))) {
+    throw new Error(`Compile cache flush produced no cache files in ${activeDir}`)
+  }
   const writeReadyMarker = options.writeReadyMarker ?? ((filePath) => writeFile(filePath, ''))
   await writeReadyMarker(join(cacheDir, MAIN_COMPILE_CACHE_READY_MARKER))
   return lazyChunks.length

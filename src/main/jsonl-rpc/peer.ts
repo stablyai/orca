@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import {
@@ -7,6 +8,7 @@ import {
 import { detachProviderStreamErrorHandler } from '../provider-process/provider-stdio-error-boundary'
 import { ProviderStdioWriteQueue } from '../provider-process/provider-stdio-write-queue'
 import { ProviderOutputEnd } from '../provider-process/provider-output-end'
+import { countedRelayRecords } from '../provider-relay/relayed-provider-consumption'
 import {
   jsonlRpcRequestTimeout,
   resolveJsonlRpcPeerOptions,
@@ -43,6 +45,7 @@ export class JsonlRpcPeer {
   private readonly pending = new Map<string, JsonlRpcPendingRequest>()
   private readonly writer: ProviderStdioWriteQueue
   private readonly framer: ReturnType<typeof createIncrementalNdjsonFramer>
+  private readonly idPrefix = randomBytes(6).toString('hex')
   private nextId = 0
   private nextOptionalId = 0
   private terminalError?: Error
@@ -66,11 +69,13 @@ export class JsonlRpcPeer {
         closed: () => new Error('JSON-lines RPC output is not writable')
       }
     )
-    this.framer = createIncrementalNdjsonFramer(
+    const counted = countedRelayRecords(
+      input,
       (record) => this.dispatch(record),
       (rejected) => {
         if (rejected.kind === 'line-too-long') {
           settleOversizedJsonlRecord(rejected, {
+            idPrefix: this.idPrefix,
             highestOptionalAssigned: this.nextOptionalId,
             maxLineBytes: this.limits.maxLineBytes,
             pendingCommand: (id) => this.pending.get(id)?.command,
@@ -84,12 +89,12 @@ export class JsonlRpcPeer {
         } else {
           this.diagnose('Ignored non-JSON agent output')
         }
-      },
-      {
-        maxLineBytes: this.limits.maxLineBytes,
-        shouldPause: () => this.readingPaused || this.closed
       }
     )
+    this.framer = createIncrementalNdjsonFramer(counted.onRecord, counted.onRejected, {
+      maxLineBytes: this.limits.maxLineBytes,
+      shouldPause: () => this.readingPaused || this.closed
+    })
     input.setEncoding('utf8')
     input.on('data', this.onData)
     input.on('end', this.onEnd)
@@ -161,8 +166,8 @@ export class JsonlRpcPeer {
     }
     const id =
       options.oversizedReply === 'reject'
-        ? `orca-optional-${++this.nextOptionalId}`
-        : `orca-${++this.nextId}`
+        ? `orca-optional-${this.idPrefix}-${++this.nextOptionalId}`
+        : `orca-${this.idPrefix}-${++this.nextId}`
     const controller = new AbortController()
     return new Promise((resolve, reject) => {
       const timer =

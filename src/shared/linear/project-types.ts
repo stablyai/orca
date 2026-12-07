@@ -86,6 +86,7 @@ export type LinearCustomViewModel = 'issue' | 'project'
 
 export type LinearCustomViewSummary = {
   id: string
+  slugId?: string
   workspaceId?: string
   workspaceName?: string
   name: string
