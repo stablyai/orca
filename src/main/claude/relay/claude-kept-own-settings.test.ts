@@ -96,15 +96,23 @@ describe('a kept Claude agent and "your Claude settings"', () => {
 
     const check = async (
       child: RelayedProviderChild,
-      readOnly: 'worker-readonly' | null
+      readOnly: 'worker-readonly' | null,
+      options: { toolsOutdated?: boolean; owesWork?: boolean } = {}
     ): Promise<boolean | 'pending' | undefined> => {
       const fn = await claudeKeptLaunchOutgrown(child, {}, undefined, readOnly)
-      return fn(false, async () => false)
+      return fn(options.toolsOutdated ?? false, async () => options.owesWork ?? false)
     }
 
     expect(await check(keptReadOnly, 'worker-readonly')).toBeUndefined()
     expect(await check(keptReadOnly, null)).toBe(true)
     expect(await check(keptWritable, 'worker-readonly')).toBe(true)
     expect(await check(keptWritable, null)).toBeUndefined()
+
+    // While a kept child owes work, a readOnly mismatch returns 'pending' (never false / not-due)
+    // so a worker-readonly send can never enter a writable child (nor vice versa).
+    expect(await check(keptWritable, 'worker-readonly', { owesWork: true })).toBe('pending')
+    expect(await check(keptReadOnly, null, { owesWork: true })).toBe('pending')
+    // Normal MCP tool refreshes still defer with false while open work is owed.
+    expect(await check(keptWritable, null, { toolsOutdated: true, owesWork: true })).toBe(false)
   })
 })

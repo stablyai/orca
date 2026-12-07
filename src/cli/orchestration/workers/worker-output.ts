@@ -50,7 +50,7 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   }
   if (value.readonly) {
     const ignoredNote = value.readonly.gitIgnoredExcluded
-      ? ' (Git snapshot excludes .gitignore-matched files)'
+      ? ' (Git snapshot excludes Git-ignored untracked files)'
       : ''
     lines.push(`Read-only: ${value.readonly.enforcement}${ignoredNote}`)
   }

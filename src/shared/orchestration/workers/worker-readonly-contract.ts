@@ -54,6 +54,12 @@ export type WorkerReadOnlyViolation = {
   added: string[]
   modified: string[]
   deleted: string[]
+  truncated?: true
+  totalCounts?: {
+    added: number
+    modified: number
+    deleted: number
+  }
 }
 
 export type WorkerReadOnlyVerificationMethod =

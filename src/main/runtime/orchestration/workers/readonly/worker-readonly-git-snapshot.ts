@@ -9,6 +9,7 @@ import {
   entryFingerprintsEqual,
   TRUNCATED_DIR_FINGERPRINT_PREFIX
 } from './worker-readonly-entry-fingerprint'
+import { boundViolationPaths } from './worker-readonly-guarantee'
 import {
   isDeletedPorcelainStatus,
   isTrackedDirtyPorcelainStatus,
@@ -97,13 +98,22 @@ export function compareReadOnlyGitSnapshots(args: {
   }
   const violation = diffGitBaselines(baseline, current)
   if (violation) {
+    const keptCount = violation.added.length + violation.modified.length + violation.deleted.length
+    const totalCount = violation.totalCounts
+      ? violation.totalCounts.added + violation.totalCounts.modified + violation.totalCounts.deleted
+      : keptCount
     return {
       readonly: true,
       method,
       gitCheck: 'violation',
       status: 'violation',
       gitIgnoredExcluded: true,
-      readonlyViolation: violation
+      readonlyViolation: violation,
+      ...(violation.truncated
+        ? {
+            reason: `Violation path list truncated to stay within message size limits (${keptCount} of ${totalCount} paths shown).`
+          }
+        : {})
     }
   }
   if (
@@ -227,9 +237,7 @@ function diffGitBaselines(
     headChanged,
     baselineHead: baseline.head,
     currentHead: current.head,
-    added: sortedAdded,
-    modified: sortedModified,
-    deleted: sortedDeleted
+    ...boundViolationPaths(sortedAdded, sortedModified, sortedDeleted)
   }
 }
 

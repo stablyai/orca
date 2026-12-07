@@ -150,16 +150,15 @@ export async function claudeKeptLaunchOutgrown(
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const owed =
-    appBound === true ||
-    claudeKeptToolsOutgrown(child, key) ||
-    claudeKeptReadOnlyOutgrown(child, readOnly)
+  const readOnlyOutgrown = claudeKeptReadOnlyOutgrown(child, readOnly)
+  const owed = appBound === true || claudeKeptToolsOutgrown(child, key) || readOnlyOutgrown
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false
     }
     if (await owesWork()) {
-      return false
+      // Never admit a send into a kept child with the wrong read-only policy; hold until replacement.
+      return readOnlyOutgrown ? 'pending' : false
     }
     await settleRelayedReplay(child)
     if (!child.replayAcked()) {

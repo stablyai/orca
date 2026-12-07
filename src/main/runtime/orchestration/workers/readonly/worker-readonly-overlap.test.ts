@@ -1,8 +1,45 @@
-import { describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { formatWorkerStart } from '../../../../../cli/orchestration/workers/worker-output'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { isKnownRemoteStartFailure } from '../../legacy-remote-home/federated-worker-start-receipts'
+import { sendRemoteMessage } from '../../legacy-remote/send-remote'
+import {
+  captureReadOnlyGitSnapshot,
+  compareReadOnlyGitSnapshots,
+  parseWorkerReadOnlyStartOptions
+} from './worker-readonly-git-snapshot'
+import {
+  captureReadOnlyBaselineBeforeCarriedBrief,
+  createLocalReadOnlyTracker
+} from './worker-readonly-orchestration'
 
-describe('worker-readonly worktree overlap & settled_at', () => {
-  it('catches older-rowid late-bound local sibling overlaps and ignores post-settlement remote updated_at bumps', () => {
+const tempDirs: string[] = []
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function initGitRepo(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'orca-ro-r2-'))
+  tempDirs.push(dir)
+  execFileSync('git', ['init', '-b', 'main'], { cwd: dir, stdio: 'ignore' })
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, stdio: 'ignore' })
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir, stdio: 'ignore' })
+  writeFileSync(path.join(dir, 'tracked.txt'), 'initial\n', 'utf8')
+  execFileSync('git', ['add', '.'], { cwd: dir, stdio: 'ignore' })
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: dir, stdio: 'ignore' })
+  return dir
+}
+
+describe('worker-readonly worktree overlap, relay bounds, and carried-brief timing', () => {
+  it('normalizes ISO T...Z completed_at vs SQLite datetime created_at with julianday and ignores post-settlement remote updated_at bumps', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       const run = db.createRun({
@@ -11,11 +48,10 @@ describe('worker-readonly worktree overlap & settled_at', () => {
         coordinatorPaneKey: 'pane:coord'
       })
       const creator = { kind: 'terminal' as const, handle: 'term_coord', paneKey: 'pane:coord' }
-      // Major #6a: older-rowid sibling completes AFTER newer readonly worker started -> overlapped.
       const older = db.createStartingWorkerDispatch({
         creator,
         maxDepth: 2,
-        taskSpec: 'Late-bound older sibling',
+        taskSpec: 'Older sibling',
         taskRunId: run.id,
         startOptions: { readonly: false },
         runtimeEpoch: 'rt-1'
@@ -46,25 +82,38 @@ describe('worker-readonly worktree overlap & settled_at', () => {
         effects: [],
         setupState: 'not_applicable'
       })
+
+      // Real production timestamp formats: completed_at is ISO `T...Z` while created_at is SQLite `YYYY-MM-DD HH:MM:SS`.
+      // Earlier completion on the same day must NOT falsely compare greater due to ASCII `'T' > ' '`.
       db.db
         .prepare(
           `UPDATE dispatch_contexts
-           SET status = 'completed', created_at = '2026-01-01 10:00:00', completed_at = '2026-01-01 10:00:05'
+           SET status = 'completed', created_at = '2026-01-01 07:30:00', completed_at = '2026-01-01T08:00:00.000Z'
            WHERE id = ?`
         )
         .run(older.dispatch.id)
       db.db
-        .prepare(`UPDATE dispatch_contexts SET created_at = '2026-01-01 10:00:02' WHERE id = ?`)
+        .prepare(`UPDATE dispatch_contexts SET created_at = '2026-01-01 09:00:00' WHERE id = ?`)
         .run(newer.dispatch.id)
-      expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(true)
+      expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(false)
 
-      // Sequential same-second run (older finished at or before newer started) is NOT an overlap.
+      // Sequential same-second run with sub-second ISO completed_at is also NOT an overlap.
       db.db
-        .prepare(`UPDATE dispatch_contexts SET completed_at = '2026-01-01 10:00:02' WHERE id = ?`)
+        .prepare(
+          `UPDATE dispatch_contexts SET completed_at = '2026-01-01T09:00:00.250Z' WHERE id = ?`
+        )
         .run(older.dispatch.id)
       expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(false)
 
-      // Major #6b: settled remote attachment whose updated_at is bumped later does not trigger false overlap.
+      // Older-rowid late-bound sibling that genuinely completed AFTER newer started IS an overlap.
+      db.db
+        .prepare(
+          `UPDATE dispatch_contexts SET completed_at = '2026-01-01T09:05:00.000Z' WHERE id = ?`
+        )
+        .run(older.dispatch.id)
+      expect(db.hasConcurrentWorkerInWorktree('wt-overlap', newer.dispatch.id)).toBe(true)
+
+      // Settled remote attachment whose updated_at is bumped later does not trigger false overlap.
       db.createRemoteDispatchAttachment({
         runId: 'run-home',
         dispatchId: 'ctx_settled_remote',
@@ -98,14 +147,8 @@ describe('worker-readonly worktree overlap & settled_at', () => {
       db.db
         .prepare(
           `UPDATE remote_dispatch_attachments
-           SET created_at = '2026-01-01 09:00:00', settled_at = '2026-01-01 09:05:00'
+           SET created_at = '2026-01-01 09:00:00', settled_at = '2026-01-01 09:05:00', updated_at = '2026-01-01 12:00:00'
            WHERE dispatch_id = ?`
-        )
-        .run('ctx_settled_remote')
-      // Simulate post-settlement sync/setup metadata bumping updated_at to the future.
-      db.db
-        .prepare(
-          `UPDATE remote_dispatch_attachments SET updated_at = '2026-01-01 12:00:00' WHERE dispatch_id = ?`
         )
         .run('ctx_settled_remote')
 
@@ -130,6 +173,245 @@ describe('worker-readonly worktree overlap & settled_at', () => {
         .prepare(`UPDATE dispatch_contexts SET created_at = '2026-01-01 10:00:00' WHERE id = ?`)
         .run(laterLocal.dispatch.id)
       expect(db.hasConcurrentWorkerInWorktree('wt-remote-seq', laterLocal.dispatch.id)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('bounds 2,000-file violation lists under the 64 KiB federated relay cap and revalidates remote attachment state after git await', async () => {
+    const repo = initGitRepo()
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const baseline = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+
+      // 1. 2,000 untracked files + 1 modified tracked file never blow the 64 KiB relay envelope cap.
+      db.createRemoteDispatchAttachment({
+        runId: 'run-home',
+        dispatchId: 'ctx_big_violation',
+        taskId: 'task_big_violation',
+        homePeerFingerprint: 'fp-home',
+        protocolVersion: 1,
+        runtimeEpoch: 'rt-1',
+        depth: 1,
+        readonly: true,
+        mutationReceipt: {
+          callerFingerprint: 'fp-home',
+          requestId: 'req-big-v',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'hash-bv'
+        }
+      })
+      db.recordRemoteAttachmentReadOnlyBaseline('ctx_big_violation', baseline)
+      db.prepareRemoteAttachmentAuthority({
+        dispatchId: 'ctx_big_violation',
+        worktreeId: 'wt-big',
+        terminalHandle: 'term-big',
+        paneKey: 'pane:big',
+        processIncarnation: 'inc-big',
+        effects: [],
+        setupState: 'not_applicable',
+        terminalOwnership: 'created'
+      })
+      db.markRemoteAttachmentReady('ctx_big_violation', [])
+      for (let i = 0; i < 2000; i += 1) {
+        writeFileSync(
+          path.join(repo, `generated_readonly_violation_file_${String(i).padStart(4, '0')}.txt`),
+          'x\n',
+          'utf8'
+        )
+      }
+      writeFileSync(path.join(repo, 'tracked.txt'), 'mutated\n', 'utf8')
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendRemoteMessage reads only showManagedTerminalWorkspace for git snapshot resolution.
+      const runtime = {
+        showManagedTerminalWorkspace: async () => ({ path: repo, hostId: 'local' })
+      } as unknown as OrcaRuntimeService
+
+      const sent = await sendRemoteMessage({
+        params: {
+          from: 'term-big',
+          type: 'worker_done',
+          subject: 'Done with many files',
+          body: 'Finished.',
+          payload: JSON.stringify({
+            taskId: 'task_big_violation',
+            dispatchId: 'ctx_big_violation',
+            outcome: 'succeeded'
+          })
+        },
+        runtime,
+        db,
+        from: 'term-big',
+        senderPaneKey: 'pane:big',
+        remoteAttachment: db.getRemoteDispatchAttachment('ctx_big_violation')!,
+        processIncarnation: 'inc-big'
+      })
+      expect(sent.readonlyVerification).toMatchObject({
+        status: 'violation',
+        gitIgnoredExcluded: true,
+        readonlyViolation: {
+          truncated: true,
+          modified: ['tracked.txt'],
+          totalCounts: { added: 2000, modified: 1, deleted: 0 }
+        }
+      })
+      const relayItem = db.getFederationRelayItem(
+        'ctx_big_violation',
+        'to_home',
+        sent.relay.sequence
+      )
+      expect(relayItem).toBeTruthy()
+      expect(Buffer.byteLength(relayItem!.payload, 'utf8')).toBeLessThan(64 * 1024)
+
+      // 2. If the remote attachment stops while async Git verification is awaiting, sendRemoteMessage refuses to enqueue.
+      db.createRemoteDispatchAttachment({
+        runId: 'run-home',
+        dispatchId: 'ctx_stop_during_git',
+        taskId: 'task_stop_during_git',
+        homePeerFingerprint: 'fp-home',
+        protocolVersion: 1,
+        runtimeEpoch: 'rt-1',
+        depth: 1,
+        readonly: true,
+        mutationReceipt: {
+          callerFingerprint: 'fp-home',
+          requestId: 'req-stop-git',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'hash-sg'
+        }
+      })
+      db.recordRemoteAttachmentReadOnlyBaseline('ctx_stop_during_git', baseline)
+      db.prepareRemoteAttachmentAuthority({
+        dispatchId: 'ctx_stop_during_git',
+        worktreeId: 'wt-stop',
+        terminalHandle: 'term-stop',
+        paneKey: 'pane:stop',
+        processIncarnation: 'inc-stop',
+        effects: [],
+        setupState: 'not_applicable',
+        terminalOwnership: 'created'
+      })
+      db.markRemoteAttachmentReady('ctx_stop_during_git', [])
+      const snapshotBeforeStop = db.getRemoteDispatchAttachment('ctx_stop_during_git')!
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendRemoteMessage reads only showManagedTerminalWorkspace for git snapshot resolution.
+      const stopDuringGitRuntime = {
+        showManagedTerminalWorkspace: async () => {
+          db.beginRemoteAttachmentStop('ctx_stop_during_git')
+          db.settleRemoteAttachmentStop('ctx_stop_during_git')
+          return { path: repo, hostId: 'local' }
+        }
+      } as unknown as OrcaRuntimeService
+
+      await expect(
+        sendRemoteMessage({
+          params: {
+            from: 'term-stop',
+            type: 'worker_done',
+            subject: 'Late report',
+            body: 'Too late.',
+            payload: JSON.stringify({
+              taskId: 'task_stop_during_git',
+              dispatchId: 'ctx_stop_during_git',
+              outcome: 'succeeded'
+            })
+          },
+          runtime: stopDuringGitRuntime,
+          db,
+          from: 'term-stop',
+          senderPaneKey: 'pane:stop',
+          remoteAttachment: snapshotBeforeStop,
+          processIncarnation: 'inc-stop'
+        })
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(db.getFederationRelayItem('ctx_stop_during_git', 'to_home', 1)).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('captures carried-brief wait-for-setup baseline before brief release and does not overwrite it after worker edits', async () => {
+    const repo = initGitRepo()
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const run = db.createRun({
+        objective: 'Carried brief baseline',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: 'pane:coord'
+      })
+      const started = db.createStartingWorkerDispatch({
+        creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'pane:coord' },
+        maxDepth: 2,
+        taskSpec: 'Inspect repo',
+        taskRunId: run.id,
+        startOptions: { readonly: true },
+        runtimeEpoch: 'rt-1'
+      })
+      const runtime = {
+        showManagedTerminalWorkspace: async () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshot lookup reads only path and hostId.
+          ({ path: repo, hostId: 'local' }) as never
+      }
+      const tracker = createLocalReadOnlyTracker({
+        runtime,
+        db,
+        readonly: true,
+        createsWorktree: true,
+        requestedWorktree: 'new-top-level',
+        coordinatorWorktreeId: 'wt-coord',
+        dispatchId: started.dispatch.id
+      })
+      const finalized = await tracker.finalizePlacement(
+        'wt-new',
+        'terminal',
+        'codex',
+        false,
+        { state: 'running', startupPolicy: 'wait-for-setup' },
+        true
+      )
+      expect(finalized.receipt?.gitSnapshot).toBe('shared_worktree_unverified')
+
+      // Setup finishes and writes setup-output.txt before the agent calls `orchestration.brief`.
+      writeFileSync(path.join(repo, 'setup-output.txt'), 'from-setup\n', 'utf8')
+      const preBriefReceipt = await captureReadOnlyBaselineBeforeCarriedBrief(started.dispatch.id)
+      expect(preBriefReceipt?.gitSnapshot).toBe('enabled')
+
+      // Worker reads brief and edits a file BEFORE handOver() completes.
+      writeFileSync(path.join(repo, 'worker-edit.txt'), 'from-worker\n', 'utf8')
+      const handOverReceipt = await finalized.beforeHandOver?.()
+      expect(handOverReceipt?.gitSnapshot).toBe('enabled')
+
+      // Saved baseline includes setup-output.txt (no false positive) and catches worker-edit.txt (no missed write).
+      const saved = parseWorkerReadOnlyStartOptions(
+        db.getWorkerDispatch(started.dispatch.id)?.start_options
+      )
+      const current = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+      expect(
+        compareReadOnlyGitSnapshots({
+          baseline: saved.baseline,
+          current,
+          sessionPolicy: saved.sessionPolicy
+        })
+      ).toMatchObject({
+        status: 'violation',
+        readonlyViolation: { added: ['worker-edit.txt'], modified: [], deleted: [] }
+      })
+
+      // Minor #7 & #8: incompatible_runtime is a known remote start failure, and CLI text covers all Git-ignored untracked files.
+      expect(isKnownRemoteStartFailure('incompatible_runtime')).toBe(true)
+      expect(
+        formatWorkerStart({
+          taskId: 'task_1',
+          dispatchId: 'ctx_1',
+          state: 'ready',
+          readonly: {
+            enabled: true,
+            enforcement: 'session_policy_and_git_snapshot',
+            sessionPolicy: 'enforced',
+            gitSnapshot: 'enabled',
+            gitIgnoredExcluded: true
+          }
+        })
+      ).toContain('Git-ignored untracked files')
     } finally {
       db.close()
     }

@@ -96,11 +96,11 @@ export function hasConcurrentWorkerInWorktree(
          AND w.dispatch_id <> ?
          AND (
            d.rowid > (SELECT rowid FROM dispatch_contexts WHERE id = ?)
-           OR COALESCE(d.completed_at, d.dispatched_at, d.created_at) > (
-             SELECT created_at FROM dispatch_contexts WHERE id = ?
+           OR julianday(datetime(COALESCE(d.completed_at, d.dispatched_at, d.created_at))) > (
+             SELECT julianday(datetime(created_at)) FROM dispatch_contexts WHERE id = ?
            )
-           OR COALESCE(d.completed_at, d.dispatched_at, d.created_at) >= (
-             SELECT created_at FROM remote_dispatch_attachments WHERE dispatch_id = ?
+           OR julianday(datetime(COALESCE(d.completed_at, d.dispatched_at, d.created_at))) >= (
+             SELECT julianday(datetime(created_at)) FROM remote_dispatch_attachments WHERE dispatch_id = ?
            )
          )
        LIMIT 1`
@@ -116,11 +116,11 @@ export function hasConcurrentWorkerInWorktree(
          AND dispatch_id <> ?
          AND (
            rowid > (SELECT rowid FROM remote_dispatch_attachments WHERE dispatch_id = ?)
-           OR COALESCE(settled_at, created_at) > (
-             SELECT created_at FROM remote_dispatch_attachments WHERE dispatch_id = ?
+           OR julianday(datetime(COALESCE(settled_at, created_at))) > (
+             SELECT julianday(datetime(created_at)) FROM remote_dispatch_attachments WHERE dispatch_id = ?
            )
-           OR COALESCE(settled_at, created_at) >= (
-             SELECT created_at FROM dispatch_contexts WHERE id = ?
+           OR julianday(datetime(COALESCE(settled_at, created_at))) >= (
+             SELECT julianday(datetime(created_at)) FROM dispatch_contexts WHERE id = ?
            )
          )
        LIMIT 1`

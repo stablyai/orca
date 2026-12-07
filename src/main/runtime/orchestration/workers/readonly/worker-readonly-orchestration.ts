@@ -17,6 +17,26 @@ import {
   withWorkerDoneReadOnlyVerification
 } from './worker-readonly-options'
 
+type PendingCarriedBaselineCapture = () => Promise<WorkerReadOnlyStartReceipt | undefined>
+
+const pendingCarriedBriefBaselineCaptures = new Map<string, PendingCarriedBaselineCapture>()
+
+/** Capture a carried-brief worker's post-Setup read-only baseline right before returning its brief. */
+export async function captureReadOnlyBaselineBeforeCarriedBrief(
+  dispatchId: string
+): Promise<WorkerReadOnlyStartReceipt | undefined> {
+  const capture = pendingCarriedBriefBaselineCaptures.get(dispatchId)
+  if (!capture) {
+    return undefined
+  }
+  pendingCarriedBriefBaselineCaptures.delete(dispatchId)
+  return capture()
+}
+
+export function clearPendingCarriedBriefBaselineCapture(dispatchId: string): void {
+  pendingCarriedBriefBaselineCaptures.delete(dispatchId)
+}
+
 export function assertServerSupportsWorkerReadOnly(
   serverName: string,
   supported: boolean | undefined
@@ -114,12 +134,16 @@ export function createLocalReadOnlyTracker(args: {
       mode: 'structured' | 'terminal',
       agent: string | null | undefined,
       reusesTerminal: boolean,
-      setup: { state: string; startupPolicy: string }
+      setup: { state: string; startupPolicy: string },
+      startupPromptCarried = false
     ): Promise<{
       receipt: WorkerReadOnlyStartReceipt | undefined
       beforeHandOver?: () => Promise<WorkerReadOnlyStartReceipt | undefined>
     }> => {
-      const setupOverlaps = setup.state === 'running' && setup.startupPolicy !== 'wait-for-setup'
+      const waitsForSetup = setup.state === 'running' && setup.startupPolicy === 'wait-for-setup'
+      const setupOverlaps =
+        setup.state === 'running' &&
+        (setup.startupPolicy !== 'wait-for-setup' || startupPromptCarried)
       const receipt = await finalizeLocalWorkerReadOnlyStart({
         ...args,
         worktreeId,
@@ -129,20 +153,34 @@ export function createLocalReadOnlyTracker(args: {
         setupOverlaps,
         preLaunchBaseline
       })
-      const beforeHandOver =
-        args.readonly && setup.state === 'running' && setup.startupPolicy === 'wait-for-setup'
-          ? () =>
-              finalizeLocalWorkerReadOnlyStart({
-                ...args,
-                worktreeId,
-                mode,
-                agent,
-                reusesTerminal,
-                setupOverlaps: false,
-                preLaunchBaseline: undefined
-              })
-          : undefined
-      return { receipt, ...(beforeHandOver ? { beforeHandOver } : {}) }
+      if (!args.readonly || !waitsForSetup) {
+        return { receipt }
+      }
+      const capturePostSetup = () =>
+        finalizeLocalWorkerReadOnlyStart({
+          ...args,
+          worktreeId,
+          mode,
+          agent,
+          reusesTerminal,
+          setupOverlaps: false,
+          preLaunchBaseline: undefined
+        })
+      if (startupPromptCarried) {
+        // Carried-brief terminal workers fetch their brief as soon as Setup ends; capture before
+        // returning the brief so post-brief worker edits are never absorbed into the baseline.
+        let capturedPromise: Promise<WorkerReadOnlyStartReceipt | undefined> | undefined
+        const captureOnce = () => (capturedPromise ??= capturePostSetup())
+        pendingCarriedBriefBaselineCaptures.set(args.dispatchId, captureOnce)
+        return {
+          receipt,
+          beforeHandOver: async () => {
+            pendingCarriedBriefBaselineCaptures.delete(args.dispatchId)
+            return capturedPromise ? await capturedPromise : undefined
+          }
+        }
+      }
+      return { receipt, beforeHandOver: capturePostSetup }
     }
   }
 }

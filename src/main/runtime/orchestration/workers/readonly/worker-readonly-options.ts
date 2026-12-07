@@ -55,7 +55,15 @@ const ReadOnlyViolationSchema = lazyZodSchema(() =>
     currentHead: z.string().nullable(),
     added: z.array(z.string()),
     modified: z.array(z.string()),
-    deleted: z.array(z.string())
+    deleted: z.array(z.string()),
+    truncated: z.literal(true).optional(),
+    totalCounts: z
+      .object({
+        added: z.number(),
+        modified: z.number(),
+        deleted: z.number()
+      })
+      .optional()
   })
 )
 

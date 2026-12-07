@@ -141,7 +141,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'orchestration worker-start': {
     readonly:
-      '--readonly             Run in read-only mode (enforcement depends on agent and worktree; inspect the start receipt; Git snapshot excludes .gitignore-matched files)',
+      '--readonly             Run in read-only mode (enforcement depends on agent and worktree; inspect the start receipt; Git snapshot excludes Git-ignored untracked files)',
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },

@@ -22,6 +22,7 @@ import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady } from './readiness/placed-worker-readiness'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import { clearPendingCarriedBriefBaselineCapture } from '../../../../../orchestration/workers/readonly/worker-readonly-orchestration'
 
 export function handOverPlacedLocalWorker(
   args: Omit<
@@ -122,6 +123,7 @@ export function createLocalWorkerStartOutcomeHandlers(args: {
   }
 }) {
   const failStart = (error: unknown, stage?: string): Promise<unknown> => {
+    clearPendingCarriedBriefBaselineCapture(args.dispatchId)
     const state = args.getState()
     return failWorkerStartWithReceipt({
       runtime: args.runtime,

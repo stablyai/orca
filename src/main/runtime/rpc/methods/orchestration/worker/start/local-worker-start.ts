@@ -209,7 +209,8 @@ export async function startLocalWorker(args: {
       mode.mode,
       agent ?? null,
       Boolean(params.terminal),
-      setupReceipt
+      setupReceipt,
+      placed.startupPromptCarried
     )
     readonlyReceipt = finalizedReadOnly.receipt
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
