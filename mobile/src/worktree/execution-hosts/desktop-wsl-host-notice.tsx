@@ -3,15 +3,11 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { DesktopWslHostGap } from './server-host-health'
+import { desktopWslHostGapName, type DesktopWslHostGap } from './server-host-health'
 
 // Why: a phone never starts or connects the desktop's WSL host, so each line says where to.
 function gapLine(gap: DesktopWslHostGap, computer: string, t: Translate): string {
-  // An older desktop sends no distro, and its label already says the host is WSL.
-  const host = gap.distro
-    ? t('worktree.desktopWslHostNotice.distroHost', 'WSL distro {{distro}}', { distro: gap.distro })
-    : gap.label
-  const options = { host, computer }
+  const options = { host: desktopWslHostGapName(gap, t), computer }
   if (gap.reason === 'stopped') {
     return t(
       'worktree.desktopWslHostNotice.stopped',

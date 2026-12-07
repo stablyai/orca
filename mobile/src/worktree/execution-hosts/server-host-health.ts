@@ -1,6 +1,7 @@
 // A relayed server's health as its workspace pill says it; no transport, so list builders can read it.
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
@@ -74,4 +75,11 @@ export function desktopWslHostGaps(
     const distro = host.wsl?.distro
     return [{ hostId: host.hostId, label: host.label, ...(distro ? { distro } : {}), reason }]
   })
+}
+
+/** The name a notice gives the host: an older desktop sends no distro, and its label says WSL. */
+export function desktopWslHostGapName(gap: DesktopWslHostGap, t: Translate): string {
+  return gap.distro
+    ? t('worktree.desktopWslHostNotice.distroHost', 'WSL distro {{distro}}', { distro: gap.distro })
+    : gap.label
 }

@@ -4,7 +4,7 @@ import type { MobileDesktopRelayHostListing } from '../../../../src/main/runtime
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { relayHostsListRead } from './server-workspace-operations'
-import { desktopWslHostGaps } from './server-host-health'
+import { desktopWslHostGapName, desktopWslHostGaps } from './server-host-health'
 
 // The phone's own read of a mobileRelay.hosts.list reply.
 function phoneReads(hosts: unknown[]): readonly MobileRelayHost[] {
@@ -57,6 +57,18 @@ describe('desktopWslHostGaps', () => {
   it('names an older desktop’s host by its label when it sends no distro', () => {
     const older = desktopSends({ stoppedOnDesktop: true })
     expect(gapsOf(older)).toEqual([{ reason: 'stopped', distro: undefined, label: 'Ubuntu' }])
+    const named = (gap: Parameters<typeof desktopWslHostGapName>[0]) =>
+      desktopWslHostGapName(gap, (key, _fallback, options) => `${key}:${String(options?.distro)}`)
+    const [olderGap] = desktopWslHostGaps(older, [], 'connected')
+    const [currentGap] = desktopWslHostGaps(
+      desktopSends({ ...WSL, stoppedOnDesktop: true }),
+      [],
+      'connected'
+    )
+    expect(olderGap && named(olderGap)).toBe('Ubuntu')
+    expect(currentGap && named(currentGap)).toBe(
+      'worktree.desktopWslHostNotice.distroHost:Ubuntu-24.04'
+    )
   })
 
   it('leaves out a host the desktop is connecting with no stop or unavailable flag', () => {
