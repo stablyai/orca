@@ -134,6 +134,25 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(existsSync(backup)).toBe(false)
   })
 
+  it('updates a stale backup on retry when a prior migration did not finish linking', () => {
+    const source = join(dir, 'default', 'settings.json')
+    const profileRoot = join(dir, 'profile')
+    const target = join(profileRoot, 'home', 'settings.json')
+    const record = join(profileRoot, 'settings-sync.json')
+    const backup = join(profileRoot, 'settings-before-link.json')
+    mkdirSync(join(dir, 'default'), { recursive: true })
+    mkdirSync(join(profileRoot, 'home'), { recursive: true })
+
+    writeFileSync(source, JSON.stringify({ model: 'opus' }))
+    writeFileSync(backup, JSON.stringify({ model: 'stale-partial' }))
+    const newerAccountEdit = JSON.stringify({ model: 'haiku', newEdit: true })
+    writeFileSync(target, newerAccountEdit)
+
+    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(lstatSync(target).isSymbolicLink()).toBe(true)
+    expect(readFileSync(backup, 'utf8')).toBe(newerAccountEdit)
+  })
+
   it('returns absent without creating a dangling link when personal settings are missing, and preserves user-owned symlinks', () => {
     const source = join(dir, 'default', 'settings.json')
     const target = join(dir, 'profile', 'home', 'settings.json')

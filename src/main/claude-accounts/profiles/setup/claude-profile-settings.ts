@@ -7,8 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
-  symlinkSync,
-  writeFileSync
+  symlinkSync
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -67,19 +66,7 @@ function hasAccountOnlyEdits(
   return false
 }
 
-function writePreLinkBackupOnce(backupPath: string, rawBytes: Buffer): void {
-  mkdirSync(dirname(backupPath), { recursive: true })
-  const staged = `${backupPath}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    writeFileSync(staged, rawBytes, { flag: 'wx', mode: 0o600 })
-    // Atomic publish without overwrite: an interrupted write never leaves a truncated backup.
-    publishFileWithoutOverwrite(staged, backupPath)
-  } finally {
-    rmSync(staged, { force: true })
-  }
-}
-
-function replaceWithSymlinkAtomically(source: string, target: string): void {
+function replaceDanglingSymlinkAtomically(source: string, target: string): void {
   mkdirSync(dirname(target), { recursive: true })
   const tmpLink = `${target}.${process.pid}.${randomUUID()}.tmp`
   try {
@@ -106,6 +93,19 @@ export function isClaudeProfileSettingsLinkedTo(source: string, target: string):
     } catch {
       return false
     }
+  }
+}
+
+function parseProfileObjectBytes(rawBytes: Buffer): ClaudeProfileRead<Record<string, unknown>> {
+  const text = rawBytes.toString('utf8')
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new SyntaxError('Expected a profile JSON object')
+    }
+    return { kind: 'present', value: parsed as Record<string, unknown> }
+  } catch (error) {
+    return { kind: 'unavailable', error, text }
   }
 }
 
@@ -148,7 +148,7 @@ export function linkClaudeProfileSettings(
         throw error
       }
       // Dangling symlink: replace with the live source link.
-      replaceWithSymlinkAtomically(source, target)
+      replaceDanglingSymlinkAtomically(source, target)
       rmSync(record, { force: true })
       return 'linked'
     }
@@ -164,53 +164,64 @@ export function linkClaudeProfileSettings(
     }
     const defaults = input.kind === 'present' ? input.value : {}
     const lastSync = readClaudeProfileObject(record)
-    let planned: { rawBytes: Buffer; needsBackup: boolean } | undefined
+    const backupPath = join(dirname(record), PRE_LINK_BACKUP_FILENAME)
+    // Verify readability before moving target aside so EACCES leaves it untouched.
+    try {
+      readFileSync(target)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
+      }
+      symlinkSync(source, target, 'file')
+      rmSync(record, { force: true })
+      return 'linked'
+    }
+    // Move target aside atomically: saves before rename land in staged, and saves after cause
+    // symlinkSync to fail with EEXIST instead of overwriting them.
+    const staged = `${backupPath}.${process.pid}.${randomUUID()}.migrating.tmp`
+    mkdirSync(dirname(staged), { recursive: true })
+    let moved = false
     let linked = false
-    // Re-read before replacing so a concurrent account save is captured in the backup.
-    for (let reads = 0; reads < 4 && !linked; reads++) {
-      let rawBytes: Buffer
-      try {
-        rawBytes = readFileSync(target)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          throw new ClaudeProfileSurfaceError(
-            'unreadable',
-            'Profile Claude settings are unreadable'
-          )
-        }
-        replaceWithSymlinkAtomically(source, target)
-        rmSync(record, { force: true })
-        return 'linked'
+    try {
+      renameSync(target, staged)
+      moved = true
+      const rawBytes = readFileSync(staged)
+      if (hasAccountOnlyEdits(defaults, parseProfileObjectBytes(rawBytes), lastSync)) {
+        // Atomic overwrite while still migrating so a retry after a failed link keeps newer edits.
+        writeFileAtomically(backupPath, rawBytes, { mode: 0o600 })
       }
-      if (planned?.rawBytes.equals(rawBytes)) {
-        if (planned.needsBackup) {
-          writePreLinkBackupOnce(join(dirname(record), PRE_LINK_BACKUP_FILENAME), planned.rawBytes)
-        }
-        replaceWithSymlinkAtomically(source, target)
-        rmSync(record, { force: true })
-        linked = true
-        continue
+      symlinkSync(source, target, 'file')
+      linked = true
+      rmSync(record, { force: true })
+      return 'linked'
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings changed during link')
       }
-      const text = rawBytes.toString('utf8')
-      let current: ClaudeProfileRead<Record<string, unknown>>
-      try {
-        const parsed: unknown = JSON.parse(text)
-        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-          throw new SyntaxError('Expected a profile JSON object')
+      throw error
+    } finally {
+      if (moved) {
+        if (!linked) {
+          try {
+            publishFileWithoutOverwrite(staged, target)
+          } catch {
+            // Backup already holds any account-only edits if target cannot be restored.
+          }
         }
-        current = { kind: 'present', value: parsed as Record<string, unknown> }
-      } catch (error) {
-        current = { kind: 'unavailable', error, text }
+        rmSync(staged, { force: true })
       }
-      planned = { rawBytes, needsBackup: hasAccountOnlyEdits(defaults, current, lastSync) }
     }
-    if (!linked) {
-      throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
-    }
-    return 'linked'
   }
 
-  replaceWithSymlinkAtomically(source, target)
+  mkdirSync(dirname(target), { recursive: true })
+  try {
+    symlinkSync(source, target, 'file')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings changed during link')
+    }
+    throw error
+  }
   rmSync(record, { force: true })
   return 'linked'
 }
