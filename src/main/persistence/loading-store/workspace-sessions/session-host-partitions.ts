@@ -225,15 +225,6 @@ export function hasPersistedWorkspaceSession(
   )
 }
 
-export function removeWorkspaceSessionOwnerInPartition(
-  owner: SessionHostPartitionOperations,
-  worktreeId: string,
-  resolved: WorkspaceSessionPartitionId,
-  options: WorkspaceSessionOwnerRemovalOptions
-): void {
-  removeWorkspaceSessionOwnersInPartition(owner, [worktreeId], resolved, options)
-}
-
 export function removeWorkspaceSessionOwnersInPartition(
   owner: SessionHostPartitionOperations,
   worktreeIds: Iterable<string>,
