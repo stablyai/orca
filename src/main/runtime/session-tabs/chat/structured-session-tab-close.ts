@@ -21,8 +21,9 @@ import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtim
 import { applyBrowserSessionTabSelection } from '../../browser/tabs/browser-session-tab-selection-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
-import { chatTabId, withChatTabChanges, type ChatTabChange } from './agent-session-tab-layout'
+import { chatTabId, type ChatTabChange } from './agent-session-tab-layout'
 import { createChatTabLayoutQueue } from './agent-session-tab-layout-queue'
+import { applyQueuedChatTabBatch, applyWindowlessChatTabEntries } from './startup-chat-tab-batch'
 import type * as LayoutCommands from '../../terminal/layout/runtime-layout-apply'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -58,6 +59,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     command: LayoutCommands.WindowLayoutCommand,
     run?: Pick<LayoutCommands.LayoutCommandRunOptions, 'admit'>
   ): Promise<LayoutApplyReply>
+
+  abstract answerLayoutWrite<T extends object>(
+    request: () => Promise<T>,
+    windowKey?: string
+  ): Promise<T & { frameSeq: number }>
 
   protected abstract persistHeadlessTabGroups(
     ...args: Parameters<HeadlessTabGroupsMethods['persistHeadlessTabGroups']>
@@ -292,38 +298,33 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     changes: readonly ChatTabChange[],
     eligible?: (change: ChatTabChange) => boolean
   ): Promise<void> {
-    // Main-owned layouts place chat tabs with or without a window.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.queueChatTabChanges(
-        changes.map((change) => ({
-          worktreeId,
-          change,
-          ...(eligible ? { eligible: () => eligible(change) } : {})
-        }))
-      )
-    }
-    const session =
-      windowOwns(worktreeId) && this.hasAuthoritativeWindow()
-        ? null
-        : this.getWorkspaceSessionForWorktree(worktreeId)
-    const next =
-      session &&
-      withChatTabChanges(
-        this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-        session,
-        worktreeId,
-        eligible ? changes.filter(eligible) : changes
-      )
-    if (next) {
-      this.setWorkspaceSessionForWorktree(worktreeId, next)
-    }
-    return Promise.resolve()
+    return this.changeWindowlessChatTabsBatch([{ worktreeId, changes }], eligible)
+  }
+
+  protected changeWindowlessChatTabsBatch(
+    entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
+    eligible?: (change: ChatTabChange) => boolean
+  ): Promise<void> {
+    return applyWindowlessChatTabEntries(entries, eligible, {
+      queue: (queued) => this.queueChatTabChanges(queued),
+      hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
+      sessionFor: (id) => this.getWorkspaceSessionForWorktree(id),
+      hostIdFor: (id) => this.getWorkspaceSessionHostIdForWorktree(id),
+      setSessionFor: (id, next) => this.setWorkspaceSessionForWorktree(id, next)
+    })
   }
 
   private readonly queueChatTabChanges = createChatTabLayoutQueue({
     sessionOf: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostIdOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
     cacheOwner: () => this.store,
-    apply: (command, run) => this.applyLayoutCommand(command, run)
+    apply: (command, run) => this.applyLayoutCommand(command, run),
+    applyBatch: (changes) =>
+      applyQueuedChatTabBatch(changes, {
+        store: this.store,
+        hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),
+        tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
+        answerLayoutWrite: (request) => this.answerLayoutWrite(request)
+      })
   })
 }

@@ -25,6 +25,11 @@ import {
 import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
 import {
+  applyChatTabBatch,
+  type ChatTabBatchOutcome
+} from './command-application/chat-tab-batch-commit'
+import type { BatchedChatTabStep } from './pane-admission/chat-tab-batch-admission'
+import {
   isTerminalClose,
   keptOnWriteFailure
 } from './command-application/terminal-close-write-failure'
@@ -166,6 +171,29 @@ export class LayoutCommandPersistence {
       writingOnly(
         resolved.map(({ hostId }) => hostId),
         applyLayoutRenames(resolved, topologyCommitContext(context))
+      )
+    )
+  }
+
+  /** Persist many chat-tab opens/closes across partitions in one durable write. */
+  applyChatTabBatch(
+    batches: readonly { hostId: string; steps: readonly BatchedChatTabStep[] }[]
+  ): Promise<ChatTabBatchOutcome> {
+    if (batches.length === 0) {
+      return Promise.resolve({ refused: [], written: false })
+    }
+    const context = this[layoutCommandPersistenceContext]
+    const resolved = batches.map(({ hostId, steps }) => ({
+      hostId: resolveHostId(hostId),
+      steps
+    }))
+    const hostIds = resolved.map(({ hostId }) => hostId)
+    return context.runtime.runDurableMutation(
+      raisingBindingGenerations(
+        context.runtime,
+        hostIds,
+        (hostId) => context.sessions.getWorkspaceSession(hostId),
+        applyChatTabBatch(resolved, topologyCommitContext(context))
       )
     )
   }
