@@ -32,6 +32,14 @@ import {
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
 import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
+import {
+  ATTACHMENT_STREAM_FRAME_BYTES,
+  ATTACHMENT_STREAM_WINDOW_FRAMES
+} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+import {
+  streamAgentSessionAttachmentUpload,
+  type AttachmentUploadBody
+} from './agent-session-attachment-upload-stream-client'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
@@ -56,36 +64,6 @@ export type AgentSessionAttachmentCallOptions = {
   onDispatched?: () => void
 }
 
-async function callAttachmentMethod<TResult>(
-  context: UploadContext,
-  method: string,
-  params: unknown,
-  options?: AgentSessionAttachmentCallOptions
-): Promise<TResult> {
-  if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
-    throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
-  }
-  const response = await callRuntimeEnvironment(
-    context.userDataPath,
-    context.environmentId,
-    method,
-    params,
-    options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
-    context.expectedEnvironmentPairingRevision,
-    undefined,
-    {
-      expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-      signal: options?.abort ? undefined : (options?.signal ?? context.signal),
-      onDispatched: options?.onDispatched
-    }
-  )
-  if (response.ok !== true) {
-    throw new Error(response.error.message || response.error.code)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each caller names the result type of the agentSessionAttachment.* method it calls, whose server handler returns exactly that shape.
-  return response.result as TResult
-}
-
 /** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
  *  after the transfer's signal fired. */
 export type AgentSessionAttachmentCall = (
@@ -95,7 +73,36 @@ export type AgentSessionAttachmentCall = (
 ) => Promise<unknown>
 
 function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
-  return (method, params, options) => callAttachmentMethod(context, method, params, options)
+  return async (method, params, options) => {
+    if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
+      throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
+    }
+    const response = await callRuntimeEnvironment(
+      context.userDataPath,
+      context.environmentId,
+      method,
+      params,
+      options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
+      context.expectedEnvironmentPairingRevision,
+      undefined,
+      {
+        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
+        signal: options?.abort ? undefined : (options?.signal ?? context.signal),
+        onDispatched: options?.onDispatched
+      }
+    )
+    if (!response.ok) {
+      throw new Error(response.error.message || response.error.code)
+    }
+    return response.result
+  }
+}
+
+type AttachmentUploadOptions = {
+  signal?: AbortSignal
+  pipelinedChunks?: boolean
+  streamedUpload?: UploadContext
+  slotGate?: AttachmentBatchSlotGate
 }
 
 /** Abort failed transfers so the server frees their slots and part files. */
@@ -103,10 +110,8 @@ async function uploadAttachment(
   call: AgentSessionAttachmentCall,
   sessionId: string,
   file: { name: string; byteLength: number },
-  writeBody: (
-    appendSlice: (contentBase64: string, offset: number) => Promise<void>
-  ) => Promise<void>,
-  options?: { signal?: AbortSignal; pipelinedChunks?: boolean; slotGate?: AttachmentBatchSlotGate }
+  writeBody: AttachmentUploadBody,
+  options?: AttachmentUploadOptions
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const concurrentBatch = Boolean(options?.slotGate)
   const windowSize = options?.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
@@ -119,30 +124,40 @@ async function uploadAttachment(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadStart's handler returns this shape.
     (await call(
       'agentSessionAttachment.uploadStart',
-      {
-        ...agentSessionAttachmentUploadDestination(sessionId),
-        name: file.name,
-        byteLength: file.byteLength
-      },
+      { ...agentSessionAttachmentUploadDestination(sessionId), ...file },
       { timeoutMs: controlTimeoutMs }
     )) as AgentSessionAttachmentUploadStartResult
   const { uploadId } = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
-  const pipeline = createAttachmentChunkPipeline(
-    async (contentBase64, offset, onDispatched, chunkSignal) => {
-      await call(
-        'agentSessionAttachment.uploadAppend',
-        { uploadId, offset, contentBase64 },
-        { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
+  const pipeline = options?.streamedUpload
+    ? undefined
+    : createAttachmentChunkPipeline(
+        async (contentBase64, offset, onDispatched, chunkSignal) => {
+          await call(
+            'agentSessionAttachment.uploadAppend',
+            { uploadId, offset, contentBase64 },
+            { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
+          )
+        },
+        windowSize,
+        options?.signal
       )
-    },
-    windowSize,
-    options?.signal
-  )
   try {
-    await writeBody(pipeline.push)
-    await pipeline.flush()
+    if (options?.streamedUpload) {
+      await streamAgentSessionAttachmentUpload(
+        options.streamedUpload,
+        uploadId,
+        file.byteLength,
+        writeBody
+      )
+    } else if (pipeline) {
+      await writeBody(
+        (bytes, offset) => pipeline.push(bytes.toString('base64'), offset),
+        options?.signal
+      )
+      await pipeline.flush()
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
     return (await call(
       'agentSessionAttachment.uploadCommit',
@@ -150,7 +165,7 @@ async function uploadAttachment(
       { timeoutMs: controlTimeoutMs }
     )) as AgentSessionAttachmentUploadCommitResult
   } catch (error) {
-    pipeline.cancel(error)
+    pipeline?.cancel(error)
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
     throw error
   } finally {
@@ -164,26 +179,22 @@ export function uploadBufferWith(
   sessionId: string,
   name: string,
   buffer: Buffer,
-  options?: { signal?: AbortSignal; pipelinedChunks?: boolean }
+  options?: Omit<AttachmentUploadOptions, 'slotGate'>
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   return uploadAttachment(
     call,
     sessionId,
     { name, byteLength: buffer.byteLength },
-    async (appendSlice) => {
-      if (buffer.byteLength === 0) {
-        await appendSlice('', 0)
-        return
-      }
-      for (
-        let offset = 0;
-        offset < buffer.byteLength;
-        offset += AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
-      ) {
-        options?.signal?.throwIfAborted()
-        const slice = buffer.subarray(offset, offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES)
-        await appendSlice(slice.toString('base64'), offset)
-      }
+    async (appendSlice, signal, streamed) => {
+      const sliceBytes = streamed
+        ? ATTACHMENT_STREAM_FRAME_BYTES
+        : AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
+      let offset = 0
+      do {
+        signal?.throwIfAborted()
+        await appendSlice(buffer.subarray(offset, offset + sliceBytes), offset)
+        offset += sliceBytes
+      } while (offset < buffer.byteLength)
     },
     options
   )
@@ -196,7 +207,8 @@ export function uploadBufferToAgentSessionAttachments(
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   return uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
     signal: context.signal,
-    pipelinedChunks: context.pipelinedChunks === true
+    pipelinedChunks: context.pipelinedChunks === true,
+    streamedUpload: context.streamedUpload ? context : undefined
   })
 }
 
@@ -273,20 +285,26 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           environmentCall(context),
           context.sessionId,
           { name: staged.name, byteLength: entry.byteLength },
-          async (appendSlice) => {
-            await streamExternalFileSlices({
+          (writeSlice, signal, streamed) =>
+            streamExternalFileSlices({
               sourceRootPath: sourcePath,
               entryRelativePath: '',
               expected: entry,
-              signal: context.signal,
+              signal,
+              frames: streamed
+                ? {
+                    byteLength: ATTACHMENT_STREAM_FRAME_BYTES,
+                    window: ATTACHMENT_STREAM_WINDOW_FRAMES
+                  }
+                : undefined,
               maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
               limitLabel: 'chat attachment limit',
-              writeSlice: appendSlice
-            })
-          },
+              writeSlice
+            }),
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
+            streamedUpload: context.streamedUpload ? context : undefined,
             slotGate
           }
         )

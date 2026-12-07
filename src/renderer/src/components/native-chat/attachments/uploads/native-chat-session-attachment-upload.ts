@@ -9,6 +9,7 @@ import {
   AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
   AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { translate } from '../../../../i18n/i18n'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { readRuntimeHostStatusEntry } from '../../../../store/slices/runtime-status/views/runtime-status-owner'
@@ -24,12 +25,14 @@ function uploadTargetFromStatus(
   const pipelinedChunks =
     status.capabilities?.includes(AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY) ===
     true
+  const streamedUpload = status.capabilities?.includes(AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY)
   return {
     environmentId: owner.environmentId,
     sessionId: owner.sessionId,
     expectedEnvironmentPairingRevision: owner.pairingRevision,
     expectedEnvironmentRuntimeId: status.runtimeId,
-    ...(pipelinedChunks ? { pipelinedChunks: true } : {})
+    ...(pipelinedChunks ? { pipelinedChunks: true } : {}),
+    ...(streamedUpload ? { streamedUpload: true } : {})
   }
 }
 
