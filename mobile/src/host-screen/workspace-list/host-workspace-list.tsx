@@ -16,6 +16,10 @@ import {
   HostWorkspaceListStates
 } from '../../worktree/execution-hosts/host-workspace-list-states'
 import {
+  DesktopWslHostNoticeLine,
+  useDesktopWslHostNotice
+} from '../../worktree/execution-hosts/desktop-wsl-host-notice'
+import {
   getWorktreeDotStatus,
   hasWorktreeAgentState
 } from '../../worktree/workspace-list/workspace-list-ordering'
@@ -165,6 +169,7 @@ export function HostWorkspaceList({
   )
   const toggleRowPin = useCallback((row: Worktree) => rowWrites.current.togglePin(row), [])
   const statusLive = connState === 'connected'
+  const wslHostNotice = useDesktopWslHostNotice(state.serverWorkspaces.hosts, state.hostName)
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
@@ -295,6 +300,7 @@ export function HostWorkspaceList({
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}
         onRepair={() => router.push('/pair-scan')}
+        serverHostsNotice={wslHostNotice}
       />
     )
 
@@ -303,14 +309,19 @@ export function HostWorkspaceList({
     chatsHidden && connState === 'connected' ? (
       <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
     ) : null
-  const listHeader = desktopLinkBanner ? (
-    <>
-      {pageTitle?.element}
-      {desktopLinkBanner}
-    </>
-  ) : (
-    pageTitle?.element
-  )
+  // With rows the notice sits under the title; an empty list says it in its own state instead.
+  const wslNoticeLine =
+    hasRows && wslHostNotice ? <DesktopWslHostNoticeLine notice={wslHostNotice} /> : null
+  const listHeader =
+    desktopLinkBanner || wslNoticeLine ? (
+      <>
+        {pageTitle?.element}
+        {desktopLinkBanner}
+        {wslNoticeLine}
+      </>
+    ) : (
+      pageTitle?.element
+    )
 
   return (
     <>

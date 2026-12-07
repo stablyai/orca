@@ -29,6 +29,8 @@ export function HostWorkspaceListStates(
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
+    /** Why the desktop's WSL projects are missing here; it replaces a bare empty list. */
+    serverHostsNotice?: string | null
   }
 ) {
   const t = useMobileTranslation()
@@ -125,9 +127,12 @@ export function HostWorkspaceListStates(
         }
         // The bar's + is the one way in, so the body points at it instead of repeating it.
         message={
-          props.activeFilterCount === 0 && props.canCreate
-            ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
-            : undefined
+          props.activeFilterCount > 0
+            ? undefined
+            : (props.serverHostsNotice ??
+              (props.canCreate
+                ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
+                : undefined))
         }
         action={
           props.activeFilterCount > 0

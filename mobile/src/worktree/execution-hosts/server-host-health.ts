@@ -36,3 +36,21 @@ export function serverHostHealthLabels(
     })
   )
 }
+
+/** Why the desktop's own WSL host lists no rows on this phone right now. */
+export type DesktopWslHostGap = {
+  hostId: ExecutionHostId
+  distro: string
+  reason: ServerHostDesktopReach | 'update-needed'
+}
+
+// Why (#52540): projects moved onto the WSL host, so its absence must not read as an empty desktop.
+// A host the desktop hides on purpose (WSL off, removed) is never listed, so it never shows here.
+export function desktopWslHostGaps(hosts: readonly MobileRelayHost[]): DesktopWslHostGap[] {
+  return hosts.flatMap((host) => {
+    const reach = serverHostDesktopReach(host)
+    const reason =
+      reach ?? (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
+    return reason ? [{ hostId: host.hostId, distro: host.wsl?.distro ?? host.label, reason }] : []
+  })
+}

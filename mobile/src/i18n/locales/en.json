@@ -1310,6 +1310,12 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "desktopWslHostNotice": {
+      "yourComputer": "your computer",
+      "stopped": "Projects on WSL distro {{distro}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.",
+      "updateNeeded": "Projects on WSL distro {{distro}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.",
+      "notConnected": "Projects on WSL distro {{distro}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it."
+    },
     "workspaceListSections": {
       "pinned": "Pinned",
       "all": "All",
