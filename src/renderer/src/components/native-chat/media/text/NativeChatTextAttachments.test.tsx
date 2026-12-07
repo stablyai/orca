@@ -1,14 +1,27 @@
 // @vitest-environment happy-dom
 
-import { useMemo } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createRef, useMemo } from 'react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { BotItemCommentFiles } from '@/components/bots/items/BotItemCommentFiles'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import { queuedMessageEditableText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import type { TerminalLinkClickBehavior } from '@/components/terminal-pane/links/gestures/terminal-link-click-behavior'
 import { NativeChatLinkProviders } from '../../links/actions/NativeChatLinkProviders'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
@@ -16,6 +29,10 @@ import {
   useNativeChatExplicitFileOpener,
   useNativeChatFileLinkClick
 } from '../../links/actions/use-native-chat-file-link-click'
+import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
+import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 import {
   NativeChatAttachmentOpener,
   NativeChatTextAttachments,
@@ -109,10 +126,13 @@ function RealChatHost({
 }
 
 beforeEach(() => {
+  localStorage.clear()
+  clearNativeChatComposerDraftsForTests()
   Reflect.set(window, 'api', {
     fs: { stat: vi.fn().mockResolvedValue({ isDirectory: false }) },
     shell: { openFilePath: vi.fn().mockResolvedValue(true) },
-    gh: { enqueuePRRefresh: vi.fn().mockResolvedValue(undefined) }
+    gh: { enqueuePRRefresh: vi.fn().mockResolvedValue(undefined) },
+    ui: { writeClipboardText: vi.fn().mockResolvedValue(undefined) }
   })
 })
 
@@ -261,5 +281,92 @@ describe('shared chat attachment click rule', () => {
       await waitFor(() => expect(createBrowserTab).toHaveBeenCalledTimes(1))
       expect(createBrowserTab.mock.calls[0][1]).toContain(label)
     }
+  })
+})
+
+describe('sent user bubble attachment token hiding', () => {
+  const userMessage = (text: string): NativeChatMessage => ({
+    id: 'msg-user-1',
+    role: 'user',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: [{ type: 'text', text }]
+  })
+
+  it('hides the carded path from bubble text while keeping the card, Copy, and Edit intact', async () => {
+    const raw = '@"/Users/alex/Downloads/quarterly report 2.pdf" sorry heres the full one'
+    const message = userMessage(raw)
+    const content = deriveNativeChatRowContent(message.blocks)
+    const { result } = renderHook(() =>
+      useNativeChatPendingDelivery({
+        paneKey: 'pane:test',
+        agent: 'claude',
+        session: { messages: [] }
+      })
+    )
+    let pendingId = ''
+    act(() => {
+      pendingId = result.current.record(raw)
+    })
+    act(() => result.current.reject(pendingId))
+    const notice = result.current.notices.get(`pending:${pendingId}`)
+
+    const view = render(
+      <TooltipProvider>
+        <NativeChatUserMessageRow
+          message={message}
+          markdown={content.markdown}
+          prose={content.prose}
+          rowRef={createRef()}
+          onRefolded={() => {}}
+          structuredAttachments
+          deliveryNotice={notice}
+        />
+      </TooltipProvider>
+    )
+
+    expect(screen.getByText('sorry heres the full one')).toBeTruthy()
+    expect(screen.getByText('quarterly report 2.pdf')).toBeTruthy()
+    expect(view.container.textContent).not.toContain('/Users/alex/Downloads/quarterly report 2.pdf')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }))
+    await waitFor(() => expect(window.api.ui.writeClipboardText).toHaveBeenCalledWith(raw))
+    expect(nativeChatMessageCopyText(message)).toBe(raw)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(readNativeChatComposerDraft('pane:test').text).toBe(raw)
+    expect(
+      queuedMessageEditableText({
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: raw }]
+      })
+    ).toBe(raw)
+  })
+
+  it('shows only the card with no empty prose when a message is only a file, while keeping Copy intact', async () => {
+    const raw = '@"/Users/alex/Downloads/quarterly report 2.pdf"'
+    const message = userMessage(raw)
+    const content = deriveNativeChatRowContent(message.blocks)
+
+    const view = render(
+      <TooltipProvider>
+        <NativeChatUserMessageRow
+          message={message}
+          markdown={content.markdown}
+          prose={content.prose}
+          rowRef={createRef()}
+          onRefolded={() => {}}
+          structuredAttachments
+        />
+      </TooltipProvider>
+    )
+
+    expect(screen.getByText('quarterly report 2.pdf')).toBeTruthy()
+    expect(view.container.querySelector('.native-chat-markdown')).toBeNull()
+    expect(view.container.textContent).not.toContain('/Users/alex/Downloads/quarterly report 2.pdf')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy message' }))
+    await waitFor(() => expect(window.api.ui.writeClipboardText).toHaveBeenCalledWith(raw))
   })
 })
