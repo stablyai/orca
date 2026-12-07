@@ -51,14 +51,15 @@ let adapter: RemoteServerUpdaterAdapter = {
 
 export function configureRemoteServerUpdater(
   next: RemoteServerUpdaterAdapter,
-  installMode: RemoteServerUpdateInstallMode
+  installMode: RemoteServerUpdateInstallMode,
+  advertisesCapability = true
 ): void {
   adapter = next
   configuredInstallMode = installMode
-  configured = true
+  configured = advertisesCapability
 }
 
-// Why: orcad never wires an updater, so it must not advertise updater.remote-control.v1.
+// Why: a host without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.
 export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }

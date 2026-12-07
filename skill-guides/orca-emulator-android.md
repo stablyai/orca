@@ -59,7 +59,7 @@ device.
 | List devices + AVDs  | `ORCA emulator devices --json`                                                  | Every backend's devices with a platform column, booted and shutdown.                                                      |
 | Attach / make active | `ORCA emulator attach <avd-name-or-serial> --json`                              | Given an AVD name, boots it first. Makes the device active for the worktree.                                              |
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
-| Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | adb approximates the path by its endpoints, first point to last.                                                          |
+| Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
 | Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
@@ -99,8 +99,11 @@ commands target it. Pass a selector only to override that or reach a second devi
   Chrome and WebView pages accept such a paste only within about 5 seconds of a tap, so `tap`
   the field right before typing non-ASCII text there. Without a stream, `type` falls back to
   `adb shell input text`, which takes US-ASCII on one line only.
-- `gesture` is a straight swipe between the first and last point, so it fits scrolling and
-  swiping but not a true multi-touch path.
+- `gesture` takes a JSON array of 2 to 64 touch points, or `{"points":[...]}`; one point
+  object alone is rejected. Each point is `{"type":"begin","x":0.5,"y":0.8}` with `type`
+  `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. There is no
+  delay or duration field. With a stream Orca follows every point; without one, adb swipes
+  straight from the first point to the last. Either way it is one finger, not multi-touch.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
 
 ## Examples
@@ -109,6 +112,7 @@ commands target it. Pass a selector only to override that or reach a second devi
 ORCA emulator devices --json
 ORCA emulator attach emulator-5554 --json
 ORCA emulator tap 0.5 0.85 --json
+ORCA emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --json
 ORCA emulator type "hello world" --json
 ORCA emulator button recents --json
 ORCA emulator install ./app-debug.apk --reinstall --json

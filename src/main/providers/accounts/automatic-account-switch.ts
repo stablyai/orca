@@ -1,4 +1,8 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
+import type {
+  ClaudeManagedAccount,
+  CodexManagedAccount
+} from '../../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isLegacyAgentSessionAccountHome,
@@ -13,12 +17,14 @@ import {
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import {
+  readPausedAccountIds,
+  samePausedAccountIds
+} from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
-import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-management/runtime-selection'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
   usageLimitContinueIdentity,
@@ -27,14 +33,10 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
+import { hostSelectionId } from './host-account-mutation-queue'
+import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 
-export type AutomaticAccountSwitchCut = {
-  id: string
-  record: AgentSessionRecord
-  cut: HostUsageLimitCut & { turnEndedAt: number }
-  home: AgentSessionAccountHome
-  launchedAccountId?: string
-}
+export type { AutomaticAccountSwitchCut }
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
@@ -46,12 +48,32 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   > &
-  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules'>>
+  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 >
+export type ManagedAccountLane = {
+  provider: OrderedAccountProvider
+  accounts: (
+    settings: AccountSwitchSettings
+  ) => readonly (ClaudeManagedAccount | CodexManagedAccount)[] | undefined
+  hostId: (settings: AccountSwitchSettings) => string | null
+}
+export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
+  claude: {
+    provider: 'claude',
+    accounts: (settings) => settings.claudeManagedAccounts,
+    hostId: (settings) => hostSelectionId('claude', settings)
+  },
+  codex: {
+    provider: 'codex',
+    accounts: (settings) => settings.codexManagedAccounts,
+    hostId: (settings) => hostSelectionId('codex', settings)
+  }
+}
 type Deps = {
+  lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
@@ -76,23 +98,11 @@ export const automaticSwitchCutIdentity = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
-function hostSelectionId(
-  provider: OrderedAccountProvider,
-  settings: AccountSwitchSettings
-): string | null {
-  return provider === 'claude'
-    ? (settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-        settings.activeClaudeManagedAccountId ??
-        null)
-    : (settings.activeCodexManagedAccountIdsByRuntime?.host ??
-        settings.activeCodexManagedAccountId ??
-        null)
-}
-
 export function sameAutomaticSwitchSettings(
   provider: AutomaticAccountSwitchProvider,
   before: AccountSwitchSettings,
-  latest: AccountSwitchSettings
+  latest: AccountSwitchSettings,
+  lane?: ManagedAccountLane
 ): boolean {
   if (before === latest) {
     return true
@@ -104,24 +114,17 @@ export function sameAutomaticSwitchSettings(
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
+    samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules
-  if (!shared) {
-    return false
-  }
-  if (provider === 'antigravity') {
-    return (
-      latest.antigravityChatAuth === before.antigravityChatAuth &&
-      latest.nativeChatInheritShellEnvironment === before.nativeChatInheritShellEnvironment &&
-      latest.nativeChatShellEnvironmentVariables === before.nativeChatShellEnvironmentVariables
-    )
+  if (!shared || !lane) {
+    return shared
   }
   return (
-    hostSelectionId(provider, latest) === hostSelectionId(provider, before) &&
-    (provider === 'claude' ? latest.claudeManagedAccounts : latest.codexManagedAccounts) ===
-      (provider === 'claude' ? before.claudeManagedAccounts : before.codexManagedAccounts) &&
-    latest.providerAccountOrder?.[provider] === before.providerAccountOrder?.[provider]
+    lane.hostId(latest) === lane.hostId(before) &&
+    lane.accounts(latest) === lane.accounts(before) &&
+    latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider]
   )
 }
 
@@ -136,10 +139,10 @@ export async function switchAccountAfterLimit(
     return
   }
   const claude = provider === 'claude'
-  const selection = claude ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
-  const id = selection(settings).host
-  const accounts = (claude ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  if (!accounts.some((account) => account.id !== id)) {
+  const id = deps.lane.hostId(settings)
+  const accounts = deps.lane.accounts(settings) ?? []
+  const paused = readPausedAccountIds(settings, provider)
+  if (!accounts.some((account) => account.id !== id && !paused.has(account.id))) {
     return
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
@@ -158,7 +161,7 @@ export async function switchAccountAfterLimit(
   }
   const launch = await deps.launchHome(pending[0].record)
   if (
-    !sameAutomaticSwitchSettings(provider, settings, deps.settings()) ||
+    !sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) ||
     !launch ||
     !isLegacyAgentSessionAccountHome(launch)
   ) {
@@ -185,7 +188,8 @@ export async function switchAccountAfterLimit(
       ? (await claudeRecoveryLogin(router, launchEnv)(active)).covered
       : false
   const current = () =>
-    sameAutomaticSwitchSettings(provider, settings, deps.settings()) && isCurrent(trigger)
+    sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
+    isCurrent(trigger)
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
     if (!preparing()) {
@@ -273,7 +277,7 @@ export async function switchAccountAfterLimit(
         }
         throw error
       } finally {
-        if (!moved && selection(deps.settings()).host === id) {
+        if (!moved && deps.lane.hostId(deps.settings()) === id) {
           rollback?.()
         }
       }

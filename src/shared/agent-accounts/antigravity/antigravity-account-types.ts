@@ -9,6 +9,8 @@ export const ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS = ANTIGRAVITY_KEYCHAIN_PROMPT
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
+  /** The name the user gave this account; the email stays its sign-in identity. */
+  displayName?: string
   subject: string | null
   authMethod: string
   createdAt: number
@@ -101,6 +103,9 @@ export type AntigravityChatSignInStatus = {
   auth: AntigravityChatAuth
   /** The latest flow; an ended one stays readable until the next starts. */
   flow: AntigravityChatSignInState | null
+  /** Monotonic count of credential removals (e.g. API-key clear, external logout) that refresh
+   *  detection and catalogs without counting as a sign-in. Absent on older hosts. */
+  invalidation?: number
 }
 
 /** A live agy in one of the host's own terminals, on a saved account other than the selected one. */
@@ -130,6 +135,14 @@ export type AntigravityAccountSelectResult = AntigravityAccountState & {
 export type AntigravityAccountTarget = {
   runtime: 'host' | 'wsl'
   wslDistro?: string | null
+}
+
+/** Result of renaming a saved Antigravity account without probing native credentials or chat backends. */
+export type AntigravityAccountRenameResult = {
+  accountId: string
+  displayName: string | null
+  /** WSL only: concrete distro that served the request (resolves "default distro" targets). */
+  resolvedWslDistro?: string
 }
 
 /** Older hosts return only the accepted flow's id. */
