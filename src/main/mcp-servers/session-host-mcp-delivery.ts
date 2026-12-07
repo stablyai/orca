@@ -175,7 +175,9 @@ export async function deliverHostMcpServersBesideConfig(
     return {
       own: [...(launch.also ?? []), ...config.names],
       bridged: launch.directBridged ? [] : config.bridged,
-      ...(launch.directBridged ? { excluded: config.suppressedBridged } : {})
+      ...(launch.directBridged
+        ? { excluded: [...config.disabledBridged, ...config.restrictedBridged] }
+        : {})
     }
   })
 }

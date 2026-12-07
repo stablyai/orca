@@ -26,8 +26,10 @@ export type AgentOwnMcpConfig = {
   names: string[]
   /** Host-list servers Orca's own bridge entries in its files already serve. */
   bridged: string[]
-  /** Bridged host servers whose file entry is disabled or tool-restricted, so direct delivery skips them. */
-  suppressedBridged: string[]
+  /** Bridged host servers whose file entry is disabled. */
+  disabledBridged: string[]
+  /** Bridged host servers whose file entry restricts tools (and is not disabled). */
+  restrictedBridged: string[]
   /** Each entry here, Orca's own bridges among them (`orcaOwned`). */
   entries: AgentMcpConfigName[]
   /** Names of Orca's own bridge entries here. */
@@ -39,7 +41,8 @@ export type AgentOwnMcpConfig = {
 const NO_CONFIG: AgentOwnMcpConfig = {
   names: [],
   bridged: [],
-  suppressedBridged: [],
+  disabledBridged: [],
+  restrictedBridged: [],
   entries: [],
   orcaOwned: new Set(),
   folderDisabled: new Set()
@@ -81,7 +84,8 @@ export async function agentOwnMcpConfig(
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []
-  const suppressedBridged: string[] = []
+  const disabledBridged: string[] = []
+  const restrictedBridged: string[] = []
   const orcaOwned = new Set<string>()
   for (const bridge of bridges) {
     if (!inFolder(bridge)) {
@@ -93,8 +97,10 @@ export async function agentOwnMcpConfig(
       : null
     if (hostName && hostName !== bridge.configName) {
       bridged.push(hostName)
-      if (bridge.disabled || bridge.restricted || folderDisabled.has(bridge.configName)) {
-        suppressedBridged.push(hostName)
+      if (bridge.disabled || folderDisabled.has(bridge.configName)) {
+        disabledBridged.push(hostName)
+      } else if (bridge.restricted) {
+        restrictedBridged.push(hostName)
       }
     }
   }
@@ -102,7 +108,8 @@ export async function agentOwnMcpConfig(
   return {
     names: entries.map(({ name }) => name),
     bridged,
-    suppressedBridged,
+    disabledBridged,
+    restrictedBridged,
     entries,
     orcaOwned,
     folderDisabled

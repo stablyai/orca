@@ -17,6 +17,8 @@ import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-fil
 import { mcpAgentFileEntry, mcpAgentFileEntryName } from './agent-files/mcp-agent-file-entry'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
 import { mcpServerConnection } from './mcp-server-connection'
+import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { withKnownSessionMcpServers } from './session-mcp-at-rest'
 import {
   deliverHostMcpServers,
   deliverHostMcpServersBesideConfig,
@@ -61,8 +63,7 @@ const notion = { name: 'notion', command: 'npx', args: ['host-notion'] }
 const sentry = { name: 'sentry', url: 'https://mcp.sentry.dev/mcp', credential: 'cred-sentry-1' }
 
 /** A host list: linear off for Codex, postgres only in repo-1, notion and sentry everywhere. */
-async function hostList(): Promise<string> {
-  const folder = tempDir('mcp-host-list-')
+async function hostList(folder = tempDir('mcp-host-list-')): Promise<string> {
   await changeBotToolEntries(folder, () => [
     { server: linear, extras: { id: 'id-linear-1', agentsOff: ['codex'] } },
     {
@@ -475,9 +476,9 @@ describe('the MCP servers a chat launches with', () => {
   })
 
   it('excludes disabled and tool-restricted synced bridge aliases under directBridgedMcp while keeping non-direct behavior', async () => {
-    const hostFolder = await hostList()
     const root = tempDir('mcp-direct-bridged-')
     const userDataPath = join(root, 'orca-data')
+    const hostFolder = await hostList(join(userDataPath, 'mcp-servers'))
     const chatHome = join(root, 'antigravity-agy-chat')
     mkdirSync(join(chatHome, 'config'), { recursive: true })
     setAppEnvironment({
@@ -490,6 +491,7 @@ describe('the MCP servers a chat launches with', () => {
       exit: () => {},
       getAppMetrics: () => []
     })
+    initOrcaProfilePaths()
 
     const bridge = (id: string) =>
       mcpAgentFileEntry(
@@ -545,6 +547,36 @@ describe('the MCP servers a chat launches with', () => {
     )
     expect(direct.tools.servers.map((server) => server.name)).toEqual(['linear'])
     expect(sessionHostMcpDelivered('agy-direct-1')).toEqual(new Set(['linear']))
+
+    const trayLaunch = (running: boolean) => ({
+      sessionId: 'agy-direct-1',
+      agent: 'antigravity',
+      workspaceId: 'repo-1::/work/orca',
+      cwd: async () => '/work/orca',
+      accountHome: { variable: 'GEMINI_HOME', path: chatHome },
+      running,
+      manages: false
+    })
+    const summarize = (result: Awaited<ReturnType<typeof withKnownSessionMcpServers>>) =>
+      'servers' in result
+        ? result.servers?.map(({ name, source, status }) => ({ name, source, status }))
+        : undefined
+    const atRest = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(false))
+    expect(atRest.status).toBe('not-running')
+    expect(summarize(atRest)).toEqual([
+      { name: 'linear', source: 'orca', status: 'not-started' },
+      { name: 'postgres', source: 'orca', status: 'disabled' },
+      { name: 'notion', source: 'orca', status: 'not-started' },
+      { name: 'sentry', source: 'orca', status: 'not-started' }
+    ])
+    const running = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(true))
+    expect(running.status).toBe('ok')
+    expect(summarize(running)).toEqual([
+      { name: 'linear', source: 'orca', status: 'unreported' },
+      { name: 'postgres', source: 'orca', status: 'disabled' },
+      { name: 'notion', source: 'orca', status: 'unreported' },
+      { name: 'sentry', source: 'orca', status: 'unreported' }
+    ])
 
     const nonDirect = await deliverHostMcpServersBesideConfig(
       { record: { sessionId: 'agy-non-direct-1' }, toolServers: async () => tools },
