@@ -65,14 +65,24 @@ function preservedBranchResult(
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
   deleteBranch: boolean
 ): RemoveWorktreeResult {
-  if (!deleteBranch || !registeredWorktree.branch || !registeredWorktree.head) {
-    return {}
+  const branchName = normalizeLocalBranchRef(registeredWorktree.branch)
+  if (!branchName) {
+    return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+  }
+  if (!deleteBranch) {
+    return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
   return {
-    preservedBranch: {
-      branchName: registeredWorktree.branch.replace(/^refs\/heads\//, ''),
-      head: registeredWorktree.head
-    }
+    branchDeleted: false,
+    branchDeleteOutcome: 'preserved',
+    ...(registeredWorktree.head
+      ? {
+          preservedBranch: {
+            branchName,
+            head: registeredWorktree.head
+          }
+        }
+      : {})
   }
 }
 
@@ -195,7 +205,10 @@ export async function recoverPartialLocalWorktreeRemoval(
           })
           if (trashPath) {
             await args.onTrashed?.(trashPath)
-            await removeHostTree(trashPath, { signal: args.signal })
+            await removeHostTree(trashPath, {
+              signal: args.signal,
+              identifyBlockingProcesses: true
+            })
           }
         } else {
           await removeLocalWorktreePath(
@@ -221,12 +234,13 @@ export async function recoverPartialLocalWorktreeRemoval(
     }
   }
   const { branch, head } = args.registeredWorktree
-  // Same -d policy as a normal delete: merged branches go, unmerged ones are preserved.
+  const branchName = normalizeLocalBranchRef(branch)
+  // Same merge-proof policy as a normal delete: merged branches go, unmerged ones are preserved.
   return deleteBranchOfUnregisteredWorktree(
     args.repoPath,
     args.canonicalWorktreePath,
-    args.deleteBranch && branch ? { name: normalizeLocalBranchRef(branch), head } : null,
-    args.localWorktreeGitOptions
+    branchName ? { name: branchName, head } : null,
+    { ...args.localWorktreeGitOptions, deleteBranch: args.deleteBranch }
   )
 }
 

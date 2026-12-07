@@ -6475,6 +6475,8 @@
         "needsYouCount": "{{count}} 件が対応待ち",
         "workingCount": "実行中 {{count}} 件"
       },
+      "closeThread": "スレッドを閉じる",
+      "closedThreads": "閉じたスレッド",
       "newThreadTab": "新規スレッド",
       "newThreadHint": "新しく始まります",
       "newThread": "{{name}} の新規スレッド",

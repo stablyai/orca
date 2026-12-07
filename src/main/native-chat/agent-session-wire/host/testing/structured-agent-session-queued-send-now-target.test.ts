@@ -102,7 +102,7 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
-it('keeps a card picked for another agent out of Send all', () => {
+it('splits Send all where the target agent changes', () => {
   const row = (targetSelection?: { agent: string }) => ({
     body: {
       kind: 'message' as const,
@@ -113,15 +113,21 @@ it('keeps a card picked for another agent out of Send all', () => {
     queuedAt: null,
     ...(targetSelection ? { targetSelection } : {})
   })
-  expect(queueBatchCompatibility([row(), row({ agent: 'claude' })], undefined, 'claude')).toEqual({
-    options: null
+  const r1 = row()
+  const r2 = row({ agent: 'claude' })
+  const r3 = row({ agent: 'codex' })
+  expect(queueBatchCompatibility([r1, r2], 'claude', true)).toMatchObject({
+    runs: [{ cards: [r1, r2], options: null }]
   })
-  expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, 'claude')).toEqual({
-    block: 'separate'
+  expect(queueBatchCompatibility([r1, r3], 'claude', true)).toMatchObject({
+    runs: [
+      { cards: [r1], options: null },
+      { cards: [r3], options: null, targetSelection: { agent: 'codex' } }
+    ]
   })
-  // Unreleased, picks are ignored, so Send all batches exactly as before.
-  expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, undefined)).toEqual({
-    options: null
+  // Unreleased, picks are ignored, so Send all batches into one run exactly as before.
+  expect(queueBatchCompatibility([r1, r3], 'claude', false)).toMatchObject({
+    runs: [{ cards: [r1, r3], options: null }]
   })
 })
 

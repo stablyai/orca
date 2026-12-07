@@ -140,3 +140,30 @@ it('keeps the invoking view in place when falling back to the floating browser',
     floatingWorkspacePanelOpen: true
   })
 })
+
+it('opens a local loopback page without replacing the view that owns setup', async () => {
+  const url = 'http://127.0.0.1:34123/authorize'
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+
+  await expect(
+    openConnectorPageIn(
+      'local',
+      { id: 'bot', hostId: 'local' },
+      url,
+      new AbortController().signal,
+      {
+        keepView: true
+      }
+    )
+  ).resolves.toBe(true)
+
+  const state = useAppStore.getState()
+  expect(state.activeView).toBe('settings')
+  expect(state.floatingWorkspacePanelOpen).toBe(true)
+  const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
+  assert(tab)
+  expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([{ url }])
+})
