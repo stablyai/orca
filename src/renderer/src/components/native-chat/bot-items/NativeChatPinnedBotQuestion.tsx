@@ -1,0 +1,131 @@
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { BotItemNotSentRow } from '@/components/bots/items/BotItemNotSentRow'
+import { BotItemQuestionLines } from '@/components/bots/items/BotItemQuestionLines'
+import { botItemCommentDraftScope } from '@/components/bots/items/bot-item-comment-draft'
+import {
+  botItemHeldAnswersScope,
+  returnBotItemHeldAnswer
+} from '@/components/bots/items/bot-item-held-answers'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-pending-comments'
+import { useBotItemQuestionSteps } from '@/components/bots/items/use-bot-item-question-steps'
+import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemHeldAnswer,
+  type BotItemHeldAnswer
+} from '../../../../../shared/bots/bot-item-held-answers'
+import {
+  botItemQuestionPairing,
+  botItemWaitingAsk
+} from '../../../../../shared/bots/bot-item-question-answers'
+import { NativeChatCardFrame } from '../NativeChatCardFrame'
+import { NativeChatNeedsYouTag } from './NativeChatBotNeedsYouCard'
+
+/** One item's open question in the pinned dock: the item view's own question lines, answered the same
+ *  way. Words that need the comment box (a question with no replies, or an edited reply) go to the
+ *  item's box and open it. */
+export function NativeChatPinnedBotQuestion({
+  bot,
+  listed,
+  stepper
+}: {
+  bot: Bot
+  /** The item as the bot's list has it, shown until its Activity is read. */
+  listed: BotItem
+  stepper?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const view = useBotItemView(bot, listed.uid, listed)
+  const item = view.item ?? listed
+  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (text, paths = [], ...rest) =>
+    pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
+  const send = useLatestHandler(sendComment)
+  const { steps, sent, quick, answerNone, answerWaiting, replyMark } = useBotItemQuestionSteps(
+    bot,
+    item,
+    view.events,
+    send,
+    pending.shown,
+    view.eventsRead
+  )
+  const open = (): void => openBotItem(bot, item.uid)
+  // As the item view's own box does for these, with the words appended: its draft isn't in view here.
+  const toBox = (answer: BotItemHeldAnswer | null, plain?: boolean): boolean => {
+    const bind = plain ? answerNone : answerWaiting
+    bind()
+    const mark = plain ? replyMark.hide : replyMark.show
+    mark()
+    const saved = answer
+      ? returnBotItemHeldAnswer(botItemCommentDraftScope(bot, item.uid), answer)
+      : true
+    open()
+    return saved
+  }
+  const asked = botItemWaitingAsk(item, view.events)
+  const eventId = listed.question?.eventId ?? ''
+  // Once answered, its lines read "Question → answer" until the list drops the item.
+  const paired = asked ?? botItemQuestionPairing(item, view.events).questions.get(eventId)
+  const askId = asked?.askId ?? eventId
+  const shape = paired?.shape ?? { body: '', decisions: listed.question?.decisions ?? [] }
+  const failed = pending.shown.find((entry) => entry.failed && entry.intent?.askId === askId)
+  return (
+    <NativeChatCardFrame
+      label={item.title}
+      heading={
+        <span className="flex min-w-0 items-center gap-1.5">
+          <NativeChatNeedsYouTag />
+          <span className="truncate" title={item.title}>
+            {item.title}
+          </span>
+        </span>
+      }
+      trailing={
+        <>
+          {stepper}
+          <Button type="button" size="xs" variant="outline" onClick={open}>
+            {t('components.native-chat.needsYou.open', 'Open')}
+          </Button>
+        </>
+      }
+    >
+      <div className="mt-2">
+        <BotItemQuestionLines
+          // The dock shows no body above, so the lines need no gap under one.
+          shape={{ ...shape, body: '' }}
+          askId={askId}
+          heldScope={
+            shape.decisions.length > 1 ? botItemHeldAnswersScope(bot, item.uid, askId) : undefined
+          }
+          // Until the Activity is read the question shows, with nothing to press yet.
+          waiting={Boolean(asked) || !paired}
+          answers={paired?.answers}
+          byOrder={paired?.byOrder}
+          ended={paired?.ended}
+          actions={
+            asked
+              ? {
+                  send: quick,
+                  edit: (text) => void toBox(botItemHeldAnswer(text)),
+                  restore: toBox,
+                  type: (words) => void toBox(words ? botItemHeldAnswer(words) : null),
+                  steps,
+                  sent
+                }
+              : undefined
+          }
+        />
+      </div>
+      {failed ? (
+        <BotItemNotSentRow
+          retry={() => pending.retry(failed.event.id)}
+          discard={() => pending.discard(failed.event.id)}
+        />
+      ) : null}
+    </NativeChatCardFrame>
+  )
+}

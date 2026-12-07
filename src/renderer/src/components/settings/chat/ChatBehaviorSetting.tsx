@@ -15,6 +15,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import {
   nativeChatMarksNewMessages,
+  nativeChatPinsBotQuestions,
   nativeChatScrollsToLatestOnSend,
   nativeChatShowsPromptSuggestions
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -65,6 +66,7 @@ export function ChatBehaviorSetting({
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
+    entries.pinBotQuestions,
     entries.linkPreviews,
     entries.composerSpellcheck,
     entries.composerMarkdown,
@@ -79,6 +81,7 @@ export function ChatBehaviorSetting({
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
+  const pinBotQuestions = nativeChatPinsBotQuestions(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
@@ -204,6 +207,20 @@ export function ChatBehaviorSetting({
           checked={markNewMessages}
           ariaLabel={entries.markNewMessages.title}
           onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.pinBotQuestions}
+        id={entries.pinBotQuestions.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.pinBotQuestions.title}
+          description={entries.pinBotQuestions.description}
+          checked={pinBotQuestions}
+          ariaLabel={entries.pinBotQuestions.title}
+          onChange={() => updateSettings({ nativeChatPinBotQuestions: !pinBotQuestions })}
         />
       </SearchableSetting>
       <SearchableSetting

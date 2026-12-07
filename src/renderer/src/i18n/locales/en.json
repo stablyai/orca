@@ -24339,6 +24339,10 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "pinnedQuestions": {
+        "next": "Next question",
+        "previous": "Previous question"
       }
     },
     "tab": {
@@ -24919,7 +24923,11 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "pinBotQuestionsTitle": "Pin a bot's open questions",
+        "pinBotQuestionsCopy": "In a bot's chat, a question waiting on you stays above the message box, with its replies, until it is answered.",
+        "pinBotQuestionsSearchNeedsYou": "needs you",
+        "pinBotQuestionsSearchDock": "dock"
       },
       "voice": {
         "dictationLanguage": {

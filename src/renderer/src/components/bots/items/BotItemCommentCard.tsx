@@ -25,6 +25,7 @@ import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
+import { BotItemNotSentRow } from './BotItemNotSentRow'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
@@ -234,21 +235,7 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
-        {failed ? (
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
-            <button
-              type="button"
-              className="font-medium text-foreground hover:underline"
-              onClick={failed.retry}
-            >
-              {t('bots.items.activity.retry', 'Retry')}
-            </button>
-            <button type="button" className="hover:underline" onClick={failed.discard}>
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
-          </div>
-        ) : null}
+        {failed ? <BotItemNotSentRow {...failed} /> : null}
       </div>
     </BotItemActivityCard>
   )
