@@ -273,7 +273,7 @@ export function NativeChatUsageLimitActionsProvider({
     const runtime = getLocalProjectExecutionRuntimeContext(state, directory.worktreeId)
     return (
       runtime !== undefined &&
-      !(runtime.status === 'resolved' && runtime.runtime.kind === 'local-host')
+      (runtime.status === 'repair-required' || runtime.runtime.kind === 'wsl')
     )
   })
   const autoSwitch = useMemo(

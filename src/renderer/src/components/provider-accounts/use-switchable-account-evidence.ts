@@ -78,8 +78,11 @@ export function useSwitchableAccountEvidence({
     enabled && target.kind === 'local' && rateLimits === undefined ? s.rateLimits : null
   )
   const localRosterStamp = useAppStore((s) => {
-    if (!enabled || target.kind !== 'local' || provider === 'antigravity') {
+    if (!enabled || target.kind !== 'local') {
       return ''
+    }
+    if (provider === 'antigravity') {
+      return (s.rateLimits.antigravityAccounts ?? []).map((a) => a.accountId).join(',')
     }
     const claude =
       provider !== 'codex'

@@ -49,6 +49,7 @@ export function StatusBarUsageChangeNotices({
     hasVisibleUsageMeters &&
     modal === 'none' &&
     !autoSwitchDismissed &&
+    !ownerUsage.remoteUnreachable &&
     automaticSwitch !== null &&
     !automaticSwitch.enabled
   const target: RuntimeClientTarget = ownerUsage.remoteOwner?.environmentId
