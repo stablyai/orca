@@ -380,7 +380,7 @@ export function AccountsPane({
       isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       usageCredentialHost,
-      usageCredentialHostNamed: remoteServerName !== null,
+      usageCredentialHostNamed: Boolean(remoteServerName?.trim()),
       usageHostSettings,
       miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
