@@ -1,5 +1,5 @@
 // A bot's own environment variables, sealed on the host outside its home folder so its agent never
-// reads them from disk, and bound to that folder so the file can't be moved to another bot.
+// reads them from disk, and bound to that folder and bot so the file can't reach another bot.
 import { createHash } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -12,8 +12,11 @@ import { canSeal, seal, unseal } from './bot-tool-credential-envelope'
 
 const StoredFile = lazyZodSchema(() => z.object({ version: z.literal(1), sealed: z.string() }))
 const SealedEnv = lazyZodSchema(() =>
-  z.object({ folder: z.string(), env: z.record(z.string(), z.string()) })
+  z.object({ folder: z.string(), botId: z.string(), env: z.record(z.string(), z.string()) })
 )
+
+/** Whose variables: the bot's home folder names the file, and its id rules out a deleted bot's. */
+export type BotEnvOwner = { folder: string; botId: string }
 
 let rootOverride: string | null = null
 
@@ -40,7 +43,7 @@ async function readText(path: string): Promise<string | null> {
 }
 
 /** The bot's variables; empty when it has none. Throws when they don't open on this host. */
-export async function readBotEnv(folder: string): Promise<Record<string, string>> {
+export async function readBotEnv({ folder, botId }: BotEnvOwner): Promise<Record<string, string>> {
   const text = await readText(botEnvPath(folder))
   if (text === null) {
     return {}
@@ -49,7 +52,8 @@ export async function readBotEnv(folder: string): Promise<Record<string, string>
   if (!opened.success || opened.data.folder !== resolve(folder)) {
     throw new Error('saved variables belong to another bot')
   }
-  return opened.data.env
+  // Left by a deleted bot whose home this one reuses: none of them are this bot's.
+  return opened.data.botId === botId ? opened.data.env : {}
 }
 
 const namesOf = (env: Record<string, string>): BotEnvName[] =>
@@ -57,15 +61,15 @@ const namesOf = (env: Record<string, string>): BotEnvName[] =>
     .sort()
     .map((key) => ({ key, configured: true }))
 
-export async function botEnvNames(folder: string): Promise<BotEnvName[]> {
-  return namesOf(await readBotEnv(folder))
+export async function botEnvNames(owner: BotEnvOwner): Promise<BotEnvName[]> {
+  return namesOf(await readBotEnv(owner))
 }
 
 /** What a launch adds: never a name Orca sets itself, and nothing when the file can't be opened. */
-export async function botLaunchEnv(folder: string): Promise<Record<string, string>> {
+export async function botLaunchEnv(owner: BotEnvOwner): Promise<Record<string, string>> {
   try {
     return Object.fromEntries(
-      Object.entries(await readBotEnv(folder)).filter(([key]) => !isReservedBotEnvName(key))
+      Object.entries(await readBotEnv(owner)).filter(([key]) => !isReservedBotEnvName(key))
     )
   } catch (error) {
     // Like an unreadable tools file, it never stops a chat starting.
@@ -77,16 +81,17 @@ export async function botLaunchEnv(folder: string): Promise<Record<string, strin
 /** Replaces the bot's variables with `rows`; a `keep` row carries its saved value over. `stillHere`
  *  is asked in turn with a deletion's removal, so a save queued behind it can't write the file back. */
 export function saveBotEnv(
-  folder: string,
+  owner: BotEnvOwner,
   rows: readonly BotEnvRow[],
   stillHere: () => boolean = () => true
 ): Promise<BotEnvName[]> {
   // One save at a time per bot, so a save never writes over one that read the same file.
+  const { folder, botId } = owner
   return inCredentialFileOrder(botEnvPath(folder), async () => {
     if (!stillHere()) {
       throw new Error('This bot is being deleted.')
     }
-    const current = rows.some((row) => 'keep' in row) ? await readBotEnv(folder) : {}
+    const current = rows.some((row) => 'keep' in row) ? await readBotEnv(owner) : {}
     const next: Record<string, string> = {}
     for (const row of rows) {
       if ('keep' in row) {
@@ -109,7 +114,7 @@ export function saveBotEnv(
         'Orca can’t lock saved variables on this computer because it has no system keyring, so it won’t save them.'
       )
     }
-    const sealed = seal(JSON.stringify({ folder: resolve(folder), env: next }))
+    const sealed = seal(JSON.stringify({ folder: resolve(folder), botId, env: next }))
     await writeCredentialEnvelope(path, `${JSON.stringify({ version: 1, sealed }, null, 2)}\n`)
     return namesOf(next)
   })

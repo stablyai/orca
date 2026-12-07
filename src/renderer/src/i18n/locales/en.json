@@ -2073,7 +2073,10 @@
         "discard": "Discard",
         "save": "Save",
         "leaveTitle": "Discard unsaved variables?",
-        "leaveDescription": "Your changes to these variables aren’t saved. Leaving discards them."
+        "leaveDescription": "Your changes to these variables aren’t saved. Leaving discards them.",
+        "clear": "Clear variables",
+        "clearTitle": "Clear this bot’s variables?",
+        "clearDescription": "Orca can’t open the saved values, so they can’t be recovered. Clearing removes them so you can enter them again."
       }
     },
     "windowMaterial": {

@@ -25,28 +25,38 @@ afterEach(() => {
 
 describe('bot env store', () => {
   it('seals values and opens them only for the bot they were saved for', async () => {
-    const deploy = join(root, 'bots', 'deploy')
-    const other = join(root, 'bots', 'other')
+    const deploy = { folder: join(root, 'bots', 'deploy'), botId: 'deploy' }
+    const other = { folder: join(root, 'bots', 'other'), botId: 'other' }
     await saveBotEnv(deploy, [{ key: 'GITHUB_TOKEN', value: SECRET }])
 
-    expect(readFileSync(botEnvPath(deploy), 'utf8')).not.toContain(SECRET)
+    expect(readFileSync(botEnvPath(deploy.folder), 'utf8')).not.toContain(SECRET)
     expect(await botLaunchEnv(deploy)).toEqual({ GITHUB_TOKEN: SECRET })
 
-    mkdirSync(dirname(botEnvPath(other)), { recursive: true })
-    copyFileSync(botEnvPath(deploy), botEnvPath(other))
+    mkdirSync(dirname(botEnvPath(other.folder)), { recursive: true })
+    copyFileSync(botEnvPath(deploy.folder), botEnvPath(other.folder))
     await expect(readBotEnv(other)).rejects.toThrow()
     expect(await botLaunchEnv(other)).toEqual({})
   })
 
-  it('keeps a saved value only when asked and refuses to keep one that was never saved', async () => {
+  it("gives a new bot in a deleted bot's home none of the variables left behind", async () => {
     const folder = join(root, 'bots', 'deploy')
-    await saveBotEnv(folder, [
+    await saveBotEnv({ folder, botId: 'deleted' }, [{ key: 'GITHUB_TOKEN', value: SECRET }])
+
+    const successor = { folder, botId: 'successor' }
+    expect(await readBotEnv(successor)).toEqual({})
+    expect(await botLaunchEnv(successor)).toEqual({})
+    await expect(saveBotEnv(successor, [{ key: 'GITHUB_TOKEN', keep: true }])).rejects.toThrow()
+  })
+
+  it('keeps a saved value only when asked and refuses to keep one that was never saved', async () => {
+    const owner = { folder: join(root, 'bots', 'deploy'), botId: 'deploy' }
+    await saveBotEnv(owner, [
       { key: 'GITHUB_TOKEN', value: SECRET },
       { key: 'AWS_PROFILE', value: 'prod' }
     ])
-    await saveBotEnv(folder, [{ key: 'GITHUB_TOKEN', keep: true }])
+    await saveBotEnv(owner, [{ key: 'GITHUB_TOKEN', keep: true }])
 
-    expect(await readBotEnv(folder)).toEqual({ GITHUB_TOKEN: SECRET })
-    await expect(saveBotEnv(folder, [{ key: 'KUBECONFIG', keep: true }])).rejects.toThrow()
+    expect(await readBotEnv(owner)).toEqual({ GITHUB_TOKEN: SECRET })
+    await expect(saveBotEnv(owner, [{ key: 'KUBECONFIG', keep: true }])).rejects.toThrow()
   })
 })

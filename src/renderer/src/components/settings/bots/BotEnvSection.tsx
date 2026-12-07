@@ -112,10 +112,11 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
       : null
   )
 
-  const save = (): void => {
+  const save = (env: BotEnvRow[] = rows): void => {
     setSaving(true)
-    void callBotRpc<{ env: BotEnvName[] }>(bot, 'bots.env.save', { botId: bot.id, env: rows })
+    void callBotRpc<{ env: BotEnvName[] }>(bot, 'bots.env.save', { botId: bot.id, env })
       .then(({ env }) => {
+        setLoadError(null)
         setSaved(env)
         setDrafts(draftsOf(env))
         toast.success(
@@ -126,6 +127,19 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
       })
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setSaving(false))
+  }
+
+  // Values that no longer open can't be kept, only replaced; an empty save replaces them without reading.
+  const clear = (): void => {
+    void confirm({
+      title: t('settings.bots.env.clearTitle', 'Clear this bot’s variables?'),
+      description: t(
+        'settings.bots.env.clearDescription',
+        'Orca can’t open the saved values, so they can’t be recovered. Clearing removes them so you can enter them again.'
+      ),
+      confirmLabel: t('settings.bots.env.clear', 'Clear variables'),
+      confirmVariant: 'destructive'
+    }).then((confirmed) => confirmed && save([]))
   }
 
   return (
@@ -139,7 +153,12 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
       />
       <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 shadow-xs">
         {loadError ? (
-          <p className="text-xs text-muted-foreground">{loadError}</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">{loadError}</p>
+            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={clear}>
+              {t('settings.bots.env.clear', 'Clear variables')}
+            </Button>
+          </div>
         ) : saved === null ? null : (
           <>
             {/* Locked while saving, so the reset to the saved set can't drop a later edit. */}
@@ -161,7 +180,7 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
                 type="button"
                 size="sm"
                 disabled={!dirty || saving || problem !== null}
-                onClick={save}
+                onClick={() => save()}
               >
                 {t('settings.bots.env.save', 'Save')}
               </Button>

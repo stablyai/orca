@@ -1,5 +1,5 @@
 // Tearing down one stored bot: everything it owns goes before its record, so any failure leaves the bot
-// listed and the delete can be retried.
+// listed and the delete can be retried. Its variables go last, once nothing can bring it back.
 import type { Bot } from '../../shared/bot-types'
 import type { BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import { type BotStore, persistBotStore } from './bot-controller-store'
@@ -46,10 +46,13 @@ export async function deleteStoredBot(
     // Before the record goes, so a failed removal can be retried.
     await deps.filesystem.removeTree(folderPath)
   }
-  // Last before the record goes: a failed teardown keeps them, and a failed removal can be retried.
-  await forgetBotEnv(folderPath)
   store.removeBot(bot)
   await persistBotStore(store)
+  // Only once the bot is gone for good, so a failed delete keeps them; a file left behind is bound to
+  // this bot's id, so a later bot in the same home never opens it.
+  await forgetBotEnv(folderPath).catch((error: unknown) => {
+    console.warn("[bots] a deleted bot's environment variables could not be removed", bot.id, error)
+  })
   await deps.forgetBot?.(bot.id)
   deps.notifyBotsWritten(true)
   return { deleted: true }

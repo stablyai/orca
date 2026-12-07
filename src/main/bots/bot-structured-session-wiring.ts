@@ -236,7 +236,7 @@ export function botStructuredSessionWiring(deps: {
     },
     resolveSessionOwnEnv: async (record) => {
       const bot = botOfRecord(record)
-      return bot ? botLaunchEnv(botHomeFolder(bot)) : {}
+      return bot ? botLaunchEnv({ folder: botHomeFolder(bot), botId: bot.id }) : {}
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {

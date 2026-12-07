@@ -3,10 +3,13 @@
 // a bot never sets variables on itself or on another bot's chats.
 import { BotEnvList, BotEnvSave } from '../../../../shared/rpc-contract/bots-env-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { botEnvNames, saveBotEnv } from '../../../bots/bot-env-store'
+import { type BotEnvOwner, botEnvNames, saveBotEnv } from '../../../bots/bot-env-store'
+import type { Bot } from '../../../../shared/bot-types'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { refuseFromLook, targetBot } from './bots-tools-target'
+
+const botEnvOwner = (bot: Bot): BotEnvOwner => ({ folder: botHomeFolder(bot), botId: bot.id })
 
 const failure = (error: unknown): InvalidArgumentError =>
   new InvalidArgumentError(error instanceof Error ? error.message : String(error))
@@ -20,11 +23,11 @@ export const BOT_ENV_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       try {
-        return { env: await botEnvNames(botHomeFolder(bot)) }
+        return { env: await botEnvNames(botEnvOwner(bot)) }
       } catch (error) {
         console.warn("[bots] the bot's environment variables could not be read", bot.id, error)
         throw new InvalidArgumentError(
-          'Orca can’t open this bot’s saved variables on this computer. Save them again.'
+          'Orca can’t open this bot’s saved variables on this computer. Clear them and enter them again.'
         )
       }
     }
@@ -45,7 +48,7 @@ export const BOT_ENV_METHODS = [
         const { bots } = context.runtime
         const stillHere = (): boolean =>
           !bots.isDeleting(bot.id) && bots.list().some((entry) => entry.id === bot.id)
-        return { env: await saveBotEnv(botHomeFolder(bot), params.env, stillHere) }
+        return { env: await saveBotEnv(botEnvOwner(bot), params.env, stillHere) }
       } catch (error) {
         throw failure(error)
       }
