@@ -15,17 +15,22 @@ import type { AgentArgsChoice } from './agent-args-choice'
 export function AgentCommandOverrideInput({
   defaultCmd,
   cmdOverride,
-  onSaveOverride
+  onSaveOverride,
+  disabled = false
 }: {
   defaultCmd: string
   cmdOverride: string | undefined
   onSaveOverride: (value: string) => void | Promise<void>
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
   const { pending, write } = useAgentLaunchFieldWrite()
   const commitCmd = (): void => {
+    if (disabled) {
+      return
+    }
     const trimmed = cmdDraft.trim()
     if (!trimmed || trimmed === defaultCmd) {
       write(
@@ -47,6 +52,7 @@ export function AgentCommandOverrideInput({
         <Input
           value={cmdDraft}
           readOnly={pending}
+          disabled={disabled}
           onChange={(event) => setCmdDraft(event.target.value)}
           onBlur={commitCmd}
           onKeyDown={(event) => {
@@ -64,7 +70,7 @@ export function AgentCommandOverrideInput({
           variant="code"
           className="h-7 flex-1"
         />
-        {cmdOverride && (
+        {cmdOverride && !disabled && (
           <Button
             type="button"
             variant="ghost"

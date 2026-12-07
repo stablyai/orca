@@ -596,6 +596,7 @@
       "modelListFallback": "内置列表。Orca 无法从此主机获取模型列表",
       "chatUnavailableOnWindows": "{{value0}} 聊天暂不支持 Windows，因此 {{value0}} 会在此主机的终端中打开。macOS 或 Linux 主机上的聊天仍可正常使用",
       "undetectedCommandHint": "如果 {{agent}} CLI 安装在 PATH 之外，请输入其在此主机上的可执行文件完整路径",
+      "chatCommandTerminalOnly": "“命令”设置仅在 {{agent}} 以 CLI 方式打开时生效。聊天会使用 {{command}} 启动 {{agent}}。",
       "permissionMixed": "混合",
       "choiceChipRemove": "移除 {{flag}}",
       "choiceChipTooltip": "由 {{choice}} 添加，移除后使用默认值",
