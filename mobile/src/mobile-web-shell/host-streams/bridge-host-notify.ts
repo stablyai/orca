@@ -19,7 +19,10 @@ import { BRIDGE_SWAP_SAFE_NOTIFY } from '../bridge/page-lifecycle/bridge-app-res
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-connector-return'
 import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
-import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
+import {
+  BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+  BRIDGE_ROUTE_PARAM_CLEAR
+} from '../bridge/page-lifecycle/bridge-route-update'
 import { BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY } from '../bridge/native-capabilities/bridge-terminal-key'
 import type { BridgeHostOptions } from '../host-bridge/bridge-host-contract'
 import { pageMayWriteStorageKey } from '../page-storage/page-storage-keys'
@@ -131,8 +134,17 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === BRIDGE_ROUTE_PARAM_CLEAR) {
-      // The native route holder compares before clearing a consumed param; this host only forwards key/value (ruling 34).
-      options.onRouteParamClear(message.param, message.value)
+      // The native route holder compares value and intent before clearing a consumed param (ruling 34).
+      options.onRouteParamClear(message.param, message.value, message.intent)
+      return
+    }
+    if (message.name === BRIDGE_PANE_TARGET_APPLIED_NOTIFY) {
+      options.onPaneTargetApplied?.({
+        worktreeId: message.worktreeId,
+        paneKey: message.paneKey,
+        ...(message.paneIntent === undefined ? {} : { paneIntent: message.paneIntent }),
+        ...(message.executionHost === undefined ? {} : { executionHost: message.executionHost })
+      })
       return
     }
     client.updateTerminalSubscriptionViewport(message.terminal, {

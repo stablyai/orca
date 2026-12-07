@@ -7,7 +7,10 @@ import type { BridgeShellSession } from './bridge-client-session'
 import type { BridgeHapticsKind } from '../native-capabilities/bridge-haptics-notify'
 import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verbs'
 import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back-consumers'
-import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
+import type {
+  BridgeClearableRouteParam,
+  BridgePaneTargetApplied
+} from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
 
@@ -50,6 +53,8 @@ export type BridgeRpcClient = RpcClient &
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
     notifyPageFault: (error: unknown) => boolean
-    // After applying a one-shot param, ask its holder to clear that value (ruling 34). A failed clear is repaired when init delivers the still-held request again.
-    clearRouteParam: (param: BridgeClearableRouteParam, value: string) => boolean
+    // After receiving a one-shot param, ask its holder to clear that value/intent (ruling 34). A failed clear is repaired when init delivers the still-held request again.
+    clearRouteParam: (param: BridgeClearableRouteParam, value: string, intent?: string) => boolean
+    // Confirm to the shell only after the session pane consumer has selected the requested pane.
+    notifyPaneTargetApplied: (target: BridgePaneTargetApplied) => boolean
   }

@@ -1,15 +1,20 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react'
 import {
-  acknowledgeHostStackTargetFromRouteParamClear,
+  acknowledgeHostStackTargetPaneApplied,
   failHostStackTargetForRoute,
-  isHostStackOpenCancelled
+  getHostStackTargetCancellationVersion,
+  isHostStackOpenCancelled,
+  isHostStackPaneCancelled,
+  subscribeHostStackTargetCancellations
 } from '../../navigation/host-stack-target-acknowledgement'
+import { SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
 import { MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import {
   BRIDGE_OPEN_ROUTE_PARAM,
-  type BridgeClearableRouteParam
+  type BridgeClearableRouteParam,
+  type BridgePaneTargetApplied
 } from '../bridge/page-lifecycle/bridge-route-update'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
 
@@ -32,15 +37,25 @@ export function usePageOpenTarget(args: {
   session: MobileWebShellSessionState
   isFocused: () => boolean
   openNatively: (href: string) => void
-  onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
+  onRouteParamClear?: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
 }): {
   pageRoute: BridgeInitRoute
   recordLocation: (href: string) => void
-  onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
-  onBridgeRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
-  onRouteRefusedClear: (param: BridgeClearableRouteParam, value: string) => void
+  onRouteParamClear: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
+  onBridgeRouteParamClear: (
+    param: BridgeClearableRouteParam,
+    value: string,
+    intent?: string
+  ) => void
+  onBridgePaneTargetApplied: (target: BridgePaneTargetApplied) => void
+  onRouteRefusedClear: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
 } {
   const { hostId, route, session } = args
+  useSyncExternalStore(
+    subscribeHostStackTargetCancellations,
+    getHostStackTargetCancellationVersion,
+    getHostStackTargetCancellationVersion
+  )
   const sessionId = session.kind === 'ready' ? session.sessionId : null
   const pageVersion = session.kind === 'ready' ? (session.compat.pageVersion ?? 0) : null
   const [located, setLocated] = useState<PageLocation | null>(null)
@@ -57,6 +72,9 @@ export function usePageOpenTarget(args: {
   const cancelledRequested =
     rawRequested !== undefined && isHostStackOpenCancelled(hostId, rawRequested)
   const requested = cancelledRequested ? undefined : rawRequested
+  const rawPaneKey = route.params?.paneKey
+  const rawPaneIntent = route.params?.[SESSION_PANE_INTENT_PARAM]
+  const cancelledPaneKey = rawPaneKey !== undefined && isHostStackPaneCancelled({ hostId, route })
   const opensTargets = pageVersion !== null && pageVersion >= MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
   const goesNative = requested !== undefined && pageVersion !== null && !opensTargets
   const open = goesNative
@@ -64,15 +82,22 @@ export function usePageOpenTarget(args: {
     : (requested ?? (opensTargets ? (restore ?? undefined) : undefined))
 
   const pageRoute = useMemo(() => {
-    if (open === rawRequested) {
+    if (open === rawRequested && !cancelledPaneKey) {
       return route
     }
-    const { [BRIDGE_OPEN_ROUTE_PARAM]: _requested, ...params } = route.params ?? {}
-    return {
-      ...route,
-      params: open === undefined ? params : { ...params, [BRIDGE_OPEN_ROUTE_PARAM]: open }
+    const params: Record<string, string> = { ...route.params }
+    if (open !== rawRequested) {
+      if (open === undefined) {
+        delete params[BRIDGE_OPEN_ROUTE_PARAM]
+      } else {
+        params[BRIDGE_OPEN_ROUTE_PARAM] = open
+      }
     }
-  }, [open, rawRequested, route])
+    if (cancelledPaneKey) {
+      delete params.paneKey
+    }
+    return { ...route, params }
+  }, [cancelledPaneKey, open, rawRequested, route])
 
   const clearCancelled = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
@@ -82,6 +107,15 @@ export function usePageOpenTarget(args: {
       clearCancelled(rawRequested)
     }
   }, [cancelledRequested, rawRequested])
+
+  const clearCancelledPane = useEffectEvent((paneKey: string, paneIntent?: string) => {
+    args.onRouteParamClear?.('paneKey', paneKey, paneIntent)
+  })
+  useEffect(() => {
+    if (cancelledPaneKey) {
+      clearCancelledPane(rawPaneKey, rawPaneIntent)
+    }
+  }, [cancelledPaneKey, rawPaneIntent, rawPaneKey])
 
   const shellUnavailable = isUnavailableShellState(session)
   useEffect(() => {
@@ -105,12 +139,16 @@ export function usePageOpenTarget(args: {
     }
   }, [goesNative, requested])
 
-  const clearRouteParam = (param: BridgeClearableRouteParam, value: string): void => {
+  const clearRouteParam = (
+    param: BridgeClearableRouteParam,
+    value: string,
+    intent?: string
+  ): void => {
     // Any `open` the page took, restored or tapped since, is newer than the place to restore.
     if (param === BRIDGE_OPEN_ROUTE_PARAM) {
       setRestore(null)
     }
-    args.onRouteParamClear?.(param, value)
+    args.onRouteParamClear?.(param, value, intent)
   }
 
   return {
@@ -123,12 +161,17 @@ export function usePageOpenTarget(args: {
       }
     },
     onRouteParamClear: clearRouteParam,
-    onBridgeRouteParamClear: (param, value) => {
-      clearRouteParam(param, value)
-      acknowledgeHostStackTargetFromRouteParamClear({ hostId, route: pageRoute, param, value })
+    onBridgeRouteParamClear: (param, value, intent) => {
+      if (param === 'paneKey' && (intent ?? '') !== (pageRoute.params?.[SESSION_PANE_INTENT_PARAM] ?? '')) {
+        return
+      }
+      clearRouteParam(param, value, intent)
     },
-    onRouteRefusedClear: (param, value) => {
-      clearRouteParam(param, value)
+    onBridgePaneTargetApplied: (target) => {
+      acknowledgeHostStackTargetPaneApplied({ hostId, ...target })
+    },
+    onRouteRefusedClear: (param, value, intent) => {
+      clearRouteParam(param, value, intent)
       failHostStackTargetForRoute({ hostId, route: pageRoute })
     }
   }

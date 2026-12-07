@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { BRIDGE_OPEN_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import {
   coordinateHostStackNavigation,
   HOST_SESSION_ROUTE,
@@ -10,9 +9,8 @@ import {
   type HostStackRouteTarget
 } from '../../navigation/host-stack-navigation'
 import {
-  acknowledgeHostStackTargetFromRouteParamClear,
-  resetHostStackTargetAcknowledgementsForTest,
-  sessionOpenHref
+  acknowledgeHostStackTargetPaneApplied,
+  resetHostStackTargetAcknowledgementsForTest
 } from '../../navigation/host-stack-target-acknowledgement'
 import { directConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -492,7 +490,6 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
     await expect(first.outcome).resolves.toBe(false)
 
     // Host stack commits -> second target waits for page acknowledgement before resolving true.
-    const secondTarget = makeSessionTarget('host-b', 'wt-2', 'tab-2:leaf-2')
     let secondResolved = false
     void second.outcome.then(() => {
       secondResolved = true
@@ -515,12 +512,10 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
     })
     await Promise.resolve()
     expect(secondResolved).toBe(false)
-    const secondOpenHref = sessionOpenHref(secondTarget)!
-    acknowledgeHostStackTargetFromRouteParamClear({
+    acknowledgeHostStackTargetPaneApplied({
       hostId: 'host-b',
-      route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: secondOpenHref } },
-      param: BRIDGE_OPEN_ROUTE_PARAM,
-      value: secondOpenHref
+      worktreeId: 'wt-2',
+      paneKey: 'tab-2:leaf-2'
     })
     await expect(second.outcome).resolves.toBe(true)
 

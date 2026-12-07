@@ -55,6 +55,9 @@ export const BRIDGE_RELAYED_GROUP_ROUTE_GRANT = 'relayedGroupRoute'
 // This shell forwards orca://<source>/link return links into the focused page; older shells never do.
 export const BRIDGE_CONNECTOR_RETURN_GRANT = 'connectorReturn'
 
+// This shell accepts explicit pane-selection acknowledgements after the session page selects the requested pane.
+export const BRIDGE_PANE_TARGET_ACK_GRANT = 'paneTargetAck'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
@@ -64,5 +67,6 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_CHAT_VISUAL_FRAME_GRANT,
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
-  BRIDGE_CONNECTOR_RETURN_GRANT
+  BRIDGE_CONNECTOR_RETURN_GRANT,
+  BRIDGE_PANE_TARGET_ACK_GRANT
 ]

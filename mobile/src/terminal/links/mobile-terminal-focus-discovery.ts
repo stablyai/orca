@@ -28,6 +28,7 @@ export {
 export {
   acquireNextPendingRoute,
   createLateRelayTracker,
+  navigateTerminalPlaceWithLifetime,
   raceWithDynamicRpcBudget,
   type LateRelayTracker
 } from './mobile-terminal-late-relay'

@@ -332,6 +332,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     claimTerminalKeyRail: terminalKeys.claim,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
-    clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))
+    clearRouteParam: (param, value, intent) => posted(routeParamClearFrame(param, value, intent)),
+    notifyPaneTargetApplied: notifications.notifyPaneTargetApplied
   }
 }

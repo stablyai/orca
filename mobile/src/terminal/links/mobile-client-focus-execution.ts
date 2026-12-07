@@ -236,6 +236,9 @@ export async function executeMobileClientFocusRequest(args: {
         const paneKey = await raceWithDynamicRpcBudget({
           pending,
           tracker,
+          rpcClients,
+          acquiredProbes,
+          clientsByHostId,
           deadline: totalDeadline,
           run: async (routeRpcDeadline) => {
             if (target.targetRuntimeId && !isRelayedPlace(place)) {

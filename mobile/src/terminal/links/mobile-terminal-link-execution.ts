@@ -8,6 +8,7 @@ import {
   createLateRelayTracker,
   discoverUnprobedDirectHostIdentities,
   hostPlaceKey,
+  navigateTerminalPlaceWithLifetime,
   probeDirectHostIdentity,
   raceWithDynamicRpcBudget,
   releaseUnusedProbes,
@@ -44,6 +45,7 @@ export type MobileTerminalLinkExecutionResult =
 export async function executeMobileTerminalLink(args: {
   link: PendingMobileTerminalLink
   isCurrent: () => boolean
+  signal?: AbortSignal
   rpcClients: RpcClientPool
   collectCandidates: (
     allClients: readonly { hostId: string; client: RpcClient }[],
@@ -63,7 +65,8 @@ export async function executeMobileTerminalLink(args: {
     options?: HostStackNavigationOptions
   ) => void | boolean | Promise<void | boolean>
 }): Promise<MobileTerminalLinkExecutionResult> {
-  const { link, isCurrent, rpcClients, navigateToPlace } = args
+  const { link, rpcClients, navigateToPlace } = args
+  const isCurrent = (): boolean => args.isCurrent() && !args.signal?.aborted
   const requestBudgetMs = args.openTimeoutMs ?? TERMINAL_LINK_OPEN_TIMEOUT_MS
   const deadline = Date.now() + requestBudgetMs
   const probeIdentity = args.probeHostIdentity ?? probeDirectHostIdentity
@@ -245,6 +248,9 @@ export async function executeMobileTerminalLink(args: {
         const opened = await raceWithDynamicRpcBudget({
           pending,
           tracker,
+          rpcClients,
+          acquiredProbes,
+          clientsByHostId,
           deadline,
           run: (routeRpcDeadline) =>
             openTerminal(
@@ -264,27 +270,15 @@ export async function executeMobileTerminalLink(args: {
           continue
         }
         if (!('failure' in opened)) {
-          const navAbort = new AbortController()
-          const navigationOutcome = await raceWithDeadline(
-            Promise.resolve(
-              navigateToPlace(place, opened.worktreeId, opened.paneKey, {
-                deadline,
-                signal: navAbort.signal
-              })
-            ),
-            deadline
-          )
-          if (navigationOutcome === DEADLINE_EXCEEDED) {
-            navAbort.abort()
+          return {
+            kind: await navigateTerminalPlaceWithLifetime({
+              navigate: (options) =>
+                navigateToPlace(place, opened.worktreeId, opened.paneKey, options),
+              deadline,
+              isCurrent,
+              signal: args.signal
+            })
           }
-          if (!isCurrent()) {
-            navAbort.abort()
-            return { kind: 'stale' }
-          }
-          if (navigationOutcome === DEADLINE_EXCEEDED || navigationOutcome === false) {
-            return { kind: 'unavailable' }
-          }
-          return { kind: 'navigated' }
         }
       } finally {
         acquired.release()

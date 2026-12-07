@@ -3,9 +3,6 @@ import {
   acquireConnectedHostClient,
   computePendingRelayWaitDeadline,
   computeRouteConnectDeadline,
-  computeRouteRpcDeadline,
-  DEADLINE_EXCEEDED,
-  raceWithDeadline,
   sortPlacesConnectedFirst,
   takeNextPendingPlace,
   type RpcClientPool
@@ -237,80 +234,7 @@ export async function acquireNextPendingRoute(args: {
   return { place, acquired }
 }
 
-/**
- * Races an in-flight route RPC against the request deadline without cutting the only known route's budget
- * for unread relay reads; shrinks to a fair share only if a pending relay yields a usable alternate.
- */
-export async function raceWithDynamicRpcBudget<T>(args: {
-  run: (rpcDeadline: number) => Promise<T>
-  pending: MobileTerminalHostPlace[]
-  tracker: LateRelayTracker | null
-  deadline: number
-}): Promise<T | typeof DEADLINE_EXCEEDED> {
-  const { pending, tracker, deadline } = args
-  if (tracker) {
-    pending.push(...tracker.drainFresh())
-  }
-  const startedAt = Date.now()
-  if (startedAt >= deadline) {
-    return DEADLINE_EXCEEDED
-  }
-  if (pending.length > 0 || !tracker || tracker.pendingCount() === 0) {
-    const staticDeadline = computeRouteRpcDeadline({
-      now: startedAt,
-      deadline,
-      remainingRouteCount: pending.length + 1
-    })
-    return raceWithDeadline(args.run(staticDeadline), staticDeadline)
-  }
-  const promise = args.run(deadline)
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let timedOut = false
-  let resolveTimeout = (): void => {}
-  const timeoutPromise = new Promise<typeof DEADLINE_EXCEEDED>((resolve) => {
-    resolveTimeout = () => {
-      timedOut = true
-      resolve(DEADLINE_EXCEEDED)
-    }
-  })
-  const reschedule = (nextDeadline: number): void => {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
-    const waitMs = nextDeadline - Date.now()
-    if (waitMs <= 0) {
-      resolveTimeout()
-      return
-    }
-    timer = setTimeout(resolveTimeout, waitMs)
-  }
-  const guarded = promise.catch((error) => {
-    if (timedOut) {
-      return DEADLINE_EXCEEDED
-    }
-    throw error
-  })
-  reschedule(deadline)
-  const unsub = tracker.subscribe(() => {
-    if (!tracker.hasFresh()) {
-      return
-    }
-    pending.push(...tracker.drainFresh())
-    reschedule(
-      computeRouteRpcDeadline({
-        now: startedAt,
-        deadline,
-        remainingRouteCount: pending.length + 1
-      })
-    )
-  })
-  try {
-    return await Promise.race([guarded, timeoutPromise])
-  } finally {
-    unsub()
-    if (timer !== null) {
-      clearTimeout(timer)
-    }
-  }
-}
+export {
+  navigateTerminalPlaceWithLifetime,
+  raceWithDynamicRpcBudget
+} from './mobile-terminal-rpc-budget'

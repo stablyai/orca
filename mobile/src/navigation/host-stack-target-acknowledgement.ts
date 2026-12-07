@@ -1,9 +1,7 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
-import {
-  BRIDGE_OPEN_ROUTE_PARAM,
-  type BridgeClearableRouteParam
-} from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
+import { SESSION_PANE_INTENT_PARAM } from '../session/session-pane-intent'
 import type {
   HostStackNavigationOptions,
   HostStackRouteTarget
@@ -11,41 +9,93 @@ import type {
 
 export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 
-const MAX_CANCELLED_OPEN_ENTRIES = 64
+const MAX_CANCELLED_ENTRIES = 64
 
-type PendingTargetAck = {
-  id: number
+type PaneTargetKey = Readonly<{
   hostId: string
   sessionPathname: string
+  executionHost: string
   paneKey: string
   paneIntent: string | null
-  executionHost: string
+}>
+
+type PendingTargetAck = PaneTargetKey & {
+  id: number
   openHref: string | null
   settle: (applied: boolean, markCancelled: boolean) => void
 }
 
 let nextAckId = 0
+let cancellationVersion = 0
 const pendingTargetAcks = new Map<number, PendingTargetAck>()
 const cancelledOpenHrefs = new Set<string>()
+const cancelledPaneKeys = new Set<string>()
+const cancellationListeners = new Set<() => void>()
+
+function addCancelledKey(set: Set<string>, key: string): void {
+  set.delete(key)
+  set.add(key)
+  if (set.size > MAX_CANCELLED_ENTRIES) {
+    const oldest = set.values().next().value
+    if (oldest !== undefined) {
+      set.delete(oldest)
+    }
+  }
+  cancellationVersion += 1
+  for (const listener of Array.from(cancellationListeners)) {
+    listener()
+  }
+}
 
 function cancelledOpenKey(hostId: string, openHref: string): string {
   return `${hostId}\0${openHref}`
 }
 
+function cancelledPaneKey(target: PaneTargetKey): string {
+  return `${target.hostId}\0${target.sessionPathname}\0${target.executionHost}\0${target.paneKey}\0${target.paneIntent ?? ''}`
+}
+
+export function subscribeHostStackTargetCancellations(listener: () => void): () => void {
+  cancellationListeners.add(listener)
+  return () => cancellationListeners.delete(listener)
+}
+
+export function getHostStackTargetCancellationVersion(): number {
+  return cancellationVersion
+}
+
 export function markHostStackOpenCancelled(hostId: string, openHref: string): void {
-  const key = cancelledOpenKey(hostId, openHref)
-  cancelledOpenHrefs.delete(key)
-  cancelledOpenHrefs.add(key)
-  if (cancelledOpenHrefs.size > MAX_CANCELLED_OPEN_ENTRIES) {
-    const oldest = cancelledOpenHrefs.values().next().value
-    if (oldest !== undefined) {
-      cancelledOpenHrefs.delete(oldest)
-    }
-  }
+  addCancelledKey(cancelledOpenHrefs, cancelledOpenKey(hostId, openHref))
 }
 
 export function isHostStackOpenCancelled(hostId: string, openHref: string): boolean {
   return cancelledOpenHrefs.has(cancelledOpenKey(hostId, openHref))
+}
+
+export function markHostStackPaneCancelled(target: PaneTargetKey): void {
+  if (target.paneKey === '') {
+    return
+  }
+  addCancelledKey(cancelledPaneKeys, cancelledPaneKey(target))
+}
+
+export function isHostStackPaneCancelled(args: {
+  hostId: string
+  route: BridgeInitRoute
+}): boolean {
+  const paneKey = args.route.params?.paneKey
+  if (!paneKey) {
+    return false
+  }
+  return cancelledPaneKeys.has(
+    cancelledPaneKey({
+      hostId: args.hostId,
+      sessionPathname: args.route.pathname,
+      executionHost: args.route.params?.executionHost ?? '',
+      paneKey,
+      paneIntent: args.route.params?.[SESSION_PANE_INTENT_PARAM] ?? null
+    })
+  )
 }
 
 export function hostStackSessionPathname(hostId: string, worktreeId: string): string {
@@ -120,16 +170,32 @@ export function createHostStackTargetAckWaiter(args: {
   target: HostStackRouteTarget
   openHref: string | null
   options?: HostStackNavigationOptions
+  onCancel?: () => void
 }): { outcome: Promise<boolean>; cancel: () => void } {
-  const { hostId, target, openHref, options } = args
-  if (isHostStackRequestExpired(options)) {
+  const { hostId, target, openHref, options, onCancel } = args
+  const paneTarget: PaneTargetKey = {
+    hostId,
+    sessionPathname: hostStackSessionPathname(hostId, target.params.worktreeId ?? ''),
+    executionHost: target.params.executionHost ?? '',
+    paneKey: target.params.paneKey ?? '',
+    paneIntent: target.params[SESSION_PANE_INTENT_PARAM] ?? null
+  }
+  const markCancelledTargets = (): void => {
     if (openHref !== null) {
       markHostStackOpenCancelled(hostId, openHref)
     }
+    markHostStackPaneCancelled(paneTarget)
+    onCancel?.()
+  }
+  if (isHostStackRequestExpired(options)) {
+    markCancelledTargets()
     return { outcome: Promise.resolve(false), cancel: () => {} }
   }
   if (openHref !== null) {
     cancelledOpenHrefs.delete(cancelledOpenKey(hostId, openHref))
+  }
+  if (paneTarget.paneKey !== '') {
+    cancelledPaneKeys.delete(cancelledPaneKey(paneTarget))
   }
   const id = ++nextAckId
   let settled = false
@@ -145,27 +211,14 @@ export function createHostStackTargetAckWaiter(args: {
     settled = true
     pendingTargetAcks.delete(id)
     cleanupExpiry()
-    if (!applied && markCancelled && openHref !== null) {
-      markHostStackOpenCancelled(hostId, openHref)
+    if (!applied && markCancelled) {
+      markCancelledTargets()
     }
     resolveOutcome(applied)
   }
-  const entry: PendingTargetAck = {
-    id,
-    hostId,
-    sessionPathname: hostStackSessionPathname(hostId, target.params.worktreeId ?? ''),
-    paneKey: target.params.paneKey ?? '',
-    paneIntent: target.params.paneIntent ?? null,
-    executionHost: target.params.executionHost ?? '',
-    openHref,
-    settle
-  }
-  pendingTargetAcks.set(id, entry)
+  pendingTargetAcks.set(id, { id, ...paneTarget, openHref, settle })
   cleanupExpiry = armHostStackRequestExpiry(options, () => settle(false, true))
-  return {
-    outcome,
-    cancel: () => settle(false, true)
-  }
+  return { outcome, cancel: () => settle(false, true) }
 }
 
 function matchesSessionRoute(
@@ -179,33 +232,30 @@ function matchesSessionRoute(
   if ((route.params?.executionHost ?? '') !== entry.executionHost) {
     return false
   }
-  return entry.paneIntent === null || route.params?.paneIntent === entry.paneIntent
+  return (route.params?.[SESSION_PANE_INTENT_PARAM] ?? null) === entry.paneIntent
 }
 
-/** Resolves any pending target waiter whose exact `open` href or session `paneKey` was applied by the page. */
-export function acknowledgeHostStackTargetFromRouteParamClear(args: {
+/** Resolves any pending target waiter whose exact session pane and intent were selected by the page. */
+export function acknowledgeHostStackTargetPaneApplied(args: {
   hostId: string
-  route: BridgeInitRoute
-  param: BridgeClearableRouteParam
-  value: string
+  worktreeId: string
+  paneKey: string
+  paneIntent?: string
+  executionHost?: string
 }): void {
-  if (pendingTargetAcks.size === 0 || args.value === '') {
+  if (pendingTargetAcks.size === 0 || args.paneKey === '' || args.worktreeId === '') {
     return
   }
+  const sessionPathname = hostStackSessionPathname(args.hostId, args.worktreeId)
+  const executionHost = args.executionHost ?? ''
+  const paneIntent = args.paneIntent ?? null
   for (const entry of Array.from(pendingTargetAcks.values())) {
     if (
-      args.param === BRIDGE_OPEN_ROUTE_PARAM &&
       entry.hostId === args.hostId &&
-      entry.openHref !== null &&
-      entry.openHref === args.value
-    ) {
-      entry.settle(true, false)
-      continue
-    }
-    if (
-      args.param === 'paneKey' &&
-      args.value === entry.paneKey &&
-      matchesSessionRoute(entry, args.hostId, args.route)
+      entry.sessionPathname === sessionPathname &&
+      entry.executionHost === executionHost &&
+      entry.paneKey === args.paneKey &&
+      entry.paneIntent === paneIntent
     ) {
       entry.settle(true, false)
     }
@@ -221,21 +271,23 @@ export function failHostStackTargetForRoute(args: {
     return
   }
   const openValue = args.route.params?.[BRIDGE_OPEN_ROUTE_PARAM]
+  const isHostIndexRoute = args.route.pathname === `/h/${encodeURIComponent(args.hostId)}`
+  const routePaneKey = args.route.params?.paneKey
   for (const entry of Array.from(pendingTargetAcks.values())) {
     if (
       entry.hostId === args.hostId &&
       entry.openHref !== null &&
-      openValue !== undefined &&
-      entry.openHref === openValue
+      ((openValue !== undefined && entry.openHref === openValue) ||
+        (openValue === undefined && isHostIndexRoute))
     ) {
-      entry.settle(false, false)
+      entry.settle(false, true)
       continue
     }
     if (
-      args.route.params?.paneKey === entry.paneKey &&
+      (routePaneKey === undefined || routePaneKey === entry.paneKey) &&
       matchesSessionRoute(entry, args.hostId, args.route)
     ) {
-      entry.settle(false, false)
+      entry.settle(false, true)
     }
   }
 }
@@ -246,4 +298,5 @@ export function resetHostStackTargetAcknowledgementsForTest(): void {
   }
   pendingTargetAcks.clear()
   cancelledOpenHrefs.clear()
+  cancelledPaneKeys.clear()
 }

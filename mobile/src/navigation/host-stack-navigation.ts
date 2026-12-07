@@ -1,5 +1,6 @@
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
+import { SESSION_PANE_INTENT_PARAM } from '../session/session-pane-intent'
 import { openWhenHostStackCommits } from './host-stack-deferred-mount'
 import { hostParamMatches, isSameScreen } from './host-stack-route-match'
 import {
@@ -99,12 +100,13 @@ function finishImmediateDispatch(
   hostId: string,
   target: HostStackRouteTarget,
   openHref: string | null,
-  options?: HostStackNavigationOptions
+  options?: HostStackNavigationOptions,
+  onCancel?: () => void
 ): HostStackNavigationController {
   if (!requiresHostStackTargetAcknowledgement(target)) {
     return SETTLED_NAVIGATION
   }
-  const waiter = createHostStackTargetAckWaiter({ hostId, target, openHref, options })
+  const waiter = createHostStackTargetAckWaiter({ hostId, target, openHref, options, onCancel })
   return {
     cancel: waiter.cancel,
     isActive: () => false,
@@ -156,7 +158,32 @@ export function navigateToHostStackRoute(
             : target.params
       }
     })
-    return finishImmediateDispatch(hostId, target, null, options)
+    const hostStackKey = hostState.key
+    const focusedRouteKey = focused.key
+    const clearExpiredPaneKey =
+      isSessionRoute(target) && target.params.paneKey
+        ? () => {
+            const latestState = navigation.getState()
+            const latestHostState = latestState && focusedHostRoute(latestState)?.state
+            const latestRoute = latestHostState?.routes.find(
+              (route) => route.key === focusedRouteKey
+            )
+            if (
+              latestHostState?.key === hostStackKey &&
+              latestRoute?.params?.paneKey === target.params.paneKey &&
+              (latestRoute.params?.[SESSION_PANE_INTENT_PARAM] ?? null) ===
+                (target.params[SESSION_PANE_INTENT_PARAM] ?? null)
+            ) {
+              navigation.dispatch({
+                type: 'SET_PARAMS',
+                target: hostStackKey,
+                source: focusedRouteKey,
+                payload: { params: { paneKey: '' } }
+              })
+            }
+          }
+        : undefined
+    return finishImmediateDispatch(hostId, target, null, options, clearExpiredPaneKey)
   }
   // The host screen opens the session inside its document when the page it activates can, else pushes it as before.
   const href = openInHostDocument && isSessionRoute(target) ? sessionOpenHref(target) : null

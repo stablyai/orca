@@ -116,6 +116,7 @@ export function MobileTerminalFocusRouter(): null {
   const openMobileSession = useOpenMobileSession()
   const t = useMobileTranslation()
   const linkGenerationRef = useRef(0)
+  const linkAbortRef = useRef<AbortController | null>(null)
 
   const navigateToPlace = useCallback(
     (
@@ -141,11 +142,16 @@ export function MobileTerminalFocusRouter(): null {
   const handleLink = useCallback(
     async (link: PendingMobileTerminalLink) => {
       const generation = ++linkGenerationRef.current
-      const isCurrent = (): boolean => linkGenerationRef.current === generation
+      linkAbortRef.current?.abort()
+      const linkAbort = new AbortController()
+      linkAbortRef.current = linkAbort
+      const isCurrent = (): boolean =>
+        linkGenerationRef.current === generation && !linkAbort.signal.aborted
       try {
         const result = await executeMobileTerminalLink({
           link,
           isCurrent,
+          signal: linkAbort.signal,
           rpcClients,
           collectCandidates: collectMobileHostCandidates,
           probeHostIdentity: (hostId, client, deadline) =>
@@ -186,10 +192,22 @@ export function MobileTerminalFocusRouter(): null {
           )
         }
       } finally {
+        if (linkAbortRef.current === linkAbort) {
+          linkAbortRef.current = null
+        }
         clearPendingMobileTerminalLink(link.id)
       }
     },
     [navigateToPlace, rpcClients, t]
+  )
+
+  useEffect(
+    () => () => {
+      linkGenerationRef.current += 1
+      linkAbortRef.current?.abort()
+      linkAbortRef.current = null
+    },
+    []
   )
 
   useEffect(() => {

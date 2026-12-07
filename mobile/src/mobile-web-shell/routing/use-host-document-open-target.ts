@@ -1,6 +1,10 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
-import { isHostStackOpenCancelled } from '../../navigation/host-stack-target-acknowledgement'
+import {
+  getHostStackTargetCancellationVersion,
+  isHostStackOpenCancelled,
+  subscribeHostStackTargetCancellations
+} from '../../navigation/host-stack-target-acknowledgement'
 import { firstParam } from '../../navigation/route-param-reader'
 import {
   sessionOfPageLocation,
@@ -17,6 +21,11 @@ export function useHostDocumentOpenTarget(hostId: string): {
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
   onPageLocation: (href: string) => void
 } {
+  useSyncExternalStore(
+    subscribeHostStackTargetCancellations,
+    getHostStackTargetCancellationVersion,
+    getHostStackTargetCancellationVersion
+  )
   const requested = firstParam(useLocalSearchParams<{ open?: string | string[] }>().open)
   // Only this host's sessions: a deep link can set the param too.
   const open = requested.startsWith(`/h/${encodeURIComponent(hostId)}/session/`) ? requested : ''

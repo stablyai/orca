@@ -34,6 +34,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { usePageBridgeClientIfPresent } from '../transport/connection/client-context.web'
 import { useRouteCapability } from '../worktree/execution-hosts/use-workspace-client'
 import { agentDotState, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import {
@@ -230,20 +231,41 @@ export function useMobileSessionBot(
   }, [accessId, access, openBotPanel])
   // An item question's push or cold/handed-off Items route opens once the bot is read.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const bridgeClient = usePageBridgeClientIfPresent()
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
-    if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
+    if (!itemsOnPhone || !paneRequest || openedPaneRequest.current === paneRequest) {
       return
     }
-    const itemUid = botItemUidOfPaneKey(paneRequest?.value)
+    const itemUid = botItemUidOfPaneKey(paneRequest.value)
     if (itemUid) {
       openedPaneRequest.current = paneRequest
       openBotPanel({ item: itemUid })
-    } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
+      bridgeClient?.notifyPaneTargetApplied({
+        worktreeId,
+        paneKey: paneRequest.value,
+        ...(paneRequest.intent ? { paneIntent: paneRequest.intent } : {}),
+        ...(executionHost ? { executionHost } : {})
+      })
+    } else if (paneRequest.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+      bridgeClient?.notifyPaneTargetApplied({
+        worktreeId,
+        paneKey: paneRequest.value,
+        ...(paneRequest.intent ? { paneIntent: paneRequest.intent } : {}),
+        ...(executionHost ? { executionHost } : {})
+      })
     }
-  }, [paneRequest, itemsOnPhone, openBotPanel, openBotPanelWithOptions])
+  }, [
+    bridgeClient,
+    executionHost,
+    paneRequest,
+    itemsOnPhone,
+    openBotPanel,
+    openBotPanelWithOptions,
+    worktreeId
+  ])
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {

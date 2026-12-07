@@ -20,7 +20,10 @@ import { bridgeDiagnosticLine } from '../diagnostics/shell-bridge-log-lines'
 import { recordShellLifecycleLine } from '../diagnostics/shell-lifecycle-line-recorder'
 import type { BridgeColorScheme, BridgeUiLocale } from '../bridge/protocol/bridge-envelope'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
-import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
+import type {
+  BridgeClearableRouteParam,
+  BridgePaneTargetApplied
+} from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
@@ -130,7 +133,8 @@ export type MobileWebShellBridgeArgs = {
   ) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /** The page applied a one-shot route param and asks for it to be erased (ruling 34). */
-  onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
+  onRouteParamClear: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
+  onPaneTargetApplied?: (target: BridgePaneTargetApplied) => void
   onRouteRefused: (issue: string) => void
   onBinaryFramesDropped: (total: number) => void
 }

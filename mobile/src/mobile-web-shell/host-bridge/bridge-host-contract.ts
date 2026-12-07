@@ -24,7 +24,10 @@ import type {
   BridgeUiLocale
 } from '../bridge/protocol/bridge-envelope'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
-import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
+import type {
+  BridgeClearableRouteParam,
+  BridgePaneTargetApplied
+} from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
@@ -151,7 +154,8 @@ export type BridgeHostOptions = {
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
    * on since leaves a newer value here, and a clear naming the older one is not for it.
    */
-  onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
+  onRouteParamClear: (param: BridgeClearableRouteParam, value: string, intent?: string) => void
+  onPaneTargetApplied?: (target: BridgePaneTargetApplied) => void
   // Escalate invalid shell routes visibly; a page-only console warning would leave a blank document retrying forever.
   onRouteRefused: (issue: string) => void
   onDiagnostic?: (diagnostic: BridgeHostDiagnostic) => void

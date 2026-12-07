@@ -1,11 +1,31 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import {
+  BRIDGE_OPEN_ROUTE_PARAM,
+  BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+  routeParamClearFrame,
+  type BridgePaneTargetApplied
+} from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { readBridgeClientMessage } from '../mobile-web-shell/bridge/protocol/bridge-envelope'
+import {
+  BRIDGE_PANE_TARGET_ACK_GRANT,
+  BRIDGE_PROTOCOL_VERSION,
+  BRIDGE_SHELL_GRANTS
+} from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
+import { createBridgeNotifyForwarder } from '../mobile-web-shell/host-streams/bridge-host-notify'
+import { usePageOpenTarget } from '../mobile-web-shell/routing/page-open-target'
+import type { MobileWebShellSessionState } from '../mobile-web-shell/session/mobile-web-shell-session-contract'
 import { SESSION_PANE_INTENT_PARAM } from '../session/session-pane-intent'
 import { executeMobileClientFocusRequest } from '../terminal/links/mobile-terminal-focus-execution'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { openWhenHostStackCommits } from './host-stack-deferred-mount'
 import {
   coordinateHostStackNavigation,
   HOST_SESSION_ROUTE,
+  hostStackRouteHref,
+  navigateToHostStackRoute,
   type HostStackNavigationOptions,
   type HostStackNavigationState,
   type HostStackRootNavigation,
@@ -14,9 +34,10 @@ import {
   type PendingHostStackNavigation
 } from './host-stack-navigation'
 import {
-  acknowledgeHostStackTargetFromRouteParamClear,
+  acknowledgeHostStackTargetPaneApplied,
   failHostStackTargetForRoute,
   isHostStackOpenCancelled,
+  isHostStackPaneCancelled,
   resetHostStackTargetAcknowledgementsForTest,
   sessionOpenHref
 } from './host-stack-target-acknowledgement'
@@ -55,6 +76,7 @@ function makeFakeNavigation(initialState: HostStackNavigationState) {
     navigation,
     router,
     dispatch,
+    listenerCount: () => listeners.size,
     emitState: (nextState: HostStackNavigationState) => {
       state = nextState
       for (const listener of listeners) {
@@ -83,6 +105,36 @@ function mountedHostIndexState(hostId: string): HostStackNavigationState {
   }
 }
 
+function mountedSessionState(
+  hostId: string,
+  worktreeId: string,
+  extraParams: Record<string, string> = {}
+): HostStackNavigationState {
+  return {
+    key: 'root',
+    index: 1,
+    routes: [
+      { key: 'home-1', name: 'index' },
+      {
+        key: 'h-1',
+        name: 'h',
+        state: {
+          key: `host-stack-${hostId}`,
+          index: 1,
+          routes: [
+            { key: `host-index-${hostId}`, name: '[hostId]/index', params: { hostId } },
+            {
+              key: `session-${worktreeId}`,
+              name: HOST_SESSION_ROUTE,
+              params: { hostId, worktreeId, ...extraParams }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+
 function connectedClient(): RpcClient {
   return {
     sendRequest: async () => ({
@@ -101,13 +153,27 @@ function connectedClient(): RpcClient {
   }
 }
 
+const READY_SESSION: MobileWebShellSessionState = {
+  kind: 'ready',
+  sessionId: 'sess-1',
+  buildId: 'build-1',
+  generationDirectory: '/tmp/gen',
+  compat: { schemaVersion: 1, runtimeProtocolVersion: 1, minCompatibleRuntimeProtocolVersion: 1, pageVersion: 5 }
+} as MobileWebShellSessionState
+
+const FAILED_SESSION: MobileWebShellSessionState = {
+  kind: 'failed',
+  reason: 'document-load-failed'
+} as MobileWebShellSessionState
+
 describe('host-stack target acknowledgement and request expiry', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     resetHostStackTargetAcknowledgementsForTest()
   })
 
-  it('waits for target-specific page acknowledgement on cold and already-mounted host paths and fails on bundle error, timeout, or supersession', async () => {
+  it('requires explicit pane selection acknowledgement with matching intent and ignores route-param clears', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
 
@@ -134,72 +200,60 @@ describe('host-stack target acknowledgement and request expiry', () => {
     await Promise.resolve()
     expect(coldResolved).toBeNull()
 
-    const otherHref = sessionOpenHref(
-      makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-1', 'intent-other')
-    )!
-    acknowledgeHostStackTargetFromRouteParamClear({
-      hostId: 'host-b',
-      route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: otherHref } },
-      param: BRIDGE_OPEN_ROUTE_PARAM,
-      value: otherHref
+    // Clearing `open` on receipt via usePageOpenTarget must NOT resolve the waiter.
+    let latestHook!: ReturnType<typeof usePageOpenTarget>
+    const clearedParams: { param: string; value: string; intent?: string }[] = []
+    function Harness(props: { route: BridgeInitRoute; session: MobileWebShellSessionState }) {
+      latestHook = usePageOpenTarget({
+        hostId: 'host-b',
+        route: props.route,
+        session: props.session,
+        isFocused: () => true,
+        openNatively: vi.fn(),
+        onRouteParamClear: (param, value, intent) => clearedParams.push({ param, value, intent })
+      })
+      return null
+    }
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = create(
+        createElement(Harness, {
+          route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: openHref1 } },
+          session: READY_SESSION
+        })
+      )
+    })
+    act(() => {
+      latestHook.onBridgeRouteParamClear(BRIDGE_OPEN_ROUTE_PARAM, openHref1)
+    })
+    await Promise.resolve()
+    expect(clearedParams).toEqual([{ param: BRIDGE_OPEN_ROUTE_PARAM, value: openHref1, intent: undefined }])
+    expect(coldResolved).toBeNull()
+
+    // Mismatched intent pane acknowledgement does not settle the waiter.
+    act(() => {
+      latestHook.onBridgePaneTargetApplied({
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-other'
+      })
     })
     await Promise.resolve()
     expect(coldResolved).toBeNull()
 
-    acknowledgeHostStackTargetFromRouteParamClear({
-      hostId: 'host-b',
-      route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: openHref1 } },
-      param: BRIDGE_OPEN_ROUTE_PARAM,
-      value: openHref1
+    // Matching pane selection acknowledgement settles the waiter true.
+    act(() => {
+      latestHook.onBridgePaneTargetApplied({
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-1'
+      })
     })
     await expect(cold.outcome).resolves.toBe(true)
 
-    const failedTarget = makeSessionTarget('host-b', 'wt-fail', 'tab-1:leaf-1', 'intent-fail')
-    const failedHref = sessionOpenHref(failedTarget)!
-    const mountedNav = makeFakeNavigation(mountedHostIndexState('host-b'))
-    const mounted = coordinateHostStackNavigation(
-      null,
-      mountedNav.navigation,
-      mountedNav.router,
-      'host-b',
-      failedTarget,
-      true
-    )
-    let mountedResolved: boolean | null = null
-    void mounted.outcome.then((value) => {
-      mountedResolved = value
-    })
-    await Promise.resolve()
-    expect(mountedResolved).toBeNull()
-    failHostStackTargetForRoute({
-      hostId: 'host-b',
-      route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: failedHref } }
-    })
-    await expect(mounted.outcome).resolves.toBe(false)
-
-    const sessionNav = makeFakeNavigation({
-      key: 'root',
-      index: 1,
-      routes: [
-        { key: 'home-1', name: 'index' },
-        {
-          key: 'h-1',
-          name: 'h',
-          state: {
-            key: 'host-stack-b',
-            index: 1,
-            routes: [
-              { key: 'host-index-b', name: '[hostId]/index', params: { hostId: 'host-b' } },
-              {
-                key: 'session-1',
-                name: HOST_SESSION_ROUTE,
-                params: { hostId: 'host-b', worktreeId: 'wt-1' }
-              }
-            ]
-          }
-        }
-      ]
-    })
+    // Two same-pane requests with different intents: stale clear from request 1 must not clear request 2 or settle it.
+    clearedParams.length = 0
+    const sessionNav = makeFakeNavigation(mountedSessionState('host-b', 'wt-1'))
     const firstPane = coordinateHostStackNavigation(
       null,
       sessionNav.navigation,
@@ -208,25 +262,383 @@ describe('host-stack target acknowledgement and request expiry', () => {
       makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-1', 'intent-a'),
       true
     )
-    const secondPane = coordinateHostStackNavigation(
-      firstPane,
+    let secondPane!: PendingHostStackNavigation
+    act(() => {
+      secondPane = coordinateHostStackNavigation(
+        firstPane,
+        sessionNav.navigation,
+        sessionNav.router,
+        'host-b',
+        makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-1', 'intent-b'),
+        true
+      )
+    })
+    await expect(firstPane.outcome).resolves.toBe(false)
+    let secondResolved: boolean | null = null
+    void secondPane.outcome.then((value) => {
+      secondResolved = value
+    })
+    act(() => {
+      renderer.update(
+        createElement(Harness, {
+          route: {
+            pathname: '/h/host-b/session/wt-1',
+            params: { paneKey: 'tab-1:leaf-1', [SESSION_PANE_INTENT_PARAM]: 'intent-b' }
+          },
+          session: READY_SESSION
+        })
+      )
+    })
+    // In-flight clear from request 1 (intent-a) must be ignored while intent-b is held.
+    act(() => {
+      latestHook.onBridgeRouteParamClear('paneKey', 'tab-1:leaf-1', 'intent-a')
+    })
+    expect(clearedParams).toEqual([])
+    expect(secondResolved).toBeNull()
+    // Clear from request 2 (intent-b) clears the route param, but still waits for pane selection.
+    act(() => {
+      latestHook.onBridgeRouteParamClear('paneKey', 'tab-1:leaf-1', 'intent-b')
+    })
+    expect(clearedParams).toEqual([{ param: 'paneKey', value: 'tab-1:leaf-1', intent: 'intent-b' }])
+    await Promise.resolve()
+    expect(secondResolved).toBeNull()
+    // In-flight pane-applied from intent-a must not settle intent-b.
+    act(() => {
+      latestHook.onBridgePaneTargetApplied({
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-a'
+      })
+    })
+    await Promise.resolve()
+    expect(secondResolved).toBeNull()
+    // Pane-applied from intent-b settles request 2.
+    act(() => {
+      latestHook.onBridgePaneTargetApplied({
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-b'
+      })
+    })
+    await expect(secondPane.outcome).resolves.toBe(true)
+    act(() => {
+      renderer.unmount()
+    })
+  })
+
+  it('marks shell-unavailable targets cancelled, clears expired direct-session paneKey, and allows retries or newer requests', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(2_000)
+
+    // Minor 5: shell unavailability marks `open` href cancelled so later recovery cannot apply it, while a new request clears the mark.
+    const failedTarget = makeSessionTarget('host-b', 'wt-fail', 'tab-1:leaf-1', 'intent-fail')
+    const failedHref = sessionOpenHref(failedTarget)!
+    const mountedNav = makeFakeNavigation(mountedHostIndexState('host-b'))
+    const failedReq = coordinateHostStackNavigation(
+      null,
+      mountedNav.navigation,
+      mountedNav.router,
+      'host-b',
+      failedTarget,
+      true
+    )
+    let latestHook!: ReturnType<typeof usePageOpenTarget>
+    const clearedParams: { param: string; value: string; intent?: string }[] = []
+    function Harness(props: { route: BridgeInitRoute; session: MobileWebShellSessionState }) {
+      latestHook = usePageOpenTarget({
+        hostId: 'host-b',
+        route: props.route,
+        session: props.session,
+        isFocused: () => true,
+        openNatively: vi.fn(),
+        onRouteParamClear: (param, value, intent) => clearedParams.push({ param, value, intent })
+      })
+      return null
+    }
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = create(
+        createElement(Harness, {
+          route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: failedHref } },
+          session: FAILED_SESSION
+        })
+      )
+    })
+    await expect(failedReq.outcome).resolves.toBe(false)
+    expect(isHostStackOpenCancelled('host-b', failedHref)).toBe(true)
+    expect(latestHook.pageRoute.params?.[BRIDGE_OPEN_ROUTE_PARAM]).toBeUndefined()
+    expect(clearedParams).toContainEqual({
+      param: BRIDGE_OPEN_ROUTE_PARAM,
+      value: failedHref,
+      intent: undefined
+    })
+
+    // Deliberate retry for the same href clears the cancelled mark.
+    const retryReq = coordinateHostStackNavigation(
+      null,
+      mountedNav.navigation,
+      mountedNav.router,
+      'host-b',
+      failedTarget,
+      true
+    )
+    expect(isHostStackOpenCancelled('host-b', failedHref)).toBe(false)
+    acknowledgeHostStackTargetPaneApplied({
+      hostId: 'host-b',
+      worktreeId: 'wt-fail',
+      paneKey: 'tab-1:leaf-1',
+      paneIntent: 'intent-fail'
+    })
+    await expect(retryReq.outcome).resolves.toBe(true)
+
+    // Minor 4: direct-session `paneKey` expiry clears route param, strips it from pageRoute, and keeps newer pane requests working.
+    clearedParams.length = 0
+    const sessionNav = makeFakeNavigation(
+      mountedSessionState('host-b', 'wt-1', {
+        paneKey: 'tab-1:leaf-1',
+        [SESSION_PANE_INTENT_PARAM]: 'intent-exp'
+      })
+    )
+    const expiredPane = coordinateHostStackNavigation(
+      null,
       sessionNav.navigation,
       sessionNav.router,
       'host-b',
-      makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-2', 'intent-b'),
+      makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-1', 'intent-exp'),
+      true,
+      { deadline: Date.now() + 150 }
+    )
+    const expiredRoute: BridgeInitRoute = {
+      pathname: '/h/host-b/session/wt-1',
+      params: { paneKey: 'tab-1:leaf-1', [SESSION_PANE_INTENT_PARAM]: 'intent-exp' }
+    }
+    act(() => {
+      renderer.update(createElement(Harness, { route: expiredRoute, session: READY_SESSION }))
+    })
+    expect(latestHook.pageRoute.params?.paneKey).toBe('tab-1:leaf-1')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    await expect(expiredPane.outcome).resolves.toBe(false)
+    expect(isHostStackPaneCancelled({ hostId: 'host-b', route: expiredRoute })).toBe(true)
+    expect(latestHook.pageRoute.params?.paneKey).toBeUndefined()
+    expect(clearedParams).toContainEqual({
+      param: 'paneKey',
+      value: 'tab-1:leaf-1',
+      intent: 'intent-exp'
+    })
+    expect(sessionNav.dispatch).toHaveBeenCalledWith({
+      type: 'SET_PARAMS',
+      target: 'host-stack-host-b',
+      source: 'session-wt-1',
+      payload: { params: { paneKey: '' } }
+    })
+
+    // Newer pane request for the same paneKey with a fresh intent works normally.
+    const newerRoute: BridgeInitRoute = {
+      pathname: '/h/host-b/session/wt-1',
+      params: { paneKey: 'tab-1:leaf-1', [SESSION_PANE_INTENT_PARAM]: 'intent-new' }
+    }
+    const newerPane = coordinateHostStackNavigation(
+      null,
+      sessionNav.navigation,
+      sessionNav.router,
+      'host-b',
+      makeSessionTarget('host-b', 'wt-1', 'tab-1:leaf-1', 'intent-new'),
+      true,
+      { deadline: Date.now() + 500 }
+    )
+    act(() => {
+      renderer.update(createElement(Harness, { route: newerRoute, session: READY_SESSION }))
+    })
+    expect(latestHook.pageRoute.params?.paneKey).toBe('tab-1:leaf-1')
+    acknowledgeHostStackTargetPaneApplied({
+      hostId: 'host-b',
+      worktreeId: 'wt-1',
+      paneKey: 'tab-1:leaf-1',
+      paneIntent: 'intent-new'
+    })
+    await expect(newerPane.outcome).resolves.toBe(true)
+
+    // Shell unavailability after `open` was already cleared still fails the pending pane-selection waiter immediately.
+    const clearedOpenTarget = makeSessionTarget('host-b', 'wt-mid', 'tab-1:leaf-1', 'intent-mid')
+    const midReq = coordinateHostStackNavigation(
+      null,
+      mountedNav.navigation,
+      mountedNav.router,
+      'host-b',
+      clearedOpenTarget,
       true
     )
-    await expect(firstPane.outcome).resolves.toBe(false)
-    acknowledgeHostStackTargetFromRouteParamClear({
-      hostId: 'host-b',
-      route: {
-        pathname: '/h/host-b/session/wt-1',
-        params: { paneKey: 'tab-1:leaf-2', [SESSION_PANE_INTENT_PARAM]: 'intent-b' }
-      },
-      param: 'paneKey',
-      value: 'tab-1:leaf-2'
+    act(() => {
+      failHostStackTargetForRoute({ hostId: 'host-b', route: { pathname: '/h/host-b', params: {} } })
     })
-    await expect(secondPane.outcome).resolves.toBe(true)
+    await expect(midReq.outcome).resolves.toBe(false)
+    act(() => {
+      renderer.unmount()
+    })
+  })
+
+  it('prevents synchronous expiry ReferenceError during deferred-mount initialization and retargeting', async () => {
+    // Minor 6: deadline passes between navigateToHostStackRoute's initial expiry check and armHostStackRequestExpiry.
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      const current = now
+      now += 10
+      return current
+    })
+    const fakeNav = makeFakeNavigation({
+      key: 'root',
+      index: 0,
+      routes: [{ key: 'home-1', name: 'index' }]
+    })
+    const target = makeSessionTarget('host-sync', 'wt-1', 'tab-1:leaf-1', 'intent-sync')
+    const href = sessionOpenHref(target)!
+    // First Date.now() (10_000) passes isHostStackRequestExpired(< 10_005); next Date.now() (10_010) inside armHostStackRequestExpiry expires synchronously!
+    const controller = navigateToHostStackRoute(
+      fakeNav.navigation,
+      fakeNav.router,
+      'host-sync',
+      target,
+      true,
+      { deadline: 10_005 }
+    )
+    await expect(controller.outcome).resolves.toBe(false)
+    expect(controller.isActive()).toBe(false)
+    expect(fakeNav.router.push).not.toHaveBeenCalled()
+    expect(fakeNav.listenerCount()).toBe(0)
+    expect(isHostStackOpenCancelled('host-sync', href)).toBe(true)
+
+    // Direct openWhenHostStackCommits with an already-expired deadline also settles without throwing ReferenceError.
+    const directPush = vi.fn()
+    const directController = openWhenHostStackCommits(
+      fakeNav.navigation,
+      fakeNav.router,
+      'host-sync-2',
+      directPush,
+      { target, openInHostDocument: true, pushedOpenHref: href, options: { deadline: 10_000 } },
+      {
+        hostIndexRoute: '[hostId]/index',
+        opensInHostStack: () => true,
+        opensOverHostList: () => true,
+        hostStackRouteHref,
+        focusedHostRoute: () => null,
+        navigateNow: navigateToHostStackRoute
+      }
+    )
+    await expect(directController.outcome).resolves.toBe(false)
+    expect(directController.isActive()).toBe(false)
+    expect(directPush).not.toHaveBeenCalled()
+
+    // Also test synchronous expiry during retarget (when Date.now ticks past deadline between check and arm).
+    vi.restoreAllMocks()
+    let retargetNow = 20_000
+    vi.spyOn(Date, 'now').mockImplementation(() => retargetNow)
+    const retargetNav = makeFakeNavigation({
+      key: 'root',
+      index: 0,
+      routes: [{ key: 'home-1', name: 'index' }]
+    })
+    const live = coordinateHostStackNavigation(
+      null,
+      retargetNav.navigation,
+      retargetNav.router,
+      'host-ret',
+      makeSessionTarget('host-ret', 'wt-1', 'tab-1:leaf-1', 'intent-1'),
+      true,
+      { deadline: 30_000 }
+    )
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      const val = retargetNow
+      retargetNow += 10
+      return val
+    })
+    const retargeted = coordinateHostStackNavigation(
+      live,
+      retargetNav.navigation,
+      retargetNav.router,
+      'host-ret',
+      makeSessionTarget('host-ret', 'wt-2', 'tab-2:leaf-2', 'intent-2'),
+      true,
+      { deadline: 20_005 }
+    )
+    await expect(retargeted.outcome).resolves.toBe(false)
+    expect(retargeted.controller.isActive()).toBe(false)
+    expect(retargetNav.listenerCount()).toBe(0)
+  })
+
+  it('forwards route-param-clear intent and pane-target-applied notify frames through bridge validation', () => {
+    const clearParsed = readBridgeClientMessage(
+      JSON.stringify(routeParamClearFrame('paneKey', 'tab-1:leaf-1', 'intent-wire'))
+    )
+    expect(clearParsed.ok).toBe(true)
+    const appliedParsed = readBridgeClientMessage(
+      JSON.stringify({
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'notify',
+        name: BRIDGE_PANE_TARGET_APPLIED_NOTIFY,
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-wire',
+        executionHost: 'runtime:env-1'
+      })
+    )
+    expect(appliedParsed.ok).toBe(true)
+
+    const clears: { param: string; value: string; intent?: string }[] = []
+    const applied: BridgePaneTargetApplied[] = []
+    const forward = createBridgeNotifyForwarder({
+      options: {
+        client: connectedClient(),
+        host: { id: 'host-a', name: 'Host A', endpoint: 'ws://a', lastConnected: 0 },
+        post: () => Promise.resolve(),
+        buildId: 'b1',
+        sessionId: 's1',
+        route: { pathname: '/h/host-a' },
+        pageRoutes: ['/h/[hostId]'],
+        routeGrants: [],
+        sessionEstablished: true,
+        readClientIdentity: () => null,
+        readStorage: () => ({ storage: {}, storageOversize: [] }),
+        onStorageWrite: () => {},
+        onNavigate: () => {},
+        serveNativeVerb: () => Promise.resolve({}),
+        onExternalLink: () => {},
+        onHaptic: () => {},
+        onNavigateBack: () => 'popped',
+        onPageFault: () => {},
+        onPageReady: () => {},
+        onPagePainted: () => {},
+        onPageBackClaim: () => {},
+        onPageLocation: () => {},
+        onRouteParamClear: (param, value, intent) => clears.push({ param, value, intent }),
+        onPaneTargetApplied: (target) => applied.push(target),
+        onRouteRefused: () => {}
+      },
+      granted: BRIDGE_SHELL_GRANTS,
+      initSent: () => true,
+      route: () => ({ pathname: '/h/host-a' }),
+      onBackClaim: () => {},
+      onTerminalKeyRailClaim: () => {},
+      onConnectorReturnClaim: () => {}
+    })
+    expect(BRIDGE_SHELL_GRANTS).toContain(BRIDGE_PANE_TARGET_ACK_GRANT)
+    if (clearParsed.ok && clearParsed.message.type === 'notify') {
+      forward(clearParsed.message)
+    }
+    if (appliedParsed.ok && appliedParsed.message.type === 'notify') {
+      forward(appliedParsed.message)
+    }
+    expect(clears).toEqual([{ param: 'paneKey', value: 'tab-1:leaf-1', intent: 'intent-wire' }])
+    expect(applied).toEqual([
+      {
+        worktreeId: 'wt-1',
+        paneKey: 'tab-1:leaf-1',
+        paneIntent: 'intent-wire',
+        executionHost: 'runtime:env-1'
+      }
+    ])
   })
 
   it('cancels deferred focus on request expiry without cancelling a newer target that retargeted the same controller', async () => {
@@ -313,12 +725,11 @@ describe('host-stack target acknowledgement and request expiry', () => {
     expect(second.controller.isActive()).toBe(true)
     retargetNav.emitState(mountedHostIndexState('host-c'))
     expect(retargetNav.dispatch).toHaveBeenCalledTimes(1)
-    const hrefB = sessionOpenHref(targetB)!
-    acknowledgeHostStackTargetFromRouteParamClear({
+    acknowledgeHostStackTargetPaneApplied({
       hostId: 'host-c',
-      route: { pathname: '/h/host-c', params: { [BRIDGE_OPEN_ROUTE_PARAM]: hrefB } },
-      param: BRIDGE_OPEN_ROUTE_PARAM,
-      value: hrefB
+      worktreeId: 'wt-b',
+      paneKey: 'tab-b:leaf-b',
+      paneIntent: 'intent-ret-b'
     })
     await expect(second.outcome).resolves.toBe(true)
   })

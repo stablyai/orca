@@ -104,7 +104,9 @@ export function openWhenHostStackCommits(
     }
   }
 
-  const createRequest = (spec: PendingMountRequestSpec): PendingMountRequest => {
+  let current!: PendingMountRequest
+
+  const activateRequest = (spec: PendingMountRequestSpec): PendingMountRequest => {
     const myToken = ++token
     let settled = false
     let resolveRaw = (_applied: boolean): void => {}
@@ -123,6 +125,8 @@ export function openWhenHostStackCommits(
       },
       cleanupExpiry: () => {}
     }
+    // Assign before arming expiry so synchronous expiry on an already-passed deadline cannot hit TDZ or stale token.
+    current = req
     req.cleanupExpiry = armHostStackRequestExpiry(spec.options, () => {
       if (active && current.token === myToken) {
         finish(false)
@@ -131,7 +135,7 @@ export function openWhenHostStackCommits(
     return req
   }
 
-  let current = createRequest(initial)
+  activateRequest(initial)
 
   const settleWithTargetAck = (req: PendingMountRequest, openHref: string | null) => {
     if (!requiresHostStackTargetAcknowledgement(req.target)) {
@@ -223,6 +227,15 @@ export function openWhenHostStackCommits(
     }
   }
 
+  if (!active) {
+    return {
+      cancel: () => {},
+      isActive: () => false,
+      retarget: () => Promise.resolve(false),
+      outcome: current.outcome
+    }
+  }
+
   try {
     unsubscribe = navigation.addListener('state', onState)
     pushHost()
@@ -245,8 +258,7 @@ export function openWhenHostStackCommits(
         deactivate()
         return Promise.resolve(false)
       }
-      current = createRequest({ target, openInHostDocument, pushedOpenHref: null, options })
-      return current.outcome
+      return activateRequest({ target, openInHostDocument, pushedOpenHref: null, options }).outcome
     },
     get outcome() {
       return current.outcome
