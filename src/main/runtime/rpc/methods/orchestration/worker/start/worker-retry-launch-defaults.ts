@@ -102,8 +102,9 @@ export async function withRetryWorkerLaunchDefaults<
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
+  const priorEffort = prior.effort ?? prior.effectiveEffort
   const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || priorEffort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -112,7 +113,7 @@ export async function withRetryWorkerLaunchDefaults<
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
+    ...(inheritPreferences && priorEffort !== undefined ? { effort: priorEffort } : {}),
     ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
   }
 }
@@ -248,10 +249,7 @@ function matchesRetriedAgent(
   if (!effectiveAgent || !prior.agent) {
     return false
   }
-  if (
-    effectiveAgent === prior.agent ||
-    (prior.requestedAgent !== undefined && effectiveAgent === prior.requestedAgent)
-  ) {
+  if (effectiveAgent === prior.agent || effectiveAgent === prior.requestedAgent) {
     return true
   }
   if (remoteServer) {

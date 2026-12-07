@@ -43,6 +43,7 @@ export function assertBotWorkerLaunchOptionsCaller(
 export function withBotWorkerLaunchDefaults<
   T extends {
     on?: string
+    worktree?: string
     retryOf?: string
     terminal?: string
     agent?: string
@@ -82,8 +83,12 @@ export function withBotWorkerLaunchDefaults<
   if (!seed) {
     return params
   }
-  const cliPreferences = cliCompatibleBotLaunchPreferences(workerAgent, seed)
+  const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
+  const cliPreferences = cliCompatibleBotLaunchPreferences(workerAgent, seed, createsWorktree)
   const { botWorkerLaunchOptions: _existing, ...rest } = params
+  if (!cliPreferences && seed.model !== undefined) {
+    return rest
+  }
   return {
     ...rest,
     ...(cliPreferences?.model !== undefined ? { model: cliPreferences.model } : {}),
@@ -142,7 +147,8 @@ export function resolveWorkerTerminalLaunchPreferences(
 
 function cliCompatibleBotLaunchPreferences(
   agent: TuiAgent,
-  seed: Readonly<Record<string, string>>
+  seed: Readonly<Record<string, string>>,
+  createsWorktree: boolean
 ): AgentLaunchPreferences | undefined {
   if (seed.model === undefined) {
     return undefined
@@ -151,7 +157,7 @@ function cliCompatibleBotLaunchPreferences(
     const withEffort = checkAgentLaunchModelPreferences({
       agent,
       openCodeModelLaunchSupported: true,
-      createsWorktree: false,
+      createsWorktree,
       model: seed.model,
       effort: seed.effort
     })
@@ -162,7 +168,7 @@ function cliCompatibleBotLaunchPreferences(
   const modelOnly = checkAgentLaunchModelPreferences({
     agent,
     openCodeModelLaunchSupported: true,
-    createsWorktree: false,
+    createsWorktree,
     model: seed.model
   })
   return 'preferences' in modelOnly ? modelOnly.preferences : undefined
