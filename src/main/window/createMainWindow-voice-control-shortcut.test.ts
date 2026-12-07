@@ -50,7 +50,7 @@ describe('main window voice control shortcut', () => {
     installMainWindowShortcutRouting({
       focus,
       mainWindow: { webContents, on: vi.fn() },
-      store: { getSettings: () => ({ voice }) }
+      nativeSettings: { getSettings: () => ({ voice }) }
     } as never)
 
     const isDarwin = process.platform === 'darwin'

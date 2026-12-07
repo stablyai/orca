@@ -60,14 +60,15 @@ export function createVoiceControlBackendFactory(args: {
           getNestedWorkerMaxDepth: () => runtime.getNestedWorkerMaxDepth(),
           isTerminalRunningAgent: (handle) => runtime.isTerminalRunningAgent(handle),
           getTerminalOrchestrationCliCommand: (handle) =>
-            runtime.getTerminalOrchestrationCliCommand(handle)
+            runtime.getTerminalOrchestrationCliTarget(handle).cliCommand
         },
         terminalHandleForPaneKey: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
       },
       launch: {
         db,
         getNestedWorkerMaxDepth: () => runtime.getNestedWorkerMaxDepth(),
-        getOrchestrationCliCommand: (handle) => runtime.getTerminalOrchestrationCliCommand(handle),
+        getOrchestrationCliCommand: (handle) =>
+          runtime.getTerminalOrchestrationCliTarget(handle).cliCommand,
         launchAgentTerminal: (opts) =>
           runtime.launchAgentTerminal(`id:${opts.worktreeId}`, {
             agent: opts.agent,
@@ -86,7 +87,9 @@ export function createVoiceControlBackendFactory(args: {
         waitForMessage: (handle, options) => runtime.waitForMessage(handle, options),
         getRunConsumerGeneration: (runId) => db.getRun(runId)?.consumer_generation ?? null,
         getRunDelivery: (params) => db.getOrCreateRunDelivery(params),
-        acknowledgeRunDelivery: (params) => db.acknowledgeRunDelivery(params)
+        // Why: voice control is Orca itself reading the run mailbox it coordinates.
+        acknowledgeRunDelivery: (params) =>
+          db.acknowledgeRunDelivery({ ...params, taker: { kind: 'orca' } })
       },
       defaultCwd: () => resolveFloatingTerminalCwd(store),
       // A runtime environment means this window's roster/agents live on the remote
