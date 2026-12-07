@@ -19,7 +19,7 @@ import type {
 } from '../../../../shared/perforce/workspace-copy/workspace-copy-types'
 import { PerforceCopyRequirement } from './PerforceCopyRequirement'
 import { requestPerforceCopyDelete } from './perforce-copy-delete-request'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { findPerforceProjectRow } from '@/lib/perforce-project-row'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { runPerforceCopyOperation } from '../../runtime/runtime-perforce-client'
 import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
@@ -47,13 +47,13 @@ export default function PerforceCopiesModal() {
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
   const repo =
     typeof modalData.repoId === 'string'
-      ? findRepoForHost(repos, modalData.repoId, {
-          hostId: typeof modalData.hostId === 'string' ? modalData.hostId : null,
-          settings
-        })
+      ? findPerforceProjectRow(
+          repos,
+          modalData.repoId,
+          typeof modalData.hostId === 'string' ? modalData.hostId : null
+        )
       : null
   const [listing, setListing] = useState<WorkspaceCopyListResult | null>(null)
   const [error, setError] = useState<string | null>(null)

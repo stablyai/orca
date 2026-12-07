@@ -13,7 +13,7 @@ import {
 } from './perforce-copy-composer-choice'
 import { PerforceCopyRequirement } from './PerforceCopyRequirement'
 import { PerforceStreamPicker } from './PerforceStreamPicker'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { findPerforceProjectRow } from '@/lib/perforce-project-row'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 function gb(bytes: number): string {
@@ -103,7 +103,7 @@ export function PerforceCopyComposerOption({
   hostId?: ExecutionHostId | null
 }) {
   const isPerforce = useAppStore((s) => {
-    const repo = findRepoForHost(s.repos, repoId, { hostId, settings: s.settings })
+    const repo = findPerforceProjectRow(s.repos, repoId, hostId)
     return repo ? isPerforceRepo(repo) : false
   })
   const choiceKey = perforceCopyChoiceKey(repoId, hostId)

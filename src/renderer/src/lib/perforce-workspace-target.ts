@@ -3,7 +3,8 @@ import { useAppStore } from '@/store'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { findRepoForHost, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { findPerforceProjectRow } from '@/lib/perforce-project-row'
 import {
   getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
@@ -161,10 +162,11 @@ function runtimeEnvironmentIdOfRow(
 }
 
 function folderRepoOf(state: AppState, worktree: Pick<Worktree, 'repoId' | 'hostId'>) {
-  const repo = findRepoForHost(state.repos, worktree.repoId, {
-    hostId: worktree.hostId,
-    settings: state.settings
-  })
+  const repo = findPerforceProjectRow(
+    state.repos,
+    worktree.repoId,
+    worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+  )
   return repo && isFolderRepo(repo) ? repo : null
 }
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useAppStore } from '@/store'
 import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { findPerforceProjectRow } from '@/lib/perforce-project-row'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isPerforceRepo } from '../../../../shared/repository/repo-kind'
 import type {
@@ -89,7 +89,7 @@ export async function resolvePerforceCopyComposerChoice(
   hostId?: ExecutionHostId | null
 ): Promise<{ stream: WorkspaceCopyStreamChoice } | undefined> {
   const state = useAppStore.getState()
-  const repo = findRepoForHost(state.repos, repoId, { hostId, settings: state.settings })
+  const repo = findPerforceProjectRow(state.repos, repoId, hostId)
   if (!repo || !isPerforceRepo(repo)) {
     return undefined
   }

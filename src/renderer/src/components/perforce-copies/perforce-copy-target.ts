@@ -1,10 +1,10 @@
-import { findRepoForHost, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { findPerforceProjectRow } from '@/lib/perforce-project-row'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { copyOwnStreamParent } from '../../../../shared/perforce/workspace-copy/workspace-copy-stream-choice'
@@ -37,17 +37,12 @@ function copyTargetForRepo(
 
 /** The delete-confirmation target when `worktree` is a Perforce copy of a folder project, else null. */
 export function getPerforceCopyDeleteTarget(
-  state: {
-    repos: readonly Repo[]
-    settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
-  },
+  state: { repos: readonly Repo[] },
   worktree: Pick<Worktree, 'id' | 'repoId' | 'path' | 'hostId'>
 ): PerforceCopyDeleteTarget | null {
-  const repo = findRepoForHost(state.repos, worktree.repoId, {
-    hostId: worktree.hostId,
-    settings: state.settings
-  })
-  return copyTargetForRepo(repo, worktree)
+  // Why the copy's host: a row without one is this computer's, never the focused host's.
+  const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+  return copyTargetForRepo(findPerforceProjectRow(state.repos, worktree.repoId, hostId), worktree)
 }
 
 export type PerforceCopyUpTarget = PerforceCopyDeleteTarget & { stream: string; parent: string }
