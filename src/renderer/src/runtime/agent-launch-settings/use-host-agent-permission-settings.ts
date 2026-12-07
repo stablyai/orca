@@ -4,8 +4,35 @@ import { useAppStore } from '@/store/index'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import {
   readHostAgentLaunchSettings,
-  subscribeHostAgentLaunchSettings
+  subscribeHostAgentLaunchSettings,
+  type AgentLaunchSettingsOwner
 } from './agent-launch-settings-transport'
+
+// One read per host at a time, so every view of that host shows the same answer.
+const inflight = new Map<string, Promise<AgentPermissionSettings | null>>()
+
+function readHostAgentPermission(
+  key: string,
+  owner: AgentLaunchSettingsOwner
+): Promise<AgentPermissionSettings | null> {
+  let read = inflight.get(key)
+  if (!read) {
+    read = readHostAgentLaunchSettings(owner)
+      .then((value) => {
+        const permission = value?.agentPermission
+        return permission
+          ? {
+              agentPermissionDefault: permission.default,
+              agentPermissionOverrides: permission.overrides
+            }
+          : null
+      })
+      .catch(() => null)
+      .finally(() => inflight.delete(key))
+    inflight.set(key, read)
+  }
+  return read
+}
 
 /** A paired host's own Agent Permissions, re-read when they change or contact returns; null until
  *  it answers, when it can't, or with no host. */
@@ -29,32 +56,14 @@ export function useHostAgentPermissionSettings(
       return
     }
     const owner = { environmentId, pairingRevision, runtimeId }
-    let controller = new AbortController()
+    let generation = 0
     const refresh = (): void => {
-      controller.abort()
-      const readController = new AbortController()
-      controller = readController
-      void readHostAgentLaunchSettings(owner, readController.signal).then(
-        (value) => {
-          if (!readController.signal.aborted) {
-            const permission = value?.agentPermission
-            setAnswer({
-              key,
-              permission: permission
-                ? {
-                    agentPermissionDefault: permission.default,
-                    agentPermissionOverrides: permission.overrides
-                  }
-                : null
-            })
-          }
-        },
-        () => {
-          if (!readController.signal.aborted) {
-            setAnswer({ key, permission: null })
-          }
+      const current = ++generation
+      void readHostAgentPermission(key, owner).then((permission) => {
+        if (current === generation) {
+          setAnswer({ key, permission })
         }
-      )
+      })
     }
     const unsubscribe = subscribeHostAgentLaunchSettings((changedOwner) => {
       if (
@@ -67,9 +76,11 @@ export function useHostAgentPermissionSettings(
     const disconnect = subscribeRuntimeHostContactRegained(environmentId, refresh)
     refresh()
     return () => {
-      controller.abort()
+      generation = -1
       unsubscribe()
       disconnect()
+      // A later return to this host must not show this answer before it is read again.
+      setAnswer(null)
     }
   }, [environmentId, pairingRevision, runtimeId, key])
   return answer?.key === key ? answer.permission : null

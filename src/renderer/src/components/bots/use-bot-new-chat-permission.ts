@@ -15,14 +15,15 @@ export function useBotNewChatPermission(
   bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
   const host = parseExecutionHostId(bot.hostId)
-  // Only a bot that follows the chat setting reads it; a paired web window's local host is its server.
+  // This computer's setting only for its own bots; a paired web window's local host is its server.
+  const ownComputer = host?.kind === 'local' && !isWebClientLocation()
   const follows = !bot.permissionMode && !chatAsksNoApprovals(bot.agent)
   const environmentId = useAppStore((state) =>
-    !follows
+    !follows || ownComputer
       ? null
       : host?.kind === 'runtime'
         ? host.environmentId
-        : host?.kind === 'local' && isWebClientLocation()
+        : host?.kind === 'local'
           ? (state.runtimeEnvironments[0]?.id ?? null)
           : null
   )
@@ -30,7 +31,7 @@ export function useBotNewChatPermission(
   const localDefault = useAppStore((state) =>
     newChatPermissionModeForSettings(bot.agent, state.settings)
   )
-  if (!environmentId) {
+  if (ownComputer) {
     return localDefault
   }
   return hostSettings ? newChatPermissionModeForSettings(bot.agent, hostSettings) : null
