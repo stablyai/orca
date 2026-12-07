@@ -16,6 +16,7 @@ export function parseGenerationManifest(text: string): MobileWebBundleManifestRe
   return parsed.success ? parsed.data : null
 }
 
+// One stat, not a re-read: a failed check counts as missing, and the read that follows never deletes on an I/O error.
 export function hasActiveManifest(fs: GenerationFileSystem, directory: string): Promise<boolean> {
   return fs.fileExists(joinUri(directory, MANIFEST_FILE_NAME)).catch(() => false)
 }

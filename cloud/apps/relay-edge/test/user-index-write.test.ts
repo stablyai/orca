@@ -2,7 +2,7 @@
 // sent from the object's alarm, retried until the index acknowledges. Off without the director.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { TAKE_BACK_AFTER_MS } from '../src/director-assign'
-import { USER_INDEX_PENDING_KEY, USER_INDEX_RETRY_MIN_MS } from '../src/user-index'
+import { USER_INDEX_OWNER_KEY, USER_INDEX_PENDING_KEY, USER_INDEX_RETRY_MIN_MS } from '../src/user-index'
 import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, baseEnv, hostNamespace, relaySigner, stubObjectGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -112,6 +112,46 @@ describe('erasure index writes from the director assign', () => {
     expect(await e.listed('user-2')).toEqual([HOST])
   })
 
+  it('an account switch after a legacy overwrite removes both the indexed owner and the row owner', async () => {
+    const e = edge(DIRECTOR_VARS)
+    await e.assign('user-1')
+    await e.fire()
+    // The legacy director gave the host to user-2, and the backfill indexed that row.
+    await e.host().adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    await e.users.namespace.get('user-2').add(HOST)
+    await e.assign('user-3')
+    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({ ops: { 'user-1': 'remove', 'user-2': 'remove', 'user-3': 'add' } })
+    await e.fire()
+    expect(await e.listed('user-1')).toEqual([])
+    expect(await e.listed('user-2')).toEqual([])
+    expect(await e.listed('user-3')).toEqual([HOST])
+  })
+
+  it('the indexed owner asking again after a legacy overwrite removes the row owner', async () => {
+    const e = edge(DIRECTOR_VARS)
+    await e.assign('user-1')
+    await e.fire()
+    await e.host().adminAssign({ userId: 'user-2', relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    await e.users.namespace.get('user-2').add(HOST)
+    await e.assign('user-1')
+    await e.fire()
+    expect(await e.listed('user-1')).toEqual([HOST])
+    expect(await e.listed('user-2')).toEqual([])
+  })
+
+  it('a host indexed before the owner was recorded is indexed once more, then left alone', async () => {
+    const e = edge()
+    await e.assign('user-1')
+    await e.fire()
+    await e.hostState().ctx.storage.delete(USER_INDEX_OWNER_KEY)
+    await e.assign('user-1')
+    expect(e.hostState().kv.get(USER_INDEX_PENDING_KEY)).toMatchObject({ ops: { 'user-1': 'add' } })
+    await e.fire()
+    expect(await e.listed('user-1')).toEqual([HOST])
+    await e.assign('user-1')
+    expect(e.hostState().kv.has(USER_INDEX_PENDING_KEY)).toBe(false)
+  })
+
   it('a failed write stays pending and is retried from the alarm with backoff until acknowledged', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const e = edge()
@@ -150,6 +190,7 @@ describe('the write path is off without the director endpoints', () => {
     const answer = await e.host().directorAssign({ userId: 'user-1', relayHostId: HOST, cellUrl: EDGE_URL })
     expect(answer).toMatchObject({ outcome: 'assigned', assignmentEpoch: 1 })
     expect(e.hostState().kv.has(USER_INDEX_PENDING_KEY)).toBe(false)
+    expect(e.hostState().kv.has(USER_INDEX_OWNER_KEY)).toBe(false)
     // A marker left from a time the director was on is not sent while it is off.
     await e.hostState().ctx.storage.put(USER_INDEX_PENDING_KEY, { relayHostId: HOST, ops: { 'user-1': 'add' }, attempts: 0, retryAt: 0 })
     await e.fire()

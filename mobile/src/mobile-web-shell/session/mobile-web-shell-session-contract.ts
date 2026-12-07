@@ -231,7 +231,7 @@ export type MobileWebShellSession = {
   readonly pageFaultBuildId: string | null
   // Build freshly downloaded and SHA-256 verified in this session; Retry must never wipe and redownload the same bytes.
   readonly verifiedDownloadBuildId: string | null
-  // Build that already received one cache-repair redownload after generation-unreadable, preventing infinite loops.
+  // Build whose cache this session already deleted for a redownload; a later generation-unreadable on it stops instead of deleting again.
   readonly repairedGenerationBuildId: string | null
   // Retry allowed one fresh redownload of this previously-cached build only if the host manifest still serves it.
   readonly redownloadBuildId: string | null

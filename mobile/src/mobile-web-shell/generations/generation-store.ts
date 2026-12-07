@@ -95,7 +95,7 @@ export function createGenerationStore(options: {
   >()
 
   const deferred = createDeferredCommits()
-  // Only this store writes the tree, so a read answer stays true until it changes it.
+  // Only this store writes the tree, but the OS may evict cache files under it, so each read re-checks the memoized manifest is still on disk.
   const activeMemo = new Map<string, ActiveGeneration>()
   let swept = false
 

@@ -213,7 +213,7 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId so rotation cannot grant another redownload.
+  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId and repairedGenerationBuildId so rotation cannot grant another redownload.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
     verifiedDownloadBuildId: session.verifiedDownloadBuildId,

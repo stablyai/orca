@@ -87,7 +87,7 @@ function isOpenFailureReason(reason: MobileWebShellFailureCause): boolean {
   )
 }
 
-// Each failure keeps its own single retry so one cannot use up another's. Only an unreadable manifest on unverified cache deletes files unasked:
+// Each failure keeps its own single retry so one cannot use up another's. Only an unreadable generation not yet repaired this session deletes files unasked (even freshly verified bytes can be evicted later):
 // a failed document proves nothing about its bytes, so a page bug must not cost a redownload on every entry.
 // Ignore reports outside ready: retired-view batches must not interrupt recovery already in flight.
 export function reduceShellFailed(
