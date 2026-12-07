@@ -1,16 +1,31 @@
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import { AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 
+const BUSY_TURN_MESSAGE = /another turn is already in progress/i
+
 function sessionBusy(error: unknown): boolean {
-  return (
-    error instanceof AcpAgentError &&
+  if (!(error instanceof AcpAgentError)) {
+    return false
+  }
+  if (
     error.code === -32003 &&
     typeof error.data === 'object' &&
     error.data !== null &&
     'reason' in error.data &&
     error.data.reason === 'session_busy'
-  )
+  ) {
+    return true
+  }
+  // Kimi raises -32600 when a background task notification spawns an internal turn right after end_turn.
+  if (error.code === -32600) {
+    if (BUSY_TURN_MESSAGE.test(error.message)) {
+      return true
+    }
+    const detail = acpErrorDataWords(error.data)
+    return detail !== undefined && BUSY_TURN_MESSAGE.test(detail)
+  }
+  return false
 }
 
 /** Retain logical prompts; only an explicit busy refusal permits another wire attempt. */
