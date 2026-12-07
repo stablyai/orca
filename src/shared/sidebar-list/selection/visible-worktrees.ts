@@ -1,5 +1,6 @@
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
+import { sortWorktreesByRank } from './worktree-rank-order'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
@@ -31,10 +32,24 @@ export type VisibleSidebarWorktreeInputs = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  /** Host identities listed despite the filters (the active workspace); see filterHiddenIdentities. */
+  forcedVisibleWorktreeIdentities?: readonly string[]
 }
 
+export type VisibleSidebarWorktrees = {
+  worktrees: Worktree[]
+  /** Forced identities the filters alone would hide, so their rows can say so. */
+  filterHiddenIdentities: ReadonlySet<string>
+}
+
+const NO_FILTER_HIDDEN_IDENTITIES: ReadonlySet<string> = new Set()
+
 /** The sidebar's visible worktrees, in display order, before grouping. */
-export function selectVisibleSidebarWorktrees({
+export function selectVisibleSidebarWorktrees(inputs: VisibleSidebarWorktreeInputs): Worktree[] {
+  return selectVisibleSidebarWorktreesMarkingHidden(inputs).worktrees
+}
+
+export function selectVisibleSidebarWorktreesMarkingHidden({
   rows,
   ancestorByIdentity: everyAncestorByIdentity,
   rankOf,
@@ -45,8 +60,9 @@ export function selectVisibleSidebarWorktrees({
   filterRepoIds,
   injectLineageAncestors,
   preserveLineageParentOrder,
-  forcedVisibleWorktreeIds
-}: VisibleSidebarWorktreeInputs): Worktree[] {
+  forcedVisibleWorktreeIds,
+  forcedVisibleWorktreeIdentities
+}: VisibleSidebarWorktreeInputs): VisibleSidebarWorktrees {
   const facts = withFolderNestedRowsListed(projectFacts, lineageParentIdentities)
   // Keep valid nonarchived ancestors despite ordinary filters so children retain their hierarchy.
   const listedFilterIds =
@@ -62,6 +78,11 @@ export function selectVisibleSidebarWorktrees({
     ...facts,
     isArchived: (row) => facts.isArchived(row) || isWorktreeRetiredByRemoval(row)
   })
+  // Captured before any forcing, so a row forced twice still reads as filter-hidden.
+  const filteredIdentities =
+    forcedVisibleWorktreeIdentities && forcedVisibleWorktreeIdentities.length > 0
+      ? new Set(all.map(getWorktreeHostIdentity))
+      : undefined
 
   if (forcedVisibleWorktreeIds && forcedVisibleWorktreeIds.length > 0) {
     const includedIds = new Set(all.map((worktree) => worktree.id))
@@ -76,6 +97,14 @@ export function selectVisibleSidebarWorktrees({
     }
   }
 
+  const filterHiddenIdentities = addForcedIdentities(
+    all,
+    forcedVisibleWorktreeIdentities,
+    ancestorByIdentity,
+    rows,
+    filteredIdentities
+  )
+
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
   if (injectLineageAncestors !== false && preserveLineageParentOrder) {
     all = addVisibleLineageAncestors(
@@ -88,85 +117,49 @@ export function selectVisibleSidebarWorktrees({
   }
   all = sortWorktreesByRank(all, rankOf)
 
-  return injectLineageAncestors === false || preserveLineageParentOrder
-    ? all
-    : addVisibleLineageAncestors(
-        all,
-        ancestorByIdentity,
-        worktreeLineageById,
-        selectedRepoIds,
-        lineageParentIdentities
-      )
+  const worktrees =
+    injectLineageAncestors === false || preserveLineageParentOrder
+      ? all
+      : addVisibleLineageAncestors(
+          all,
+          ancestorByIdentity,
+          worktreeLineageById,
+          selectedRepoIds,
+          lineageParentIdentities
+        )
+  return { worktrees, filterHiddenIdentities }
 }
 
-const MAX_PACKED_RANK = 0xffff
-
-function sortWorktreesByRank(
-  worktrees: Worktree[],
-  rankOf: (worktree: Worktree) => number | undefined
-): Worktree[] {
-  const count = worktrees.length
-  if (count <= 1) {
-    return worktrees
+/** Appends each forced row the filters left out (never archived, bot-listed or in a hidden project). */
+function addForcedIdentities(
+  all: Worktree[],
+  identities: readonly string[] | undefined,
+  ancestorByIdentity: ReadonlyMap<string, Worktree>,
+  rows: readonly Worktree[],
+  filteredIdentities: ReadonlySet<string> | undefined
+): ReadonlySet<string> {
+  if (!identities || identities.length === 0 || !filteredIdentities) {
+    return NO_FILTER_HIDDEN_IDENTITIES
   }
-  if (count <= MAX_PACKED_RANK) {
-    const packed = new Uint32Array(count)
-    let alreadySorted = true
-    let allPackable = true
-    let previousRank = -1
-    for (let i = 0; i < count; i += 1) {
-      const raw = rankOf(worktrees[i])
-      let packedRank: number
-      if (raw === undefined) {
-        packedRank = MAX_PACKED_RANK
-      } else if (Number.isInteger(raw) && raw >= 0 && raw < MAX_PACKED_RANK) {
-        packedRank = raw
-      } else {
-        allPackable = false
-        break
-      }
-      packed[i] = ((packedRank << 16) | i) >>> 0
-      if (packedRank < previousRank) {
-        alreadySorted = false
-      }
-      previousRank = packedRank
+  // Rows arrive without bot-listed ones; ancestorByIdentity still holds them for lineage.
+  const catalog = new Set<string>(rows.map(getWorktreeHostIdentity))
+  const listed = new Set<string>(all.map(getWorktreeHostIdentity))
+  const hidden = new Set<string>()
+  for (const identity of identities) {
+    const worktree =
+      filteredIdentities.has(identity) || !catalog.has(identity)
+        ? undefined
+        : ancestorByIdentity.get(identity)
+    if (!worktree || isWorktreeRetiredByRemoval(worktree)) {
+      continue
     }
-    if (allPackable) {
-      if (alreadySorted) {
-        return worktrees
-      }
-      packed.sort()
-      const sorted: Worktree[] = []
-      for (let i = 0; i < count; i += 1) {
-        sorted.push(worktrees[packed[i] & 0xffff])
-      }
-      return sorted
+    hidden.add(identity)
+    if (!listed.has(identity)) {
+      listed.add(identity)
+      all.push(worktree)
     }
   }
-  const ranks = new Float64Array(count)
-  let alreadySorted = true
-  let previousRank = -Infinity
-  for (let i = 0; i < count; i += 1) {
-    const rank = rankOf(worktrees[i]) ?? Infinity
-    ranks[i] = rank
-    if (rank < previousRank) {
-      alreadySorted = false
-    }
-    previousRank = rank
-  }
-  if (alreadySorted) {
-    return worktrees
-  }
-  const order: number[] = []
-  for (let i = 0; i < count; i += 1) {
-    order.push(i)
-  }
-  order.sort((a, b) => ranks[a] - ranks[b])
-  const sorted: Worktree[] = []
-  for (let i = 0; i < count; i += 1) {
-    sorted.push(worktrees[order[i]])
-  }
-  return sorted
+  return hidden.size > 0 ? hidden : NO_FILTER_HIDDEN_IDENTITIES
 }
 
 function withFolderNestedRowsListed(
