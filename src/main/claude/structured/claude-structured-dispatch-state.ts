@@ -8,7 +8,7 @@ export type ClaudeLateDispatchOutcome =
   | {
       clientMessageId: string
       providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
+      /** The running turn it opened or joined. */
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     }
   /** `unrun`: the CLI reported it removed the send without running it. */
@@ -27,12 +27,18 @@ export type ClaudeDispatchWaiter = {
   dispatchSequence: number
   /** Host submission instant owned by this exact dispatch. */
   requestedAt: number | null
+  /** A turn already open at handoff cannot have been opened by this send. */
+  priorTurnId: string | null
+  /** Delivery is proven, but the provider has not disambiguated the opener. */
+  echoUuid?: string
   /** Set when the provider replay settled this waiter before send returned. */
   settledUuid?: string
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
   retired?: boolean
+  /** The host already received this waiter's in-doubt settlement. */
+  doubtReported?: true
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */
   commandLifecycle?: 'queued' | 'started'
   /** Sent as Claude's rename command; only its started window carries the user's new title. */

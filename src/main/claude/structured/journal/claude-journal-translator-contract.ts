@@ -67,7 +67,13 @@ export type ClaudeJournalTranslator = {
   commandInterruptRequested: (turnId: string) => void
   readonly turnCycle: Pick<
     ClaudeOpenTurn,
-    'openedInLiveProviderCycle' | 'ownsLiveProviderCycle' | 'confirmProviderCycle' | 'identity'
+    | 'openedInLiveProviderCycle'
+    | 'ownsLiveProviderCycle'
+    | 'confirmProviderCycle'
+    | 'anchorStartedSend'
+    | 'outputInputUuid'
+    | 'identity'
+    | 'userItemId'
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void

@@ -1,8 +1,51 @@
+import {
+  agentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import type { ClaudeUnansweredSend } from '../../subagents/claude-subagent-journaled-identities'
+import { claudeDispatchRejection } from './claude-structured-dispatch-content'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
+
+export function settleClaudeDispatchWaiter(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter,
+  uuid: string,
+  report?: ClaudeLateDispatchSettlement,
+  answeredInTurn?: AgentJournalAnsweredTurnIdentity
+): void {
+  forgetWaiter(session, waiter)
+  const receiptUuid = waiter.echoUuid ?? uuid
+  waiter.settledUuid = receiptUuid
+  waiter.resolve(receiptUuid)
+  if (waiter.clientMessageId) {
+    report?.({
+      clientMessageId: waiter.clientMessageId,
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: session.providerSessionId,
+        uuid: receiptUuid
+      },
+      ...(answeredInTurn ? { answeredInTurn } : {})
+    })
+  }
+}
+
+export function flushClaudeDispatchEchoes(
+  session: ClaudeSession,
+  report?: ClaudeLateDispatchSettlement,
+  attribution?: (waiter: ClaudeDispatchWaiter) => AgentJournalAnsweredTurnIdentity | undefined
+): void {
+  for (const waiter of session.dispatchWaiters.slice()) {
+    if (waiter.echoUuid) {
+      settleClaudeDispatchWaiter(session, waiter, waiter.echoUuid, report, attribution?.(waiter))
+    }
+  }
+}
 
 export const MAX_RETIRED_DISPATCH_WAITERS = 64
 
@@ -33,6 +76,7 @@ export function waitForReplay(
       sentUuid,
       dispatchSequence: session.dispatchSequence,
       requestedAt,
+      priorTurnId: session.translator?.currentTurnId ?? null,
       replayContentKey,
       resolve
     }
@@ -93,9 +137,86 @@ export function seedRetiredClaudeDispatchWaiters(
       sentUuid,
       dispatchSequence: 0,
       requestedAt: send.requestedAt,
+      priorTurnId: null,
       // Restarted sends may already have started before exit; never reject them as unrun on lifecycle frames.
       commandLifecycle: 'started',
       replayContentKey: UNMATCHABLE_REPLAY_CONTENT_KEY
     })
+  }
+}
+
+export function settleCancelledClaudeDispatchWaiters(
+  session: ClaudeSession,
+  cancelledUuids: readonly string[],
+  onSettledLate?: ClaudeLateDispatchSettlement
+): void {
+  rejectClaudeDispatchWaiters(
+    session,
+    cancelledUuids,
+    agentSessionFailureFact('cancelled'),
+    onSettledLate
+  )
+}
+
+export function rejectClaudeDispatchWaiters(
+  session: ClaudeSession,
+  uuids: readonly string[],
+  fact: SubmissionRejectionFact,
+  onSettledLate?: ClaudeLateDispatchSettlement
+): void {
+  const named = new Set(uuids)
+  const activeWaiters = session.dispatchWaiters.filter((waiter) => named.has(waiter.sentUuid))
+  const retiredWaiters = session.retiredDispatchWaiters.filter((waiter) =>
+    named.has(waiter.sentUuid)
+  )
+  // Release and report each waiter together to preserve host ownership.
+  const report = (waiter: ClaudeDispatchWaiter): void => {
+    if (waiter.clientMessageId) {
+      onSettledLate?.({
+        clientMessageId: waiter.clientMessageId,
+        state: 'rejected',
+        unrun: true,
+        ...claudeDispatchRejection(fact)
+      })
+    }
+  }
+  for (const waiter of activeWaiters) {
+    if (waiter.echoUuid) {
+      settleClaudeDispatchWaiter(session, waiter, waiter.echoUuid, onSettledLate)
+    } else {
+      forgetWaiter(session, waiter)
+      waiter.resolve(null)
+      report(waiter)
+    }
+  }
+  for (const waiter of retiredWaiters) {
+    forgetRetiredWaiter(session, waiter)
+    report(waiter)
+  }
+}
+
+/** Retain uncertain sends for late replay; never resend messages that may already have run. */
+export function releaseClaudeDispatchWaitersInDoubt(
+  session: ClaudeSession,
+  waiters: readonly ClaudeDispatchWaiter[],
+  reason: string,
+  onSettledLate?: ClaudeLateDispatchSettlement
+): void {
+  for (const waiter of waiters) {
+    retireWaiter(session, waiter)
+    waiter.resolve(null)
+    waiter.doubtReported = true
+    if (waiter.clientMessageId) {
+      onSettledLate?.({ clientMessageId: waiter.clientMessageId, state: 'unknown', reason })
+    }
+  }
+}
+
+/** Retain bounded waiter identities after exit so late replay can still settle delivery. */
+export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
+  flushClaudeDispatchEchoes(session, session.reportDeferredDispatch)
+  for (const waiter of session.dispatchWaiters.splice(0)) {
+    retireWaiter(session, waiter)
+    waiter.resolve(null)
   }
 }

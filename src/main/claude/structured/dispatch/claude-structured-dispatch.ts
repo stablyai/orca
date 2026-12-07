@@ -10,11 +10,15 @@ import {
   retireWaiter,
   waitForReplay
 } from './claude-structured-dispatch-waiters'
+export {
+  rejectClaudeDispatchWaiters,
+  releaseClaudeDispatchWaitersInDoubt,
+  retireClaudeDispatchWaiters,
+  settleCancelledClaudeDispatchWaiters
+} from './claude-structured-dispatch-waiters'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
   claudeDispatchContentKey,
   claudeDispatchContentRejection,
@@ -30,8 +34,7 @@ import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-se
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   agentSessionFailureFact,
-  providerDiagnostic,
-  type SubmissionRejectionFact
+  providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -55,76 +58,6 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
-
-export function settleCancelledClaudeDispatchWaiters(
-  session: ClaudeSession,
-  cancelledUuids: readonly string[],
-  onSettledLate?: ClaudeLateDispatchSettlement
-): void {
-  rejectClaudeDispatchWaiters(
-    session,
-    cancelledUuids,
-    agentSessionFailureFact('cancelled'),
-    onSettledLate
-  )
-}
-
-export function rejectClaudeDispatchWaiters(
-  session: ClaudeSession,
-  uuids: readonly string[],
-  fact: SubmissionRejectionFact,
-  onSettledLate?: ClaudeLateDispatchSettlement
-): void {
-  const named = new Set(uuids)
-  const activeWaiters = session.dispatchWaiters.filter((waiter) => named.has(waiter.sentUuid))
-  const retiredWaiters = session.retiredDispatchWaiters.filter((waiter) =>
-    named.has(waiter.sentUuid)
-  )
-  // Release and report each waiter together to preserve host ownership.
-  const report = (waiter: ClaudeDispatchWaiter): void => {
-    if (waiter.clientMessageId) {
-      onSettledLate?.({
-        clientMessageId: waiter.clientMessageId,
-        state: 'rejected',
-        unrun: true,
-        ...claudeDispatchRejection(fact)
-      })
-    }
-  }
-  for (const waiter of activeWaiters) {
-    forgetWaiter(session, waiter)
-    waiter.resolve(null)
-    report(waiter)
-  }
-  for (const waiter of retiredWaiters) {
-    forgetRetiredWaiter(session, waiter)
-    report(waiter)
-  }
-}
-
-/** Retain uncertain sends for late replay; never resend messages that may already have run. */
-export function releaseClaudeDispatchWaitersInDoubt(
-  session: ClaudeSession,
-  waiters: readonly ClaudeDispatchWaiter[],
-  reason: string,
-  onSettledLate?: ClaudeLateDispatchSettlement
-): void {
-  for (const waiter of waiters) {
-    retireWaiter(session, waiter)
-    waiter.resolve(null)
-    if (waiter.clientMessageId) {
-      onSettledLate?.({ clientMessageId: waiter.clientMessageId, state: 'unknown', reason })
-    }
-  }
-}
-
-/** Retain bounded waiter identities after exit so late replay can still settle delivery. */
-export function retireClaudeDispatchWaiters(session: ClaudeSession): void {
-  for (const waiter of session.dispatchWaiters.splice(0)) {
-    retireWaiter(session, waiter)
-    waiter.resolve(null)
-  }
-}
 
 function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchRejection {
   console.warn('[claude-dispatch] message could not be handed to Claude:', error)
@@ -267,6 +200,9 @@ export async function dispatchClaudeTurn(
       return { state: 'rejected', ...claudeWriteFailureRejection(error) }
     }
     const waiter = replay.waiter
+    if (waiter.echoUuid && !waiter.settledUuid) {
+      return { state: 'admitted' }
+    }
     if (waiter.settledUuid) {
       const uuid = await replay.promise
       if (uuid) {
