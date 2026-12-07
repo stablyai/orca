@@ -1,12 +1,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { BrowserExtensionInstallStore } from './installation/browser-extension-install-store'
 
-const mocks = vi.hoisted(() => ({
+type MockState = {
+  supportEnabled: boolean
+  store: BrowserExtensionInstallStore | null
+  unloadEverywhere: Mock<(extensionId: string) => Promise<void>>
+}
+
+const mocks = vi.hoisted((): MockState => ({
   supportEnabled: false,
-  store: null as BrowserExtensionInstallStore | null,
+  store: null,
   unloadEverywhere: vi.fn<(extensionId: string) => Promise<void>>()
 }))
 
