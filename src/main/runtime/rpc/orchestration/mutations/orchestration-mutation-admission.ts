@@ -1,4 +1,3 @@
-import { hashCanonical } from './orchestration-mutation-receipt'
 import { isOrchestrationRetryRequestId } from '../../../../../shared/orchestration/orchestration-retry-request-id'
 import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -23,14 +22,14 @@ export async function openMutationReceiptAccess(
       'Invalid orchestrationRequestId for `agent.send`: expected a UUID.'
     )
   }
-  const existingDb = runtime.getExistingOrchestrationDb()
+  const existingDb = runtime.getExistingOrchestrationDbForReceipts()
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   if (!existingDb && method === 'agent.send') {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
-  const db = existingDb ?? runtime.getOrchestrationDb()
+  const db = existingDb ?? runtime.getOrchestrationDbForReceipts()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting
@@ -78,16 +77,4 @@ export function beginAtomicWorkerReceipt(
     )
   }
   return { disposition: row.state, row }
-}
-
-// Gone or unreadable prompt terminals count as changed bindings.
-export function readTerminalPromptBindingHash(
-  runtime: OrcaRuntimeService,
-  handle: string
-): string | null {
-  try {
-    return hashCanonical(runtime.getTerminalPromptRequestBinding(handle))
-  } catch {
-    return null
-  }
 }

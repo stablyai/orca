@@ -40,6 +40,16 @@ export type AntigravityChatSignInHost = {
 }
 
 let active: Flow | null = null
+let automaticWrite = false
+export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefined {
+  if (active || automaticWrite) {
+    return
+  }
+  automaticWrite = true
+  return () => {
+    automaticWrite = false
+  }
+}
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
 export function antigravitySignInHoldsNativeLogin(): boolean {
@@ -68,7 +78,7 @@ function publish(
     return
   }
   const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
-  antigravityChatSignIn.set({ auth: auth ?? value.auth, flow })
+  antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   if (settled(next.phase)) {
     current.ended.abort()
   }
@@ -79,6 +89,9 @@ export function startAntigravityChatSignIn(
   owner: string,
   intent: accountTypes.AntigravityChatSignInIntent = 'signIn'
 ): accountTypes.AntigravityChatSignInStartResult {
+  if (automaticWrite) {
+    throw new Error('Antigravity is switching accounts. Try signing in again in a moment.')
+  }
   if (active) {
     if (active.owner !== owner) {
       throw new Error('Antigravity sign-in is already in progress in another client.')
@@ -245,11 +258,12 @@ export function readAntigravityChatSignInStatus(
   owner: string
 ): accountTypes.AntigravityChatSignInStatus {
   const { value, revision } = antigravityChatSignIn.get()
+  const invalidation = value.invalidation ? { invalidation: value.invalidation } : {}
   if (!value.flow) {
-    return { revision, auth: value.auth, flow: null }
+    return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
   const { phase, error } = state
   const flow = starter === owner ? state : { flowId: null, phase, ...(error ? { error } : {}) }
-  return { revision, auth: value.auth, flow }
+  return { revision, auth: value.auth, flow, ...invalidation }
 }

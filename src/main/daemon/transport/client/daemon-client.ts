@@ -74,6 +74,10 @@ export class DaemonClient {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
   }
 
+  getAuthenticatedConnectionGeneration(): number | null {
+    return this.daemonIdentity ? this.connectionGeneration : null
+  }
+
   /** Purpose-separated key bound to this connection's authenticated daemon start. */
   deriveStartKey(purpose: string): { launchNonce: string; key: Buffer } | null {
     const key = this.connected ? this.authenticatedStartKey : null
@@ -312,9 +316,7 @@ export class DaemonClient {
     if (!this.disconnectArmed || generation !== this.connectionGeneration) {
       return
     }
-    if (this.daemonIdentity) {
-      this.observedAuthenticatedDisconnect = true
-    }
+    this.observedAuthenticatedDisconnect ||= this.daemonIdentity !== null
     this.daemonResizeModel = null
     this.resetTransport(false)
     this.disconnectedListeners.each((listener) => listener())

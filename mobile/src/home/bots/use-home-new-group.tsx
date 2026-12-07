@@ -1,47 +1,109 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { useRouter } from 'expo-router'
-import { hostBotsKey, readHostBots } from '../../bots/host-bots-read'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
+import { botGroupRouteHref } from '../../bots/bot-group-room-host'
+import { readHostBots } from '../../bots/host-bots-read'
 import type { PhoneBot } from '../../bots/host-bots-operations'
 import { MobileBotGroupMembers } from '../../bots/MobileBotGroupMembers'
+import { botPlaceClient } from '../../bots/use-open-bot-home'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import { useConnectedHostPicker } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HomeComputerBots } from './home-bots-query'
+import type { HomeBots } from './home-bot-rows'
 
-/** A connected computer that answered its rooms and has two bots of its own: a room needs two to talk. */
-function makesGroups(
-  host: HostProfile,
-  state: ConnectionState | undefined,
-  read: HomeComputerBots | undefined
-): boolean {
-  if (state !== 'connected' || !read || read.groups === null) {
-    return false
+type GroupHostCandidate = {
+  key: string
+  pairedHostId: string
+  executionHost: ExecutionHostId
+  label: string
+  subtitle: string
+}
+
+/** Connected computers (paired or relayed) that make group rooms (`canCreateBotGroup`), from a live read. */
+function groupHostCandidates(input: {
+  hosts: readonly HostProfile[]
+  bots: Pick<HomeBots, 'computers' | 'labels'>
+  hostStates: Readonly<Record<string, ConnectionState>>
+}): GroupHostCandidate[] {
+  const hostById = new Map(input.hosts.map((host) => [host.id, host]))
+  const candidates: GroupHostCandidate[] = []
+  for (const computer of input.bots.computers) {
+    if (computer.mode !== 'live' || input.hostStates[computer.pairedHostId] !== 'connected') {
+      continue
+    }
+    if (
+      computer.answer.kind !== 'bots' ||
+      !computer.answer.enabled ||
+      !canCreateBotGroup({
+        takesGroups: computer.answer.takesGroups === true,
+        botCount: computer.answer.bots.length
+      })
+    ) {
+      continue
+    }
+    const host = hostById.get(computer.pairedHostId)
+    if (!host) {
+      continue
+    }
+    const own = computer.executionHost === LOCAL_EXECUTION_HOST_ID
+    candidates.push({
+      key: computer.key,
+      pairedHostId: computer.pairedHostId,
+      executionHost: computer.executionHost,
+      label: input.bots.labels.get(computer.key) || host.name,
+      subtitle: own ? hostEndpointLabel(host.endpoint) : host.name
+    })
   }
-  const own = read.answers.find((entry) => entry.key === hostBotsKey(host.id))?.answer
-  return own?.kind === 'bots' && own.enabled && own.bots.length >= 2
+  // Disambiguate colliding label+subtitle rows (same-named pairings or same-named servers under one desktop).
+  const counts = new Map<string, number>()
+  for (const candidate of candidates) {
+    const id = JSON.stringify([candidate.label, candidate.subtitle])
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return candidates.map((candidate) => {
+    const id = JSON.stringify([candidate.label, candidate.subtitle])
+    if ((counts.get(id) ?? 0) <= 1) {
+      return candidate
+    }
+    const suffix =
+      candidate.executionHost === LOCAL_EXECUTION_HOST_ID
+        ? candidate.pairedHostId
+        : candidate.executionHost
+    return { ...candidate, subtitle: `${candidate.subtitle} · ${suffix}` }
+  })
 }
 
 /** Home's New group: the computer's members sheet, after asking which computer when several make rooms. */
 export function useHomeNewGroup(input: {
   hosts: readonly HostProfile[]
+  bots: Pick<HomeBots, 'computers' | 'labels'>
   hostStates: Readonly<Record<string, ConnectionState>>
-  botsByHost: Readonly<Record<string, HomeComputerBots | undefined>>
   clientOf: (hostId: string) => RpcClient | null
   router: ReturnType<typeof useRouter>
   /** The Bots tab is showing; leaving it drops a roster read still on its way. */
   active: boolean
 }): { available: boolean; start: () => void; sheets: ReactNode } {
   const t = useMobileTranslation()
-  const computers = input.hosts.filter((host) =>
-    makesGroups(host, input.hostStates[host.id], input.botsByHost[host.id])
-  )
-  // The shared picker closes itself when a computer it offers stops qualifying.
-  const picker = useConnectedHostPicker(computers)
+  const candidates = groupHostCandidates(input)
+  const [offer, setOffer] = useState<{ keys: readonly string[]; open: boolean }>({
+    keys: [],
+    open: false
+  })
+  const pendingKey = useRef<string | null>(null)
+  const offered = candidates.filter((candidate) => offer.keys.includes(candidate.key))
+  const pickerVisible = offer.open && offered.length === offer.keys.length
+  if (offer.open && !pickerVisible) {
+    setOffer({ ...offer, open: false })
+  }
   const [editing, setEditing] = useState<{
-    host: HostProfile
+    candidate: GroupHostCandidate
     client: RpcClient
     bots: PhoneBot[]
   } | null>(null)
@@ -55,42 +117,71 @@ export function useHomeNewGroup(input: {
     }
   }, [input.active])
   // The members sheet picks from the computer's full roster, read only when it opens.
-  const open = (hostId: string) => {
-    const host = computers.find((candidate) => candidate.id === hostId)
-    const client = input.clientOf(hostId)
-    if (!host || !client || !active.current) {
+  const open = (candidateKey: string) => {
+    const candidate = candidates.find((entry) => entry.key === candidateKey)
+    const paired = candidate ? input.clientOf(candidate.pairedHostId) : null
+    if (!candidate || !paired || !active.current) {
       return
     }
+    const client = botPlaceClient(paired, candidate)
     const ticket = ++opening.current
-    void readHostBots(client, hostBotsKey(hostId)).then((read) => {
+    void readHostBots(client, candidate.key).then((read) => {
       if (read.kind === 'bots' && ticket === opening.current) {
-        setEditing({ host, client, bots: read.bots })
+        setEditing({ candidate, client, bots: read.bots })
       }
     })
   }
+  const start = () => {
+    if (candidates.length === 1 && candidates[0]) {
+      open(candidates[0].key)
+    } else if (candidates.length > 1) {
+      pendingKey.current = null
+      setOffer({ keys: candidates.map((candidate) => candidate.key), open: true })
+    }
+  }
   const sheets = (
     <>
-      <PickerModal title={t('home.bots.newGroupOn', 'New group on')} {...picker.pickerProps} />
+      <PickerModal
+        title={t('home.bots.newGroupOn', 'New group on')}
+        visible={pickerVisible}
+        options={offered.map((candidate) => ({
+          value: candidate.key,
+          label: candidate.label,
+          subtitle: candidate.subtitle
+        }))}
+        selected=""
+        onSelect={(key) => {
+          pendingKey.current = key
+          setOffer((previous) => ({ ...previous, open: false }))
+        }}
+        onClose={() => setOffer((previous) => ({ ...previous, open: false }))}
+        onAfterClose={() => {
+          setOffer((previous) => ({ ...previous, open: false }))
+          const picked = pendingKey.current
+          pendingKey.current = null
+          if (picked && candidates.some((candidate) => candidate.key === picked)) {
+            open(picked)
+          }
+        }}
+      />
       {editing ? (
         <MobileBotGroupMembers
           bots={editing.bots}
           client={editing.client}
-          hostName={editing.host.name}
+          hostName={editing.candidate.label}
           onClose={() => setEditing(null)}
           onSaved={(group) => {
-            const hostId = editing.host.id
+            const { pairedHostId, executionHost } = editing.candidate
             setEditing(null)
-            input.router.push(
-              `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(group.id)}`
-            )
+            input.router.push(botGroupRouteHref(pairedHostId, group.id, executionHost))
           }}
         />
       ) : null}
     </>
   )
   return {
-    available: computers.length > 0,
-    start: () => picker.pickHost(open),
+    available: candidates.length > 0,
+    start,
     sheets
   }
 }

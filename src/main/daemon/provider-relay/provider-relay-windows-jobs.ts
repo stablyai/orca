@@ -6,10 +6,7 @@ import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh
 } from '../../windows/windows-process-table'
-import {
-  childrenByParent,
-  descendants
-} from '../../codex/app-server/shared-servers/codex-shared-host-process-reading'
+import { windowsProcessDescendants } from '../../windows/windows-process-tree-identity'
 
 type HeldJob = {
   job: WindowsKillOnCloseJob
@@ -23,6 +20,7 @@ type RelayView = {
   readonly live: boolean
   readonly attachedClientId: string | null
   readonly closeRequested: boolean
+  readonly closeState?: { readonly closing: boolean; waitForClose(): Promise<void> }
   close(grace?: 'brief'): Promise<unknown>
 }
 
@@ -117,8 +115,13 @@ export class ProviderRelayWindowsJobs {
     if (this.held.get(relayId) !== held) {
       return
     }
-    this.held.delete(relayId)
     const relay = held.relay ?? this.relays.get(relayId)
+    // Let an in-flight explicit close finish taskkill before TerminateJobObject races it.
+    if (relay?.closeRequested !== false && relay?.closeState?.closing) {
+      void relay.closeState.waitForClose().then(() => this.settleExitedJob(relayId, held))
+      return
+    }
+    this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
       held.job.terminate()
     } else if (!held.job.release()) {
@@ -143,25 +146,17 @@ export class ProviderRelayWindowsJobs {
     if (!rows || this.held.get(relayId)?.job !== job) {
       return
     }
-    const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
-    // A root that exited and whose pid was reused: the children listed are another process's.
-    if (born.has(rootPid) && born.get(rootPid) !== rootBorn) {
-      return
-    }
-    // Windows keeps a dead parent's pid: a child older than its "parent" belongs to an earlier one.
-    const ownChild = (child: number, parent: number): boolean => {
-      const childBorn = born.get(child)
-      const parentBorn = parent === rootPid ? rootBorn : born.get(parent)
-      return childBorn !== undefined && parentBorn !== undefined && childBorn >= parentBorn
-    }
-    const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
-    const outside = descendants(children, rootPid, ownChild).filter(
-      (pid) =>
-        job.holds(pid) === false &&
-        readWindowsProcessCreationTime(pid) === born.get(pid) &&
-        !job.assign(pid) &&
-        job.holds(pid) === false
-    )
+    // A child of unknown age is never taken: it may be a stranger's.
+    const tree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
+    const outside = (tree ?? [])
+      .filter(
+        ({ pid, born }) =>
+          job.holds(pid) === false &&
+          readWindowsProcessCreationTime(pid) === born &&
+          !job.assign(pid) &&
+          job.holds(pid) === false
+      )
+      .map(({ pid }) => pid)
     if (outside.length > 0) {
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })

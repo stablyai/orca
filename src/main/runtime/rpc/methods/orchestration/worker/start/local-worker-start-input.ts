@@ -1,3 +1,4 @@
+import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
@@ -22,6 +23,7 @@ export type LocalWorkerStartInput = {
   taskDeps: string[] | undefined
   coordinator: OrchestrationCallerIdentity | null
   callerSession?: OrchestrationEntryCaller
+  callerScope?: RpcCallerScope
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */

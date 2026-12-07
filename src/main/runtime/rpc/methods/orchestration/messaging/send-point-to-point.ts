@@ -1,10 +1,10 @@
+import type { SendPointToPointInput, SendReceipt } from './send-point-to-point-input'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
   MessageType
 } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   isFederatedRelaySender,
   reconcileLifecycleMessage
@@ -14,7 +14,6 @@ import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-cont
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import type { SendParams } from './send-params'
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessage } from './mailbox-message-receipt'
 import { WORKER_DONE_RECORDED_NEXT } from '../receipt-next'
@@ -24,43 +23,23 @@ import {
   workerReportRefusal,
   type WorkerReportRefusal
 } from '../../../../orchestration/workers/reports/worker-report-admission'
-import { interruptRunningChatWorkerTurnAndNudge } from './worker-turn-interrupt'
-import type { z } from 'zod'
+import { interruptWorkerTurnAndNudge } from './worker-turn-interrupt'
+import { prepareSentSessionRequest } from './sent-session-request-journal'
+import { stageSentSessionRequest } from './sent-session-request-recovery'
 
-type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
-
-export function sendPointToPointMessage(args: {
-  params: SendParamsInput
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
-  from: string
-  to: string
-  dispatchId: string | undefined
-  messageRunId: string | undefined
-  senderPaneKey: string | undefined
-  legacyCoordinatorRunId: string | undefined
-  resolveProcessIncarnation: () => string | undefined
-  revalidateLegacyCoordinator: (() => string) | undefined
-  revalidateWorkerLifecycle?: () => void
-  recordMutationReceipt: ((receipt: unknown) => void) | undefined
-  markWorkerDoneMutationEffectFree: (() => void) | undefined
-  withSendWarnings: SendReceipt
-}): unknown {
+export function sendPointToPointMessage(args: SendPointToPointInput): {
+  receipt: unknown
+  finishPublication?: (receipt: unknown) => Promise<unknown>
+} {
+  const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
-    params,
-    runtime,
-    db,
-    from,
-    to,
-    dispatchId,
-    messageRunId,
-    senderPaneKey,
     legacyCoordinatorRunId,
     resolveProcessIncarnation,
     revalidateLegacyCoordinator,
     recordMutationReceipt,
     markWorkerDoneMutationEffectFree,
+    sentSessionRequest,
+    mutationReceiptKey,
     withSendWarnings
   } = args
   revalidateLegacyCoordinator?.()
@@ -68,8 +47,13 @@ export function sendPointToPointMessage(args: {
   const processIncarnation = isDispatchMutationMessageType(messageType)
     ? resolveProcessIncarnation()
     : undefined
-  const commitMessage = (): { receipt: unknown; nudge: () => void } => {
-    // Routing may yield; fence known revocation again in the synchronous commit section.
+  const commitMessage = (): {
+    receipt: object
+    nudge: () => void
+    notificationId?: string
+    finishPublication?: (receipt: unknown) => Promise<unknown>
+  } => {
+    // Routing may yield; fence known revocation in the synchronous commit section.
     args.revalidateWorkerLifecycle?.()
     const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
@@ -198,9 +182,16 @@ export function sendPointToPointMessage(args: {
       )
     }
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
-    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(msg.to_handle, msg.type)
-    )
+    const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
+    const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
+    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    return {
+      ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        staged ? staged.notify(notify) : notify()
+      ),
+      finishPublication: staged?.finish,
+      notificationId: publication?.messageId
+    }
   }
   // Wake the Run only after worker_done mail, settlement and replay receipt commit atomically.
   if (messageType === 'worker_done') {
@@ -211,11 +202,22 @@ export function sendPointToPointMessage(args: {
       ? db.commitLifecycleMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
-    interruptRunningChatWorkerTurnAndNudge(db, to, committed.nudge)
-  } else {
-    committed.nudge()
+    // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
+    const interrupt = interruptWorkerTurnAndNudge(
+      db,
+      to,
+      committed.nudge,
+      (nudge) =>
+        runtime.interruptTerminalWorkerAndNudge(
+          { addressed: params.to ?? to, mailbox: to, takenByWaiter: args.takenByWaiter },
+          nudge
+        ),
+      committed.notificationId
+    )
+    return { ...committed, receipt: { ...committed.receipt, interrupt } }
   }
-  return committed.receipt
+  committed.nudge()
+  return committed
 }
 
 type LifecycleRefusal = {

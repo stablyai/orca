@@ -162,6 +162,23 @@ const browserWorkspaceByIdCache = new WeakMap<
 >()
 const browserPageByIdCache = new WeakMap<Record<string, BrowserPage[]>, Map<string, BrowserPage>>()
 
+/** A caller-allocated page id must name no tab or page yet: a reused one would alias that page. */
+export function assertBrowserPageIdUnused(
+  state: {
+    browserTabsByWorktree: Record<string, BrowserWorkspace[]>
+    browserPagesByWorkspace: Record<string, BrowserPage[]>
+  },
+  browserPageId: string | undefined
+): void {
+  if (
+    browserPageId &&
+    (findWorkspace(state.browserTabsByWorktree, browserPageId) ||
+      findPage(state.browserPagesByWorkspace, browserPageId))
+  ) {
+    throw new Error(`Browser page ${browserPageId} already exists`)
+  }
+}
+
 export function findWorkspace(
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>,
   workspaceId: string

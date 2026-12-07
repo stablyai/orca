@@ -2,7 +2,7 @@ import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { settleUnpublishedTerminalSpawnLease } from './terminal-creation-work'
 import { spawnAndPublishSession } from './terminal-host-session-publish'
 import { getDaemonSessionResultMetadata } from '../protocol/daemon-create-or-attach-result'
-import { normalizePtySize } from '../protocol/daemon-pty-size'
+import { assertCreatePtySizeWithinBounds, normalizePtySize } from '../protocol/daemon-pty-size'
 import type { Session } from '../sessions/session'
 import type { InternalCreateOrAttachOptions } from './terminal-host-agent-session-claim'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
@@ -106,6 +106,7 @@ export async function createOrAttachTerminalSession(
   }
 
   deps.killedTombstones.clearForCreate(opts.sessionId)
+  assertCreatePtySizeWithinBounds(opts.cols, opts.rows)
   const size = normalizePtySize(opts.cols, opts.rows)
   const wslDistro = resolveWslSessionContext(opts)?.distro
   const sessionId = opts.sessionId

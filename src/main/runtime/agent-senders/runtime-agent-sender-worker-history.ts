@@ -7,6 +7,7 @@ import type { WorkerTerminalResourceRow } from '../orchestration/terminal-author
 import { potentiallyLiveRemoteAttachmentSql } from '../orchestration/db/federation/remote-attachment-liveness'
 import { isStructuredWorkerHandle } from '../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import { readOrchestrationCacheExternalVersion } from '../orchestration/db/cache-revisions/orchestration-cache-revisions'
 import { tolerant } from './agent-sender-row-decoding'
 import {
   agentSenderExecutionKey as executionKey,
@@ -89,7 +90,7 @@ export class AgentSenderWorkerHistory {
     work: AgentSenderHistoryWork
   ): AgentSenderWorkers {
     const dirty = readAgentSenderDirtyKeys(db)
-    const version = db.db.pragma('data_version', { simple: true })
+    const version = readOrchestrationCacheExternalVersion(db.db, 'agent_sender_history')
     if (version !== this.dataVersion) {
       this.reset()
       this.dataVersion = version

@@ -100,6 +100,7 @@ function renderHeader(args: {
         vItem,
         isActiveStickyHeader: false,
         hasStickyHost: false,
+        stickyPush: null,
         hasHeaderTopSpacing: false,
         collapsibleHeaderKeys:
           args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),
@@ -132,8 +133,10 @@ describe('renderWorktreeSectionHeaderRow', () => {
 
     const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
     expect(affordance).not.toBeNull()
-    expect(affordance?.getAttribute('class')).toContain('group-hover:bg-accent/70')
+    expect(affordance?.getAttribute('class')).toContain('group-hover:bg-accent/50')
     expect(affordance?.getAttribute('class')).toContain('group-hover:text-foreground')
+    // Collapsed keeps the chevron visible at rest so folded content stays discoverable.
+    expect(affordance?.getAttribute('class')).not.toContain('can-hover:opacity-0')
     expect(affordance?.previousElementSibling?.textContent).toBe('Pinned')
 
     const svg = affordance?.querySelector('svg')
@@ -172,6 +175,9 @@ describe('renderWorktreeSectionHeaderRow', () => {
 
     const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
     expect(affordance?.querySelector('svg')?.getAttribute('class')).not.toContain('-rotate-90')
+    // Expanded hides the chevron until the row is hovered or focused.
+    expect(affordance?.getAttribute('class')).toContain('can-hover:opacity-0')
+    expect(affordance?.getAttribute('class')).toContain('can-hover:group-hover:opacity-100')
 
     fireEvent.click(headerButton!)
     fireEvent.keyDown(headerButton!, { key: 'Enter' })
@@ -208,5 +214,73 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(actions).not.toBeNull()
     expect(affordance).not.toBeNull()
     expect(actions?.contains(affordance!)).toBe(true)
+  })
+
+  it('does not expose role=button, tabIndex, or keyboard interception on empty non-collapsible headers', () => {
+    const toggleGroupWithScrollAnchor = vi.fn()
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({ toggleGroupWithScrollAnchor }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header).not.toBeNull()
+    expect(header?.getAttribute('role')).toBeNull()
+    expect(header?.getAttribute('tabindex')).toBeNull()
+    expect(container.querySelector('[role="button"]')).toBeNull()
+
+    const enterNotPrevented = fireEvent.keyDown(header!, { key: 'Enter' })
+    const spaceNotPrevented = fireEvent.keyDown(header!, { key: ' ' })
+    expect(enterNotPrevented).toBe(true)
+    expect(spaceNotPrevented).toBe(true)
+    expect(toggleGroupWithScrollAnchor).not.toHaveBeenCalled()
+  })
+
+  it('names an empty host-labelled header as a group so its aria-label stays valid without button semantics', () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({
+        projectHeaderHostContexts: new Map([
+          ['repo:empty', { hostId: 'runtime:env1', label: 'Build box', detail: 'Paired server' }]
+        ])
+      }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header?.getAttribute('role')).toBe('group')
+    expect(header?.getAttribute('aria-label')).toBe('empty-repo — Build box')
+    expect(header?.getAttribute('tabindex')).toBeNull()
   })
 })

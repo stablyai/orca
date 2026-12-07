@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -48,5 +48,12 @@ describe('classifyStandaloneOrcadInstall', () => {
     await expect(classifyStandaloneOrcadInstall(slot, data)).resolves.toBe('none')
     await writeFile(join(data, '.orca-remote', 'orcad-active.json'), '{}')
     await expect(classifyStandaloneOrcadInstall(slot, data)).resolves.toBe('activated-slot')
+
+    // The server sees its own root with links resolved while the data root keeps its configured spelling.
+    const alias = join(data, '..', 'data-alias')
+    await symlink(data, alias, 'junction')
+    await expect(classifyStandaloneOrcadInstall(await realpath(slot), alias)).resolves.toBe(
+      'activated-slot'
+    )
   })
 })

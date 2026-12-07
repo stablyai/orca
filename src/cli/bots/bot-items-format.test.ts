@@ -69,4 +69,16 @@ describe('formatBotItemShow', () => {
     expect(rendered).toContain('e1  made "Header polish"')
     expect(rendered).toContain('e3  Orca: Wait on PR #48061 woke when CI finished · chat item-chat')
   })
+
+  it('counts one link past the shown 50 in the singular', () => {
+    const links = (count: number): BotItem['links'] =>
+      Array.from({ length: count }, (_, index) => ({ kind: 'file', ref: `notes/${index}.md` }))
+
+    expect(formatBotItemShow({ item: { ...item, links: links(51) }, events: [] }, 4_000)).toContain(
+      '  1 earlier link; --json lists them all'
+    )
+    expect(formatBotItemShow({ item: { ...item, links: links(52) }, events: [] }, 4_000)).toContain(
+      '  2 earlier links; --json lists them all'
+    )
+  })
 })

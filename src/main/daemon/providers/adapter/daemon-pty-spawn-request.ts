@@ -1,3 +1,6 @@
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
+import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
   bindDaemonWorkerLifecycle,
@@ -22,7 +25,7 @@ import {
 } from '../../history/seed-transfer/terminal-history-seed-chunks'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { DaemonPtySpawnContext } from './daemon-pty-spawn-context'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
@@ -33,25 +36,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
   return intent === 'interactive' && claim !== undefined ? 'automatic-restore' : intent
 }
 
-export type DaemonPtySpawnContext = {
-  opts: PtySpawnOptions
-  operation: PendingDaemonSpawnOperation
-  historyRecovery: HistoryRecoveryContext
-  requestedSessionId: string
-  attachOnly: boolean
-  emulateLegacyAttachOnly: boolean
-  sessionId: string
-  wslDistro: string | undefined
-  restoreInfo: ColdRestoreInfo | null
-  restoreSkippedForLiveSession: boolean
-  effectiveCwd: string | undefined
-  effectiveCols: number
-  effectiveRows: number
-  shellReadySupported: boolean
-  shellReadyTimeoutMs: number | undefined
-  historySeedSegments: readonly string[] | null
-  detectColdRestore(options?: { ignoreCleanEnd?: boolean }): Promise<ColdRestoreInfo | null>
-}
+export type { DaemonPtySpawnContext } from './daemon-pty-spawn-context'
 
 export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
   protected abstract takeSnapshotAndCheckpoint(
@@ -109,6 +94,36 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
 
+  protected recoverCachedColdRestore(
+    sessionId: string,
+    result: CreateOrAttachResult,
+    historyRecovery: HistoryRecoveryContext
+  ) {
+    const cached = this.coldRestoreCache.resolveSpawn(
+      sessionId,
+      result,
+      this.sleepRestoreSessionIds.delete(sessionId)
+    )
+    if (!cached) {
+      return null
+    }
+    this.activeSessionIds.add(sessionId)
+    if (this.historyManager && !historyRecovery.identityChanged) {
+      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+      if (historyRecovery.unreadableSessionId === sessionId) {
+        this.historyManager.suspendSession(sessionId, recoveryFreeze)
+      } else {
+        this.historyManager.reopenSession(sessionId, recoveryFreeze)
+        if (result.isNew) {
+          // Commit the replacement's full screen before appending incremental output.
+          this.sessionsNeedingFullCheckpoint.add(sessionId)
+          this.lastFullCheckpointAt.delete(sessionId)
+        }
+      }
+    }
+    return cached
+  }
+
   protected async createOrAttachSpawn(
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
@@ -138,10 +153,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       ? bindDaemonWorkerLifecycle(this.client, context.sessionId, launch, context.opts.signal)
       : undefined
     const lifecycleDaemon = lifecycle ? this.client.getDaemonIdentity() : null
-    const requestCreateOrAttach = (
+    const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ) => {
+    ): Promise<CreateOrAttachReply> => {
       const { opts } = context
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
@@ -150,9 +165,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
-        cwd: context.attachOnly ? undefined : context.effectiveCwd,
-        env: context.attachOnly ? undefined : opts.env,
-        envToDelete: context.attachOnly ? undefined : opts.envToDelete,
+        cwd: context.effectiveCwd,
+        env: opts.env,
+        envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(lifecycle ? { workerLifecycle: lifecycle.plan } : {}),
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
@@ -161,7 +176,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,
-        terminalWindowsWslDistro: context.attachOnly ? undefined : opts.terminalWindowsWslDistro,
+        terminalWindowsWslDistro: context.attachOnly
+          ? undefined
+          : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
         shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
@@ -170,6 +187,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(historySeed ? { historySeed } : {}),
         ...(historySeedTransferId ? { historySeedTransferId } : {}),
+        ...(process.platform !== 'win32' && (historySeed || historySeedTransferId)
+          ? { historySeedAfterContent: true }
+          : {}),
         ...(this.supportsStartupIngress && !context.attachOnly && opts.startupIngress
           ? { startupIngress: opts.startupIngress }
           : {}),
@@ -178,16 +198,20 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(!context.attachOnly && opts.agentSessionEnsure
           ? { agentSessionEnsure: opts.agentSessionEnsure }
-          : {})
+          : {}),
+        ...(!context.attachOnly && opts.useRustPtyHost === true ? { useRustPtyHost: true } : {})
       }
-      return opts.signal
+      // A reply settles only on the connection that carried its request.
+      const answeringConnection = daemonConnectionOrdinal(this.client)
+      const created = await (opts.signal
         ? this.client.request<CreateOrAttachResult>(
             'createOrAttach',
             payload,
             undefined,
             opts.signal
           )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      return { ...created, answeringConnection }
     }
 
     let historySeedUnavailable = false

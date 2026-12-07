@@ -33,11 +33,13 @@ import {
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
+  sharedServers?: AcpSharedServerPool
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: (
@@ -87,25 +89,32 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const { connection, relayed, sharedTools, launchPermission, releaseSpawnWindow } =
-    await spawnAcpStructuredConnection({
-      deps,
-      acquire,
-      run,
-      launch,
-      sessionId,
-      now,
-      abandoned: input.abandoned,
-      closedBeforeSpawn,
-      slot,
-      whenLane,
-      options,
-      prompts,
-      getSession: () => session,
-      onConnectionLost: input.onConnectionLost,
-      onExit: input.onExit,
-      track: input.track
-    })
+  const {
+    connection,
+    launch: spawnedLaunch,
+    relayed,
+    sharedTools,
+    launchPermission,
+    releaseSpawnWindow
+  } = await spawnAcpStructuredConnection({
+    deps,
+    acquire,
+    run,
+    launch,
+    sessionId,
+    now,
+    abandoned: input.abandoned,
+    closedBeforeSpawn,
+    slot,
+    whenLane,
+    options,
+    prompts,
+    getSession: () => session,
+    onConnectionLost: input.onConnectionLost,
+    onExit: input.onExit,
+    track: input.track,
+    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
+  })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -134,10 +143,12 @@ export async function acquireAcpStructuredSession(input: {
       }
     })
   )
+  // A shared server outlives one chat, so use startTime 0 (no live OS process matches it) to prevent
+  // single-chat recovery from signalling the shared server's PID.
   const identity = providerSpawnedProcessIdentity(
     acquire,
     `${spec.agent} ACP agent`,
-    keptAcpStartTime(relayed, deps.readProcessStartTime)
+    connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
@@ -149,8 +160,10 @@ export async function acquireAcpStructuredSession(input: {
       agent: spec.agent,
       agentName,
       generation,
-      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
-      onAgentTurnEnded: relayed?.turns.agentTurnEnded,
+      ...((relayed?.child.relayId ?? connection.relayId)
+        ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
+        : {}),
+      onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -166,7 +179,7 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
-      launch,
+      launch: spawnedLaunch,
       lane,
       providerSessionId,
       attaching,
@@ -214,7 +227,7 @@ export async function acquireAcpStructuredSession(input: {
         signal,
         deps,
         generation,
-        launch,
+        launch: spawnedLaunch,
         connection,
         options,
         prompts,
@@ -253,7 +266,9 @@ export async function acquireAcpStructuredSession(input: {
       process,
       acquisitionGeneration: generation,
       // The chat keeps the home this launch moved it to.
-      ...(launch.launchedAccountHome ? { movedAccountHome: launch.launchedAccountHome } : {})
+      ...(spawnedLaunch.launchedAccountHome
+        ? { movedAccountHome: spawnedLaunch.launchedAccountHome }
+        : {})
     },
     session: child
   }

@@ -104,4 +104,13 @@ describe('readBrowserExtensionCommands', () => {
     ])
     expect(commands[3].shortcut).toBe('Ctrl+Shift+4')
   })
+
+  it('leaves the action command without a description, as Chrome does', () => {
+    const manifest = {
+      commands: {
+        _execute_action: { suggested_key: 'Ctrl+Shift+U', description: 'Open the popup' }
+      }
+    }
+    expect(readBrowserExtensionCommands(manifest, 'linux')[0].description).toBe('')
+  })
 })

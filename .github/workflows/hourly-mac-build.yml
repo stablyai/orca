@@ -93,6 +93,7 @@ jobs:
       ref: ${{ needs.preflight.outputs.head_sha }}
       build_template: true
       reuse_windows_prebuild_cache: true
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   release-javascript:
     needs: preflight

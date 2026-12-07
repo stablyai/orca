@@ -8,6 +8,10 @@ import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
+import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 export function useNotCheckedDescription(): string {
   const t = useTranslate()
@@ -67,12 +71,19 @@ export function AccountUsageGauge({
       </span>
     )
   }
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
+  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
   return (
     <div
       role="img"
-      aria-label={formatUsagePercentageLabel(headline.window.usedPercent, display, t)}
+      aria-label={poolLabel ? `${poolLabel} ${usageLabel}` : usageLabel}
       className={`flex items-center justify-end gap-2 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
+      {poolLabel ? (
+        <span className="min-w-0 truncate text-2xs text-muted-foreground" title={poolLabel}>
+          {poolLabel}
+        </span>
+      ) : null}
       {/* Why health: account rows only render inside a provider's details card. */}
       <UsageBar
         usedPercent={headline.window.usedPercent}
@@ -87,4 +98,23 @@ export function AccountUsageGauge({
       />
     </div>
   )
+}
+
+export function renderClaudeRowUsage(
+  target: ClaudeStatusSwitchTarget,
+  inactive: { isFetching: boolean; rateLimits: ProviderRateLimits | null } | undefined,
+  liveActive: ProviderRateLimits | null,
+  hasRemote: boolean
+): React.ReactNode {
+  const active = target.active && !target.needsSignIn && liveActive
+  const limits = active ? liveActive : inactive?.rateLimits
+  if (limits) {
+    const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
+    return <AccountUsageGauge limits={limits} isFetching={fetching} />
+  }
+  if (inactive?.isFetching) {
+    return <InlineUsageSkeleton />
+  }
+  // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
+  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageNotChecked /> : null
 }

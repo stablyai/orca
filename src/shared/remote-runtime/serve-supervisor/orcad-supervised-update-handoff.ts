@@ -17,9 +17,21 @@ export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
   '.runtime-node'
 ]
 
+/** Version-stable slot files for standalone Bun server tarballs (zero pinned Node). */
+export const ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS: readonly string[] = [
+  'orcad',
+  'bin/orca-terminal-host',
+  'bin/orca-sidecar',
+  'bin/journal-file-lock',
+  'out/cli/index.js',
+  'out/package.json',
+  'daemon-entry.js',
+  '.version',
+  '.build-hash'
+]
+
 type OrcadServerTarballIdentity = { appVersion: string; orcadVersion: string; target: string }
 
-/** Standalone Bun carries no pinned Node, so it never takes the supervised update path. */
 export type OrcadServerTarballManifest =
   | (OrcadServerTarballIdentity & { runtime: 'node'; nodeVersion: string })
   | (OrcadServerTarballIdentity & { runtime: 'standalone-bun' })
@@ -138,6 +150,19 @@ export const ORCA_SERVE_SUPERVISOR_IPC_ENV = 'ORCA_SERVE_SUPERVISOR_IPC'
 export const ORCA_SERVE_CANDIDATE_TXN_ENV = 'ORCA_SERVE_CANDIDATE_TXN'
 export const ORCAD_SUPERVISOR_IPC_VERSION = '1'
 const SUPERVISOR_MESSAGE_TYPE = 'orca:serve-supervisor'
+
+/** What this build's preflight declares about itself as an update candidate. */
+export const ORCAD_CANDIDATE_COMMIT_PROOF = {
+  supervisorIpc: ORCAD_SUPERVISOR_IPC_VERSION,
+  heldIngress: true
+} as const
+
+/** False for a build that would serve, or take agent work, before its cutover commits. */
+export function orcadCandidateAwaitsCommit(
+  proof: { supervisorIpc: string; heldIngress: boolean } | undefined
+): boolean {
+  return proof?.supervisorIpc === ORCAD_SUPERVISOR_IPC_VERSION && proof.heldIngress
+}
 
 /** What a bound candidate proves privately to its supervisor before any client can see it. */
 export type OrcadCandidateBound = {

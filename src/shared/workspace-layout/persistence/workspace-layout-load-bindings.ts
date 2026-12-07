@@ -15,6 +15,7 @@ import type {
 import { isRepeatingRelayPtyId } from '../terminal-topology/terminal-owner-invariants'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
+import { readStoredPaneScrollback } from './workspace-layout-stored-views'
 import type { WorkspaceLayoutLoadContext } from './workspace-layout-load-types'
 import {
   paneKeyOf,
@@ -153,15 +154,8 @@ export function loadLeaves(
           writable: true
         })
       }
-      const scrollback = {
-        ...(layout.buffersByLeafId?.[storedId] !== undefined
-          ? { buffer: layout.buffersByLeafId[storedId] }
-          : {}),
-        ...(layout.scrollbackRefsByLeafId?.[storedId] !== undefined
-          ? { scrollbackRef: layout.scrollbackRefsByLeafId[storedId] }
-          : {})
-      }
-      if (Object.keys(scrollback).length > 0) {
+      const scrollback = readStoredPaneScrollback(layout, storedId)
+      if (scrollback) {
         beside.facts.scrollback[leafId] = scrollback
       }
     }

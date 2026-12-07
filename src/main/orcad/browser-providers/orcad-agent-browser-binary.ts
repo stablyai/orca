@@ -5,6 +5,7 @@ import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import { installSiblingDir } from '../../../shared/runtime/install-sibling-require'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
@@ -18,8 +19,8 @@ function hostLibcs(): ('glibc' | 'musl')[] {
 
 export function resolveOrcadAgentBrowserBinary(): string | null {
   const checkoutRoot = resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
-  // A relative or Electron argv[1] is not an entry script; fall back to this bundle, never process.cwd().
-  const entryDir = resolveEntryScriptDir() ?? dirname(__filename)
+  // A relative or Electron argv[1] is not an entry script; fall back to the install dir, never process.cwd().
+  const entryDir = resolveEntryScriptDir() ?? installSiblingDir(dirname(__filename))
   const candidates = hostLibcs().flatMap((libc) => [
     join(entryDir, orcadAgentBrowserNativeName(platform(), arch(), libc)),
     ...(checkoutRoot

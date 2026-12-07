@@ -1,26 +1,8 @@
 import { createServer, type Server, type Socket } from 'node:net'
-import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
-import type { DaemonFileLog } from '../observability/daemon-file-log'
+import type { DaemonServerLifecycleOptions } from './daemon-server-lifecycle-options'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 type PendingShutdownReply = { start: () => void }
-
-type DaemonServerLifecycleOptions = {
-  protocolVersion: number
-  initialAdoptionTimeoutMs: number
-  clock: {
-    setTimeout(callback: () => void, delayMs: number): unknown
-    clearTimeout(handle: unknown): void
-    now(): number
-  }
-  endpoint: DaemonEndpointLifecycle
-  log: DaemonFileLog
-  isIdle: () => boolean
-  disposeResources: () => Promise<void>
-  onIdleShutdown: () => void
-  onRpcShutdown: () => void
-  onShutdownRequested: () => void
-}
 
 export class DaemonServerLifecycle {
   private static readonly SHUTDOWN_REPLY_FLUSH_TIMEOUT_MS = 1_000
@@ -91,6 +73,46 @@ export class DaemonServerLifecycle {
           startupSettled = true
           resolve()
         }, abandonStartup)
+      })
+    })
+  }
+
+  async rebind(
+    params: { socketPath: string; tokenPath: string; pidPath?: string },
+    handleConnection: (socket: Socket) => void
+  ): Promise<void> {
+    const cleanupOldArtifacts = this.options.endpoint.rebindTarget(params)
+    const previousServer = this.server
+    await new Promise<void>((resolve, reject) => {
+      const nextServer = createServer(handleConnection)
+      let settled = false
+      nextServer.on('error', (error: Error) => {
+        if (!settled) {
+          settled = true
+          reject(error)
+        } else {
+          this.options.log.log('server-error', { message: error.message })
+        }
+      })
+      const bindPath = this.options.endpoint.bindPath()
+      nextServer.listen(bindPath, () => {
+        this.options.endpoint.secureBindPath(bindPath)
+        void this.options.endpoint.publish(bindPath).then(
+          () => {
+            this.server = nextServer
+            this.options.endpoint.startOwnershipWatch()
+            cleanupOldArtifacts()
+            previousServer?.close()
+            settled = true
+            resolve()
+          },
+          (error) => {
+            settled = true
+            nextServer.close()
+            this.options.endpoint.abandonBindPath(bindPath)
+            reject(error)
+          }
+        )
       })
     })
   }

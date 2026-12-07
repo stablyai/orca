@@ -459,10 +459,10 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
       request: () => firstReply.promise,
       releaseFence: firstRelease,
       countLiveSessions: firstCount,
-      timeoutMs: 1_000
+      timeoutMs: 25.5
     })
 
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(25)
     const firstOutcome = await firstAttempt
     expect(firstOutcome.retirement).toBe('unverifiable')
     expect(firstRelease).not.toHaveBeenCalled()

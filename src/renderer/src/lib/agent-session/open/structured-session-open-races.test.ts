@@ -13,10 +13,20 @@ import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from './activate-ai-vault-structured-session'
+import { resumeAiVaultSessionHere } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-here'
 import { readBotGroupsForOpen, refreshBotHostGroups } from '../../bot-group-list'
 import { publishBotGroups } from '../../bot-group-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn<(method: string) => Promise<unknown>>())
+const activateFolder = vi.hoisted(() =>
+  vi.fn<
+    (
+      id: string
+    ) =>
+      | { opened: { primaryTabId: string | null } }
+      | { refused: { reason: string; failureNotified: boolean } }
+  >()
+)
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (_host: unknown, method: string) => rpc(method),
   callRuntimeRpcResponse: async (_host: unknown, method: string) => ({
@@ -31,10 +41,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', async (load) => 
 vi.mock('@/lib/workspace/activation/worktree-activation', async (load) => ({
   ...(await load<typeof WorktreeActivation>()),
   activateAndRevealWorktree: (worktreeId: string) => selectWorkspace(worktreeId),
-  activateAndRevealFolderWorkspaceWithOutcome: (id: string) => {
-    selectWorkspace(`folder:${id}`)
-    return { opened: { primaryTabId: null } }
-  }
+  activateAndRevealFolderWorkspaceWithOutcome: (id: string) => activateFolder(id)
 }))
 
 const CHAT = 'chat-without-tab'
@@ -86,6 +93,10 @@ beforeEach(() => {
   useAppStore.setState({ fetchFolderWorkspaces: async () => {} })
   selectWorkspace(WT)
   rpc.mockReset()
+  activateFolder.mockReset().mockImplementation((id: string) => {
+    selectWorkspace(`folder:${id}`)
+    return { opened: { primaryTabId: null } }
+  })
 })
 
 it('opens a revealed paired chat from the list before any subscription frame arrives', async () => {
@@ -283,4 +294,201 @@ it('opens a known room while an unrelated group refresh is still pending', async
     groups.resolve({ groups: [room] })
     await Promise.all([refresh, opening])
   }
+})
+
+it('refreshes a stale host catalog on a miss and opens the newly listed group thread', async () => {
+  publishBotGroups([room])
+  const threadMember = 'bot-group-member-new-thread'
+  const updatedRoom: BotGroup = {
+    ...room,
+    revision: 2,
+    threads: [
+      {
+        id: 'thread-1',
+        title: 'Follow-up',
+        createdAt: 2,
+        members: [{ botId: 'researcher', sessionId: threadMember }]
+      }
+    ]
+  }
+  rpc.mockResolvedValue({ groups: [updatedRoom] })
+
+  const opened = await activateAiVaultStructuredSession(
+    { structuredSession: { sessionId: threadMember, workspaceId: WT } },
+    undefined,
+    { kind: 'local' }
+  )
+
+  expect(opened).toBe(true)
+  expect(rpc.mock.calls).toEqual([['bots.groups.list']])
+  expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe('thread-1')
+})
+
+it('never falls through to the raw member chat on a miss and retries cleanly', async () => {
+  publishBotGroups([room])
+  const missingMember = 'bot-group-member-unlisted'
+  const unavailable =
+    vi.fn<(agent?: string, context?: { detail?: string; retry?: () => void }) => void>()
+  rpc.mockResolvedValueOnce({ groups: [room] })
+
+  const opened = await activateAiVaultStructuredSession(
+    { structuredSession: { sessionId: missingMember, workspaceId: WT }, agent: 'codex' },
+    {
+      deps: {
+        activate: vi.fn(),
+        tabs: () => [],
+        refresh: async () => {},
+        reveal: async () => 'gone',
+        unavailable,
+        gone: vi.fn(),
+        hostCannotOpen: vi.fn()
+      },
+      retry: () =>
+        activateAiVaultStructuredSession(
+          { structuredSession: { sessionId: missingMember, workspaceId: WT }, agent: 'codex' },
+          undefined,
+          { kind: 'local' }
+        )
+    },
+    { kind: 'local' }
+  )
+
+  expect(opened).toBe(false)
+  expect(rpc.mock.calls).toEqual([['bots.groups.list']])
+  expect(unavailable).toHaveBeenCalledWith(
+    'codex',
+    expect.objectContaining({ detail: 'Group room not found.', retry: expect.any(Function) })
+  )
+
+  const addedRoom: BotGroup = {
+    ...room,
+    id: 'added-room',
+    folderWorkspaceId: 'added-home',
+    members: [{ botId: 'researcher', sessionId: missingMember }]
+  }
+  rpc.mockResolvedValueOnce({ groups: [room, addedRoom] })
+  unavailable.mock.calls[0][1]?.retry?.()
+  await vi.waitFor(() =>
+    expect(useAppStore.getState().getActiveTab('folder:added-home')?.entityId).toBe('added-room')
+  )
+})
+
+it('handles BotGroupRoomUnavailableError without rejecting and respects abort without toasting', async () => {
+  publishBotGroups([room])
+  const unavailable = vi.fn()
+  const feedbackDeps = {
+    activate: vi.fn(),
+    tabs: () => [],
+    refresh: async () => {},
+    reveal: async () => 'gone' as const,
+    unavailable,
+    gone: vi.fn(),
+    hostCannotOpen: vi.fn()
+  }
+
+  activateFolder.mockReturnValueOnce({
+    refused: { reason: 'workspace-missing', failureNotified: false }
+  })
+  rpc.mockResolvedValueOnce({ groups: [room] })
+  await expect(
+    activateAiVaultStructuredSession(
+      { structuredSession: { sessionId: GROUP_MEMBER, workspaceId: WT } },
+      { deps: feedbackDeps, retry: async () => {} },
+      { kind: 'local' }
+    )
+  ).resolves.toBe(false)
+  expect(unavailable).toHaveBeenCalledTimes(1)
+
+  activateFolder.mockReturnValueOnce({
+    refused: { reason: 'path-blocked', failureNotified: true }
+  })
+  await expect(
+    activateAiVaultStructuredSession(
+      { structuredSession: { sessionId: GROUP_MEMBER, workspaceId: WT } },
+      { deps: feedbackDeps, retry: async () => {} },
+      { kind: 'local' }
+    )
+  ).resolves.toBe(false)
+  expect(unavailable).toHaveBeenCalledTimes(1)
+
+  const pending = Promise.withResolvers<{ groups: BotGroup[] }>()
+  rpc.mockImplementationOnce(() => pending.promise)
+  const missingMember = 'bot-group-member-aborted'
+  const abort = new AbortController()
+  const aborted = activateAiVaultStructuredSession(
+    { structuredSession: { sessionId: missingMember, workspaceId: WT } },
+    { deps: { ...feedbackDeps, signal: abort.signal }, retry: async () => {} },
+    { kind: 'local' }
+  )
+  const sibling = activateAiVaultStructuredSession(
+    { structuredSession: { sessionId: missingMember, workspaceId: WT } },
+    undefined,
+    { kind: 'local' }
+  )
+  abort.abort()
+  await expect(aborted).resolves.toBe(false)
+  expect(unavailable).toHaveBeenCalledTimes(1)
+
+  pending.resolve({
+    groups: [{ ...room, members: [{ botId: 'researcher', sessionId: missingMember }] }]
+  })
+  await expect(sibling).resolves.toBe(true)
+  expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(
+    'research-room'
+  )
+})
+
+it('routes /resume picks of a group member session through room opening even when the catalog is stale', async () => {
+  publishBotGroups([])
+  rpc.mockResolvedValue({ groups: [room] })
+  const dismiss = vi.fn()
+  const currentTab = useAppStore.getState().createUnifiedTab(WT, 'agent-session', {
+    entityId: 'bot-home-chat',
+    label: 'Home',
+    agentSessionAgent: 'codex'
+  })
+
+  const resumed = resumeAiVaultSessionHere({
+    session: {
+      id: 'row-1',
+      executionHostId: 'local',
+      agent: 'codex',
+      sessionId: GROUP_MEMBER,
+      title: 'Research',
+      cwd: '/tmp/home',
+      branch: null,
+      model: null,
+      filePath: '/tmp/home/session.jsonl',
+      codexHome: null,
+      createdAt: null,
+      updatedAt: null,
+      modifiedAt: new Date(1).toISOString(),
+      messageCount: 1,
+      totalTokens: 0,
+      previewMessages: [],
+      queuedMessageCount: 0,
+      subagentTranscriptCount: 0,
+      resumeCommand: '',
+      subagent: null,
+      structuredSession: { sessionId: GROUP_MEMBER, workspaceId: WT }
+    },
+    here: {
+      tabId: currentTab.id,
+      workspaceId: WT,
+      agent: 'codex',
+      dismiss,
+      confirm: vi.fn(async () => true)
+    },
+    actions: { canJumpToOriginalPane: false, resumeInNewChatWorkspaceId: null },
+    jump: vi.fn()
+  })
+
+  expect(resumed).not.toBe(false)
+  await resumed
+  expect(dismiss).toHaveBeenCalledTimes(1)
+  expect(rpc.mock.calls).toEqual([['bots.groups.list']])
+  expect(useAppStore.getState().getActiveTab('folder:research-home')?.entityId).toBe(
+    'research-room'
+  )
+  expect(useAppStore.getState().getTab(currentTab.id)).toBeDefined()
 })

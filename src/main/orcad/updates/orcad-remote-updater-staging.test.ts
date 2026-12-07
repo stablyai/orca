@@ -1,10 +1,12 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { createServer } from 'node:net'
 import { createHash } from 'node:crypto'
-import { once } from 'node:events'
-import { existsSync } from 'node:fs'
+import { getEventListeners, once } from 'node:events'
+import { constants, existsSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
@@ -16,9 +18,11 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -37,6 +41,7 @@ import {
   gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease
 } from './orcad-remote-updater-staging'
+import { untilAborted } from './orcad-terminal-restart-safety'
 
 const host = getRemoteHostPlatform('linux-x64')
 const version = (c: string): string => `0.1.0+${c.repeat(12)}`
@@ -94,8 +99,15 @@ async function makeProfile() {
       )
     },
     /** A real process serving a real socket, published the way a daemon publishes itself. */
-    async daemon(protocol: number, entryPath: string | null, pid?: number): Promise<ChildProcess> {
-      const socketPath = getDaemonSocketPath(runtimeDir, protocol)
+    async daemon(
+      protocol: number,
+      entryPath: string | null,
+      pid?: number,
+      /** The spelling of the data root the daemon's server was started with. */
+      startedUnder = userDataPath
+    ): Promise<ChildProcess> {
+      const spelled = daemonRuntimeDirFor(startedUnder)
+      const socketPath = getDaemonSocketPath(spelled, protocol)
       await mkdir(dirname(socketPath), { recursive: true })
       const child = spawn(
         process.execPath,
@@ -104,7 +116,7 @@ async function makeProfile() {
           '--socket',
           socketPath,
           '--token',
-          getDaemonTokenPath(runtimeDir, protocol)
+          getDaemonTokenPath(spelled, protocol)
         ],
         { stdio: ['ignore', 'pipe', 'inherit'] }
       )
@@ -201,6 +213,42 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
 
+  it('still pins a daemon whose entry file is gone when it was recorded through a symlinked data root', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
+    await rm(join(profile.slotDir(A), 'daemon-entry.js'))
+
+    await profile.gc()
+
+    expect(existsSync(profile.slotDir(A))).toBe(true)
+    expect(existsSync(profile.slotDir(E))).toBe(false)
+  })
+
+  it('removes nothing while a daemon started under another spelling of a long data root is alive', async () => {
+    const profile = await profileAfterTwoUpdates()
+    // Long enough that the daemon's socket is relocated to a directory named after this spelling.
+    const alias = join(
+      await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))),
+      'a-data-root-spelled-long-enough-to-relocate-its-terminal-daemon-socket-somewhere-shorter'
+    )
+    cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
+    await symlink(profile.userDataPath, alias)
+    const entry = join(profile.slotDir(A), 'daemon-entry.js')
+    const daemon = await profile.daemon(9001, entry, undefined, alias)
+    expect(getDaemonSocketPath(daemonRuntimeDirFor(alias), 9001)).not.toContain(alias)
+
+    const result = await profile.gc()
+
+    expect(result.state).toBe('blocked')
+    expect(daemon.exitCode).toBeNull()
+    for (const kept of [A, B, C, D, E]) {
+      expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+    }
+  })
+
   it('pins every live generation and ignores a record whose pid now belongs to another process', async () => {
     const profile = await profileAfterTwoUpdates()
     const stale = version('f')
@@ -221,6 +269,26 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     expect(existsSync(profile.slotDir(stale))).toBe(false)
     expect(existsSync(profile.slotDir(E))).toBe(false)
   })
+
+  // Signalling pid 1 is refused for anyone but root, which is what an unreadable process looks like.
+  it.skipIf(process.getuid?.() === 0)(
+    'removes nothing while a recorded pid is alive but cannot be inspected',
+    async () => {
+      const profile = await profileAfterTwoUpdates()
+      publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+        pid: 1,
+        startedAtMs: null,
+        entryPath: join(profile.slotDir(A), 'daemon-entry.js')
+      })
+
+      const result = await profile.gc()
+
+      expect(result.state).toBe('blocked')
+      for (const kept of [A, B, C, D, E]) {
+        expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
+      }
+    }
+  )
 
   it.each([
     ['its record is torn', 'torn'],
@@ -244,6 +312,123 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     for (const kept of [A, B, C, D, E]) {
       expect(existsSync(profile.slotDir(kept)), kept).toBe(true)
     }
+  })
+
+  it('starts no generation probe for a caller that is already cancelled', async () => {
+    const profile = await makeProfile()
+    // A stale record: without the cancel it is probed and read as exited.
+    publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+      pid: process.pid,
+      startedAtMs: null
+    })
+
+    await expect(
+      listLiveDaemonGenerations(profile.runtimeDir, AbortSignal.abort(new Error('stopping')))
+    ).rejects.toThrow(/stopping/)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'starts no fallback endpoint probe for a torn daemon record once it is cancelled',
+    async () => {
+      const profile = await makeProfile()
+      // A record that is handed over only when written to, and then turns out torn.
+      const pidPath = getDaemonPidPath(profile.runtimeDir, 9001)
+      await mkdir(dirname(pidPath), { recursive: true })
+      execFileSync('mkfifo', [pidPath])
+      const stop = new AbortController()
+      const scan = listLiveDaemonGenerations(profile.runtimeDir, stop.signal)
+      scan.catch(() => {})
+
+      const record = await open(pidPath, 'w')
+      stop.abort(new Error('stopping'))
+      await record.write('{"pid":')
+      await record.close()
+
+      // Without the cancel, the absent endpoint is probed and the scan answers that nothing is live.
+      await expect(scan).rejects.toThrow(/stopping/)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'starts no PID inspection when cancelled during an outer endpoint probe',
+    async () => {
+      const profile = await makeProfile()
+      const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
+      await mkdir(dirname(socketPath), { recursive: true })
+      publishDaemonPidFile(getDaemonPidPath(profile.runtimeDir, 9001), {
+        pid: process.pid,
+        startedAtMs: null
+      })
+      const stop = new AbortController()
+      const server = createServer((socket) => {
+        stop.abort(new Error('stopping'))
+        socket.end()
+      })
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+      cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+
+      // Without the abort checkpoint after the outer probe, PID inspection runs and returns null.
+      await expect(listLiveDaemonGenerations(profile.runtimeDir, stop.signal)).rejects.toThrow(
+        /stopping/
+      )
+    }
+  )
+
+  it('resolves no further bundle paths once cancelled during slot collection', async () => {
+    const profile = await makeProfile()
+    const stop = new AbortController()
+    let secondGenerationRead = false
+    const generations = [
+      {
+        protocolVersion: 66,
+        get entryPath() {
+          stop.abort(new Error('stopping'))
+          return join(profile.slotDir(C), 'orcad.js')
+        }
+      },
+      {
+        protocolVersion: 67,
+        get entryPath() {
+          secondGenerationRead = true
+          return null
+        }
+      }
+    ]
+
+    await expect(
+      profile.gc({
+        signal: stop.signal,
+        keepSlotDirs: [profile.slotDir(D)],
+        listDaemonGenerations: async () => generations
+      })
+    ).rejects.toThrow(/stopping/)
+    expect(secondGenerationRead).toBe(false)
+  })
+
+  it('reads no further slot marker once it is cancelled', async () => {
+    const profile = await profileAfterTwoUpdates()
+    // Markers that answer only when written to: the pass reads C's first, then B's.
+    const [markerC, markerB] = [C, B].map((slot) => join(profile.slotDir(slot), '.runtime-node'))
+    for (const marker of [markerC, markerB]) {
+      await rm(marker)
+      execFileSync('mkfifo', [marker])
+    }
+    cleanups.push(async () => {
+      // Releases a read still waiting on B's marker; with no reader there is nothing to release.
+      const waiting = await open(markerB, constants.O_WRONLY | constants.O_NONBLOCK).catch(
+        () => null
+      )
+      await waiting?.close()
+    })
+    const stop = new AbortController()
+    const pass = profile.gc({ signal: stop.signal })
+    pass.catch(() => {})
+
+    const answerC = await open(markerC, 'w')
+    stop.abort(new Error('stopping'))
+    await answerC.close()
+
+    await expect(pass).rejects.toThrow(/stopping/)
   })
 
   it('collects a partial slot no installer holds and leaves a locked one', async () => {
@@ -407,12 +592,14 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
       () => 'finished',
       (error: Error) => error.name
     )
-    const pid = await vi.waitFor(async () => {
-      const value = Number((await readFile(pidFile, 'utf8')).trim())
-      expect(value).toBeGreaterThan(0)
-      return value
-    })
-    controller.abort()
+    const pid = await vi
+      .waitFor(async () => {
+        const value = Number((await readFile(pidFile, 'utf8')).trim())
+        expect(value).toBeGreaterThan(0)
+        return value
+      })
+      // A failed wait must not leave the hung listing behind.
+      .finally(() => controller.abort())
 
     await expect(outcome).resolves.toBe('AbortError')
     expect(() => process.kill(pid, 0)).toThrow()
@@ -441,6 +628,7 @@ async function extractedRelease(
   await writeFile(join(orcadDir, '.version'), fullVersion)
   await writeFile(join(orcadDir, '.runtime-node'), `${nodeSha256}\n`)
   return {
+    runtime: 'node',
     stagingDir,
     topDir: join(stagingDir, 'orca-server'),
     orcadDir,
@@ -452,14 +640,25 @@ async function extractedRelease(
   }
 }
 
-const answer = (fullVersion: string): string =>
-  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
+/** What a candidate prints; `commit` is the declaration a build makes only if it waits for its cutover's commit. */
+const answer = (
+  fullVersion: string,
+  commit = '"candidateCommit":{"supervisorIpc":"1","heldIngress":true},'
+): string =>
+  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
 
 function stage(
   profile: Profile,
   release: ExtractedOrcadRelease,
   signal?: AbortSignal,
-  readBuildHash?: () => Promise<string>
+  readBuildHash?: () => Promise<string>,
+  collectTerminalCensus: () => Promise<OrcadTerminalCensus> = async () => ({
+    liveSessions: 1,
+    startedSinceActivation: null,
+    daemonProtocolVersion: 9001,
+    daemonProtocolVersions: [9001],
+    inProcessSessions: 0
+  })
 ) {
   return stageAndPreflightOrcadRelease({
     userDataPath: profile.userDataPath,
@@ -476,13 +675,7 @@ function stage(
     signal,
     downloadRelease: async () => release,
     ...(readBuildHash ? { readBuildHash } : {}),
-    collectTerminalCensus: async () => ({
-      liveSessions: 1,
-      startedSinceActivation: null,
-      daemonProtocolVersion: 9001,
-      daemonProtocolVersions: [9001],
-      inProcessSessions: 0
-    }),
+    collectTerminalCensus,
     onPercent: () => {}
   })
 }
@@ -541,6 +734,52 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     ).rejects.toMatchObject({ name: 'AbortError' })
   })
 
+  it.each([
+    ['predates the commit protocol', ''],
+    [
+      'speaks another supervisor protocol',
+      '"candidateCommit":{"supervisorIpc":"0","heldIngress":true},'
+    ],
+    ['does not hold agent work', '"candidateCommit":{"supervisorIpc":"1","heldIngress":false},']
+  ])(
+    'refuses a healthy release that %s, before anything can ask for a restart',
+    async (_name, commit) => {
+      const profile = await makeProfile()
+      await profile.slot(C, sha('c'))
+      await profile.record(C, null)
+
+      await expect(
+        stage(profile, await extractedRelease(profile, D, answer(D, commit)))
+      ).rejects.toThrow(/does not support supervised updates/)
+
+      expect(existsSync(profile.slotDir(D))).toBe(false)
+      expect(existsSync(join(profile.remoteRoot, 'orcad-pending-activation.json'))).toBe(false)
+      expect(existsSync(profile.slotDir(C))).toBe(true)
+    }
+  )
+
+  it('stops waiting on a terminal count the daemon never answers when cancelled', async () => {
+    const profile = await profileAfterTwoUpdates()
+    const stop = new AbortController()
+    let asked = 0
+    const staging = stage(
+      profile,
+      await extractedRelease(profile, D, answer(D)),
+      stop.signal,
+      undefined,
+      () => {
+        asked += 1
+        return new Promise(() => {})
+      }
+    )
+    const refused = expect(staging).rejects.toThrow(/stopping/)
+    await vi.waitFor(() => expect(asked).toBe(1), { timeout: 20_000 })
+
+    stop.abort(new Error('This server is stopping.'))
+
+    await refused
+  })
+
   it('stops a blocked preflight on cancel, leaves no lock behind, and stages on retry', async () => {
     const profile = await makeProfile()
     await profile.slot(C, sha('c'))
@@ -575,5 +814,18 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     await rm(hang)
     const staged = await stage(profile, await extractedRelease(profile, D, body))
     expect(staged.remoteDir).toBe(profile.slotDir(D))
+  })
+})
+
+describe('untilAborted', () => {
+  it('leaves no stop listener behind when a check fails as it starts', async () => {
+    const stop = new AbortController()
+    const failing = (): Promise<never> => {
+      throw new Error('census failed')
+    }
+
+    await expect(untilAborted(failing, stop.signal)).rejects.toThrow('census failed')
+
+    expect(getEventListeners(stop.signal, 'abort')).toEqual([])
   })
 })

@@ -122,7 +122,10 @@ export function readBrowserExtensionCommands(
       }
       return {
         name,
-        description: typeof command.description === 'string' ? command.description : '',
+        description:
+          typeof command.description === 'string' && !EXECUTE_ACTION_COMMANDS.has(name)
+            ? command.description
+            : '',
         shortcut: binding ? formatShortcut(binding, platform) : '',
         binding
       }

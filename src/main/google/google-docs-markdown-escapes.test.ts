@@ -113,3 +113,19 @@ it('links destinations whose scheme punctuation is escaped', () => {
     })
   }
 })
+
+it('preserves inner formatting on unclosed escaped-paren links without blocking later links', () => {
+  expect(
+    markdownToDocText(
+      String.raw`[**a**](https://x/\)[b](https://y/\) [c](https://z/p(q) "t") [d](https://z/p(q) tail)`
+    )
+  ).toEqual({
+    text: '[a](https://x/)[b](https://y/) c d tail)',
+    paragraphs: [{ start: 0, end: 40 }],
+    spans: [
+      { start: 1, end: 2, bold: true },
+      { start: 31, end: 32, link: 'https://z/p(q)' },
+      { start: 33, end: 34, link: 'https://z/p(q' }
+    ]
+  })
+})

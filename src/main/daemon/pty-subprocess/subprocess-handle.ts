@@ -1,3 +1,7 @@
+import {
+  readWorkerLifecycleMasterFd,
+  hasAsyncForegroundGroupReader
+} from './subprocess-handle-observation'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -18,6 +22,7 @@ import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
@@ -132,8 +137,14 @@ export function createDaemonPtySubprocessHandle(args: {
 
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
+  const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
   return {
     pid: proc.pid,
+    ...(rustPtyMeta ? { rustPtyMeta } : {}),
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
     ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
@@ -163,6 +174,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -183,6 +195,19 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
+    ...(nativeProc.fencedWrite
+      ? {
+          fencedWrite: (expectedFgPgid: number, data: string) => {
+            if (!dead && !ioFailed && !masterRetired) {
+              try {
+                nativeProc.fencedWrite?.(expectedFgPgid, data)
+              } catch {
+                failIo('write')
+              }
+            }
+          }
+        }
+      : {}),
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
       inputClosedListener = cb
@@ -260,41 +285,18 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
-    getMasterFd: () => {
-      if (process.platform === 'win32' || dead || masterRetired || !('fd' in proc)) {
-        return null
-      }
-      const fd = proc.fd
-      return typeof fd === 'number' && Number.isInteger(fd) && fd >= 0 ? fd : null
-    },
-    releaseMasterFdAfterHandover: () => {
-      if (dead) {
+    getMasterFd: () => readWorkerLifecycleMasterFd(proc, !dead && !disposed && !masterRetired),
+    detachWithoutKilling: () => {
+      if (disposed) {
         return
       }
+      disposed = true
       dead = true
-      masterRetired = true
-      if (
-        '_writeStream' in proc &&
-        typeof proc._writeStream === 'object' &&
-        proc._writeStream !== null &&
-        'dispose' in proc._writeStream &&
-        typeof proc._writeStream.dispose === 'function'
-      ) {
-        try {
-          proc._writeStream.dispose()
-        } catch {}
-      }
-      if (
-        '_socket' in proc &&
-        typeof proc._socket === 'object' &&
-        proc._socket !== null &&
-        'destroy' in proc._socket &&
-        typeof proc._socket.destroy === 'function'
-      ) {
-        try {
-          proc._socket.destroy()
-        } catch {}
-      }
+      clearMasterRetiredTimer()
+      inputClosedListener = null
+      exitSubscription.dispose()
+      events.clear()
+      rustPtyMeta?.detachLocally()
     },
     dispose: () => {
       if (disposed) {

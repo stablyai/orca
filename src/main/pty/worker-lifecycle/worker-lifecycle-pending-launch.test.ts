@@ -75,6 +75,9 @@ describe.skipIf(process.platform !== 'darwin')('worker lifecycle preselection an
   it('does not claim a launch under unsupported resolved shells or a failed socket directory', async () => {
     const { pending, input, profile } = fixture()
     await pending.run(async () => {
+      await expect(
+        captureWorkerLifecycleLaunch({ ...input, supportedOwner: false })
+      ).resolves.toBeUndefined()
       for (const shellOverride of [
         '/bin/sh',
         '/bin/tcsh',

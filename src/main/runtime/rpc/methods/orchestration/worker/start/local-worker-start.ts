@@ -6,8 +6,7 @@ import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
-import { preflightWorkerAgentOnHost } from './launch/worker-agent-host-preflight'
-import { lineageModeForResolvedAgent } from './worker-chat-lineage'
+import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import {
   EXISTING_WORKTREE_SETUP,
   type placeWorkerAgent
@@ -23,14 +22,15 @@ import {
   explicitWorkerWorkspace
 } from './placement/explicit-worker-terminal-validation'
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
-import { chatAssigneeOf, chatWorkerMode } from '../../chat-assignee-admission'
+import { chatAssigneeOf } from '../../chat-assignee-admission'
 import { recordCreatedWorkerTerminalCustody } from './placement/created-worker-terminal-custody'
 import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
+import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
+import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import {
@@ -42,7 +42,7 @@ import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 import { createWorkerStartLifecycle } from './worker-start-lifecycle'
 
 export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unknown> {
-  const { runtime, db, coordinator, callerSession, orchestrationMutation } = args
+  const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
@@ -52,13 +52,7 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
-    resolveWorkerWorktreeCreationTarget({
-      runtime,
-      requestedWorktree,
-      repo: params.repo,
-      callerWorktreeId,
-      crossStoreParent: params.crossStoreParent
-    })
+    resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
     { flag: '--from', value: params.from },
     () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
@@ -66,11 +60,7 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
-  const {
-    agent,
-    launch,
-    warning: retryLaunchWarning
-  } = await resolveLocalWorkerStartLaunch({
+  const resolvedLaunch = await resolveLocalWorkerStartLaunch({
     params,
     createsWorktree,
     existingWorktree,
@@ -81,11 +71,11 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
         : { worktree: existingWorktree }
   })
-
+  const { agent } = resolvedLaunch
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
+  let resolvedWorktree: { id: string; repoId: string } | undefined =
     await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
     )
@@ -99,11 +89,17 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
-  const decided = lineageModeForResolvedAgent(runtime, args.mode, { ...args, params, agent })
-  const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
-  let mode = chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
-
-  const followUp = args.followUp
+  const preflight = await preflightWorkerLaunchMode({
+    ...args,
+    params,
+    agent,
+    resolvedWorktree,
+    creationTarget,
+    chat,
+    resolvedLaunch
+  })
+  let { mode } = preflight
+  const { launch, warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
@@ -122,9 +118,7 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
   let failedStage = 'terminal_create'
-  const onStage = (stage: string) => {
-    failedStage = stage
-  }
+  const onStage = (stage: string) => void (failedStage = stage)
   let result: unknown
   const lifecycle = createWorkerStartLifecycle(runtime, run.id, started)
   const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
@@ -176,14 +170,13 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
     })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
-    resolvedWorktree = placed.worktree
     terminalHandle = placed.terminalHandle
-    const { structuredSession, setupReceipt } = placed
+    const { structuredSession, setupReceipt, worktree } = placed
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
       db,
       dispatchId: started.dispatch.id,
-      worktreeId: resolvedWorktree.id,
+      worktreeId: worktree.id,
       terminalHandle,
       setup: setupReceipt,
       effects
@@ -202,33 +195,29 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
     // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
-    const readiness = {
+    const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
+      runtime,
+      setupStage,
       agent,
       reusesTerminal: Boolean(params.terminal),
-      creation: placed.terminalCreation
-    }
+      placed,
+      requestId: orchestrationMutation?.requestId ?? started.dispatch.id
+    })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
-    const placement = placed
-    const handle = terminalHandle
+    const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle,
-        ...terminalAuthority,
-        worktreeId: placement.worktree.id,
-        effects,
-        setupState: setupReceipt.state,
-        terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
-      })
+    const bindTerminal = createWorkerTerminalBinder({
+      runtime,
+      setupStage,
+      authority,
+      external,
+      sleptProcessIncarnation: sleptIncarnation,
+      retained
+    })
+    if (placement.startupPromptCarried) {
+      bindTerminal()
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
@@ -250,9 +239,10 @@ export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unk
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,
-        requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
+        requestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
+        ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
         mode,

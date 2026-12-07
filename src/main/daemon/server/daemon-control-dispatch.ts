@@ -9,6 +9,7 @@ import { answerTerminalLimitRequest } from './daemon-terminal-limit-protocol'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { answerAutomaticWorkRequest } from '../admission/daemon-automatic-work-protocol'
+import type { DaemonHandoverController, DaemonHandoverContext } from './daemon-handover-requests'
 
 type Dispatch = {
   connections: DaemonClientConnections
@@ -21,6 +22,8 @@ type Dispatch = {
   relays: Parameters<typeof answerProviderRelayRequest>[3]
   automaticWork: Parameters<typeof answerAutomaticWorkRequest>[1]
   endpoint: Parameters<typeof answerAutomaticWorkRequest>[2]
+  handover: DaemonHandoverController
+  handoverCtx: DaemonHandoverContext
 }
 
 export function dispatchDaemonControlRequest(
@@ -57,6 +60,7 @@ export function dispatchDaemonControlRequest(
             deps.relays
           ) ??
           answerAutomaticWorkRequest(request, deps.automaticWork, deps.endpoint) ??
+          deps.handover.answer(request, clientId, deps.handoverCtx) ??
           deps.requestRouter.route(clientId, request, socket)),
     () => deps.lifecycle.startPendingShutdownReply(clientId, request.id)
   )
