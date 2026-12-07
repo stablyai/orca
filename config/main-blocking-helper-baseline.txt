@@ -1130,7 +1130,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-14 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches side table and triggers and runs one-shot paired_server_access carryover migration once at database open and installs cache revision triggers
+15 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, and installs cache revision triggers
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
