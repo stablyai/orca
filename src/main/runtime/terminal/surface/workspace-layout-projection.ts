@@ -130,7 +130,7 @@ export class WorkspaceLayoutProjection {
     return this.projectChanged(false).published
   }
 
-  /** Project dirty partitions; when `canTrustRouteCache` is true and only known keys reloaded on a single host, update only those keys. */
+  /** Project dirty partitions; when `canTrustRouteCache` is true and only known keys reloaded across unchanged hosts, update only those keys. */
   projectChanged(canTrustRouteCache: boolean): {
     published: Map<string, ProjectedLayout>
     changedKeys: ReadonlySet<string> | null
@@ -147,34 +147,47 @@ export class WorkspaceLayoutProjection {
         }
       }
     }
-    const partitions = new Map(hostIds.map((hostId) => [hostId, this.cachedPartition(hostId)]))
+    const partitions = new Map<WorkspaceSessionPartitionId, ProjectedPartition>(
+      hostIds.map((hostId) => [hostId, this.cachedPartition(hostId)])
+    )
     this.partitions = partitions
     const pending = this.pendingRouteKeys
     this.pendingRouteKeys = new Map()
     const listingToken = this.deps.routeListingToken?.()
+    const sameHosts =
+      hostIds.length > 0 &&
+      hostIds.length === this.routedHostIds.length &&
+      hostIds.every((hostId, index) => hostId === this.routedHostIds[index])
     const canIncremental =
       ORCA_LAYOUT_OWNER_IS_MAIN &&
       canTrustRouteCache &&
       !this.routesDirty &&
       listingToken === this.routedListingToken &&
-      hostIds.length === 1 &&
-      this.routedHostIds.length === 1 &&
-      hostIds[0] === this.routedHostIds[0] &&
+      sameHosts &&
       this.published.size > 0 &&
       [...pending.values()].every((keys) => keys !== 'whole')
     if (canIncremental) {
-      const hostId = hostIds[0]!
-      const keys = pending.get(hostId)
       const changedKeys = new Set<string>()
-      if (keys && keys !== 'whole' && keys.size > 0) {
-        const partitionPublished = partitions.get(hostId)!.workspaces()
+      const touchedKeys = new Set<string>()
+      for (const keys of pending.values()) {
+        if (keys !== 'whole') {
+          for (const key of keys) {
+            touchedKeys.add(key)
+          }
+        }
+      }
+      if (touchedKeys.size > 0) {
         const unroutable = new Set<string>()
-        for (const key of keys) {
+        for (const key of touchedKeys) {
           changedKeys.add(key)
-          const workspace = partitionPublished.get(key)
-          if (this.homeOf(key, unroutable) === hostId && workspace) {
+          const home = this.homeOf(key, unroutable)
+          if (unroutable.has(key)) {
+            continue
+          }
+          const workspace = home ? partitions.get(home)?.workspaces().get(key) : undefined
+          if (workspace) {
             this.published.set(key, workspace)
-          } else if (!unroutable.has(key)) {
+          } else {
             this.published.delete(key)
           }
         }

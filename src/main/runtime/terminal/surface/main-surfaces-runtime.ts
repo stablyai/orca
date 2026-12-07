@@ -227,7 +227,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       store: () => this.store,
       reads: () => this.workspaceLayoutReads,
       homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
-      routeListingToken: () => this.resolvedWorktrees.peek()?.worktrees,
+      routeListingToken: () => this.getTwinRepoRouteListingToken(),
       registered: (ptyId) => this.ptysById.get(ptyId) ?? null,
       // Certified exit only: a dropped relay leaves records disconnected but unverifiable.
       exited: (ptyId) => this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited',

@@ -113,8 +113,11 @@ describe('main surfaces when only the whole projection is exact', () => {
     const first = cache.shares(hostIds, [load, null], routes, false)!
     expect(cache.shares(hostIds, [load, null], routes, false)![0]).toBe(first[0])
 
-    // The server's partition lists local workspaces: only the whole projection is exact.
-    expect(cache.shares(hostIds, [load, load], routes, false)).toBeNull()
+    // Identical redundant copies already held locally do not spill, so cached shares stay exact.
+    expect(cache.shares(hostIds, [load, load], routes, false)![0]).toBe(first[0])
+
+    // When the server partition holds a local tab not held locally, only the whole projection is exact.
+    expect(cache.shares(hostIds, [null, load], routes, false)).toBeNull()
     expect(cache.shares(hostIds, [load, null], routes, false)![0]).not.toBe(first[0])
   })
 
