@@ -56,5 +56,10 @@ describe('extractTerminalIssueKeyLinks', () => {
   it('still links a key written next to a URL', () => {
     expect(keys('https://example.com/a ENG-56 (OPS-7)')).toEqual(['ENG-56', 'OPS-7'])
     expect(keys('ENG-56,https://example.com')).toEqual(['ENG-56'])
+    expect(keys('?ENG-1?ENG-2 https://example.com/?a=ENG-3&b=ENG-4 ENG-5')).toEqual([
+      'ENG-1',
+      'ENG-2',
+      'ENG-5'
+    ])
   })
 })

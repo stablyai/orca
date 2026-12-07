@@ -10,16 +10,6 @@ const WORD_CHAR = /[A-Za-z0-9_]/
 // Why: a key glued to a path, URL, version or branch name is part of that name, not a reference.
 const JOINING_CHAR = /[A-Za-z0-9_\-/.:\\]/
 
-// Why: query strings and fragments (`?issue=ENG-56&x`) separate a key with `=`/`&`/`#`, so look back to the word start.
-// Scans backward and uses includes() so long runs without spaces stay linear on hover.
-function insideUrl(lineText: string, startIndex: number): boolean {
-  let wordStart = startIndex
-  while (wordStart > 0 && !/\s/.test(lineText[wordStart - 1])) {
-    wordStart -= 1
-  }
-  return lineText.slice(wordStart, startIndex).includes('://')
-}
-
 function continuesAfter(lineText: string, endIndex: number): boolean {
   const next = lineText[endIndex] ?? ''
   if (next === '.' || next === ':') {
@@ -34,15 +24,27 @@ export function extractTerminalIssueKeyLinks(
   hasPrefix: (prefix: string) => boolean
 ): TerminalIssueKeyLink[] {
   const links: TerminalIssueKeyLink[] = []
+  // Why: query strings and fragments (`?issue=ENG-56&x`) separate a key with `=`/`&`/`#`, so a key
+  // is inside a URL when `://` appears earlier in its word. One forward pass keeps hover linear.
+  let scanned = 0
+  let wordStart = 0
+  let schemeAt = -1
   for (const match of lineText.matchAll(ISSUE_KEY_PATTERN)) {
     const startIndex = match.index ?? 0
     const endIndex = startIndex + match[0].length
+    for (; scanned < startIndex; scanned += 1) {
+      if (/\s/.test(lineText[scanned])) {
+        wordStart = scanned + 1
+      } else if (scanned >= 2 && lineText.startsWith('://', scanned - 2)) {
+        schemeAt = scanned - 2
+      }
+    }
     const prefix = match[0].slice(0, match[0].lastIndexOf('-'))
     if (
       JOINING_CHAR.test(lineText[startIndex - 1] ?? '') ||
       continuesAfter(lineText, endIndex) ||
       !hasPrefix(prefix) ||
-      insideUrl(lineText, startIndex)
+      schemeAt >= wordStart
     ) {
       continue
     }
