@@ -257,7 +257,11 @@ export function beginHostAdmittedStructuredLaunch(args: {
         return { kind: 'cancelled', sessionId: null }
       }
       if (permission.kind !== 'allowed') {
-        notifyHostPermissionRefused(plan.agent, permission.kind)
+        if (permission.kind === 'unreachable') {
+          notifyHostUnreachable(plan.agent, args.executionHostId)
+        } else {
+          notifyHostPermissionRefused(plan.agent, permission.kind)
+        }
         resolveDelivery({ delivered: false, failureNotified: true })
         return {
           kind: 'failed',

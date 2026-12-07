@@ -165,6 +165,9 @@ export async function admitCliChatResumeClose(
     throw new Error('chat unavailable')
   }
   const permission = await readStructuredChatHostPermissionVerdict(target, agent)
+  if (permission.kind === 'unreachable') {
+    throw new Error('chat unavailable')
+  }
   if (permission.kind !== 'allowed') {
     notifyHostPermissionRefused(agent, permission.kind)
     return null

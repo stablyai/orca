@@ -259,6 +259,25 @@ describe('teammate view host status, chat materialization, and device-scoped cha
     expect(api.sent.map((call) => call.method)).not.toContain('agentSession.release')
   })
 
+  it.each([
+    ['remote_runtime_unavailable', 'unreachable'],
+    ['internal_error', 'unverified']
+  ])('fails closed when settings.get fails with %s', async (code, kind) => {
+    setupApi()
+    const call = window.api.runtimeEnvironments.call
+    window.api.runtimeEnvironments.call = async (args) =>
+      args.method === 'settings.get'
+        ? { id: 'r', ok: false, error: { code, message: 'Could not read settings.' } }
+        : call(args)
+
+    await expect(
+      readStructuredChatHostPermissionVerdict(
+        { kind: 'environment', environmentId: 'paired-host' },
+        'claude'
+      )
+    ).resolves.toEqual({ kind })
+  })
+
   it('displays the host machine name and folder kind in the composer footer instead of the raw view id', async () => {
     setupApi()
     ownerOnHome()
