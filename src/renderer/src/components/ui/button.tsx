@@ -159,6 +159,7 @@ const buttonVariants = cva(
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
+        'icon-2xs': 'size-5 rounded-md p-0',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
         // The dictation pill's round finish button.
         'icon-xs-round': "size-6 rounded-full [&_svg:not([class*='size-'])]:size-3",

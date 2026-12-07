@@ -1,4 +1,4 @@
-import { Loader2, RotateCcw } from 'lucide-react'
+import { Loader2, RotateCcw, TimerReset } from 'lucide-react'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -61,8 +61,9 @@ export function CodexResetActionButton({
   const button = (
     <Button
       type="button"
-      variant="outline"
-      size="xs"
+      variant={stopRowEvents ? 'ghost-muted' : 'outline'}
+      size={stopRowEvents ? 'icon-2xs' : 'xs'}
+      aria-label={label}
       disabled={disabled || isRedeemingReset}
       onKeyDown={stopRowKeyDown(stopRowEvents)}
       onClick={(event) => {
@@ -75,8 +76,10 @@ export function CodexResetActionButton({
     >
       {isRedeemingReset ? (
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+      ) : stopRowEvents ? (
+        <TimerReset className="size-3" />
       ) : null}
-      {label}
+      {stopRowEvents ? null : label}
     </Button>
   )
   const trigger = wrapTrigger ? (

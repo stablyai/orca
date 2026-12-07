@@ -135,8 +135,7 @@ export function UsageRefreshButton({
           <Button
             type="button"
             variant="ghost-muted"
-            size="icon-xs"
-            className="size-5"
+            size="icon-2xs"
             disabled={isRefreshing}
             aria-label={label}
             onKeyDown={stopRowKeyDown(stopRowEvents)}

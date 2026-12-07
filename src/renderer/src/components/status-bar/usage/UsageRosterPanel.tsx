@@ -73,32 +73,19 @@ export function UsageRow({
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
-      <div className="flex items-center gap-2.5">
+      <div
+        data-usage-row-line=""
+        className="grid min-w-0 grid-cols-[20px_minmax(56px,1fr)_auto] items-center gap-x-2.5 gap-y-1 @min-[340px]:grid-cols-[20px_minmax(56px,1fr)_minmax(0,max-content)_auto]"
+      >
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
           <ProviderIcon provider={p.provider} />
         </span>
-        <span
-          className={cn(
-            'flex shrink items-center gap-0.5 text-[13px] font-medium text-foreground',
-            // Why: a fixed minimum would leave a gap before the reset that follows a short name.
-            showDetails ? 'min-w-0' : 'min-w-14'
-          )}
-        >
-          <span className="truncate">
-            {name}
-            {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
-          </span>
-          {onRefresh ? (
-            <UsageRefreshButton
-              providerName={name}
-              isRefreshing={isRefreshing}
-              onRefresh={onRefresh}
-              stopRowEvents
-            />
-          ) : null}
+        <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
+          {name}
+          {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
         </span>
         {!hasUsage ? (
-          <>
+          <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap items-center gap-2.5 @min-[340px]:col-span-1 @min-[340px]:col-start-3 @min-[340px]:row-start-1 @min-[340px]:flex-nowrap">
             {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}
             <span
               className={cn('min-w-0 text-[11px] break-words text-muted-foreground', pulseClass)}
@@ -134,27 +121,47 @@ export function UsageRow({
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
               </span>
             ) : null}
-          </>
+          </span>
         ) : showDetails ? (
           <>
             {soonestReset ? (
               <span
                 data-usage-reset
-                className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
+                title={soonestReset}
+                className={cn(
+                  'min-w-0 truncate text-[11px] text-muted-foreground @max-[340px]:hidden',
+                  pulseClass
+                )}
               >
                 {soonestReset}
               </span>
             ) : null}
-            {action ? <span className="ml-auto shrink-0">{action}</span> : null}
           </>
         ) : (
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            {action}
-            <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
-            </span>
-          </span>
+          <UsageRosterRowSummary
+            p={p}
+            display={display}
+            now={now}
+            className={cn(
+              'col-span-2 col-start-2 row-start-2 @min-[340px]:col-span-1 @min-[340px]:col-start-3 @min-[340px]:row-start-1',
+              pulseClass
+            )}
+          />
         )}
+        <span
+          data-usage-row-actions=""
+          className="col-start-3 row-start-1 flex items-center gap-1 @min-[340px]:col-start-4"
+        >
+          {onRefresh ? (
+            <UsageRefreshButton
+              providerName={name}
+              isRefreshing={isRefreshing}
+              onRefresh={onRefresh}
+              stopRowEvents
+            />
+          ) : null}
+          {action}
+        </span>
       </div>
       {state.detail ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
