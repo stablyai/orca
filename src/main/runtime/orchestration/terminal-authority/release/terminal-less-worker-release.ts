@@ -1,3 +1,8 @@
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type {
   DispatchContextRow,
@@ -10,6 +15,66 @@ const SETTLED_DISPATCH_STATUSES: ReadonlySet<string> = new Set([
   'failed',
   'circuit_broken'
 ])
+
+// Abandoned starts may still have creation in flight before a terminal handle is written.
+const TERMINAL_LESS_RELEASABLE_STATES: ReadonlySet<string> = new Set(['failed', 'stopped'])
+
+/** Serializes a repository's host scope in the same format as worker_terminal_resources.host_scope. */
+export function repoWorktreeHostScope(
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'> | null | undefined
+): string {
+  const host = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
+  if (host?.kind === 'ssh') {
+    return JSON.stringify({ kind: 'ssh', targetId: host.targetId })
+  }
+  if (host?.kind === 'runtime') {
+    return JSON.stringify({ kind: 'runtime', hostId: host.id })
+  }
+  return JSON.stringify({ kind: 'local', hostId: 'local' })
+}
+
+export type CreatedWorktreeEffect = {
+  createdAt: number | null
+  hostScope: string | null
+}
+
+/** Reads the creating worktree effect for `worktreeId`, including its creation timestamp and host scope when recorded. */
+export function readCreatedWorktreeEffect(
+  effectsJson: string,
+  worktreeId: string
+): CreatedWorktreeEffect | null {
+  try {
+    const effects: unknown = JSON.parse(effectsJson)
+    if (!Array.isArray(effects)) {
+      return null
+    }
+    for (const effect of effects) {
+      if (
+        typeof effect === 'object' &&
+        effect !== null &&
+        'kind' in effect &&
+        effect.kind === 'worktree' &&
+        'id' in effect &&
+        effect.id === worktreeId &&
+        'action' in effect &&
+        (effect.action === 'created_child' || effect.action === 'created_top_level')
+      ) {
+        const createdAt =
+          'createdAt' in effect &&
+          typeof effect.createdAt === 'number' &&
+          Number.isFinite(effect.createdAt)
+            ? effect.createdAt
+            : null
+        const hostScope =
+          'hostScope' in effect && typeof effect.hostScope === 'string' ? effect.hostScope : null
+        return { createdAt, hostScope }
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
 
 function startOptionsReusedTerminal(startOptionsJson: string): boolean {
   try {
@@ -72,7 +137,7 @@ export function canReleaseWorkerWithoutOwnedTerminal(
     return false
   }
   if (worker.agent_terminal_handle === null) {
-    return true
+    return TERMINAL_LESS_RELEASABLE_STATES.has(worker.state)
   }
   // Failed pre-handover chat sessions were torn down on failure; unbound reused terminals were never owned.
   return (
@@ -90,7 +155,7 @@ export function canReleaseRemoteAttachmentWithoutOwnedTerminal(
     return false
   }
   if (attachment.terminal_handle === null) {
-    return true
+    return TERMINAL_LESS_RELEASABLE_STATES.has(attachment.state)
   }
   return (
     attachment.state === 'failed' &&

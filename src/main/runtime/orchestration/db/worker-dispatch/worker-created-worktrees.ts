@@ -6,6 +6,10 @@ import type { WorkerDispatchState } from '../orchestration-records'
 import { dispatchCompletionEpoch } from '../dispatch-context/dispatch-completion-epoch'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
+import {
+  readCreatedWorktreeEffect,
+  type CreatedWorktreeEffect
+} from '../../terminal-authority/release/terminal-less-worker-release'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 
 export type WorkerCreatedWorktree = {
@@ -21,6 +25,8 @@ type WorkerWorktreeUseRow = {
   state: WorkerDispatchState
   stage: string
   created_at: string
+  completed_at: string | null
+  host_scope: string | null
   effects: string
   terminal_handle: string | null
 }
@@ -70,26 +76,30 @@ export function listWorkerCreatedWorktrees(
       releasedWithoutTerminal: false
     }
     const ownsTerminal = terminals.owners.has(row.dispatch_id)
-    const startedAt =
-      terminals.startedAtByOrigin.get(row.dispatch_id) ??
-      (!terminals.origins.has(row.dispatch_id)
-        ? (dispatchCompletionEpoch(row.created_at) ?? undefined)
-        : undefined)
-    if (startedAt !== undefined && workerEffectsCreatedWorktree(row.effects, row.worktree_id)) {
-      use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
+    const createdEffect = readCreatedWorktreeEffect(row.effects, row.worktree_id)
+    const createdWorktree = createdEffect !== null
+    if (createdEffect) {
+      const startedAt = resolveCreatedWorkerStartedAt(row, createdEffect, terminals)
+      if (startedAt !== undefined) {
+        use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
+      }
     }
-    if (!ownsTerminal) {
+    if (ownsTerminal) {
+      // A sibling holding an unreleased terminal with worktree_id NULL still holds this workspace.
+      use.held ||= terminals.heldOwners.has(row.dispatch_id)
+    } else {
       const handedOff = terminals.handedOff.has(row.dispatch_id)
+      const settled = WORKER_SETTLED_STATES.includes(row.state)
       const releasedTerminalLess =
-        row.stage === 'released' &&
-        row.terminal_handle === null &&
-        WORKER_SETTLED_STATES.includes(row.state)
+        createdWorktree && row.stage === 'released' && row.terminal_handle === null && settled
       if (releasedTerminalLess) {
         use.releasedWithoutTerminal = true
       }
       // A terminal row speaks for its owner; a handed-off dispatch is spoken for by its successor.
-      // Without a terminal row, a dispatch holds the workspace until it is settled and released.
-      use.held ||= !handedOff && !releasedTerminalLess
+      // A terminal-less creator holds its workspace until released; non-creating dispatches hold nothing once settled.
+      use.held ||=
+        !handedOff &&
+        (row.terminal_handle !== null || !settled || (createdWorktree && row.stage !== 'released'))
     }
     uses.set(row.worktree_id, use)
   }
@@ -116,14 +126,16 @@ function readWorkerWorktreeUseRows(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
     return db.db
       .prepare(
-        `SELECT w.dispatch_id, w.state, w.stage, w.created_at, w.effects,
-                w.agent_terminal_handle AS terminal_handle,
+        `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at, d.host_scope,
+                w.effects, w.agent_terminal_handle AS terminal_handle,
                 (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
            FROM worker_dispatches AS w
+           LEFT JOIN dispatch_contexts AS d ON d.id = w.dispatch_id
           WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
          UNION ALL
-         SELECT dispatch_id, state, stage, created_at, effects, terminal_handle, worktree_id
+         SELECT dispatch_id, state, stage, created_at, NULL AS completed_at, NULL AS host_scope,
+                effects, terminal_handle, worktree_id
            FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
       )
       .all() as WorkerWorktreeUseRow[]
@@ -132,15 +144,17 @@ function readWorkerWorktreeUseRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
   return db.db
     .prepare(
-      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, w.effects,
-              w.agent_terminal_handle AS terminal_handle,
+      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, d.completed_at, d.host_scope,
+              w.effects, w.agent_terminal_handle AS terminal_handle,
               (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
          FROM json_each(?) AS target
          CROSS JOIN worker_dispatches AS w
            ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
+         LEFT JOIN dispatch_contexts AS d ON d.id = w.dispatch_id
         WHERE NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
        UNION ALL
-       SELECT r.dispatch_id, r.state, r.stage, r.created_at, r.effects, r.terminal_handle, r.worktree_id
+       SELECT r.dispatch_id, r.state, r.stage, r.created_at, NULL AS completed_at, NULL AS host_scope,
+              r.effects, r.terminal_handle, r.worktree_id
          FROM json_each(?) AS target
          CROSS JOIN remote_dispatch_attachments AS r
            ON r.worktree_id = target.value`
@@ -212,6 +226,7 @@ function readWorkerTerminals(
   origins: Set<string>
   startedAtByOrigin: Map<string, number>
   owners: Set<string>
+  heldOwners: Set<string>
   handedOff: Set<string>
   releasedWorktreeIds: Set<string>
   heldWorktreeIds: Set<string>
@@ -221,6 +236,7 @@ function readWorkerTerminals(
     origins: new Set<string>(),
     startedAtByOrigin: new Map<string, number>(),
     owners: new Set<string>(),
+    heldOwners: new Set<string>(),
     handedOff: new Set<string>(),
     releasedWorktreeIds: new Set<string>(),
     heldWorktreeIds: new Set<string>()
@@ -237,6 +253,9 @@ function readWorkerTerminals(
       )
     }
     terminals.owners.add(row.owner_dispatch_id)
+    if (row.release_state !== 'released') {
+      terminals.heldOwners.add(row.owner_dispatch_id)
+    }
     for (const dispatchId of parseWorkerTerminalPriorOwnerIds(row.prior_owner_dispatch_ids) ?? []) {
       terminals.handedOff.add(dispatchId)
     }
@@ -250,20 +269,28 @@ function readWorkerTerminals(
   return terminals
 }
 
+function resolveCreatedWorkerStartedAt(
+  row: WorkerWorktreeUseRow,
+  createdEffect: CreatedWorktreeEffect,
+  terminals: { origins: ReadonlySet<string>; startedAtByOrigin: ReadonlyMap<string, number> }
+): number | undefined {
+  if (terminals.origins.has(row.dispatch_id)) {
+    return terminals.startedAtByOrigin.get(row.dispatch_id)
+  }
+  const hostScope = readWorkerTerminalHostScope(createdEffect.hostScope ?? row.host_scope).kind
+  if (hostScope !== 'absent' && hostScope !== 'local') {
+    return undefined
+  }
+  // Prefer the immutable creation timestamp on the effect; pre-fix rows fall back to settle/creation time (never updated_at).
+  return (
+    createdEffect.createdAt ??
+    dispatchCompletionEpoch(row.completed_at) ??
+    dispatchCompletionEpoch(row.created_at) ??
+    undefined
+  )
+}
+
 /** Whether a worker start's recorded effects created this workspace. */
 export function workerEffectsCreatedWorktree(effectsJson: string, worktreeId: string): boolean {
-  try {
-    const effects: unknown = JSON.parse(effectsJson)
-    return (
-      Array.isArray(effects) &&
-      effects.some(
-        (effect) =>
-          effect?.kind === 'worktree' &&
-          effect.id === worktreeId &&
-          (effect.action === 'created_child' || effect.action === 'created_top_level')
-      )
-    )
-  } catch {
-    return false
-  }
+  return readCreatedWorktreeEffect(effectsJson, worktreeId) !== null
 }
