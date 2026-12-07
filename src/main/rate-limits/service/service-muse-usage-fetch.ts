@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { MuseQuotaProbeSettings } from '../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
 import { disabledUsageSnapshot, providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   settleSiblingProviderFetch,
@@ -40,33 +41,117 @@ export function resolveMuseCycleState(options: {
   return shouldApply ? options.applyStalePolicy(muse, options.beforeFetch) : options.current
 }
 
-export function startMuseUsageFetch(options: {
-  signal: AbortSignal
-  enabled: boolean
-  previous: ProviderRateLimits | null
+export type MuseUsageFetchTask = {
+  promise: Promise<SettledProviderResult>
+  abort: () => void
+  resolve: (settled: SettledProviderResult) => ProviderRateLimits | null
+}
+
+export function startMuseUsageFetch(
+  host: MuseOnlyCycleHost,
+  signal: AbortSignal,
   hasDisabledMuseOverride: boolean
-  withFetchingStatus: (previous: ProviderRateLimits | null) => ProviderRateLimits
-  onBeforeFetch: (beforeFetch: ProviderRateLimits) => void
-}): Promise<SettledProviderResult> {
-  const beforeFetch = options.enabled
-    ? options.withFetchingStatus(options.previous)
-    : resolveMuseDisabledSnapshot(options.previous, options.hasDisabledMuseOverride)
-  if (beforeFetch !== options.previous) {
-    options.onBeforeFetch(beforeFetch)
+): MuseUsageFetchTask {
+  const enabledAtStart = host.isEnabled()
+  const providerSignal = host.providerSignal()
+  const previous = host.getCurrent()
+  const cycle = new AbortController()
+  const beforeFetch = enabledAtStart
+    ? host.withFetchingStatus(previous)
+    : resolveMuseDisabledSnapshot(previous, hasDisabledMuseOverride)
+  if (beforeFetch !== previous) {
+    host.setCurrent(beforeFetch)
   }
-  return prepareMuseUsageFetch(options.signal, options.enabled, beforeFetch)
+  const promise = prepareMuseUsageFetch(
+    AbortSignal.any([signal, providerSignal, cycle.signal]),
+    enabledAtStart,
+    beforeFetch,
+    host.getProbeSettings(),
+    previous
+  )
+  return {
+    promise,
+    abort: () => cycle.abort(),
+    resolve: (settled) =>
+      resolveMuseCycleState({
+        museEnabledAtStart: enabledAtStart,
+        museEnabledNow: host.isEnabled(),
+        aborted: providerSignal.aborted,
+        settled,
+        beforeFetch: previous,
+        current: host.getCurrent(),
+        hasDisabledMuseOverride,
+        applyStalePolicy: host.applyStalePolicy,
+        onSettled: host.onSettled
+      })
+  }
 }
 
 export function prepareMuseUsageFetch(
   signal: AbortSignal,
   enabled: boolean,
-  previous: ProviderRateLimits
+  previous: ProviderRateLimits,
+  probeSettings?: MuseQuotaProbeSettings,
+  previousReading?: ProviderRateLimits | null,
+  allowProbe = false
 ) {
   return settleSiblingProviderFetch(
     enabled
       ? import('../providers/muse/muse-usage-fetcher').then(({ fetchMuseRateLimits }) =>
-          fetchMuseRateLimits({ signal })
+          fetchMuseRateLimits({
+            signal,
+            probeSettings,
+            allowProbe,
+            previousReading: previousReading ?? previous
+          })
         )
       : Promise.resolve(previous)
   )
+}
+
+export type MuseOnlyCycleHost = {
+  isEnabled: () => boolean
+  providerSignal: () => AbortSignal
+  getCurrent: () => ProviderRateLimits | null
+  setCurrent: (reading: ProviderRateLimits) => void
+  getProbeSettings: () => MuseQuotaProbeSettings | undefined
+  withFetchingStatus: (previous: ProviderRateLimits | null) => ProviderRateLimits
+  applyStalePolicy: (
+    fresh: ProviderRateLimits,
+    previous: ProviderRateLimits | null
+  ) => ProviderRateLimits
+  onSettled: (reading: ProviderRateLimits) => void
+}
+
+export async function runMuseOnlyUsageCycle(
+  host: MuseOnlyCycleHost,
+  signal: AbortSignal,
+  options?: { force?: boolean; allowProbe?: boolean }
+): Promise<void> {
+  if (signal.aborted || (!options?.force && !host.isEnabled())) {
+    return
+  }
+  const providerSignal = host.providerSignal()
+  const fetchSignal = options?.force ? signal : AbortSignal.any([signal, providerSignal])
+  const stillValid = () =>
+    !signal.aborted && (options?.force || (!providerSignal.aborted && host.isEnabled()))
+  const previous = host.getCurrent()
+  const beforeFetch = host.withFetchingStatus(previous)
+  if (beforeFetch !== previous) {
+    host.setCurrent(beforeFetch)
+  }
+  const settled = await prepareMuseUsageFetch(
+    fetchSignal,
+    true,
+    beforeFetch,
+    host.getProbeSettings(),
+    previous,
+    options?.allowProbe === true
+  )
+  if (!stillValid()) {
+    return
+  }
+  const muse = settleSiblingProviderResult('muse', settled)
+  host.onSettled(muse)
+  host.setCurrent(host.applyStalePolicy(muse, previous))
 }

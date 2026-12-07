@@ -61,6 +61,9 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshCopilot', () => rateLimits.refreshCopilot())
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
+  ipc.handle('rateLimits:refreshMuse', (_event, options?: { allowProbe?: boolean }) =>
+    rateLimits.refreshMuse({ allowProbe: options?.allowProbe === true })
+  )
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
   ipc.handle('rateLimits:refreshAntigravity', () =>
     rateLimits.refreshAntigravity({ allowDisabled: false })

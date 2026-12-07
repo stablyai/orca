@@ -346,9 +346,10 @@ export function ProviderSegment({
   // Why: calm is honest only while the kept bars are recent; old ones still deserve the warning.
   // A notice (e.g. no subscription) is not a failure, so its kept bars never carry the alert.
   const isStale =
-    p.status === 'error' &&
-    !isUsageStatusNotice(p) &&
-    (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
+    p.usageMetadata?.stale === true ||
+    (p.status === 'error' &&
+      !isUsageStatusNotice(p) &&
+      (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS))
   const showBalance = isExtraUsageActive(p)
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length

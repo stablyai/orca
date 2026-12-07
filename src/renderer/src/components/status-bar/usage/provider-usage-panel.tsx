@@ -15,8 +15,7 @@ import {
   type ResetCreditUnsupportedRuntime
 } from '../accounts/CodexResetCredits'
 import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -254,9 +253,12 @@ export function ProviderPanel({
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+              <ProviderIcon provider={p.provider} />
+              {name}
+            </div>
+            {refreshButton}
           </div>
         )}
         <div className={mutedClass}>
@@ -292,6 +294,9 @@ export function ProviderPanel({
   }
 
   const updatedAt = p.updatedAt
+  const observedAtMs = p.usageMetadata?.observedAtMs
+  const probeMode = p.usageMetadata?.probeMode
+  const isStaleReading = p.usageMetadata?.stale === true
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedAgo = updatedAt
     ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
@@ -306,6 +311,18 @@ export function ProviderPanel({
       : p.usageMetadata?.readingAccount?.runtime === 'wsl'
         ? 'wsl'
         : undefined
+  const probeMetaLabel =
+    probeMode === 'active-probe'
+      ? t('auto.components.status.bar.tooltip.probeRefresh', 'Probe refresh')
+      : probeMode === 'passive' && p.provider === 'muse'
+        ? t('auto.components.status.bar.tooltip.passiveCheck', 'Passive check')
+        : null
+  const observedAgo =
+    typeof observedAtMs === 'number' && Number.isFinite(observedAtMs)
+      ? t('auto.components.status.bar.tooltip.observedAgo', 'Observed {{time}}', {
+          time: recomputeOn([now], () => formatTimeAgo(observedAtMs, t))
+        })
+      : null
   const resetCreditExpiry =
     resetCreditCount !== null
       ? recomputeOn([now], () =>
@@ -328,6 +345,11 @@ export function ProviderPanel({
             {updatedAgo}
             {refreshButton}
           </div>
+          {probeMetaLabel || observedAgo ? (
+            <div className={faintClass}>
+              {[probeMetaLabel, observedAgo].filter(Boolean).join(' · ')}
+            </div>
+          ) : null}
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
               {resetCreditUnsupported
@@ -396,6 +418,19 @@ export function ProviderPanel({
               : p.error)
           }
           stale={hasUsageData(p)}
+          inverted={inverted}
+        />
+      ) : isStaleReading && hasUsageData(p) ? (
+        <ErrorMessage
+          label={t(
+            'auto.components.status.bar.tooltip.staleQuotaLabel',
+            'Stale quota — showing last valid reading'
+          )}
+          message={t(
+            'auto.components.status.bar.tooltip.staleQuotaDetail',
+            'Refresh or enable the low-cost probe in Settings to recover.'
+          )}
+          stale
           inverted={inverted}
         />
       ) : null}

@@ -151,6 +151,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
   }
 
+  async refreshMuse(options?: { allowProbe?: boolean }): Promise<RateLimitState> {
+    await this.fetchMuseOnly({ force: true, allowProbe: options?.allowProbe === true })
+    return this.getState()
+  }
+
   setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
     this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
     this.reconcileProviderUsage()

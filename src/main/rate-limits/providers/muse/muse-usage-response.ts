@@ -9,10 +9,15 @@ const SESSION_WINDOW_MINUTES = 300
 const WEEKLY_WINDOW_MINUTES = 10_080
 
 export type MuseUsageReading =
-  | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'no-allowance'; failureKind: UsageRateLimitFailureKind; message: string }
+  | { kind: 'ok'; limits: ProviderRateLimits; accountHint?: string | null }
+  | {
+      kind: 'no-allowance'
+      failureKind: UsageRateLimitFailureKind
+      message: string
+      reason: string | null
+    }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -20,19 +25,29 @@ function isTimestampMs(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
-function parseWindow(value: unknown, windowMinutes: number): RateLimitWindow | null | undefined {
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function parseWindow(
+  value: unknown,
+  defaultWindowMinutes: number
+): RateLimitWindow | null | undefined {
   if (value == null) {
     return null
   }
   if (
     !isRecord(value) ||
-    typeof value.usedPercent !== 'number' ||
-    !Number.isFinite(value.usedPercent) ||
+    !isFiniteNumber(value.usedPercent) ||
     value.usedPercent < 0 ||
     (value.resetsAtMs != null && !isTimestampMs(value.resetsAtMs))
   ) {
     return undefined
   }
+  const windowMinutes =
+    isFiniteNumber(value.windowDurationMins) && value.windowDurationMins > 0
+      ? value.windowDurationMins
+      : defaultWindowMinutes
   return {
     // Muse reports over-quota usage above 100; meters share the 0-100 contract.
     usedPercent: Math.min(100, Math.max(0, value.usedPercent)),
@@ -42,26 +57,49 @@ function parseWindow(value: unknown, windowMinutes: number): RateLimitWindow | n
   }
 }
 
+function extractAccountHint(
+  payload: Record<string, unknown>,
+  allowance?: Record<string, unknown>
+): string | null {
+  for (const source of [allowance, payload]) {
+    if (!source) {
+      continue
+    }
+    for (const key of ['accountId', 'userId', 'email', 'subject']) {
+      const value = source[key]
+      if (typeof value === 'string' && value.trim()) {
+        return value.trim()
+      }
+    }
+  }
+  return null
+}
+
 function describeMissingAllowance(reason: unknown): {
   failureKind: UsageRateLimitFailureKind
   message: string
+  reason: string | null
 } {
+  const normalizedReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null
   // Reason codes from Muse 1.4.14: api_key, no_allowance, server_sent_no_usage.
-  if (reason === 'api_key') {
+  if (normalizedReason === 'api_key') {
     return {
       failureKind: 'no-subscription',
-      message: 'Muse usage is unavailable. Muse is signed in with an API key, not a subscription.'
+      message: 'Muse usage is unavailable. Muse is signed in with an API key, not a subscription.',
+      reason: normalizedReason
     }
   }
-  if (reason === 'no_allowance') {
+  if (normalizedReason === 'no_allowance') {
     return {
       failureKind: 'no-subscription',
-      message: 'Muse usage is unavailable. This account has no Muse subscription allowance.'
+      message: 'Muse usage is unavailable. This account has no Muse subscription allowance.',
+      reason: normalizedReason
     }
   }
   return {
     failureKind: 'usage-unavailable',
-    message: 'Muse usage is unavailable. Muse did not report a subscription allowance.'
+    message: 'Muse usage is unavailable. Muse did not report a subscription allowance.',
+    reason: normalizedReason
   }
 }
 
@@ -91,18 +129,57 @@ export function parseMuseUsageStdout(stdout: string, now: number): MuseUsageRead
   if (!session && !weekly) {
     return { kind: 'no-allowance', ...describeMissingAllowance(payload.reason) }
   }
+  const observedAtMs = isTimestampMs(allowance.asOfMs) ? allowance.asOfMs : undefined
   return {
     kind: 'ok',
+    accountHint: extractAccountHint(payload, allowance),
     limits: {
       provider: 'muse',
       session,
       weekly,
-      // Fetch time drives refresh cadence; a cached older asOfMs must not read as stale.
+      // Fetch time drives refresh cadence; a cached older asOfMs is kept separately in usageMetadata.
       updatedAt: now,
       planType: typeof allowance.tier === 'string' && allowance.tier ? allowance.tier : null,
       error: null,
       status: 'ok',
-      usageMetadata: { source: 'cli', attemptedSources: ['cli'] }
+      usageMetadata: {
+        source: 'cli',
+        attemptedSources: ['cli'],
+        probeMode: 'passive',
+        ...(observedAtMs !== undefined ? { observedAtMs } : {})
+      }
+    }
+  }
+}
+
+/** Parses MSP `usage/changed` or `usage/read` payloads returned by `muse serve`. */
+export function parseMuseServeUsage(value: unknown, now: number): ProviderRateLimits | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const session = parseWindow(value.window, SESSION_WINDOW_MINUTES)
+  const weekly = parseWindow(value.weekly, WEEKLY_WINDOW_MINUTES)
+  if (session === undefined || weekly === undefined || (!session && !weekly)) {
+    return null
+  }
+  const observedAtMs = isTimestampMs(value.observedAtMs)
+    ? value.observedAtMs
+    : isTimestampMs(value.asOfMs)
+      ? value.asOfMs
+      : now
+  return {
+    provider: 'muse',
+    session,
+    weekly,
+    updatedAt: now,
+    planType: typeof value.tier === 'string' && value.tier ? value.tier : null,
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      probeMode: 'active-probe',
+      observedAtMs
     }
   }
 }

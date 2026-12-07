@@ -2,7 +2,7 @@ import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-prepa
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
-import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -13,18 +13,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
-    const museBeforeFetch = this.state.muse
-    const museEnabled = this.isProviderUsageEnabled('muse')
-    const museProviderSignal = this.providerUsageAbortSignal('muse')
-    const museCycle = new AbortController()
-    const museResultPromise = startMuseUsageFetch({
-      signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
-      enabled: museEnabled,
-      previous: museBeforeFetch,
-      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
-      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
-      onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
-    })
+    const museTask = startMuseUsageFetch(
+      this.museUsageHost(),
+      signal,
+      this.providerUsageGate.hasDisabledMuseOverride()
+    )
     const deepseekBeforeFetch = this.state.deepseek
     const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
     const deepseekCycle = new AbortController()
@@ -52,10 +45,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
       if (!prepared) {
-        museCycle.abort()
+        museTask.abort()
         deepseekCycle.abort()
         copilotTask.abort()
-        await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
+        await Promise.all([museTask.promise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
       }
     }
@@ -266,7 +259,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Published separately so slow CLI probes never delay the sibling batch above.
     const [grokSettled, museSettled, deepseekFetch, copilotSettled] = await Promise.all([
       prepared.grokResultPromise,
-      museResultPromise,
+      museTask.promise,
       deepseekTask.promise,
       copilotTask.promise
     ])
@@ -280,17 +273,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       this.trackActiveFailureStreak('grok', grok)
     }
     const applyStalePolicy = this.applyStalePolicy.bind(this)
-    const muse = resolveMuseCycleState({
-      museEnabledAtStart: museEnabled,
-      museEnabledNow: this.isProviderUsageEnabled('muse'),
-      aborted: museProviderSignal.aborted,
-      settled: museSettled,
-      beforeFetch: museBeforeFetch,
-      current: this.state.muse,
-      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
-      applyStalePolicy,
-      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
-    })
+    const muse = museTask.resolve(museSettled)
     const deepseek = resolveDeepSeekCycleState({
       enabledNow: this.isProviderUsageEnabled('deepseek'),
       aborted: deepseekProviderSignal.aborted,

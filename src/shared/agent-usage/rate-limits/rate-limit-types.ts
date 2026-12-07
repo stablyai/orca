@@ -122,6 +122,14 @@ export type UsageRateLimitMetadata = {
   signedOutAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
+  /** Actual observation timestamp reported by the provider, distinct from fetch time. */
+  observedAtMs?: number
+  /** Distinguishes passive checks from quota-consuming probes. */
+  probeMode?: 'passive' | 'active-probe'
+  /** True when this reading preserves a prior valid snapshot after a stale or failed recovery check. */
+  stale?: boolean
+  /** Non-secret account digest used for cross-session probe deduplication when available. */
+  accountKey?: string
 }
 
 /** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */

@@ -5,6 +5,7 @@ import { fetchCursorRateLimits } from '../../../../rate-limits/providers/cursor/
 import { fetchGrokRateLimits } from '../../../../rate-limits/providers/grok/grok-fetcher'
 import { fetchOpenCodeGoUsage } from '../../../../rate-limits/providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../../../../rate-limits/providers/zcode/zcode-usage-fetcher'
+import { fetchMuseRateLimits } from '../../../../rate-limits/providers/muse/muse-usage-fetcher'
 import { fetchCodexRateLimits } from '../../../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import { eraseRpcMethods, type RpcContext } from '../../core'
@@ -52,6 +53,9 @@ vi.mock('../../../../rate-limits/providers/kimi/kimi-fetcher', () => ({
 vi.mock('../../../../rate-limits/providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
+vi.mock('../../../../rate-limits/providers/muse/muse-usage-fetcher', () => ({
+  fetchMuseRateLimits: vi.fn()
+}))
 vi.mock('../../../../rate-limits/providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: vi.fn()
 }))
@@ -65,6 +69,7 @@ beforeEach(() => {
   vi.mocked(fetchCursorRateLimits).mockReset().mockResolvedValue(okReading('cursor', 22))
   vi.mocked(fetchOpenCodeGoUsage).mockReset().mockResolvedValue(okReading('opencode-go', 33))
   vi.mocked(fetchZcodeRateLimits).mockReset().mockResolvedValue(okReading('zcode', 44))
+  vi.mocked(fetchMuseRateLimits).mockReset().mockResolvedValue(okReading('muse', 15))
 })
 
 it('routes accounts.list refreshProvider to single-provider explicit refreshes while global refresh skips disabled+hidden providers', async () => {
@@ -138,12 +143,22 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
       listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'zcode' }),
       context
     )
+    await listMethod.handler(
+      listMethod.params!.parse({
+        refreshUsage: true,
+        refreshProvider: 'muse',
+        allowMuseQuotaProbe: true
+      }),
+      context
+    )
 
     expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
     expect(fetchGrokRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchCursorRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+    expect(fetchMuseRateLimits).toHaveBeenCalledTimes(1)
+    expect(fetchMuseRateLimits).toHaveBeenCalledWith(expect.objectContaining({ allowProbe: true }))
 
     const refreshClaudeSpy = vi
       .spyOn(rateLimits, 'refreshClaudeForTarget')

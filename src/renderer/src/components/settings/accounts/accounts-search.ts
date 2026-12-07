@@ -12,8 +12,9 @@ import {
   ACCOUNTS_DEEPSEEK_SECTION_ID,
   getAccountsDeepSeekSearchEntries
 } from './accounts-deepseek-search'
+import { ACCOUNTS_MUSE_SECTION_ID, getAccountsMuseSearchEntries } from './accounts-muse-search'
 
-export { getAccountsDeepSeekSearchEntries }
+export { getAccountsDeepSeekSearchEntries, getAccountsMuseSearchEntries }
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
@@ -22,6 +23,7 @@ export const ACCOUNTS_SECTION_IDS = {
   antigravity: 'accounts-antigravity',
   cursor: 'accounts-cursor',
   copilot: ACCOUNTS_COPILOT_SECTION_ID,
+  muse: ACCOUNTS_MUSE_SECTION_ID,
   deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
@@ -287,5 +289,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsCursorSearchEntries(),
   ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
+  ...getAccountsMuseSearchEntries(),
   ...getAccountsDeepSeekSearchEntries()
 ])

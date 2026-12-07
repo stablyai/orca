@@ -2,6 +2,7 @@ import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
+import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-owned-settings-compat'
 import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
 import {
   ProviderAccountOrderSchema,
@@ -10,6 +11,10 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
+import {
+  DEFAULT_MUSE_QUOTA_PROBE_SETTINGS,
+  MuseQuotaProbeSettingsSchema
+} from '../agent-usage/rate-limits/muse-quota-probe-settings'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT,
@@ -180,7 +185,8 @@ const HostOwnedSettingsSchema = z.object({
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
-  giteaApiBaseUrl: z.string().nullable()
+  giteaApiBaseUrl: z.string().nullable(),
+  museQuotaProbe: MuseQuotaProbeSettingsSchema
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
 export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
@@ -217,7 +223,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
-  giteaApiBaseUrl: null
+  giteaApiBaseUrl: null,
+  museQuotaProbe: { ...DEFAULT_MUSE_QUOTA_PROBE_SETTINGS }
 }
 
 export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
@@ -246,31 +253,6 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled'
 ]
-
-// COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.
-const HOST_SETTINGS_WRITABLE_WHEN_REPORTED: ReadonlySet<string> = new Set<HostOwnedSettingKey>([
-  'branchPrefix',
-  'branchPrefixCustom',
-  'nestWorkspaces',
-  'refreshLocalBaseRefOnWorktreeCreate',
-  'localBaseRefSuggestionDismissed',
-  'codexShareHistoryAcrossAccounts',
-  'deleteChatHistoryWithWorkspace',
-  'deleteOrcaChatsWithWorkspace',
-  'deleteAgentTranscriptsWithWorkspace',
-  'nativeChatAutoContinueAfterUsageLimit',
-  'nativeChatIdleStopMinutes',
-  'nativeChatInheritShellEnvironment',
-  'nativeChatShellEnvironmentVariables',
-  'agentDefaultSurface',
-  'terminalThemeDark',
-  'terminalThemeLight',
-  'terminalUseSeparateLightTheme',
-  'antigravityGoogleSignIn',
-  'antigravityServerAutoUpdateEnabled',
-  'providerAccountOrder',
-  'nativeChatAutoName'
-])
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */

@@ -3,6 +3,7 @@ import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
 import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
+import { runMuseOnlyUsageCycle } from './service-muse-usage-fetch'
 import { fetchDeepSeekFromConfig, hashDeepSeekConfig } from './service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 
@@ -92,6 +93,13 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     options?: { force?: boolean }
   ): Promise<void> {
     await runCopilotOnlyUsageCycle(this.copilotUsageHost(), signal, options)
+  }
+
+  protected async runFetchMuseOnlyCycle(
+    signal: AbortSignal,
+    options?: { force?: boolean; allowProbe?: boolean }
+  ): Promise<void> {
+    await runMuseOnlyUsageCycle(this.museUsageHost(), signal, options)
   }
 
   protected async runFetchOpenCodeGoOnlyCycle(

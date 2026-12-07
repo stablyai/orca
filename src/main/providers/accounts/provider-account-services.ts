@@ -23,6 +23,7 @@ import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { resolveProviderUsagePolicy } from './provider-usage-policy'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import { normalizeMuseQuotaProbeSettings } from '../../../shared/agent-usage/rate-limits/muse-quota-probe-settings'
 
 export type ProviderAccountServices = {
   rateLimits: RateLimitService
@@ -235,6 +236,9 @@ export function createProviderAccountServices(
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  rateLimits.setMuseQuotaProbeSettingsResolver(() =>
+    normalizeMuseQuotaProbeSettings(store.getSettings().museQuotaProbe)
+  )
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
   let lastStatusBarVisible = initialUI?.statusBarVisible !== false

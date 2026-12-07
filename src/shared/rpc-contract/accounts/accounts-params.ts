@@ -152,6 +152,7 @@ export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
     'copilot',
     'opencode-go',
     'zcode',
+    'muse',
     'deepseek'
   ])
 )
@@ -165,6 +166,8 @@ export const ListAccountsParams = lazyZodSchema(() =>
     refreshStaleUsage: z.boolean().optional(),
     // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.
     refreshProvider: ExplicitUsageRefreshProvider.optional(),
+    // Explicit one-shot authorization for a low-cost Muse quota refresh probe when usage is missing or stale.
+    allowMuseQuotaProbe: z.boolean().optional(),
     displayedAccounts: z
       .array(z.enum(['claude', 'codex']))
       .max(2)
