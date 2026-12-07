@@ -62,19 +62,29 @@ enum JSONValue: Decodable {
 
 enum ProviderError: Error {
     case coded(String, String)
+    case accessibilityUntrusted(String)
 
     var code: String {
         switch self {
         case let .coded(code, _):
             return code
+        case .accessibilityUntrusted:
+            return "permission_denied"
         }
     }
 
     var message: String {
         switch self {
-        case let .coded(_, message):
+        case let .coded(_, message), let .accessibilityUntrusted(message):
             return message
         }
+    }
+
+    var isAccessibilityUntrusted: Bool {
+        if case .accessibilityUntrusted = self {
+            return true
+        }
+        return false
     }
 
     static let screenLocked = ProviderError.coded("screen_locked", SessionLockProbe.lockedMessage)
@@ -991,8 +1001,7 @@ final class Provider {
             }
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
-            throw ProviderError.coded(
-                "permission_denied",
+            throw ProviderError.accessibilityUntrusted(
                 "Accessibility permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to Orca Computer Use, then retry."
             )
         }
@@ -5116,15 +5125,15 @@ private final class SocketListener: @unchecked Sendable {
                     onSessionClaimed()
                 }
             }
-            let response = handleRequest(
+            let result = handleRequest(
                 provider: provider,
                 lock: providerLock,
                 request: request,
                 expectedToken: token,
                 authorizedPeer: authorizedPeer
             )
-            writeJSON(response, to: fd)
-            return true
+            writeJSON(result.response, to: fd)
+            return !result.closeSession
         }
     }
 
@@ -5335,7 +5344,37 @@ private func printPermissionStatus() {
 
 private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
 
-// Why: TCC judges the spawner's responsible app, so the probe and dev agents disclaim it to be judged as this helper.
+private func canStillDisclaimResponsibility() -> Bool {
+    guard getenv(selfResponsibleMarker) == nil else {
+        return false
+    }
+    typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
+    let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+    guard let responsibleSymbol = dlsym(defaultHandle, "responsibility_get_pid_responsible_for_pid"),
+          dlsym(defaultHandle, "responsibility_spawnattrs_setdisclaim") != nil
+    else {
+        return false
+    }
+    return unsafeBitCast(responsibleSymbol, to: ResponsiblePid.self)(getpid()) != getpid()
+}
+
+// Why: dev builds always disclaim (#51379); packaged/server agents disclaim only when the spawning
+// app lacks settled Accessibility trust while unlocked, preserving existing Orca.app grants.
+private func shouldAgentBecomeSelfResponsible(arguments: [String]) -> Bool {
+    if arguments.contains("--self-responsible") || getenv(selfResponsibleMarker) != nil {
+        return true
+    }
+    guard canStillDisclaimResponsibility(), !SessionLockProbe.isLocked() else {
+        return false
+    }
+    guard !accessibilityTrustedSettled() else {
+        return false
+    }
+    // Why: the screen can lock mid-settle, making a valid parent grant read as untrusted.
+    return !SessionLockProbe.isLocked()
+}
+
+// Why: TCC judges the spawner's responsible app, so the probe and eligible agents disclaim it to be judged as this helper.
 private func becomeSelfResponsible(required: Bool) {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
     typealias SetDisclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Bool) -> Int32
@@ -5374,24 +5413,38 @@ private func runStdio() {
     exit(13)
 }
 
+private struct RequestHandlingResult {
+    let response: Any
+    let closeSession: Bool
+}
+
 private func handleRequest(
     provider: Provider,
     lock: NSLock,
     request: Request,
     expectedToken: String?,
     authorizedPeer: Bool
-) -> Any {
+) -> RequestHandlingResult {
     if let expectedToken, request.token != expectedToken {
-        return ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "invalid computer-use agent token"]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "invalid computer-use agent token"]],
+            closeSession: false
+        )
     }
     if expectedToken != nil && !authorizedPeer {
-        return ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "computer-use agent peer is not authorized"]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "permission_denied", "message": "computer-use agent peer is not authorized"]],
+            closeSession: false
+        )
     }
     if request.method == "terminate" {
         DispatchQueue.main.async {
             NSApp.terminate(nil)
         }
-        return ["id": request.id, "ok": true, "result": ["ok": true]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": true, "result": ["ok": true]],
+            closeSession: false
+        )
     }
 
     do {
@@ -5402,11 +5455,23 @@ private func handleRequest(
             throw ProviderError.screenLocked
         }
         let result = try provider.handle(method: request.method, params: request.params ?? [:])
-        return ["id": request.id, "ok": true, "result": result]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": true, "result": result],
+            closeSession: false
+        )
     } catch let error as ProviderError {
-        return ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]]
+        // Why: a helper that stayed on its parent (started while locked, or parent grant later revoked)
+        // exits after an untrusted denial so the next request spawns a helper that can disclaim.
+        let closeSession = error.isAccessibilityUntrusted && canStillDisclaimResponsibility()
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": error.code, "message": error.message]],
+            closeSession: closeSession
+        )
     } catch {
-        return ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]]
+        return RequestHandlingResult(
+            response: ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]],
+            closeSession: false
+        )
     }
 }
 
@@ -5476,9 +5541,6 @@ let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> S
 }
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
-    if arguments.contains("--self-responsible") {
-        becomeSelfResponsible(required: false)
-    }
     guard arguments.count >= 2 else {
         fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
         exit(2)
@@ -5494,6 +5556,9 @@ if arguments.first == "--agent" {
     guard let token, !token.isEmpty else {
         fputs("orca-computer-use-macos --agent requires a non-empty --token-file\n", stderr)
         exit(2)
+    }
+    if shouldAgentBecomeSelfResponsible(arguments: arguments) {
+        becomeSelfResponsible(required: false)
     }
     runAgent(socketPath: arguments[1], token: token)
 } else if arguments.first == "--permissions" {
