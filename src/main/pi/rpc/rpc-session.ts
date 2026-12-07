@@ -99,6 +99,7 @@ export class PiRpcSession {
       lane: this.lane,
       generation,
       reattached: relayed?.reattached === true,
+      endedReplay: relayed?.agentExited === true,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -188,7 +189,7 @@ export class PiRpcSession {
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
       this.startup.run(this.resolvedLaunch, current)
     )
-    this.startup.assertLive(signal)
+    this.startup.assertLive(signal, this.endedBeforeAcquire)
     // Startup replies stay readable; journal pressure paces only later output.
     if (!this.publishedExit) {
       this.unbindReadingControl = this.input.events?.bindReadingControl?.(

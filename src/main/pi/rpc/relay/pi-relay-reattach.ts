@@ -52,37 +52,35 @@ export const piSessionKeptForQuit = (s: Pick<PiRpcSession, 'relayed' | 'openedLi
 export const piSessionRelayOpenWork = (
   s: PiRpcSession | undefined,
   rootWorking: boolean
-): Record<string, string[][]> | null =>
-  s
-    ? piRelayOpenWork({
-        turnRunning:
-          rootWorking || s.turns.working || s.turns.compaction.running || s.dialogs.hasPending,
-        subagents: s.dialogs.liveSubagents(),
-        commands: s.dialogs.liveCommands()
-      })
-    : null
+): Record<string, string[][]> | null => {
+  if (!s) {
+    return null
+  }
+  const active = !s.turns.settlingTurn && (rootWorking || s.turns.working)
+  return piRelayOpenWork({
+    turnRunning: active || s.turns.compaction.running || s.dialogs.hasPending,
+    subagents: s.dialogs.liveSubagents(),
+    commands: s.dialogs.liveCommands()
+  })
+}
 
 export async function piSessionKeptOutgrown(
   s: PiRpcSession | undefined,
   outdated: boolean,
   owesWork: () => Promise<boolean>
 ): Promise<boolean | 'pending' | undefined> {
-  const relayed = s?.openedLink && s.relayed?.reattached ? s.relayed : null
-  if (!relayed) {
+  const r = s?.openedLink && s.relayed?.reattached ? s.relayed : null
+  if (!r) {
     return undefined
   }
-  if (!relayed.freshOwed && !outdated) {
-    return relayed.child.replayAcked() ? undefined : false
+  if (!r.freshOwed && !outdated) {
+    return r.child.replayAcked() ? undefined : false
   }
   if (await owesWork()) {
     return false
   }
-  await settleRelayedReplay(relayed.child)
-  return relayed.child.replayAcked()
-    ? relayed.freshOwed || undefined
-    : relayed.freshOwed
-      ? 'pending'
-      : false
+  await settleRelayedReplay(r.child)
+  return r.child.replayAcked() ? r.freshOwed || undefined : r.freshOwed ? 'pending' : false
 }
 
 export function interpretReplayedPiPromptReply(
@@ -93,10 +91,8 @@ export function interpretReplayedPiPromptReply(
     return null
   }
   if (!parsed.data.success) {
-    return {
-      settle: true,
-      failure: piRpcFailureFact(parsed.data.error ?? 'Pi rejected the prompt', 'providerRejected')
-    }
+    const msg = parsed.data.error ?? 'Pi rejected the prompt'
+    return { settle: true, failure: piRpcFailureFact(msg, 'providerRejected') }
   }
   const { disposition, agentInvoked } = parsed.data.data ?? {}
   return disposition === 'handled' || agentInvoked === false ? { settle: true } : null
@@ -106,6 +102,7 @@ type ReattachHooks = {
   setState: (state: PiRpcState) => void
   setHistoryAnchor: (anchor: PiHistoryAnchor) => void
   assertLive: (signal: AbortSignal) => void
+  isCurrent: () => boolean
   wait: <T>(promise: Promise<T>, signal: AbortSignal) => Promise<T>
   notSignedIn: () => Error
 }
@@ -147,12 +144,8 @@ export async function reattachKeptPiSession(
     }
     return { link, reportedOptions: {} }
   }
-  const state = piRpcStateSchema.parse(
-    await wait(
-      connection.request('get_state', {}, { timeoutMs: REATTACH_GET_STATE_TIMEOUT_MS }),
-      signal
-    )
-  )
+  const req = connection.request('get_state', {}, { timeoutMs: REATTACH_GET_STATE_TIMEOUT_MS })
+  const state = piRpcStateSchema.parse(await wait(req, signal))
   assertLive(signal)
   if (state.model?.provider === 'unknown') {
     throw hooks.notSignedIn()
@@ -177,31 +170,28 @@ export async function reattachKeptPiSession(
   }
   hooks.setState(state)
   const active = !piRpcIdle(state)
-  const adopted = await adoptKeptTurn(
-    session,
-    work,
-    signal,
-    hooks,
-    active ? undefined : 'idle',
-    state.isCompacting
-  )
+  const mode = active ? undefined : 'idle'
+  const adopted = await adoptKeptTurn(session, work, signal, hooks, mode, state.isCompacting)
   assertLive(signal)
   release()
   if (!active && adopted !== null) {
     await wait(settleRelayedReplay(relayed.child), signal)
     assertLive(signal)
-    turns.interruptAdopted(adopted)
+    const settle = () => {
+      if (!connection.closed && hooks.isCurrent() && relayed.child.replayAcked()) {
+        turns.interruptAdopted(adopted)
+      }
+    }
+    if (relayed.child.replayAcked()) {
+      turns.interruptAdopted(adopted)
+    } else {
+      void relayed.child.settle().then(settle, () => undefined)
+    }
   }
   const model = state.model ? piModelOptionId(state.model.provider, state.model.id) : ''
   const effort = state.thinkingLevel
-  return {
-    link,
-    reportedOptions: {
-      model,
-      ...(effort ? { effort } : {}),
-      confirmed: [...(model ? ['model'] : []), ...(effort ? ['effort'] : [])]
-    }
-  }
+  const confirmed = [...(model ? ['model'] : []), ...(effort ? ['effort'] : [])]
+  return { link, reportedOptions: { model, ...(effort ? { effort } : {}), confirmed } }
 }
 
 async function adoptKeptTurn(
@@ -220,8 +210,10 @@ async function adoptKeptTurn(
   if (isStructuredAgentSessionCommandTurnId(turnId)) {
     const clientMessageId = turnId.slice('compact:'.length)
     const turn = structuredAgentSessionCommandTurn(clientMessageId)
-    const history = session.input.events?.journalHistory?.()
-    const read = history?.readInOrder((r) => r.itemDetail(turn.itemId)).catch(() => null)
+    const read = session.input.events
+      ?.journalHistory?.()
+      ?.readInOrder((r) => r.itemDetail(turn.itemId))
+      .catch(() => null)
     const saved = await hooks.wait(read ?? Promise.resolve(null), signal)
     hooks.assertLive(signal)
     if (saved?.body?.kind === 'turn' && saved.body.state === 'running') {
@@ -230,16 +222,14 @@ async function adoptKeptTurn(
     }
   } else {
     const part = providerTimelineTurnKeyPart(turnId)
-    const providerTurn =
-      part !== null && !part.includes('#')
-        ? (() => {
-            try {
-              return decodeURIComponent(part)
-            } catch {
-              return null
-            }
-          })()
-        : null
+    let providerTurn: string | null = null
+    if (part !== null && !part.includes('#')) {
+      try {
+        providerTurn = decodeURIComponent(part)
+      } catch {
+        providerTurn = null
+      }
+    }
     const userItem = work?.userItemId ?? work?.turnItemId ?? turnId
     const at = work?.startedAt ?? Date.now()
     if (providerTurn && session.lane.adoptTurn(providerTurn, userItem, at)) {

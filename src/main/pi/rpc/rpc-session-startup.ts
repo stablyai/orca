@@ -55,6 +55,7 @@ export class PiRpcSessionStartup {
           this.historyAnchor = anchor
         },
         assertLive: (current) => this.assertLive(current),
+        isCurrent: () => this.isCurrent(),
         wait: (promise, current) => this.wait(promise, current),
         notSignedIn: () => this.notSignedIn()
       })
@@ -141,6 +142,9 @@ export class PiRpcSessionStartup {
       )
       this.reportOptions(generation, adopted ? options.current : {}, catalogListing)
     }
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
     await this.readCommands()
   }
 
@@ -183,12 +187,12 @@ export class PiRpcSessionStartup {
     }
   }
 
-  assertLive(signal: AbortSignal): void {
+  assertLive(signal: AbortSignal, allowExited = false): void {
     const failure = this.failedCause()
-    if (failure) {
+    if (failure && !allowExited) {
       throw failure
     }
-    if (signal.aborted || this.connection.closed || !this.isCurrent()) {
+    if (signal.aborted || (!allowExited && this.connection.closed) || !this.isCurrent()) {
       throw new Error('Pi closed while starting')
     }
   }

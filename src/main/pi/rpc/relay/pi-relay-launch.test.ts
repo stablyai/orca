@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ import {
   trackPiProbeFolder
 } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
+import { PiRpcBackgroundWork } from '../background-work/rpc-background-work'
 import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { PiRpcSession } from '../rpc-session'
 import {
@@ -31,13 +32,7 @@ import {
 import { piSessionKeptOutgrown } from './pi-relay-reattach'
 
 const FILE = join(tmpdir(), 'pi-relay-test-session.jsonl')
-const idOf = (sessionId: string) => ({
-  sessionId,
-  workspaceId: 'ws-1',
-  hostId: 'local',
-  agent: 'pi' as const,
-  providerHandle: null
-})
+const noop = () => {}
 const prevLink = {
   linkId: 'p1',
   handle: { transport: 'jsonl-rpc' as const, agent: 'pi' as const, nativeId: FILE },
@@ -45,6 +40,8 @@ const prevLink = {
   mintedAtFence: 1,
   observedAt: 100
 }
+const idOf = (sessionId: string) =>
+  ({ sessionId, workspaceId: 'ws-1', hostId: 'local', agent: 'pi', providerHandle: null }) as const
 const launchOf = (over: Partial<PiRpcResolvedLaunch> = {}): PiRpcResolvedLaunch => ({
   command: 'pi',
   cwd: tmpdir(),
@@ -90,7 +87,7 @@ function makeReattached(
   const channel = {
     bind: (_id: string, sink: ProviderRelaySink) => {
       bound = sink
-      return () => {}
+      return noop
     },
     attach: async () => opts.attach(bound!),
     write: async (_id: string, data: string) => {
@@ -127,29 +124,28 @@ function makeReattached(
       replyPrefix = p
     }
   }
+  const events = {
+    appendItem: noop,
+    appendTombstone: noop,
+    publish: noop,
+    tryAppendTransition: (t: {
+      onResolved?: (a: [], b: { outcomes: [] }) => void
+      onPublished?: () => void
+    }) => {
+      transitions.push(t)
+      t.onResolved?.([], { outcomes: [] })
+      t.onPublished?.()
+      return { accepted: true as const }
+    }
+  }
   const session = new PiRpcSession(
-    {
-      identity: idOf(id),
-      fence: 2,
-      spawnToken: 't',
-      events: {
-        appendItem: () => {},
-        appendTombstone: () => {},
-        publish: () => {},
-        tryAppendTransition: (t) => {
-          transitions.push(t)
-          t.onResolved?.([], { outcomes: [] })
-          t.onPublished?.()
-          return { accepted: true }
-        }
-      }
-    },
+    { identity: idOf(id), fence: 2, spawnToken: 't', events },
     'gen-2',
     { command: 'pi', args: ['--mode', 'rpc'], cwd: tmpdir() },
     {
       logger: recordingStructuredAgentSessionLogger().logger,
-      onLifecycle: opts.onLifecycle ?? (() => {}),
-      onSettled: () => {},
+      onLifecycle: opts.onLifecycle ?? noop,
+      onSettled: noop,
       keptWork: async () => ({
         turnId: `p:${id}:run%3Agen-1%3A1`,
         turnItemId: 'turn-1',
@@ -168,56 +164,46 @@ function makeReattached(
 describe('Pi relay launch and reattach invariants', () => {
   afterEach(() => installProviderRelayRoute(null))
 
-  it('gates relay on typed dialogs, rewrites probe dir, and skips kept folders', async () => {
+  it('gates relay on typed dialogs, rewrites probe dir, and restores kept bridge', async () => {
     setAppEnvironment({
       getPath: () => tmpdir(),
       getAppPath: () => process.cwd(),
       getVersion: () => '1.4.292',
       isPackaged: () => false,
-      onWillQuit: () => {},
-      exit: () => {},
+      onWillQuit: noop,
+      exit: noop,
       getAppMetrics: () => []
     })
-    let env: Record<string, string> | undefined
-    let note: string | undefined
-    const req = async (m: string, p?: Record<string, unknown>) => {
-      if (m === 'probeProviderCwd') {
-        return { outcome: 'ok' }
-      }
-      if (m === 'relayList') {
-        return { relays: [] }
-      }
-      if (m !== 'relaySpawn') {
-        return m === 'relayAttach' ? attachOf() : {}
-      }
-      const s = p?.spec
-      const k = p?.keep
-      if (typeof s === 'object' && s !== null && 'env' in s) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spec.env is a string map.
-        env = s.env as Record<string, string>
-      }
-      if (typeof k === 'object' && k !== null && 'note' in k && typeof k.note === 'string') {
-        note = k.note
-      }
-      return { relayId: 'r-new', pid: 5555, daemonInstance: 'n1' }
-    }
+    let spawned: Record<string, unknown> | undefined
     const route = (typed: boolean) => {
+      const id = {
+        pid: 8888,
+        startedAtMs: 1,
+        launchNonce: 'n1',
+        providerRelay: true as const,
+        providerRelayKeep: true as const,
+        ...(typed ? { providerRelayTypedDialogs: true as const } : {})
+      }
+      const replies: Record<string, unknown> = {
+        probeProviderCwd: { outcome: 'ok' },
+        relayList: { relays: [] },
+        relayAttach: attachOf()
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test DaemonClient stub.
       const client = {
         isConnected: () => true,
         ensureConnected: async () => {},
         ensureConnectedWithin: async () => true,
-        getDaemonIdentity: () => ({
-          pid: 8888,
-          startedAtMs: 1,
-          launchNonce: 'n1',
-          providerRelay: true as const,
-          providerRelayKeep: true as const,
-          ...(typed ? { providerRelayTypedDialogs: true as const } : {})
-        }),
-        onEvent: () => () => {},
-        onConnectionClosed: () => () => {},
-        request: req
+        getDaemonIdentity: () => id,
+        onEvent: () => noop,
+        onConnectionClosed: () => noop,
+        request: async (m: string, p?: Record<string, unknown>) => {
+          if (m !== 'relaySpawn') {
+            return replies[m] ?? {}
+          }
+          spawned = p
+          return { relayId: 'r-new', pid: 5555, daemonInstance: 'n1' }
+        }
       } as unknown as DaemonClient
       installProviderRelayRoute({
         current: async () => client,
@@ -227,9 +213,8 @@ describe('Pi relay launch and reattach invariants', () => {
       })
     }
     const probes = mkdtempSync(join(tmpdir(), 'pi-probes-'))
-    const launch = launchOf({
-      backgroundWork: { extension: '/ext.ts', directory: join(probes, `${process.pid}-abc123`) }
-    })
+    const bg = { extension: '/ext.ts', directory: join(probes, `${process.pid}-abc123`) }
+    const launch = launchOf({ backgroundWork: bg })
     const spec = { command: 'pi', args: ['--mode', 'rpc'], cwd: tmpdir(), env: {} }
     const run = (id: string, managedExtensionsEnabled?: boolean) =>
       launchRelayedPiAgent(
@@ -237,30 +222,43 @@ describe('Pi relay launch and reattach invariants', () => {
         launch,
         spec
       )
-    try {
-      route(false)
-      expect(await run('v70')).toBeNull()
-      route(true)
-      const relayed = await run('v72', true)
-      expect(relayed).not.toBeNull()
-      expect(env?.[PI_BACKGROUND_WORK_DIR_ENV]).toBe(join(probes, '8888-abc123'))
-      expect(parsePiLaunchNote(note)).toEqual({
-        key: piLaunchKey(launch, true),
-        probeFolder: '8888-abc123'
+    route(false)
+    expect(await run('v70')).toBeNull()
+    route(true)
+    const relayed = await run('v72', true)
+    expect(relayed).not.toBeNull()
+    const dumped = JSON.stringify(spawned)
+    const keptDir = join(probes, '8888-abc123')
+    expect(dumped).toContain(keptDir)
+    expect(dumped).toContain(PI_BACKGROUND_WORK_DIR_ENV)
+    expect(parsePiLaunchNote(dumped.match(/"note":"([^"]+)"/)?.[1])).toEqual({
+      key: piLaunchKey(launch, true),
+      probeFolder: '8888-abc123'
+    })
+    mkdirSync(keptDir)
+    mkdirSync(join(probes, '99999999-dead'))
+    await reclaimAbandonedProbeFolders(probes)
+    expect([existsSync(keptDir), existsSync(join(probes, '99999999-dead'))]).toEqual([true, false])
+    const bw = new PiRpcBackgroundWork(keptDir)
+    const st = (statusText: string) =>
+      bw.receive({
+        type: 'extension_ui_request',
+        method: 'setStatus',
+        statusKey: 'orca-background-work',
+        statusText
       })
-      mkdirSync(join(probes, '8888-abc123'))
-      mkdirSync(join(probes, '99999999-dead'))
-      await reclaimAbandonedProbeFolders(probes)
-      expect(existsSync(join(probes, '8888-abc123'))).toBe(true)
-      expect(existsSync(join(probes, '99999999-dead'))).toBe(false)
-      trackPiProbeFolder(relayed?.probeDirectory, false)
-      await relayed?.managed.close()
-    } finally {
-      rmSync(probes, { recursive: true, force: true })
-    }
+    st('answer:inst-1:old-nonce:idle')
+    const probe = bw.confirmIdle()
+    await vi.waitFor(() => expect(readdirSync(keptDir).length).toBeGreaterThan(0))
+    st(`answer:inst-1:${readdirSync(keptDir)[0]!.split('.')[1]!}:idle`)
+    expect(await probe).toBe('idle')
+    bw.end()
+    trackPiProbeFolder(relayed?.probeDirectory, false)
+    await relayed?.managed.close()
+    rmSync(probes, { recursive: true, force: true })
   })
 
-  it('interrupts missed-event idle turn, handles exited relay, and guards stale open', async () => {
+  it('interrupts missed-event turn, settles exited relay, and guards stale open', async () => {
     let seq = 0
     const m = makeReattached('miss', {
       attach: () => attachOf(),
@@ -278,15 +276,20 @@ describe('Pi relay launch and reattach invariants', () => {
     await m.session.close()
 
     const lifecycle: StructuredAgentSessionLifecycleEvent[] = []
-    const msg = { role: 'assistant', content: [{ type: 'text', text: 'Final' }], timestamp: 99 }
     const e = makeReattached('end', {
       agentExited: true,
       onLifecycle: (ev) => lifecycle.push(ev),
       attach: (sink) => {
-        sink.line('relayData', 3, JSON.stringify({ type: 'message_end', message: msg }))
-        sink.line('relayData', 4, JSON.stringify({ type: 'agent_end' }))
+        const msg = { role: 'assistant', content: [{ type: 'text', text: 'Final' }], timestamp: 99 }
+        const frames = [
+          { type: 'message_end', message: msg },
+          { type: 'turn_end' },
+          { type: 'agent_end' },
+          { type: 'agent_settled' }
+        ]
+        frames.forEach((f, i) => sink.line('relayData', i + 3, JSON.stringify(f)))
         sink.exit({ code: 0, signal: null })
-        return attachOf({ replayThroughSeq: 4, exit: { code: 0, signal: null } })
+        return attachOf({ replayThroughSeq: 6, exit: { code: 0, signal: null } })
       }
     })
     await e.relayed.child.start(2)
@@ -295,7 +298,7 @@ describe('Pi relay launch and reattach invariants', () => {
       expect(lifecycle.some((ev) => ev.type === 'ended' && ev.endedBeforeAcquire)).toBe(true)
     )
     expect(e.writes).toEqual([])
-    expect(e.text()).toContain('Final')
+    expect(e.text()).toContain('"state":"completed"')
 
     let current = true
     const st = makeReattached('stale', {

@@ -40,6 +40,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly retiring = new Set<Promise<void>>()
   private readonly retiringHistory = new Set<Promise<void>>()
   private readonly endings = new AgentSessionStartEndings()
+  private readonly ended = new Map<string, string>()
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -101,6 +102,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         () => this.sessions.get(id)?.generation === generation
       )
       this.sessions.set(id, session)
+      void (session.endedBeforeAcquire ? this.ended.set(id, generation) : this.ended.delete(id))
       piStart.watchPiStartExit(session, input, this.endings)
       this.starts.track(attempt, session.connection)
       if (releaseAdmission) {
@@ -174,9 +176,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     id,
     at
   ) => piStart.awaitPiStoppedRequestEnd(this.sessions.get(id), id, at, this.deps.logger)
-  routePromptCancel(): { kind: 'dismiss' } {
-    return { kind: 'dismiss' }
-  }
+  routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
   dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) =>
     this.session(input.sessionId, input.fence).dialogs.respond(
       input.itemId,
@@ -225,16 +225,15 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     owes
   ) => piSessionKeptOutgrown(this.sessions.get(id), outdated, owes)
   endedBeforeAcquire = (id: string, generation: string): boolean =>
-    this.sessions.get(id)?.generation === generation &&
-    this.sessions.get(id)?.endedBeforeAcquire === true
+    this.ended.get(id) === generation
   heldSends = (id: string): ReadonlySet<string> | undefined => this.sessions.get(id)?.heldSends
   startupEnding = (id: string, generation: string) => this.endings.get(id, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
-  holdsLiveProviderProcess(id: string, generation: string): boolean {
+  holdsLiveProviderProcess = (id: string, generation: string): boolean => {
     const s = this.sessions.get(id)
     return s?.generation === generation && !s.endedBeforeAcquire && !s.connection.closed
   }
-  closeSession(id: string): Promise<boolean> {
+  closeSession = (id: string): Promise<boolean> => {
     this.endings.retire(id)
     return this.close(id, true)
   }
@@ -280,6 +279,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   }
   async closeAll(): Promise<void> {
     this.endings.clear()
+    this.ended.clear()
     await Promise.all([
       this.atRestCommands?.closeAll?.(),
       ...[...this.sessions.keys()].map((id) =>

@@ -1,12 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '@stablyai/playwright-test'
@@ -22,23 +14,22 @@ import {
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../global-teardown'
 
-const STUB_SCRIPT = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'structured-pi-stub.cjs')
+const STUB = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'structured-pi-stub.cjs')
 
 function createPiStubBin() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'orca-pi-keepalive-e2e-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-pi-keepalive-e2e-'))
   const binDir = path.join(dir, 'bin')
-  const sessionDir = path.join(dir, 'sessions')
+  const sessions = path.join(dir, 'sessions')
   const logFile = path.join(dir, 'pi-stub.jsonl')
-  mkdirSync(binDir, { recursive: true })
-  mkdirSync(sessionDir, { recursive: true })
+  fs.mkdirSync(binDir, { recursive: true })
+  fs.mkdirSync(sessions, { recursive: true })
   const isWin = process.platform === 'win32'
   const wrapperPath = path.join(binDir, isWin ? 'pi.cmd' : 'pi')
-  const body = isWin
-    ? `@echo off\r\n"${process.execPath}" "${STUB_SCRIPT}" "${logFile}" "${sessionDir}" %*\r\n`
-    : `#!/bin/sh\nexec "${process.execPath}" "${STUB_SCRIPT}" "${logFile}" "${sessionDir}" "$@"\n`
-  writeFileSync(wrapperPath, body)
+  const cmd = `"${process.execPath}" "${STUB}" "${logFile}" "${sessions}"`
+  const body = isWin ? `@echo off\r\n${cmd} %*\r\n` : `#!/bin/sh\nexec ${cmd} "$@"\n`
+  fs.writeFileSync(wrapperPath, body)
   if (!isWin) {
-    chmodSync(wrapperPath, 0o755)
+    fs.chmodSync(wrapperPath, 0o755)
   }
   return { dir, logFile, binDir, wrapperPath }
 }
@@ -46,25 +37,17 @@ function createPiStubBin() {
 type StubEvent = { pid: number; event: string; confirmed?: boolean }
 
 function readStubEvents(logFile: string): StubEvent[] {
-  if (!existsSync(logFile)) {
-    return []
-  }
-  return readFileSync(logFile, 'utf8')
-    .trim()
+  const raw = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim() : ''
+  return raw
     .split('\n')
     .filter(Boolean)
     .flatMap((line) => {
       const r: unknown = JSON.parse(line)
-      if (
-        typeof r === 'object' &&
-        r !== null &&
-        'pid' in r &&
-        typeof r.pid === 'number' &&
-        'event' in r &&
-        typeof r.event === 'string'
-      ) {
-        const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
-        return [{ pid: r.pid, event: r.event, confirmed: ok }]
+      if (typeof r === 'object' && r !== null && 'pid' in r && 'event' in r) {
+        if (typeof r.pid === 'number' && typeof r.event === 'string') {
+          const ok = 'confirmed' in r && typeof r.confirmed === 'boolean' ? r.confirmed : undefined
+          return [{ pid: r.pid, event: r.event, confirmed: ok }]
+        }
       }
       return []
     })
@@ -117,7 +100,6 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       })
     }
     await assertMidTurn(chat)
-
     const piPid = readStubEvents(stub.logFile).find((e) => e.event === 'start')?.pid
     expect(piPid).toBeDefined()
     expect(readStubEvents(stub.logFile).filter((e) => e.event === 'start')).toHaveLength(1)
@@ -154,6 +136,6 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoPath)
-    rmSync(stub.dir, { recursive: true, force: true })
+    fs.rmSync(stub.dir, { recursive: true, force: true })
   }
 })

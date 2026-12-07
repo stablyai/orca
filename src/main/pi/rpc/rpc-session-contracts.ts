@@ -33,6 +33,7 @@ export type PiRpcTurnDeps = {
   diagnostic?: (error: unknown) => void
   prepareStateObservation?: () => (state: PiRpcState) => void
   reattached?: boolean
+  endedReplay?: boolean
 }
 
 export type PiRpcKeptWork = {

@@ -73,6 +73,10 @@ export class PiRpcTurns {
     })
   }
 
+  get settlingTurn(): boolean {
+    return this.settling
+  }
+
   get holdsDispatch(): boolean {
     return this.delivery.holdsDispatch
   }
@@ -162,7 +166,7 @@ export class PiRpcTurns {
         this.refreshUsage()
         break
       case 'agent_end':
-        if (this.active && this.adopted) {
+        if (this.active && this.adopted === 'idle' && !this.deps.endedReplay) {
           this.commandCompleted()
         }
         break
@@ -242,7 +246,7 @@ export class PiRpcTurns {
   }
 
   commandCompleted(): void {
-    if (this.active && this.adopted === 'ended') {
+    if (this.deps.endedReplay) {
       this.finish()
       return
     }
@@ -301,7 +305,7 @@ export class PiRpcTurns {
   }
 
   private refreshUsage(): void {
-    if (this.adopted === 'ended') {
+    if (this.deps.endedReplay) {
       return
     }
     void this.deps
