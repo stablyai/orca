@@ -89,8 +89,20 @@ describe('switch-on main surface persisted-leaf lookup perf contract (1,846 leav
         const pty: RuntimePtyWorktreeRecord = {
           ptyId,
           worktreeId: ws,
+          connectionId: null,
+          runtimeSessionOwned: false,
+          isWsl: null,
+          wslDistro: null,
           connected: true,
+          disconnectedAt: null,
           incarnationId: `inc-${i}`,
+          launchConfig: null,
+          launchToken: null,
+          launchIncarnationId: null,
+          launchAgent: null,
+          launchCommandAgent: null,
+          agentSessionOwners: [],
+          foregroundAgent: null,
           lastOutputAt: null,
           lastExitCode: null,
           lastExitCause: null,
@@ -109,10 +121,16 @@ describe('switch-on main surface persisted-leaf lookup perf contract (1,846 leav
           waitBlockedAt: null,
           lastAgentStatus: null,
           lastAgentStatusObservedLive: false,
+          lastAgentStatusStartedAtEpochMs: null,
+          lastAgentStatusRichInvalidatedAtEpochMs: null,
           lastOscTitle: null,
           lastOscTitleAt: null,
+          lastOscTitleEpochMs: null,
           managementTitle: null,
-          managementTitleAt: null
+          managementTitleAt: null,
+          controllerTitle: null,
+          title: null,
+          titleUpdatedAt: null
         }
         ptys.set(ptyId, pty)
         paneCandidates.setPty(pty)

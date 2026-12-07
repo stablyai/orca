@@ -58,8 +58,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         leavesForId: (id) => this.terminalIdentity.paneCandidates.leavesForId(id),
         ...(ORCA_LAYOUT_OWNER_IS_MAIN
           ? {
-              ptysForPane: (pane: string) =>
-                mainSurfacesPtysForPane(this, pane) ?? this.ptysById.keys()
+              ptysForPane: (pane: string) => mainSurfacesPtysForPane(this, pane)
             }
           : {
               paneOf: (pty: Parameters<typeof this.paneOfPty>[0]) => this.paneOfPty(pty),
