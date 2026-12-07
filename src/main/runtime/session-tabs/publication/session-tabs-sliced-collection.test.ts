@@ -58,6 +58,20 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     this.mobileSessionTabsByWorktree.delete(worktreeId)
     this.notifyMobileSessionTabsRemoved(worktreeId)
   }
+
+  stallSenderPublicationQueue(): () => void {
+    let release!: () => void
+    const blocker = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.spyOn(this.agentProjections.senders, 'withPreparedPublication').mockImplementationOnce(
+      async (consume) => {
+        await blocker
+        return consume()
+      }
+    )
+    return release
+  }
 }
 
 async function createRuntime(): Promise<SlicedCollectionRuntime> {
@@ -127,6 +141,8 @@ describe('sliced session-tabs frame collection', () => {
     expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(['repo::/wt-1', 'repo::/wt-2'])
     expect(reply.snapshots[0]?.tabs[0]?.title).toBe('Updated mid-slice')
     expect(reply.snapshots[0]?.snapshotVersion).toBe(2)
+    // Only the 1 changed worktree is re-projected; unchanged wt-2 is reused (3 initial + 1 redo).
+    expect(runtime.projectedCount).toBe(4)
   })
 
   it('replays mid-slice updates and removals after subscribeAll census using start sequence', async () => {
@@ -177,5 +193,25 @@ describe('sliced session-tabs frame collection', () => {
     ).rejects.toThrow('client_disconnected')
 
     expect(runtime.projectedCount).toBe(1)
+  })
+
+  it('constructs zero frames when canceled while waiting behind a stalled sender publication queue', async () => {
+    const runtime = await createRuntime()
+    const release = runtime.stallSenderPublicationQueue()
+    const controller = new AbortController()
+
+    const pending = listSessionTabsInventory({
+      runtime,
+      clientKind: 'mobile',
+      requestId: 'req-stalled-queue',
+      signal: controller.signal
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    controller.abort()
+
+    await expect(pending).rejects.toThrow('client_disconnected')
+    expect(runtime.projectedCount).toBe(0)
+    release()
   })
 })

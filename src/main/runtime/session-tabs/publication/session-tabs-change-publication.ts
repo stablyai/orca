@@ -129,6 +129,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
     return await collectSlicedMobileSessionTabsFrames({
       readSnapshots,
+      readCurrentSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
       readChangeSequence: () => this.mobileSessionTabsChangeSequence,
       projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot),
       finalize: (baseFrames) => {
@@ -149,6 +150,9 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
           }
         }
       },
+      waitBeforeCollect: includeAgentSenders
+        ? () => this.agentProjections.senders.withPreparedPublication(() => undefined, false)
+        : undefined,
       withSyncTail: (consume) =>
         includeAgentSenders
           ? this.agentProjections.senders.withPreparedPublication(consume)
