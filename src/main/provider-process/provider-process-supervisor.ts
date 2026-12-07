@@ -51,36 +51,31 @@ const exitWithSpawnFailure = (error, thrown) => {
   try { require('node:fs').writeSync(2, ${JSON.stringify(PROVIDER_SPAWN_FAILURE_MARKER)} + JSON.stringify(report) + '\\n') } catch {}
   process.exit(127)
 }
-// Orca opens the report channel only when it will keep the group's identity. Linux children
-// inherit its fd, so /dev/null takes that slot and only this pid holds the channel.
+// Orca opens extra fds only for the supervisor; /dev/null shields those slots from the provider child.
 const reports = typeof process.send === 'function'
-const reportShield = reports ? require('node:fs').openSync('/dev/null', 'r') : null
+const ownerFd = Number.isInteger(spec.ownerDeathFd) && spec.ownerDeathFd >= 3 ? spec.ownerDeathFd : null
+const shield = reports || ownerFd !== null ? require('node:fs').openSync('/dev/null', 'r') : null
+const extraStdio = shield === null ? [] : Array.from(
+  { length: Math.max(reports ? 1 : 0, (ownerFd ?? 2) - 2) },
+  (_, i) => ((i + 3 === 3 && reports) || i + 3 === ownerFd ? shield : 'ignore')
+)
 let child
 try {
-  child = spawn(providerCommand, providerArgs, {
-    cwd: spec.cwd,
-    env: childEnv,
-    stdio: ['pipe', 'pipe', 'pipe', ...(reportShield === null ? [] : [reportShield])],
-    detached: true
-  })
+  child = spawn(providerCommand, providerArgs, { cwd: spec.cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe', ...extraStdio], detached: true })
 } catch (error) {
-  // Node throws most spawn failures (ENOEXEC, ENOTDIR, ...) rather than emitting them.
   exitWithSpawnFailure(error, true)
 }
-// With the group's identity in Orca, a SIGKILL of this pid cannot orphan the group.
+if (shield !== null) { try { require('node:fs').closeSync(shield) } catch {} }
 if (reports) {
-  try { require('node:fs').closeSync(reportShield) } catch {}
   const disconnect = () => { try { process.disconnect() } catch {} }
-  try {
-    if (child.pid) process.send({ pgid: child.pid }, disconnect)
-    else disconnect()
-  } catch { disconnect() }
+  try { if (child.pid) process.send({ pgid: child.pid }, disconnect); else disconnect() } catch { disconnect() }
 }
-let timer
-let ownerShutdownTimer
-let settling = false
-let sigtermGraceCut = false
-let providerExited = false
+let timer, ownerPipe, ownerShutdownTimer
+let settling = false, sigtermGraceCut = false, providerExited = false
+const closeOwnerWatch = () => {
+  if (timer) { clearInterval(timer); timer = null }
+  if (ownerPipe) { try { ownerPipe.destroy() } catch {} ownerPipe = null }
+}
 const providerGroupExists = () => {
   if (!child.pid) return false
   try {
@@ -116,7 +111,7 @@ const finishWithProviderOutcome = (code, signal) => {
 const stopProviderGroup = (receivedSignal) => {
   if (settling) return
   settling = true
-  clearInterval(timer)
+  closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
   try { process.kill(-child.pid, 'SIGTERM') } catch {}
   // A one-shot's helpers die with it once it has exited; a session's keep the grace to clean up.
@@ -164,25 +159,34 @@ const drainProviderOutput = () => {
 const reapProviderExit = async (code, signal) => {
   if (settling) return
   settling = true
-  clearInterval(timer)
+  closeOwnerWatch()
   if (ownerShutdownTimer) clearTimeout(ownerShutdownTimer)
   if (!(await reapOwnedProviderGroup())) return process.exit(1)
   await drainProviderOutput()
   finishWithProviderOutcome(code, signal)
 }
 // An owner that is gone gets the close its owner would have asked for, made here on its behalf.
-timer = setInterval(() => {
-  if (!ownerGone()) return
-  clearInterval(timer)
+const onOwnerGone = () => {
+  if (settling) return
+  closeOwnerWatch()
   process.stdin.unpipe(child.stdin)
   try { child.stdin.end() } catch {}
   // A one-shot's stdin end was its request, so only a stop is left to ask for.
   if (spec.lifetime === 'one-shot' || spec.closeRequest !== 'stdin-end') return stopProviderGroup(null)
   scheduleOwnerShutdown()
-}, 100)
-timer.unref()
+}
+if (ownerFd !== null) {
+  try {
+    ownerPipe = new (require('node:net').Socket)({ fd: ownerFd, readable: true, writable: false })
+    ownerPipe.unref()
+    for (const ev of ['end', 'close', 'error']) ownerPipe.once(ev, onOwnerGone)
+    ownerPipe.resume()
+    if (ownerGone()) onOwnerGone()
+  } catch { ownerPipe = null }
+}
+if (!ownerPipe) { timer = setInterval(() => { if (ownerGone()) onOwnerGone() }, 100); timer.unref() }
 child.once('error', (error) => {
-  clearInterval(timer)
+  closeOwnerWatch()
   exitWithSpawnFailure(error, false)
 })
 child.once('exit', (code, signal) => {
@@ -204,6 +208,8 @@ export type ProviderSupervisorOptions = {
   closeRequest?: ProviderCloseRequest
   /** The process the supervisor serves; it must be the supervisor's parent. */
   ownerPid?: number
+  /** Pipe fd held open by the owner so owner death fires EOF without polling. */
+  ownerDeathFd?: number
   /** The native owner's path, for a host that cannot resolve app resources itself. */
   ownerExecutable?: string
   stdinEndGraceMs?: number
@@ -236,6 +242,7 @@ export function supervisedPosixLaunch(
   {
     cwd = launch.cwd ?? process.cwd(),
     ownerPid = process.pid,
+    ownerDeathFd,
     lifetime = 'session',
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
@@ -258,6 +265,7 @@ export function supervisedPosixLaunch(
     JSON.stringify({
       cwd,
       ownerPid,
+      ownerDeathFd,
       lifetime,
       closeRequest,
       stdinEndGraceMs,

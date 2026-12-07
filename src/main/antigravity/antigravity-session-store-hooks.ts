@@ -16,7 +16,6 @@ import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 import {
   antigravityCanonicalAppDataDir,
-  deleteAntigravitySessionSlot,
   prepareAntigravitySessionStore,
   resolveAntigravitySessionSlot
 } from './antigravity-session-store'
@@ -73,6 +72,10 @@ export async function prepareAntigravityCopySlot(input: {
     (await fs
       .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db`))
       .then((st) => st.isFile())
+      .catch(() => false)) &&
+    !(await fs
+      .lstat(join(parentSlot, 'conversations', `${input.providerSessionId}.db.migrating`))
+      .then(() => true)
       .catch(() => false))
   const slotSessionId = input.targetSessionId ?? `copy-${randomUUID()}`
   const { appDataArg, slotDir } = resolveAntigravitySessionSlot(
@@ -80,21 +83,16 @@ export async function prepareAntigravityCopySlot(input: {
     slotSessionId,
     input.geminiDir
   )
-  await prepareAntigravitySessionStore({
-    dataDirectory: input.dataDirectory,
-    sessionId: slotSessionId,
-    geminiDir: input.geminiDir,
-    canonicalAppDataDir: canonical,
-    isOrcaOwnedHome: input.isOrcaOwnedHome,
-    userHome: input.userHome,
-    isGoogleLogin: input.isGoogleLogin,
-    clearOverrideAuthState: input.clearOverrideAuthState,
-    resumeNativeId: input.providerSessionId,
-    sourceSlotDir: parentHasDb ? parentSlot : canonical,
-    moveSource: false,
-    assertCurrent: input.assertCurrent,
-    platform: plat
-  })
+  const existedBefore = Boolean(
+    input.targetSessionId &&
+    (await fs
+      .lstat(slotDir)
+      .then(() => true)
+      .catch(() => false))
+  )
+  const existingConvFiles = existedBefore
+    ? new Set(await fs.readdir(join(slotDir, 'conversations')).catch(() => []))
+    : null
   let finalized = false
   const removeParentCopy = async () => {
     if (!isSafeAntigravityConversationId(input.providerSessionId)) {
@@ -102,7 +100,7 @@ export async function prepareAntigravityCopySlot(input: {
     }
     const base = join(slotDir, 'conversations', `${input.providerSessionId}.db`)
     await Promise.all([
-      ...['', '-wal', '-shm', '-journal'].map((s) =>
+      ...['', '-wal', '-shm', '-journal', '.migrating'].map((s) =>
         fs.rm(`${base}${s}`, { force: true }).catch(() => undefined)
       ),
       fs
@@ -110,13 +108,55 @@ export async function prepareAntigravityCopySlot(input: {
         .catch(() => undefined)
     ])
   }
+  const cleanup = async () => {
+    if (!input.targetSessionId) {
+      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
+      return
+    }
+    if (finalized) {
+      return
+    }
+    if (!existedBefore || existingConvFiles?.size === 0) {
+      await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
+      return
+    }
+    await removeParentCopy()
+    const currentFiles = await fs.readdir(join(slotDir, 'conversations')).catch(() => [])
+    await Promise.all(
+      currentFiles
+        .filter((name) => !existingConvFiles?.has(name))
+        .map((name) =>
+          fs.rm(join(slotDir, 'conversations', name), { force: true }).catch(() => undefined)
+        )
+    )
+  }
+  try {
+    await prepareAntigravitySessionStore({
+      dataDirectory: input.dataDirectory,
+      sessionId: slotSessionId,
+      geminiDir: input.geminiDir,
+      canonicalAppDataDir: canonical,
+      isOrcaOwnedHome: input.isOrcaOwnedHome,
+      userHome: input.userHome,
+      isGoogleLogin: input.isGoogleLogin,
+      clearOverrideAuthState: input.clearOverrideAuthState,
+      resumeNativeId: input.providerSessionId,
+      sourceSlotDir: parentHasDb ? parentSlot : canonical,
+      moveSource: false,
+      assertCurrent: input.assertCurrent,
+      platform: plat
+    })
+  } catch (error) {
+    await cleanup().catch(() => undefined)
+    throw error
+  }
   return {
     args: ['--app-data-dir', appDataArg],
     slotDir,
     finalize: async (copiedSessionId: string) => {
-      finalized = true
       if (input.targetSessionId) {
         await removeParentCopy()
+        finalized = true
         return
       }
       await fs.mkdir(join(canonical, 'conversations'), { recursive: true, mode: 0o700 })
@@ -128,17 +168,9 @@ export async function prepareAntigravityCopySlot(input: {
         plat,
         input.assertCurrent
       )
+      finalized = true
     },
-    cleanup: async () => {
-      if (!input.targetSessionId) {
-        await deleteAntigravitySessionSlot(input.dataDirectory, slotSessionId, {
-          userHome: input.userHome,
-          platform: plat
-        })
-      } else if (!finalized) {
-        await removeParentCopy()
-      }
-    }
+    cleanup
   }
 }
 

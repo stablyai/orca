@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -398,5 +399,53 @@ describe('antigravity per-chat session store', () => {
     expect(await readFile(join(canonical, 'conversations', `${cliConv}.db`), 'utf8')).toBe(
       'cli-copy-db'
     )
+
+    // Uncommitted .migrating parent slot falls back to authoritative canonical DB.
+    const migConv = '44444444-6007-4ca0-8b42-e3223c31ac7b'
+    await writeFile(join(parentSlot, 'conversations', `${migConv}.db`), 'stale-slot-db')
+    await writeFile(join(parentSlot, 'conversations', `${migConv}.db.migrating`), '1')
+    await writeFile(join(canonical, 'conversations', `${migConv}.db`), 'canonical-fresh-db')
+    const migFork = await prepareAntigravityCopySlot({
+      dataDirectory: dataDir,
+      sourceSessionId: 'chat-parent',
+      targetSessionId: 'chat-mig-child',
+      providerSessionId: migConv,
+      geminiDir,
+      isOrcaOwnedHome: false,
+      userHome,
+      isGoogleLogin: true,
+      clearOverrideAuthState: false
+    })
+    expect(await readFile(join(migFork.slotDir, 'conversations', `${migConv}.db`), 'utf8')).toBe(
+      'canonical-fresh-db'
+    )
+    // Failed fork removes staged parent DB plus any partial child DB written before abort.
+    await writeFile(join(migFork.slotDir, 'conversations', `${childConv}.db`), 'orphan-child-db')
+    await migFork.cleanup()
+    await expect(lstat(migFork.slotDir)).rejects.toThrow()
+
+    // Aborted copy preparation leaves no leaked slot directory or credential copy.
+    await writeFile(join(canonical, 'antigravity-oauth-token'), JSON.stringify({ access: 'tok' }))
+    const beforeSlots = new Set(await readdir(join(dataDir, 'agy-sessions')))
+    let checks = 0
+    await expect(
+      prepareAntigravityCopySlot({
+        dataDirectory: dataDir,
+        sourceSessionId: 'chat-parent',
+        providerSessionId: parentConv,
+        geminiDir,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false,
+        assertCurrent: () => {
+          checks += 1
+          if (checks >= 2) {
+            throw new Error('aborted-mid-prep')
+          }
+        }
+      })
+    ).rejects.toThrow('aborted-mid-prep')
+    expect(new Set(await readdir(join(dataDir, 'agy-sessions')))).toEqual(beforeSlots)
   })
 })
