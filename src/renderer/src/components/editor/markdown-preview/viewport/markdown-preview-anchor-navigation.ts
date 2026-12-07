@@ -2,7 +2,7 @@ import { elementScroll, type Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../render-tree/markdown-preview-plugins'
 
-export { getMarkdownAnchorScrollTop as getMarkdownPreviewAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll'
+export { getMarkdownAnchorScrollTop as getMarkdownPreviewAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll-top'
 
 function decodeMarkdownPreviewAnchor(rawAnchor: string): string {
   try {

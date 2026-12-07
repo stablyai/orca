@@ -1,6 +1,6 @@
 import type { Editor, EditorEvents } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
-import { getMarkdownAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll'
+import { getMarkdownAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll-top'
 
 type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
