@@ -26133,16 +26133,6 @@
       "showLinked_other": "显示 {{count}} 个关联的审查和任务",
       "linkedCount_other": "已关联 {{count}} 项",
       "labels": "标签：{{labels}}",
-      "peek": {
-        "closed": "已关闭",
-        "open": "开放",
-        "merged": "已合并",
-        "draft": "草稿",
-        "failing": "失败",
-        "running": "待处理",
-        "cancelled": "已取消",
-        "passing": "通过"
-      },
       "addEmoji": "添加表情符号",
       "addEmojiTooltip": "添加表情符号（或输入 :）",
       "noEmojiFound": "未找到表情符号"

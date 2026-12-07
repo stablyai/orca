@@ -102,6 +102,19 @@ describe('removeTomlMcpServers', () => {
     )
   })
 
+  it('keeps comments after the last removed table but not multiline value lines', () => {
+    const trailing = '\n# [mcp_servers.old]\n# command = "old"\n\n# vim: ft=toml\n'
+    for (const eol of ['\n', '\r\n']) {
+      const config = `model = "o3"\n\n[mcp_servers.x]\ncommand = "x"\n${trailing}`
+      expect(remove(config.replaceAll('\n', eol), 'x')).toBe(
+        `model = "o3"\n${trailing}`.replaceAll('\n', eol)
+      )
+    }
+    const script = '[mcp_servers.x]\nscript = """\n# step\n#"""\n'
+    expect(remove(`a = 1\n\n${script}\n[b]\nc = 2\n`, 'x')).toBe('a = 1\n\n[b]\nc = 2\n')
+    expect(remove(`a = 1\n\n${script}`, 'x')).toBe('a = 1\n')
+  })
+
   it('refuses a server inside an inline root table', () => {
     expect(remove('mcp_servers = { x = { command = "x" } }\n', 'x')).toBeNull()
   })

@@ -128,3 +128,130 @@ export const linearHover = defineFixture({
   interact: hover('[data-workspace-reference-stack="linear"]')
 })
 export const prHoverNarrow = defineFixture({ ...prHover, width: 200 })
+
+const MULTI_PR_SEED = {
+  id: 'rh-multi-pr',
+  name: 'cleanup-folder-struct',
+  agents: [],
+  lastActivityMinutesAgo: 5
+}
+const MULTI_PR_SPECS = [
+  {
+    number: 33004,
+    title: 'refactor: colocate remote workspace sync handlers under host-scoped modules',
+    state: 'merged' as const,
+    status: 'success' as const
+  },
+  {
+    number: 33024,
+    title: 'refactor: colocate remote terminal lifecycle helpers and clean up barrel exports',
+    state: 'merged' as const,
+    status: 'success' as const
+  },
+  {
+    number: 33390,
+    title: 'refactor: group mobile sidebar navigation and workspace card presentation',
+    state: 'open' as const,
+    status: 'failure' as const
+  },
+  {
+    number: 33482,
+    title: 'refactor(native-chat): group streaming tool call renderers by domain',
+    state: 'open' as const,
+    status: 'pending' as const
+  },
+  {
+    number: 33497,
+    title: 'refactor: group native chat composer attachments and draft persistence',
+    state: 'open' as const,
+    status: 'success' as const
+  },
+  {
+    number: 33566,
+    title: 'refactor: group PTY binary framing and reconnect recovery helpers',
+    state: 'draft' as const,
+    status: 'neutral' as const
+  },
+  {
+    number: 33586,
+    title: 'refactor: group renderer sidebar workspace-card hover and metadata badges',
+    state: 'merged' as const,
+    status: 'success' as const
+  },
+  {
+    number: 33665,
+    title: 'refactor(renderer): group source-control diff toolbar and review controls',
+    state: 'merged' as const,
+    status: 'success' as const
+  }
+]
+const multiPrWorktree: Worktree = {
+  ...makeWorktree(MULTI_PR_SEED, now),
+  linkedItems: MULTI_PR_SPECS.map((spec) => ({
+    provider: 'github' as const,
+    type: 'pr' as const,
+    number: spec.number,
+    url: `https://github.com/example/sample/pull/${spec.number}`
+  }))
+}
+
+function setupMultiPr(): void {
+  seedWorkspaces([MULTI_PR_SEED], now)
+  const stub: Pick<AppState, 'fetchHostedReviewForBranch'> = {
+    fetchHostedReviewForBranch: async () => null
+  }
+  useAppStore.setState(stub)
+  const hostedReviewCache = Object.fromEntries(
+    MULTI_PR_SPECS.map((spec, index) => {
+      const item = multiPrWorktree.linkedItems![index]
+      const key = getWorkspaceReferenceRequest(item, multiPrWorktree, REPO).key
+      return [
+        key,
+        {
+          fetchedAt: now,
+          data: {
+            provider: 'github' as const,
+            number: spec.number,
+            title: spec.title,
+            url: item.url!,
+            state: spec.state,
+            status: spec.status,
+            updatedAt: new Date(now).toISOString(),
+            mergeable: 'MERGEABLE' as const
+          }
+        }
+      ]
+    })
+  )
+  useAppStore.setState((state) => ({
+    settings: state.settings
+      ? {
+          ...state.settings,
+          experimentalNewWorktreeCardStyle: true,
+          experimentalWorktreeCardV2: true,
+          worktreeCardDetailsRow: true
+        }
+      : null,
+    repos: [REPO],
+    worktreeCardProperties: ['status', 'pr', 'linear-issue', 'comment'],
+    worktreesByRepo: { [REPO.id]: [multiPrWorktree] },
+    hostedReviewCache
+  }))
+}
+
+export const multiPrHover = defineFixture({
+  width: 280,
+  setup: setupMultiPr,
+  render: () => (
+    <div className="bg-worktree-sidebar py-1.5 pb-[29rem] text-worktree-sidebar-foreground">
+      <WorktreeCard
+        worktree={multiPrWorktree}
+        repo={REPO}
+        hideRepoBadge
+        isActive={false}
+        flushSurface
+      />
+    </div>
+  ),
+  interact: hover('[data-worktree-title-pr-slot]')
+})
