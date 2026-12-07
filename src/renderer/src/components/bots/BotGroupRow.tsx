@@ -7,7 +7,7 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -19,30 +19,15 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
-import {
-  botGroupFoldMark,
-  type BotGroupMemberSignals
-} from '../../../../shared/bots/bot-sidebar-group-rows'
 import { BotSidebarRow } from './BotSidebarRow'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
-import { BotGroupFoldToggle } from './BotGroupFoldToggle'
-import { BotRowHostIcon } from './BotRow'
-import { useBotHostLabel } from './use-bot-host-label'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
     botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
-
-/** Set for a group with members listed: its fold strip, which unfolds them under its row. */
-export type BotGroupRowFold = {
-  open: boolean
-  /** What its listed members are up to, for the folded strip and the name. */
-  signals: BotGroupMemberSignals
-  onToggle: () => void
-}
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({
@@ -53,9 +38,7 @@ export function BotGroupRow({
   onOpen,
   onManageMembers,
   onDelete,
-  dragHandle = false,
-  dropTarget = false,
-  fold = null
+  dragHandle = false
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -66,17 +49,14 @@ export function BotGroupRow({
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
-  /** A dragged bot is over the row and would join the group on drop. */
-  dropTarget?: boolean
-  fold?: BotGroupRowFold | null
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
   const status = useAppStore((state) => selectGroupStatus(state, group))
-  const hostLabel = useBotHostLabel(group.hostId)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -96,12 +76,8 @@ export function BotGroupRow({
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
-      // A member's unread bolds the group's name, open or folded.
-      titleUnread={home.isUnread || (fold?.signals.unread ?? false)}
       isActive={isActive}
-      expanded={fold ? fold.open : undefined}
       dragHandle={dragHandle}
-      dropTarget={dropTarget}
       onOpen={() => {
         void openBotGroup(group)
           .then(onOpen)
@@ -118,29 +94,8 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={botRowLineAge(line, now)}
-      line={
-        <BotRowLineView
-          line={line}
-          unread={home.isUnread}
-          now={now}
-          leading={hostLabel ? <BotRowHostIcon label={hostLabel} /> : null}
-        />
-      }
-      trailing={
-        fold ? (
-          <BotGroupFoldToggle
-            groupName={group.name}
-            open={fold.open}
-            mark={botGroupFoldMark({
-              open: fold.open,
-              roomWorking: status === 'working',
-              members: fold.signals
-            })}
-            onToggle={fold.onToggle}
-          />
-        ) : null
-      }
+      age={botRowLineAge(line, now, intlLocale)}
+      line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}

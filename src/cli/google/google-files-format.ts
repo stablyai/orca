@@ -13,8 +13,9 @@ import type {
 } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
-import { accountFlag, formatWhen } from './google-read-format'
+import { accountFlag, formatWhenWithYear } from './google-read-format'
 
 const KINDS: Record<string, string> = {
   'application/vnd.google-apps.document': 'Doc',
@@ -26,18 +27,13 @@ const KINDS: Record<string, string> = {
 
 const kind = (mimeType: string) => KINDS[mimeType] ?? mimeType.replace(/^application\/(vnd\.)?/, '')
 
-const size = (bytes: number) => {
-  const kilobytes = Math.ceil(bytes / 1024)
-  return kilobytes < 1024 ? `${kilobytes} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
 function fileLine(file: DriveFileSummary): string {
   return [
     file.id,
     inlineUntrusted(file.name, 120),
     kind(file.mimeType),
-    ...(file.modifiedAt !== undefined ? [`modified ${formatWhen(file.modifiedAt)}`] : []),
-    ...(file.size !== undefined ? [size(file.size)] : []),
+    ...(file.modifiedAt !== undefined ? [`modified ${formatWhenWithYear(file.modifiedAt)}`] : []),
+    ...(file.size !== undefined ? [formatFileSize(file.size)] : []),
     ...(file.owner ? [`owner ${inlineUntrusted(file.owner, 120)}`] : [])
   ].join(' · ')
 }
@@ -81,7 +77,9 @@ export function formatDriveRead(view: DriveReadView): string {
   const about = [
     `Name: ${view.file.name}`,
     ...(view.file.owner ? [`Owner: ${view.file.owner}`] : []),
-    ...(view.file.modifiedAt !== undefined ? [`Modified: ${formatWhen(view.file.modifiedAt)}`] : [])
+    ...(view.file.modifiedAt !== undefined
+      ? [`Modified: ${formatWhenWithYear(view.file.modifiedAt)}`]
+      : [])
   ]
   return [
     capToolOutput(

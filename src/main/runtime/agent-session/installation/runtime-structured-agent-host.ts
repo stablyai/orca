@@ -1,5 +1,10 @@
-import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
-import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
+import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
+import type { AgentSessionRecordStoreLocation } from '../records/agent-session-record-store-slot'
+import {
+  localAgentSessionRecordStoreLocation,
+  startLocalAgentSessionRecordStoreOpen,
+  type AgentSessionRecordStoreStartupOpen
+} from '../records/local-agent-session-record-store-startup-open'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
@@ -26,24 +31,51 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources } from './usage-limit-account-usage'
+import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
+import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
+import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import {
+  automaticAccountSwitchAfter,
+  type AutomaticAccountSwitchProvider
+} from '../../../../shared/settings/host-owned-settings'
+import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
+import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
+import type {
+  AccountSwitchSettings,
+  AccountSwitchStatePatch
+} from '../../../providers/accounts/automatic-account-switch'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchProvider
+} from '../../../providers/accounts/automatic-switch-adapter'
+import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
+import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
-/** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
-function withSavedAccounts(
-  sources: ReturnType<typeof usageLimitAccountSources>,
-  readAntigravityChatAuth: () => unknown
-) {
-  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
-    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
-  })
-  return {
-    ...sources,
-    ...accounts,
-    accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
-  }
-}
+type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
+type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+  /** The bots every record-store open of this runtime titles teammates' Homes by. */
+  protected readonly teammateHomeBots: TeammateHomeBots = () => this.store?.getBots?.() ?? []
+
+  /** The local record store as every opener of this runtime opens it. */
+  protected recordStoreLocation(): AgentSessionRecordStoreLocation {
+    return localAgentSessionRecordStoreLocation(
+      this.legacyStructuredSessionTabIds,
+      this.teammateHomeBots
+    )
+  }
+
+  /** Starts the saved-chat open early; the next startup restoration consumes this attempt. */
+  beginStructuredAgentSessionStartupOpen(
+    maintenanceAfter: Promise<void>,
+    open?: AgentSessionRecordStoreStartupOpen
+  ): void {
+    this.structuredAgentSessionStartupOpen =
+      open ?? startLocalAgentSessionRecordStoreOpen(this.recordStoreLocation(), maintenanceAfter)
+  }
+
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
@@ -52,12 +84,15 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
   }
 
-  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
+  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
-      // Resolve plain folder workspaces as well as git worktrees.
-      resolveWorkspacePath: async (workspaceId) =>
-        (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
+      resolveWorkspacePath: async (workspaceId) => {
+        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
+        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
+      },
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>
@@ -75,6 +110,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+      bindClaudeRateLimits: (home, accountId) =>
+        this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
@@ -89,22 +126,139 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
-    return {
-      isEnabled: () =>
-        this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
-      subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
-      isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
-      ...withSavedAccounts(
-        usageLimitAccountSources({
-          rateLimits: () => this.accounts.usageRateLimits(),
-          settings: () => this.requireStore().getSettings(),
-          // The last capture: this runs every sweep pass and must not start a login shell.
-          shellEnvironment: () => hostShellEnvironment(true),
-          shellEnvironmentRevision: hostShellEnvironmentRevision,
-          claudeLaunchEnv: (settings) => this.structuredAgentLaunchEnv('claude', settings)
-        }),
-        () => this.requireStore().getSettings().antigravityChatAuth
+    const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
+    let agyHost = process.platform !== 'linux'
+    if (process.platform === 'linux') {
+      void isWslGuestProcessAsync().then((wsl) => {
+        agyHost = !wsl
+      })
+    }
+    const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
+    const sources = usageLimitAccountSources({
+      rateLimits: () => this.accounts.usageRateLimits(),
+      settings,
+      shellEnvironment: () => hostShellEnvironment(true),
+      shellEnvironmentRevision: hostShellEnvironmentRevision,
+      claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
+    })
+    const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
+      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
+        .filter(([, until]) => Number.isFinite(until) && until > now)
+        .map(([key]) => key)
+        .sort()
+        .join(',')
+      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
+    }
+    const managedAdapter = (
+      provider: OrderedAccountProvider,
+      label: string
+    ): AutomaticSwitchAdapter => ({
+      provider,
+      label,
+      after: () => automaticAccountSwitchAfter(settings(), provider),
+      idle: () => this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
+      stateKey: (now) => stateKey(provider, now),
+      switch: async (input) => {
+        const selection = this.accounts.hostAccountSelection(provider)
+        if (!selection?.accountMutationIdle()) {
+          return
+        }
+        const store = this.requireStore()
+        const [
+          { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit },
+          { structuredSessionRecoveryOptions }
+        ] = await Promise.all([
+          import('../../../providers/accounts/automatic-account-switch'),
+          import('../lifecycle/structured-session-recovery-options')
+        ])
+        return switchAccountAfterLimit(
+          { ...input, provider },
+          {
+            lane: MANAGED_ACCOUNT_LANES[provider],
+            settings,
+            saveState: (patch: AccountSwitchStatePatch) => {
+              store.updateSettings?.(patch)
+            },
+            rateLimits: this.accounts.usageRateLimits(),
+            now: Date.now,
+            launchEnv: () => ({
+              ...process.env,
+              ...this.structuredAgentLaunchEnv(provider, settings())
+            }),
+            launchHome: (record) =>
+              this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
+            transcript: async (record, env, assertCurrent) => {
+              const cache = transcripts.get(record) ?? {}
+              transcripts.set(record, cache)
+              const recovery = await structuredSessionRecoveryOptions(record, env, {
+                cache,
+                resolveWorkspacePath: async (id) =>
+                  (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
+                assertCurrent
+              })
+              return recovery.transcriptPath
+            },
+            canPrepare: selection.accountMutationIdle,
+            select: (id, beforeCommit) => selection.selectHostAccountIfIdle(id, beforeCommit)
+          }
+        )
+      }
+    })
+    const antigravityAdapter: AutomaticSwitchAdapter = {
+      provider: 'antigravity',
+      label: 'Antigravity',
+      after: () => (agyHost ? automaticAccountSwitchAfter(settings(), 'antigravity') : Infinity),
+      idle: () => true,
+      stateKey: (now) => stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
+      holdsAcquire: true,
+      switch: async (input) => {
+        const store = this.requireStore()
+        if (!agyHost || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+          return
+        }
+        const rateLimits = this.accounts.usageRateLimits()
+        const { switchAntigravityAfterLimit } =
+          await import('../../../providers/accounts/automatic-antigravity-account-switch')
+        return switchAntigravityAfterLimit(input, {
+          runtime: {
+            requireStore: () => store,
+            getUsageRateLimits: () => rateLimits,
+            onAntigravityAccountSwitched: (change) => this.onAntigravityAccountSwitched(change)
+          },
+          settings,
+          saveState: (patch: AccountSwitchStatePatch) => {
+            store.updateSettings?.(patch)
+          },
+          flushState: () =>
+            store.flushPendingOrThrowAsync!({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            }),
+          launchEnvironment: (value) =>
+            resolveHostStructuredAgentLaunchEnvironment('antigravity', value, true),
+          now: Date.now
+        })
+      }
+    }
+    const automaticSwitchAdapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> =
+      new Map(
+        [
+          managedAdapter('claude', 'Claude'),
+          managedAdapter('codex', 'Codex'),
+          antigravityAdapter
+        ].map((adapter) => [adapter.provider, adapter])
       )
+    return {
+      isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
+      isAccountSwitchingEnabled: () => true,
+      subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
+      isWorkspaceAsleep: (workspaceId, hostId) =>
+        hostId === undefined
+          ? this.isWorktreeTerminalSleepHeld(workspaceId)
+          : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
+      automaticSwitchAdapters,
+      ...accountSources
     }
   }
 
@@ -133,39 +287,19 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   ): void
 
   declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
-
   abstract refreshStructuredConversationTabTitle(
-    ...args: Parameters<
-      OrcaRuntimeWithPruneMobileSessionTabGroupLayout['refreshStructuredConversationTabTitle']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithPruneMobileSessionTabGroupLayout['refreshStructuredConversationTabTitle']
-  >
-
+    ...args: Parameters<TabGroupLayout['refreshStructuredConversationTabTitle']>
+  ): ReturnType<TabGroupLayout['refreshStructuredConversationTabTitle']>
   abstract resolveStructuredAgentAccountHome(
-    ...args: Parameters<
-      OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['resolveStructuredAgentAccountHome']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['resolveStructuredAgentAccountHome']
-  >
-
+    ...args: Parameters<CreateSupport['resolveStructuredAgentAccountHome']>
+  ): ReturnType<CreateSupport['resolveStructuredAgentAccountHome']>
   abstract resolveStructuredAgentLaunchAccountHome(
-    ...args: Parameters<
-      OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['resolveStructuredAgentLaunchAccountHome']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['resolveStructuredAgentLaunchAccountHome']
-  >
-
+    ...args: Parameters<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
+  ): ReturnType<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
   abstract prepareStructuredAgentLaunchAccountHome(
-    ...args: Parameters<
-      OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['prepareStructuredAgentLaunchAccountHome']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithGetStructuredAgentSessionCreateSupport['prepareStructuredAgentLaunchAccountHome']
-  >
-
+    ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
+  abstract codexSystemDefaultHomeSelected(): boolean
   protected abstract assertStructuredChatAcquireAdmissible(
     record: AgentSessionRecord
   ): Promise<void>

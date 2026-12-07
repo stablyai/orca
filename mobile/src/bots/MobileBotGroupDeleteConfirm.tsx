@@ -1,25 +1,30 @@
 import { useState } from 'react'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
 import { botFailureMessage } from './bot-failure-message'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { clearClosedBotGroupThreads } from './use-closed-bot-group-threads'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
 /** Asks before deleting `group` on its host, drops its rooms' drafts, then runs `onDeleted`; a drawer,
  *  as the page has no alerts. */
 export function MobileBotGroupDeleteConfirm({
   client,
-  hostId,
+  draftHostId,
+  executionHost,
   group,
   onClose,
   onDeleted,
   onError
 }: {
   client: RpcClient
-  hostId: string
+  /** The paired host used in local draft keys; the client owns deletion on the execution host. */
+  draftHostId: string
+  executionHost?: ExecutionHostId
   /** The group to ask about; null keeps the drawer closed. */
   group: Pick<BotGroup, 'id' | 'name' | 'threads'> | null
   onClose: () => void
@@ -50,8 +55,11 @@ export function MobileBotGroupDeleteConfirm({
           .then((reply) => {
             groupDelete.interpret(reply)
             for (const room of [group.id, ...(group.threads ?? []).map((thread) => thread.id)]) {
-              closeMobileNativeChatTabDraft(mobileBotGroupDraftKey(hostId, group.id, room))
+              closeMobileNativeChatTabDraft(
+                mobileBotGroupDraftKey(draftHostId, group.id, room, executionHost)
+              )
             }
+            void clearClosedBotGroupThreads(draftHostId, group.id, executionHost)
             onDeleted()
           })
           .catch((error: unknown) => onError(botFailureMessage(error) ?? String(error)))

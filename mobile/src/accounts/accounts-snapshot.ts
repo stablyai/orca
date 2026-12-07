@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { translate } from '../i18n/mobile-i18n'
 
-const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-const AccountIdSchema = z.string().min(1)
+export const TimestampSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const AccountIdSchema = z.string().min(1)
 
 const RateLimitWindowSchema = z
   .object({
@@ -42,11 +42,36 @@ const ManagedUsageReadingAccountSchema = UsageReadingAccountSchema.extend({
   accountId: AccountIdSchema
 })
 
+const AntigravityUsageAccountSchema = z.object({
+  id: AccountIdSchema.nullable(),
+  email: z.string().nullable()
+})
+
 const UsageMetadataSchema = z
   .object({
     readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
     attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
-    authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined)
+    authFailureAccount: ManagedUsageReadingAccountSchema.optional().catch(undefined),
+    // Malformed stamps stay present as unattributed so callers never treat them as legacy unstamped readings.
+    account: AntigravityUsageAccountSchema.optional().catch({ id: null, email: null }),
+    unverifiableOwner: z.boolean().optional().catch(true),
+    unsupportedUsage: z.boolean().optional().catch(undefined)
+  })
+  .passthrough()
+
+const PrepaidBalanceEntrySchema = z
+  .object({
+    currencyCode: z.string().min(1),
+    total: z.number().finite(),
+    granted: z.number().finite(),
+    toppedUp: z.number().finite()
+  })
+  .passthrough()
+
+const PrepaidAccountBalanceSchema = z
+  .object({
+    available: z.boolean(),
+    entries: z.array(PrepaidBalanceEntrySchema)
   })
   .passthrough()
 
@@ -58,6 +83,7 @@ export const ProviderRateLimitsSchema = z
     weekly: RateLimitWindowSchema.nullable(),
     fableWeekly: RateLimitWindowSchema.nullable().optional(),
     monthly: RateLimitWindowSchema.nullable().optional(),
+    prepaidBalance: PrepaidAccountBalanceSchema.nullable().optional().catch(undefined),
     buckets: z
       .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
       .optional(),
@@ -70,7 +96,7 @@ export const ProviderRateLimitsSchema = z
   .passthrough()
 
 // The slots that carry accounts; their exact identity is checked against the slot below.
-const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
+export const AccountProviderRateLimitsSchema = ProviderRateLimitsSchema.extend({
   provider: z.enum(['claude', 'codex'])
 })
 
@@ -87,6 +113,7 @@ const AntigravityAccountUsageSchema = z
   .object({
     accountId: AccountIdSchema,
     email: z.string().nullable(),
+    displayName: z.string().optional(),
     active: z.boolean(),
     selected: z.boolean().optional(),
     rateLimits: ProviderRateLimitsSchema.nullable()

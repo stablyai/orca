@@ -18,35 +18,6 @@ export const PINNED_GROUP_KEY = 'pinned'
 
 export const BOTS_GROUP_KEY = 'bots'
 
-/** Bot groups start folded and one unfolds at a time, so this key marks the open one, not a fold. */
-export const BOT_GROUP_OPEN_KEY_PREFIX = 'bot-group-open:'
-
-export function getBotGroupOpenKey(groupEntryKey: string): string {
-  return `${BOT_GROUP_OPEN_KEY_PREFIX}${groupEntryKey}`
-}
-
-/** The one unfolded bot group's entry key among saved folds; null while every group is folded. */
-export function findOpenBotGroupId(collapsedGroups: Iterable<string>): string | null {
-  for (const key of collapsedGroups) {
-    if (key.startsWith(BOT_GROUP_OPEN_KEY_PREFIX)) {
-      return key.slice(BOT_GROUP_OPEN_KEY_PREFIX.length)
-    }
-  }
-  return null
-}
-
-/** The saved folds to flip so `groupEntryKey` alone is open, or every group folds if it was. */
-export function botGroupOpenToggleKeys(
-  collapsedGroups: ReadonlySet<string>,
-  groupEntryKey: string
-): string[] {
-  const wanted = getBotGroupOpenKey(groupEntryKey)
-  const stale = [...collapsedGroups].filter(
-    (key) => key.startsWith(BOT_GROUP_OPEN_KEY_PREFIX) && key !== wanted
-  )
-  return [...stale, wanted]
-}
-
 /** The whole Projects section, foldable while the Bots section sits above it. */
 export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 

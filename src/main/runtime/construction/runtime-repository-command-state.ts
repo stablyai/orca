@@ -1,6 +1,9 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { runtimeVisibleRepos } from '../workspaces/catalog/runtime-visible-catalog'
 import { createScopedWorktreeReads } from '../workspaces/catalog/scoped-worktree-row-resolution'
@@ -95,6 +98,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
 
   abstract notifyBranchRenamed(repoId: string): void
+  abstract assertNoLiveChildWorker(ids: string | readonly string[], hostId?: ExecutionHostId): void
 
   /** Remote views consume raw bytes even with a hidden desktop; resync daemon marks so those streams are never thinned. */
   onRemoteTerminalViewPresenceChanged: ((ptyId: string) => void) | null = null
@@ -262,17 +266,23 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected readonly clientHostedBrowserRows = new ClientHostedBrowserRowPublisher({
-    listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(this).listPages(worktreeId),
+    listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(this).pagesOf(worktreeId),
     getClientPage: (browserPageId) => getRuntimeBrowserPageRegistry(this).getPage(browserPageId),
     hasLivePlacement: (browserPageId) =>
       getBrowserHostLeaseRegistry(this).getPlacement(browserPageId) !== undefined,
     resolveDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
+    isOwnerDevice: (pairedDeviceId) => this.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const notifier = this.notifier
       const send = notifier?.clientHostedBrowserRowsChanged
       return send ? (event) => send.call(notifier, event) : null
     }
   })
+
+  /** Host rows follow which computers are the owner's: re-read once pairing loads or devices change. */
+  republishClientHostedBrowserRows(): void {
+    this.clientHostedBrowserRows.publishAll()
+  }
 
   protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
 }

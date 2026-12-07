@@ -186,7 +186,7 @@ export async function openCodexStructuredSession(
         }
       : undefined
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator
+    (keptRunning || rebuilt) && translator && !opened.ephemeral
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -220,6 +220,7 @@ export async function openCodexStructuredSession(
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
+    ...(opened.ephemeral ? { ephemeral: true as const } : {}),
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,

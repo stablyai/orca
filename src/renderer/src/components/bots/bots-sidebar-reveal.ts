@@ -48,9 +48,8 @@ export function useBotsSidebarReveal(
   listRef: React.RefObject<HTMLDivElement | null>,
   listShown: boolean,
   entries: readonly { id: string; home: { id: string } }[],
-  /** Runs as a request starts, with the row it reveals: a search hiding the list ends, and a
-   *  folded group holding the row unfolds, so the revealed row shows. */
-  beforeReveal: (entryKey: string) => void
+  /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
+  beforeReveal: () => void
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
@@ -211,7 +210,7 @@ export function useBotsSidebarReveal(
       if (target.section !== 'bots') {
         return
       }
-      beforeRevealRef.current(target.entryKey)
+      beforeRevealRef.current()
       const store = useAppStore.getState()
       const toUnfold = new Set<string>([BOTS_GROUP_KEY])
       const wanted = wantedDepth(target)

@@ -45,6 +45,7 @@ function MobileRichMarkdownEditorWebInner({
   editable,
   onChange,
   onOpenLink,
+  onOpenFile,
   loadImageSource,
   formatRowBottom,
   onEditingChange
@@ -110,6 +111,7 @@ function MobileRichMarkdownEditorWebInner({
     onChange,
     onFormatStateChange: setFormatState,
     onOpenLink: openLink,
+    onOpenFile,
     transport
   })
 

@@ -14,6 +14,7 @@ import {
   splitOrcaJournalSessionPath
 } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { agentArgTerminatorIndex } from '../../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
@@ -243,9 +244,11 @@ export function parseResumeInvocations(command: string): ResumeInvocation[] {
   const invocations: ResumeInvocation[] = []
   for (const words of shellCommands(command)) {
     const program = commandProgramIndex(words)
+    const args = words.slice(program + 1)
     for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
       const history = registration.sessionHistory
-      const invocation = history.parseResumeArgs(words.slice(program + 1))
+      const terminator = agentArgTerminatorIndex(registration.definition.agent, args)
+      const invocation = history.parseResumeArgs(args.slice(0, terminator))
       if (invocation) {
         invocations.push({ ...invocation, provider: registration.definition.agent, history })
       }

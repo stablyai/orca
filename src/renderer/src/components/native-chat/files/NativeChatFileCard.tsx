@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 
@@ -6,19 +6,42 @@ import { cn } from '@/lib/class-names'
 export type NativeChatFileCardAction = {
   label: string
   tooltip: string
-  onOpen: () => void
+  onOpen: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
 /**
  * One file a chat message carries: a type badge, its name and a meta line; clicking opens it. `row` is the
  * dense turn-summary line; `card` is the two-line attachment card. Without an action it is inert.
  */
+export const NativeChatUploadProgressBar = ({
+  progress,
+  className,
+  label
+}: {
+  progress: number
+  className: string
+  label: string
+}) => (
+  <span
+    role="progressbar"
+    aria-label={label}
+    aria-valuenow={progress}
+    className={cn('overflow-hidden rounded-full bg-muted/85', className)}
+  >
+    <span
+      className="block h-full bg-primary transition-[width] duration-150"
+      style={{ width: `${Math.max(4, progress)}%` }}
+    />
+  </span>
+)
+
 export function NativeChatFileCard({
   variant,
   path,
   name,
   detail,
   meta,
+  progress,
   action
 }: {
   variant: 'row' | 'card'
@@ -27,6 +50,7 @@ export function NativeChatFileCard({
   /** The directory shown after the name in a row. */
   detail?: string
   meta: ReactNode
+  progress?: number
   action: NativeChatFileCardAction | null
 }): React.JSX.Element {
   const row = variant === 'row'
@@ -51,6 +75,13 @@ export function NativeChatFileCard({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>
           <span className="truncate text-xs">{meta}</span>
+          {progress !== undefined ? (
+            <NativeChatUploadProgressBar
+              progress={progress}
+              label={name}
+              className="mt-1 block h-1 w-full"
+            />
+          ) : null}
         </span>
       )}
     </>

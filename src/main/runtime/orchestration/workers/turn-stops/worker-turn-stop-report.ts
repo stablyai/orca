@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
+import { shortHash } from '../../db/messages/short-hash'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
@@ -10,8 +10,9 @@ import type {
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import { describeApprovalClosed } from './worker-approval-text'
-import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
+import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
@@ -95,6 +96,10 @@ export type WorkerRequestError = {
   kind?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
+  /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
+  autoContinued?: true
+  /** Orca already used this Dispatch's one automatic continuation; this recurrence escalates for coordinator action. */
+  autoContinueExhausted?: true
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
   /** What the coordinator's mail carries about the failed request. */
@@ -176,17 +181,7 @@ export function sendWorkerReport(
   stored: () => void = () => {}
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const subject = stop.approval
-    ? 'Worker is waiting for permission'
-    : stop.requestError?.usageLimit?.stalledSince !== undefined
-      ? 'Worker is still on its usage limit'
-      : stop.requestError?.kind === 'usageLimitReached'
-        ? 'Worker hit its usage limit'
-        : stop.startEvidence?.mailNotice
-          ? "Worker's mailbox notice may not have been submitted"
-          : stop.startEvidence?.continuePrompt
-            ? "Worker's continue prompt may not have been submitted"
-            : WORKER_STOP_SUBJECTS[stop.reason]
+  const subject = describeStopSubject(stop)
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -256,7 +251,8 @@ function mailWorkerReport(
           coordinatorApprovals: deps.coordinatorApprovals?.() === true
         })
       }),
-      payload: { taskId: dispatch.task_id, ...payload }
+      payload: { taskId: dispatch.task_id, ...payload },
+      ...(stop.requestError?.autoContinued ? { notice: true as const } : {})
     },
     (handle, type) => woken.push([handle, type])
   )
@@ -278,7 +274,14 @@ function relayWorkerReport(
     dispatchId: attachment.dispatch_id,
     coordinatorApprovals: deps.coordinatorApprovals?.() === true
   })
-  return relayWorkerMail(db, attachment, { id, from: stop.from, subject, body, payload })
+  return relayWorkerMail(db, attachment, {
+    id,
+    from: stop.from,
+    subject,
+    body,
+    payload,
+    ...(stop.requestError?.autoContinued ? { notice: true as const } : {})
+  })
 }
 
 /** Queues worker mail for its Run home, which imports it into the coordinator's Run and wakes it. */
@@ -292,7 +295,7 @@ export function relayWorkerMail(
     direction: 'to_home',
     kind: 'escalation',
     messageId: mail.id,
-    payload: JSON.stringify({
+    payload: stringifyRedactedPayload({
       from: mail.from,
       subject: mail.subject,
       body: mail.body,
@@ -300,7 +303,7 @@ export function relayWorkerMail(
       priority: mail.notice ? 'normal' : 'high',
       threadId: null,
       // Relayed payloads travel as strings, as a worker's own `send` relays them.
-      payload: JSON.stringify({ taskId: attachment.task_id, ...mail.payload })
+      payload: stringifyRedactedPayload({ taskId: attachment.task_id, ...mail.payload })
     })
   })
   return true
@@ -316,10 +319,6 @@ export function failedLeadTurnFence(since: number): string {
 
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
-}
-
-function shortHash(parts: unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

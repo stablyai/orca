@@ -48,7 +48,6 @@ export function collectMarkdownDocuments(
     const filenameDecoder = new RipgrepFilenameDecoder((error) => finish(error), windowsOutput)
     const documents: MarkdownDocument[] = []
     const budget = createMarkdownDocumentListingBudget()
-    let carry = ''
     let stderr = ''
     let settled = false
     const finish = (error?: Error): void => {
@@ -68,7 +67,6 @@ export function collectMarkdownDocuments(
       child.stdout?.on('error', ignoreLateError)
       child.stderr?.on('error', ignoreLateError)
       signal?.removeEventListener('abort', onAbort)
-      carry = ''
       if (error) {
         if (child.pid !== undefined) {
           try {
@@ -99,11 +97,10 @@ export function collectMarkdownDocuments(
       if (decoded === null) {
         return
       }
-      carry += decoded
       let start = 0
       let end: number
-      while ((end = carry.indexOf('\0', start)) !== -1) {
-        const path = carry.slice(start, end)
+      while ((end = decoded.indexOf('\0', start)) !== -1) {
+        const path = decoded.slice(start, end)
         if (Buffer.byteLength(path) > MARKDOWN_DOCUMENT_LISTING_MAX_PATH_BYTES) {
           finish(new MarkdownDocumentListingCapacityError())
           return
@@ -127,10 +124,6 @@ export function collectMarkdownDocuments(
         }
         start = end + 1
       }
-      carry = carry.slice(start)
-      if (Buffer.byteLength(carry) > MARKDOWN_DOCUMENT_LISTING_MAX_PATH_BYTES) {
-        finish(new MarkdownDocumentListingCapacityError())
-      }
     }
     const onClose = (code: number | null, signal: NodeJS.Signals | null): void => {
       if (isRipgrepMissingCwdExit(code)) {
@@ -143,10 +136,11 @@ export function collectMarkdownDocuments(
       ) {
         finish(new Error(`Markdown document listing failed (${signal ?? code}): ${stderr.trim()}`))
       } else {
-        if (!filenameDecoder.finish()) {
+        const lastName = filenameDecoder.finish()
+        if (lastName === null) {
           return
         }
-        finish(carry ? new Error('Incomplete path in Markdown document listing') : undefined)
+        finish(lastName ? new Error('Incomplete path in Markdown document listing') : undefined)
       }
     }
     const timer = setTimeout(

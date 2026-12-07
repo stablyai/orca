@@ -26,6 +26,7 @@ import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import { useBotWorkspaceOrder } from './use-bot-workspace-order'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { useBotWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -45,8 +46,6 @@ const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
 export type BotSidebarEntryDrag = {
   index: number
-  /** Which rows it reorders among: groups among groups, bots in no group among themselves. */
-  bucket?: string
   dragging: boolean
   /** Some bot is dragging, so rows slide to their drop offsets. */
   settling: boolean
@@ -86,7 +85,7 @@ export function BotSidebarEntry({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -116,7 +115,12 @@ export function BotSidebarEntry({
     const sleeping = new Set(sleepingIds.split('\n'))
     return ordered.filter((worktree) => !sleeping.has(worktree.id))
   }, [ordered, sleepingIds])
-  const workspaceIds = useMemo(() => workspaces.map((worktree) => worktree.id), [workspaces])
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const statusWorkspaces = useBotStatusWorkers(bot, workspaces)
+  const workspaceIds = useMemo(
+    () => statusWorkspaces.map((worktree) => worktree.id),
+    [statusWorkspaces]
+  )
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
@@ -341,9 +345,7 @@ export function BotSidebarDragFrame({
       data-bot-sidebar-entry={id}
       data-project-group-header-id={drag ? id : undefined}
       data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={
-        drag ? (drag.bucket ?? ROOT_PROJECT_GROUP_HEADER_BUCKET) : undefined
-      }
+      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
       onPointerDown={drag?.onPointerDown}
     >
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}

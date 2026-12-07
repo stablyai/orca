@@ -101,7 +101,7 @@ export function createOrcadRollbackTransaction(options: {
 }
 
 export function withOrcadRollbackPhase(
-  transaction: OrcadRollbackTransaction,
+  { stopRequest: _stopRequest, ...transaction }: OrcadRollbackTransaction,
   phase: 'incumbent-stopped' | 'rollback-state-restored' | 'target-ready',
   now: Date
 ): OrcadRollbackTransaction {

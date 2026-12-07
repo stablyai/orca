@@ -4,6 +4,9 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { ProviderTimelineTextChannel } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 
+/** Unnumbered chunks without a messageId share one stream so a channel switch ends the open message. */
+export const ACP_ANONYMOUS_TEXT_STREAM = 'message'
+
 /** One provider message may contain both reasoning and visible text. */
 export function acpNamedTextKey(messageId: string, channel: ProviderTimelineTextChannel): string {
   return `message:${JSON.stringify([messageId, channel])}`

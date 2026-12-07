@@ -75,6 +75,16 @@ export function readOrcaJournalDiscoveryRows(args: {
                 AND i.root = 1
                 AND i.kind = 'message'
                 AND i.message_role IN ('user', 'assistant')
+                AND i.sequence > COALESCE(
+                  (
+                    SELECT MAX(cc.sequence) FROM journal_items AS cc
+                    WHERE cc.session_id = r.session_id
+                      AND cc.epoch = c.epoch
+                      AND cc.hidden = 0
+                      AND cc.context_clear = 1
+                  ),
+                  -1
+                )
             )
         `)
         const found: OrcaJournalDiscoveryRow[] = []

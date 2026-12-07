@@ -1,4 +1,8 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import {
+  CODEX_BROWSER_COMPLETION_PRESENTATION,
+  codexBrowserCompletionTitle
+} from '../journal/codex-browser-completion'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
@@ -30,13 +34,22 @@ export function itemBlocks(item: AgentJournalRenderItem): {
 } | null {
   const body = item.body
   if (body.kind === 'message') {
+    const browserTitle = codexBrowserCompletionTitle(item)
+    if (browserTitle !== null) {
+      return {
+        role: 'system',
+        blocks: [
+          { type: 'text', text: browserTitle, presentation: CODEX_BROWSER_COMPLETION_PRESENTATION }
+        ]
+      }
+    }
     const [first] = body.blocks
     if (body.role === 'assistant' && body.blocks.length === 1 && first?.type === 'text') {
-      const text = codexHeartbeatDisplayText(first.text, body.state === 'running')
+      const text = codexHeartbeatDisplayText(item)
       if (text === null) {
         return null
       }
-      if (text !== first.text) {
+      if (text !== undefined) {
         return { role: body.role, blocks: [{ ...first, text }] }
       }
     }

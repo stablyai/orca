@@ -5,8 +5,33 @@
  */
 export function installBrowserPasskeyRequestWatch(
   report: (pending: boolean) => void,
-  mayAskSystem: () => boolean
+  mayAskSystem: () => boolean,
+  supportsSystemPasskeys: boolean
 ): () => void {
+  // Chromium reports hybrid QR and conditional UI as supported even when Electron has no UI for them.
+  if (!supportsSystemPasskeys && typeof PublicKeyCredential !== 'undefined') {
+    const pkc: {
+      isConditionalMediationAvailable?: () => Promise<boolean>
+      getClientCapabilities?: () => Promise<Record<string, boolean>>
+    } = PublicKeyCredential
+    if (typeof pkc.isConditionalMediationAvailable === 'function') {
+      pkc.isConditionalMediationAvailable = () => Promise.resolve(false)
+    }
+    if (typeof pkc.getClientCapabilities === 'function') {
+      const originalCapabilities = pkc.getClientCapabilities
+      pkc.getClientCapabilities = async function () {
+        const capabilities = await originalCapabilities.call(pkc)
+        return {
+          ...capabilities,
+          hybridTransport: false,
+          conditionalGet: false,
+          conditionalCreate: false,
+          immediateGet: false,
+          passkeyPlatformAuthenticator: Boolean(capabilities.userVerifyingPlatformAuthenticator)
+        }
+      }
+    }
+  }
   // Insecure documents have no credentials API.
   if (typeof CredentialsContainer === 'undefined') {
     return () => {}
@@ -71,16 +96,24 @@ export function installBrowserPasskeyRequestWatch(
   const credentials = CredentialsContainer.prototype
   credentials.get = watch(credentials.get)
   credentials.create = watch(credentials.create)
-  // A removed iframe's pending promise may never settle; clear its pending report on teardown.
+  // A removed iframe's pending promise may never settle; clear and abort on genuine teardown only.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('pagehide', () => {
-      if (pending.size === 0) {
-        return
-      }
-      pending.clear()
-      held.clear()
-      report(false)
-    })
+    window.addEventListener(
+      'pagehide',
+      (event) => {
+        if (!event.isTrusted || pending.size === 0) {
+          return
+        }
+        const controllers = [...pending]
+        pending.clear()
+        held.clear()
+        report(false)
+        for (const controller of controllers) {
+          controller.abort(cancelled())
+        }
+      },
+      true
+    )
   }
   return () => {
     for (const controller of pending) {
