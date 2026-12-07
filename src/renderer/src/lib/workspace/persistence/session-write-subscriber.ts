@@ -1,30 +1,12 @@
 import type { AppState } from '../../../store/types'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  SESSION_RELEVANT_FIELDS,
-  shouldPersistWorkspaceSession,
-  type SessionRelevantField
-} from './workspace-session'
+import { shouldPersistWorkspaceSession, type SessionRelevantField } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import { buildWorkspaceSessionKeyedWrite } from './workspace-session-keyed-write'
 import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
-import {
-  createTerminalSessionTabsProjection,
-  createUnifiedSessionTabsProjection,
-  mergePendingSessionFieldScope,
-  resolveSessionFieldChangeScope,
-  type TitleChangeScope
-} from './session-write-tab-changes'
-import { createBrowserSessionHandlesProjection } from './browser-session-handles-projection'
+import { mergePendingSessionFieldScope, type TitleChangeScope } from './session-write-tab-changes'
 import { createUnifiedTabSessionCache } from './workspace-session-unified-tabs'
-import {
-  createReposSessionOwnershipProjection,
-  createWorktreesSessionOwnershipProjection
-} from '../ownership/worktree-catalog-ownership-equality'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-
-type TabsByWorktree = AppState['tabsByWorktree']
-type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
+import { createSessionWriteBaseline } from './session-write-baseline'
 
 export type WorkspaceSessionWrite = {
   patch: WorkspaceSessionPatch
@@ -46,7 +28,13 @@ export type SessionWriteSubscriberDeps = {
     build: () => WorkspaceSessionFieldEntries | null
   ) => PersistOutcome | null
   onPersistError?: (error: unknown) => void
-  onReady?: (controls: { flushNow: () => Promise<void> }) => void
+  onReady?: (controls: {
+    flushNow: () => Promise<void>
+    resumeAfterHold: () => void
+    runHydration: (apply: () => void) => void
+  }) => void
+  isWriteHeld?: () => boolean
+  waitForWriteHold?: () => Promise<void>
   debounceMs?: number
 }
 
@@ -57,38 +45,28 @@ export function createSessionWriteSubscriber({
   persistKeyed,
   onPersistError,
   onReady,
+  isWriteHeld,
+  waitForWriteHold,
   debounceMs = 150
 }: SessionWriteSubscriberDeps): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
   let writing = false
+  let hydrating = false
   let inFlightWrite: Promise<void> = Promise.resolve()
-  // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
-  let prev: Record<string, unknown> | null = null
-  let prevTerminalTabs: TabsByWorktree | null = null
-  let prevUnifiedTabs: UnifiedTabsByWorktree | null = null
-  // prev holds projected maps; retain raw identities separately for the allocation-free scan.
-  let prevTabsSource: TabsByWorktree | null = null
-  let prevUnifiedTabsSource: UnifiedTabsByWorktree | null = null
-  let prevBrowserHandlesSource: AppState['remoteBrowserPageHandlesByPageId'] | null = null
-  let prevReposSource: AppState['repos'] | null = null
-  let prevWorktreesSource: AppState['worktreesByRepo'] | null = null
+  // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms).
+  const baseline = createSessionWriteBaseline()
   // Rejected fields rejoin the pending writes as whole fields.
   const pendingChangedFields = new Map<SessionRelevantField, TitleChangeScope | 'whole'>()
   const markPending = (field: SessionRelevantField, scope: TitleChangeScope | 'whole'): void =>
     mergePendingSessionFieldScope(pendingChangedFields, field, scope)
   // Accepted but not applied (a fenced partition): they ride along with the next real session change.
   const deferredFields = new Set<SessionRelevantField>()
-  const terminalTabsProjection = createTerminalSessionTabsProjection()
-  const unifiedTabsProjection = createUnifiedSessionTabsProjection()
-  const browserHandlesProjection = createBrowserSessionHandlesProjection()
-  const reposOwnershipProjection = createReposSessionOwnershipProjection<AppState['repos']>()
-  const worktreesOwnershipProjection =
-    createWorktreesSessionOwnershipProjection<AppState['worktreesByRepo']>()
   const unifiedTabSessionCache = createUnifiedTabSessionCache()
+
   const flushPendingWrite = (): void => {
     timer = null
-    if (disposed || writing || pendingChangedFields.size === 0) {
+    if (disposed || writing || isWriteHeld?.() || pendingChangedFields.size === 0) {
       return
     }
     // Build from live getState, not the scheduled snapshot; future payload inputs outside the timer-gated fields must not silently persist stale values.
@@ -177,7 +155,7 @@ export function createSessionWriteSubscriber({
   }
 
   const armFlushTimer = (): void => {
-    if (disposed || writing) {
+    if (disposed || writing || isWriteHeld?.()) {
       return
     }
     if (timer !== null) {
@@ -186,38 +164,12 @@ export function createSessionWriteSubscriber({
     timer = setTimeout(flushPendingWrite, debounceMs)
   }
 
-  /** Scan raw relevant identities without allocation. For projected maps, unchanged source implies unchanged projection; changed sources still pass through full projected comparison. */
-  const hasSessionFieldIdentityChange = (state: AppState): boolean => {
-    if (prev === null) {
-      return true
-    }
-    const worktreesByRepo = selectWorktreesByRepo(state)
-    for (const key of SESSION_RELEVANT_FIELDS) {
-      const unchanged =
-        key === 'tabsByWorktree'
-          ? state.tabsByWorktree === prevTabsSource
-          : key === 'unifiedTabsByWorktree'
-            ? state.unifiedTabsByWorktree === prevUnifiedTabsSource
-            : key === 'remoteBrowserPageHandlesByPageId'
-              ? state.remoteBrowserPageHandlesByPageId === prevBrowserHandlesSource
-              : key === 'repos'
-                ? state.repos === prevReposSource
-                : key === 'worktreesByRepo'
-                  ? worktreesByRepo === prevWorktreesSource
-                  : prev[key] === state[key]
-      if (!unchanged) {
-        return true
-      }
-    }
-    return false
-  }
-
   const evaluateSessionState = (state: AppState): void => {
-    if (!shouldPersistWorkspaceSession(state)) {
+    if (hydrating || !shouldPersistWorkspaceSession(state)) {
       return
     }
     // Most store writes touch no session fields; scan identities before allocating snapshots/changed lists.
-    if (!hasSessionFieldIdentityChange(state)) {
+    if (!baseline.hasIdentityChange(state)) {
       if (pendingChangedFields.size === 0) {
         return
       }
@@ -228,72 +180,52 @@ export function createSessionWriteSubscriber({
       armFlushTimer()
       return
     }
-    const worktreesByRepo = selectWorktreesByRepo(state)
-    const terminalTabs = terminalTabsProjection.project(state.tabsByWorktree)
-    const unifiedTabs = unifiedTabsProjection.project(state.unifiedTabsByWorktree)
-    const next: Record<string, unknown> = {}
-    for (const key of SESSION_RELEVANT_FIELDS) {
-      const value = state[key]
-      next[key] =
-        key === 'tabsByWorktree'
-          ? terminalTabs
-          : key === 'unifiedTabsByWorktree'
-            ? unifiedTabs
-            : key === 'remoteBrowserPageHandlesByPageId'
-              ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
-              : key === 'repos'
-                ? reposOwnershipProjection(state.repos)
-                : key === 'worktreesByRepo'
-                  ? worktreesOwnershipProjection(worktreesByRepo)
-                  : value
+    const { changed, commit } = baseline.diff(state, Boolean(persistKeyed))
+    for (const { field, scope } of changed) {
+      markPending(field, scope)
     }
-    const changedFields =
-      prev === null
-        ? [...SESSION_RELEVANT_FIELDS]
-        : SESSION_RELEVANT_FIELDS.filter((key) => prev?.[key] !== next[key])
-    for (const field of changedFields) {
-      markPending(
-        field,
-        resolveSessionFieldChangeScope({
-          field,
-          persistKeyed: Boolean(persistKeyed),
-          prevTerminalTabs,
-          terminalTabs,
-          prevTabsSource,
-          tabsSource: state.tabsByWorktree,
-          prevUnifiedTabs,
-          unifiedTabs,
-          prevUnifiedTabsSource,
-          unifiedTabsSource: state.unifiedTabsByWorktree
-        })
-      )
-    }
-    // Equivalent projections still consume the new source identities.
-    prevTabsSource = state.tabsByWorktree
-    prevUnifiedTabsSource = state.unifiedTabsByWorktree
-    prevTerminalTabs = terminalTabs
-    prevUnifiedTabs = unifiedTabs
-    prevBrowserHandlesSource = state.remoteBrowserPageHandlesByPageId
-    prevReposSource = state.repos
-    prevWorktreesSource = worktreesByRepo
-    if (changedFields.length === 0 && pendingChangedFields.size === 0) {
+    if (changed.length === 0 && pendingChangedFields.size === 0) {
       return
     }
-    prev = next
-    if (changedFields.length > 0) {
+    commit()
+    if (changed.length > 0) {
       for (const field of deferredFields) {
         markPending(field, 'whole')
       }
       deferredFields.clear()
     }
     // Unrelated updates may wake deferred writes but must not reset an armed debounce and recreate reset storms.
-    if (timer !== null && changedFields.length === 0) {
+    if (timer !== null && changed.length === 0) {
       return
     }
     armFlushTimer()
   }
 
+  const runHydration = (apply: () => void): void => {
+    hydrating = true
+    try {
+      apply()
+      if (!disposed) {
+        baseline.absorb(store.getState())
+      }
+    } finally {
+      hydrating = false
+    }
+  }
+
+  const resumeAfterHold = (): void => {
+    if (!disposed && !isWriteHeld?.() && pendingChangedFields.size > 0) {
+      armFlushTimer()
+    }
+  }
+
   const flushNow = async (): Promise<void> => {
+    if (disposed) {
+      return
+    }
+    if (waitForWriteHold) {
+      await waitForWriteHold()
+    }
     if (disposed) {
       return
     }
@@ -312,7 +244,7 @@ export function createSessionWriteSubscriber({
       }
     }
   }
-  onReady?.({ flushNow })
+  onReady?.({ flushNow, resumeAfterHold, runHydration })
 
   // Seed the initial full write from current state when the gate is already open; unchanged catalogs no longer guarantee an incidental wake tick.
   evaluateSessionState(store.getState())

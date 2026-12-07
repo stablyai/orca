@@ -1,4 +1,5 @@
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
+import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveWindowClaimMembershipRoots
@@ -60,6 +61,7 @@ export class WindowOwnershipState {
   private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
+  readonly runtimeRehydration = new RuntimeRehydrationBarrier()
 
   /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
   readWorkspace: WorkspaceLayoutReader = () => undefined

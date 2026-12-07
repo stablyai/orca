@@ -17,6 +17,8 @@ import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 export type WorkspaceSessionHydrationOptions = {
   additionalValidWorkspaceKeys?: readonly WorkspaceKey[]
   replaceWorkspaceKeys?: readonly string[]
+  /** Keep the window's active workspace selection intact during scoped ownership move-in re-hydration. */
+  preserveActiveSelection?: boolean
   /** Workspaces of projects a WSL host now owns: only their native chat tabs hydrate. */
   wslMovedChatWorkspaceKeys?: readonly string[]
 }

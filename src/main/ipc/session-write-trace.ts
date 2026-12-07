@@ -149,6 +149,7 @@ export function registerSessionReadAndFlushHandlers(
       runtime.windowOwnership.getWindowView(senderWindowKey)
     )
     noteHydrated(senderWindowKey, projected)
+    runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
     return projected
   })
 

@@ -33,6 +33,10 @@ import {
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
 } from '../runtime/window-ownership/window-view-save-fence'
+import {
+  resolveSessionWriteOwnerGate,
+  type RuntimeRehydrationReader
+} from '../runtime/window-ownership/runtime-rehydration-barrier'
 
 export type RendererShutdownCapture = {
   /** `view`: on main-owned layouts, the window's view record of the partition (its saves carry no layout fields). */
@@ -106,6 +110,7 @@ export type ShutdownCheckpointOwnershipFence = {
   shareOf?: WorkspaceShareLookup
   updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
   hasSecondaryClaims?: () => boolean
+  runtimeRehydration?: RuntimeRehydrationReader
 }
 
 export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingAgentSessionRecord[]
@@ -198,24 +203,34 @@ export function createRendererShutdownCheckpointService(
             windowSessionWrite(hostId, windowState, stored)
           if (state) {
             const secondaryClaims = ownershipFence?.hasSecondaryClaims?.()
+            const gate = ownershipFence
+              ? resolveSessionWriteOwnerGate({
+                  senderWindowKey,
+                  hostId,
+                  ownerOf: ownershipFence.ownerOf,
+                  hasSecondaryClaims: secondaryClaims,
+                  runtimeRehydration: ownershipFence.runtimeRehydration
+                })
+              : null
             let rejectedForeign = false
-            const fencedState = ownershipFence
-              ? (() => {
-                  const fenced = fenceWindowSessionStateSave(
-                    stored,
-                    state,
-                    hostId,
-                    senderWindowKey,
-                    ownershipFence.ownerOf,
-                    secondaryClaims
-                  )
-                  rejectedForeign = fenced.rejectedForeignWrite
-                  if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
-                    ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)
-                  }
-                  return fenced.state
-                })()
-              : state
+            const fencedState =
+              ownershipFence && gate
+                ? (() => {
+                    const fenced = fenceWindowSessionStateSave(
+                      stored,
+                      state,
+                      hostId,
+                      senderWindowKey,
+                      gate.ownerOf,
+                      gate.hasSecondaryOrBarrier
+                    )
+                    rejectedForeign = fenced.rejectedForeignWrite
+                    if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
+                      ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)
+                    }
+                    return fenced.state
+                  })()
+                : state
             const parsedView = withoutTeammateWindowView(parseWindowViewRecord(view))
             const fencedView = ownershipFence
               ? fenceWindowViewRecord(

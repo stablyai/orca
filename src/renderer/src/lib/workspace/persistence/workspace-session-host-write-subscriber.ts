@@ -12,8 +12,13 @@ export function subscribeWorkspaceSessionHostWrites({
   acknowledged,
   onPersistError,
   debounceMs,
-  onReady
-}: Pick<SessionWriteSubscriberDeps, 'store' | 'onPersistError' | 'debounceMs' | 'onReady'> & {
+  onReady,
+  isWriteHeld,
+  waitForWriteHold
+}: Pick<
+  SessionWriteSubscriberDeps,
+  'store' | 'onPersistError' | 'debounceMs' | 'onReady' | 'isWriteHeld' | 'waitForWriteHold'
+> & {
   api: SessionApi
   acknowledged: AcknowledgedWorkspaceSessionEntries
 }): () => void {
@@ -22,6 +27,8 @@ export function subscribeWorkspaceSessionHostWrites({
     onPersistError,
     debounceMs,
     onReady,
+    isWriteHeld,
+    waitForWriteHold,
     persist: ({ patch, fields }) =>
       patchWorkspaceSessionByHost(api, patch, store.getState(), acknowledged, fields).written,
     persistKeyed:

@@ -212,7 +212,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     return handler(event, ...args)
   }
 
-  it('rejects stale non-owner session writes so browser tabs closed in the owner stay closed while a bot window is open', async () => {
+  it('regression guard: rejects non-owner session writes, tabListChangedAtByWorktree, and close-terminal-surface while attributing writers', async () => {
     const homeGroupId = `headless-terminals:${SHARED_BOT_FOLDER}`
     const homeTab = makeUnifiedTab(
       'structured-agent-session-home',
@@ -293,7 +293,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
 
-    // 1. Owner (main) closes all 3 browser tabs in the shared-bot folder workspace.
+    // 1. Regression guard: current owner (main) closes 3 browser tabs while a secondary bot window is open.
     const ownerCloseResult = await invokeIpc(
       'session:patch-entries',
       mainEvent,
