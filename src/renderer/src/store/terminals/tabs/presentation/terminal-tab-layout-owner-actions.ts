@@ -58,24 +58,26 @@ export function routeTerminalTabChangesThroughLayoutOwner(
   }
   return {
     setTabCustomTitle: (tabId, title, opts) => {
-      const renameOnTab = () =>
+      const renameOnTab = (local: () => void) =>
         route(
           tabId,
           (id) => ({ type: 'renameTab', tabId: id, kind: 'custom', title }),
-          () => actions.setTabCustomTitle(tabId, title, opts),
+          local,
           opts?.recordInteraction === false ? undefined : recordTabsInteraction
         )
       // A chat's name lives on its host, not in the layout; only a host too old to save it keeps
       // the name on the tab.
       const chat = findRenamableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (chat?.contentType !== 'agent-session') {
-        renameOnTab()
+        renameOnTab(() => actions.setTabCustomTitle(tabId, title, opts))
         return
       }
+      // Write only the label locally; actions.setTabCustomTitle would re-enter host rename.
+      const keepOnTab = () => renameOnTab(() => get().setTabCustomLabel(chat.id, title, opts))
       const action = captureStructuredChatRename(get, chat)
       void import('@/runtime/native-chat/naming/structured-chat-rename')
         .then(({ renameStructuredChatTab }) =>
-          renameStructuredChatTab(get, chat, title, opts, renameOnTab, action)
+          renameStructuredChatTab(get, chat, title, opts, keepOnTab, action)
         )
         .finally(action.finish)
     },
