@@ -37,6 +37,10 @@ export type LaunchedWatcherChild = {
   canaryDir: string | null
 }
 
+// Planned stall-restart exit code shared with native/orca-sidecar/src/canary.rs and
+// parcel-watcher-delivery-canary.ts; supervisor crash fuse bounds repeated restarts.
+export const WATCHER_CANARY_STALL_RESTART_EXIT_CODE = 2
+
 function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): ChildProcess {
   return fork(entryPath, [], {
     cwd: dirname(process.execPath),
@@ -217,9 +221,15 @@ export function launchWatcherChild(
     finalizePhysicalExit()
   })
   child.on('exit', (code, signal) => {
-    // Any unexpected post-boot crash (not host-signalled teardown) falls back to Node on retry
-    // before the supervisor's 3-crash fuse can degrade watching to polling.
-    if (sidecarPath && !wasWatcherChildSignalled(child) && (code !== 0 || signal !== null)) {
+    const isPlannedCanaryRestart = signal === null && code === WATCHER_CANARY_STALL_RESTART_EXIT_CODE
+    // Any unexpected post-boot crash (not host-signalled teardown or planned canary stall restart)
+    // falls back to Node on retry before the supervisor's 3-crash fuse can degrade watching to polling.
+    if (
+      sidecarPath &&
+      !wasWatcherChildSignalled(child) &&
+      !isPlannedCanaryRestart &&
+      (code !== 0 || signal !== null)
+    ) {
       disableRustSidecarAfterFailure()
     }
     // Drain remaining stdout NDJSON frames to EOF before signaling physical exit / triggering recovery
