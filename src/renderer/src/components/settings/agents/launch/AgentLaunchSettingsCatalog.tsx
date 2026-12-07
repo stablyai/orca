@@ -303,7 +303,8 @@ export function AgentLaunchSettingsCatalog({
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
         : undefined,
     onPinAsAssistant:
-      local && isDetected && isNativeChatAgent(agent.id)
+      // An agent whose chat runs without its CLI can be pinned too.
+      local && (isDetected || chatOnly.has(agent.id)) && isNativeChatAgent(agent.id)
         ? () => void pinAssistant(agent.id)
         : undefined,
     nameControl:

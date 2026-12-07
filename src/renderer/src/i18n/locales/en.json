@@ -6,6 +6,7 @@
     "actions": "{{name}} actions",
     "unpin": "Remove from sidebar",
     "noChats": "No chats yet",
+    "chatsFailed": "Couldn't load chats. Retry",
     "untitledChat": "New chat",
     "title": "Assistants",
     "pin": "Pin to sidebar…"
