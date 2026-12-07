@@ -6,41 +6,27 @@ function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
   const kept = session.connection.kept
   return (
     session.spec.agent === 'omp' &&
-    ((session.lane?.translator.idleWork.size ?? 0) > 0 ||
-      kept?.openWorkUntracked === true ||
-      (kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
+    ((session.lane?.translator.idleWork.size ?? 0) > 0 || kept?.openWorkUntracked === true)
   )
-}
-
-function unknownRelayWorkKey(session: AcpStructuredChild): 'subagent' | 'async' | null {
-  const midTurn = session.turns?.running !== false || session.lane?.openTurnId !== null
-  if (session.spec.agent === 'droid') {
-    const translator = session.lane?.translator
-    return midTurn ||
-      translator?.subagents.anyStarted ||
-      (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0
-      ? 'subagent'
-      : null
-  }
-  if (session.spec.agent === 'omp') {
-    return midTurn || ompHasUnknownBackgroundWork(session) ? 'async' : null
-  }
-  return null
 }
 
 /**
  * The open work a detached agent's idle stop counts. OMP's background jobs/services and Droid's
- * subagents can outlive their closed calls with no line the daemon reads, so once a session may
- * have started them (in this launch, while mid-turn at detach, or as an earlier launch said) they
- * are carried as work nothing ends. A turn the agent began itself has no end the daemon reads, so
- * its running calls count, each until its final status, as the open app keeps them running past
- * the turn's quiet end.
+ * subagents can outlive their closed calls with no line the daemon reads: OMP detaches untracked
+ * (`null`, bounded by the detached cap) while mid-turn or carrying unknown work, and Droid carries
+ * its subagent marker as work nothing ends. A turn the agent began itself has no end the daemon
+ * reads, so its running calls count, each until its final status, as the open app keeps them
+ * running past the turn's quiet end.
  */
 export function acpChildRelayOpenWork(
   session: AcpStructuredChild | undefined
 ): Record<string, string[][]> | null {
   const translator = session?.lane?.translator
-  if (!translator) {
+  if (!session || !translator) {
+    return null
+  }
+  const midTurn = session.turns?.running !== false || session.lane?.openTurnId !== null
+  if (session.spec.agent === 'omp' && (midTurn || ompHasUnknownBackgroundWork(session))) {
     return null
   }
   const work = acpRelayOpenWork({
@@ -50,8 +36,12 @@ export function acpChildRelayOpenWork(
     ],
     subagents: translator.subagents.openIds
   })
-  const unknownKey = unknownRelayWorkKey(session)
-  return unknownKey ? { ...work, [ACP_UNKNOWN_WORK]: [[unknownKey]] } : work
+  const droidUnknown =
+    session.spec.agent === 'droid' &&
+    (midTurn ||
+      translator.subagents.anyStarted ||
+      (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
+  return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
 }
 
 /** See `StructuredAgentSessionAdapter.confirmIdle`. */

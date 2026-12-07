@@ -14,7 +14,11 @@ const detailsEnvelopeSchema = lazyZodSchema(() =>
 )
 const recordSchema = lazyZodSchema(() => z.looseObject({}))
 const asyncDetailsSchema = lazyZodSchema(() =>
-  z.looseObject({ state: z.string().optional(), jobId: z.string().min(1).optional() })
+  z.looseObject({
+    state: z.string().optional(),
+    jobId: z.string().min(1).optional(),
+    type: z.string().optional()
+  })
 )
 // DaemonSnapshot (17.x–18.x) uses `name`; UnitSnapshot (19.x+) uses `key`.
 const daemonSnapshotSchema = lazyZodSchema(() =>
@@ -85,7 +89,7 @@ function applyCoordinationDetails(
   options: { allowWaitClear: boolean; completed: boolean; input: unknown },
   open: string[],
   settled: string[]
-): string | undefined {
+): readonly string[] | undefined {
   const op =
     source.op === 'wait' || source.op === 'cancel' || source.op === 'jobs' ? source.op : undefined
   if (!op) {
@@ -124,23 +128,32 @@ function applyCoordinationDetails(
       open.push(key)
     }
   }
-  return clearsPriorAsync ? 'async:' : undefined
+  if (!clearsPriorAsync) {
+    return undefined
+  }
+  return Array.isArray(source.agents) && agents.length === source.agents.length
+    ? ['async:job:', 'async:call:', 'async:agent:']
+    : ['async:job:', 'async:call:']
 }
 
 // Tracks OMP background jobs, services, and scans so idle stops spare live work and reap idle sessions.
 export function ompToolIdleWork(
   update: ToolCallUpdate,
-  tool: AgentJournalToolCallItem
+  tool?: AgentJournalToolCallItem
 ): AcpIdleWorkChange | undefined {
   const details = detailsEnvelopeSchema.safeParse(update.rawOutput).data?.details
+  const input = tool?.input ?? update.rawInput
+  const toolName = (tool?.name ?? update.name ?? update.title ?? '').toLowerCase()
   const open: string[] = []
   const settled: string[] = []
-  let clearPrefix: string | undefined
+  let clearPrefixes: readonly string[] | undefined
+  let asyncType: string | undefined
 
   if (details?.async != null) {
     const parsed = asyncDetailsSchema.safeParse(details.async)
     const state = parsed.success ? parsed.data.state : undefined
     const jobId = parsed.success ? parsed.data.jobId : undefined
+    asyncType = parsed.success ? parsed.data.type : undefined
     const callKey = `async:call:${update.toolCallId}`
     const jobKey = jobId ? `async:job:${jobId}` : undefined
     if (state !== undefined && TERMINAL_ASYNC_STATES.has(state)) {
@@ -157,14 +170,22 @@ export function ompToolIdleWork(
     } else {
       open.push(callKey)
     }
-  } else if (update.status === 'completed' && ompAsyncInputSchema.safeParse(tool.input).success) {
+  } else if (update.status === 'completed' && ompAsyncInputSchema.safeParse(input).success) {
     open.push(`async:call:${update.toolCallId}`)
   }
 
   if (details) {
-    clearPrefix = applyCoordinationDetails(
+    // OMP 19.4.8 drops `write agent://<id>` from ACP, so subagent sessions stay fail-closed.
+    const isTask = /^task(?:$|[:\s(])/.test(toolName)
+    if (
+      asyncType === 'task' ||
+      (isTask && (Array.isArray(details.results) || Array.isArray(details.progress)))
+    ) {
+      open.push('agent-registry')
+    }
+    clearPrefixes = applyCoordinationDetails(
       details,
-      { allowWaitClear: true, completed: update.status === 'completed', input: tool.input },
+      { allowWaitClear: true, completed: update.status === 'completed', input },
       open,
       settled
     )
@@ -185,7 +206,7 @@ export function ompToolIdleWork(
     if (proc) {
       applyCoordinationDetails(
         proc,
-        { allowWaitClear: false, completed: update.status === 'completed', input: tool.input },
+        { allowWaitClear: false, completed: update.status === 'completed', input },
         open,
         settled
       )
@@ -219,11 +240,11 @@ export function ompToolIdleWork(
     }
   }
 
-  if (clearPrefix === undefined && open.length === 0 && settled.length === 0) {
+  if (clearPrefixes === undefined && open.length === 0 && settled.length === 0) {
     return undefined
   }
   return {
-    ...(clearPrefix === undefined ? {} : { clearPrefix }),
+    ...(clearPrefixes === undefined ? {} : { clearPrefixes }),
     ...(open.length === 0 ? {} : { open }),
     ...(settled.length === 0 ? {} : { settled })
   }

@@ -11,10 +11,6 @@ export class AcpIdleWork {
     return this.open.size
   }
 
-  has(key: string): boolean {
-    return this.open.has(key)
-  }
-
   clear(): void {
     this.open.clear()
     this.callStartedAt.clear()
@@ -30,9 +26,9 @@ export class AcpIdleWork {
   apply(toolCallId: string, change: AcpIdleWorkChange | undefined, terminal: boolean): void {
     const cutoff = this.callStartedAt.get(toolCallId) ?? this.seq
     if (change) {
-      if (change.clearPrefix !== undefined) {
+      if (change.clearPrefixes?.length) {
         for (const [key, openedAt] of this.open.entries()) {
-          if (key.startsWith(change.clearPrefix) && openedAt <= cutoff) {
+          if (openedAt <= cutoff && change.clearPrefixes.some((prefix) => key.startsWith(prefix))) {
             this.open.delete(key)
           }
         }

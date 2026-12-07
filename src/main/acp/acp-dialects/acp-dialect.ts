@@ -84,7 +84,7 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
 export type AcpIdleWorkChange = {
   open?: readonly string[]
   settled?: readonly string[]
-  clearPrefix?: string
+  clearPrefixes?: readonly string[]
 }
 
 /** Omitted fields leave existing subagent state unchanged. */
@@ -261,7 +261,7 @@ export type AcpDialect = {
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
-    tool: AgentJournalToolCallItem
+    tool?: AgentJournalToolCallItem
   ): AcpIdleWorkChange | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
