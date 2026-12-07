@@ -130,6 +130,7 @@ describe('plugin catalog re-registered under another URL spelling', () => {
         marketplace: { url, ref: 'main', resolvedCommit: 'b'.repeat(40) },
         registeredCatalogs: registered(url),
         plugin: installedSource.plugin,
+        officialListing: false,
         requireInstalled
       })
     const readdedUrl = `${CATALOG_URL}.git`
@@ -257,7 +258,8 @@ describe('plugin catalog re-registered under another URL spelling', () => {
           expectedResolvedCommit: initialCommit,
           marketplace: { url: initialCatalogUrl, ref: 'main', resolvedCommit: 'b'.repeat(40) },
           registeredCatalogs: registered(initialCatalogUrl),
-          plugin: { url: 'alice@git.corp.example:team/demo', ref: 'main' }
+          plugin: { url: 'alice@git.corp.example:team/demo', ref: 'main' },
+          officialListing: false
         })
       ).ok
     ).toBe(true)

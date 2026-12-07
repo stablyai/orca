@@ -108,6 +108,9 @@ export const pluginLockEntrySchema = lazyZodSchema(() =>
       capabilityHash: z.string().min(1).max(256).optional(),
       /** The catalog's repository claim for this release; not verified authorship. */
       authorRepository: z.string().max(2048).optional().catch(undefined),
+      /** Catalog records only: whether Orca's official catalog listed this release as an official
+       *  plugin when these bytes were first published. Absent on records from older builds. */
+      officialListing: z.boolean().optional().catch(undefined),
       installedAt: z.number().finite().nonnegative()
     })
     .refine((entry) => entry.consentFingerprint || entry.capabilityHash, {

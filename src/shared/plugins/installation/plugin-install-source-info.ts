@@ -3,8 +3,9 @@ import { gitUrlPluginPublisher } from './plugin-publisher-derivation'
 
 /** Where a CLI install comes from, as Orca read it; shown so a person can judge the author. */
 export type PluginInstallSourceInfo = {
-  kind: 'catalog' | 'git' | 'local-path'
-  /** Only Orca's official catalog vouches for an author. */
+  /** `bundled`: only reported when a reinstall kept the copy Orca ships, which names no repository. */
+  kind: 'catalog' | 'git' | 'local-path' | 'bundled'
+  /** Only Orca's official catalog vouches for an author; Orca vouches for its own bundled copy. */
   official: boolean
   /** The publisher Orca installs as: the repository owner or the catalog listing, never the manifest. */
   publisher: string | null
@@ -65,16 +66,22 @@ function trustee(source: PluginInstallSourceInfo): string {
   return named ?? source.repository ?? source.url ?? 'its author'
 }
 
+/** The folder, the bundled copy, or `repository (ref) at commit abc123`. */
+function sourceDescription(source: PluginInstallSourceInfo): string {
+  if (source.kind === 'local-path') {
+    return `the folder ${source.path ?? '(unknown)'} on the Orca host`
+  }
+  if (source.kind === 'bundled') {
+    return 'the copy bundled with Orca'
+  }
+  const at = source.commit ? ` at commit ${source.commit.slice(0, 12)}` : ''
+  const ref = source.ref && source.ref !== source.commit ? ` (${source.ref})` : ''
+  return `${source.repository ?? source.url ?? 'unknown repository'}${ref}${at}`
+}
+
 /** Lines naming the source; non-official ones add the same warning the install dialog gives. */
 export function pluginInstallSourceLines(source: PluginInstallSourceInfo): string[] {
-  const lines: string[] = []
-  if (source.kind === 'local-path') {
-    lines.push(`Source: the folder ${source.path ?? '(unknown)'} on the Orca host.`)
-  } else {
-    const at = source.commit ? ` at commit ${source.commit.slice(0, 12)}` : ''
-    const ref = source.ref && source.ref !== source.commit ? ` (${source.ref})` : ''
-    lines.push(`Source: ${source.repository ?? source.url ?? 'unknown repository'}${ref}${at}.`)
-  }
+  const lines: string[] = [`Source: ${sourceDescription(source)}.`]
   if (source.catalog) {
     lines.push(
       `Listed by: ${source.catalog.name || source.catalog.url}${source.catalog.official ? " (Orca's official catalog)" : ''}.`
@@ -92,4 +99,12 @@ export function pluginInstallSourceLines(source: PluginInstallSourceInfo): strin
       : `Make sure you trust ${trustee(source)}: this plugin is not from Orca and Orca has not checked this repository, so only install it if you trust ${trustee(source)}.`
   )
   return lines
+}
+
+/** Names what a reinstall asked for when identical files kept the installed record's source. */
+export function requestedSourceLine(requested: PluginInstallSourceInfo): string {
+  const listedBy = requested.catalog
+    ? `, listed by ${requested.catalog.name || requested.catalog.url}`
+    : ''
+  return `Requested: ${sourceDescription(requested)}${listedBy}. Its files match the installed copy, so Orca kept the source above.`
 }

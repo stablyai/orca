@@ -29,6 +29,7 @@ import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
+import { recordedCatalogClaims } from './plugin-install-provenance'
 import { copyPath } from '../../../shared/copy-path'
 
 export type PluginInstallResult =
@@ -39,6 +40,8 @@ export type PluginInstallResult =
       contentHash: string
       consentFingerprint: string
       resolvedCommit: string | null
+      /** Set when identical bytes kept the record of an earlier install from another source or commit. */
+      kept?: PluginLockEntry
     }
   | { ok: false; error: string }
 
@@ -145,6 +148,8 @@ export async function installStagedPluginTree(input: {
   resolvedCommit: string | null
   identity: PluginInstallIdentity
   release?: PluginCatalogRelease
+  /** Catalog installs: whether Orca's official catalog lists this release as an official plugin. */
+  officialListing?: boolean
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -278,11 +283,7 @@ export async function installStagedPluginTree(input: {
     pluginKey,
     version: manifest.version,
     source: input.source,
-    ...(input.source.kind === 'marketplace' &&
-    !input.release?.sourceUnavailable &&
-    input.release?.repository
-      ? { authorRepository: input.release.repository }
-      : {}),
+    ...recordedCatalogClaims(input.source, input.release, input.officialListing),
     resolvedCommit: input.resolvedCommit,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
@@ -291,9 +292,10 @@ export async function installStagedPluginTree(input: {
       (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
         ?.installedAt ?? Date.now()
   }
+  let kept: PluginLockEntry | null
   try {
     await input.beforePublish?.()
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    kept = await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
@@ -303,6 +305,7 @@ export async function installStagedPluginTree(input: {
     version: manifest.version,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
-    resolvedCommit: input.resolvedCommit
+    resolvedCommit: input.resolvedCommit,
+    ...(kept ? { kept } : {})
   }
 }

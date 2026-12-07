@@ -196,6 +196,7 @@ export class PluginMarketplaceInstaller {
           ...(listing.source.path ? { path: listing.source.path } : {})
         },
         ...(listing.release ? { release: listing.release } : {}),
+        officialListing: listing.official && sourceState.official,
         blockedPluginReason: (key) => {
           if (
             options.stillAllowed?.() === false ||

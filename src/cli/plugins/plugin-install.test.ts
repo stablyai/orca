@@ -125,3 +125,64 @@ describe('orca plugin update --all', () => {
     expect(String(write.mock.calls[0]?.[0])).toContain('acme.pin 3.0.0 is pinned: Pinned.')
   })
 })
+
+describe('orca plugin install', () => {
+  function install(result: unknown) {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    return PLUGIN_INSTALL_HANDLERS['plugin install']({
+      flags: new Map([['source', 'acme/good#main']]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install uses only client.call and isRemote, supplied here.
+      client: { call: async () => ({ result }), isRemote: true } as never,
+      cwd: '/',
+      json: false,
+      rawArgs: ['plugin', 'install', 'acme/good#main']
+    }).then(() => String(write.mock.calls[0]?.[0]))
+  }
+
+  it('reports the source a same-file reinstall kept, then the one it asked for', async () => {
+    const output = await install({
+      ...UPDATED,
+      previousVersion: '1.1.0',
+      requestedSource: { ...UPDATED.source, ref: 'main', commit: 'e'.repeat(40) }
+    })
+
+    expect(output).toContain(`Source: github.com/acme/good (v1.1.0) at commit ${'d'.repeat(12)}.`)
+    expect(output).toContain(
+      `Requested: github.com/acme/good (main) at commit ${'e'.repeat(12)}. Its files match the installed copy, so Orca kept the source above.`
+    )
+    expect(output).toContain('Make sure you trust acme')
+  })
+
+  it('keeps the trust warning when an official catalog request kept an external install', async () => {
+    const output = await install({
+      ...UPDATED,
+      previousVersion: '1.1.0',
+      requestedSource: {
+        ...UPDATED.source,
+        kind: 'catalog',
+        official: true,
+        repository: 'github.com/stablyai/orca-good',
+        url: 'https://github.com/stablyai/orca-good.git',
+        catalog: {
+          id: 'official',
+          name: 'Orca catalog',
+          url: 'https://github.com/stablyai/orca-plugins.git',
+          official: true
+        }
+      }
+    })
+
+    expect(output).toContain('Source: github.com/acme/good (v1.1.0)')
+    expect(output).toContain('Requested: github.com/stablyai/orca-good (v1.1.0) at commit ')
+    expect(output).toContain(', listed by Orca catalog.')
+    expect(output).not.toContain("Listed by: Orca catalog (Orca's official catalog).")
+    expect(output).toContain('Make sure you trust acme')
+  })
+
+  it('prints no requested line when the install kept what it asked for', async () => {
+    const output = await install({ ...UPDATED, previousVersion: null })
+
+    expect(output).toContain('Source: github.com/acme/good (v1.1.0)')
+    expect(output).not.toContain('Requested:')
+  })
+})
