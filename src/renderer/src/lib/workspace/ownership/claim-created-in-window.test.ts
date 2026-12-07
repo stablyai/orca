@@ -23,33 +23,20 @@ import {
 import { setWindowOwnershipSnapshot } from './window-ownership-client'
 
 function setWindowIdentity(windowKey: string, windowKind: string, callMock = vi.fn()) {
-  const prev: unknown = Reflect.get(globalThis, 'window')
-  Object.defineProperty(globalThis, 'window', {
-    configurable: true,
-    writable: true,
-    value: {
-      api: {
-        ownership: {
-          windowKey,
-          windowKind,
-          get: vi.fn(async () => null)
-        },
-        runtime: {
-          call: callMock
-        }
+  vi.stubGlobal('window', {
+    api: {
+      ownership: {
+        windowKey,
+        windowKind,
+        get: vi.fn(async () => null)
+      },
+      runtime: {
+        call: callMock
       }
     }
   })
   return () => {
-    if (prev === undefined) {
-      Reflect.deleteProperty(globalThis, 'window')
-    } else {
-      Object.defineProperty(globalThis, 'window', {
-        configurable: true,
-        writable: true,
-        value: prev
-      })
-    }
+    vi.unstubAllGlobals()
   }
 }
 
