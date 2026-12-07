@@ -106,4 +106,9 @@ it('measures words with nothing held as sent, not as the quoted held-answers com
   expect(botItemHeldAnswersOverLimit(shape, [botItemHeldAnswer('all'), null, null], words)).toEqual(
     { kind: 'text', max: BOT_ITEM_LIMITS.text }
   )
+  const overPlain = botItemHeldAnswer('x'.repeat(BOT_ITEM_LIMITS.text + 1))
+  expect(botItemHeldAnswersOverLimit(shape, [null, null, null], overPlain)).toEqual({
+    kind: 'text',
+    max: BOT_ITEM_LIMITS.text
+  })
 })

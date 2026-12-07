@@ -12,9 +12,9 @@ import type { BotItem, BotItemCommentSkill, BotItemEvent } from './bot-items'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import { botItemAnswerWords, botItemNamedAnswers } from './bot-item-answer-lines'
 import {
+  botItemCommentOverLimit,
   botItemHeldAnswer,
   botItemHeldAnswersComment,
-  botItemHeldAnswersOverLimit,
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers,
   type BotItemHeldAnswer,
@@ -231,13 +231,14 @@ export function createBotItemQuestionStepsHooks(
     // one; what one comment can't carry with the rest is refused.
     const settle = (index: number, answer: BotItemHeldAnswer): BotItemHeldAnswersLimit | null => {
       const next = kept.map((held_, at) => (at === index ? answer : held_))
-      const over = botItemHeldAnswersOverLimit(shape, next)
+      const comment = botItemHeldAnswersComment(shape, next)
+      const over = botItemCommentOverLimit(comment)
       if (over) {
         return over
       }
       setChosen(null)
       if (lines.every((at) => next[at])) {
-        post(botItemHeldAnswersComment(shape, next))
+        post(comment)
       } else {
         hold(next)
       }
@@ -256,6 +257,10 @@ export function createBotItemQuestionStepsHooks(
         const line = lines.find((index) => replyingTo === `${askId}:${index}`)
         const answer = botItemHeldAnswer(text, paths, skills)
         if (!waiting) {
+          const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+          if (over) {
+            return over
+          }
           target.release()
           // Naming the question it answers, so a reply that lands after the agent asked anew is
           // refused; else a comment of its own, never left for the host to take as an answer.
@@ -270,13 +275,18 @@ export function createBotItemQuestionStepsHooks(
           return over
         } else if (kept.some(Boolean)) {
           // Held answers name their lines; the comment rides along answering none.
-          const over = botItemHeldAnswersOverLimit(shape, kept, answer)
+          const comment = botItemHeldAnswersComment(shape, kept, answer)
+          const over = botItemCommentOverLimit(comment)
           if (over) {
             return over
           }
           target.release()
-          post(botItemHeldAnswersComment(shape, kept, answer))
+          post(comment)
         } else {
+          const over = botItemCommentOverLimit({ text, paths, skills: skills ?? [] })
+          if (over) {
+            return over
+          }
           target.release()
           send(text, paths, undefined, true, skills)
         }

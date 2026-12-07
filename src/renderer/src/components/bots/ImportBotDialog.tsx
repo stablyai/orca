@@ -1,8 +1,8 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { useBotDialogLeaveGuards } from './use-bot-dialog-leave-guards'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -71,6 +71,7 @@ export function ImportBotDialog({
   const agentSetup = useBotAgentSetup(menu, hostId)
   const picture = useNewBotPicture(useNewBotHostLooks(hostId))
   const [creating, setCreating] = useState(false)
+  const createInFlight = useRef(false)
   // Kept by the dialog, not its picture button, so a run outlives the popover; only dismissing the dialog
   // ends it.
   const { intake, face } = useNewBotDialogPicture(picture, creating)
@@ -130,15 +131,24 @@ export function ImportBotDialog({
     onOpenChange(false)
   }
 
-  const handleManageHosts = useManageHostsSettingsAction(
-    (typedName !== null && typedName.trim().length > 0) ||
-      exportPaths !== null ||
-      picked !== null ||
-      exported.reply.trim().length > 0 ||
-      picture.dirty ||
-      agentSetup.dirty,
+  const defaultName = pick && !pick.bot.importedAs ? pick.bot.name : ''
+  const hasTypedNameDraft = typedName !== null && typedName.trim() !== defaultName.trim()
+  const hasUnsavedDraft =
+    hasTypedNameDraft ||
+    exportPaths !== null ||
+    picked !== null ||
+    exported.reply.trim().length > 0 ||
+    picture.dirty ||
+    agentSetup.dirty ||
+    Boolean(hostChoice.dirty) ||
+    intake.reading
+
+  const { handleManageHosts, confirmIfIdle } = useBotDialogLeaveGuards({
+    createInFlight,
+    hasUnsavedManageHostsDraft: hasUnsavedDraft,
+    hasUnsavedInDialogDraft: hasTypedNameDraft,
     close
-  )
+  })
 
   const create = async (): Promise<void> => {
     const importFrom = exporting
@@ -155,9 +165,10 @@ export function ImportBotDialog({
           agent: pick.bot.agent,
           name: pick.bot.name
         }
-    if (!canCreate || !importFrom) {
+    if (!canCreate || !importFrom || createInFlight.current) {
       return
     }
+    createInFlight.current = true
     setCreating(true)
     const follow = followedByPicture(face, { hostId, name: trimmedName })
     try {
@@ -180,6 +191,7 @@ export function ImportBotDialog({
     } catch (error) {
       toast.error(botErrorMessage(error))
     } finally {
+      createInFlight.current = false
       setCreating(false)
     }
   }
@@ -199,17 +211,22 @@ export function ImportBotDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : !creating && close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (next ? onOpenChange(true) : !createInFlight.current && close())}
+    >
       <DialogContent size="confirm" scrollable showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="min-w-0">
             <ImportBotSourceTitle
               picks={picks}
               picked={pick}
-              onPick={(next) => {
-                setPicked(next)
-                setTypedName(null)
-              }}
+              onPick={(next) =>
+                confirmIfIdle(() => {
+                  setPicked(next)
+                  setTypedName(null)
+                })
+              }
             />
           </DialogTitle>
           {exporting ? (
@@ -281,6 +298,7 @@ export function ImportBotDialog({
             keptPermission={agentSetup.intent}
             chatDefault={agentSetup.chatDefault}
             onManageHosts={handleManageHosts}
+            disabled={creating}
           />
         )}
         {picks.length > 0 ? (
@@ -288,10 +306,12 @@ export function ImportBotDialog({
             type="button"
             className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
             disabled={creating}
-            onClick={() => {
-              setTypedName(null)
-              setFromExport(!fromExport)
-            }}
+            onClick={() =>
+              confirmIfIdle(() => {
+                setTypedName(null)
+                setFromExport(!fromExport)
+              })
+            }
           >
             {fromExport
               ? t('bots.import.back', 'Back')

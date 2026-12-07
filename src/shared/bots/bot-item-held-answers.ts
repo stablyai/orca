@@ -191,23 +191,40 @@ export function botItemHeldAnswersComment(
 /** A limit of one comment that held answers would pass together, though each line alone fits. */
 export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills' | 'text'; max: number }
 
+/** Checks one comment payload (combined held answers or standalone comment) against host limits. */
+export function botItemCommentOverLimit(comment: {
+  text: string
+  paths: readonly string[]
+  skills: readonly BotItemCommentSkill[]
+}): BotItemHeldAnswersLimit | null {
+  if (comment.paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+    return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
+  }
+  if (comment.skills.length > MAX_SKILL_REFS) {
+    return { kind: 'skills', max: MAX_SKILL_REFS }
+  }
+  return comment.text.length > BOT_ITEM_LIMITS.text
+    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
+    : null
+}
+
 /** Checked on the comment they post as, its "Question →" lines too, against what the host takes. */
 export function botItemHeldAnswersOverLimit(
   shape: BotItemQuestionShape,
   held: BotItemHeldAnswers,
   rideAlong?: BotItemHeldAnswer
 ): BotItemHeldAnswersLimit | null {
-  const { text, paths, skills } = botItemHeldAnswersComment(shape, held, rideAlong)
-  if (paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
-    return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
+  // With nothing held, the box's words go out as they are, not quoted as a held-answers comment.
+  if (!held.some(Boolean)) {
+    return rideAlong
+      ? botItemCommentOverLimit({
+          text: rideAlong.words,
+          paths: rideAlong.images,
+          skills: rideAlong.skills
+        })
+      : null
   }
-  if (skills.length > MAX_SKILL_REFS) {
-    return { kind: 'skills', max: MAX_SKILL_REFS }
-  }
-  // With nothing held, the box's words go out as they are, not quoted as this comment's text.
-  return held.some(Boolean) && text.length > BOT_ITEM_LIMITS.text
-    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
-    : null
+  return botItemCommentOverLimit(botItemHeldAnswersComment(shape, held, rideAlong))
 }
 
 /** A held answer as its folded line reads: the words without its image marks or file pills, which
