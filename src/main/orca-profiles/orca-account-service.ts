@@ -36,14 +36,18 @@ import type {
   CloudAccountTransition,
   CloudSessionCommitGuards
 } from './cloud-session/profile-cloud-session-commit'
+import { englishTranslate } from '../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 /** Side effects every account change must run, whichever caller (window or runtime RPC) made it. */
 export type OrcaAccountLifecycleHooks = {
+  /** Before leaving an account (sign-out or switch to another), while its identity is known. */
+  onBeforeAccountLeave?: (leaving: { userId: string; email?: string }) => void | Promise<void>
   /** After a sign-in, org change or capability refresh succeeds. */
   onAuthMutation?: () => void
   /** After `onAuthMutation`, for a completed sign-in only (never a refresh), even as the same account. */
   onSignedIn?: () => void
-  /** Before sign-out touches the network, so nothing keeps running as the old account. */
+  /** Before sign-out touches the network (and before an account switch commits), synchronously stopping the old account. */
   onBeforeSignOut?: () => void
   onAfterSignOut?: () => void
 }
@@ -53,19 +57,8 @@ export type OrcaAccountServicePorts = {
   openBrowser: (url: string) => Promise<void>
   userDataPath?: () => string
   hooks?: OrcaAccountLifecycleHooks
-  /** Links other features made under an account; while they exist, only that account may be
-   * signed in (D5). */
-  accountBoundLinks?: AccountBoundLinks
-}
-
-export type AccountBoundLinks = {
-  /** The profile whose links these are; an account change for any other profile is refused. */
-  profileId: () => string | null
-  /** Why `nextUserId` may not become the account, or null. A link with no recorded owner belongs
-   * to `profileUserId`, the profile's current account. */
-  refusal: (nextUserId: string, profileUserId: string | null) => string | null
-  /** The accounts the links belong to and the bots that hold them, for a page that warns before a move. */
-  holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
+  /** Active profile id; a sign-in whose profile changed mid-flow is refused. */
+  activeProfileId?: () => string | null
 }
 
 /** One Orca account per host; Electron-free so desktop and orcad share it. */
@@ -73,59 +66,98 @@ export class OrcaAccountService {
   private readonly openBrowser: (url: string) => Promise<void>
   private readonly userDataPath: () => string
   private readonly hooks: OrcaAccountLifecycleHooks
-  private readonly accountBoundLinks: AccountBoundLinks | undefined
+  private readonly activeProfileId: (() => string | null) | undefined
   private readonly signOutListeners = new Set<() => void>()
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
     this.userDataPath = ports.userDataPath ?? getProfileUserDataPath
     this.hooks = ports.hooks ?? {}
-    this.accountBoundLinks = ports.accountBoundLinks
+    this.activeProfileId = ports.activeProfileId
   }
 
   /** Checked against the exchanged identity right before an account is committed. */
   private readonly mayCommit = (transition: CloudAccountTransition): string | null => {
-    const links = this.accountBoundLinks
-    if (!links) {
-      return null
-    }
-    if (links.profileId() !== transition.profileId) {
+    if (this.activeProfileId && this.activeProfileId() !== transition.profileId) {
       return 'The Orca profile changed during sign-in. Try again.'
     }
-    return links.refusal(transition.nextUserId, transition.currentUserId)
+    return null
   }
 
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
   }
 
-  /** What a sign-in's approval page shows before it moves this host to another account: the
-   *  account it was on, and who its bots' links belong to. */
+  /** What a sign-in's approval page shows before it moves this host to another account. */
   signInContext(): {
     previous: { userId: string; email: string } | null
-    links: { ownerUserIds: string[]; botNames: string[] } | null
   } {
     const cloud = this.getAuthStatus().cloud
     const previous = cloud ? { userId: cloud.userId, email: cloud.email } : null
-    const links = this.accountBoundLinks?.holders?.(previous?.userId ?? null) ?? null
-    return { previous, links: links && links.ownerUserIds.length > 0 ? links : null }
+    return { previous }
   }
 
-  async connect(): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await connectCurrentOrcaProfile(
-      this.userDataPath(),
-      this.openBrowser,
-      this.mayCommit
-    )
-    if (result.status === 'connected') {
-      this.hooks.onAuthMutation?.()
-      this.hooks.onSignedIn?.()
+  // Ordering invariant: no B connector client may start until A's connectors are stopped and stamped.
+  private async runSignIn(
+    run: (
+      guards: Pick<CloudSessionCommitGuards, 'mayCommit' | 'beforeCommit'>
+    ) => Promise<ConnectCurrentOrcaProfileResult>
+  ): Promise<ConnectCurrentOrcaProfileResult> {
+    let leftPreviousAccount = false
+    let result: ConnectCurrentOrcaProfileResult | undefined
+    try {
+      result = await run({
+        mayCommit: this.mayCommit,
+        beforeCommit: async (transition) => {
+          if (!transition.currentUserId || transition.currentUserId === transition.nextUserId) {
+            return
+          }
+          // Stop A's connectors first (fencing any new client), then stamp A's links while A is still committed.
+          leftPreviousAccount = true
+          this.hooks.onBeforeSignOut?.()
+          try {
+            await this.hooks.onBeforeAccountLeave?.({
+              userId: transition.currentUserId,
+              ...(transition.currentEmail ? { email: transition.currentEmail } : {})
+            })
+          } catch (error) {
+            console.warn(
+              '[orca-account] could not save connector owners before switching accounts',
+              error
+            )
+            const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+            throw new Error(
+              translate(
+                'bots.connectors.switchSaveFailed',
+                "Couldn't save which account owns your agents' connectors, so the switch was stopped. Try again."
+              )
+            )
+          }
+        }
+      })
+      return result
+    } finally {
+      if (leftPreviousAccount) {
+        this.hooks.onAfterSignOut?.()
+      }
+      if (result?.status === 'connected') {
+        this.hooks.onAuthMutation?.()
+        this.hooks.onSignedIn?.()
+      } else if (leftPreviousAccount) {
+        // Restart A's phone relay alongside A's connector when B never committed.
+        this.hooks.onAuthMutation?.()
+      }
     }
-    return result
+  }
+
+  connect(): Promise<ConnectCurrentOrcaProfileResult> {
+    return this.runSignIn((guards) =>
+      connectCurrentOrcaProfile(this.userDataPath(), this.openBrowser, guards)
+    )
   }
 
   /** Finishes a sign-in whose browser leg ran on another device. */
-  async signInWithCode(
+  signInWithCode(
     config: OrcaCloudAuthConfig,
     code: OrcaCloudAuthorizationCode,
     guards: Pick<
@@ -133,15 +165,12 @@ export class OrcaAccountService {
       'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
-      ...guards,
-      mayCommit: this.mayCommit
-    })
-    if (result.status === 'connected') {
-      this.hooks.onAuthMutation?.()
-      this.hooks.onSignedIn?.()
-    }
-    return result
+    return this.runSignIn((commitGuards) =>
+      signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
+        ...guards,
+        ...commitGuards
+      })
+    )
   }
 
   /** `onCreated` runs before the account hooks, for per-profile setup the caller owns. */
@@ -203,11 +232,18 @@ export class OrcaAccountService {
   }
 
   async signOut(): Promise<SignOutCurrentOrcaProfileResult> {
+    const previous = this.getAuthStatus().cloud ?? null
     for (const listener of this.signOutListeners) {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
+    return signOutCurrentOrcaProfile(this.userDataPath(), async () => {
+      if (previous) {
+        await Promise.resolve(this.hooks.onBeforeAccountLeave?.(previous)).catch((error: unknown) =>
+          console.warn('[orca-account] could not backfill connector owners before sign-out', error)
+        )
+      }
+    }).finally(this.hooks.onAfterSignOut)
   }
 }
 

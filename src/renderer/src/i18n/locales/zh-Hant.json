@@ -27799,7 +27799,11 @@
       "tab": "連接器",
       "emptyNote": "讓大家在 Slack、GitHub 和 Linear 中聯絡 {{name}}，並讓它使用你的 Google 服務和其他應用程式。",
       "add": "新增",
-      "needYou_other": "{{count}} 個需要你"
+      "needYou_other": "{{count}} 個需要你",
+      "otherAccount": "其他帳戶",
+      "otherAccountEmail": "屬於 {{email}}。切回該帳戶以使用。",
+      "otherAccountFallback": "屬於另一個 Orca 帳戶。切回該帳戶以使用。",
+      "switchSaveFailed": "無法儲存您代理連接器的所屬帳戶，因此已停止切換。請重試。"
     },
     "files": {
       "tab": "檔案"

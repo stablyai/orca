@@ -4,7 +4,8 @@ import type {
   ConnectorTrigger
 } from '../../shared/connectors/connector-cloud-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
+import { linkOwnedByAccount } from '../../shared/bot-link-owners'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '../../shared/bot-types'
 import {
   isWebhookTrigger,
   takesOwnEvents,
@@ -13,6 +14,7 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { legacySubjectOf } from '../../shared/connector-place-names'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
@@ -29,6 +31,87 @@ function withoutNames(trigger: CloudRule): CloudRule {
   return sent
 }
 
+type TriggerOwnerBot = Pick<
+  Bot,
+  'id' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'
+>
+
+export type ConnectorTriggerOwnerFilter = {
+  bots: readonly TriggerOwnerBot[]
+  accountUserId: string | null
+}
+
+function refWorkspaceId(source: 'slack' | 'linear', raw: string): string | null {
+  const [prefix, ...rest] = raw.trim().split(':')
+  if (prefix !== source || rest.length < 2 || rest.length > 4 || !rest[0] || !rest[1]) {
+    return null
+  }
+  try {
+    return decodeURIComponent(rest[0]) || null
+  } catch {
+    return null
+  }
+}
+
+function triggerWorkspaceIds(trigger: AutomationConnectorEventTrigger): string[] {
+  if (trigger.source !== 'slack' && trigger.source !== 'linear') {
+    return []
+  }
+  const ids = new Set<string>()
+  for (const value of [...(trigger.in ?? []), ...(trigger.project ?? [])]) {
+    const workspaceId = refWorkspaceId(trigger.source, value)
+    if (workspaceId) {
+      ids.add(workspaceId)
+    }
+  }
+  if (trigger.subject) {
+    const legacy = trigger.source === 'slack' ? legacySubjectOf('slack', trigger.subject) : null
+    const workspaceId =
+      refWorkspaceId(trigger.source, trigger.subject) ??
+      (legacy ? legacy.slice(0, legacy.indexOf(':')).toUpperCase() : null)
+    if (workspaceId) {
+      ids.add(workspaceId)
+    }
+  }
+  return [...ids]
+}
+
+function triggerOwnedByAccount(
+  bot: TriggerOwnerBot | undefined,
+  trigger: CloudRule,
+  accountUserId: string | null
+): boolean {
+  if (isWebhookTrigger(trigger)) {
+    return true
+  }
+  if (!bot) {
+    return false
+  }
+  if (trigger.source === 'slack') {
+    const apps = botSlackApps(bot)
+    const workspaces = triggerWorkspaceIds(trigger)
+    return workspaces.length > 0
+      ? workspaces.every((teamId) =>
+          apps.some(
+            (app) =>
+              app.teamId.toUpperCase() === teamId.toUpperCase() &&
+              linkOwnedByAccount(app, accountUserId)
+          )
+        )
+      : apps.some((app) => linkOwnedByAccount(app, accountUserId))
+  }
+  if (trigger.source === 'linear') {
+    const links = botLinearWorkspaces(bot)
+    const workspaces = triggerWorkspaceIds(trigger)
+    return workspaces.length > 0
+      ? workspaces.every((id) =>
+          links.some((ws) => ws.workspaceId === id && linkOwnedByAccount(ws, accountUserId))
+        )
+      : links.some((ws) => linkOwnedByAccount(ws, accountUserId))
+  }
+  return linkOwnedByAccount(bot.github, accountUserId)
+}
+
 /**
  * Enabled bot automations' rules; a paused one lists none, so nothing is queued for it. Google rules
  * are checked on this host and never sent. Its webhook
@@ -39,13 +122,18 @@ export function connectorTriggers(
     Automation,
     'id' | 'enabled' | 'bot' | 'on' | 'missedRunGraceMinutes'
   >[],
-  pausing: (hookId: string) => boolean = () => false
+  pausing: (hookId: string) => boolean,
+  ownerFilter: ConnectorTriggerOwnerFilter
 ): ConnectorTrigger[] {
+  const botById = new Map(ownerFilter.bots.map((bot) => [bot.id, bot]))
   return automations.flatMap(({ id, enabled, bot, on, missedRunGraceMinutes }) =>
     bot
       ? (on ?? [])
           .filter((trigger): trigger is CloudRule => !isGoogleTrigger(trigger))
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
+          .filter((trigger) =>
+            triggerOwnedByAccount(botById.get(bot.botId), trigger, ownerFilter.accountUserId)
+          )
           .map((trigger) => ({
             ...withoutNames(trigger),
             automationId: id,

@@ -29743,7 +29743,11 @@
       "emptyNote": "Let people reach {{name}} in Slack, GitHub and Linear, and let it work in your Google and other apps.",
       "add": "Add",
       "needYou_one": "{{count}} needs you",
-      "needYou_other": "{{count}} need you"
+      "needYou_other": "{{count}} need you",
+      "otherAccount": "Other account",
+      "otherAccountEmail": "Belongs to {{email}}. Switch back to use.",
+      "otherAccountFallback": "Belongs to another Orca account. Switch back to use.",
+      "switchSaveFailed": "Couldn't save which account owns your agents' connectors, so the switch was stopped. Try again."
     },
     "files": {
       "tab": "Files"

@@ -21,7 +21,12 @@ function removeFromT1({
   const context = {
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [saved], update },
-      getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
+      getConnectorCloud: () => ({
+        call,
+        signedInAccount: knownAccount,
+        knownAccount,
+        cloudFeatures: () => null
+      })
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler is selected by name and receives valid removal parameters.

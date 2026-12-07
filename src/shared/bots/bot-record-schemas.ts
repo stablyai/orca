@@ -123,7 +123,10 @@ export const BotGitHubSchema = lazyZodSchema(() =>
 )
 
 /** The account a link was made under; absent on links made before owners were recorded. */
-const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
+const createBotLinkOwner = () => ({
+  ownerUserId: z.string().min(1).optional(),
+  ownerEmail: z.string().min(1).optional()
+})
 
 /** Workspaces one connector can hold for a bot. */
 export const BOT_MAX_CONNECTOR_WORKSPACES = 8

@@ -1,4 +1,4 @@
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
+import type { BotConnectorStatus } from '../bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
 import { type BotSlackView, slackTeamState } from '@/lib/bot-slack-state'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
@@ -9,7 +9,7 @@ export type SlackCardFace = {
   /** The workspace's name once Slack says it. */
   workspace: string | null
   description: string
-  status: { label: string; tone: IntegrationCardStatusTone } | null
+  status: BotConnectorStatus | null
   // The one thing to do next, if anything.
   next: 'retry' | 'add' | 'finish' | 'update' | null
 }

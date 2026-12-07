@@ -246,13 +246,13 @@ describe('the agents this computer shares', () => {
   const sharedOnly = makeTestBot({ id: 'bot-1', shares: [share] })
 
   it('holds no connector for a share alone, tells the cloud of no share and no card, off', async () => {
-    expect(hostNeedsConnector([sharedOnly], [])).toBe(false)
+    expect(hostNeedsConnector([sharedOnly], [], 'acct-owner')).toBe(false)
     const off = connectorBots({ getBots: () => [sharedOnly] })
     expect(off[0]).not.toHaveProperty('sharedWith')
     expect(off[0]).not.toHaveProperty('agentCard')
 
     await flag(true)
-    expect(hostNeedsConnector([sharedOnly], [])).toBe(true)
+    expect(hostNeedsConnector([sharedOnly], [], 'acct-owner')).toBe(true)
     expect(connectorBots({ getBots: () => [sharedOnly] })[0]?.sharedWith).toEqual([
       { shareId: 'share-alice', accountId: 'acct-alice' }
     ])

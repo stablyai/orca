@@ -100,7 +100,14 @@ export function BotConnectorPageRow({
               <h2 className="line-clamp-2 text-base leading-5 font-semibold break-words">
                 {nameText}
               </h2>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{props.description}</p>
+              <p
+                className={cn(
+                  'mt-0.5 text-xs text-muted-foreground',
+                  props.status?.showDescription ? 'whitespace-normal' : 'truncate'
+                )}
+              >
+                {props.description}
+              </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
               {props.notice}
@@ -159,17 +166,22 @@ export function BotConnectorPageRow({
             )}
             {/* What needs the owner takes the line; its fix waits on the page. */}
             {props.fix || props.status ? (
-              <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                {props.fix ? (
-                  <AttentionDot />
-                ) : (
-                  <span
-                    className={STATUS_DOT_CLASSES[props.status?.tone ?? 'neutral']}
-                    aria-hidden
-                  />
-                )}
-                <span className="truncate">{props.fix?.label ?? props.status?.label}</span>
-              </p>
+              <>
+                <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  {props.fix ? (
+                    <AttentionDot />
+                  ) : (
+                    <span
+                      className={STATUS_DOT_CLASSES[props.status?.tone ?? 'neutral']}
+                      aria-hidden
+                    />
+                  )}
+                  <span className="truncate">{props.fix?.label ?? props.status?.label}</span>
+                </p>
+                {props.status?.showDescription && props.description ? (
+                  <p className="text-xs text-muted-foreground">{props.description}</p>
+                ) : null}
+              </>
             ) : props.description ? (
               <p className="truncate text-xs text-muted-foreground">{props.description}</p>
             ) : null}

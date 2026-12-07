@@ -183,28 +183,11 @@ async function awaitApproval(
   }
 }
 
-/** For the approval page: the account this host was on, and who its bots' links belong to. */
+/** For the approval page: the account this host was on before the move. */
 function moveContext(deps: OrcaServerSignInDeps): ServerSignInMoveContext | undefined {
-  const context = deps.account.signInContext?.()
-  if (!context?.previous && !context?.links) {
-    return undefined
-  }
-  return {
-    ...(context.previous
-      ? { previousUserId: context.previous.userId, previousEmail: context.previous.email }
-      : {}),
-    ...(context.links
-      ? {
-          linkOwnerUserIds: context.links.ownerUserIds.slice(0, MOVE_CONTEXT_MAX_OWNERS),
-          linkedBotNames: context.links.botNames.slice(0, MOVE_CONTEXT_MAX_BOT_NAMES)
-        }
-      : {})
-  }
+  const previous = deps.account.signInContext?.().previous
+  return previous ? { previousUserId: previous.userId, previousEmail: previous.email } : undefined
 }
-
-// Orca Cloud's limits on these fields; the page names five bots at most.
-const MOVE_CONTEXT_MAX_OWNERS = 8
-const MOVE_CONTEXT_MAX_BOT_NAMES = 5
 
 function assertMayStart(deps: OrcaServerSignInDeps, intent: OrcaAccountSignInIntent): void {
   if (intent === 'sign-in' && deps.account.getAuthStatus().state === 'connected') {
