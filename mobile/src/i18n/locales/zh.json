@@ -1007,7 +1007,11 @@
       "failed": "{{agent}} 无法从此聊天创建分支。{{detail}}",
       "mark": "分支 ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "分支：{{name}}"
+      "accessibleName": "分支：{{name}}",
+      "sheet": {
+        "name": "聊天名称",
+        "nameDefault": "{{name}}（分支）"
+      }
     },
     "selectionQuote": {
       "action": "引用",

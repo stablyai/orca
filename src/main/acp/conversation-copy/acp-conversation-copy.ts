@@ -33,6 +33,7 @@ class AcpCopyAccountMismatchError extends Error {
 
 export const ACP_CONVERSATION_COPY_TIMEOUT_MS = 60_000
 
+/** Forks an ACP agent's conversation, in the destination worktree when one is given. */
 export async function copyAcpConversation(
   deps: Pick<
     AcpStructuredSessionAdapterDeps,
@@ -40,7 +41,7 @@ export async function copyAcpConversation(
   >,
   input: Pick<
     StructuredAgentSessionConversationCopyInput,
-    'identity' | 'providerSessionId' | 'accountHome' | 'checkpoint'
+    'identity' | 'providerSessionId' | 'accountHome' | 'checkpoint' | 'destinationCwd'
   >,
   options: {
     timeoutMs?: number
@@ -109,7 +110,12 @@ export async function copyAcpConversation(
       connection.onExit(releaseWindow)
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
-        forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
+        forkAdvertised(
+          connection,
+          input.providerSessionId,
+          input.destinationCwd ?? launch.cwd,
+          deps.spec.agent
+        ),
         signal
       )
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)

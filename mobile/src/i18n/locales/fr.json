@@ -968,7 +968,11 @@
       "failed": "{{agent}} n’a pas pu créer de branche de cette conversation. {{detail}}",
       "mark": "Branche ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Branche : {{name}}"
+      "accessibleName": "Branche : {{name}}",
+      "sheet": {
+        "name": "Nom de la discussion",
+        "nameDefault": "{{name}} (Branche)"
+      }
     },
     "selectionQuote": {
       "action": "Citer",

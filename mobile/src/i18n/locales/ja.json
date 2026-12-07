@@ -955,7 +955,11 @@
       "failed": "{{agent}} はこのチャットを分岐できませんでした。{{detail}}",
       "mark": "分岐 ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "分岐: {{name}}"
+      "accessibleName": "分岐: {{name}}",
+      "sheet": {
+        "name": "チャット名",
+        "nameDefault": "{{name}}（分岐）"
+      }
     },
     "selectionQuote": {
       "action": "引用",
