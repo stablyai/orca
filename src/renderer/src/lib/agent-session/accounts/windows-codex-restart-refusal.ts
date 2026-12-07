@@ -34,6 +34,26 @@ type KeptCodexRestartSession = {
   }
 }
 
+function isPtyOpenInStore(ptyId: string): boolean {
+  const state = useAppStore.getState()
+  for (const tabs of Object.values(state.tabsByWorktree ?? {})) {
+    if (tabs.some((tab) => tab.ptyId === ptyId)) {
+      return true
+    }
+  }
+  for (const ids of Object.values(state.ptyIdsByTabId ?? {})) {
+    if (ids?.includes(ptyId)) {
+      return true
+    }
+  }
+  for (const layout of Object.values(state.terminalLayoutsByTabId ?? {})) {
+    if (Object.values(layout?.ptyIdsByLeafId ?? {}).includes(ptyId)) {
+      return true
+    }
+  }
+  return false
+}
+
 async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   const api = window.api.codexAccounts
   const pane = (await api?.listStalePanes?.({ ptyIds: [ptyId] }).catch(() => null))?.find(
@@ -43,6 +63,9 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
     return false
   }
   const accounts = (await api?.list?.().catch(() => null))?.accounts ?? []
+  if (!isPtyOpenInStore(ptyId)) {
+    return false
+  }
   const label = (id: string | null) => resolveCodexRestartPromptAccountLabel(accounts, id)
   useAppStore.getState().markCodexRestartNotices([
     {
