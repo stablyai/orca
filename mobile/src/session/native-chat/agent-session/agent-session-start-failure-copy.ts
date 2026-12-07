@@ -268,7 +268,7 @@ export function startFailureCopy(t: Translate) {
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',
-        'This conversation is open in another Codex app. Close it there and try again.',
+        'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
         values
       ),
     conversationOpenInTerminal: (values) =>
