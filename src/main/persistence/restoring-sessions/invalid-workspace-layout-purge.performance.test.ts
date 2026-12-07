@@ -21,8 +21,8 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { getLocalWorktreeMetadataPruneInputsGeneration } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/register-host-catalog-handlers'
-import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-context'
 import type { ProfileStateAuthority } from '../loading-store/profile-writing/profile-state-authority'
 import { Store } from '../loading-store/store'
 import {
@@ -455,12 +455,15 @@ describe('invalid-workspace-layout-purge performance contract', () => {
     }
 
     const store = createInMemoryStore(built.state)
-    const handlers = new Map<string, (...args: unknown[]) => unknown>()
-    registerHostCatalogHandlers({ store } as unknown as WorktreeIpcContext, {
-      handle: (channel, handler) => {
-        handlers.set(channel, handler as (...args: unknown[]) => unknown)
+    const handlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+    registerHostCatalogHandlers(
+      { store },
+      {
+        handle: (channel, handler) => {
+          handlers.set(channel, handler)
+        }
       }
-    })
+    )
     const forgetHandler = handlers.get('worktrees:forgetRemovedForExecutionHost')!
 
     let sessionWrites = 0
@@ -470,15 +473,18 @@ describe('invalid-workspace-layout-purge performance contract', () => {
     cloneCounter.clones = 0
     const pruneGenBefore = getLocalWorktreeMetadataPruneInputsGeneration(sshRepoId)
 
-    const result = forgetHandler(null, {
-      repoId: sshRepoId,
-      executionHostId: sshHostId,
-      worktreeIds: removedIds
-    }) as { forgottenWorktreeIds: string[] }
+    const result: unknown = Reflect.apply(forgetHandler, undefined, [
+      undefined,
+      {
+        repoId: sshRepoId,
+        executionHostId: sshHostId,
+        worktreeIds: removedIds
+      }
+    ])
 
     const pruneGenDelta = getLocalWorktreeMetadataPruneInputsGeneration(sshRepoId) - pruneGenBefore
 
-    expect(result.forgottenWorktreeIds).toEqual(removedIds)
+    expect(result).toEqual({ forgottenWorktreeIds: removedIds })
     // 1 local + 1 ssh:host-0 partition = 2 clones, 3 session writes (2 partitions + 1 metadata save), 3 prune-input invalidations (2 session + 1 metadata).
     expect(cloneCounter.clones).toBe(2)
     expect(sessionWrites).toBe(3)

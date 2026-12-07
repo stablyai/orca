@@ -1,32 +1,30 @@
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
-import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
-import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
   readTerminalScrollbackSnapshot,
   statTerminalScrollbackSnapshotSize
 } from '../../../pty/scrollback/terminal-scrollback-snapshot-nonblocking-reads'
-import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../../runtime-authored-workspace-session-fields'
-import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { findWorktreeIdForTab } from '../../restoring-sessions/pane-identity-migration'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
-import type { WorkspaceSessionOwnerRemovalOptions } from '../../restoring-sessions/session-owner-removal'
+import {
+  removeWorkspaceSessionOwners,
+  type WorkspaceSessionOwnerRemovalOptions
+} from '../../restoring-sessions/session-owner-removal'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import { forgetHeldLayouts, forgetHeldWorktrees } from './held-layouts'
 import {
+  filterRemovablePartitionOwners,
   groupTargetsBySessionPartition,
-  removeSessionOwnersInPartition
+  normalizeHostWorkspaceSessionWrite,
+  noteRuntimeTopologyChangesForOwners
 } from './session-host-partition-removal'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {
@@ -36,29 +34,16 @@ import {
 } from '../../tracking-repos/missing-local-worktree-session-pruning'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../tracking-repos/local-worktree-metadata-scan-expectation'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  membershipRewritesFor,
-  withStoreRewrites,
-  type WrittenWorkspaceScope
-} from './workspace-session-write-listeners'
-import {
-  preserveMissingWorkspaceSessionTerminalBindings,
-  sshTargetIdForWorkspaceSessionHost
-} from './workspace-session-terminal-binding-replay'
+import type { WrittenWorkspaceScope } from './workspace-session-write-listeners'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
 import {
-  keepRuntimePartitionRevisions,
-  runtimePartitionFencePrior
-} from './runtime-partition-topology-fence'
-import {
-  executionHostOfPartition,
   isExecutionHostPartition,
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import { resolveHostId, withRequiredWorkspaceSessionMaps } from './session-host-partition-reads'
+import { resolveHostId } from './session-host-partition-reads'
 
 export {
   partitionHasOtherRepoWorktreeTabs,
@@ -231,18 +216,40 @@ export function removeWorkspaceSessionOwnersInPartition(
   resolved: WorkspaceSessionPartitionId,
   options: WorkspaceSessionOwnerRemovalOptions = {}
 ): void {
+  if (!hasPersistedWorkspaceSession(owner, resolved)) {
+    return
+  }
+  const ownerKeys = filterRemovablePartitionOwners(worktreeIds, resolved)
+  if (ownerKeys.size === 0) {
+    return
+  }
   const { runtime, scheduling } = owner[sessionHostPartitionOperationsContext]
-  removeSessionOwnersInPartition(
-    {
-      runtime,
-      scheduling,
-      hasPersistedSession: (hostId) => hasPersistedWorkspaceSession(owner, hostId),
-      getWorkspaceSession: (hostId) => owner.getWorkspaceSession(hostId)
-    },
-    worktreeIds,
-    resolved,
-    options
-  )
+  const domains = [
+    resolved === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
+  ]
+  const forgot = forgetHeldWorktrees(runtime, resolved, ownerKeys)
+  const current = owner.getWorkspaceSession(resolved)
+  const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
+  const session = removeWorkspaceSessionOwners(current, ownerKeys, {
+    advanceTerminalTopologyRevision
+  })
+  noteRuntimeTopologyChangesForOwners(runtime, resolved, ownerKeys, advanceTerminalTopologyRevision)
+  if (!session) {
+    // A lone chooser has no saved record: the save still tells the layout its workspace went.
+    return forgot ? scheduleSave(scheduling, domains, resolved) : undefined
+  }
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    noteSlicedSessionPatch(current, session, [...ownerKeys])
+  }
+  // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
+  invalidateLocalWorktreeMetadataPruneInputs('session-owner-removed')
+  if (resolved === LOCAL_EXECUTION_HOST_ID) {
+    runtime.state.workspaceSession = session
+  } else {
+    // Whole-workspace drop clears the owner's stamp; do not re-stamp the removed key.
+    storePartitionSession(runtime.state, resolved, session, { stampTeammateTabList: false })
+  }
+  scheduleSave(scheduling, domains, resolved)
 }
 
 export function setHostWorkspaceSession(
@@ -253,50 +260,16 @@ export function setHostWorkspaceSession(
 ): void {
   const { runtime, bindingRecovery, scheduling } = owner[sessionHostPartitionOperationsContext]
   const persisted = runtime.state.workspaceSessionsByHostId?.[hostId]
-  const prior = persisted ? withRequiredWorkspaceSessionMaps(persisted) : undefined
-  const rewrites = membershipRewritesFor(written)
-  // Empty host slices omit maps that retirement/rebase checks iterate.
-  session = withRequiredWorkspaceSessionMaps(session)
-  // Enforce at this shared boundary: quit staging bypasses per-caller normalization.
-  session = dropClosedTerminalTabs(
-    preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),
-    undefined,
-    rewrites?.worktreeIds
-  )
-  // Each host owns its topology fence; stale renderer snapshots rebase against that host only.
-  session = keepRuntimePartitionRevisions(
-    hostId,
-    sanitizeWorkspaceSessionTerminalRetirements(
-      session,
-      runtimePartitionFencePrior(runtime, hostId, session, prior),
-      rewrites
-    ),
-    prior
-  )
-  const executionHostId = executionHostOfPartition(hostId)
-  const afterReplay = preserveMissingWorkspaceSessionTerminalBindings(
-    session,
-    prior,
+  const { nextSession, bindingsReplayed, saveScope } = normalizeHostWorkspaceSessionWrite(
+    runtime,
     bindingRecovery,
-    {
-      targetIdForWorktree: sshTargetIdForWorkspaceSessionHost(executionHostId),
-      executionHostId
-    }
-  )
-  const bindingsReplayed = afterReplay !== session
-  session = afterReplay
-  const scrollbackKept = pruneLocalTerminalScrollbackBuffers(session, runtime.state.repos)
-  // Strip redundant globals on every write so stale snapshots cannot reinject local-owned data.
-  const pruned = withoutRedundantGlobalFields(
-    pruneWorkspaceSessionBrowserHistory(scrollbackKept),
-    runtime.state.workspaceSession
-  )
-  const nextSession = withRequiredWorkspaceSessionMaps(
-    orderTerminalRowsByTabGroups(pruned, rewrites?.worktreeIds)
+    hostId,
+    persisted,
+    session,
+    written
   )
   storePartitionSession(runtime.state, hostId, nextSession)
   const storedSession = runtime.state.workspaceSessionsByHostId?.[hostId] ?? nextSession
-  const saveScope = scrollbackKept === session ? withStoreRewrites(written, rewrites) : undefined
   if (ORCA_LAYOUT_OWNER_IS_MAIN && persisted && !bindingsReplayed && saveScope) {
     noteSlicedSessionPatch(
       persisted,
@@ -305,11 +278,5 @@ export function setHostWorkspaceSession(
       saveScope.refs?.size ? [...saveScope.refs] : undefined
     )
   }
-  scheduleSave(
-    scheduling,
-    ['workspaceSessionsByHostId'],
-    hostId,
-    // A prune can strip scrollback from workspaces the caller never named.
-    saveScope
-  )
+  scheduleSave(scheduling, ['workspaceSessionsByHostId'], hostId, saveScope)
 }

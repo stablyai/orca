@@ -38,7 +38,7 @@ import {
 } from '../../../../shared/worktree/host-qualified-identity'
 
 export function registerHostCatalogHandlers(
-  context: WorktreeIpcContext,
+  context: Pick<WorktreeIpcContext, 'store'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store } = context
