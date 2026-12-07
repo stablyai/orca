@@ -156,7 +156,12 @@ function HttpRecoveryHeadersEditor(props: {
           onPress: props.onClose,
           disabled: props.saving
         }}
-        trailing={{ label: t('common.save', 'Save'), onPress: save, disabled: !canSave }}
+        trailing={{
+          label: t('common.save', 'Save'),
+          onPress: save,
+          disabled: !canSave,
+          busy: props.saving
+        }}
       />
       <SettingsNote>
         {t(

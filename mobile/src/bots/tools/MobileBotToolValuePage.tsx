@@ -61,7 +61,12 @@ export function MobileBotToolValuePage(props: {
           onPress: props.onCancel,
           disabled: props.busy
         }}
-        trailing={{ label: t('common.done', 'Done'), onPress: done, disabled: !ready }}
+        trailing={{
+          label: t('common.done', 'Done'),
+          onPress: done,
+          disabled: !ready,
+          busy: props.busy
+        }}
       />
       <View style={styles.fields}>
         {fields.map((field, index) => (
