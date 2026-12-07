@@ -1,12 +1,17 @@
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
+import { REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY } from '../remote-runtime/rpc/runtime-rpc-call-queue'
 
 export const AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW = 4
 export const AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY = 3
 const TOO_MANY_UPLOADS_MESSAGE = 'Too many attachment uploads are in progress'
 
-/** Scale chunk append deadlines by window size so slower uplinks keep stop-and-wait's per-chunk budget. */
-export function attachmentUploadAppendTimeoutMs(baseTimeoutMs: number, windowSize: number): number {
-  return baseTimeoutMs * Math.max(1, windowSize)
+/** Scale upload deadlines by window or bulk-write lane width so slow uplinks don't time out behind buffered chunks. */
+export function attachmentUploadTimeoutMs(
+  baseTimeoutMs: number,
+  options: { windowSize: number; concurrentBatch?: boolean }
+): number {
+  const laneScale = options.concurrentBatch ? REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY : 1
+  return baseTimeoutMs * Math.max(1, options.windowSize, laneScale)
 }
 
 export type AttachmentChunkPipeline = {
@@ -104,8 +109,14 @@ export type AttachmentBatchSlotGate = {
 
 export function createAttachmentBatchSlotGate(): AttachmentBatchSlotGate {
   let occupied = 0
+  let pendingStarts = 0
   let releaseEpoch = 0
   const waiters: (() => void)[] = []
+  const wakeAll = (): void => {
+    for (const wake of waiters.splice(0)) {
+      wake()
+    }
+  }
   const waitForRelease = (signal?: AbortSignal): Promise<void> =>
     new Promise((resolve, reject) => {
       if (signal?.aborted) {
@@ -131,14 +142,23 @@ export function createAttachmentBatchSlotGate(): AttachmentBatchSlotGate {
       for (;;) {
         signal?.throwIfAborted()
         const epochBefore = releaseEpoch
+        pendingStarts += 1
         try {
           const started = await start()
+          pendingStarts -= 1
           occupied += 1
           return started
         } catch (error) {
+          pendingStarts -= 1
+          if (occupied === 0 && pendingStarts === 0) {
+            wakeAll()
+          }
           const isSlotCap =
             error instanceof Error && error.message.includes(TOO_MANY_UPLOADS_MESSAGE)
-          if (!isSlotCap || (occupied === 0 && releaseEpoch === epochBefore)) {
+          if (
+            !isSlotCap ||
+            (occupied === 0 && pendingStarts === 0 && releaseEpoch === epochBefore)
+          ) {
             throw error
           }
           if (releaseEpoch === epochBefore) {
@@ -150,47 +170,7 @@ export function createAttachmentBatchSlotGate(): AttachmentBatchSlotGate {
     release(): void {
       occupied = Math.max(0, occupied - 1)
       releaseEpoch += 1
-      waiters.shift()?.()
+      wakeAll()
     }
   }
-}
-
-export async function runWithConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  worker: (item: T, index: number) => Promise<R>,
-  signal?: AbortSignal
-): Promise<R[]> {
-  signal?.throwIfAborted()
-  if (items.length === 0) {
-    return []
-  }
-  const results = Array.from<R>({ length: items.length })
-  let nextIndex = 0
-  const failure: { first?: { error: unknown } } = {}
-  const runWorker = async (): Promise<void> => {
-    while (!failure.first) {
-      if (signal?.aborted) {
-        failure.first ??= { error: abortSignalReason(signal) }
-        return
-      }
-      const index = nextIndex++
-      if (index >= items.length) {
-        return
-      }
-      try {
-        results[index] = await worker(items[index]!, index)
-      } catch (error) {
-        failure.first ??= { error }
-        return
-      }
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, runWorker)
-  )
-  if (failure.first) {
-    throw failure.first.error
-  }
-  return results
 }

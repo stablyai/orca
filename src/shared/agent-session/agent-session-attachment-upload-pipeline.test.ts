@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { RuntimeRpcCallQueuePool } from '../remote-runtime/rpc/runtime-rpc-call-queue'
 import {
-  attachmentUploadAppendTimeoutMs,
   createAttachmentBatchSlotGate,
-  createAttachmentChunkPipeline,
-  runWithConcurrency
+  createAttachmentChunkPipeline
 } from './agent-session-attachment-upload-pipeline'
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
@@ -13,6 +10,10 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
     resolve = res
   })
   return { promise, resolve }
+}
+
+function flushTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
 }
 
 describe('createAttachmentChunkPipeline', () => {
@@ -42,7 +43,7 @@ describe('createAttachmentChunkPipeline', () => {
         await pipeline.push('AA==', index)
       }
     })()
-    await Promise.resolve()
+    await flushTurn()
     expect(dispatchedOrder).toEqual([])
     prepGates[0]!.resolve()
     await pushing
@@ -54,7 +55,7 @@ describe('createAttachmentChunkPipeline', () => {
     const fifth = pipeline.push('AA==', 4).then(() => {
       fifthDispatched = true
     })
-    await Promise.resolve()
+    await flushTurn()
     expect(fifthDispatched).toBe(false)
     replyGates[0]!.resolve()
     await fifth
@@ -82,40 +83,15 @@ describe('createAttachmentChunkPipeline', () => {
     await pipeline.push('BB==', 1)
     expect(signals[1]?.aborted).toBe(false)
 
+    const siblingAborted = new Promise<void>((resolve) => {
+      signals[1]!.addEventListener('abort', () => resolve(), { once: true })
+    })
     gates[0]!.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await siblingAborted
     expect(signals[1]?.aborted).toBe(true)
 
     gates[1]!.resolve()
     await expect(pipeline.flush()).rejects.toThrow('chunk 0 failed')
-  })
-
-  it('isolates uploadAppend in a 4-slot bulk-write lane without blocking foreground RPCs and scales append timeout', async () => {
-    const pool = new RuntimeRpcCallQueuePool()
-    const gates = Array.from({ length: 6 }, deferred)
-    let activeAppends = 0
-    let maxActiveAppends = 0
-    const appends = gates.map((gate) =>
-      pool.enqueue('env-1', 'agentSessionAttachment.uploadAppend', async () => {
-        activeAppends += 1
-        maxActiveAppends = Math.max(maxActiveAppends, activeAppends)
-        await gate.promise
-        activeAppends -= 1
-      })
-    )
-    await Promise.resolve()
-    expect(maxActiveAppends).toBe(4)
-
-    // Foreground RPCs still run immediately while bulk-write is saturated.
-    await expect(pool.enqueue('env-1', 'session.tabs.list', async () => 'ok')).resolves.toBe('ok')
-
-    for (const gate of gates) {
-      gate.resolve()
-    }
-    await Promise.all(appends)
-    expect(attachmentUploadAppendTimeoutMs(30_000, 4)).toBe(120_000)
-    expect(attachmentUploadAppendTimeoutMs(30_000, 1)).toBe(30_000)
   })
 
   it('retries uploadStart after a sibling frees a host slot, and fails immediately when no sibling holds one', async () => {
@@ -127,14 +103,17 @@ describe('createAttachmentChunkPipeline', () => {
     })
     expect(first).toBe('u1')
 
+    const secondBlocked = deferred()
     const second = gate.acquire(async () => {
       if (freeSlots === 0) {
+        secondBlocked.resolve()
         throw new Error('Too many attachment uploads are in progress')
       }
       freeSlots -= 1
       return 'u2'
     })
-    await Promise.resolve()
+    await secondBlocked.promise
+    await flushTurn()
     freeSlots += 1
     gate.release()
     await expect(second).resolves.toBe('u2')
@@ -149,27 +128,42 @@ describe('createAttachmentChunkPipeline', () => {
     ).rejects.toThrow('Too many attachment uploads are in progress')
   })
 
-  it('bounds concurrent file execution while preserving input order', async () => {
-    const gates = Array.from({ length: 5 }, deferred)
-    let active = 0
-    let maxActive = 0
-    const running = runWithConcurrency([0, 1, 2, 3, 4], 3, async (item) => {
-      active += 1
-      maxActive = Math.max(maxActive, active)
-      await gates[item]!.promise
-      active -= 1
-      return item * 10
+  it('wakes remaining waiters so a failed retry after release never strands queued siblings', async () => {
+    const gate = createAttachmentBatchSlotGate()
+    let freeSlots = 1
+    await gate.acquire(async () => {
+      freeSlots -= 1
+      return 'a'
     })
-    await Promise.resolve()
-    expect(maxActive).toBe(3)
-    // Finish items out of order (2 -> 1 -> 0 -> 4 -> 3) and assert results preserve input order.
-    gates[2]!.resolve()
-    gates[1]!.resolve()
-    gates[0]!.resolve()
-    await Promise.resolve()
-    gates[4]!.resolve()
-    gates[3]!.resolve()
-    expect(await running).toEqual([0, 10, 20, 30, 40])
-    expect(maxActive).toBe(3)
+
+    const bBlocked = deferred()
+    const cBlocked = deferred()
+    let bAttempts = 0
+    const b = gate.acquire(async () => {
+      bAttempts += 1
+      if (bAttempts === 1) {
+        bBlocked.resolve()
+        throw new Error('Too many attachment uploads are in progress')
+      }
+      throw new Error('uploadStart failed for B')
+    })
+    const c = gate.acquire(async () => {
+      if (freeSlots === 0) {
+        cBlocked.resolve()
+        throw new Error('Too many attachment uploads are in progress')
+      }
+      freeSlots -= 1
+      return 'c'
+    })
+
+    await Promise.all([bBlocked.promise, cBlocked.promise])
+    await flushTurn()
+    freeSlots += 1
+    gate.release()
+
+    await expect(b).rejects.toThrow('uploadStart failed for B')
+    await expect(c).resolves.toBe('c')
+    freeSlots += 1
+    gate.release()
   })
 })

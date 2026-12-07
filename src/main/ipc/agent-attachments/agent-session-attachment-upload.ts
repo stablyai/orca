@@ -17,12 +17,12 @@ import {
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
   AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
-  attachmentUploadAppendTimeoutMs,
+  attachmentUploadTimeoutMs,
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
-  runWithConcurrency,
   type AttachmentBatchSlotGate
 } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
+import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
 import {
@@ -108,18 +108,27 @@ async function uploadAttachment(
   ) => Promise<void>,
   options?: { signal?: AbortSignal; pipelinedChunks?: boolean; slotGate?: AttachmentBatchSlotGate }
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  const concurrentBatch = Boolean(options?.slotGate)
+  const windowSize = options?.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
+  const appendTimeoutMs = attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
+    windowSize,
+    concurrentBatch
+  })
+  const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
   const startUpload = async (): Promise<AgentSessionAttachmentUploadStartResult> =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadStart's handler returns this shape.
-    (await call('agentSessionAttachment.uploadStart', {
-      ...agentSessionAttachmentUploadDestination(sessionId),
-      name: file.name,
-      byteLength: file.byteLength
-    })) as AgentSessionAttachmentUploadStartResult
+    (await call(
+      'agentSessionAttachment.uploadStart',
+      {
+        ...agentSessionAttachmentUploadDestination(sessionId),
+        name: file.name,
+        byteLength: file.byteLength
+      },
+      { timeoutMs: controlTimeoutMs }
+    )) as AgentSessionAttachmentUploadStartResult
   const { uploadId } = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
-  const windowSize = options?.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
-  const appendTimeoutMs = attachmentUploadAppendTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, windowSize)
   const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {
       await call(
@@ -135,9 +144,11 @@ async function uploadAttachment(
     await writeBody(pipeline.push)
     await pipeline.flush()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
-    return (await call('agentSessionAttachment.uploadCommit', {
-      uploadId
-    })) as AgentSessionAttachmentUploadCommitResult
+    return (await call(
+      'agentSessionAttachment.uploadCommit',
+      { uploadId },
+      { timeoutMs: controlTimeoutMs }
+    )) as AgentSessionAttachmentUploadCommitResult
   } catch (error) {
     pipeline.cancel(error)
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
@@ -222,9 +233,10 @@ export async function uploadExternalPathsToAgentSessionAttachments(
   context: UploadContext,
   paths: readonly string[]
 ): Promise<AgentSessionAttachmentPathUploadResult> {
+  context.signal?.throwIfAborted()
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  const slotGate = createAttachmentBatchSlotGate()
-  const record = await runWithConcurrency(
+  const slotGate = paths.length > 1 ? createAttachmentBatchSlotGate() : undefined
+  const record = await mapWithConcurrencyUntilFailure(
     paths,
     AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
     async (sourcePath, sourceIndex): Promise<() => void> => {
@@ -286,8 +298,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         const reason = error instanceof Error ? error.message : String(error)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
-    },
-    context.signal
+    }
   )
   for (const apply of record) {
     apply()

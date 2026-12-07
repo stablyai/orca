@@ -12,12 +12,12 @@ import {
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
   AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
-  attachmentUploadAppendTimeoutMs,
+  attachmentUploadTimeoutMs,
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
-  runWithConcurrency,
   type AttachmentBatchSlotGate
 } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
+import { mapWithConcurrencyUntilFailure } from '../../../../../shared/concurrency/map-with-concurrency'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { localImageBlobFits } from '@/components/editor/document-images/local-image-src-cache'
@@ -75,15 +75,25 @@ async function uploadWebAgentSessionAttachment(
   appends: AsyncIterable<AttachmentAppend> | Iterable<AttachmentAppend>,
   slotGate?: AttachmentBatchSlotGate
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
-  const startUpload = (): Promise<{ uploadId: string }> =>
-    callPinned<{ uploadId: string }>(target, 'agentSessionAttachment.uploadStart', {
-      ...agentSessionAttachmentUploadDestination(target.sessionId),
-      name: file.name,
-      byteLength: file.byteLength
-    })
-  const { uploadId } = await (slotGate ? slotGate.acquire(startUpload) : startUpload())
+  const concurrentBatch = Boolean(slotGate)
   const windowSize = target.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
-  const appendTimeoutMs = attachmentUploadAppendTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, windowSize)
+  const appendTimeoutMs = attachmentUploadTimeoutMs(ATTACHMENT_CALL_TIMEOUT_MS, {
+    windowSize,
+    concurrentBatch
+  })
+  const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
+  const startUpload = (): Promise<{ uploadId: string }> =>
+    callPinned<{ uploadId: string }>(
+      target,
+      'agentSessionAttachment.uploadStart',
+      {
+        ...agentSessionAttachmentUploadDestination(target.sessionId),
+        name: file.name,
+        byteLength: file.byteLength
+      },
+      { timeoutMs: controlTimeoutMs }
+    )
+  const { uploadId } = await (slotGate ? slotGate.acquire(startUpload) : startUpload())
   const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, signal) => {
       await callPinned(
@@ -103,7 +113,8 @@ async function uploadWebAgentSessionAttachment(
     return await callPinned<AgentSessionAttachmentUploadCommitResult>(
       target,
       'agentSessionAttachment.uploadCommit',
-      { uploadId }
+      { uploadId },
+      { timeoutMs: controlTimeoutMs }
     )
   } catch (error) {
     pipeline.cancel(error)
@@ -146,8 +157,8 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
 ): Promise<AgentSessionAttachmentPathUploadResult> {
   const { paths, ...target } = args
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  const slotGate = createAttachmentBatchSlotGate()
-  const record = await runWithConcurrency(
+  const slotGate = paths.length > 1 ? createAttachmentBatchSlotGate() : undefined
+  const record = await mapWithConcurrencyUntilFailure(
     paths,
     AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
     async (sourcePath, sourceIndex): Promise<() => void> => {
