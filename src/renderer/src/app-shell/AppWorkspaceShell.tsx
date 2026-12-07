@@ -223,6 +223,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
       >
@@ -267,6 +268,7 @@ export function AppWorkspaceShell(props: {
               data-workspace-shell-content=""
               data-shell-card-inset-left={insetCardLeft ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
+              data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
               {layout.stackedSidebarOpen ? (

@@ -45,7 +45,7 @@ import {
 // Multi-window bot pop-out B6 (§9.4) CI performance budgets (Linux Xvfb 60 Hz):
 // - Bot window renderer footprint <= 200 MB on home with 3 open chats
 // - Whole-app memory increment per bot window <= 300 MB, and main memory returns to baseline across N open/close cycles
-// - Bot window warm open median (3 samples) <= workspace warm open median + 700 ms (and <= 2300 ms absolute ceiling)
+// - Bot window warm open median (5 samples) <= workspace warm open median + 700 ms (and <= 2300 ms absolute ceiling)
 // - Pop-out and move-back of a bot with 10 workers: main lag p99 <= 85 ms CI guard (50 ms desktop target)
 // - Zero per-bot host reads from main while popped out; zero main layout/transcript events (with bot-window positive control > 0)
 // - Composer typing input p95 <= 16 ms, drawn p95 <= 25 ms (60 Hz), and 0 long frames while main streams 1 MB/s
@@ -65,7 +65,8 @@ const TYPING_DRAWN_P95_60HZ_BUDGET_MS = 25
 const MAIN_BOOT_LAG_P99_CI_GUARD_MS = 85
 const LONG_FRAMES_BUDGET = 0
 
-const WARM_REOPEN_SAMPLES = 3
+const WARM_REOPEN_SAMPLES = 5
+const BOT_LAG_SAMPLES = 3
 const BOT_WORKER_COUNT = 10
 const STREAM_BYTES_PER_SECOND = 1_000_000
 const TYPING_KEY_COUNT = 60
@@ -590,7 +591,7 @@ test.beforeAll(
       const botBootLagSamples: MainLagSummary[] = []
       const botMoveBackLagSamples: MainLagSummary[] = []
       let activeBot: Awaited<ReturnType<typeof openBotPopoutAndMeasure>> | null = null
-      for (let sample = 0; sample < WARM_REOPEN_SAMPLES; sample += 1) {
+      for (let sample = 0; sample < BOT_LAG_SAMPLES; sample += 1) {
         await startMainEventLoopMonitor(app)
         const reopened = await openBotPopoutAndMeasure(app, mainPage, botClaim)
         botBootLagSamples.push(await stopMainEventLoopMonitor(app))
@@ -598,7 +599,7 @@ test.beforeAll(
         await releaseWindowAndWaitClosed(app, mainPage, reopened.windowKey)
         botMoveBackLagSamples.push(await stopMainEventLoopMonitor(app))
         await pauseMeasurementWindow(1_000)
-        if (sample === WARM_REOPEN_SAMPLES - 1) {
+        if (sample === BOT_LAG_SAMPLES - 1) {
           activeBot = await openBotPopoutAndMeasure(app, mainPage, botClaim)
         }
       }
@@ -636,7 +637,7 @@ test.beforeAll(
         ({ id, cmd }) => {
           window.api.pty.write(id, `${cmd}\r`, 'driving')
         },
-        { id: ptyMain, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 30, stormPidFile) }
+        { id: ptyMain, cmd: buildStormOutputCommand(STREAM_BYTES_PER_SECOND, 45, stormPidFile) }
       )
       await pauseMeasurementWindow(2_000)
       await startFrameMonitor(activeBot.page)

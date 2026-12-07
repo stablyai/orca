@@ -108,4 +108,11 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
 // Defer the 243KB WebGL addon until first render; panes need it only much later, keeping it off boot’s import graph.
-void primeTerminalWebglAddon()
+if (window.api?.ownership?.windowKind === 'bot') {
+  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration before WebGL.
+  void import('./components/native-chat/NativeChatView').finally(() => {
+    void primeTerminalWebglAddon()
+  })
+} else {
+  void primeTerminalWebglAddon()
+}
