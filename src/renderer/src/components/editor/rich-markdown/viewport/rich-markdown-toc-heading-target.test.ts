@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 
 import { buildMarkdownTableOfContents } from '../../markdown/navigation/markdown-table-of-contents'
+import { createRichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
@@ -15,13 +16,25 @@ it('finds headings with inline HTML or tag-like text in the editor by their prev
     '## A<span title="x > y">B</span>',
     '## impl<T: Display> for Foo',
     '## Use <React.Fragment> here',
-    '## <img src="logo.png">'
+    '## <img src="logo.png">',
+    '## Note <sup><a href="https://example.com">1</a></sup>',
+    '## Note 1'
   ].join('\n\n')
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
+    // Same options as the app's editor, which renders superscript links as their label.
+    extensions: createRichMarkdownExtensions({
+      codec,
+      htmlSuperscriptLinks: true,
+      htmlSuperscriptLinkContext: createRichMarkdownHtmlSuperscriptLinkContext({
+        sourceFilePath: '',
+        worktreeId: '',
+        worktreeRoot: null,
+        sourceOwner: { kind: 'unknown' }
+      })
+    }),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec, { htmlSuperscriptLinks: true }),
     contentType: 'markdown'
   })
 
@@ -38,7 +51,9 @@ it('finds headings with inline HTML or tag-like text in the editor by their prev
       { id: 'ab', title: 'AB', heading: 1 },
       { id: 'implt-display-for-foo', title: 'impl<T: Display> for Foo', heading: 2 },
       { id: 'use-reactfragment-here', title: 'Use <React.Fragment> here', heading: 3 },
-      { id: '', title: '<img src="logo.png">', heading: 4 }
+      { id: '', title: '<img src="logo.png">', heading: 4 },
+      { id: 'note-1', title: 'Note 1', heading: 5 },
+      { id: 'note-1-1', title: 'Note 1', heading: 6 }
     ])
   } finally {
     editor.destroy()

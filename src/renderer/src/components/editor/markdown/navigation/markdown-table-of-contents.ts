@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
+import { matchHtmlSuperscriptLinkSource } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-source'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
 import { normalizeMarkdownTocTitle, stripInlineMarkdownForToc } from './markdown-toc-text'
 
@@ -16,7 +17,7 @@ export type MarkdownTocItem = {
   id: string
   level: MarkdownTocLevel
   title: string
-  /** Heading text with raw HTML tags kept as source, as the rich editor shows it; set when it differs from `title`. */
+  /** Heading text as the rich editor shows it: raw HTML tags kept as source, superscript links as their label. Set when it differs from `title`. */
   richEditorTitle?: string
 }
 
@@ -44,6 +45,7 @@ type MarkdownAstNode = {
   alt?: string | null
   children?: MarkdownAstNode[]
   depth?: number
+  position?: { start: { offset?: number }; end: { offset?: number } }
   type?: string
   value?: string
 }
@@ -51,8 +53,9 @@ type MarkdownAstNode = {
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
 // line breaks become spaces as mdast-util-to-hast renders them, and raw HTML tags contribute no
 // text since rehype-raw turns them into elements. Kept local to avoid the dependency.
-function markdownAstNodeToText(node: MarkdownAstNode, rawHtml: 'keep' | 'omit'): string {
-  if (node.type === 'html' && rawHtml === 'omit') {
+// With `richEditorSource`, raw HTML is kept the way the rich editor shows that source instead.
+function markdownAstNodeToText(node: MarkdownAstNode, richEditorSource?: string): string {
+  if (node.type === 'html' && richEditorSource === undefined) {
     return ''
   }
   if (typeof node.value === 'string') {
@@ -61,7 +64,35 @@ function markdownAstNodeToText(node: MarkdownAstNode, rawHtml: 'keep' | 'omit'):
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map((child) => markdownAstNodeToText(child, rawHtml)).join('')
+  const children = node.children ?? []
+  let text = ''
+  for (let index = 0; index < children.length; index += 1) {
+    const link = superscriptLinkAt(children, index, richEditorSource)
+    if (link) {
+      text += link.label
+      index = link.lastChild
+    } else {
+      text += markdownAstNodeToText(children[index], richEditorSource)
+    }
+  }
+  return text
+}
+
+/** The `<sup><a href>label</a></sup>` run starting at this child, which the rich editor renders as its label. */
+function superscriptLinkAt(
+  children: MarkdownAstNode[],
+  index: number,
+  source: string | undefined
+): { label: string; lastChild: number } | null {
+  const start = children[index].position?.start.offset
+  if (source === undefined || start === undefined || children[index].type !== 'html') {
+    return null
+  }
+  const link = matchHtmlSuperscriptLinkSource(source, start)
+  const lastChild = link
+    ? children.findIndex((child, at) => at > index && child.position?.end.offset === link.end)
+    : -1
+  return link && lastChild !== -1 ? { label: link.value.label, lastChild } : null
 }
 
 export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[] {
@@ -80,9 +111,9 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
   function visit(node: MarkdownAstNode): void {
     if (node.type === 'heading' && typeof node.depth === 'number') {
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
-      const text = markdownAstNodeToText(node, 'omit')
+      const text = markdownAstNodeToText(node)
       const id = slugger.slug(text)
-      const richEditorTitle = normalizeMarkdownTocTitle(markdownAstNodeToText(node, 'keep'))
+      const richEditorTitle = normalizeMarkdownTocTitle(markdownAstNodeToText(node, markdown))
       // Why: a heading made only of raw HTML has no rendered text, so it keeps its source as the label.
       const title = normalizeMarkdownTocTitle(text) || richEditorTitle
       if (richEditorTitle && isMarkdownTocLevel(node.depth)) {
