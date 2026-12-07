@@ -57,6 +57,25 @@ describe('terminal path helpers', () => {
     )
   })
 
+  it.each([
+    ['\\\\wsl$\\Ubuntu\\home\\u\\a.ts:12', '\\\\wsl$\\Ubuntu\\home\\u\\a.ts', 12, null],
+    ['at //fileserver/C$/a.ts:7:3', '//fileserver/C$/a.ts', 7, 3]
+  ])('reads a UNC host or share ending in $ as one Windows path: %s', (text, path, line, col) => {
+    expect(
+      extractTerminalFileLinks(text, true).map(({ pathText, line, column }) => [
+        pathText,
+        line,
+        column
+      ])
+    ).toEqual([[path, line, col]])
+  })
+
+  it('still cuts a UNC share name at a $ that does not end it', () => {
+    expect(
+      extractTerminalFileLinks('\\\\srv\\C$Users\\a.ts', true).map(({ pathText }) => pathText)
+    ).toEqual(['\\\\srv\\C', 'Users\\a.ts'])
+  })
+
   it('keeps files of a workspace at a drive or filesystem root inside it', () => {
     for (const [file, root, relative] of [
       ['D:\\notes\\a.md', 'D:\\', 'notes/a.md'],
