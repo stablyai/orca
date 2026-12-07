@@ -135,17 +135,15 @@ export async function admitCliChatResumeClose(
   // The host's create refuses another terminal running the conversation, or one saved in another
   // folder; asked now, this terminal stays open. Its own panes are left out: the close stops them
   // before create.
-  const wt = toRuntimeWorktreeSelector(source.workspaceId)
-  const resume = {
-    providerSessionId: source.providerSessionId,
-    closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
-  }
   const support = await waitForPromiseWithSignal(
     admitStructuredLaunchOnHost(
       target,
-      wt,
+      toRuntimeWorktreeSelector(source.workspaceId),
       agent,
-      resume,
+      {
+        providerSessionId: source.providerSessionId,
+        closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
+      },
       agent === 'antigravity' ? { signal, localWaitMs: 15_000 } : { signal }
     ),
     signal
@@ -154,23 +152,20 @@ export async function admitCliChatResumeClose(
     return null
   }
   if (support.kind === 'refused') {
-    if (
-      support.refusal.code === 'agent_session_identity_required' &&
-      support.refusal.details?.reason === 'transcriptNotFound'
-    ) {
-      toast.error(
-        translate(
-          'components.native-chat.resumeInNewChat.notSavedYet',
-          "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
-          { agent: agentLabel(source.agent) }
-        )
-      )
-      return null
-    }
+    const isIdentityRefusal = support.refusal.code === 'agent_session_identity_required'
     toast.error(
-      support.refusal.code === 'agent_session_identity_required'
-        ? agentSessionWriteFailureText(agentSessionRefusalFailure(support.refusal), 'read-history')
-        : cliConversationExitGuidance(source.agent)
+      isIdentityRefusal && support.refusal.details?.reason === 'transcriptNotFound'
+        ? translate(
+            'components.native-chat.resumeInNewChat.notSavedYet',
+            "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+            { agent: agentLabel(source.agent) }
+          )
+        : isIdentityRefusal
+          ? agentSessionWriteFailureText(
+              agentSessionRefusalFailure(support.refusal),
+              'read-history'
+            )
+          : cliConversationExitGuidance(source.agent)
     )
     return null
   }

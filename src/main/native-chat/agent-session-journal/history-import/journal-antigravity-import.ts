@@ -18,12 +18,12 @@ const preparedImports = new Map<
     timer: ReturnType<typeof setTimeout>
   }
 >()
-const dropPrepared = (key: string): void => {
+const dropPrepared = (key: string) => {
   clearTimeout(preparedImports.get(key)?.timer)
   preparedImports.delete(key)
 }
-const transcriptStamp = (filePath: string) =>
-  stat(filePath, { bigint: true }).then(
+const fileStamp = (p: string) =>
+  stat(p, { bigint: true }).then(
     (s) => `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
     () => null
   )
@@ -37,57 +37,47 @@ export async function prepareAntigravityImport(
   limits: JournalPayloadLimits,
   retainedBytes: number
 ): Promise<RecordIdImportResult> {
-  if (!options.filePath) {
+  const { filePath, signal, cachePrepared } = options
+  if (!filePath) {
     return { ok: false, error: `No transcript found for antigravity session ${sessionId}` }
   }
-  if (antigravityConversationIdFromTranscriptPath(options.filePath) !== sessionId) {
+  if (antigravityConversationIdFromTranscriptPath(filePath) !== sessionId) {
     return {
       ok: false,
       error: 'The saved conversation does not match the requested provider identity.'
     }
   }
-  const key = `${sessionId}\0${options.filePath}`
-  const cached =
-    !options.cachePrepared && !options.signal?.aborted ? preparedImports.get(key) : undefined
+  const key = `${sessionId}\0${filePath}`
+  const cached = !cachePrepared && !signal?.aborted ? preparedImports.get(key) : undefined
   if (cached) {
     dropPrepared(key)
-    const stamp = await transcriptStamp(options.filePath)
+    const stamp = await fileStamp(filePath)
     if (
-      !options.signal?.aborted &&
-      stamp !== null &&
-      cached.stamp === stamp &&
+      !signal?.aborted &&
+      stamp === cached.stamp &&
       cached.limits === limits &&
       cached.retainedBytes === retainedBytes
     ) {
       return { ok: true, items: cached.items, sourceEmpty: false }
     }
   }
-  const stamp =
-    options.cachePrepared && !options.signal?.aborted
-      ? await transcriptStamp(options.filePath)
-      : null
+  const stamp = cachePrepared && !signal?.aborted ? await fileStamp(filePath) : null
   const result = await prepareRecordIdTranscriptImport({
     agent: 'antigravity',
     sessionId,
-    filePath: options.filePath,
+    filePath,
     decode: decodeAntigravityTranscriptLine,
-    signal: options.signal,
+    signal,
     limits,
     retainedBytes
   })
-  if (
-    options.cachePrepared &&
-    !options.signal?.aborted &&
-    stamp !== null &&
-    result.ok &&
-    result.items.length > 0
-  ) {
+  if (cachePrepared && !signal?.aborted && stamp && result.ok && result.items.length > 0) {
     dropPrepared(key)
-    if (preparedImports.size >= 4) {
-      const oldest = preparedImports.keys().next().value
-      if (oldest !== undefined) {
-        dropPrepared(oldest)
+    for (const oldest of preparedImports.keys()) {
+      if (preparedImports.size < 4) {
+        break
       }
+      dropPrepared(oldest)
     }
     const timer = setTimeout(() => preparedImports.delete(key), 60_000)
     timer.unref?.()

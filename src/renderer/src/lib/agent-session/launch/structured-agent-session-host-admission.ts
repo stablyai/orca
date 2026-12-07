@@ -159,14 +159,14 @@ export async function admitStructuredLaunchOnHost(
 ): Promise<StructuredLaunchAdmission> {
   const callerSignal = options?.signal
   const timeout = target.kind === 'local' && callerSignal ? new AbortController() : undefined
-  const rpcSignal =
+  const signal =
     callerSignal && timeout ? AbortSignal.any([callerSignal, timeout.signal]) : callerSignal
   const asked = askHostCreateSupport(
     target,
     worktree,
     agent,
     resumeFrom,
-    rpcSignal ? { signal: rpcSignal } : undefined
+    signal ? { signal } : undefined
   ).then(
     (support): StructuredLaunchAdmission =>
       support.kind === 'unreachable' ? { kind: 'unreachable' } : support,

@@ -8,11 +8,9 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
-// Matches ANTIGRAVITY_HANDLED_EXIT_CODE in native/windows-agent-hook/src/main.rs.
 const ANTIGRAVITY_NATIVE_HANDLED_EXIT_CODE = 17
 
-// Report idle TUI conversation switches (/resume, /clear) without emitting stdout so agy leaves
-// the terminal window title and default status line untouched.
+// Report idle TUI conversation switches (/resume, /clear) silently so agy leaves title/statusLine untouched.
 export function getAntigravityTuiStateScript(
   target: 'local' | 'posix' = 'local',
   windowsRuntimePath = process.execPath
@@ -46,23 +44,13 @@ export function getAntigravityTuiStateScript(
     '#!/bin/sh',
     '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
     'payload=',
-    'while IFS= read -r orca_line || [ -n "$orca_line" ]; do',
-    '  payload="${payload}${orca_line}"',
-    '  [ "${#payload}" -le 65536 ] || exit 0',
-    'done',
+    'while IFS= read -r orca_line || [ -n "$orca_line" ]; do payload="${payload}${orca_line}"; [ "${#payload}" -le 65536 ] || exit 0; done',
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',
     'orca_conv_id=',
-    'case "$payload" in',
-    '  *\'"conversation_id":"\'*) orca_conv_id=${payload#*\'"conversation_id":"\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;;',
-    '  *\'"conversation_id": "\'*) orca_conv_id=${payload#*\'"conversation_id": "\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;;',
-    'esac',
-    'case "$orca_conv_id" in',
-    '  [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;;',
-    '  *) exit 0 ;;',
-    'esac',
+    'case "$payload" in *\'"conversation_id":"\'*) orca_conv_id=${payload#*\'"conversation_id":"\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; *\'"conversation_id": "\'*) orca_conv_id=${payload#*\'"conversation_id": "\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; esac',
+    'case "$orca_conv_id" in [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]) ;; *) exit 0 ;; esac',
     '[ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ] && . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     '[ -n "$ORCA_AGENT_HOOK_PORT" ] && [ -n "$ORCA_AGENT_HOOK_TOKEN" ] || exit 0',
-    // Deduplicate idle ticks in Orca's user-private endpoint cache dir; never write to shared /tmp.
     'orca_stamp_file=',
     'orca_stamp_val="${ORCA_AGENT_HOOK_PORT}:${ORCA_HOOK_AGENT_PID:-}:${orca_conv_id}"',
     'if [ -r "${ORCA_AGENT_HOOK_ENDPOINT:-}" ]; then',
@@ -75,14 +63,12 @@ export function getAntigravityTuiStateScript(
     '      orca_stamp_file="${orca_stamp_dir}/agy-conv-${orca_stamp_id}"',
     '      orca_stamp_prev=',
     '      [ -r "$orca_stamp_file" ] && IFS= read -r orca_stamp_prev <"$orca_stamp_file" 2>/dev/null || :',
-    '      [ "$orca_stamp_prev" = "$orca_stamp_val" ] && exit 0',
-    '      ;;',
+    '      [ "$orca_stamp_prev" = "$orca_stamp_val" ] && exit 0 ;;',
     '  esac',
     'fi',
     ...buildHookProcessCapture(),
     `ORCA_ANTIGRAVITY_EVENT=${ANTIGRAVITY_TUI_CONVERSATION_EVENT}`,
     'payload="{\\"conversation_id\\":\\"${orca_conv_id}\\",\\"agent_state\\":\\"idle\\"}"',
-    // Never spool TUI conversation snapshots: stale replays must not overwrite newer sessions.
     ...buildPosixFormHookPostCommand({
       pathname: '/hook/antigravity',
       includeLaunchToken: true,

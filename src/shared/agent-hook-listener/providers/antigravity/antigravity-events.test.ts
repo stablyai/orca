@@ -8,15 +8,15 @@ import { normalizeHookPayload } from '../../normalization/normalize-hook-payload
 import { normalizeAntigravityEvent } from './antigravity-events'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './antigravity-event-rules'
 
-it('tracks idle TUI conversation switches, drops replays and non-idle ticks, strips bogus transcript paths, and keeps completed transcripts guarded', () => {
+it('tracks idle TUI conversation switches, drops replays/non-idle ticks, strips bogus transcript paths, and guards completed transcripts', () => {
   const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
-  const convA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-  const convB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const a = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const b = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   const transcriptA = '/tmp/agy-completed-a/transcript.jsonl'
   const state = createHookListenerState()
-  const incoming = (
-    conversationId: string,
-    options: { agentState?: string; isReplay?: boolean; transcriptPath?: string } = {}
+  const send = (
+    id: string,
+    opts: { agentState?: string; isReplay?: boolean; path?: string } = {}
   ) =>
     normalizeHookPayload(
       state,
@@ -24,55 +24,43 @@ it('tracks idle TUI conversation switches, drops replays and non-idle ticks, str
       {
         paneKey,
         env: 'production',
-        launchToken: 'test-launch',
+        launchToken: 't',
         agentProcess: { pid: 123, platform: 'darwin', startTime: 'Mon Dec 7 02:34:39 2026' },
         hook_event_name: ANTIGRAVITY_TUI_CONVERSATION_EVENT,
         payload: {
-          conversation_id: conversationId,
-          agent_state: options.agentState ?? 'idle',
-          ...(options.transcriptPath ? { transcript_path: options.transcriptPath } : {})
+          conversation_id: id,
+          agent_state: opts.agentState ?? 'idle',
+          ...(opts.path ? { transcript_path: opts.path } : {})
         }
       },
       'production',
-      { isReplay: options.isReplay }
+      { isReplay: opts.isReplay }
     )
-
-  expect(incoming(convA, { agentState: 'working' })).toBeNull()
-  expect(incoming('not-a-uuid')).toBeNull()
-
-  const first = incoming(convA, {
-    transcriptPath: `/Users/dev/.gemini/antigravity/brain/${convA}/.system_generated/logs/transcript.jsonl`
-  })
-  expect(first?.providerSession).toEqual({ key: 'conversation_id', id: convA })
-  if (!first) {
-    throw new Error('Expected first idle conversation event')
-  }
+  expect(send(a, { agentState: 'working' })).toBeNull()
+  expect(send('not-a-uuid')).toBeNull()
+  const first = send(a, { path: `/brain/${a}/t.jsonl` })
+  expect(first?.providerSession).toEqual({ key: 'conversation_id', id: a })
   admitLegacyAgentStatus(
     state,
     'main-status-hydration',
-    first,
+    first!,
     AGENT_STATUS_PERSISTED_HYDRATION_MODE
   )
   state.lastPromptByPaneKey.set(paneKey, 'Earlier prompt')
   state.antigravityCompletedTranscriptByPaneKey.set(paneKey, transcriptA)
-
-  expect(incoming(convA)).toBeNull()
-  expect(incoming(convB, { isReplay: true })).toBeNull()
-
-  const switched = incoming(convB, {
-    transcriptPath: `/Users/dev/.gemini/antigravity/brain/${convB}/.system_generated/logs/transcript.jsonl`
-  })
+  expect(send(a)).toBeNull()
+  expect(send(b, { isReplay: true })).toBeNull()
+  const switched = send(b, { path: `/brain/${b}/t.jsonl` })
   expect(switched).toMatchObject({
-    providerSession: { key: 'conversation_id', id: convB },
+    providerSession: { key: 'conversation_id', id: b },
     payload: { state: 'done', prompt: '', sessionBoundary: true }
   })
   expect(switched?.providerSession?.transcriptPath).toBeUndefined()
   expect(state.lastPromptByPaneKey.has(paneKey)).toBe(false)
-  // A late bookkeeping hook for the previously completed conversation A must still be ignored.
   expect(state.antigravityCompletedTranscriptByPaneKey.get(paneKey)).toBe(transcriptA)
   expect(
     normalizeAntigravityEvent(state, 'PostToolUse', '', paneKey, {
-      conversationId: convA,
+      conversationId: a,
       transcriptPath: transcriptA,
       toolCall: { name: 'read_file', args: {} }
     })

@@ -4,35 +4,23 @@ import type { AntigravityChildWork } from '../../listener-event'
 import type { AntigravityTranscriptOrigin } from './antigravity-transcript-prefetch-scope'
 
 export const ANTIGRAVITY_TUI_CONVERSATION_EVENT = 'TuiConversationChanged'
-
 const ANTIGRAVITY_CONVERSATION_UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
-export function isAntigravityConversationUuid(value: string | undefined): value is string {
-  return value !== undefined && ANTIGRAVITY_CONVERSATION_UUID.test(value)
-}
+export const isAntigravityConversationUuid = (value: string | undefined): value is string =>
+  value !== undefined && ANTIGRAVITY_CONVERSATION_UUID.test(value)
 
-export function namesAntigravityPane(
-  eventName: unknown,
-  origin: AntigravityTranscriptOrigin
-): boolean {
-  return origin === 'root' || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT
-}
-
-/** Returns null when the hook does not name the pane; strips agy's desktop-shaped TUI transcript_path. */
+/** Rejects non-root hooks and strips agy's desktop-shaped TUI transcript_path. */
 export function resolveAntigravityPaneSession<T extends { key: string; id: string }>(
   eventName: unknown,
   origin: AntigravityTranscriptOrigin,
   providerSession: T
 ): T | { key: T['key']; id: string } | null {
-  if (!namesAntigravityPane(eventName, origin)) {
-    return null
+  if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+    return isAntigravityConversationUuid(providerSession.id)
+      ? { key: providerSession.key, id: providerSession.id }
+      : null
   }
-  if (eventName !== ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-    return providerSession
-  }
-  return isAntigravityConversationUuid(providerSession.id)
-    ? { key: providerSession.key, id: providerSession.id }
-    : null
+  return origin === 'root' ? providerSession : null
 }
 
 export function isAntigravityChildConversationHook(

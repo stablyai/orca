@@ -30,19 +30,18 @@ export type CliChatResumeSource = {
 
 const ANTIGRAVITY_CALLBACK_SETTLE_MS = 450
 const settlingPanes = new Set<string>()
+const settlingPaneKey = (s: CliChatResumeSource) => `${s.executionHostId}\0${s.paneKey}`
+const readCurrentSource = (s: CliChatResumeSource) =>
+  resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+    tab: { id: s.tabId, worktreeId: s.workspaceId },
+    paneKey: s.paneKey
+  })
 
-const settlingPaneKey = (source: CliChatResumeSource) =>
-  `${source.executionHostId}\0${source.paneKey}`
-
-export function isCliChatResumePaneSettling(source: CliChatResumeSource): boolean {
-  return settlingPanes.has(settlingPaneKey(source))
-}
+export const isCliChatResumePaneSettling = (source: CliChatResumeSource): boolean =>
+  settlingPanes.has(settlingPaneKey(source))
 
 export function isCliChatResumeSourceCurrent(source: CliChatResumeSource): boolean {
-  const current = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
-    tab: { id: source.tabId, worktreeId: source.workspaceId },
-    paneKey: source.paneKey
-  })
+  const current = readCurrentSource(source)
   return (
     !!current &&
     current.executionHostId === source.executionHostId &&
@@ -52,8 +51,7 @@ export function isCliChatResumeSourceCurrent(source: CliChatResumeSource): boole
   )
 }
 
-/** Allow an in-flight throttled agy title/statusLine callback to land after /resume; resolves early
- *  once the pane reports a different conversation. */
+/** Wait briefly for a throttled agy title/statusLine callback after /resume; resolves early on switch. */
 export async function settleCliChatResumeSource(
   source: CliChatResumeSource,
   onSettlingChanged: () => void,
@@ -66,44 +64,27 @@ export async function settleCliChatResumeSource(
   settlingPanes.add(paneLock)
   onSettlingChanged()
   try {
-    const readCurrent = () =>
-      resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
-        tab: { id: source.tabId, worktreeId: source.workspaceId },
-        paneKey: source.paneKey
-      })
-    const matches = (current: CliChatResumeSource | null): current is CliChatResumeSource =>
-      current?.agent === source.agent && current.executionHostId === source.executionHostId
-
-    const immediate = readCurrent()
-    if (!matches(immediate)) {
-      return null
+    const readMatched = () => {
+      const c = readCurrentSource(source)
+      return c?.agent === source.agent && c.executionHostId === source.executionHostId ? c : null
     }
-    if (immediate.providerSessionId !== source.providerSessionId) {
+    const immediate = readMatched()
+    if (!immediate || immediate.providerSessionId !== source.providerSessionId) {
       return immediate
     }
     return await new Promise<CliChatResumeSource | null>((resolve) => {
-      let settled = false
       const finish = (value: CliChatResumeSource | null) => {
-        if (settled) {
-          return
-        }
-        settled = true
         clearTimeout(timer)
         stop()
         resolve(value)
       }
       const stop = useAppStore.subscribe(() => {
-        const next = readCurrent()
-        if (!matches(next)) {
-          finish(null)
-        } else if (next.providerSessionId !== source.providerSessionId) {
+        const next = readMatched()
+        if (!next || next.providerSessionId !== source.providerSessionId) {
           finish(next)
         }
       })
-      const timer = setTimeout(() => {
-        const latest = readCurrent()
-        finish(matches(latest) ? latest : null)
-      }, maxWaitMs)
+      const timer = setTimeout(() => finish(readMatched()), maxWaitMs)
     })
   } finally {
     settlingPanes.delete(paneLock)

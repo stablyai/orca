@@ -58,11 +58,8 @@ export async function runCliChatResume(
   source: CliChatResumeSource,
   openOwner = false
 ): Promise<void> {
-  if (
-    pending.has(keyFor(source)) ||
-    isCliChatResumePaneSettling(source) ||
-    source.hostUpdateRequired
-  ) {
+  let key = keyFor(source)
+  if (pending.has(key) || isCliChatResumePaneSettling(source) || source.hostUpdateRequired) {
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
@@ -72,7 +69,7 @@ export async function runCliChatResume(
     return
   }
   source = settled
-  const key = keyFor(source)
+  key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
   if (pending.has(key) || source.hostUpdateRequired || !target) {
     changed()

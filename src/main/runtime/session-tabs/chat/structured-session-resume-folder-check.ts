@@ -18,7 +18,7 @@ import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signa
 import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
 
 export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
-  /** Confirm and prepare Antigravity history before closing its terminal; create reuses it if unchanged. */
+  /** Prepare Antigravity history before closing its terminal; create reuses it if unchanged. */
   async assertAntigravityAdoptionTranscript(
     worktreeSelector: string,
     providerSessionId: string,
@@ -40,7 +40,7 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
         )
       : null
     throwIfSignalAborted(signal)
-    if (!prepared || !prepared.ok || prepared.items.length === 0) {
+    if (!prepared?.ok || prepared.items.length === 0) {
       throw agentSessionRefusalError('agent_session_identity_required', {
         reason:
           !prepared || (prepared.ok && prepared.sourceEmpty)
