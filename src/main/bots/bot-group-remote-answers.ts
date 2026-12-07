@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
+import { quietBotResultText } from '../../shared/bot-quiet-result'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
@@ -37,7 +37,7 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
         return { ...turn, ...answer }
       }
       const fallback = sliceAtCodeUnitLimit(
-        stripQuietBotMarker(reply),
+        quietBotResultText(reply),
         Math.min(PAGE_ANSWER_MAX, historyBudget)
       )
       historyBudget -= fallback.length
