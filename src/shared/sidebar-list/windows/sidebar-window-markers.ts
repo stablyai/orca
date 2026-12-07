@@ -54,6 +54,8 @@ export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSe
     return args.rows
   }
 
+  const hasFilters = args.hasFilters === true
+  const hidePoppedOut = args.hidePoppedOut === true
   const context = buildForeignProjectMarkerContext({
     lookup,
     thisWindowKey: args.thisWindowKey,
@@ -64,15 +66,17 @@ export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSe
     includeChildWorkspaceWindows: args.groupBy === 'repo'
   })
   if (!context) {
-    return args.rows
+    return hidePoppedOut
+      ? pruneEmptyHostHeaders(
+          args.groupBy === 'repo'
+            ? pruneEmptyProjectGroupHeaders(args.rows, args.collapsedGroups)
+            : args.rows
+        )
+      : args.rows
   }
-
-  const hasFilters = args.hasFilters === true
-  const hidePoppedOut = args.hidePoppedOut === true
-  if (args.groupBy === 'repo') {
-    return applyRepoModeMarkers(args, context, hasFilters, hidePoppedOut)
-  }
-  return applyFlatModeMarkers(args, lookup, context, hasFilters, hidePoppedOut)
+  return args.groupBy === 'repo'
+    ? applyRepoModeMarkers(args, context, hasFilters, hidePoppedOut)
+    : applyFlatModeMarkers(args, lookup, context, hasFilters, hidePoppedOut)
 }
 
 function applyRepoModeMarkers(
@@ -195,7 +199,10 @@ function applyRepoModeMarkers(
     result.push(row)
   }
 
-  const prunedGroups = hasFilters || hidePoppedOut ? pruneEmptyProjectGroupHeaders(result) : result
+  const prunedGroups =
+    hasFilters || hidePoppedOut
+      ? pruneEmptyProjectGroupHeaders(result, args.collapsedGroups)
+      : result
   return hidePoppedOut ? pruneEmptyHostHeaders(prunedGroups) : prunedGroups
 }
 

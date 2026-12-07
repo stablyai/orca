@@ -10,7 +10,12 @@ export function chatTabChangesMatchingIndex(
 ): Map<string, ChatTabChange[]> {
   const changes = new Map<string, ChatTabChange[]>()
   const add = (worktreeId: string, change: ChatTabChange): void => {
-    changes.set(worktreeId, [...(changes.get(worktreeId) ?? []), change])
+    let list = changes.get(worktreeId)
+    if (!list) {
+      list = []
+      changes.set(worktreeId, list)
+    }
+    list.push(change)
   }
   for (const { worktreeId, open } of restored) {
     add(worktreeId, { open })
