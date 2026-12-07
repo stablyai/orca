@@ -36,7 +36,17 @@ echo "iPhone $DEVICE, bundle id $BUNDLE_ID"
 if [ "$BUILD" = 1 ]; then
   cd "$MOBILE_DIR"
   export ORCA_SIRI=1 ORCA_WATCH_SPIKE="${ORCA_WATCH_SPIKE:-1}" ORCA_IOS_BUNDLE_ID="$BUNDLE_ID" CI=1
-  [ "$CLEAN" = 1 ] && npx expo prebuild --platform ios --clean
+  if [ "$CLEAN" = 1 ]; then
+    npx expo prebuild --platform ios --clean
+  elif [ ! -d ios ]; then
+    npx expo prebuild --platform ios
+  fi
+  # expo run:ios installs before this script can inspect the app, so check the project it will build.
+  pbxproj=ios/Orca.xcodeproj/project.pbxproj
+  if ! grep -qF "PRODUCT_BUNDLE_IDENTIFIER = $BUNDLE_ID;" "$pbxproj" || ! grep -q OrcaAppIntents.swift "$pbxproj"; then
+    echo "ios/ wasn't generated for a Siri build of $BUNDLE_ID, so nothing was built. Run with --clean." >&2
+    exit 1
+  fi
   BUILD_OUT="$(mktemp -d)"
   trap 'rm -rf "$BUILD_OUT"' EXIT
   # Expo copies the app to --output only after xcodebuild succeeds, before it installs and launches.
