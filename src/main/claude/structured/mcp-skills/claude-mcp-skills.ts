@@ -52,7 +52,13 @@ function skillsAllowed(settings: unknown): boolean | undefined {
 }
 
 function noticeRow(server: string, reason: string): AgentSessionSlashCommand {
-  return { name: `${server}:`, kind: 'skill', description: reason, unavailableReason: reason }
+  return {
+    name: `${server}:`,
+    kind: 'skill',
+    description: reason,
+    unavailableReason: reason,
+    mcp: true
+  }
 }
 
 export class ClaudeMcpSkills {
@@ -172,7 +178,7 @@ export class ClaudeMcpSkills {
           for (const entry of listing.skills) {
             const name = `${row.name}:${entry.name}`
             offers.set(name, { server, entry })
-            rows.push({ name, kind: 'skill', description: entry.description })
+            rows.push({ name, kind: 'skill', description: entry.description, mcp: true })
           }
         }
       }

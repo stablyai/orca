@@ -94,8 +94,18 @@ describe('ClaudeMcpSkills', () => {
     const skills = await refreshed([stdio('team-skills'), stdio('other-skills')])
 
     expect(skills.withRows([])).toEqual([
-      { name: 'team-skills:code-review', kind: 'skill', description: 'Team checklist review.' },
-      { name: 'other-skills:code-review', kind: 'skill', description: 'Security review.' }
+      {
+        name: 'team-skills:code-review',
+        kind: 'skill',
+        description: 'Team checklist review.',
+        mcp: true
+      },
+      {
+        name: 'other-skills:code-review',
+        kind: 'skill',
+        description: 'Security review.',
+        mcp: true
+      }
     ])
   })
 

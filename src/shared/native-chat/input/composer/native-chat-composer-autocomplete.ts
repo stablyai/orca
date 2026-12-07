@@ -150,7 +150,7 @@ function deriveSlashAutocomplete(
     nativeChatPickerScannedSkills(profile, discovery.skills),
     query,
     profile?.skillPrefix ?? '/',
-    sessionSkills,
+    triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
     undefined,
     prefix,
     commandAvailable

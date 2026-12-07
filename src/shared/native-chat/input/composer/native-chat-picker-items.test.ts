@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { sessionReportedSkills } from '../commands/native-chat-slash-commands'
+import { deriveComposerAutocomplete } from './native-chat-composer-autocomplete'
 import {
   buildNativeChatPickerItems,
   preferredNativeChatPickerIndex
@@ -44,4 +45,26 @@ it('never makes a row that can’t be picked the Enter default, even on an exact
   expect(items[preferredNativeChatPickerIndex(items, 'team-skills:')]?.token).toBe(
     '/team-skills:code-review'
   )
+})
+
+it('offers an MCP skill at the start of the prompt but not inline', () => {
+  const sessionSkills = sessionReportedSkills([
+    { name: 'team-skills:code-review', kind: 'skill', mcp: true }
+  ])
+  const names = (draft: string): string[] => {
+    const menu = deriveComposerAutocomplete(
+      draft,
+      draft.length,
+      [],
+      [],
+      null,
+      undefined,
+      null,
+      sessionSkills
+    )
+    return menu.mode === 'slash' ? menu.items.map((item) => item.name) : []
+  }
+
+  expect(names('/team')).toEqual(['team-skills:code-review'])
+  expect(names('Please /team')).toEqual([])
 })
