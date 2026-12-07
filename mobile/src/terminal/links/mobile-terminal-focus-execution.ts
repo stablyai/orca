@@ -3,6 +3,7 @@ export {
   awaitPendingRelayReadsUntil,
   buildDirectHostCandidate,
   collectRelayedHostCandidates,
+  probeAndRecordDirectHostIdentity,
   probeDirectHostIdentity,
   type CollectedMobileHostCandidates,
   type PendingRelayRead,

@@ -1,10 +1,18 @@
-import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
+import { openWhenHostStackCommits } from './host-stack-deferred-mount'
 import { hostParamMatches, isSameScreen } from './host-stack-route-match'
+import {
+  createHostStackTargetAckWaiter,
+  HOST_SESSION_ROUTE,
+  isHostStackRequestExpired,
+  requiresHostStackTargetAcknowledgement,
+  sessionOpenHref
+} from './host-stack-target-acknowledgement'
 import type {
   HostStackHostRoute,
   HostStackNavigationController,
+  HostStackNavigationOptions,
   HostStackNavigationRoute,
   HostStackNavigationState,
   HostStackRootNavigation,
@@ -15,8 +23,8 @@ import type {
 } from './host-stack-navigation-types'
 
 export type * from './host-stack-navigation-types'
+export { HOST_SESSION_ROUTE }
 
-export const HOST_SESSION_ROUTE = '[hostId]/session/[worktreeId]'
 export const HOST_GROUP_ROUTE = '[hostId]/group/[groupId]'
 const HOST_INDEX_ROUTE = '[hostId]/index'
 
@@ -52,22 +60,19 @@ const SETTLED_NAVIGATION: HostStackNavigationController = {
   outcome: Promise.resolve(true)
 }
 
+const CANCELLED_NAVIGATION: HostStackNavigationController = {
+  cancel: () => {},
+  isActive: () => false,
+  retarget: () => Promise.resolve(false),
+  outcome: Promise.resolve(false)
+}
+
 export function hostStackHostRoute(hostId: string): HostStackHostRoute {
   return `/h/${encodeURIComponent(hostId)}`
 }
 
 export function hostStackRouteHref(target: HostStackRouteTarget): HostStackRouteHref {
   return { pathname: `/h/${target.name}`, params: target.params }
-}
-
-// The host screen hands this to its page (`open`), which resolves it through Expo's linking as an in-page tap would; null when it can't fit the param.
-function sessionOpenHref(target: HostStackRouteTarget): string | null {
-  const { hostId = '', worktreeId = '', ...query } = target.params
-  const search = Object.entries(query)
-    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
-    .join('&')
-  const href = `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${search === '' ? '' : `?${search}`}`
-  return href.length <= BRIDGE_MAX_ROUTE_PARAM_CHARS ? href : null
 }
 
 function focusedRouteOf(state: HostStackNavigationState): HostStackNavigationRoute | undefined {
@@ -90,22 +95,32 @@ function focusedHostRoute(state: HostStackNavigationState): HostStackNavigationR
   return null
 }
 
-function mountedHostStack(
-  hostContainer: HostStackNavigationRoute,
-  expectedHostId: string
-): { key: string; routeKey: string } | null {
-  const hostState = hostContainer.state
-  const hostRoute = hostState && focusedRouteOf(hostState)
-  if (
-    !hostState?.key ||
-    hostRoute?.name !== HOST_INDEX_ROUTE ||
-    !hostRoute.key ||
-    !hostParamMatches(hostRoute.params?.hostId, expectedHostId)
-  ) {
-    return null
+function finishImmediateDispatch(
+  hostId: string,
+  target: HostStackRouteTarget,
+  openHref: string | null,
+  options?: HostStackNavigationOptions
+): HostStackNavigationController {
+  if (!requiresHostStackTargetAcknowledgement(target)) {
+    return SETTLED_NAVIGATION
   }
-  return { key: hostState.key, routeKey: hostRoute.key }
+  const waiter = createHostStackTargetAckWaiter({ hostId, target, openHref, options })
+  return {
+    cancel: waiter.cancel,
+    isActive: () => false,
+    retarget: () => Promise.resolve(false),
+    outcome: waiter.outcome
+  }
 }
+
+const DEFERRED_MOUNT_DEPS = {
+  hostIndexRoute: HOST_INDEX_ROUTE,
+  opensInHostStack,
+  opensOverHostList,
+  hostStackRouteHref,
+  focusedHostRoute,
+  navigateNow: navigateToHostStackRoute
+} as const
 
 // Mount the host first, then open the target after its stack commits; a cold nested push otherwise resolves to a blank index without hostId.
 export function navigateToHostStackRoute(
@@ -113,8 +128,12 @@ export function navigateToHostStackRoute(
   router: HostStackRouter,
   hostId: string,
   target: HostStackRouteTarget,
-  openInHostDocument = false
+  openInHostDocument = false,
+  options?: HostStackNavigationOptions
 ): HostStackNavigationController {
+  if (isHostStackRequestExpired(options)) {
+    return CANCELLED_NAVIGATION
+  }
   const state = navigation.getState()
   const hostState = state && focusedHostRoute(state)?.state
   const focused = hostState && focusedRouteOf(hostState)
@@ -137,7 +156,7 @@ export function navigateToHostStackRoute(
             : target.params
       }
     })
-    return SETTLED_NAVIGATION
+    return finishImmediateDispatch(hostId, target, null, options)
   }
   // The host screen opens the session inside its document when the page it activates can, else pushes it as before.
   const href = openInHostDocument && isSessionRoute(target) ? sessionOpenHref(target) : null
@@ -151,7 +170,7 @@ export function navigateToHostStackRoute(
       source: focused.key,
       payload: { params: { [BRIDGE_OPEN_ROUTE_PARAM]: open } }
     })
-    return SETTLED_NAVIGATION
+    return finishImmediateDispatch(hostId, target, href, options)
   }
   // Already inside this host: pushing the host route again would stack a second list.
   if (opensInHostStack(target) && inThisHost) {
@@ -165,7 +184,7 @@ export function navigateToHostStackRoute(
     } else {
       navigation.dispatch({ type: 'PUSH', target: hostState.key, payload: target })
     }
-    return SETTLED_NAVIGATION
+    return finishImmediateDispatch(hostId, target, null, options)
   }
   return open === null
     ? openWhenHostStackCommits(
@@ -173,134 +192,21 @@ export function navigateToHostStackRoute(
         router,
         hostId,
         () => router.push(hostStackHostRoute(hostId)),
-        [target, openInHostDocument]
+        { target, openInHostDocument, pushedOpenHref: null, options },
+        DEFERRED_MOUNT_DEPS
       )
-    : openWhenHostStackCommits(navigation, router, hostId, () =>
-        router.push({
-          pathname: '/h/[hostId]',
-          params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open }
-        })
+    : openWhenHostStackCommits(
+        navigation,
+        router,
+        hostId,
+        () =>
+          router.push({
+            pathname: '/h/[hostId]',
+            params: { hostId, [BRIDGE_OPEN_ROUTE_PARAM]: open }
+          }),
+        { target, openInHostDocument, pushedOpenHref: href, options },
+        DEFERRED_MOUNT_DEPS
       )
-}
-
-// Push the host, then open the latest target on its stack once it commits; another tap for this host retargets instead of pushing a second document.
-function openWhenHostStackCommits(
-  navigation: HostStackRootNavigation,
-  router: HostStackRouter,
-  hostId: string,
-  pushHost: () => void,
-  first: [HostStackRouteTarget, boolean] | null = null
-): HostStackNavigationController {
-  let active = true
-  let hostRouteSeen = false
-  let latest = first
-  let unsubscribe = () => {}
-  let resolveOutcome = (_applied: boolean): void => {}
-  const nextOutcome = () =>
-    new Promise<boolean>((resolve) => {
-      resolveOutcome = resolve
-    })
-  let outcome = nextOutcome()
-  const settle = (applied: boolean) => {
-    const resolve = resolveOutcome
-    resolveOutcome = () => {}
-    resolve(applied)
-  }
-  const deactivate = () => {
-    if (!active) {
-      return false
-    }
-    active = false
-    unsubscribe()
-    return true
-  }
-  const finish = (applied: boolean) => {
-    if (deactivate()) {
-      settle(applied)
-    }
-  }
-  const onState = () => {
-    const state = active ? navigation.getState() : undefined
-    if (!state) {
-      return
-    }
-    const hostContainer = focusedHostRoute(state)
-    if (!hostContainer) {
-      if (hostRouteSeen) {
-        finish(false)
-      }
-      return
-    }
-    hostRouteSeen = true
-    const hostStack = mountedHostStack(hostContainer, hostId)
-    if (!hostStack) {
-      // Root state that omits the mounted child stack: let Expo Router resolve the target instead.
-      if (hostParamMatches(hostContainer.params?.hostId, hostId)) {
-        deactivate()
-        try {
-          if (latest) {
-            const href = hostStackRouteHref(latest[0])
-            if (opensOverHostList(latest[0])) {
-              router.push(href)
-            } else {
-              router.replace(href)
-            }
-          }
-          settle(true)
-        } catch (error) {
-          settle(false)
-          throw error
-        }
-      }
-      return
-    }
-    deactivate()
-    try {
-      if (latest && opensInHostStack(latest[0])) {
-        void navigateToHostStackRoute(navigation, router, hostId, ...latest).outcome.then(
-          settle,
-          () => settle(false)
-        )
-        return
-      }
-      if (latest) {
-        navigation.dispatch({
-          type: 'REPLACE',
-          target: hostStack.key,
-          source: hostStack.routeKey,
-          payload: latest[0]
-        })
-      }
-      settle(true)
-    } catch (error) {
-      settle(false)
-      throw error
-    }
-  }
-
-  try {
-    unsubscribe = navigation.addListener('state', onState)
-    pushHost()
-  } catch (error) {
-    finish(false)
-    throw error
-  }
-  return {
-    cancel: () => finish(false),
-    isActive: () => active,
-    retarget: (target, openInHostDocument) => {
-      if (!active) {
-        return Promise.resolve(false)
-      }
-      settle(false)
-      latest = [target, openInHostDocument]
-      outcome = nextOutcome()
-      return outcome
-    },
-    get outcome() {
-      return outcome
-    }
-  }
 }
 
 export function coordinateHostStackNavigation(
@@ -309,10 +215,11 @@ export function coordinateHostStackNavigation(
   router: HostStackRouter,
   hostId: string,
   target: HostStackRouteTarget,
-  openInHostDocument = false
+  openInHostDocument = false,
+  options?: HostStackNavigationOptions
 ): PendingHostStackNavigation {
   if (current?.hostId === hostId && current.controller.isActive()) {
-    const outcome = current.controller.retarget(target, openInHostDocument)
+    const outcome = current.controller.retarget(target, openInHostDocument, options)
     return { hostId, controller: current.controller, outcome }
   }
   current?.controller.cancel()
@@ -321,7 +228,8 @@ export function coordinateHostStackNavigation(
     router,
     hostId,
     target,
-    openInHostDocument
+    openInHostDocument,
+    options
   )
   return { hostId, controller, outcome: controller.outcome }
 }

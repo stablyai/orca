@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { BRIDGE_OPEN_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import {
   coordinateHostStackNavigation,
   HOST_SESSION_ROUTE,
@@ -8,6 +9,11 @@ import {
   type HostStackRouter,
   type HostStackRouteTarget
 } from '../../navigation/host-stack-navigation'
+import {
+  acknowledgeHostStackTargetFromRouteParamClear,
+  resetHostStackTargetAcknowledgementsForTest,
+  sessionOpenHref
+} from '../../navigation/host-stack-target-acknowledgement'
 import { directConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -150,7 +156,19 @@ function makeFakeNavigation(initialState: HostStackNavigationState) {
   }
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
 describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    resetHostStackTargetAcknowledgementsForTest()
+  })
   it('verifies runtime identity on the acquired direct connection before using the direct leaf shortcut', async () => {
     const origin = fakeClient('connected', { lastConnectedAt: 100 })
     const restartedDirect = fakeClient('disconnected')
@@ -307,7 +325,12 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
     })
     expect(sameEpochResult).toBe(true)
     expect(probeHostIdentity).not.toHaveBeenCalled()
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-direct' }, 'wt-1', 'tab-1:leaf-1')
+    expect(navigateToPlace).toHaveBeenCalledWith(
+      { hostId: 'host-direct' },
+      'wt-1',
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
+    )
   })
 
   it('rejects pending-handle panes when a terminal handle is supplied while keeping coordinate fallback when omitted', async () => {
@@ -468,7 +491,12 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
     )
     await expect(first.outcome).resolves.toBe(false)
 
-    // Host stack commits -> second target is applied and resolves true.
+    // Host stack commits -> second target waits for page acknowledgement before resolving true.
+    const secondTarget = makeSessionTarget('host-b', 'wt-2', 'tab-2:leaf-2')
+    let secondResolved = false
+    void second.outcome.then(() => {
+      secondResolved = true
+    })
     fakeNav.emitState({
       key: 'root',
       index: 1,
@@ -484,6 +512,15 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
           }
         }
       ]
+    })
+    await Promise.resolve()
+    expect(secondResolved).toBe(false)
+    const secondOpenHref = sessionOpenHref(secondTarget)!
+    acknowledgeHostStackTargetFromRouteParamClear({
+      hostId: 'host-b',
+      route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: secondOpenHref } },
+      param: BRIDGE_OPEN_ROUTE_PARAM,
+      value: secondOpenHref
     })
     await expect(second.outcome).resolves.toBe(true)
 
@@ -538,6 +575,9 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
   })
 
   it('recovers via late relay routes when an exact-ID route fails in both terminal links and client focus', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(10_000)
+
     const origin = fakeClient('connected')
     const failingDesktopA = fakeClient('connected', {
       sendRequest: async () => ({
@@ -551,43 +591,9 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
       { hostId: 'desktop-a', client: failingDesktopA.client },
       { hostId: 'desktop-b', client: workingDesktopB.client }
     ])
-    const collectWithLateB = async (
-      _clients: readonly { hostId: string; client: RpcClient }[],
-      deadline?: number
-    ) => ({
-      directHosts: [],
-      ...(await collectRelayedHostCandidates({
-        relayClients: [
-          {
-            hostId: 'desktop-a',
-            readAll: async () => [makeRelayHost('runtime:env-a', 'Build Box', 'inst-build')]
-          },
-          {
-            hostId: 'desktop-b',
-            readAll: async () => {
-              // Finishes just past the 50% initial discovery cutoff.
-              await new Promise((resolve) => setTimeout(resolve, 145))
-              return [makeRelayHost('runtime:env-b', 'Build Box', 'inst-build')]
-            }
-          }
-        ],
-        deadline
-      })),
-      clientsByHostId: new Map([
-        ['desktop-a', failingDesktopA.client],
-        ['desktop-b', workingDesktopB.client]
-      ])
-    })
-
-    // Fast path: when Desktop A succeeds on an exact-ID link, navigate immediately without waiting for slow Desktop B.
-    let slowBFinished = false
-    const navigateFast = vi.fn()
-    const fastResult = await executeMobileTerminalLink({
-      link: { id: 89, reference: { environment: 'env-a', handle: 'term_fast' }, origin: null },
-      isCurrent: () => true,
-      openTimeoutMs: 260,
-      rpcClients: pool,
-      collectCandidates: async (_clients, deadline) => ({
+    const makeControlledCollect =
+      (desktopBDeferred: ReturnType<typeof createDeferred<MobileRelayHost[]>>) =>
+      async (_clients: readonly { hostId: string; client: RpcClient }[], deadline?: number) => ({
         directHosts: [],
         ...(await collectRelayedHostCandidates({
           relayClients: [
@@ -597,11 +603,7 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
             },
             {
               hostId: 'desktop-b',
-              readAll: async () => {
-                await new Promise((resolve) => setTimeout(resolve, 200))
-                slowBFinished = true
-                return [makeRelayHost('runtime:env-b', 'Build Box', 'inst-build')]
-              }
+              readAll: () => desktopBDeferred.promise
             }
           ],
           deadline
@@ -610,27 +612,47 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
           ['desktop-a', failingDesktopA.client],
           ['desktop-b', workingDesktopB.client]
         ])
-      }),
+      })
+
+    // Fast path: when Desktop A succeeds on an exact-ID link, navigate immediately without waiting for slow Desktop B.
+    const fastSlowB = createDeferred<MobileRelayHost[]>()
+    let slowBFinished = false
+    void fastSlowB.promise.then(() => {
+      slowBFinished = true
+    })
+    const navigateFast = vi.fn()
+    const fastPromise = executeMobileTerminalLink({
+      link: { id: 89, reference: { environment: 'env-a', handle: 'term_fast' }, origin: null },
+      isCurrent: () => true,
+      openTimeoutMs: 1_000,
+      rpcClients: pool,
+      collectCandidates: makeControlledCollect(fastSlowB),
       openTerminal: async () => ({ worktreeId: 'wt-1', paneKey: 'tab-1:leaf-1' }),
       navigateToPlace: navigateFast
     })
+    // Advance past the 50% initial discovery cutoff (500ms) while Desktop B remains unresolved.
+    await vi.advanceTimersByTimeAsync(500)
+    const fastResult = await fastPromise
     expect(fastResult).toEqual({ kind: 'navigated' })
     expect(slowBFinished).toBe(false)
     expect(navigateFast).toHaveBeenCalledWith(
       { hostId: 'desktop-a', executionHost: 'runtime:env-a' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
+    fastSlowB.resolve([])
 
     // Terminal link: exact-ID match tries Desktop A first; when A fails, late Desktop B route succeeds.
+    const linkSlowB = createDeferred<MobileRelayHost[]>()
     const navigateLink = vi.fn()
     const openCalls: string[] = []
-    const linkResult = await executeMobileTerminalLink({
+    const linkPromise = executeMobileTerminalLink({
       link: { id: 90, reference: { environment: 'env-a', handle: 'term_late' }, origin: null },
       isCurrent: () => true,
-      openTimeoutMs: 260,
+      openTimeoutMs: 1_000,
       rpcClients: pool,
-      collectCandidates: collectWithLateB,
+      collectCandidates: makeControlledCollect(linkSlowB),
       openTerminal: async (client) => {
         const res = await client.sendRequest('session.tabs.list', { worktree: 'id:wt-1' })
         openCalls.push(res.ok ? 'desktop-b' : 'desktop-a')
@@ -638,20 +660,27 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
       },
       navigateToPlace: navigateLink
     })
+    // Past the 50% cutoff so Desktop A runs and fails; then Desktop B settles while late wait is active.
+    await vi.advanceTimersByTimeAsync(500)
+    expect(openCalls).toEqual(['desktop-a'])
+    linkSlowB.resolve([makeRelayHost('runtime:env-b', 'Build Box', 'inst-build')])
+    const linkResult = await linkPromise
     expect(linkResult).toEqual({ kind: 'navigated' })
     expect(openCalls).toEqual(['desktop-a', 'desktop-b'])
     expect(navigateLink).toHaveBeenCalledWith(
       { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
 
     // Client focus: exact-ID match tries Desktop A first; when A fails, late Desktop B route succeeds.
+    const focusSlowB = createDeferred<MobileRelayHost[]>()
     const navigateFocus = vi.fn(() => Promise.resolve(true))
-    const focusNavigated = await executeMobileClientFocusRequest({
+    const focusPromise = executeMobileClientFocusRequest({
       originHostId: 'host-origin',
       originClient: origin.client,
-      requestTimeoutMs: 260,
+      requestTimeoutMs: 1_000,
       target: {
         handle: 'term_late',
         worktreeId: 'wt-1',
@@ -660,14 +689,18 @@ describe('CodeRabbit round-5 mobile terminal focus invariants', () => {
         environmentId: 'env-a'
       },
       rpcClients: pool,
-      collectCandidates: collectWithLateB,
+      collectCandidates: makeControlledCollect(focusSlowB),
       navigateToPlace: navigateFocus
     })
+    await vi.advanceTimersByTimeAsync(500)
+    focusSlowB.resolve([makeRelayHost('runtime:env-b', 'Build Box', 'inst-build')])
+    const focusNavigated = await focusPromise
     expect(focusNavigated).toBe(true)
     expect(navigateFocus).toHaveBeenCalledWith(
       { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
   })
 })

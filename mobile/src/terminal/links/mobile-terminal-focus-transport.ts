@@ -163,6 +163,8 @@ export async function acquireConnectedHostClient(
   options?: {
     alternateHostIds?: readonly string[]
     onYieldToAlternate?: () => void
+    subscribeInterrupt?: (onInterrupt: () => void) => () => void
+    shouldInterrupt?: () => boolean
   }
 ): Promise<{ client: RpcClient; release: () => void } | null> {
   if (existingClient && existingClient.getState() === 'connected') {
@@ -213,6 +215,7 @@ export async function acquireConnectedHostClient(
       clearTimeout(timer)
       unsubAll()
       unsubState()
+      unsubInterrupt()
       for (const unsub of unsubAlternates) {
         unsub()
       }
@@ -228,13 +231,14 @@ export async function acquireConnectedHostClient(
         finish(client)
         return
       }
-      if (hasConnectedAlternate()) {
+      if (hasConnectedAlternate() || options?.shouldInterrupt?.()) {
         options?.onYieldToAlternate?.()
         finish(null)
       }
     }
     const unsubAll = rpcClients.subscribeAllHosts(check)
     const unsubState = rpcClients.subscribeHostState(hostId, () => check())
+    const unsubInterrupt = options?.subscribeInterrupt?.(check) ?? (() => {})
     const unsubAlternates = alternates.map((altId) =>
       rpcClients.subscribeHostState(altId, () => check())
     )

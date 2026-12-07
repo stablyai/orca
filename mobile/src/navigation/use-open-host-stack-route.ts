@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import {
   coordinateHostStackNavigation,
+  type HostStackNavigationOptions,
   type HostStackRootNavigation,
   type HostStackRouteTarget,
   type PendingHostStackNavigation
@@ -13,7 +14,11 @@ let pendingNavigation: PendingHostStackNavigation | null = null
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
   openInHostDocument = false
-): (hostId: string, target: HostStackRouteTarget) => Promise<boolean> {
+): (
+  hostId: string,
+  target: HostStackRouteTarget,
+  options?: HostStackNavigationOptions
+) => Promise<boolean> {
   const screenNavigation = useNavigation<HostStackRootNavigation>()
   const container = useNavigationContainerRef()
   // Read the whole tree: a navigator's own state omits a freshly mounted host stack until that stack next changes.
@@ -41,14 +46,15 @@ export function useOpenHostStackRoute(
   )
 
   return useCallback(
-    (hostId, target) => {
+    (hostId, target, options) => {
       pendingNavigation = coordinateHostStackNavigation(
         pendingNavigation,
         navigation,
         router,
         hostId,
         target,
-        openInHostDocument
+        openInHostDocument,
+        options
       )
       armedRef.current = pendingNavigation
       return pendingNavigation.outcome

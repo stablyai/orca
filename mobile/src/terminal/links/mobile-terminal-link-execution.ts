@@ -1,27 +1,27 @@
 import type { PendingMobileTerminalLink } from '../../components/markdown/links/markdown-terminal-link-handler'
+import type { HostStackNavigationOptions } from '../../navigation/host-stack-navigation'
 import { openMobileAgentMessageTerminal } from '../../session/tabs/mobile-agent-message-terminal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
+  acquireNextPendingRoute,
   awaitPendingRelayReadsUntil,
-  consumeLateRelayRoutes,
+  createLateRelayTracker,
   discoverUnprobedDirectHostIdentities,
   hostPlaceKey,
   probeDirectHostIdentity,
+  raceWithDynamicRpcBudget,
   releaseUnusedProbes,
   type CollectedMobileHostCandidates,
   type LateRelayState,
+  type LateRelayTracker,
   type ProbedDirectHostIdentity
 } from './mobile-terminal-focus-discovery'
 import {
-  acquireConnectedHostClient,
   computePendingRelayWaitDeadline,
-  computeRouteConnectDeadline,
-  computeRouteRpcDeadline,
   DEADLINE_EXCEEDED,
   raceWithDeadline,
   scopedClientForPlace,
   sortPlacesConnectedFirst,
-  takeNextPendingPlace,
   TERMINAL_LINK_OPEN_TIMEOUT_MS,
   type RpcClientPool
 } from './mobile-terminal-focus-transport'
@@ -59,13 +59,16 @@ export async function executeMobileTerminalLink(args: {
   navigateToPlace: (
     place: MobileTerminalHostPlace,
     worktreeId: string,
-    paneKey?: string
+    paneKey?: string,
+    options?: HostStackNavigationOptions
   ) => void | boolean | Promise<void | boolean>
 }): Promise<MobileTerminalLinkExecutionResult> {
   const { link, isCurrent, rpcClients, navigateToPlace } = args
-  const deadline = Date.now() + (args.openTimeoutMs ?? TERMINAL_LINK_OPEN_TIMEOUT_MS)
+  const requestBudgetMs = args.openTimeoutMs ?? TERMINAL_LINK_OPEN_TIMEOUT_MS
+  const deadline = Date.now() + requestBudgetMs
   const probeIdentity = args.probeHostIdentity ?? probeDirectHostIdentity
   const acquiredProbes = new Map<string, { client: RpcClient; release: () => void }>()
+  let tracker: LateRelayTracker | null = null
   try {
     const originTargets = resolveOriginScopedMobileTerminalTargets(link.reference, link.origin)
     let targets: MobileTerminalHostPlace[]
@@ -176,6 +179,19 @@ export async function executeMobileTerminalLink(args: {
     const pending = sortPlacesConnectedFirst(targets, clientsByHostId)
     const seenPlaceKeys = new Set(pending.map(hostPlaceKey))
     const yieldedPlaces = new Set<MobileTerminalHostPlace>()
+    tracker =
+      resolveLink && relayState.pendingRelayReads.length > 0
+        ? createLateRelayTracker({
+            state: relayState,
+            seenPlaceKeys,
+            clientsByHostId,
+            resolve: (nextRelayed) => resolveLink!(nextRelayed),
+            extractUsablePlaces: (res, { pendingCount, failedCount }) =>
+              res.kind === 'targets' && !(res.isNameOnly && (pendingCount > 0 || failedCount > 0))
+                ? res.targets
+                : null
+          })
+        : null
 
     for (;;) {
       if (!isCurrent()) {
@@ -184,21 +200,17 @@ export async function executeMobileTerminalLink(args: {
       if (Date.now() >= deadline) {
         break
       }
+      if (tracker) {
+        pending.push(...tracker.drainFresh())
+      }
       if (pending.length === 0) {
-        if (relayState.pendingRelayReads.length === 0 || !resolveLink) {
+        if (!tracker || tracker.pendingCount() === 0) {
           break
         }
-        const fresh = await consumeLateRelayRoutes({
-          state: relayState,
-          seenPlaceKeys,
-          clientsByHostId,
+        const fresh = await tracker.waitForNextBatch({
           deadline,
-          isCurrent,
-          resolve: (nextRelayed) => resolveLink!(nextRelayed),
-          extractUsablePlaces: (res, { pendingCount, failedCount }) =>
-            res.kind === 'targets' && !(res.isNameOnly && (pendingCount > 0 || failedCount > 0))
-              ? res.targets
-              : null
+          requestBudgetMs,
+          isCurrent
         })
         if (!isCurrent()) {
           return { kind: 'stale' }
@@ -208,72 +220,40 @@ export async function executeMobileTerminalLink(args: {
         }
         pending.push(...fresh)
       }
-      const { place, liveClient } = takeNextPendingPlace(
+      const { place, acquired } = await acquireNextPendingRoute({
         pending,
+        yieldedPlaces,
         rpcClients,
         acquiredProbes,
-        clientsByHostId
-      )
-      const connectDeadline = computeRouteConnectDeadline({
-        now: Date.now(),
+        clientsByHostId,
+        tracker,
         deadline,
-        remainingPlaces: [place, ...pending]
+        isCurrent
       })
-      const canYield = !yieldedPlaces.has(place)
-      const alternateHostIds = canYield
-        ? [
-            ...new Set(
-              pending.map((candidate) => candidate.hostId).filter((id) => id !== place.hostId)
-            )
-          ]
-        : []
-      let yieldedToAlternate = false
-      const acquired = await acquireConnectedHostClient(
-        rpcClients,
-        place.hostId,
-        isCurrent,
-        connectDeadline,
-        liveClient,
-        alternateHostIds.length > 0
-          ? {
-              alternateHostIds,
-              onYieldToAlternate: () => {
-                yieldedToAlternate = true
-              }
-            }
-          : undefined
-      )
       if (!isCurrent()) {
         acquired?.release()
         return { kind: 'stale' }
       }
       if (!acquired) {
-        if (yieldedToAlternate && canYield) {
-          yieldedPlaces.add(place)
-          pending.push(place)
-        }
         continue
       }
       try {
         if (Date.now() >= deadline) {
           break
         }
-        const routeRpcDeadline = computeRouteRpcDeadline({
-          now: Date.now(),
-          deadline,
-          remainingRouteCount:
-            pending.length + 1 + (relayState.pendingRelayReads.length > 0 ? 1 : 0)
-        })
         const scopedClient = scopedClientForPlace(acquired.client, place)
-        const opened = await raceWithDeadline(
-          openTerminal(
-            scopedClient,
-            link.reference.handle,
-            () => isCurrent() && Date.now() < routeRpcDeadline,
-            routeRpcDeadline
-          ),
-          routeRpcDeadline
-        )
+        const opened = await raceWithDynamicRpcBudget({
+          pending,
+          tracker,
+          deadline,
+          run: (routeRpcDeadline) =>
+            openTerminal(
+              scopedClient,
+              link.reference.handle,
+              () => isCurrent() && Date.now() < routeRpcDeadline,
+              routeRpcDeadline
+            )
+        })
         if (!isCurrent()) {
           return { kind: 'stale' }
         }
@@ -284,7 +264,26 @@ export async function executeMobileTerminalLink(args: {
           continue
         }
         if (!('failure' in opened)) {
-          void navigateToPlace(place, opened.worktreeId, opened.paneKey)
+          const navAbort = new AbortController()
+          const navigationOutcome = await raceWithDeadline(
+            Promise.resolve(
+              navigateToPlace(place, opened.worktreeId, opened.paneKey, {
+                deadline,
+                signal: navAbort.signal
+              })
+            ),
+            deadline
+          )
+          if (navigationOutcome === DEADLINE_EXCEEDED) {
+            navAbort.abort()
+          }
+          if (!isCurrent()) {
+            navAbort.abort()
+            return { kind: 'stale' }
+          }
+          if (navigationOutcome === DEADLINE_EXCEEDED || navigationOutcome === false) {
+            return { kind: 'unavailable' }
+          }
           return { kind: 'navigated' }
         }
       } finally {
@@ -293,6 +292,7 @@ export async function executeMobileTerminalLink(args: {
     }
     return isCurrent() ? { kind: 'unavailable' } : { kind: 'stale' }
   } finally {
+    tracker?.dispose()
     for (const probe of acquiredProbes.values()) {
       probe.release()
     }

@@ -17,6 +17,7 @@ import { readRecordedHostInstallation } from '../../host-descriptors/direct-pair
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { readHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import type { HostStackNavigationOptions } from '../../navigation/host-stack-navigation'
 import { connectionHostStatus, directConnectionEpoch } from '../../query/host-status-query'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { useRpcClientContext } from '../../transport/connection/client-context'
@@ -30,9 +31,8 @@ import {
   collectRelayedHostCandidates,
   executeMobileClientFocusRequest,
   executeMobileTerminalLink,
-  probeDirectHostIdentity,
-  type CollectedMobileHostCandidates,
-  type ProbedDirectHostIdentity
+  probeAndRecordDirectHostIdentity,
+  type CollectedMobileHostCandidates
 } from './mobile-terminal-focus-execution'
 import type {
   MobileTerminalDirectHostCandidate,
@@ -106,16 +106,6 @@ async function collectMobileHostCandidates(
   }
 }
 
-function probeAndRecordDirectHostIdentity(
-  hostId: string,
-  client: RpcClient,
-  deadline: number
-): Promise<ProbedDirectHostIdentity | null> {
-  return probeDirectHostIdentity(hostId, client, deadline, (status) => {
-    recordHostDescriptorFromStatus(hostId, status)
-  })
-}
-
 /** Handles both tapped `terminal:` markdown links and incoming `orca terminal switch --on-client` focus requests. */
 export function MobileTerminalFocusRouter(): null {
   const pendingLink = useSyncExternalStore(
@@ -128,15 +118,23 @@ export function MobileTerminalFocusRouter(): null {
   const linkGenerationRef = useRef(0)
 
   const navigateToPlace = useCallback(
-    (place: MobileTerminalHostPlace, worktreeId: string, paneKey?: string): Promise<boolean> =>
-      openMobileSession({
-        hostId: place.hostId,
-        worktreeId,
-        ...(paneKey ? { paneKey } : {}),
-        ...(place.executionHost && place.executionHost !== LOCAL_EXECUTION_HOST_ID
-          ? { executionHost: place.executionHost }
-          : {})
-      }),
+    (
+      place: MobileTerminalHostPlace,
+      worktreeId: string,
+      paneKey?: string,
+      options?: HostStackNavigationOptions
+    ): Promise<boolean> =>
+      openMobileSession(
+        {
+          hostId: place.hostId,
+          worktreeId,
+          ...(paneKey ? { paneKey } : {}),
+          ...(place.executionHost && place.executionHost !== LOCAL_EXECUTION_HOST_ID
+            ? { executionHost: place.executionHost }
+            : {})
+        },
+        options
+      ),
     [openMobileSession]
   )
 
@@ -150,7 +148,14 @@ export function MobileTerminalFocusRouter(): null {
           isCurrent,
           rpcClients,
           collectCandidates: collectMobileHostCandidates,
-          probeHostIdentity: probeAndRecordDirectHostIdentity,
+          probeHostIdentity: (hostId, client, deadline) =>
+            probeAndRecordDirectHostIdentity(
+              hostId,
+              client,
+              deadline,
+              isCurrent,
+              recordHostDescriptorFromStatus
+            ),
           navigateToPlace
         })
         if (result.kind === 'ambiguous') {
@@ -209,7 +214,14 @@ export function MobileTerminalFocusRouter(): null {
           target,
           rpcClients,
           collectCandidates: collectMobileHostCandidates,
-          probeHostIdentity: probeAndRecordDirectHostIdentity,
+          probeHostIdentity: (hostId, client, deadline) =>
+            probeAndRecordDirectHostIdentity(
+              hostId,
+              client,
+              deadline,
+              () => Date.now() < deadline,
+              recordHostDescriptorFromStatus
+            ),
           navigateToPlace
         })
       } catch {

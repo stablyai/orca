@@ -29,7 +29,11 @@ function fakeClient(
   const client: RpcClient = {
     sendRequest:
       sendRequest ??
-      (async () => ({ id: 'fake', ok: false, error: { code: 'not_implemented', message: 'fake' } })),
+      (async () => ({
+        id: 'fake',
+        ok: false,
+        error: { code: 'not_implemented', message: 'fake' }
+      })),
     subscribe: () => () => {},
     updateTerminalSubscriptionViewport: () => {},
     getState: () => state,
@@ -39,7 +43,12 @@ function fakeClient(
     notifyForeground: () => {},
     close: () => {}
   }
-  return { client, setState: (next) => { state = next } }
+  return {
+    client,
+    setState: (next) => {
+      state = next
+    }
+  }
 }
 
 function makePool(
@@ -47,7 +56,9 @@ function makePool(
   acquire?: (hostId: string) => RpcClient | null
 ) {
   return {
-    acquire: vi.fn(acquire ?? ((hostId: string) => entries.find((e) => e.hostId === hostId)?.client ?? null)),
+    acquire: vi.fn(
+      acquire ?? ((hostId: string) => entries.find((e) => e.hostId === hostId)?.client ?? null)
+    ),
     release: vi.fn(),
     getAllClients: () => [...entries],
     subscribeAllHosts: () => () => {},
@@ -111,8 +122,20 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       ]),
       collectCandidates: async () => ({
         directHosts: [
-          { hostId: 'host-a', name: 'CI', runtimeId: null, installationId: null, hasLiveStatus: false },
-          { hostId: 'host-b', name: 'Build', runtimeId: null, installationId: null, hasLiveStatus: false }
+          {
+            hostId: 'host-a',
+            name: 'CI',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          },
+          {
+            hostId: 'host-b',
+            name: 'Build',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          }
         ],
         relayedHosts: [],
         clientsByHostId: new Map([
@@ -125,7 +148,12 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     })
     expect(navigatedToA).toBe(true)
     expect(probeHostIdentity).toHaveBeenCalledWith('host-a', hostA.client, expect.any(Number))
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-a' }, 'wt-a', 'tab-a:leaf-a')
+    expect(navigateToPlace).toHaveBeenCalledWith(
+      { hostId: 'host-a' },
+      'wt-a',
+      'tab-a:leaf-a',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
+    )
 
     // Fast path: when targetRuntimeId already matches a candidate, skip identity discovery.
     navigateToPlace.mockReset()
@@ -138,8 +166,20 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       rpcClients: makePool([{ hostId: 'host-a', client: hostA.client }]),
       collectCandidates: async () => ({
         directHosts: [
-          { hostId: 'host-a', name: 'CI', runtimeId: 'rt-a', installationId: 'inst-a', hasLiveStatus: true },
-          { hostId: 'host-b', name: 'Build', runtimeId: null, installationId: null, hasLiveStatus: false }
+          {
+            hostId: 'host-a',
+            name: 'CI',
+            runtimeId: 'rt-a',
+            installationId: 'inst-a',
+            hasLiveStatus: true
+          },
+          {
+            hostId: 'host-b',
+            name: 'Build',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          }
         ],
         relayedHosts: [],
         clientsByHostId: new Map([['host-a', hostA.client]])
@@ -149,7 +189,12 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     })
     expect(fastMatched).toBe(true)
     expect(probeHostIdentity).not.toHaveBeenCalled()
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-a' }, 'wt-a', 'tab-a:leaf-a')
+    expect(navigateToPlace).toHaveBeenCalledWith(
+      { hostId: 'host-a' },
+      'wt-a',
+      'tab-a:leaf-a',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
+    )
 
     // If A cannot be probed and B's live runtimeId conflicts with targetRuntimeId, never navigate to B.
     navigateToPlace.mockReset()
@@ -159,14 +204,25 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       originClient: origin.client,
       requestTimeoutMs: 120,
       target,
-      rpcClients: makePool(
-        [{ hostId: 'host-b', client: hostB.client }],
-        (hostId) => (hostId === 'host-a' ? offlineA.client : hostB.client)
+      rpcClients: makePool([{ hostId: 'host-b', client: hostB.client }], (hostId) =>
+        hostId === 'host-a' ? offlineA.client : hostB.client
       ),
       collectCandidates: async () => ({
         directHosts: [
-          { hostId: 'host-a', name: 'CI', runtimeId: null, installationId: null, hasLiveStatus: false },
-          { hostId: 'host-b', name: 'Build', runtimeId: 'rt-b', installationId: 'inst-b', hasLiveStatus: true }
+          {
+            hostId: 'host-a',
+            name: 'CI',
+            runtimeId: null,
+            installationId: null,
+            hasLiveStatus: false
+          },
+          {
+            hostId: 'host-b',
+            name: 'Build',
+            runtimeId: 'rt-b',
+            installationId: 'inst-b',
+            hasLiveStatus: true
+          }
         ],
         relayedHosts: [],
         clientsByHostId: new Map([['host-b', hostB.client]])
@@ -206,8 +262,18 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          { pairedHostId: 'desktop-a', executionHost: 'runtime:env-a', name: 'Build Box', installationId: 'inst-build' },
-          { pairedHostId: 'desktop-b', executionHost: 'runtime:env-b', name: 'Build Box', installationId: 'inst-build' }
+          {
+            pairedHostId: 'desktop-a',
+            executionHost: 'runtime:env-a',
+            name: 'Build Box',
+            installationId: 'inst-build'
+          },
+          {
+            pairedHostId: 'desktop-b',
+            executionHost: 'runtime:env-b',
+            name: 'Build Box',
+            installationId: 'inst-build'
+          }
         ],
         clientsByHostId: new Map([
           ['desktop-a', desktopA.client],
@@ -226,7 +292,8 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     expect(navigateToPlace).toHaveBeenCalledWith(
       { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
 
     // When a relayed route answers with no matching pane, never navigate even though leafId is present.
@@ -247,7 +314,12 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          { pairedHostId: 'desktop-a', executionHost: 'runtime:env-only', name: 'Only Box', installationId: 'inst-only' }
+          {
+            pairedHostId: 'desktop-a',
+            executionHost: 'runtime:env-only',
+            name: 'Only Box',
+            installationId: 'inst-only'
+          }
         ],
         clientsByHostId: new Map([['desktop-a', emptyRelay.client]])
       }),
@@ -275,7 +347,13 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
       rpcClients: makePool([{ hostId: 'host-direct', client: directHost.client }]),
       collectCandidates: async () => ({
         directHosts: [
-          { hostId: 'host-direct', name: 'Direct Box', runtimeId: 'rt-direct', installationId: 'inst-direct', hasLiveStatus: true }
+          {
+            hostId: 'host-direct',
+            name: 'Direct Box',
+            runtimeId: 'rt-direct',
+            installationId: 'inst-direct',
+            hasLiveStatus: true
+          }
         ],
         relayedHosts: [],
         clientsByHostId: new Map([['host-direct', directHost.client]])
@@ -284,12 +362,21 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     })
     expect(directNavigated).toBe(true)
     expect(directSendRequest).not.toHaveBeenCalled()
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-direct' }, 'wt-1', 'tab-1:leaf-1')
+    expect(navigateToPlace).toHaveBeenCalledWith(
+      { hostId: 'host-direct' },
+      'wt-1',
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
+    )
   })
 
   it('applies per-route RPC budgets so a stalled relay cannot starve an alternate relay while the final route gets full remaining time', async () => {
-    expect(computeRouteRpcDeadline({ now: 1_000, deadline: 5_000, remainingRouteCount: 2 })).toBe(3_000)
-    expect(computeRouteRpcDeadline({ now: 3_000, deadline: 5_000, remainingRouteCount: 1 })).toBe(5_000)
+    expect(computeRouteRpcDeadline({ now: 1_000, deadline: 5_000, remainingRouteCount: 2 })).toBe(
+      3_000
+    )
+    expect(computeRouteRpcDeadline({ now: 3_000, deadline: 5_000, remainingRouteCount: 1 })).toBe(
+      5_000
+    )
 
     const origin = fakeClient('connected')
     const stalledRelay = fakeClient('connected', () => new Promise<never>(() => {}))
@@ -301,8 +388,18 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     const collectDualRelays = async () => ({
       directHosts: [],
       relayedHosts: [
-        { pairedHostId: 'desktop-a', executionHost: 'runtime:env-a' as const, name: 'Build Box', installationId: 'inst-shared' },
-        { pairedHostId: 'desktop-b', executionHost: 'runtime:env-b' as const, name: 'Build Box', installationId: 'inst-shared' }
+        {
+          pairedHostId: 'desktop-a',
+          executionHost: 'runtime:env-a' as const,
+          name: 'Build Box',
+          installationId: 'inst-shared'
+        },
+        {
+          pairedHostId: 'desktop-b',
+          executionHost: 'runtime:env-b' as const,
+          name: 'Build Box',
+          installationId: 'inst-shared'
+        }
       ],
       clientsByHostId: new Map([
         ['desktop-a', stalledRelay.client],
@@ -330,7 +427,8 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     expect(navigateFocus).toHaveBeenCalledWith(
       { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
 
     const navigateLink = vi.fn()
@@ -353,7 +451,8 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     expect(navigateLink).toHaveBeenCalledWith(
       { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
   })
 
@@ -397,18 +496,25 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     expect(navigateToPlace).toHaveBeenCalledWith(
       { hostId: 'desktop-late', executionHost: 'runtime:env-late' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
 
     // Minor 3: desktop A answers 'Build Box' immediately while desktop B hangs -> refuse name-only match.
     navigateToPlace.mockReset()
     const fastDesktop = makeScopedTabsClient('runtime:env-a', 'term_1')
     const fastPool = makePool([{ hostId: 'desktop-a', client: fastDesktop.client }])
-    const collectHungPair = async (_clients: readonly { hostId: string; client: RpcClient }[], deadline?: number) => ({
+    const collectHungPair = async (
+      _clients: readonly { hostId: string; client: RpcClient }[],
+      deadline?: number
+    ) => ({
       directHosts: [],
       ...(await collectRelayedHostCandidates({
         relayClients: [
-          { hostId: 'desktop-a', readAll: async () => [makeRelayHost('runtime:env-a', 'Build Box', 'inst-a')] },
+          {
+            hostId: 'desktop-a',
+            readAll: async () => [makeRelayHost('runtime:env-a', 'Build Box', 'inst-a')]
+          },
           { hostId: 'desktop-b', readAll: () => new Promise<never>(() => {}) }
         ],
         deadline
@@ -456,7 +562,10 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
         directHosts: [],
         ...(await collectRelayedHostCandidates({
           relayClients: [
-            { hostId: 'desktop-a', readAll: async () => [makeRelayHost('runtime:env-a', 'Build Box', 'inst-a')] },
+            {
+              hostId: 'desktop-a',
+              readAll: async () => [makeRelayHost('runtime:env-a', 'Build Box', 'inst-a')]
+            },
             {
               hostId: 'desktop-b',
               readAll: async () => {
@@ -489,7 +598,8 @@ describe('CodeRabbit round-4 mobile terminal focus and host descriptor invariant
     expect(navigateToPlace).toHaveBeenCalledWith(
       { hostId: 'desktop-a', executionHost: 'runtime:env-a' },
       'wt-1',
-      'tab-1:leaf-1'
+      'tab-1:leaf-1',
+      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
     )
   })
 

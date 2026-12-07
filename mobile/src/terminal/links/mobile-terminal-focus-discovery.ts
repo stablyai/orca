@@ -26,6 +26,12 @@ export {
   type PendingRelayRead
 } from './mobile-terminal-relay-discovery'
 export {
+  acquireNextPendingRoute,
+  createLateRelayTracker,
+  raceWithDynamicRpcBudget,
+  type LateRelayTracker
+} from './mobile-terminal-late-relay'
+export {
   recordLiveStatusEvidence,
   verifyDirectConnectionRuntime,
   type LiveStatusEvidence
@@ -102,6 +108,7 @@ export async function probeDirectHostIdentity(
   if (remainingMs <= 0 || client.getState() !== 'connected') {
     return null
   }
+  const epochBefore = directConnectionEpoch(client)
   try {
     const reply = await raceWithDeadline(
       readHostStatusReply(client, {
@@ -110,7 +117,11 @@ export async function probeDirectHostIdentity(
       }),
       deadline
     )
-    if (reply === DEADLINE_EXCEEDED || Date.now() >= deadline) {
+    if (
+      reply === DEADLINE_EXCEEDED ||
+      Date.now() >= deadline ||
+      directConnectionEpoch(client) !== epochBefore
+    ) {
       return null
     }
     const status = decodeHostStatusReply(reply)?.status
@@ -128,17 +139,72 @@ export async function probeDirectHostIdentity(
   }
 }
 
+/** Probes direct host identity and records status only when the connection epoch and request remain current. */
+export function probeAndRecordDirectHostIdentity(
+  hostId: string,
+  client: RpcClient,
+  deadline: number,
+  isCurrent: () => boolean,
+  recordStatus: (hostId: string, status: HostStatusReply) => void
+): Promise<ProbedDirectHostIdentity | null> {
+  const epochBefore = directConnectionEpoch(client)
+  return probeDirectHostIdentity(hostId, client, deadline, (status) => {
+    if (directConnectionEpoch(client) === epochBefore && isCurrent() && Date.now() < deadline) {
+      recordStatus(hostId, status)
+    }
+  })
+}
+
+export function hasFreshLiveStatusEpoch(
+  host: MobileTerminalDirectHostCandidate,
+  clientsByHostId: ReadonlyMap<string, RpcClient>,
+  rpcClients?: Pick<RpcClientPool, 'getAllClients'>
+): boolean {
+  if (host.hasLiveStatus !== true) {
+    return false
+  }
+  const liveClient =
+    rpcClients?.getAllClients().find((entry) => entry.hostId === host.hostId)?.client ??
+    clientsByHostId.get(host.hostId)
+  if (!liveClient || liveClient.getState() !== 'connected') {
+    return host.liveStatusEpoch === undefined && liveClient === undefined
+  }
+  if (host.liveStatusEpoch === undefined) {
+    return true
+  }
+  return directConnectionEpoch(liveClient) === host.liveStatusEpoch
+}
+
+/** Demotes direct host snapshots whose connection epoch changed during collection so they are re-read before conflict checks. */
+export function invalidateStaleDirectHostSnapshots(
+  directHosts: readonly MobileTerminalDirectHostCandidate[],
+  clientsByHostId: ReadonlyMap<string, RpcClient>,
+  rpcClients?: Pick<RpcClientPool, 'getAllClients'>
+): MobileTerminalDirectHostCandidate[] {
+  return directHosts.map((host) => {
+    if (host.hasLiveStatus !== true || hasFreshLiveStatusEpoch(host, clientsByHostId, rpcClients)) {
+      return host
+    }
+    const { liveStatusEpoch: _staleEpoch, ...rest } = host
+    return { ...rest, hasLiveStatus: false }
+  })
+}
+
 export function needsIdentityDiscovery(
   host: MobileTerminalDirectHostCandidate,
-  clientsByHostId: ReadonlyMap<string, RpcClient>
+  clientsByHostId: ReadonlyMap<string, RpcClient>,
+  rpcClients?: Pick<RpcClientPool, 'getAllClients'>
 ): boolean {
   if (host.hasLiveStatus === true) {
-    return false
+    return !hasFreshLiveStatusEpoch(host, clientsByHostId, rpcClients)
   }
   if (host.hasLiveStatus === false) {
     return true
   }
-  const connected = clientsByHostId.get(host.hostId)?.getState() === 'connected'
+  const liveClient =
+    rpcClients?.getAllClients().find((entry) => entry.hostId === host.hostId)?.client ??
+    clientsByHostId.get(host.hostId)
+  const connected = liveClient?.getState() === 'connected'
   return !(connected && Boolean(host.runtimeId || host.installationId))
 }
 
@@ -161,7 +227,7 @@ export async function discoverUnprobedDirectHostIdentities(args: {
   const nextClients = new Map(args.clientsByHostId)
   const acquiredProbes = new Map<string, { client: RpcClient; release: () => void }>()
   const unprobed = args.directHosts.filter((host) =>
-    needsIdentityDiscovery(host, args.clientsByHostId)
+    needsIdentityDiscovery(host, args.clientsByHostId, args.rpcClients)
   )
   const remainingMs = args.deadline - Date.now()
   if (unprobed.length === 0 || !args.isCurrent() || remainingMs <= 0) {

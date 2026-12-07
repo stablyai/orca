@@ -236,9 +236,9 @@ export function MobileWebShellScreen({
       : router.push(href))
   }
   const openTarget = usePageOpenTarget({
+    hostId,
     route,
-    sessionId: readySessionId,
-    pageVersion: state.kind === 'ready' ? (state.compat.pageVersion ?? 0) : null,
+    session: state,
     isFocused: () => navigation.isFocused(),
     openNatively: openPageRoute,
     onRouteParamClear
@@ -296,12 +296,12 @@ export function MobileWebShellScreen({
     onPageSwapSafe: reportSwapSafe,
     onTerminalKeyRailClaim: keyRail.reportClaim,
     onConnectorReturnClaim: connectorReturn.reportClaim,
-    onRouteParamClear: openTarget.onRouteParamClear,
+    onRouteParamClear: openTarget.onBridgeRouteParamClear,
     onRouteRefused: (issue) => {
       console.warn('[web-shell] refused to open this screen', issue)
       reportPageRouteRefusal(issue, {
         route: pageRoute,
-        clear: openTarget.onRouteParamClear,
+        clear: openTarget.onRouteRefusedClear,
         updateNeeded: () => {
           const hostName = botLinkDisplayName(snapshot?.host.name)
           Alert.alert(

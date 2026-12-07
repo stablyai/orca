@@ -64,10 +64,21 @@ export type HostStackRouter = {
   replace: (route: HostStackRouteHref) => void
 }
 
+export type HostStackNavigationOptions = Readonly<{
+  /** Wall-clock deadline (ms); prevents an expired deferred target from applying. */
+  deadline?: number
+  /** Request-owned cancellation signal; aborting cancels only this request, never a newer retarget. */
+  signal?: AbortSignal
+}>
+
 export type HostStackNavigationController = Readonly<{
   cancel: () => void
   isActive: () => boolean
-  retarget: (target: HostStackRouteTarget, openInHostDocument: boolean) => Promise<boolean>
+  retarget: (
+    target: HostStackRouteTarget,
+    openInHostDocument: boolean,
+    options?: HostStackNavigationOptions
+  ) => Promise<boolean>
   outcome: Promise<boolean>
 }>
 

@@ -24,6 +24,20 @@ import {
   resolvePaneKeyFromFocusTabs
 } from './mobile-terminal-focus-execution'
 
+const NAV_OPTIONS = expect.objectContaining({
+  deadline: expect.any(Number),
+  signal: expect.any(AbortSignal)
+})
+
+function expectNav(
+  fn: ReturnType<typeof vi.fn>,
+  place: unknown,
+  worktreeId: string,
+  paneKey: string
+) {
+  expect(fn).toHaveBeenCalledWith(place, worktreeId, paneKey, NAV_OPTIONS)
+}
+
 function fakeClient(
   initialState: ConnectionState,
   sendRequest?: RpcClient['sendRequest']
@@ -195,7 +209,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(bareResult).toEqual({ kind: 'navigated' })
     expect(collectCandidates).not.toHaveBeenCalled()
-    expect(navigateToPlace).toHaveBeenCalledWith(
+    expectNav(
+      navigateToPlace,
       { hostId: 'host-origin', executionHost: 'runtime:env-1' },
       'wt-origin',
       'tab-1:leaf-1'
@@ -231,7 +246,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(namedResult).toEqual({ kind: 'navigated' })
     expect(collectNamed).toHaveBeenCalledTimes(1)
-    expect(navigateToPlace).toHaveBeenCalledWith(
+    expectNav(
+      navigateToPlace,
       { hostId: 'host-relay', executionHost: 'runtime:env-build' },
       'wt-origin',
       'tab-1:leaf-1'
@@ -287,21 +303,33 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
       return hostId === 'host-a' ? hostA.client : hostB.client
     })
     const openTerminal = vi.fn(
-      async (_client: RpcClient, _handle: string, _isCurrent: () => boolean, deadline: number) => {
-        if (Date.now() >= deadline) {
-          return {
-            failure: {
-              reason: 'unreachable' as const,
-              surface: 'terminal' as const,
-              beforeEffects: true
+      async (_client: RpcClient, _handle: string, _isCurrent: () => boolean, deadline: number) =>
+        Date.now() >= deadline
+          ? {
+              failure: {
+                reason: 'unreachable' as const,
+                surface: 'terminal' as const,
+                beforeEffects: true
+              }
             }
-          }
-        }
-        return { worktreeId: 'wt-alt', paneKey: 'tab-alt:leaf-alt' }
-      }
+          : { worktreeId: 'wt-alt', paneKey: 'tab-alt:leaf-alt' }
     )
     const navigateToPlace = vi.fn()
 
+    const buildBoxRelays = [
+      {
+        pairedHostId: 'host-a',
+        executionHost: 'runtime:env-build-a' as const,
+        name: 'Build Box',
+        installationId: 'install-shared'
+      },
+      {
+        pairedHostId: 'host-b',
+        executionHost: 'runtime:env-build-b' as const,
+        name: 'Build Box',
+        installationId: 'install-shared'
+      }
+    ]
     const result = await executeMobileTerminalLink({
       link: {
         id: 3,
@@ -330,20 +358,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
       },
       collectCandidates: async () => ({
         directHosts: [],
-        relayedHosts: [
-          {
-            pairedHostId: 'host-a',
-            executionHost: 'runtime:env-build-a' as const,
-            name: 'Build Box',
-            installationId: 'install-shared'
-          },
-          {
-            pairedHostId: 'host-b',
-            executionHost: 'runtime:env-build-b' as const,
-            name: 'Build Box',
-            installationId: 'install-shared'
-          }
-        ],
+        relayedHosts: buildBoxRelays,
         clientsByHostId: new Map([
           ['host-a', hostA.client],
           ['host-b', hostB.client]
@@ -355,7 +370,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(result).toEqual({ kind: 'navigated' })
     expect(openTerminal).toHaveBeenCalledTimes(1)
-    expect(navigateToPlace).toHaveBeenCalledWith(
+    expectNav(
+      navigateToPlace,
       { hostId: 'host-b', executionHost: 'runtime:env-build-b' },
       'wt-alt',
       'tab-alt:leaf-alt'
@@ -368,18 +384,16 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
     const laterB = fakeClient('disconnected')
     const navigateLater = vi.fn()
     const openLater = vi.fn(
-      async (_client: RpcClient, _handle: string, _isCurrent: () => boolean, deadline: number) => {
-        if (Date.now() >= deadline) {
-          return {
-            failure: {
-              reason: 'unreachable' as const,
-              surface: 'terminal' as const,
-              beforeEffects: true
+      async (_client: RpcClient, _handle: string, _isCurrent: () => boolean, deadline: number) =>
+        Date.now() >= deadline
+          ? {
+              failure: {
+                reason: 'unreachable' as const,
+                surface: 'terminal' as const,
+                beforeEffects: true
+              }
             }
-          }
-        }
-        return { worktreeId: 'wt-later', paneKey: 'tab-later:leaf-later' }
-      }
+          : { worktreeId: 'wt-later', paneKey: 'tab-later:leaf-later' }
     )
     const laterResult = await executeMobileTerminalLink({
       link: {
@@ -407,20 +421,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
       },
       collectCandidates: async () => ({
         directHosts: [],
-        relayedHosts: [
-          {
-            pairedHostId: 'host-a',
-            executionHost: 'runtime:env-build-a' as const,
-            name: 'Build Box',
-            installationId: 'install-shared'
-          },
-          {
-            pairedHostId: 'host-b',
-            executionHost: 'runtime:env-build-b' as const,
-            name: 'Build Box',
-            installationId: 'install-shared'
-          }
-        ],
+        relayedHosts: buildBoxRelays,
         clientsByHostId: new Map([
           ['host-a', slowA.client],
           ['host-b', laterB.client]
@@ -432,7 +433,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(laterResult).toEqual({ kind: 'navigated' })
     expect(openLater).toHaveBeenCalledTimes(1)
-    expect(navigateLater).toHaveBeenCalledWith(
+    expectNav(
+      navigateLater,
       { hostId: 'host-b', executionHost: 'runtime:env-build-b' },
       'wt-later',
       'tab-later:leaf-later'
@@ -508,7 +510,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(navigated).toBe(true)
     expect(collectCandidates).not.toHaveBeenCalled()
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-origin' }, 'wt-1', 'tab-1:leaf-1')
+    expectNav(navigateToPlace, { hostId: 'host-origin' }, 'wt-1', 'tab-1:leaf-1')
   })
 
   it('reports navigated: false when paneKey fails to resolve', async () => {
@@ -649,7 +651,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
 
     expect(navigated).toBe(true)
     expect(navigateToPlace).toHaveBeenCalledTimes(1)
-    expect(navigateToPlace).toHaveBeenCalledWith(
+    expectNav(
+      navigateToPlace,
       { hostId: 'host-b', executionHost: 'runtime:env-build-b' },
       'wt-1',
       'tab-1:leaf-1'
@@ -806,7 +809,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
     })
 
     expect(navigated).toBe(true)
-    expect(navigateToPlace).toHaveBeenCalledWith({ hostId: 'host-ci' }, 'wt-ci', 'tab-ci:leaf-ci')
+    expectNav(navigateToPlace, { hostId: 'host-ci' }, 'wt-ci', 'tab-ci:leaf-ci')
     expect(release).toHaveBeenCalledWith('host-other', expect.any(Object))
     expect(release).toHaveBeenCalledWith('host-ci', expect.any(Object))
 
