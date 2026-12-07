@@ -2,7 +2,8 @@ import { memo, useMemo } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HomeBotRow } from './bots/home-bot-rows'
-import { MobileHomeBotRows } from './bots/MobileHomeBotRow'
+import { MobileHomeBotBlocks } from './bots/MobileHomeBotRow'
+import { foldHomeBotRows, useHomeBotOpenGroup } from './bots/home-bot-group-fold'
 import { homeListStylesSheet } from './home-list-styles'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -18,7 +19,13 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
 }) {
   const t = useMobileTranslation()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const shown = useMemo(() => props.rows.slice(0, BOT_ROWS_SHOWN), [props.rows])
+  const open = useHomeBotOpenGroup()
+  const blocks = useMemo(() => foldHomeBotRows(props.rows, open), [props.rows, open])
+  const shownBlocks = useMemo(() => blocks.slice(0, BOT_ROWS_SHOWN), [blocks])
+  const shown = useMemo(
+    () => shownBlocks.flatMap((block) => [block.row, ...block.members]),
+    [shownBlocks]
+  )
   // Only rows that would read the same name their computer; the Bots tab groups by computer.
   const named = useMemo(
     () =>
@@ -34,7 +41,7 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
   if (props.rows.length === 0) {
     return null
   }
-  const more = props.rows.length > BOT_ROWS_SHOWN
+  const more = blocks.length > BOT_ROWS_SHOWN
   return (
     <>
       <MobileHomeSectionHeading
@@ -45,7 +52,12 @@ export const MobileHomeBots = memo(function MobileHomeBots(props: {
         first
       />
       <View style={homeListStyles.group}>
-        <MobileHomeBotRows rows={shown} grouped nameComputer={named} onOpen={props.onOpen} />
+        <MobileHomeBotBlocks
+          blocks={shownBlocks}
+          grouped
+          nameComputer={named}
+          onOpen={props.onOpen}
+        />
       </View>
     </>
   )
