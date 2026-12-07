@@ -160,6 +160,27 @@
       }
     },
     {
+      "files": ["src/shared/native-chat/input/composer/**/*.ts"],
+      "excludeFiles": [
+        "**/*.{test,spec}.ts",
+        "src/shared/native-chat/input/composer/native-chat-markdown-tree.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:unified|remark|mdast|micromark)|native-chat-markdown-tree$",
+                "allowTypeImports": true,
+                "message": "The phone bundles the composer's line edits and ships no Markdown parser. Read the structure through MarkdownStructure; only native-chat-markdown-tree.ts parses."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/main/backend/**/*.ts"],
       "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {

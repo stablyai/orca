@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { NativeChatMarkdownToolbar } from './NativeChatMarkdownToolbar'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -358,6 +359,9 @@ export function NativeChatComposerField({
                 />
               ) : null}
             </div>
+            {launch ? null : (
+              <NativeChatMarkdownToolbar inputRef={textareaRef} disabled={Boolean(disabled)} />
+            )}
             <div
               className={cn(
                 'flex flex-wrap items-center gap-2 pt-0.5',
