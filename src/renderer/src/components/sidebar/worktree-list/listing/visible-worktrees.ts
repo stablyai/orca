@@ -167,34 +167,39 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   if (projectScope?.kind === 'pending') {
     return []
   }
-  const visibleWorktrees = computeUnmountedVisibleWorktrees(projectScope)
-  const rawRows = computeRenderedSidebarRows(
-    state,
-    readRuntimeStatuses(),
-    visibleWorktrees,
-    projectScope
-  )
-  if (projectScope) {
-    return filterRowsForProjectWindow(rawRows, projectScope)
-  }
   const windowKind = window.api?.ownership?.windowKind
   // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; main applies its own markers.
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
+  const hidePoppedOut = state.hidePoppedOutWorkspaces === true && actsAsMain
+  const ownership = getWindowOwnershipIndex()
+  const visibleWorktrees = computeUnmountedVisibleWorktrees(projectScope)
+  const rawRows = computeRenderedSidebarRows(
+    state,
+    readRuntimeStatuses(),
+    visibleWorktrees,
+    projectScope,
+    projectScope
+      ? undefined
+      : { hidePoppedOutWorkspaces: hidePoppedOut, windowOwnership: ownership, thisWindowKey }
+  )
+  if (projectScope) {
+    return filterRowsForProjectWindow(rawRows, projectScope)
+  }
   return applySidebarWindowMarkers({
     rows: rawRows,
     visibleWorktrees,
     groupBy: state.groupBy,
     thisWindowKey,
-    ownership: getWindowOwnershipIndex(),
+    ownership,
     repoMap: getIndexedRepoMap(state.repos),
     repos: state.repos,
     collapsedGroups: state.collapsedGroups,
     hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state), {
       ignorePoppedOut: !actsAsMain
     }),
-    hidePoppedOut: state.hidePoppedOutWorkspaces === true && actsAsMain
+    hidePoppedOut
   })
 }
 

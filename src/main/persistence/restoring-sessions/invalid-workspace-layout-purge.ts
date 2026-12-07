@@ -26,6 +26,7 @@ import {
 } from '../../../shared/worktree/host-qualified-identity'
 import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import { getLocalWorktreeCatalogVersion } from '../../workspaces/catalog/local-worktree-scan-generation'
+import { loadValidRepoIds } from './valid-load-repo-ids'
 
 type WorkspaceValidityCatalog = Parameters<typeof buildValidWorktreeIdsForSessionHydration>[0]
 
@@ -107,24 +108,7 @@ function dropInvalidWorkspaces(
 
 /** Before listing, purge only unregistered repos; paired-host and staged-migration repos still count. */
 export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: PersistedState): void {
-  const repoIds = new Set(store.getRepos().map((repo) => repo.id))
-  for (const staged of state.orcadMigrationStagedCatalogs ?? []) {
-    for (const repo of staged.manifest.payload.repositories) {
-      repoIds.add(repo.id)
-    }
-  }
-  for (const [worktreeId, meta] of Object.entries(state.worktreeMeta)) {
-    if (ownedByPairedHost(meta.hostId)) {
-      repoIds.add(getRepoIdFromWorktreeId(worktreeId))
-    }
-  }
-  for (const [hostId, session] of Object.entries(state.workspaceSessionsByHostId ?? {})) {
-    if (session && ownedByPairedHost(hostId)) {
-      for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
-        repoIds.add(getRepoIdFromWorktreeId(key))
-      }
-    }
-  }
+  const repoIds = loadValidRepoIds(store.getRepos(), state)
   const catalog: WorkspaceValidityCatalog = {
     repos: [...repoIds].map((id) => ({ id })),
     worktreesByRepo: {}
