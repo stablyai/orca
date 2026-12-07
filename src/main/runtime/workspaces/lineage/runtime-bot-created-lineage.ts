@@ -9,6 +9,8 @@ import type {
   WorktreeLineageInput,
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
+import { readStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { botOwnerOf } from '../../../bots/bot-workspace-place'
 
@@ -93,6 +95,17 @@ export async function resolveBotOwnerForActorWorkspace(
   return installationId
     ? { botOwner: { installationId, botId: owner.botId, how: 'created' } }
     : null
+}
+
+/** Accepts a paired-client `botOwner` only when it names another store, normalized to `created`. */
+export async function resolvePairedCreateBotOwner(
+  botOwner: WorkspaceBotOwner | undefined
+): Promise<WorkspaceBotOwner | undefined> {
+  if (!botOwner) {
+    return undefined
+  }
+  const own = await readStoreInstallationId(null, getCanonicalUserDataPath()).catch(() => undefined)
+  return own && botOwner.installationId === own ? undefined : { ...botOwner, how: 'created' }
 }
 
 /** Where the creating session or terminal runs among bots, and the `botOwner` to stamp. */

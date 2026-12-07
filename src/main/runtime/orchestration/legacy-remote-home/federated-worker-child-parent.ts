@@ -4,6 +4,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { isInBotHome } from '../../../bots/bot-home-membership'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
@@ -30,8 +31,12 @@ export async function resolveFederatedChildParent(args: {
   serverCapabilities: readonly string[] | undefined
   serverName: string
 }): Promise<
-  | { crossStoreParent: CrossStoreParentRef; crossStoreParentInferredFrom: 'orchestration-context' }
-  | { warning: string }
+  | {
+      crossStoreParent: CrossStoreParentRef
+      crossStoreParentInferredFrom: 'orchestration-context'
+      botOwner?: WorkspaceBotOwner
+    }
+  | { warning: string; botOwner?: WorkspaceBotOwner }
   | undefined
 > {
   const { runtime } = args
@@ -83,7 +88,8 @@ export async function resolveFederatedChildParent(args: {
   }
   return {
     crossStoreParent: resolved.parent,
-    crossStoreParentInferredFrom: 'orchestration-context'
+    crossStoreParentInferredFrom: 'orchestration-context',
+    ...(resolved.botOwner ? { botOwner: resolved.botOwner } : {})
   }
 }
 
@@ -93,11 +99,13 @@ export function federatedAttachParent(
 ): {
   crossStoreParent?: CrossStoreParentRef
   crossStoreParentInferredFrom?: 'orchestration-context'
+  botOwner?: WorkspaceBotOwner
 } {
   return childParent && 'crossStoreParent' in childParent
     ? {
         crossStoreParent: childParent.crossStoreParent,
-        crossStoreParentInferredFrom: childParent.crossStoreParentInferredFrom
+        crossStoreParentInferredFrom: childParent.crossStoreParentInferredFrom,
+        ...(childParent.botOwner ? { botOwner: childParent.botOwner } : {})
       }
     : {}
 }

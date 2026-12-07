@@ -20,6 +20,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
+import { resolvePairedCreateBotOwner } from '../lineage/runtime-bot-created-lineage'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -116,9 +117,10 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
     if (isFolderRepo(repo)) {
-      const botOwner = (
-        await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined)
-      )?.botOwner
+      const botOwner =
+        (await resolvePairedCreateBotOwner(args.botOwner)) ??
+        (await this.resolveLineageForWorktreeCreate(lineageInput, repo).catch(() => undefined))
+          ?.botOwner
       const { createRuntimeFolderWorktree } = await import('./runtime-folder-worktree-create')
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return createRuntimeFolderWorktree({
@@ -158,7 +160,8 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         throw error
       }
     )
-    const stampedBotOwner = lineageResolution.botOwner
+    const stampedBotOwner =
+      (await resolvePairedCreateBotOwner(args.botOwner)) ?? lineageResolution.botOwner
     const stampedArgs = stampedBotOwner ? { ...args, botOwner: stampedBotOwner } : args
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
