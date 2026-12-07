@@ -64,6 +64,15 @@ export function createPaneDOM(
   }
 
   const terminal = new Terminal(terminalOpts)
+  // Mouse-reporting TUIs can put clickable controls in the first terminal row.
+  let mouseTracking = false
+  terminal.onWriteParsed(() => {
+    const nextMouseTracking = terminal.modes.mouseTrackingMode !== 'none'
+    if (nextMouseTracking !== mouseTracking) {
+      mouseTracking = nextMouseTracking
+      container.toggleAttribute('data-mouse-tracking', mouseTracking)
+    }
+  })
   // Contain every provider’s synchronous provideLinks errors, including pathological web-links RangeError, before they reach window.onerror and terminate the renderer.
   installGuardedLinkProviderRegistration(terminal)
   installWindowsCtrlAltChordRepair(terminal)

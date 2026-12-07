@@ -791,6 +791,7 @@
 :is(
     .pane[data-has-title],
     .pane[data-has-recent-images],
+    .pane[data-mouse-tracking],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
   .xterm-container {
@@ -813,6 +814,7 @@
 :is(
     .pane[data-has-title],
     .pane[data-has-recent-images],
+    .pane[data-mouse-tracking],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
   .pane-top-banner {
@@ -848,6 +850,7 @@
 :is(
     .pane[data-has-title],
     .pane[data-has-recent-images],
+    .pane[data-mouse-tracking],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   ):has(> .pane-top-banner)
   .xterm-container {
