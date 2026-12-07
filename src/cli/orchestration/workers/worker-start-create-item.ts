@@ -1,23 +1,26 @@
-// Atomic item creation + worker-start helpers for `--create-item-*` flags on `worker-start`.
-import { BOT_ITEM_LIMITS, type BotItem, type BotItemStatus } from '../../../shared/bots/bot-items'
+// Input validation and bot-item RPC helpers for `--create-item-*` flags on `worker-start`.
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../shared/bots/bot-items'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { callerChat } from '../../automations/automation-caller-chat'
 import { callBots } from '../../bots/bot'
 import type { BotItemWriteView } from '../../bots/bot-items-format'
 import type { RuntimeClient } from '../../runtime/client'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
-import type { CreatedBotItemReceipt } from './worker-output'
+import { RuntimeClientError } from '../../runtime/connection/types'
+import type { CreatedItemFailureOutcome } from './worker-start-create-item-recovery'
+
+export {
+  augmentWorkerStartErrorWithCreatedItem,
+  buildCreatedBotItemReceipt,
+  isUncertainWorkerStartError,
+  replaceCreateItemFlagsWithItem
+} from './worker-start-create-item-recovery'
 
 export type CreateItemWorkerStartInput = {
   title: string
   doneMeans: string
   description?: string
 }
-
-export type CreatedItemCleanupOutcome =
-  | { canceled: true }
-  | { canceled: false; cancelError: string }
 
 const CREATE_ITEM_FLAG_NAMES = [
   'create-item-title',
@@ -28,10 +31,6 @@ const CREATE_ITEM_FLAG_NAMES = [
 ] as const
 
 const VALID_SETUP_VALUES = new Set(['run', 'skip', 'inherit'])
-
-function cliItemStatus(status: BotItemStatus): string {
-  return status === 'working' ? 'in_progress' : status
-}
 
 export function assertSingleStdinFileFlag(flags: Map<string, string | boolean>): void {
   const stdinFlags = [
@@ -124,7 +123,6 @@ export async function parseCreateItemWorkerStartFlags(
     )
   }
 
-  // Catch core worker-start argument errors before creating a bot item.
   const { task, spec, retryOf, setup } = parsedWorkerInputs
   if (!task && !spec) {
     throw new RuntimeClientError('invalid_argument', 'Missing --task or --spec')
@@ -169,7 +167,7 @@ export async function createBotItemForWorkerStart(
 export async function cancelCreatedBotItemAfterStartFailure(
   client: RuntimeClient,
   item: BotItem
-): Promise<CreatedItemCleanupOutcome> {
+): Promise<Extract<CreatedItemFailureOutcome, { canceled: boolean }>> {
   try {
     await callBots<BotItemWriteView>(client, 'bots.items.cancel', {
       ...callerChat(),
@@ -181,73 +179,4 @@ export async function cancelCreatedBotItemAfterStartFailure(
     const cancelError = error instanceof Error ? error.message : String(error)
     return { canceled: false, cancelError }
   }
-}
-
-export function buildCreatedBotItemReceipt(
-  item: BotItem,
-  options: { linkedToStartedWorker?: boolean; cleanup?: CreatedItemCleanupOutcome } = {}
-): CreatedBotItemReceipt {
-  if (options.cleanup) {
-    return {
-      number: item.number,
-      uid: item.uid,
-      title: item.title,
-      status: options.cleanup.canceled ? 'canceled' : cliItemStatus(item.status),
-      canceled: options.cleanup.canceled,
-      ...(options.cleanup.canceled ? {} : { cancelError: options.cleanup.cancelError })
-    }
-  }
-  return {
-    number: item.number,
-    uid: item.uid,
-    title: item.title,
-    status: options.linkedToStartedWorker ? 'in_progress' : cliItemStatus(item.status)
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function augmentWorkerStartErrorWithCreatedItem(
-  error: unknown,
-  item: BotItem,
-  cleanup: CreatedItemCleanupOutcome
-): RuntimeClientError {
-  const createdItem = buildCreatedBotItemReceipt(item, { cleanup })
-  const note = cleanup.canceled
-    ? `Created item ${item.number} ${JSON.stringify(item.title)} was canceled because worker start failed.`
-    : `Created item ${item.number} ${JSON.stringify(item.title)} remains open because cleanup failed: ${cleanup.cancelError}`
-  const recoveryStep = cleanup.canceled
-    ? undefined
-    : `Reuse item ${item.number} with --item ${item.number} or cancel it with \`orca bot item cancel ${item.number} --reason "Worker start failed"\`.`
-
-  const mergeData = (existing: unknown): Record<string, unknown> => {
-    const base = isRecord(existing) ? existing : {}
-    const existingSteps = Array.isArray(base.nextSteps)
-      ? base.nextSteps.filter((step): step is string => typeof step === 'string')
-      : []
-    return {
-      ...base,
-      createdItem,
-      ...(recoveryStep ? { nextSteps: [...existingSteps, recoveryStep] } : {})
-    }
-  }
-
-  if (error instanceof RuntimeRpcFailureError) {
-    const response = error.response
-    return new RuntimeRpcFailureError({
-      ...response,
-      error: {
-        ...response.error,
-        message: `${response.error.message}\n${note}`,
-        data: mergeData(response.error.data)
-      }
-    })
-  }
-  if (error instanceof RuntimeClientError) {
-    return new RuntimeClientError(error.code, `${error.message}\n${note}`, mergeData(error.data))
-  }
-  const message = error instanceof Error ? error.message : String(error)
-  return new RuntimeClientError('runtime_error', `${message}\n${note}`, mergeData(undefined))
 }
