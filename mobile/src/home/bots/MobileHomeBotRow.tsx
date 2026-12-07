@@ -16,6 +16,13 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
+import { MobileBotRowFold } from '../../bots/MobileBotRowFold'
+import {
+  foldHomeBotRows,
+  toggleHomeBotGroup,
+  useHomeBotOpenGroup,
+  type HomeBotBlock
+} from './home-bot-group-fold'
 
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -28,12 +35,18 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
+  /** A group whose members list under it: its fold. */
+  fold?: HomeBotBlock<HomeBotRow>['fold']
+  /** A member under its open group, one step in. */
+  nested?: boolean
   onOpen: (row: HomeBotRow) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const { row } = props
+  const { row, fold } = props
+  // Folded, a group carries its members' Needs you, which their rows would show.
+  const needsYou = fold && !fold.open ? fold.needsYou : row.needsYou
   const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
@@ -82,30 +95,71 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       age={row.age}
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
       divider={props.divider}
+      nested={props.nested}
       onPress={() => props.onOpen(row)}
-      titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
+      titleTrailing={
+        <>
+          {needsYou > 0 ? <MobileBotNeedsYouCount count={needsYou} /> : null}
+          {fold ? (
+            <MobileBotRowFold
+              open={fold.open}
+              label={
+                fold.open
+                  ? t('bots.groups.hideMembers', 'Hide {{name}}’s bots', { name: row.title })
+                  : t('bots.groups.showMembers', 'Show {{name}}’s bots', { name: row.title })
+              }
+              count={fold.count}
+              onToggle={() => toggleHomeBotGroup(row.key)}
+            />
+          ) : null}
+        </>
+      }
     />
   )
 })
 
-/** Home's bot rows, kept from redrawing while their list is unchanged. */
-export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
-  rows: readonly HomeBotRow[]
+type HomeBotRowsProps = {
   grouped?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
   onOpen: (row: HomeBotRow) => void
-}) {
-  return props.rows.map((row, index) => (
-    <MobileHomeBotRow
-      key={row.key}
-      row={row}
-      divider={index > 0}
-      grouped={props.grouped}
-      nameComputer={props.nameComputer?.has(row.key)}
-      onOpen={props.onOpen}
-    />
-  ))
+}
+
+/** Home's bot rows with each group's members folded under it, kept from redrawing while unchanged. */
+export const MobileHomeBotRows = memo(function MobileHomeBotRows(
+  /** `flat`: a search lists every match as its own row. */
+  props: HomeBotRowsProps & { rows: readonly HomeBotRow[]; flat?: boolean }
+) {
+  const open = useHomeBotOpenGroup()
+  const { rows, flat } = props
+  const blocks = useMemo(
+    () => (flat ? rows.map((row) => ({ row, members: [] })) : foldHomeBotRows(rows, open)),
+    [rows, flat, open]
+  )
+  return <MobileHomeBotBlocks {...props} blocks={blocks} />
+})
+
+/** Rows already folded (`foldHomeBotRows`): each group, then its members while it is open. */
+export const MobileHomeBotBlocks = memo(function MobileHomeBotBlocks(
+  props: HomeBotRowsProps & { blocks: readonly HomeBotBlock<HomeBotRow>[] }
+) {
+  return props.blocks
+    .flatMap(({ row, fold, members }) => [
+      { row, fold, nested: false },
+      ...members.map((member) => ({ row: member, fold: undefined, nested: true }))
+    ])
+    .map(({ row, fold, nested }, index) => (
+      <MobileHomeBotRow
+        key={row.key}
+        row={row}
+        divider={index > 0}
+        grouped={props.grouped}
+        nameComputer={props.nameComputer?.has(row.key)}
+        fold={fold}
+        nested={nested}
+        onOpen={props.onOpen}
+      />
+    ))
 })
 
 /** More than one computer's rows: stops at the second computer it meets. */

@@ -181,6 +181,7 @@ export function MobileHomeBotsTab(props: {
     )
   }
   const narrowed = query.trim() !== '' || homeBotsFilterCount(filter) > 0
+  const rowProps = { grouped: true, flat: narrowed, onOpen: props.onOpenBot }
   const listStyle = [
     { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
@@ -244,13 +245,13 @@ export function MobileHomeBotsTab(props: {
                     first={index === 0}
                   />
                   <View style={list.group}>
-                    <MobileHomeBotRows rows={computer.rows} grouped onOpen={props.onOpenBot} />
+                    <MobileHomeBotRows rows={computer.rows} {...rowProps} />
                   </View>
                 </View>
               ))
             ) : shown.length > 0 ? (
               <View style={[list.group, styles.onlyGroup]}>
-                <MobileHomeBotRows rows={shown} grouped onOpen={props.onOpenBot} />
+                <MobileHomeBotRows rows={shown} {...rowProps} />
               </View>
             ) : null}
             {narrowed ? null : notice.kind === 'waiting' ? (
