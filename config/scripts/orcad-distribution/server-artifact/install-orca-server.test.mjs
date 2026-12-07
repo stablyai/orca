@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   readlinkSync,
   rmSync,
   symlinkSync,
@@ -42,6 +43,7 @@ function fixture() {
   return {
     home,
     root,
+    config,
     shims,
     unit: join(unitDir, 'orca-serve.service'),
     current: join(root, 'current'),
@@ -146,7 +148,7 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
   })
 
   it(
-    'restores links, options and the old service when the new runtime never becomes ready',
+    'restores the old service when the new runtime fails during a restart retry',
     { timeout: 48_000 },
     () => {
       const f = fixture()
@@ -160,10 +162,10 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
       writeFileSync(f.unit, originalUnit)
       writeFileSync(options, '6768\n127.0.0.1\n127.0.0.1\n')
       writeFileSync(join(f.root, '.managed-service'), '')
-      writeFileSync(join(f.home, 'active'), '')
+      writeFileSync(join(f.home, 'activating'), '')
       releaseMetadata(f)
 
-      const result = f.run('--version', '1.4.295', '--port', '7768')
+      const result = f.run('--version', '1.4.295')
       expect(result.error).toBeUndefined()
       expect(result.status).toBe(1)
       expect(result.stderr).toContain('The new Orca runtime did not become ready')
@@ -207,6 +209,105 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
     expect(result.status).toBe(1)
     expect(readlinkSync(f.current)).toBe('releases/1.4.294')
     expect(readlinkSync(f.previous)).toBe('releases/1.4.293')
+  })
+
+  it('backs up a relocated profile and accepts equivalent config paths', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.294', serviceCli(true))
+    f.release('1.4.295', serviceCli(true))
+    symlinkSync('releases/1.4.294', f.current)
+    writeFileSync(f.unit, '# keep local edits\n')
+    writeFileSync(join(f.root, '.service-options'), '6768\n127.0.0.1\n127.0.0.1\n')
+    writeFileSync(join(f.root, '.managed-service'), '')
+    const config = join(f.home, 'relocated-config')
+    const profile = join(f.home, 'relocated-profile')
+    mkdirSync(config)
+    mkdirSync(profile)
+    symlinkSync(config, f.config)
+    symlinkSync(profile, join(config, 'orca'))
+    writeFileSync(join(profile, 'sample.txt'), 'dummy profile data')
+    writeFileSync(join(f.home, 'outside.txt'), 'outside')
+    symlinkSync('../outside.txt', join(profile, 'nested-link'))
+    releaseMetadata(f)
+
+    const result = f.run('--version', '1.4.295')
+    expect(result.status, result.stderr).toBe(0)
+    const backups = join(f.home, 'state', 'orca-server-installer', 'backups')
+    const archive = join(backups, readdirSync(backups)[0])
+    expect(execFileSync('tar', ['-xOzf', archive, 'orca/sample.txt'], { encoding: 'utf8' })).toBe(
+      'dummy profile data'
+    )
+    expect(execFileSync('tar', ['-tvzf', archive], { encoding: 'utf8' })).toContain(
+      'orca/nested-link -> ../outside.txt'
+    )
+    expect(readFileSync(f.unit, 'utf8')).toBe('# keep local edits\n')
+  })
+
+  it('does not touch a manual unit when the current link fails before publication', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+    executable(
+      join(f.shims, 'mv'),
+      [
+        'if [[ ${!#} == "$FIXTURE/orca/current" ]]; then',
+        '  echo manual > "$HOME/.config/systemd/user/orca-serve.service"; exit 1',
+        'fi',
+        'exec /bin/mv "$@"'
+      ].join('\n')
+    )
+
+    expect(f.run('--version', '1.4.295').status).toBe(1)
+    expect(readFileSync(f.unit, 'utf8')).toBe('manual\n')
+    expect(existsSync(join(f.home, 'service-actions'))).toBe(false)
+  })
+
+  it('does not replace a manual unit published after the initial check', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+    executable(
+      join(f.shims, 'ln'),
+      [
+        'if [[ ${!#} == "$HOME/.config/systemd/user/orca-serve.service" ]]; then',
+        '  echo manual > "$HOME/.config/systemd/user/orca-serve.service"',
+        'fi',
+        'exec /bin/ln "$@"'
+      ].join('\n')
+    )
+
+    const result = f.run('--version', '1.4.295')
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('refusing to replace it')
+    expect(readFileSync(f.unit, 'utf8')).toBe('manual\n')
+    expect(existsSync(join(f.home, 'service-actions'))).toBe(false)
+    expect(existsSync(f.current)).toBe(false)
+  })
+
+  it('removes its own unit when starting it fails', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+    const result = f.runWithEnv({ FAIL_START: 'own' }, '--version', '1.4.295')
+    expect(result.status).toBe(1)
+    expect(existsSync(f.unit)).toBe(false)
+    expect(existsSync(f.current)).toBe(false)
+    expect(existsSync(join(f.root, '.managed-service'))).toBe(false)
+  })
+
+  it('leaves a manual rewrite alone when starting the published unit fails', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+    const result = f.runWithEnv({ FAIL_START: 'manual' }, '--version', '1.4.295')
+    expect(result.status).toBe(1)
+    expect(readFileSync(f.unit, 'utf8')).toBe('manual\n')
+    expect(readFileSync(join(f.home, 'service-actions'), 'utf8')).toBe('start\n')
   })
 
   it('installs a new unit and commits only after the runtime is ready', () => {
@@ -257,10 +358,9 @@ function serviceCli(ready) {
     `  printf '{"result":{"app":{"pid":%s},"runtime":{"state":"${ready ? 'ready' : 'starting'}","reachable":true}}}\\n' "$FIXTURE_PID"`,
     'elif [[ " $* " == *" --dry-run "* ]]; then',
     '  [[ -x $0 ]]',
-    '  printf \'{"result":{"dryRun":true,"name":"orca-serve.service","unitPath":"%s/.config/systemd/user/orca-serve.service"}}\\n\' "$HOME"',
+    '  printf \'{"result":{"dryRun":true,"name":"orca-serve.service","manager":"systemd","content":"# rendered by Orca\\\\n","unitPath":"%s/.config/systemd/user/orca-serve.service"}}\\n\' "$HOME"',
     'else',
-    '  echo changed > "$HOME/.config/systemd/user/orca-serve.service"',
-    '  touch "$FIXTURE/active"',
+    '  exit 2',
     'fi'
   ].join('\n')
 }
@@ -276,14 +376,16 @@ function serviceManager(f) {
       '    FragmentPath) echo "$unit";;',
       '    ExecStart) printf "{ path=%s/orca/current/bin/orca-ide ; }\\n" "$HOME";;',
       '    Environment) printf "ORCA_USER_DATA_PATH=%s/config/orca\\n" "$HOME";;',
+      '    ActiveState) if [[ -f $FIXTURE/active ]]; then echo active; elif [[ -f $FIXTURE/activating ]]; then echo activating; else echo inactive; fi;;',
       '    ControlGroup) echo "$FIXTURE_CGROUP";;',
       '    *) exit 2;;',
       '  esac;;',
       '  is-active) [[ -f $FIXTURE/active ]];;',
-      '  is-enabled) echo enabled;;',
-      '  stop) rm -f "$FIXTURE/active";;',
-      '  start) touch "$FIXTURE/active";;',
-      '  show-environment|daemon-reload|disable) exit 0;;',
+      '  stop) echo stop >> "$FIXTURE/service-actions"; rm -f "$FIXTURE/active" "$FIXTURE/activating";;',
+      '  start) echo start >> "$FIXTURE/service-actions"',
+      '    case "${FAIL_START:-}" in manual) echo manual > "$unit"; exit 1;; own) exit 1;; esac',
+      '    touch "$FIXTURE/active";;',
+      '  show-environment|daemon-reload|enable|disable) exit 0;;',
       '  *) exit 2;;',
       'esac'
     ].join('\n')
