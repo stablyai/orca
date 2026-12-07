@@ -34,25 +34,18 @@ export type DecidedCleanupWorkspace = {
   evaluation: WorkspaceCleanupEvaluation
 }
 
-type CleanupRemoval = Omit<DecidedCleanupWorkspace, 'ref'> & {
-  ref: WorkspaceCleanupWorkspaceRef & WorkspaceCleanupRowDetails
-  reason: WorkspaceCleanupRuleReason
-}
-
 /** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused. */
 export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedCleanupWorkspace[]): {
   keptRows: WorkspaceCleanupRunRow[]
   keptIds: string[]
-  removals: CleanupRemoval[]
+  removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[]
 } {
   const keptRows: WorkspaceCleanupRunRow[] = []
   const keptIds: string[] = []
-  const removals: CleanupRemoval[] = []
+  const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
   for (const { workspace, ref, evaluation } of decided) {
     if (evaluation.action === 'delete') {
-      // A cached storage scan measures total size, including blocks removal may not reclaim.
-      const { sizeBytes: _previewSize, ...removalRef } = ref
-      removals.push({ workspace, ref: removalRef, evaluation, reason: evaluation.reason })
+      removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
       continue
     }
     keptRows.push({ ...ref, ...keptRunOutcome(evaluation) })
@@ -74,6 +67,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
   gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+  maxColdUsageLimitReads?: number
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
   const [workspaces, sizes] = await Promise.all([
@@ -91,7 +85,10 @@ export async function evaluateWorkspaceCleanupPass(args: {
   ])
   const evaluations = await decideWorkspaceCleanups(args.runtime, workspaces, args.now, {
     store: args.store,
-    signal: args.signal
+    signal: args.signal,
+    maxColdUsageLimitReads:
+      args.maxColdUsageLimitReads ??
+      (args.gitEvidenceReuse?.reusesEvidence === false ? Number.POSITIVE_INFINITY : undefined)
   })
   return workspaces.map((workspace, index) => {
     const sizeBytes = sizes.get(workspace.ref.worktreeId)

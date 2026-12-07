@@ -315,8 +315,8 @@ function CommentRow({
   const t = useTranslate()
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
-    // A message, so a full row gap (gap-5) below what the note drew above it, not the lines' gap-1.5.
-    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-3.5')}>
+    // A message, so a full row gap (gap-4) below what the note drew above it, not the lines' gap-1.5.
+    <div className={cn('flex flex-col items-end gap-1', belowAnother && 'mt-2.5')}>
       {line.images ? <BotItemCommentImages images={line.images} inChat /> : null}
       {/* The item heads the bubble, as on the phone. */}
       <NativeChatUserBubble className="flex flex-col gap-1.5">

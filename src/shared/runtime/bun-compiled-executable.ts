@@ -1,9 +1,27 @@
-/** True when running inside a `bun build --compile` standalone binary (virtual `/$bunfs/` entry). */
-export function isBunCompiledExecutable(scriptPath = process.argv[1]): boolean {
-  if (!('bun' in process.versions) || !scriptPath) {
+const BUN_VIRTUAL_PATH_RE = /^(?:\/\$bunfs\/|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/])/i
+
+/** True when `scriptPath` points inside Bun's virtual compiled-executable filesystem (`/$bunfs/` or `B:/~BUN/`). */
+export function isBunVirtualPath(scriptPath: string | undefined): boolean {
+  return typeof scriptPath === 'string' && BUN_VIRTUAL_PATH_RE.test(scriptPath)
+}
+
+function readBunMain(): string | undefined {
+  const bun: unknown = Object.getOwnPropertyDescriptor(globalThis, 'Bun')?.value
+  if (typeof bun === 'object' && bun !== null && 'main' in bun && typeof bun.main === 'string') {
+    return bun.main
+  }
+  return undefined
+}
+
+/** True when running inside a `bun build --compile` standalone binary (virtual `/$bunfs/` or `B:/~BUN/` entry). */
+export function isBunCompiledExecutable(scriptPath?: string): boolean {
+  if (!('bun' in process.versions)) {
     return false
   }
-  return scriptPath.startsWith('/$bunfs/') || /^[A-Za-z]:\\~BUN\\/.test(scriptPath)
+  if (scriptPath !== undefined) {
+    return isBunVirtualPath(scriptPath)
+  }
+  return isBunVirtualPath(process.argv[1]) || isBunVirtualPath(readBunMain())
 }
 
 /**

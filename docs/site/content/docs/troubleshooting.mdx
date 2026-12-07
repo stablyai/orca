@@ -1,12 +1,21 @@
 ---
 title: Troubleshooting & FAQ
+description: 'Fix common Orca issues: agent startup, Codex socket paths, profile recovery, SSH and WSL terminals, GitHub CLI errors, Windows RAM leaks, and logs.'
 ---
 
 ## Agent won't start
 
-- Open the terminal and run the agent's CLI manually. If it fails there, it's an auth or install problem in the CLI itself — not Orca.
+- Run the agent's CLI in a regular terminal outside Orca. If it fails there too, check the CLI installation and login. If it fails only in Orca, check the guidance below.
 - Make sure the CLI is on the `PATH` Orca sees (check [Settings → Agents](/docs/settings)).
 - Try the **Restart** chip on the tab.
+
+## Codex reports `path must be shorter than SUN_LEN`
+
+Update Orca to v1.4.212 or later. Codex 0.157 and later can hit this error when the background daemon's socket path is too long in an Orca-managed account home. Orca now adjusts affected homes automatically; you do not need to move the account or edit your system `~/.codex/config.toml`. See [Codex in Orca](/docs/agents/codex).
+
+## Orca asks which profile copy to use
+
+If both the JSON and SQLite copies of your profile are readable but disagree, Orca shows when each was last saved. Choose **Use SQLite (Recommended)** or **Use JSON** to keep that copy; Orca applies your choice and restarts. Choose **Quit** if you need to inspect the copies first. Other profile recovery errors can still show separate command guidance.
 
 ## Diff view looks wrong / stuck
 
@@ -20,13 +29,15 @@ title: Troubleshooting & FAQ
 
 ## Orca CLI says "command not found"
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings). On macOS it installs a shim into `~/.local/bin`; make sure that's on your shell's `PATH`.
+Register the CLI under [Settings → General → Orca CLI](/docs/settings). On macOS it installs a shim into `~/.local/bin`; make sure that's on your shell's `PATH`. On Windows, `orca` is a native program the installer adds to your `PATH`.
 
 ## SSH connects but remote terminals fail
 
-- On first connect to an SSH host or a WSL distro, Orca installs the Node.js version its server needs there. It downloads it on this computer, or on the host if that fails. If your network blocks nodejs.org, set **Settings → Advanced → Network → Node.js Download Mirror** to a copy of `nodejs.org/dist`, or download the file named in the error on another machine and copy it to the path the error gives on this computer. Then connect again.
-- On Linux, install a C/C++ toolchain if terminals never spawn: make, g++/clang++, python3 (see [SSH worktrees](/docs/ssh)).
-- Reconnect after installing tools so Orca can reinstall native modules.
+- On first connect to an SSH host or a WSL distro, Orca installs its managed server and the Node.js version it needs there, downloading on this computer or on the host if that fails. If your network blocks nodejs.org, use **Use a Node.js mirror…** on the error (or set **Settings → Advanced → Network → Node.js Download Mirror** to a copy of `nodejs.org/dist`), or download the file named in the error on another machine and copy it to the path the error gives on this computer, then connect again.
+- **Settings → SSH Hosts** says which server a host runs, and **Settings → Orca on your SSH hosts** can update, roll back, or recover it. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+- A host the managed server cannot run on no longer falls back to the old SSH runtime: **Settings → SSH Hosts** explains why, and the connect fails with that reason. Use an older Orca version to keep connecting to that host.
+- Terminals carried over from v1.4.224 keep accepting input and output, but they do not have the `orca` CLI. Open a new terminal on the same host for `orca` commands.
+- On Linux hosts without a matching prebuilt `node-pty` binary, install a C/C++ toolchain (`make`, `g++`/`clang++`, `python3`) and reconnect so Orca can build native modules (see [SSH worktrees](/docs/ssh)).
 
 ## SSH works for files but not “Download Folder”
 
@@ -64,6 +75,8 @@ Orca workloads start many short-lived processes (hooks, `git status` polling, ag
 ## GitHub PR panel / checks / Tasks errors
 
 Rate limits, bad `gh` auth, missing scopes, and repo access issues all show up in Source Control and the PR Checks panel. See **[Troubleshooting GitHub errors](/docs/github-errors)** for the full matrix (including why **GitHub API Budget** in Settings can look fine while REST is still blocked).
+
+If Orca says the GitHub CLI is not installed even though `gh` works in your terminal, a `gh` launcher on your `PATH` is likely hanging. Orca keeps looking past a stuck launcher and uses the copy that passes its version check, instead of reporting the CLI as missing.
 
 Quick checks:
 

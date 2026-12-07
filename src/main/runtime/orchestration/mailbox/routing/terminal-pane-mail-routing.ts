@@ -31,7 +31,6 @@ import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assign
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
-import { ChatWorkerModelWait } from '../../workers/turn-stops/chat-worker-model-wait'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
@@ -181,16 +180,6 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
-  /** Chat workers whose model is not answering: one watch per working chat worker. A chat that
-   *  never orchestrated must not create the database. */
-  private chatWorkerModelWaitWatch?: ChatWorkerModelWait
-  private get chatWorkerModelWait(): ChatWorkerModelWait {
-    return (this.chatWorkerModelWaitWatch ??= new ChatWorkerModelWait({
-      ...this.workerTurnStopReportDeps,
-      getDb: () => this.getExistingOrchestrationDb()
-    }))
-  }
-
   notifyStructuredSessionJournalActivity(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)
   }
@@ -256,7 +245,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
   forgetStructuredSessionMail(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
-    this.chatWorkerModelWaitWatch?.end(sessionId)
+    this.chatWorkerModelWait.end(sessionId)
   }
 
   /** After a check, move, takeover or reset, delete the cards that would hand a chat mail it no

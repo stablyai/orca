@@ -115,7 +115,8 @@ async function branchesExist(
 ): Promise<boolean> {
   try {
     const { stdout } = await execGit(
-      ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'],
+      // :short prints `heads/<b>` when a tag shares the name; lstrip keeps the bare branch name.
+      ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
       repoPath
     )
     const existingBranches = new Set(iterateProcessOutputLines(stdout))

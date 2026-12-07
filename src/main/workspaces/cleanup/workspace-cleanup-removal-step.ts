@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { getEffectiveHooks } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
 import {
   evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
@@ -24,7 +24,6 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
-import { createCleanupRemovalMeasurements } from './workspace-cleanup-removal-measurements'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldChecker
@@ -52,8 +51,8 @@ async function decideWorkspaceCleanup(
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own orca.yaml can add one the repo root lacks.
   if (
-    getEffectiveHooks(workspace.repo)?.scripts.archive ||
-    getEffectiveHooks(workspace.repo, workspace.ref.path)?.scripts.archive
+    (await getEffectiveHooksAsync(workspace.repo))?.scripts.archive ||
+    (await getEffectiveHooksAsync(workspace.repo, workspace.ref.path))?.scripts.archive
   ) {
     return { action: 'keep', cause: 'archive-script', reason }
   }
@@ -100,12 +99,17 @@ export async function decideWorkspaceCleanups(
     store?: RuntimeStore
     signal?: AbortSignal
     usageLimitChecker?: BotUsageLimitHoldChecker | null
+    maxColdUsageLimitReads?: number
   }
 ): Promise<WorkspaceCleanupEvaluation[]> {
   const store = options?.store ?? null
   const localUsageLimitChecker =
     options?.usageLimitChecker === undefined && store
-      ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
+      ? createBotUsageLimitHoldChecker({
+          store,
+          signal: options?.signal,
+          maxColdReads: options?.maxColdUsageLimitReads
+        })
       : null
   const usageLimitChecker =
     options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
@@ -180,33 +184,32 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
-  // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
-  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
+  // Rechecks target already-selected removals, so cold reads must not cap out and hold them unverified.
+  const usageLimitChecker = createBotUsageLimitHoldChecker({
+    store,
+    signal,
+    maxColdReads: Number.POSITIVE_INFINITY
+  })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
-    const lastIndexByFolder = new Map<string, number>()
-    for (const [index, { workspace }] of removals.entries()) {
+    for (const { workspace } of removals) {
       const folderKey = workspace.localFolderKey
       if (folderKey) {
         const ids = expectedIdsByFolder.get(folderKey) ?? []
         ids.push(workspace.ref.worktreeId)
         expectedIdsByFolder.set(folderKey, ids)
-        lastIndexByFolder.set(folderKey, index)
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    const measure = createCleanupRemovalMeasurements(removals, lastIndexByFolder, signal)
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
       outcome: RemovalOutcome
     }[] = []
-    for (let i = 0; i < removals.length; i++) {
+    for (const { workspace, ref, reason } of removals) {
       if (signal?.aborted) {
         break
       }
-      const { workspace, ref, reason } = removals[i]
-      const sizeBytes = await measure(i)
       const folderKey = workspace.localFolderKey
       let check = folderKey ? folderRechecks.get(folderKey) : undefined
       if (!check) {
@@ -273,7 +276,6 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         store,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        sizeBytes,
         readAutomationIndex,
         signal
       })

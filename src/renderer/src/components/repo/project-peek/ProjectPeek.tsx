@@ -50,26 +50,19 @@ function ExternalLinkLine({
       </div>
     )
   }
+  // Reads as a plain link; it opens in the system browser rather than navigating Orca.
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Reads as a plain link; it opens in the system browser rather than navigating Orca. */}
-        <a
-          href={url}
-          onClick={(event) => {
-            event.preventDefault()
-            openAppHttpLink(url, { event, destination: 'system' })
-          }}
-          aria-label={label}
-          className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </a>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {url}
-      </TooltipContent>
-    </Tooltip>
+    <a
+      href={url}
+      onClick={(event) => {
+        event.preventDefault()
+        openAppHttpLink(url, { event, destination: 'system' })
+      }}
+      aria-label={label}
+      className="flex w-fit max-w-full min-w-0 items-center gap-1 rounded-sm text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {content}
+    </a>
   )
 }
 

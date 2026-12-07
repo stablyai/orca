@@ -1,16 +1,25 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
 import { access, constants, readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   ORCAD_REMOTE_DIRNAME,
+  orcadUpdateNoticePath,
   parseOrcadServerTarballManifest
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
+import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
+import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
+import type {
+  gcStandaloneOrcadSlots,
+  stageAndPreflightOrcadRelease
+} from './orcad-remote-updater-staging'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
-import type { LinuxServerArch } from './orcad-release-source'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {
@@ -48,7 +57,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** `standalone-bun` is a real install that only updates by hand; `none` is not a standalone install. */
+/** Base tarballs (`node-tarball`, `standalone-bun`) and `activated-slot` are eligible for supervised updates; `none` is not. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'activated-slot'
@@ -64,12 +73,9 @@ export async function classifyStandaloneOrcadInstall(
     const manifest = parseOrcadServerTarballManifest(
       await readFile(join(parentDir, 'VERSION'), 'utf8')
     )
-    if (manifest?.runtime === 'standalone-bun') {
-      return 'standalone-bun'
-    }
     if (manifest) {
       await stat(join(parentDir, 'bin', 'orca-ide'))
-      return 'node-tarball'
+      return manifest.runtime === 'standalone-bun' ? 'standalone-bun' : 'node-tarball'
     }
   } catch {
     // Not a base tarball; it may be a slot this profile activated.
@@ -91,4 +97,48 @@ export async function classifyStandaloneOrcadInstall(
     }
   }
   return 'none'
+}
+
+export type OrcadRemoteUpdaterSetupOptions = {
+  userDataPath: string
+  installRoot: string
+  arch: LinuxServerArch
+  getShutdownTrigger: () => OrcadShutdownTrigger | null
+  getAppVersion?: () => string
+  resolveRelease?: typeof resolveOrcadReleaseTarget
+  downloadRelease?: typeof downloadAndExtractOrcadRelease
+  stageRelease?: typeof stageAndPreflightOrcadRelease
+  gcUnpinnedSlots?: typeof gcStandaloneOrcadSlots
+  isSlotComplete?: (remoteDir: string) => Promise<boolean>
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+}
+
+export function defaultOrcadAppVersion(): string {
+  return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
+}
+
+/** Read once at startup: the supervisor's note that the last install failed, for the client still waiting on it. */
+export async function readInitialOrcadUpdateStatus(userDataPath: string): Promise<UpdateStatus> {
+  try {
+    const notice: unknown = JSON.parse(await readFile(orcadUpdateNoticePath(userDataPath), 'utf8'))
+    if (
+      typeof notice === 'object' &&
+      notice !== null &&
+      'targetVersion' in notice &&
+      typeof notice.targetVersion === 'string' &&
+      'message' in notice &&
+      typeof notice.message === 'string'
+    ) {
+      return {
+        state: 'error',
+        failurePhase: 'install',
+        version: notice.targetVersion,
+        message: notice.message,
+        retryable: true
+      }
+    }
+  } catch {
+    // No readable notice: nothing failed that a client is waiting on.
+  }
+  return { state: 'idle' }
 }

@@ -1,11 +1,20 @@
 // Shared turn status/copy for desktop translations and direct mobile rendering; platforms own their clocks.
 
+import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
 import type { AgentTurnOutcome } from '../../../agent-status/lifecycle/agent-turn-outcome'
+import { formatNativeChatDuration } from './native-chat-duration'
+import { formatNativeChatRetryLabel } from './native-chat-retry-status'
+
+export { formatNativeChatDuration }
+
+/** The host's turn activity while an agent compacts; clients draw it as the compaction row running. */
+export const NATIVE_CHAT_COMPACTING_ACTIVITY = 'Compacting the conversation'
 
 export const NATIVE_CHAT_TURN_STATUS_COPY = {
   thinking: 'Thinking',
   working: 'Working…',
   stopping: 'Stopping…',
+  compacting: 'Compacting context…',
   waitingFor: 'Waiting for {{agent}}…',
   /** The composer's placeholder while the chat reads Stopping, where the host queues sends. */
   queueAfterStop: 'Queue a message to run after the stop',
@@ -21,21 +30,6 @@ export const NATIVE_CHAT_TURN_STATUS_COPY = {
 
 /** The composer's placeholder while the chat takes a message as usual. */
 export const NATIVE_CHAT_COMPOSER_PLACEHOLDER = 'Ask anything, @ to mention files, / for commands'
-
-/** Format turn time without exposing an ever-growing raw seconds count. */
-export function formatNativeChatDuration(seconds: number): string {
-  const totalSeconds = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0
-  if (totalSeconds < 60) {
-    return `${totalSeconds}s`
-  }
-  const minutes = Math.floor(totalSeconds / 60)
-  const remainingSeconds = totalSeconds % 60
-  if (minutes < 60) {
-    return `${minutes}m ${remainingSeconds}s`
-  }
-  const hours = Math.floor(minutes / 60)
-  return `${hours}h ${minutes % 60}m ${remainingSeconds}s`
-}
 
 /** The turn bar's copy key and duration: the running clock, then the settled one.
  *  Desktop maps this onto `translate`; mobile formats it directly. */
@@ -79,6 +73,7 @@ function settledTurnStatusKey(
 export type NativeChatLiveTurnIndicator = {
   thinking: boolean
   activityText: string | null
+  retry?: AgentSessionTurnRetryActivity | null
   /** A person's Stop is ending the turn. */
   stopping?: boolean
   /** This client's own Stop request is in flight: only then does its Stop control hold. */
@@ -89,18 +84,23 @@ export type NativeChatLiveTurnIndicator = {
 }
 
 export type NativeChatActiveTurnLabel =
+  | { source: 'retry'; retry: AgentSessionTurnRetryActivity }
   | { source: 'activity'; text: string }
   | { source: 'status'; key: 'thinking' | 'working' | 'stopping' }
   | { source: 'waiting'; agentName: string }
+  /** The agent is compacting its context: the line is drawn as the compaction row, running. */
+  | { source: 'compacting' }
 
-/** Label priority: Stop, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
+/** Label priority: Stop, provider retry, live provider activity, reasoning, the agent awaited. The turn bar owns the clock; share labels across desktop/mobile. */
 export function describeNativeChatActiveTurnLabel({
   activityText,
+  retry = null,
   thinking,
   stopping = false,
   waitingFor = null
 }: {
   activityText?: string | null
+  retry?: AgentSessionTurnRetryActivity | null
   thinking: boolean
   stopping?: boolean
   waitingFor?: string | null
@@ -108,7 +108,13 @@ export function describeNativeChatActiveTurnLabel({
   if (stopping) {
     return { source: 'status', key: 'stopping' }
   }
+  if (retry) {
+    return { source: 'retry', retry }
+  }
   const text = activityText?.trim()
+  if (text === NATIVE_CHAT_COMPACTING_ACTIVITY) {
+    return { source: 'compacting' }
+  }
   if (text) {
     return { source: 'activity', text }
   }
@@ -125,11 +131,15 @@ export function formatNativeChatActiveTurnLabel(
   input: Parameters<typeof describeNativeChatActiveTurnLabel>[0]
 ): string {
   const label = describeNativeChatActiveTurnLabel(input)
-  return label.source === 'activity'
-    ? label.text
-    : label.source === 'waiting'
-      ? NATIVE_CHAT_TURN_STATUS_COPY.waitingFor.replaceAll('{{agent}}', label.agentName)
-      : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
+  return label.source === 'retry'
+    ? formatNativeChatRetryLabel(label.retry)
+    : label.source === 'activity'
+      ? label.text
+      : label.source === 'waiting'
+        ? NATIVE_CHAT_TURN_STATUS_COPY.waitingFor.replaceAll('{{agent}}', label.agentName)
+        : label.source === 'compacting'
+          ? NATIVE_CHAT_TURN_STATUS_COPY.compacting
+          : NATIVE_CHAT_TURN_STATUS_COPY[label.key]
 }
 
 /** Resolve the turn bar's label in English. For platforms without i18n (mobile). */

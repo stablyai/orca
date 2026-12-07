@@ -39,12 +39,21 @@ export type StructuredSendAdmissionParams = {
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   expectedContinuationLaunch?: JournalContinuationLaunch
   expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
+
+export type StructuredSendHostParams = Pick<
+  StructuredSendAdmissionParams,
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+  | 'admitting'
+  | 'failedTurnContinuationOfTurnItemId'
+>
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -178,7 +187,12 @@ export async function admitStructuredAgentSessionSend(
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
-          : {}),
+          : params.failedTurnContinuationOfTurnItemId !== undefined
+            ? {
+                continuationOfTurnItemId: params.failedTurnContinuationOfTurnItemId,
+                continuationMode: 'failed-turn' as const
+              }
+            : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),

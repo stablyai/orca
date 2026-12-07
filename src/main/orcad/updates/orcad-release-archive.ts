@@ -29,16 +29,29 @@ const MAX_VERSION_FILE_BYTES = 4 * 1024
 const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const FULL_VERSION_PATTERN = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/
 
-export type ExtractedOrcadRelease = {
-  stagingDir: string
-  topDir: string
-  orcadDir: string
-  appVersion: string
-  fullVersion: string
-  nodeVersion: string
-  nodeSha256: string
-  bundledNodeExecutablePath: string
-}
+export type ExtractedOrcadRelease =
+  | {
+      runtime: 'node'
+      stagingDir: string
+      topDir: string
+      orcadDir: string
+      appVersion: string
+      fullVersion: string
+      nodeVersion: string
+      nodeSha256: string
+      bundledNodeExecutablePath: string
+    }
+  | {
+      runtime: 'standalone-bun'
+      stagingDir: string
+      topDir: string
+      orcadDir: string
+      appVersion: string
+      fullVersion: string
+      nodeVersion?: undefined
+      nodeSha256?: undefined
+      bundledNodeExecutablePath?: undefined
+    }
 
 // Run under the profile's updater owner, before it hands out any scratch paths.
 export async function cleanupStaleOrcadStagingDirs(
@@ -132,9 +145,6 @@ export async function downloadAndExtractOrcadRelease(options: {
     ) {
       throw new Error(`Release archive ${release.assetName} has an invalid VERSION file.`)
     }
-    if (versionInfo.runtime === 'standalone-bun') {
-      throw new Error('Standalone Bun release archives require a manual update.')
-    }
     if (
       !isValidAppVersion(release.version) ||
       compareAppVersions(versionInfo.appVersion, release.version) !== 0
@@ -146,12 +156,9 @@ export async function downloadAndExtractOrcadRelease(options: {
     const arch = release.assetName === orcadLinuxServerAssetName('arm64') ? 'arm64' : 'x64'
     if (
       release.assetName !== orcadLinuxServerAssetName(arch) ||
-      versionInfo.target !== `linux-${arch}-glibc` ||
-      !/^\d+\.\d+\.\d+$/u.test(versionInfo.nodeVersion)
+      versionInfo.target !== `linux-${arch}-glibc`
     ) {
-      throw new Error(
-        `Release archive ${release.assetName} has incompatible target or Node metadata.`
-      )
+      throw new Error(`Release archive ${release.assetName} has incompatible target metadata.`)
     }
     const orcadDir = join(topDir, 'orcad')
     const fullVersion = (
@@ -160,6 +167,28 @@ export async function downloadAndExtractOrcadRelease(options: {
     if (fullVersion !== versionInfo.orcadVersion) {
       throw new Error(
         `Release archive orcad/.version (${fullVersion}) does not match VERSION (${versionInfo.orcadVersion}).`
+      )
+    }
+    if (versionInfo.runtime === 'standalone-bun') {
+      for (const rel of ['orcad', 'bin/orca-terminal-host', 'bin/orca-sidecar']) {
+        const entryStat = await stat(join(orcadDir, ...rel.split('/')))
+        if (!entryStat.isFile() || !(entryStat.mode & 0o111)) {
+          throw new Error(`Release archive is missing executable orcad/${rel}.`)
+        }
+      }
+      signal?.throwIfAborted()
+      return {
+        runtime: 'standalone-bun',
+        stagingDir,
+        topDir,
+        orcadDir,
+        appVersion: versionInfo.appVersion,
+        fullVersion
+      }
+    }
+    if (!/^\d+\.\d+\.\d+$/u.test(versionInfo.nodeVersion)) {
+      throw new Error(
+        `Release archive ${release.assetName} has incompatible target or Node metadata.`
       )
     }
     const nodeSha256 = (
@@ -180,6 +209,7 @@ export async function downloadAndExtractOrcadRelease(options: {
     }
     signal?.throwIfAborted()
     return {
+      runtime: 'node',
       stagingDir,
       topDir,
       orcadDir,

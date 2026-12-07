@@ -42,13 +42,15 @@ const before = {
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
-  orchestrationWorkerAutoReleaseEnabled: true
+  orchestrationWorkerAutoReleaseEnabled: true,
+  orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
-  orchestrationWorkerAutoReleaseEnabled: false
+  orchestrationWorkerAutoReleaseEnabled: false,
+  orchestrationCoordinatorApprovalsEnabled: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -125,6 +127,36 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   expect(persisted()).toEqual(after)
 })
 
+it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      {
+        id: 'settings',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { orchestrationCoordinatorApprovalsEnabled: true }
+      },
+      options
+    )
+  for (const [who, options] of Object.entries(refused)) {
+    await expect(update(options), who).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+  }
+  expect(runtime.coordinatorApprovalsEnabled()).toBe(false)
+
+  await expect(
+    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { orchestrationCoordinatorApprovalsEnabled: true } }
+  })
+  expect(runtime.coordinatorApprovalsEnabled()).toBe(true)
+})
+
 it('withholds skill publishing on a host with no skill service', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
@@ -140,4 +172,44 @@ it('withholds skill publishing on a host with no skill service', async () => {
   expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
   expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
   expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
+})
+
+it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const runtime = new OrcaRuntimeService(store)
+  const update = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      {
+        id: 'settings',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { pausedAccounts: { claude: ['c1'] } }
+      },
+      options
+    )
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    mobile: { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' },
+    agent: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options), who).resolves.toMatchObject({ ok: false })
+  }
+  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+
+  await expect(
+    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
+  })
+  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
 })
