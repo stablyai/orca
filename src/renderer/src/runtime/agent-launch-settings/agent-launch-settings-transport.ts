@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { usableAgentPickerDefaultSettings } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
@@ -48,6 +48,8 @@ export async function readHostAgentLaunchSettings(
   ) {
     return null
   }
+  // A caller that left while the capability was checked sends nothing.
+  signal?.throwIfAborted()
   const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.getAgentLaunch',
@@ -70,7 +72,7 @@ export function hostAgentLaunchSettingsSource(
   const permission = snapshot.agentPermission
   const choices = snapshot.agentChoices
   return {
-    // An older host can still report a removed agent (Gemini CLI) as its default.
+    // Another build's host can report an agent this one doesn't know as its default.
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
@@ -110,7 +112,7 @@ export async function readHostAgentStartupSettings(
   }
   const settings = result.settings
   const platform = lastVerifiedRuntimeStatus(
-    readRuntimeStatuses().get(owner.environmentId)
+    readRuntimeHostStatusEntry(owner.environmentId)
   )?.hostPlatform
   return { ...settings, ...migrateAgentPermissionChoice(settings, platform) }
 }
@@ -127,7 +129,7 @@ export async function readHostAgentLaunchDefaults(
   })
   if (usableAgentPickerDefaultSettings(snapshot)) {
     const platform = lastVerifiedRuntimeStatus(
-      readRuntimeStatuses().get(owner.environmentId)
+      readRuntimeHostStatusEntry(owner.environmentId)
     )?.hostPlatform
     return { settings: hostAgentLaunchSettingsSource(snapshot, platform), structuredKnown: false }
   }

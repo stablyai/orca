@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSourceControlState } from '../panel/worktree-scope'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   gitGraphScope,
   gitGraphSupport,
@@ -28,7 +29,7 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
   )
   const status = useAppStateValueWithHostStatuses((state, statuses) => {
     const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
-    return environmentId ? statuses.get(environmentId) : undefined
+    return environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
   const [recheckCount, setRecheckCount] = useState(0)

@@ -71,7 +71,7 @@
       "missingResumeId": "Bu oturumun devam ettirme kimliği eksik.",
       "noSearchResults": "Aramanızla eşleşen oturum yok.",
       "noSessions": "Ajan oturumu yok",
-      "placeholder": "Oturumlarda ara, repo:, path:",
+      "placeholder": "Ara",
       "project": "Proje",
       "refreshSessions": "Ajan oturumlarını yenile",
       "resumeFailed": "Oturuma devam edilemedi.",
@@ -134,7 +134,8 @@
       "activeLabel": "Filtrele ve sırala, {{count}} etkin",
       "reset": "Sıfırla",
       "done": "Tamam",
-      "sortBy": "Sıralama ölçütü"
+      "sortBy": "Sıralama ölçütü",
+      "scope": "Oturum kaynağı"
     },
     "actions": {
       "resume": "Sürdür"
@@ -378,7 +379,8 @@
       "asked": "Soruldu:",
       "awaiting": "Kullanıcı girdisi bekleniyor:",
       "awaitingUnnamed": "Kullanıcı girdisi bekleniyor",
-      "questionCount": "{{value0}} soru"
+      "questionCount": "{{value0}} soru",
+      "waitingForYou": "Yanıtınızı bekliyor"
     },
     "composer": {
       "addToMessage": "Mesaja ekle",
@@ -455,7 +457,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
-      "image": "görsel",
       "openImageHint": "Görseli tam boyutta açar"
     },
     "nativeChatToolLine": {
@@ -498,6 +499,10 @@
       "defaultTitle": "Görselleştirme",
       "openFullscreen": "{{title}} öğesini tam ekran aç",
       "retryHint": "Yeniden yüklemeyi dener",
+      "imageNotFound": "Görsel bulunamadı",
+      "imageNotAnImage": "Görsel dosyası değil",
+      "imageTooLarge": "Görsel çok büyük",
+      "imageUnavailable": "Görsel kullanılamıyor",
       "unavailable": "Görselleştirme kullanılamıyor"
     },
     "notice": {
@@ -510,6 +515,7 @@
       "safetyReview": "{{agent}} bir güvenlik incelemesi uyarısı bildirdi. Ayrıntıları görüntüleyin.",
       "truncatedResponse": "Sağlayıcı yanıtı kısaltıldı (özgün boyut: {{bytes}} bayt).",
       "accountSwitch": "Bu tur {{from}} hesabıyla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+      "antigravityNativeAccountChanged": "Antigravity’nin kendi hesabı değişti. agy’yi başlatmadan önce hesabı “Hesaplar” bölümünden yeniden seçin.",
       "accountNotMoved": "Bu sohbet {{to}} hesabına taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
       "signIn": "Oturum aç",
@@ -519,7 +525,11 @@
       "autoReviewDenied": "{{agent}} ajanının otomatik incelemesi işlemi reddetti: {{action}}",
       "notSignedIn": "{{agent}} oturumu açık değil.",
       "signInAccountHint": "Bu sohbeti çalıştıran bilgisayarda bu hesapta yeniden oturum açar",
-      "signedInSendAgain": "Oturum açıldı. Yeniden gönderin."
+      "signedInSendAgain": "Oturum açıldı. Yeniden gönderin.",
+      "compactionTokens": "{{before}} → {{after}} token",
+      "compactionTokensBefore": "{{before}} tokendan",
+      "compactionTokensAfter": "şimdi {{after}} token",
+      "idleCompaction": "Bağlam boştayken sıkıştırıldı"
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -550,7 +560,11 @@
       "reason": "Neden: "
     },
     "promptCard": {
+      "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
       "answerInTerminal": "Terminalde yanıtla",
+      "asks": "{{name}} soruyor",
+      "queue": "{{position}}/{{total}}",
+      "stop": "Durdur",
       "terminalExplanation": "Bu OMP sorusunu terminalde yanıtlayın."
     },
     "promptStrip": {
@@ -566,7 +580,8 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
+      "sendAll": "Tümünü gönder"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -626,6 +641,7 @@
       "speed": "Hız",
       "standard": "Standart",
       "thinking": "Düşünme",
+      "noEffortLevels": "Kullanılabilir çaba düzeyi yok",
       "toggleOption": "{{value0}} aç/kapat",
       "ultra": "Ultra",
       "xhigh": "Ekstra yüksek",
@@ -779,6 +795,7 @@
       "hoursMinutesSeconds": "{{hours}} sa {{minutes}} dk {{seconds}} sn",
       "interruptedAfter": "{{value0}} sonra kesildi",
       "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
+      "waitingFor": "{{agent}} bekleniyor…",
       "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",
       "responding": "Ajan yanıt veriyor",
       "seconds_one": "{{count}} sn",
@@ -789,7 +806,16 @@
       "toggleDetails": "Tur ayrıntılarını aç/kapat",
       "workedFor": "{{value0}} boyunca çalıştı",
       "working": "Çalışıyor…",
-      "workingFor": "{{value0}} süredir çalışıyor"
+      "workingFor": "{{value0}} süredir çalışıyor",
+      "compacting": "Bağlam sıkıştırılıyor…",
+      "rateLimitedRetryingInAttempts": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "İstek sınırı aşıldı · {{duration}} sonra yeniden deneniyor",
+      "rateLimitedRetryingAttempts": "İstek sınırı aşıldı · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "İstek sınırı aşıldı · yeniden deneniyor",
+      "serverBusyRetryingInAttempts": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Sunucu meşgul · {{duration}} sonra yeniden deneniyor",
+      "serverBusyRetryingAttempts": "Sunucu meşgul · yeniden deneniyor ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Sunucu meşgul · yeniden deneniyor"
     },
     "usageLimit": {
       "reached": "{{agent}} kullanım sınırına ulaştı.",
@@ -812,6 +838,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
+      "imageCountLimit": "Mesaj başına en fazla {{max}} görsel eklenebilir. Diğer görselleri kaldırın veya ekran görüntüsünü bölün.",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
       "permissionDenied": "Fotoğraf erişim izni reddedildi"
@@ -831,7 +858,8 @@
       "textAttachment": "Metin eki",
       "byteSize": "{{size}} bayt",
       "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
-      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek."
+      "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
+      "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} çevrimdışı · {{time}} itibarıyla",
@@ -949,7 +977,8 @@
       "pasteHint": "Tarayıcı yüklenmeyen bir sayfaya yönlendiğinde adresi kopyalayıp buraya yapıştırın.",
       "manage": "MCP sunucularını yönet",
       "stillFailing": "Yeniden bağlandıktan sonra hâlâ başarısız.",
-      "needsNewerOrca": "MCP sunucularını burada yönetmek için {{host}} üzerindeki Orca'yı güncelleyin."
+      "needsNewerOrca": "MCP sunucularını burada yönetmek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "pasteHintCopyLink": "Tarayıcı otomatik olarak açılamadı. “Bağlantıyı kopyala” düğmesine dokunun, bağlantıyı tarayıcınızda açın, ardından son adresi buraya yapıştırın."
     },
     "restartNote": {
       "continued": "Orca, yeniden başlatmanın ardından bu ajandan devam etmesini istedi. İsteminiz yeniden gönderilmedi.",
@@ -959,6 +988,8 @@
     },
     "agentMessage": {
       "open": "{{name}} öğesini aç",
+      "foldedCount": "{{count}} mesaj",
+      "foldedSinglePreview": "{{subject}} ve {{more}} tane daha",
       "row": {
         "started": "Başlatıldı",
         "forItems": "için",
@@ -1042,7 +1073,15 @@
         "dismiss": "Kapat",
         "notSent": "Bota gönderilemedi. Yeniden deneyin.",
         "notNow": "Şimdi değil",
-        "heading": "Yeni bot"
+        "heading": "Yeni bot",
+        "runsOn": "{{agent}} ile çalışır",
+        "runsOnLike": "{{bot}} gibi {{agent}} ile çalışır",
+        "asksFor": "İstenen: {{agent}}",
+        "agentUnavailable": "İstenen: {{agent}} · {{reason}}. Bir ajan seçmek için düzenleyin.",
+        "notOnComputer": "{{computer}} üzerinde yok",
+        "checkFailed": "{{computer}} kontrol edilemedi",
+        "agentOff": "{{computer}} üzerindeki Ajan ayarlarında kapalı",
+        "cantRunOn": "{{computer}} üzerinde çalıştırılamıyor"
       },
       "toolAdded": {
         "added": "Eklendi",
@@ -1349,7 +1388,11 @@
       "once": "Bir kez izin ver",
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
-      "thisServer": "bu sunucu"
+      "thisServer": "bu sunucu",
+      "onThisServer": "bu sunucu",
+      "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
+      "allow": "İzin ver",
+      "notNow": "Şimdi değil"
     }
   },
   "common": {
@@ -1467,6 +1510,7 @@
     "dictationSetupSheet": {
       "description": "Bir model indirin veya seçin ve eşleştirilmiş bilgisayarda sesli yazmayı etkinleştirin — tümünü buradan yapabilirsiniz.",
       "download": "İndir",
+      "hostUpdateFeature": "Sesli yazma daha yeni bir sürüm gerektirir.",
       "downloadFailed": "İndirme tamamlanamadı",
       "downloadModel": "{{model}} modelini indir",
       "enabled": "Sesli yazma etkin",
@@ -1702,6 +1746,7 @@
       "openGitHubReleases": "GitHub Releases Sayfasını Aç",
       "refreshRecoveryNote": "Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
       "refreshWorkspaceBody": "Bu sunucu için önbelleğe alınan çalışma alanı, sunucunun beklediğinden daha eski. Güncel sürümü indirmek için bu sunucuya yeniden bağlanın.",
+      "desktopUpdateFeature": "Bu telefon için bilgisayarda daha yeni bir Orca sürümü gerekiyor. Orada Orca’yı açın ve güncellemeleri kontrol edin.",
       "refreshWorkspaceTitle": "Mobil çalışma alanını yenileyin",
       "updateMobileTitle": "Orca Mobile'ı güncelleyin",
       "updateRecoveryNote": "Zaten güncellediniz mi? Sunucular bölümüne dönüp bağlantıyı yenileyin. Bu mesaj görünmeye devam ederse bu sunucuyu kaldırıp yeniden eşleştirin.",
@@ -2197,6 +2242,7 @@
     "setup": {
       "alreadyActive": "Dikte şu anda bilgisayarda veya başka bir telefonda kullanılıyor. Aynı anda birden fazla cihazdan dikte etmek için bilgisayardaki Orca'yı güncelleyin.",
       "cloudModelNeedsKey": "OpenAI anahtarı gerekli",
+      "inUseNeedsUpdate": "Dikte şu anda başka bir cihazda kullanılıyor. Her iki cihazdan da dikte etmek için {{update}}.",
       "deleteFailed": "Model silinemedi",
       "desktopUpdateRequired": "Mobil ses ayarlarını kullanmak için eşleştirilmiş bilgisayardaki Orca uygulamasını güncelleyin.",
       "downloadFailed": "İndirme başlatılamadı",
@@ -2385,7 +2431,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Dosyalara dön",
-      "chooseWorkspaceFile": "Bu çalışma alanından bir dosya seçin.",
       "discard": "Vazgeç",
       "discardMessage": "Kaydedilmemiş düzenlemeler kaybolacak.",
       "discardMessageSaving": "Devam eden kaydetme işlemi tamamlanmayabilir. Kaydedilmemiş düzenlemeler kaybolacak.",
@@ -2471,7 +2516,8 @@
       "showFor": "Otomasyonları gösterilecek masaüstü",
       "toggleFailed": "{{name}} güncellenemedi",
       "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin.",
-      "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor."
+      "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor.",
+      "loading": "Otomasyonlar yükleniyor…"
     },
     "listFooter": {
       "openTasksOn": "Görevlerin Açılacağı Sunucu"
@@ -2544,7 +2590,14 @@
         "items_other": "{{count}} öğe"
       },
       "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
-      "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor."
+      "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
+      "search": "Botlarda ara",
+      "filterNeedsYou": "Yalnızca sizi bekleyenler",
+      "filterPaused": "Duraklatılanlar",
+      "filterPausedLabel": "Duraklatılmış botları göster",
+      "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
+      "newGroupOn": "Yeni grubun bilgisayarı",
+      "new": "Yeni bot veya grup"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -2619,6 +2672,8 @@
       "download": "İndir",
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
+      "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
+      "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
@@ -2632,6 +2687,12 @@
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
       "alreadyCurrent": "Orca güncel",
+      "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
+      "updateAnyway": "Yine de güncelle",
+      "notNow": "Şimdi değil",
+      "updateAnywayUncounted": "Orca bu sunucudaki terminalleri sayamadı. Güncelleme yalnızca sunucuda terminal arka plan hizmeti çalışmıyorsa sürer. Orca sunucusunun doğrudan çalıştırdığı terminaller kapanır.",
+      "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
+      "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
@@ -2871,7 +2932,7 @@
       "sessionViewTitle": "Oturumlar nasıl açılsın?",
       "skipNotifications": "Bildirimleri şimdilik atla",
       "useChatUi": "Sohbet Arayüzünü kullan",
-      "sessionViewLine": "Bunu istediğiniz zaman Ayarlar → Sohbet arayüzü bölümünden değiştirebilirsiniz.",
+      "sessionViewLine": "Bunu istediğiniz zaman Ayarlar → Sohbet bölümünden değiştirebilirsiniz.",
       "notificationsLine": "Orca'nın anlık bildirim hizmeti, bilgisayarınız boştayken bir ajan işi bitirdiğinde veya size ihtiyaç duyduğunda bu telefonu bilgilendirir."
     }
   },
@@ -3216,6 +3277,7 @@
       "keysModeLabel": "Tuş modu: yazılanlar doğrudan terminale gider. Mesaj moduna geç",
       "messageModeLabel": "Mesaj modu: yazın, ardından gönderin. Tuş moduna geç",
       "moreKeys": "Diğer tuşlar ve işlemler",
+      "latchWithState": "{{key}}, {{state}}",
       "showKeyboard": "Klavyeyi göster",
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",
@@ -3416,7 +3478,6 @@
       "compactionFailed": "Bağlam sıkıştırılamadı.",
       "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
       "compactionUnconfirmed": "Bağlam sıkıştırma işleminin tamamlandığı doğrulanamadı.",
-      "conversationOpenElsewhere": "Codex bu sohbeti hâlâ açık tutuyor. Biraz sonra yeniden deneyin veya diğer Codex terminallerini kapatın.",
       "conversationOpenInTerminal": "{{agent}} bu sohbeti zaten başka bir terminalde yürütüyor. Burada devam etmek için o terminalde {{agent}} uygulamasından çıkın veya terminali kapatın.",
       "couldNotRestart": "{{agent}} yeniden başlatılamadı.",
       "couldNotStart": "{{agent}} başlatılamadı.",
@@ -3446,6 +3507,8 @@
       "notDeliveredSendAgain": "Bu mesaj iletilmedi. Devam etmek için yeniden gönderin.",
       "notSignedIn": "{{agent}} oturumu açık değil.",
       "previousExitUnverifiable": "Önceki {{agent}} durdurulamadı.",
+      "sessionBackendChanged": "Antigravity'de artık farklı şekilde oturum açıldığı için bu sohbet, önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
+      "sessionRestoredWithHistory": "{{agent}} önceki oturumunu yeniden açamadı, bu nedenle bu sohbet önceki mesajlarını içeren yeni bir konuşmada devam ediyor.",
       "providerExitedAnswer": "{{agent}} durduğu için yanıtınız gönderilmedi. Devam etmek için bir mesaj gönderin.",
       "providerExitedRejection": "Bu mesaj gönderilmeden önce {{agent}} durdu.",
       "providerExitedRow": "Bu yanıt hazırlanırken {{agent}} durdu. Bu konuşmada devam edebilirsiniz.",
@@ -3464,11 +3527,13 @@
       "providerRetryingQuoted": "{{agent}} yeniden deniyor: {{detail}}.",
       "providerStartFailed": "{{agent}}, başlatılması tamamlanmadan durdu.",
       "savedConversationMissing": "{{agent}} bu sohbetin kayıtlı konuşmasını bulamadı.",
+      "claudeBackgroundSessionOwned": "Claude bu konuşmayı zaten bir arka plan oturumunda yürütüyor; burada devam etmek için `claude agents` ile bu oturumu bulup durdurun (bu, yürüttüğü işi yarıda keser).",
       "queueFull": "Ajana iletilmeyi bekleyen çok fazla mesaj olduğu için bu mesaj gönderilmedi.",
       "quitTerminalAgent": "Sohbete burada devam etmek için o ajandan çıkın.",
       "runCommandAgain": "/{{command}} komutunu yeniden çalıştırın.",
       "runCommandWhenDone": "Tamamlandığında /{{command}} komutunu çalıştırın.",
       "runtimeNotInstalled": "Bu sohbetin çalıştığı bilgisayarda {{agent}} yüklü değil. Orca'nın güncel bir sürümünde sohbet içinden yükleyin.",
+      "autoPermissionUnavailable": "{{agent}} bu bilgisayarda veya hesapta “Benim yerime onayla” seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı göndermeyi yeniden deneyin.",
       "sendAgainToTryOnceMore": "Tekrar denemek için mesajınızı yeniden gönderin.",
       "sendToTryAgain": "Tekrar denemek için mesajınızı gönderin.",
       "sessionNotRestored": "{{agent}} önceki oturumunu yeniden açamadığı için bu sohbet yeni bir oturumda devam ediyor. {{agent}} önceki mesajları hatırlamıyor.",
@@ -3787,7 +3852,9 @@
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
       "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
-      "chatNameEmpty": "Sohbet adı boş olamaz"
+      "chatNameEmpty": "Sohbet adı boş olamaz",
+      "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
+      "chatRenameNotConfirmed": "Tekrar deneyin."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Tarayıcı komutu çalıştırılamadı",
@@ -3941,6 +4008,7 @@
       "continuationSuperseded": "Bu sohbet ilerledi. Devam etmeden önce son mesajları kontrol edin.",
       "conversationCleared": "Bu konuşma temizlendi.",
       "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",
+      "goalsDisabled": "Hedefler bu ajanın yapılandırmasında kapalı olduğundan hedef değiştirilmedi.",
       "historyUnavailable": "Orca şu anda bu sohbetin geçmişini açamadı.",
       "diskFull": "Bu sohbeti çalıştıran bilgisayarın diski dolu.",
       "freeDiskSpace": "Bu diskte yer açın, ardından tekrar deneyin.",
@@ -3987,6 +4055,7 @@
       "startNewChat": "Devam etmek için yeni bir sohbet başlatın.",
       "terminalAgentHoldsChat": "Bu sohbet bir terminal ajanında hâlâ açık.",
       "tryAgain": "Tekrar deneyin.",
+      "requestLimit": "Orca bir istek sınırına ulaştı.",
       "tryAgainComposerSend": "Yeniden gönderin.",
       "turnActive": "Ajan hâlâ yanıt veriyor.",
       "unreachable": "Orca ajana ulaşamadı.",
@@ -4321,7 +4390,8 @@
       "model": "Model",
       "runsOn": "{{name}} üzerinde çalışır",
       "dictationOffFooter": "Sohbetlerde ve terminallerde yazmak yerine konuşun.",
-      "swipeToDelete": "İndirilen modeli silmek için sola kaydırın."
+      "swipeToDelete": "İndirilen modeli silmek için sola kaydırın.",
+      "hostUpdateFeature": "Ses ayarları daha yeni bir sürüm gerektirir."
     },
     "voiceTranscribeOn": {
       "heading": "Yazıya dökme yeri",
@@ -5421,7 +5491,8 @@
       "trustFailed": "Kurulum betiği güvenilir olarak işaretlenemedi."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Çalışma alanı oluşturulamadı"
+      "createFailed": "Çalışma alanı oluşturulamadı",
+      "hostBusy": "Bu sunucu meşgul. Biraz sonra tekrar deneyin."
     },
     "filterSheet": {
       "issueSource": "Sorun kaynağı",
@@ -5576,7 +5647,8 @@
       "updateMessage": "Bu ekran için telefonunuzda veya {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor.",
       "updateMessageNoHost": "Bu ekran için daha yeni bir Orca sürümü gerekiyor.",
       "serverTitle": "Bu sunucuya ulaşılamıyor",
-      "serverMessage": "Telefonunuz bu çalışma alanının sunucusuna {{host}} üzerinden ulaşamıyor."
+      "serverMessage": "Telefonunuz bu çalışma alanının sunucusuna {{host}} üzerinden ulaşamıyor.",
+      "updateFeature": "Bu ekran daha yeni bir sürüm gerektirir."
     },
     "downloadProgress": {
       "megabytes": "{{received}} / {{total}} MB"
@@ -5687,6 +5759,7 @@
       "trigger": "Tetikleyici",
       "output": "Çıktı",
       "noOutput": "Gösterilecek çıktı yok.",
+      "outputTruncated": "Çıktı ana makine tarafından kısaltıldı",
       "loadingRuns": "Çalıştırmalar yükleniyor…",
       "loading": "Yükleniyor…",
       "hourly": "Saatlik",
@@ -6080,6 +6153,10 @@
           "grokBillingUsageMissing": "Grok faturalandırma yanıtında kredi kullanımı bilgisi yok",
           "grokUsageUnauthorizedHttp": "Grok kullanım isteği için yetki yok (HTTP {{status}})",
           "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",
+          "geminiOauthDisabled": "Gemini CLI için OAuth ayarlarda kapalı",
+          "geminiCredentialsNotFound": "Gemini CLI kimlik bilgileri bulunamadı",
+          "geminiProjectIdNotFound": "Gemini proje kimliği bulunamadı",
+          "tokenRefreshFailed": "Erişim belirteci yenilenemedi",
           "codexNotSignedIn": "Codex’te oturum açılmamış",
           "codexHomeUnavailable": "Codex ana dizinine erişilemiyor",
           "wslCodexHomeUnavailable": "{{distro}} dağıtımında Codex ana dizinine erişilemiyor",
@@ -6098,6 +6175,9 @@
           "ptyUsageTimeout": "PTY zaman aşımına uğradı. /usage paneli açılmadı.",
           "cliExitedBeforeUsage": "CLI, /usage çıktısı görüntülenmeden kapandı",
           "cliExitedBeforeStatus": "CLI, durum bilgisi alınamadan kapandı",
+          "quotaFetchFailed": "Kota bilgisi alınamadı ({{status}})",
+          "geminiProjectIdLoadFailed": "Gemini proje kimliği yüklenemedi (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "API yanıtında Gemini proje kimliği bulunamadı",
           "minimaxUsageFetchFailed": "MiniMax kullanım bilgisi alınamadı ({{status}})",
           "minimaxReturnedError": "MiniMax bir hata döndürdü",
           "minimaxInvalidUsageResponse": "MiniMax geçersiz bir kullanım yanıtı döndürdü",
@@ -6320,6 +6400,8 @@
         "createShort": "Oluştur",
         "settingUp": "Slack uygulamanız kuruluyor…",
         "readyTitle": "Slack uygulamanız hazır",
+        "prepare": "Bu botun Slack uygulamasını kurmak için devam edin, ardından Slack’te onaylayın.",
+        "continue": "Kuruluma devam et",
         "readyDetail": "Tamamlamak için Slack’te onay verin. Çalışma alanınızda yeni uygulamalar için yönetici onayı gerekiyorsa {{name}} ancak bu onaydan sonra katılır.",
         "approve": "Slack’te onayla",
         "waiting": "Slack bekleniyor…",
@@ -6370,7 +6452,7 @@
         "label": "Yapılandırma yenileme belirteci",
         "paste": "Yapıştır",
         "accessPasted": "Bu, erişim belirteci (Access Token). Yanındaki yenileme belirtecini (Refresh Token) kopyalayın.",
-        "kept": "Orca Cloud bu belirteci şifreli olarak saklar. Böylece bu çalışma alanına ekleyeceğiniz diğer botları tek tıklamayla bağlayabilirsiniz.",
+        "kept": "Orca Cloud bu belirteci şifreli olarak saklar; böylece bu çalışma alanındaki sonraki botlarınız onu yeniden kullanabilir.",
         "step2Title": "Çalışma alanını seçin",
         "step3Title": "Refresh Token’ı yapıştırın"
       },
@@ -6763,7 +6845,10 @@
       "openRequestFailed": "İstek açılamadı",
       "botNotFound": "Bot bulunamadı",
       "openOn": "{{name}} öğesini şurada aç",
-      "needsNewerOrca": "Bu bağlantıyı açmak daha yeni bir sürüm gerektirir."
+      "needsNewerOrca": "Bu bağlantıyı açmak daha yeni bir sürüm gerektirir.",
+      "itemNotOpened": "Bu açılamıyor",
+      "itemNotOwner": "Bu iş, sahibinin Orca’sında izleniyor. Yalnızca ajanın sahibi açabilir.",
+      "itemMissing": "O öğe bu bilgisayarda yok."
     },
     "settings": {
       "remove": "Kaldır",
@@ -6890,6 +6975,8 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "workingCount": "{{count}} çalışıyor"
       },
+      "closeThread": "İleti dizisini kapat",
+      "closedThreads": "Kapatılan ileti dizileri",
       "newThreadTab": "Yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThread": "{{name}} içinde yeni ileti dizisi",
@@ -6902,6 +6989,8 @@
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bot",
       "memberCount": "{{count}} bot",
+      "memberAgents_one": "{{count}} ajan",
+      "memberAgents_other": "{{count}} ajan",
       "moreCount_one": "{{count}} daha",
       "moreCount_other": "{{count}} daha",
       "moreCount": "{{count}} daha",
@@ -7468,7 +7557,6 @@
         "reply": "Kendi sözlerinizle yanıtlayın",
         "replyTo": "{{name}} kişisine yanıt ver…",
         "showLess": "Daha az göster",
-        "fileOnComputer": "Bilgisayarınızda {{name}} öğesini açın.",
         "hideReplyingTo": "Gizle"
       },
       "view": {
@@ -8152,7 +8240,8 @@
       "runningCount": "{{count}} çalışıyor",
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
-      "delete": "Sohbeti sil"
+      "delete": "Sohbeti sil",
+      "noMessages": "Henüz mesaj yok"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
@@ -8164,6 +8253,7 @@
       "files": "Dosyalar"
     },
     "failures": {
+      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren Orca’dan daha eski. Öğeleri düzenlemek için Orca’yı güncelleyin.",
       "lookUnfinished": "Son göz atma tamamlanmadı.",
       "lookTimedOut": "Son göz atma {{minutes}} dk sonra durduruldu.",
       "lookInterrupted": "Son göz atma sırasında Orca durdu.",
@@ -8258,13 +8348,6 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik."
     },
-    "pairedServers": {
-      "heading": "Eşleştirilmiş sunucular",
-      "remove": "Kaldır",
-      "removeServer": "{{server}} sunucusunu kaldır",
-      "unnamed": "Eşleştirilmiş sunucu",
-      "footer": "Bu sunucuların ajanları onayınız olmadan sorabilir."
-    },
     "automations": {
       "paused": "Duraklatıldı",
       "newDraft": "Şunu yapan bir otomasyon kur: ",
@@ -8286,7 +8369,8 @@
       "replying": "Yanıtlıyor",
       "waitingCount": "Beklenen olay sayısı: {{count}}",
       "waitingFor": "{{label}} bekleniyor",
-      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar"
+      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar",
+      "permissionNeeded": "İzin gerekiyor"
     },
     "apps": {
       "line": {
@@ -8376,10 +8460,20 @@
     },
     "share": {
       "signInOtherSite": "Bilgisayar başka bir site için oturum açma bağlantısı gönderdi, bu yüzden açılmadı.",
+      "invite": {
+        "invitedYou": "{{owner}} sizi davet etti",
+        "view": "Daveti gör",
+        "sharedWithYou": "{{owner}} sizinle paylaştı",
+        "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "pausesThere": "O bilgisayar kapalıyken duraklar.",
+        "uses": "Kullanır"
+      },
       "original": {
-        "sharedBy": "Paylaşan: {{who}}",
         "viewOriginal": "Orijinali görüntüle",
-        "originalGone": "Artık kullanılamıyor"
+        "originalGone": "Artık kullanılamıyor",
+        "copiedFrom": "Kopyalandığı kişi: {{who}}",
+        "sharedBy": "Paylaşan: {{who}}"
       },
       "sameLinkShort": "Daha önce oluşturulan kopyalar olduğu gibi kalır.",
       "receive": {
@@ -8421,7 +8515,6 @@
       "updatedAt": "Güncelleme: {{date}}",
       "upToDate": "Güncel",
       "changedSince": "Bot o zamandan beri değişti",
-      "copy": "Kopyala",
       "copyLink": "Bağlantıyı kopyala",
       "secretFoundTitle": "Gizli bilgi bulundu",
       "secretWhere": "{{where}}, satır {{line}}: {{flag}}",
@@ -8623,7 +8716,9 @@
       "botsOffOn": "{{host}} üzerinde botlar kapalı",
       "updateDesktopFirst": "Önce {{host}} üzerinde Orca’yı güncelleyin",
       "checking": "Kontrol ediliyor…",
-      "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin."
+      "longerPurposeNeedsNewerOrca": "Ne için olduğu 200 karakteri aşıyor. Kısaltın ya da daha uzunları için güncelleyin.",
+      "agentAsked": "{{bot}}, {{agent}} ajanını istedi.",
+      "agentAskedUnavailableOn": "{{bot}}, {{agent}} ajanını istedi ancak {{computer}} bu ajanı çalıştıramıyor."
     },
     "workspaces": {
       "show": "{{name}} için çalışma alanlarını göster",
@@ -8679,7 +8774,8 @@
       "showWorkers": "Göster: {{workers}}",
       "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
-      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür."
+      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
+      "loading": "Ajanlar yükleniyor…"
     },
     "actions": {
       "offlineHint": "Ajanın çalıştığı bilgisayar çevrimdışı.",
@@ -8766,6 +8862,24 @@
     "removeHeader": "Üstbilgiyi kaldır",
     "headers": "Üstbilgiler",
     "reenterHeader": "Üstbilgileri yeniden gir",
+    "reenterHeadersNote": "Kaydettiğinizde bu sunucunun kayıtlı tüm üstbilgileri girdiklerinizle değiştirilir. Kaydetmeden önce sunucunun gerektirdiği tüm üstbilgileri girin.",
+    "reenterEnv": "Ortam değerini yeniden gir",
+    "turnAllOff": "Tümünü kapat",
+    "connecting": "{{host}} cihazına bağlanılıyor…",
+    "addedMany": "{{count}} sunucu eklendi",
+    "workspacesAddedLater": "Sonradan eklenen çalışma alanları",
+    "appliesBusy_one": "Yeni oturumlarda geçerli olur · {{count}} meşgul oturum",
+    "appliesBusy_other": "Yeni oturumlarda geçerli olur · {{count}} meşgul oturum",
+    "appliesWithBusy": "Yeni oturumlarda geçerli olur · {{count}} meşgul",
+    "restartSkippedOnly_one": "{{count}} oturum yeniden başlatılamadı (meşgul veya kapalı)",
+    "restartSkippedOnly_other": "{{count}} oturum yeniden başlatılamadı (meşgul veya kapalı)",
+    "restartNoneLeft": "Yeniden başlatılması gereken oturum yoktu",
+    "restartedWithSkipped_one": "{{count}} oturum yeniden başlatıldı · {{skipped}} atlandı",
+    "restartedWithSkipped_other": "{{count}} oturum yeniden başlatıldı · {{skipped}} atlandı",
+    "restarted_one": "{{count}} oturum yeniden başlatıldı",
+    "restarted_other": "{{count}} oturum yeniden başlatıldı",
+    "workspacesCount_one": "{{count}} çalışma alanı",
+    "workspacesCount_other": "{{count}} çalışma alanı",
     "headerEmpty": "Boş",
     "addHeader": "Üstbilgi ekle",
     "addButton": "Ekle",
@@ -8819,7 +8933,7 @@
     "workspacesAllBut": "{{names}} hariç tümü",
     "workspacesNone": "Yok",
     "appliesToNew": "Yeni oturumlarda geçerli olur",
-    "restartSessions": "{{count}} oturumu yeniden başlat",
+    "restartAction": "Yeniden başlat",
     "restarted": "{{count}} oturum yeniden başlatıldı",
     "agentFileTitle": "{{server}}, {{agent}} için açılsın mı?",
     "agentFileMessage": "Orca, MCP sunucularınızı {{agent}} ajanının ayar dosyasında ({{file}}) tutacak. Kendi girdileriniz olduğu gibi kalır.",
@@ -8829,12 +8943,20 @@
     "removeMessageSavedData": "Bu sunucuyu kullanan oturumlar erişimi hemen kaybedebilir. Bu işlem, bu sunucu için kaydedilmiş üstbilgileri, ortam değişkenlerini veya oturum açma bilgilerini silebilir. Bu durumda erişimi geri almak için bunları yeniden girmeniz veya yeniden oturum açmanız gerekebilir.",
     "remove": "Kaldır",
     "moveTitle": "{{name}}, Orca'ya taşınsın mı?",
-    "moveMessage": "Orca bunu {{agents}} ayarlarından kaldırır ve bir yedeğini saklar.",
+    "moveMessage": "Orca, bu ana makinenin MCP sunucu listesinde yeni veya mevcut bir girdi kullanır. Uygun kopyaları {{agents}} ayarlarından kaldırmaya çalışır. Orca, bir ayar dosyasından girdi kaldırmadan önce o dosyayı yedekler.",
     "move": "Taşı",
     "workspacesCount": "{{count}} çalışma alanı",
     "workspacesAllButCount": "{{count}} hariç tümü",
     "headerMissing": "Bu sunucuyu eklemek için {{header}} alanını doldurun.",
-    "servers": "Sunucular"
+    "servers": "Sunucular",
+    "headerTokenPlaceholder": "Belirteci yapıştırın ({{prefix}} eklenir)",
+    "headerPrefixHint": "Belirtecinizi yapıştırın ({{prefix}} otomatik olarak eklenir)",
+    "envVar": "Ortam değişkeni",
+    "envName": "Ad",
+    "envValue": "Değer",
+    "commandFailed": "Komut bulunamadı",
+    "cantReach": "{{host}} adresine ulaşılamıyor",
+    "credentials": "Kimlik bilgileri"
   },
   "hostFolders": {
     "chooseFolderTitle": "Klasör seçin",
@@ -8873,5 +8995,19 @@
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
     "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
+  },
+  "queueBatch": {
+    "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",
+    "command": "Kuyruktaki eğik çizgi komutlarını ayrı göndermeniz gerekir.",
+    "editing": "Kuyruktaki mesajları göndermeden önce düzenlediğiniz mesajı tamamlayın.",
+    "held": "Kuyrukta gönderimi durdurulmuş bir mesaj var. Bu mesajı ayrı göndermeniz gerekir.",
+    "incomplete": "Tüm mesajları göndermek için kuyruğun tamamı yüklenmelidir.",
+    "limits": "Kuyruktaki mesajlar tek bir mesaj için geçerli sınırları aşıyor.",
+    "prompt": "Kuyruktaki mesajları göndermeden önce bekleyen isteği yanıtlayın.",
+    "separate": "Kuyruktaki bir mesajın ayrı iletilmesi gerekiyor.",
+    "settings": "Kuyruktaki mesajların ayarları farklı.",
+    "stopping": "Kuyruktaki mesajları göndermeden önce ajanın durmasını bekleyin.",
+    "unavailable": "Kuyruktaki mesajları göndermeden önce sohbetin hazır olmasını bekleyin.",
+    "working": "Kuyruktaki mesajları göndermeden önce ajanın işini bitirmesini bekleyin."
   }
 }

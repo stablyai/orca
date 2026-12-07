@@ -3,6 +3,7 @@ import type {
   AgentSenderPublication,
   AgentSenderRevision
 } from '../../orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/agent-sender-publication-delta'
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
@@ -209,6 +210,8 @@ export type RuntimeNativeChatLaunchDraftResolution = {
 
 export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   agentSenderAssociations?: AgentSenderPublication
+  /** Sent instead of the full publication when only a subset of rows changed from the window's base. */
+  agentSenderDelta?: AgentSenderPublicationDelta
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
@@ -329,6 +332,8 @@ export type RuntimeMobileSessionTabsResult = {
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   tabs: RuntimeMobileSessionClientTab[]
+  /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
+  tabListChangedAt?: number
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true

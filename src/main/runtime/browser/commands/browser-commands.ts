@@ -93,6 +93,7 @@ export class RuntimeBrowserCommands {
   readonly browserStorageSessionSet: RuntimeBrowserStorage['browserStorageSessionSet']
   readonly browserStorageSessionClear: RuntimeBrowserStorage['browserStorageSessionClear']
   readonly browserTabList: RuntimeBrowserTabQueries['browserTabList']
+  readonly browserOwnListTabs: RuntimeBrowserTabQueries['browserOwnListTabs']
   readonly browserProceedCertificate: RuntimeBrowserTabQueries['browserProceedCertificate']
   readonly browserTabShow: RuntimeBrowserTabQueries['browserTabShow']
   readonly browserTabCurrent: RuntimeBrowserTabQueries['browserTabCurrent']
@@ -149,8 +150,8 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId) =>
-      screencasts.emitCleanFrame(pageId)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal, timeoutMs) =>
+      screencasts.emitCleanFrame(pageId, signal, timeoutMs)
     )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
@@ -235,6 +236,7 @@ export class RuntimeBrowserCommands {
     this.browserStorageSessionSet = storage.browserStorageSessionSet.bind(storage)
     this.browserStorageSessionClear = storage.browserStorageSessionClear.bind(storage)
     this.browserTabList = queries.browserTabList.bind(queries)
+    this.browserOwnListTabs = queries.browserOwnListTabs.bind(queries)
     this.browserProceedCertificate = queries.browserProceedCertificate.bind(queries)
     this.browserTabShow = queries.browserTabShow.bind(queries)
     this.browserTabCurrent = queries.browserTabCurrent.bind(queries)

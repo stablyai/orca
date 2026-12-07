@@ -1,4 +1,4 @@
-// A bot's page is its home folder workspace; these find the bot behind a workspace or a tab.
+// An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import {
@@ -10,56 +10,32 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { isBotHomeTab, type HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
+import {
+  resolveWorkspaceAgent,
+  workspaceMayHaveAgent,
+  type WorkspaceAgentContext
+} from '../../../../shared/bots/workspace-agent-resolution'
 
-// The catalog is a snapshot replaced on change; every row naming a sender looks its bot up again
-// on each redraw, so each snapshot is indexed once rather than searched per lookup.
-const homeIndexes = new WeakMap<readonly Bot[], Map<string, Bot>>()
-
-function homeIndex(bots: readonly Bot[]): Map<string, Bot> {
-  let index = homeIndexes.get(bots)
-  if (!index) {
-    index = new Map()
-    for (const bot of bots) {
-      const home = folderWorkspaceKey(bot.folderWorkspaceId)
-      // First wins, as a search from the start would: unqualified, and qualified by host.
-      if (!index.has(home)) {
-        index.set(home, bot)
-      }
-      const onHost = `${bot.hostId}\0${home}`
-      if (!index.has(onHost)) {
-        index.set(onHost, bot)
-      }
-    }
-    homeIndexes.set(bots, index)
-  }
-  return index
-}
-
-/** With `hostId`, only a bot on that host, so the same workspace id on two hosts never names the other's bot. */
+/** With `hostId`, only an agent on that host, so the same workspace id on two hosts never names the other's. */
 export function findBotByWorkspace(
   bots: readonly Bot[],
   workspaceId: string | null,
   hostId?: ExecutionHostId
 ): Bot | null {
-  if (!workspaceId || bots.length === 0) {
-    return null
-  }
-  return homeIndex(bots).get(hostId ? `${hostId}\0${workspaceId}` : workspaceId) ?? null
+  return resolveWorkspaceAgent(bots, workspaceId, hostId)?.agent ?? null
 }
 
 /**
  * The bot a chat tab belongs to: the one on the tab's own host. A tab saved without a host is the
  * local bot's only once `hostlessAreLocal` proves this app owns the workspace, and never another host's.
+ * A teammate's workspace is never this app's own, so its tabs resolve through the view as they are.
  */
 export function findBotForChatTab(
   bots: readonly Bot[],
@@ -70,6 +46,10 @@ export function findBotForChatTab(
   if (tabHostId) {
     return findBotByWorkspace(bots, workspaceId, tabHostId)
   }
+  const viewed = resolveWorkspaceAgent(bots, workspaceId)
+  if (viewed && !viewed.isOwnWorkspace) {
+    return viewed.agent
+  }
   const local = findBotByWorkspace(bots, workspaceId, LOCAL_EXECUTION_HOST_ID)
   return local && hostlessAreLocal() ? local : null
 }
@@ -79,14 +59,26 @@ export function isBotPage(workspaceId: string): boolean {
   return readBotsEnabled() && findBotByWorkspace(readBots(), workspaceId) !== null
 }
 
-/** Only folder workspaces can be a bot's home, so other workspaces never read the bots; with bots off a home is a plain folder. */
-function useHomeWorkspaceBots(workspaceId: string | null): readonly Bot[] {
-  const botsEnabled = useBotsEnabled()
-  return useBots(botsEnabled && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder')
+/** Subscribes to the agent catalog only when `workspaceId` can belong to an agent. */
+export function useWorkspaceAgents(workspaceId: string | null): readonly Bot[] {
+  const enabled = useBotsEnabled()
+  return useBots(enabled && workspaceMayHaveAgent(workspaceId))
 }
 
-export function useBotForWorkspace(workspaceId: string | null): Bot | null {
-  return findBotByWorkspace(useHomeWorkspaceBots(workspaceId), workspaceId)
+/** Full resolved agent context for `workspaceId` (including whether it is the viewer's own workspace). */
+export function useWorkspaceAgent(
+  workspaceId: string | null,
+  hostId?: ExecutionHostId
+): WorkspaceAgentContext | null {
+  return resolveWorkspaceAgent(useWorkspaceAgents(workspaceId), workspaceId, hostId)
+}
+
+/** Only folder workspaces (and teammate views of them) can be an agent's home; other workspaces skip catalog reads. */
+export function useBotForWorkspace(
+  workspaceId: string | null,
+  hostId?: ExecutionHostId
+): Bot | null {
+  return useWorkspaceAgent(workspaceId, hostId)?.agent ?? null
 }
 
 const NO_BOTS: readonly Bot[] = []
@@ -108,7 +100,7 @@ export function useBotForChatTab(
   workspaceId: string | null,
   tabHostId: ExecutionHostId | undefined
 ): Bot | null {
-  const bots = useHomeWorkspaceBots(workspaceId)
+  const bots = useWorkspaceAgents(workspaceId)
   const hostlessLocal = useHostlessChatsAreLocal(tabHostId ? NO_BOTS : bots, workspaceId)
   return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
 }
@@ -116,10 +108,9 @@ export function useBotForChatTab(
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
 export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
   const botsEnabled = useBotsEnabled()
-  const groups = useBotGroups(
-    botsEnabled && parseWorkspaceKey(workspaceId ?? '')?.type === 'folder'
-  )
-  return botOfHomeWorkspace(groups, workspaceId)
+  const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
+  const groups = useBotGroups(botsEnabled && workspaceMayHaveAgent(workspaceId))
+  return botOfHomeWorkspace(groups, physical)
 }
 
 /** The bot's Chat, shown as its Home tab, which stays open for the life of the bot. */
@@ -127,7 +118,7 @@ export function isBotChatSession(bots: readonly Bot[], sessionId: string): boole
   return bots.some((bot) => bot.chatSessionId === sessionId)
 }
 
-/** Whether `tab` is the locked Home of the bot it belongs to, as its row shows it; with bots off there is no Home. */
+/** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */
 export function isBotChatTab(
   tab: Pick<Tab, 'contentType' | 'entityId' | 'worktreeId' | 'executionHostId'>,
   ownerState: WorktreeRuntimeOwnerState

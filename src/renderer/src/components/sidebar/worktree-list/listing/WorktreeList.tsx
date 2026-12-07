@@ -56,6 +56,7 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
 
 type WorktreeListProps = {
   scrollOffsetRef: React.MutableRefObject<number>
@@ -102,7 +103,7 @@ const WorktreeList = React.memo(function WorktreeList({
     () => getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId),
     [activeWorkspaceKey, activeWorktreeId]
   )
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const boardStatuses = useWorkspaceBoardStatuses()
   const sortBy = useAppStore((s) => s.sortBy)
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
@@ -127,7 +128,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const { prCache, hostedReviewCache } = useAppStore(
     useShallow((s) => selectWorktreeListReviewCacheInputs(s, groupBy, cardProps))
   )
-  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(settings)
+  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(settings, groupBy)
   const defaultHostId = getSettingsFocusedExecutionHostId(settings)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const groupingSettings = getProjectGroupingSettings(settings)
@@ -291,7 +292,8 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
-  if (rowModel.rows.length === 0 || filtersHideAllRows) {
+  // Check sectionRows (not rows): collapsed Group by Host headers remain renderable even when rows is empty.
+  if (rowModel.sectionRows.length === 0 || filtersHideAllRows) {
     return <SidebarWorktreeListEmptyState hasFilters={hasFilters} onClearFilters={clearFilters} />
   }
 

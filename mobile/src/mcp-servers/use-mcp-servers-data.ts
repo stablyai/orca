@@ -236,20 +236,28 @@ export function useMcpServersData(
   )
 
   const workspaces = useMemo((): McpWorkspace[] => {
+    const excludedKeys = list.data?.projectBoundBotHomeKeys
+    const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
     const local = (repos.data?.catalog ?? []).filter(
       (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
     )
     return [
       ...local.map((repo) => ({ key: repo.id, name: repo.displayName, folder: false })),
       ...(folders.data ?? [])
-        .filter((folder) => !folder.connectionId && !folder.executionHostId && !folder.isArchived)
+        .filter(
+          (folder) =>
+            !folder.connectionId &&
+            !folder.executionHostId &&
+            !folder.isArchived &&
+            !excluded?.has(`folder:${folder.id}`)
+        )
         .map((folder) => ({
           key: `folder:${folder.id}`,
           name: folder.name || getRuntimePathBasename(folder.folderPath),
           folder: true
         }))
     ]
-  }, [repos.data, folders.data])
+  }, [repos.data, folders.data, list.data?.projectBoundBotHomeKeys])
 
   // Both catalogs must succeed before "Workspaces added later" or subtitle filtering treats the list as complete.
   const workspacesLoaded = repos.isSuccess && folders.isSuccess

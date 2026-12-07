@@ -16,6 +16,10 @@ import { MainRowStatusMembersCollector } from './main-row-status-members'
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
 
+  shouldRelayTerminalBrowserOpens(): boolean {
+    return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
+  }
+
   syncRendererAgentStatus(windowId: number, batch: RendererStatusPublication): RendererStatusAck {
     if (windowId !== this.authoritativeWindowId || this.rendererGeneration !== batch.epoch) {
       return { accepted: false, reason: 'superseded' }

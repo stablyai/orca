@@ -1,28 +1,43 @@
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
-  automaticAccountSwitchAcceptedAt,
-  readHostOwnedSetting
+  hostAcceptsSettingWrite,
+  readHostOwnedSetting,
+  type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
+import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
+import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import type { AccountsPanePaused } from '../account-pause-button'
 
-const readSetting = (settings: HostSettingsReply) =>
-  readHostOwnedSetting(settings, 'automaticAccountSwitching')
+const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
+
+type HostAutomaticSwitchState = {
+  enabled: boolean
+  pausedAccounts?: PausedAccounts
+}
+
+const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | undefined => {
+  const enabled = readHostOwnedSetting(settings, 'automaticAccountSwitching')
+  if (enabled === undefined) {
+    return undefined
+  }
+  return {
+    enabled,
+    pausedAccounts: hostAcceptsSettingWrite(settings, 'pausedAccounts')
+      ? readHostOwnedSetting(settings, 'pausedAccounts')
+      : undefined
+  }
+}
+
 export function useAutomaticAccountSwitching({
   available,
   environmentId,
@@ -48,14 +63,56 @@ export function useAutomaticAccountSwitching({
       owner ? onAutomaticAccountSwitchChanged(retry, toRuntimeExecutionHostId(owner)) : undefined,
     [owner, retry]
   )
+  const [localPendingPaused, setLocalPendingPaused] = useState<PausedAccounts | null>(null)
+  const localGenerationRef = useRef(0)
+
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
-  const value = setting.state === 'ready' ? setting.value : settings.automaticAccountSwitching
+  const enabled = owner
+    ? setting.state === 'ready' && setting.value.enabled
+    : settings.automaticAccountSwitching === true
+  const pausedValue = owner
+    ? setting.state === 'ready'
+      ? setting.value.pausedAccounts
+      : undefined
+    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+
+  const pausedAccounts: AccountsPanePaused | undefined =
+    enabled && pausedValue !== undefined
+      ? {
+          isPaused: (provider, id) => pausedValue[provider]?.includes(id) === true,
+          toggle: (provider: AutomaticAccountSwitchProvider, id: string) => {
+            const current = pausedValue[provider] ?? []
+            const nextIds = current.includes(id)
+              ? current.filter((entry) => entry !== id)
+              : [...current, id]
+            const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
+            const patch = { pausedAccounts: { [provider]: nextIds } }
+            if (owner) {
+              void update(patch, { enabled, pausedAccounts: nextMap })
+              return
+            }
+            const generation = ++localGenerationRef.current
+            setLocalPendingPaused(nextMap)
+            void Promise.resolve(updateSettingsOrThrow(patch))
+              .catch((error) => {
+                toast.error(updateFailedMessage, { description: errorMessage(error) })
+              })
+              .finally(() => {
+                if (generation === localGenerationRef.current) {
+                  setLocalPendingPaused(null)
+                }
+              })
+          }
+        }
+      : undefined
+
   return {
-    enabled: automaticAccountSwitchAcceptedAt(value) !== undefined,
+    enabled,
+    pausedAccounts,
     save: async (on: boolean) => {
-      const patch = { automaticAccountSwitching: on ? { acceptedAt: Date.now() } : null }
+      const patch = { automaticAccountSwitching: on }
       try {
         await (owner ? update(patch) : updateSettingsOrThrow(patch))
       } catch {
@@ -70,50 +127,24 @@ export function AutomaticAccountSwitchingSetting({
   switching: { enabled, save: saveSetting }
 }: {
   label: string
-  switching: NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>
+  switching: Pick<NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>, 'enabled' | 'save'>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, startTransition] = useTransition()
-  const save = (on: boolean) => {
-    startTransition(() => saveSetting(on))
-  }
+  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
   return (
-    <>
-      <SettingsSwitchRow
-        label={label}
-        checked={enabled}
-        disabled={saving}
-        onChange={() => (enabled ? save(false) : setConfirmOpen(true))}
-      />
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent size="confirm" surface="security" initialFocus="cancel">
-          <DialogHeader>
-            <DialogTitle>
-              {t('accounts.automaticSwitch.dialogTitle', 'Switch accounts automatically?')}
-            </DialogTitle>
-            <DialogDescription>
-              {t(
-                'accounts.automaticSwitch.risk',
-                'When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogCancel>{t('accounts.automaticSwitch.cancel', 'Cancel')}</DialogCancel>
-            <Button
-              size="sm"
-              disabled={saving}
-              onClick={() => {
-                setConfirmOpen(false)
-                save(true)
-              }}
-            >
-              {t('accounts.automaticSwitch.confirm', 'Turn on')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+    <div id="accounts-automatic-switch" className="scroll-mt-6">
+      <SettingsGroup>
+        <SearchableSetting title={label} forceVisible>
+          <SettingsSwitchRow
+            label={<SettingsTitleWithBadge title={label} badge={badge} />}
+            ariaLabel={label}
+            checked={enabled}
+            disabled={saving}
+            onChange={() => startTransition(() => saveSetting(!enabled))}
+          />
+        </SearchableSetting>
+      </SettingsGroup>
+    </div>
   )
 }

@@ -262,7 +262,7 @@ export async function openRelayedCodexAppServer(
 /** What a Codex connection exposes of its relayed app-server. */
 export function codexConnectionRelay(
   relayed: {
-    child: Pick<RelayedProviderChild, 'releaseOutput' | 'attachResult'> & {
+    child: Pick<RelayedProviderChild, 'releaseOutput' | 'attachResult' | 'handedOff'> & {
       stdout?: Partial<Pick<RelayedProviderChild['stdout'], 'relayRecords'>>
     }
     reattached: boolean
@@ -278,9 +278,16 @@ export function codexConnectionRelay(
     ...(keep ? { keep } : {}),
     ...(launchOutgrown ? { launchOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
+    handedOff: () => child.handedOff,
     endedWork: () => child.attachResult?.endedWork,
     openWork: () => child.attachResult?.openWork,
     recordSeq: () => child.stdout?.relayRecords?.seq?.() ?? null,
     replayThrough: () => child.attachResult?.replayThroughSeq ?? 0
   }
+}
+
+/** The notification being handled came from output spooled before this attach. */
+export function isCodexRelayReplay(relay: CodexAppServerConnection['relay']): boolean {
+  const seq = relay?.recordSeq?.() ?? null
+  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

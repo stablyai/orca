@@ -1,6 +1,7 @@
 import { CodexAppServerRequestError } from '../codex-app-server-request-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
+import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 import {
   codexChildThreadIdsInHistory,
   codexOpenedThreadId,
@@ -100,6 +101,7 @@ export async function sendCodexLeaseRequest(
   }
   const turnThreadId =
     method === 'turn/start' && typeof params?.threadId === 'string' ? params.threadId : null
+  const callerTimed = opensThread || turnThreadId !== null
   let callerGone = false
   const via =
     (METADATA_READS.has(method) &&
@@ -109,12 +111,17 @@ export async function sendCodexLeaseRequest(
     method,
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
-      // An open is timed here, not by the transport, so a late answer still reaches onReply.
+      // Opens stay untimed at the transport; turn/starts keep a 120 s ceiling so heard-but-unanswered
+      // starts cannot retain dispatcher waiters or lease closures indefinitely.
       timeoutMs: opensThread
         ? null
-        : options.timeoutMs === undefined
-          ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-          : options.timeoutMs,
+        : turnThreadId !== null
+          ? typeof options.timeoutMs === 'number' && options.timeoutMs > CODEX_SHARED_SERVER_HUNG_MS
+            ? options.timeoutMs
+            : CODEX_SHARED_SERVER_HUNG_MS
+          : options.timeoutMs === undefined
+            ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
+            : options.timeoutMs,
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
@@ -141,10 +148,15 @@ export async function sendCodexLeaseRequest(
         if (turnThreadId && turnId) {
           host.noteTurnStarted(turnThreadId, turnId)
         }
-        options.onReply?.(result)
+        if (!callerGone) {
+          options.onReply?.(result)
+        }
       }
     }
   )
+  if (callerTimed) {
+    host.watchUnanswered(method, turnThreadId, sent)
+  }
   if (turnThreadId) {
     host.trackTurnStart(turnThreadId, sent)
   }
@@ -157,7 +169,7 @@ export async function sendCodexLeaseRequest(
     }
     sent.then(settle, settle)
   }
-  const openTimeoutMs = opensThread
+  const giveUpTimeoutMs = callerTimed
     ? options.timeoutMs === undefined
       ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
       : options.timeoutMs
@@ -172,13 +184,15 @@ export async function sendCodexLeaseRequest(
     }
     owner.outstanding.add(giveUp)
     owner.noteWaiting()
-    if (openTimeoutMs !== null) {
+    if (giveUpTimeoutMs !== null) {
       timer = setTimeout(
         () =>
           giveUp(
-            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${openTimeoutMs}ms`)
+            new CodexAppServerTimeoutError(
+              `codex app-server ${method} exceeded ${giveUpTimeoutMs}ms`
+            )
           ),
-        openTimeoutMs
+        giveUpTimeoutMs
       )
     }
     sent.then(

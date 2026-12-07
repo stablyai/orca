@@ -3,8 +3,10 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -73,13 +75,44 @@ async function dshListingSessionFolderArgs(folder: string, args: string[]): Prom
   return [...args, '--patch', patchPath]
 }
 
+const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
+
+// DSH reads this for its sandbox and approval policy; Chat permissions come from Orca.
+export function scrubDshAcpEnvironment(
+  env: Record<string, string>,
+  inherited: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const isPermissionKey = (key: string): boolean =>
+    platform === 'win32'
+      ? key.toUpperCase() === DSH_PERMISSION_MODE_ENV
+      : key === DSH_PERMISSION_MODE_ENV
+  const removed = new Set<string>([DSH_PERMISSION_MODE_ENV])
+  for (const key of Object.keys(env)) {
+    const invalid = !isValidEnvironmentVariableName(key)
+    if (invalid || isPermissionKey(key)) {
+      delete env[key]
+      if (!invalid) {
+        removed.add(key)
+      }
+    }
+  }
+  for (const key of Object.keys(inherited)) {
+    if (isPermissionKey(key)) {
+      removed.add(key)
+    }
+  }
+  return [...removed]
+}
+
 export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'dsh',
-  command: 'dsh',
+  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command,
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
-  args: () => ['--profile', 'acp'],
+  args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
+  scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
@@ -104,6 +137,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.

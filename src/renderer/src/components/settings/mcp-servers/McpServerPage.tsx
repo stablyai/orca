@@ -195,7 +195,7 @@ export function McpServerPage({
   const target = useStableMcpTarget(given)
   const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target)
+  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
   const retryPage = (): void => {
     reload()
@@ -298,7 +298,7 @@ export function McpServerPage({
           </Button>
         </div>
       ) : null}
-      <div className="flex items-center gap-4 border-b border-border/60 pb-5">
+      <div className="flex items-center gap-4 pb-2">
         <BotToolLogo name={server.name} detail={server.detail} size="lg" />
         <div className="min-w-0 space-y-1">
           <h2 className="truncate text-2xl leading-tight font-semibold" title={title ?? undefined}>

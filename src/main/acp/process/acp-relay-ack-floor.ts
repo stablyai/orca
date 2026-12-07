@@ -1,5 +1,12 @@
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
-import { acpCutKeyNames, CONTINUED_ID, type AcpRelayItem as Item } from './acp-relay-cut-key-names'
+import {
+  acpCutKeyNames,
+  applyInheritedCuts,
+  CONTINUED_ID,
+  moveBoundedSessionCuts,
+  recordBoundedCut,
+  type AcpRelayItem as Item
+} from './acp-relay-cut-key-names'
 import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import {
   ACP_MESSAGE_BOUNDARIES,
@@ -12,20 +19,6 @@ const MAX_OPEN_ITEMS = 256
 
 /** A message an earlier attach's cut split, as its continuation names it. */
 export type AcpInheritedCut = { session: string; id: string; child: boolean; resumes: boolean }
-
-function moveSession(
-  from: Map<string, Item>,
-  to: Map<string, Item>,
-  session?: string,
-  except?: string
-): void {
-  for (const [id, item] of from) {
-    if (item.session === session && id !== except && (to.has(id) || to.size < MAX_OPEN_ITEMS)) {
-      from.delete(id)
-      to.set(id, item)
-    }
-  }
-}
 
 /** Messages are put back at their old start when one resumes, so they're read for the least. */
 const earliest = (open: Map<string, { seq: number }>): number | null =>
@@ -79,8 +72,8 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   private wakeAck: (() => void) | null = null
   /** The running prompt's answer, where it was read: its turn ends only after later lines were. */
   private answeredAt: number | null = null
-  /** The running prompt's request id, whose answer line ends its turn (ids never repeat). */
-  promptId: number | null = null
+  /** The running prompts' request ids, whose answer lines end their turn (ids never repeat). */
+  promptIds: ReadonlySet<number> | null = null
   /** An earlier cut named fewer than it split: this attach's cuts say so too. */
   private carriedOverflow = false
   /** Child sessions open at that cut: their unnamed messages may resume past the prompt's end. */
@@ -103,9 +96,8 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       // The running prompt's own answer, a result or an error.
-      const prompt = this.promptId
-      this.answeredAt =
-        prompt !== null && !update && jsonRpcAnswerId(line) === prompt ? seq : this.answeredAt
+      const id = !update && this.promptIds?.size ? jsonRpcAnswerId(line) : null
+      this.answeredAt = typeof id === 'number' && this.promptIds?.has(id) ? seq : this.answeredAt
       return
     }
     const session = update.sessionId
@@ -117,7 +109,9 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     }
     if (ACP_MESSAGE_BOUNDARIES.has(kind)) {
       this.pastBoundary.add(session)
-      moveSession(this.cutMessages, this.pausedCuts, session)
+      this.carriedOverflow =
+        moveBoundedSessionCuts(this.cutMessages, this.pausedCuts, MAX_OPEN_ITEMS, session) ||
+        this.carriedOverflow
     }
     if (ACP_MESSAGE_CHUNKS.has(kind)) {
       this.pastBoundary.delete(session)
@@ -199,9 +193,10 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
   released(seq: number): void {
     this.ackable = Math.max(this.ackable, seq)
     for (const [id, { seq: start, ...item }] of this.messages) {
-      const cuts = this.pastBoundary.has(item.session) ? this.pausedCuts : this.cutMessages
-      if (start <= seq && cuts.size < MAX_OPEN_ITEMS) {
-        cuts.set(id, item)
+      if (start <= seq) {
+        const cuts = this.pastBoundary.has(item.session) ? this.pausedCuts : this.cutMessages
+        this.carriedOverflow =
+          recordBoundedCut(cuts, id, item, MAX_OPEN_ITEMS) || this.carriedOverflow
       }
     }
     for (const open of [this.calls, this.messages]) {
@@ -256,24 +251,19 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
     savedThrough: number,
     openChildren: readonly string[] = []
   ): void {
-    for (const { session, id, child, resumes } of cuts) {
-      const known = this.messages.has(id) || this.cutMessages.has(id) || this.pausedCuts.has(id)
-      if (known) {
-        continue
-      }
-      // One that can't resume is named while its saved lines may still replay.
-      if (resumes && this.pausedCuts.size < MAX_OPEN_ITEMS) {
-        this.pausedCuts.set(id, { session, child, last: savedThrough })
-      } else if (!resumes) {
-        this.retire(id, { session, child, last: savedThrough })
-      }
-    }
-    this.carriedOverflow ||= overflow
-    for (const child of overflow ? openChildren : []) {
-      if (this.overflowChildren.size < MAX_OPEN_ITEMS) {
-        this.overflowChildren.add(child)
-      }
-    }
+    this.carriedOverflow =
+      applyInheritedCuts({
+        cuts,
+        overflow,
+        savedThrough,
+        openChildren,
+        cap: MAX_OPEN_ITEMS,
+        isKnown: (id) =>
+          this.messages.has(id) || this.cutMessages.has(id) || this.pausedCuts.has(id),
+        pausedCuts: this.pausedCuts,
+        overflowChildren: this.overflowChildren,
+        retire: (id, item) => this.retire(id, item)
+      }) || this.carriedOverflow
   }
 
   private retire(id: string, item: Item): void {
@@ -351,7 +341,14 @@ export class AcpRelayAckFloor implements ProviderRelayAckFloor {
       // A message resumes its id after another's within a step (OpenCode's text between its
       // reasoning blocks): a cut one pauses, and a session's latest few stay held from their
       // start. Older ones are superseded: one that resumes after all is cut if acks passed it.
-      moveSession(this.cutMessages, this.pausedCuts, session, except)
+      this.carriedOverflow =
+        moveBoundedSessionCuts(
+          this.cutMessages,
+          this.pausedCuts,
+          MAX_OPEN_ITEMS,
+          session,
+          except
+        ) || this.carriedOverflow
       const held = [...this.messages].filter(
         ([id, item]) => id !== except && item.session === session
       )

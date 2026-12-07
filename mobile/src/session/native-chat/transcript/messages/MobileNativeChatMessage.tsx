@@ -54,6 +54,8 @@ import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
+const ASK_PROMPT_TARGET = { kind: 'ask' } as const
+
 function MobileNativeChatMessageImpl({
   message: rowMessage,
   rowKey,
@@ -140,6 +142,7 @@ function MobileNativeChatMessageImpl({
       <MobileNativeChatAwaitingInputRow
         subject={nativeChatAskRunSubject(asks)}
         pending={askPending}
+        promptTarget={ASK_PROMPT_TARGET}
         fontScale={fontScale}
         listsQuestions={false}
         disclosureKey={`ask:${rowKey ?? message.id}`}
@@ -164,6 +167,7 @@ function MobileNativeChatMessageImpl({
       workedSeconds={turnStatus.workedSeconds}
       verdict={turnStatus.verdict}
       expanded={turnExpanded ?? false}
+      fontScale={fontScale}
       onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
     />
   ) : null
@@ -208,6 +212,7 @@ function MobileNativeChatMessageImpl({
         <MobileNativeChatResolutionReceipt
           body={receipt}
           awaiting={awaiting}
+          itemId={message.id}
           disclosureKey={`receipt:${rowId}`}
           fontScale={fontScale}
         />

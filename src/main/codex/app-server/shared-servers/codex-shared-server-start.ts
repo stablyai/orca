@@ -1,5 +1,6 @@
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
+import { isCodexRelayReplay } from '../codex-app-server-relay'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexFrameThreadId } from './codex-shared-server-frames'
@@ -40,19 +41,33 @@ export async function startCodexSharedServer(
 ): Promise<void> {
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
       server.turns.observe(method, params)
-      if (method === 'thread/closed' && !replayed(server)) {
+      if (method === 'thread/closed' && !isCodexRelayReplay(server.physicalConnection?.relay)) {
         const threadId = codexFrameThreadId(params)
         if (threadId) {
           server.threadClosings.closed(threadId)
         }
       }
-      if (REBUILT_BY_RESUME.has(method) && replayed(server)) {
+      if (REBUILT_BY_RESUME.has(method) && isCodexRelayReplay(server.physicalConnection?.relay)) {
         return
       }
       server.router.onNotification(method, params)
     },
-    onServerRequest: (request) => server.router.onServerRequest(request),
+    onServerRequest: (request) => {
+      if (server.unanswered.hasThreadWatches) {
+        const threadId = codexFrameThreadId(request.params)
+        if (threadId) {
+          server.unanswered.heard(threadId)
+        }
+      }
+      server.router.onServerRequest(request)
+    },
     onUnhandledFrame: (kind, payload) => {
       if (!server.router.onUnhandledFrame(kind, payload)) {
         console.warn(`[codex-shared-server] ${kind}`, server.pid ?? '')
@@ -61,6 +76,7 @@ export async function startCodexSharedServer(
     onClose: (error) => {
       // Unusable from here even before its exit is proven; new chats must not pick it.
       server.draining = true
+      server.unanswered.dispose()
       for (const lease of server.leases) {
         lease.serverClosing(error)
       }
@@ -87,11 +103,4 @@ export async function startCodexSharedServer(
     // Its replay flows once the kept answer to initialize is in.
     connection.relay.releaseOutput()
   }
-}
-
-/** The line being read now came from a kept server's replay (spooled before this attach). */
-function replayed(server: CodexSharedServer): boolean {
-  const relay = server.physicalConnection?.relay
-  const seq = relay?.recordSeq?.() ?? null
-  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

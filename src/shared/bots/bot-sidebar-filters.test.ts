@@ -70,7 +70,11 @@ describe('Bots host filter', () => {
 describe('Bot options saved and relayed values', () => {
   it('reads a value saved before Hide sleeping bots, and junk, as defaults', () => {
     const old = { sortBy: 'recent', hidePausedBots: true, hideSleepingWorkers: false }
-    expect(normalizeBotSidebarView(old)).toEqual({ ...old, hideSleepingBots: false })
+    expect(normalizeBotSidebarView(old)).toEqual({
+      ...old,
+      hideSleepingBots: false,
+      hideSharedBots: false
+    })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
     )
@@ -89,7 +93,7 @@ describe('Bot options saved and relayed values', () => {
     const asleep = new Set(['asleep', 'asleep-room', 'paused'])
     const activityOf = (entry: Entry): BotSidebarEntryActivity => ({
       asleep: asleep.has(entry.id),
-      needsYou: false,
+      signal: null,
       activityAt: 0
     })
     // What the phone does with a host's relayed view from before the field.
@@ -100,5 +104,33 @@ describe('Bot options saved and relayed values', () => {
       'working',
       'asleep-room'
     ])
+  })
+
+  it('Agent Activity ranks Needs you, unread, working, then idle; Recent reads recency alone', () => {
+    const entries = [
+      bot('idle', 'local'),
+      bot('working', 'local'),
+      group('unread-room', 'local'),
+      bot('needs-you', 'local')
+    ]
+    const facts: Record<string, Omit<BotSidebarEntryActivity, 'asleep'>> = {
+      idle: { signal: null, activityAt: 4 },
+      working: { signal: 'working', activityAt: 3 },
+      'unread-room': { signal: 'unread', activityAt: 2 },
+      'needs-you': { signal: 'attention', activityAt: 1 }
+    }
+    const activityOf = (entry: Entry): BotSidebarEntryActivity => ({
+      asleep: false,
+      ...facts[entry.id]!
+    })
+    const smart = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' as const }
+    expect(ids(arrangeBotSidebarEntries(entries, smart, activityOf))).toEqual([
+      'needs-you',
+      'unread-room',
+      'working',
+      'idle'
+    ])
+    const recent = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'recent' as const }
+    expect(ids(arrangeBotSidebarEntries(entries, recent, activityOf))).toEqual(ids(entries))
   })
 })

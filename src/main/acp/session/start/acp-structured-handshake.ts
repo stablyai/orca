@@ -13,7 +13,7 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
-  acpIsBackendReplacementReason,
+  acpReplacementDropsUnlistedModel,
   acpReplacement,
   acpVerifyReplacementSession,
   reopenAcpSession,
@@ -23,6 +23,7 @@ import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
+import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -129,6 +130,11 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
+  const beforeResumeReason =
+    resume && !connection.kept
+      ? (backend?.replacementReasonBeforeResume?.(resume.cursor, launch) ??
+        (backend?.movedBeforeResume?.(resume.cursor, launch) ? 'backend-changed' : undefined))
+      : undefined
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -136,8 +142,8 @@ export async function initializeAcpStructuredSession(
       sessionId
     })
     takeover = acpReplacement(resume.key, backend ? 'poisoned' : 'restore-failed', now())
-  } else if (resume && !connection.kept && backend?.movedBeforeResume?.(resume.cursor, launch)) {
-    takeover = acpReplacement(resume.key, 'backend-changed', now())
+  } else if (resume && beforeResumeReason) {
+    takeover = acpReplacement(resume.key, beforeResumeReason, now())
   } else if (resume) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -189,6 +195,7 @@ export async function initializeAcpStructuredSession(
       takeover = outcome.takeover
     }
   }
+  await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
@@ -210,7 +217,7 @@ export async function initializeAcpStructuredSession(
   }
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
-  if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
+  if (backend && resume?.lossKeys.some(({ reason }) => acpReplacementDropsUnlistedModel(reason))) {
     options.replacedBackend = true
   }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
@@ -276,6 +283,7 @@ export async function initializeAcpStructuredSession(
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
+    withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
     dialect: spec.dialect,

@@ -1,9 +1,11 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
@@ -69,8 +71,10 @@ export async function saveNativeChatClipboardImage(
     ready?: () => void
     /** The paste event's picture; saved instead of re-reading the clipboard. */
     eventImage?: Blob
+    /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
+    png?: Uint8Array
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
+): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -82,12 +86,39 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard instead.
-    const eventImage = isWebClientLocation() ? report.eventImage : undefined
-    const tempPath = await window.api.ui.saveClipboardImageAsTempFile(
-      eventImage ? { ...target.args, eventImage } : target.args
+    const web = isWebClientLocation()
+    const eventImage = report.eventImage
+    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first (notes images send their own PNG bytes).
+    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
+      report.png
+        ? { ...target.args, png: report.png }
+        : web && eventImage
+          ? { ...target.args, eventImage }
+          : target.args
     )
-    return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
+    if (!tempPath && !report.png && !web && eventImage) {
+      // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
+      assertClipboardImageByteLengthWithinLimit(eventImage.size)
+      tempPath = await window.api.ui.saveClipboardImageAsTempFile({
+        ...target.args,
+        eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
+      })
+    }
+    if (tempPath) {
+      // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
+      if (!web && owner.kind === 'runtime-session' && report.png) {
+        seedCommittedAttachmentImageBlob({
+          storedPath: tempPath,
+          blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),
+          environmentId: owner.environmentId,
+          pairingRevision: owner.pairingRevision
+        })
+      }
+      return { status: 'saved', tempPath }
+    }
+    // Its chip is dropped, so say why instead of losing the picture silently.
+    report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
+    return { status: 'failed' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.
     setNativeChatPasteFailure(
@@ -112,11 +143,13 @@ export function saveNativeChatPastedClipboardImage(
     setNotice: (notice: string, errorText?: string) => void
     ready?: () => void
     eventImage?: Blob
+    png?: Uint8Array
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
   return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
+    ...(paste.png ? { png: paste.png } : {}),
     setNotice: (notice, cause, errorText) => {
       if ((cause === 'serverTooOld' && paste.besideText) || !paste.canNotify()) {
         return

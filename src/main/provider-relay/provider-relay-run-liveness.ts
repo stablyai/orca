@@ -1,18 +1,21 @@
+export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import {
-  agentSessionRunPlacement,
-  type AgentSessionRunDaemon,
-  type AgentSessionRunPlacement
+import type {
+  AgentSessionRunDaemon,
+  AgentSessionRunPlacement
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { providerRelayChannel } from './provider-relay-channel'
+import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
+import { hasAttachedProviderRelayId } from './provider-relay-attached-agents'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import {
+  fenceOlderProviderRelayRunPlacements,
   forgetListedProviderRelayChat,
+  keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
-  listProviderRelayInstance,
+  lookupProviderRelayInstance,
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict,
   providerRelayRunAskAwaitsProof,
@@ -28,6 +31,8 @@ import {
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
+import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
+import { currentPlacement } from './provider-relay-placed-records'
 import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
 import {
   isNewerDaemonRelayClient,
@@ -99,15 +104,23 @@ async function decide(
   }
   retainProviderRelay(placement.daemon.instance, placement.relayId)
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
+  const listed = client
     ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
+        lookupProviderRelayInstance(
+          client,
+          placement.daemon.instance,
+          placement.relayId,
+          fresh,
+          ask === null
+        ),
         waitMs,
         null
       )
     : null
-  if (client && listing) {
-    const info = listing.get(placement.relayId)
+  if (client && listed) {
+    const { reportsOutputEnded } = listed
+    const info =
+      listed.info && (await settleEndedProviderRelayTree(listed.info, placement.agent, waitMs))
     if (
       info &&
       keptProviderRelayOutstanding(info) &&
@@ -121,14 +134,36 @@ async function decide(
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
         noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
       }
-      if (usable && !providerRelayAttachedByOther(info) && ask !== null) {
-        await placeKeptProviderRelay(
-          record.sessionId,
-          { channel: providerRelayChannel(client), info },
-          ask
-        )
+      const locallyBound =
+        providerRelayChannelBound(client, info.relayId) ||
+        hasAttachedProviderRelayId(info.chatKey, info.relayId)
+      const heldByOther =
+        providerRelayAttachedByOther(info, locallyBound) &&
+        keptProviderRelayAttachable(info, reportsOutputEnded, placement.daemon.instance)
+      if (ask !== null) {
+        if (usable && !heldByOther) {
+          await placeKeptProviderRelay(
+            record.sessionId,
+            {
+              channel: providerRelayChannel(client),
+              info,
+              daemonInstance: placement.daemon.instance,
+              reportsOutputEnded
+            },
+            ask
+          )
+        } else if (providerRelayRunAskCurrent(record.sessionId, ask)) {
+          fenceOlderProviderRelayRunPlacements(record.sessionId, ask)
+          forgetListedProviderRelayChat(record.sessionId)
+        }
       }
       return 'kept'
+    }
+    if (ask !== null && info !== listed.info) {
+      // Settled from here: its daemon drops the relay if a retried close can prove it by now.
+      void providerRelayChannel(client)
+        .close(placement.relayId)
+        .catch(() => {})
     }
     forget()
     return 'gone'
@@ -159,24 +194,6 @@ async function decide(
     )
   }
   return 'unknown'
-}
-
-/**
- * The placement of the run the record's owner belongs to. A recorded owner that isn't the
- * placement's agent means a build that records no placement started a later run: the placement is
- * stale and names nothing.
- */
-export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRunPlacement | null {
-  const placement = agentSessionRunPlacement(record)
-  const owner = record.lease?.ownerProcess ?? record.ownerObservation?.ownerProcess ?? null
-  if (
-    placement?.kind === 'relayed' &&
-    owner &&
-    (owner.pid !== placement.agent.pid || owner.spawnToken !== placement.agent.spawnToken)
-  ) {
-    return null
-  }
-  return placement
 }
 
 /** The connected client whose hello names this daemon start, if any answers in time. */
@@ -253,6 +270,10 @@ let runGate: ((chatKey: string) => Promise<ProviderRelayRunLiveness>) | null = n
 
 export function installProviderRelayRunGate(gate: typeof runGate): void {
   runGate = gate
+}
+
+export function providerRelayRunGateInstalled(): boolean {
+  return runGate !== null
 }
 
 export async function providerRelayRunGate(

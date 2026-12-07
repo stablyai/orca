@@ -1,3 +1,7 @@
+const SPLICE_WEDGED_TIMEOUT_MS = 10 * 1000
+// Minimum sustained drain floor while backpressured (64 KiB/s, ~524 kbps) to allow large single frames while evicting trickle links.
+const SPLICE_MIN_DRAIN_BYTES_PER_SEC = 64 * 1024
+
 export const RELAY_ADMISSION_BUDGETS = {
   cloudRunConcurrency: 900,
   maxPreAuthConnections: 45,
@@ -13,7 +17,11 @@ export const RELAY_ADMISSION_BUDGETS = {
   spliceHardQueuedFrames: 4_096,
   // Queue at least one maxFrameBytes frame or large catalogs close backpressured splices with LIMIT_EXCEEDED.
   spliceHardQueuedBytes: 8 * 1024 * 1024 + 256 * 1024,
-  spliceWedgedTimeoutMs: 10 * 1000
+  spliceWedgedTimeoutMs: SPLICE_WEDGED_TIMEOUT_MS,
+  spliceMinDrainBytesPerSec: SPLICE_MIN_DRAIN_BYTES_PER_SEC,
+  spliceMinProgressBytes: Math.ceil(
+    (SPLICE_MIN_DRAIN_BYTES_PER_SEC * SPLICE_WEDGED_TIMEOUT_MS) / 1000
+  )
 } as const
 
 export const RELAY_CELL_CONNECTION_HARD_CAPS = [600, 1_000, 3_000] as const

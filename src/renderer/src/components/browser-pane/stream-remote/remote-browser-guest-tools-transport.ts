@@ -22,18 +22,20 @@ export function createRemoteBrowserGuestToolsTransport({
   target,
   worktree,
   remotePage,
-  inputQueue
+  inputQueue,
+  navigateSupported = true
 }: {
   target: () => RuntimeClientTarget | null
   worktree: string
   remotePage: () => string | null
   inputQueue: RemoteBrowserInputQueue
+  navigateSupported?: boolean
 }): BrowserGuestToolsTransport {
   // Each wait's request, so a request-scoped cancel ends only that request's wait.
   const awaitingSelections = new Map<AbortController, string | undefined>()
-  // Enables still queued behind earlier input: the host has no record of them yet, so a cancel
-  // retires them here and they never send.
-  const unsentEnables = new Set<{ requestId?: string; retired: boolean }>()
+  // Mode changes still queued behind earlier input: the host has no record of them yet, so a
+  // cancel retires them here and they never send.
+  const unsentModeChanges = new Set<{ enabled: boolean; requestId?: string; retired: boolean }>()
   // At most one DOM navigate may sit on the serial input queue at a time; a cancel retires an unsent one.
   let activeNavigate: { retired: boolean } | null = null
   let unsentNavigate: { retired: boolean } | null = null
@@ -85,13 +87,14 @@ export function createRemoteBrowserGuestToolsTransport({
           requestPages.delete(oldest.value)
         }
       }
-      const unsent = enabled ? { requestId, retired: false } : null
+      const unsent =
+        enabled || requestId !== undefined ? { enabled, requestId, retired: false } : null
       if (unsent) {
-        unsentEnables.add(unsent)
+        unsentModeChanges.add(unsent)
       }
       return inInputOrder(async (): Promise<BrowserSetGrabModeResult> => {
         if (unsent) {
-          unsentEnables.delete(unsent)
+          unsentModeChanges.delete(unsent)
           if (unsent.retired) {
             return { ok: false, reason: 'not-ready' }
           }
@@ -144,8 +147,11 @@ export function createRemoteBrowserGuestToolsTransport({
         .filter(([, waitRequestId]) => requestId === undefined || waitRequestId === requestId)
         .map(([controller]) => controller)
       let retiredUnsent = false
-      for (const unsent of unsentEnables) {
-        if (requestId === undefined || unsent.requestId === requestId) {
+      for (const unsent of unsentModeChanges) {
+        if (
+          (unsent.enabled && (requestId === undefined || unsent.requestId === requestId)) ||
+          (!unsent.enabled && requestId !== undefined && unsent.requestId === requestId)
+        ) {
           unsent.retired = true
           retiredUnsent = true
         }
@@ -206,38 +212,45 @@ export function createRemoteBrowserGuestToolsTransport({
         }
       })
     },
-    navigateGrabSelection: ({ direction }) => {
-      if (activeNavigate && !activeNavigate.retired) {
-        return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
-      }
-      const page = remotePage()
-      const pending = { retired: false }
-      activeNavigate = pending
-      unsentNavigate = pending
-      return inInputOrder(async (): Promise<BrowserNavigateGrabResult> => {
-        if (unsentNavigate === pending) {
-          unsentNavigate = null
+    ...(navigateSupported
+      ? {
+          navigateGrabSelection: ({ direction }) => {
+            if (activeNavigate && !activeNavigate.retired) {
+              return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
+            }
+            const page = remotePage()
+            const pending = { retired: false }
+            activeNavigate = pending
+            unsentNavigate = pending
+            return inInputOrder(async (): Promise<BrowserNavigateGrabResult> => {
+              if (unsentNavigate === pending) {
+                unsentNavigate = null
+              }
+              if (pending.retired) {
+                return { ok: false, reason: 'Cancelled' }
+              }
+              try {
+                return (
+                  (await call<BrowserNavigateGrabResult>(
+                    'browser.grab.navigate',
+                    { direction },
+                    { page }
+                  )) ?? { ok: false, reason: 'Guest not ready' }
+                )
+              } catch (error) {
+                return {
+                  ok: false,
+                  reason: error instanceof Error ? error.message : 'Navigation failed'
+                }
+              }
+            }).finally(() => {
+              if (activeNavigate === pending) {
+                activeNavigate = null
+              }
+            })
+          }
         }
-        if (pending.retired) {
-          return { ok: false, reason: 'Cancelled' }
-        }
-        try {
-          return (
-            (await call<BrowserNavigateGrabResult>(
-              'browser.grab.navigate',
-              { direction },
-              { page }
-            )) ?? { ok: false, reason: 'Guest not ready' }
-          )
-        } catch (error) {
-          return { ok: false, reason: error instanceof Error ? error.message : 'Navigation failed' }
-        }
-      }).finally(() => {
-        if (activeNavigate === pending) {
-          activeNavigate = null
-        }
-      })
-    },
+      : {}),
     setAnnotationViewportBridge: async ({ enabled, emitViewport, markers, selectionId, token }) => {
       const result = await call<{ applied: boolean }>('browser.grab.viewportBridge', {
         enabled,

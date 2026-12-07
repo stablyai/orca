@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { ANTIGRAVITY_SUBSCRIPTION_REQUIRED } from '../../../../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -131,6 +132,45 @@ export const failureNotice = defineFixture({
               agentSessionFailureFact('notSignedIn', { account: 'managed' }),
               { agentName: 'Antigravity', surface: 'row' }
             )
+          }}
+        />
+      </div>
+    </NativeChatAntigravityAuthContext>
+  )
+})
+
+const SAMPLE_VERIFICATION_URL =
+  'https://accounts.google.com/v3/signin/continue?plt=example&continue=https%3A%2F%2Fdevelopers.google.com%2Fgemini-code-assist%2Fauth%2Fauth_success_gemini'
+
+export const verificationFailureNotice = defineFixture({
+  width: 640,
+  render: () => (
+    <NativeChatAntigravityAuthContext value={auth(FOUND)}>
+      <div className="space-y-3 p-4">
+        <NativeChatNoticeRow
+          agentName="Antigravity"
+          block={{
+            type: 'text',
+            tone: 'error',
+            text: ANTIGRAVITY_VERIFICATION_REQUIRED
+          }}
+        />
+        <NativeChatNoticeRow
+          agentName="Antigravity"
+          block={{
+            type: 'text',
+            tone: 'error',
+            text: ANTIGRAVITY_VERIFICATION_REQUIRED,
+            providerFrame: {
+              provider: 'Antigravity',
+              kind: 'failure-notice',
+              payload: {
+                head: `Details: [map[reason:VALIDATION_REQUIRED validation_url:${SAMPLE_VERIFICATION_URL}]]`,
+                truncated: false,
+                byteLength: 215,
+                digest: 'sample-verification'
+              }
+            }
           }}
         />
       </div>

@@ -1,9 +1,7 @@
 // Incremental updates for TerminalSurfaceIndex when partitions come from partial reloads.
 
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
@@ -82,18 +80,18 @@ export type IncrementalSurfaceState = {
 }
 
 export type IncrementalSurfaceUpdateArgs = {
-  hostIds: readonly ExecutionHostId[]
+  hostIds: readonly WorkspaceSessionPartitionId[]
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   titles: boolean
   projectedFrom: readonly (LoadedWorkspaceLayoutRead | null)[]
-  projectedHostIds: readonly ExecutionHostId[]
-  routes: ReadonlyMap<string, ExecutionHostId | null>
+  projectedHostIds: readonly WorkspaceSessionPartitionId[]
+  routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
   projectedWorkspaces: Map<string, ProjectedWorkspace>
   projectedPartitionByWorktree: Map<string, number>
   workspaceSurfaces: WorkspaceSurfaceCache
   state: IncrementalSurfaceState
   current: AssembledSurfaces
-  homeOf: (key: string) => ExecutionHostId | null
+  homeOf: (key: string) => WorkspaceSessionPartitionId | null
 }
 
 /** Update only partially reloaded workspaces; null when any workspace moved, re-routed, or collided on a tab id. */
@@ -124,7 +122,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
   }
   const touched: {
     partitionIndex: number
-    hostId: ExecutionHostId
+    hostId: WorkspaceSessionPartitionId
     partition: LoadedWorkspaceLayoutRead
     keys: Set<string>
   }[] = []
@@ -150,7 +148,7 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
   }
   const ownedChanges: {
     partitionIndex: number
-    hostId: ExecutionHostId
+    hostId: WorkspaceSessionPartitionId
     partition: LoadedWorkspaceLayoutRead
     key: string
     workspace: WorkspaceLayout

@@ -67,6 +67,7 @@ export const GOOGLE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Remove a Google account from this computer, and optionally revoke it at Google',
     usage: 'orca google disconnect [--account <email>] [--revoke] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'account', 'revoke'],
+    booleanFlags: ['revoke'],
     notes: [
       'Without --revoke the sign-in is deleted here only; Google still lists the app under your account’s third-party access. --revoke cancels it at Google too.',
       '--account is needed when more than one account is connected. Removing the default makes the oldest account left the default.',

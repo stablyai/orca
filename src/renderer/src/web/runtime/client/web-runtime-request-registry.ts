@@ -48,7 +48,12 @@ export class WebRuntimeRequestRegistry {
   async call(
     method: string,
     params?: unknown,
-    callOptions?: { timeoutMs?: number; signal?: AbortSignal; expectedConnectionEpoch?: number }
+    callOptions?: {
+      timeoutMs?: number
+      signal?: AbortSignal
+      expectedConnectionEpoch?: number
+      onDispatched?: () => void
+    }
   ): Promise<RuntimeRpcResponse<unknown>> {
     const signal = callOptions?.signal
     await this.options.waitForConnected(callOptions?.timeoutMs, signal)
@@ -106,7 +111,9 @@ export class WebRuntimeRequestRegistry {
         window.clearTimeout(timeout)
         cleanup()
         reject(new Error('Remote Orca runtime is not connected.'))
+        return
       }
+      callOptions?.onDispatched?.()
     })
   }
 

@@ -97,3 +97,17 @@ it('shows a check that passed and then failed as failed, apart from another genr
     checksSummary: { total: 2, passed: 1, failed: 1 }
   })
 })
+
+it('keeps a passing pull request green when another status does not apply', async () => {
+  serveStatuses({
+    pullRequest: [
+      status(1, 'succeeded', 'ci', 'build'),
+      status(2, 'notApplicable', 'policy', 'docs')
+    ]
+  })
+
+  expect(await getAzureDevOpsPullRequest('/repo', 1)).toMatchObject({
+    status: 'success',
+    checksSummary: { state: 'success', total: 2, passed: 1, neutral: 1 }
+  })
+})

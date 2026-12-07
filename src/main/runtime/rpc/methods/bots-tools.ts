@@ -1,3 +1,4 @@
+import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -12,6 +13,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { resolveBotMcpWorkspaceKey } from '../../../bots/bot-project-session-context'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
@@ -52,7 +54,7 @@ import { structuredAgentHostLaunchSources } from '../../agent-session/launch/str
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
 
 const botToolSignInFolder = (botId: string): string =>
@@ -120,11 +122,8 @@ export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot)
   if (bot.agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
     return
   }
-  let state = scrubs.get(runtime)
-  if (!state) {
-    state = new ClaudeMirrorScrubs()
-    scrubs.set(runtime, state)
-  }
+  const state = scrubs.get(runtime) ?? new ClaudeMirrorScrubs()
+  scrubs.set(runtime, state)
   const home = await botToolsHome(runtime, bot)
   if (hasBotToolsCli(home)) {
     await state.ensure(home)
@@ -133,19 +132,16 @@ export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot)
 
 /** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete. */
 export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  const warn = (message: string) => (error: unknown) => console.warn(message, error)
   forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
   await botToolsHome(runtime, bot)
     .then(forgetBotTools)
-    .catch((error: unknown) =>
-      console.warn("[bots] signing out a deleted bot's tools failed:", error)
-    )
+    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
     .revoke(bot.id)
-    .catch((error: unknown) =>
-      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
-    )
+    .catch(warn("[bots] a deleted bot's kept tool grant could not be removed:"))
   revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
@@ -158,17 +154,23 @@ export function botToolServerOf(source: string, name?: string): BotToolServer {
 export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.list',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
-      const tools = await listBotTools(await botToolsHome(context.runtime, bot))
-      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
+      const listed = await listBotTools(await botToolsHome(context.runtime, bot))
+      const shareScope = botShareScopedView(context)
+      const key = shareScope ? null : resolveBotMcpWorkspaceKey(bot, context.runtime)
+      return {
+        ...(shareScope?.['bots.tools.list'](listed) ?? listed),
+        hostMcpServers: bot.hostMcpServers === true,
+        ...(key ? { hostMcpWorkspaceKey: key } : {})
+      }
     }
   }),
   defineMethod({
     name: 'bots.tools.problems',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolProblems,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -181,12 +183,14 @@ export const BOT_TOOLS_METHODS = [
           return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
         }
       )
-      return { problems }
+      return {
+        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems
+      }
     }
   }),
   defineMethod({
     name: 'bots.tools.cancelProblems',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: (params, context) => {
       cancelBotToolHealthChecks(targetBot(params, context).id)
@@ -195,7 +199,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.add',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolAdd,
     handler: async (params, context): Promise<{ tool: BotOwnTool }> => {
       refuseFromLook(params, context)
@@ -209,21 +213,24 @@ export const BOT_TOOLS_METHODS = [
       // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
-        const added = { name: tool.name, detail: tool.detail, remote: tool.remote }
-        const card = {
-          kind: 'tool-added' as const,
-          botId: bot.id,
-          tool: added,
-          addedAt: Date.now()
-        }
-        appendOrcaChatCard(caller, card, 'showing an added tool in its chat')
+        const { name, detail, remote } = tool
+        appendOrcaChatCard(
+          caller,
+          {
+            kind: 'tool-added',
+            botId: bot.id,
+            tool: { name, detail, remote },
+            addedAt: Date.now()
+          },
+          'showing an added tool in its chat'
+        )
       }
       return { tool }
     }
   }),
   defineMethod({
     name: 'bots.tools.context',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: async (params, context) => {
       const cli = await botToolsHome(context.runtime, targetBot(params, context))
@@ -232,7 +239,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.details',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) =>
       readBotToolDetails(
@@ -242,7 +249,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.update',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolUpdate,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -255,7 +262,7 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.remove',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -267,21 +274,19 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.connect',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
+      const cli = () => botToolsHome(context.runtime, bot)
       const owned = await connectOwnedBotTool(botHomeFolder(bot), params.name, context)
-      return (
-        owned ??
-        (await connectBotTool(bot.id, params.name, () => botToolsHome(context.runtime, bot)))
-      )
+      return owned ?? (await connectBotTool(bot.id, params.name, cli, context.caller))
     }
   }),
   defineMethod({
     name: 'bots.tools.finishSignIn',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolFinishSignIn,
     handler: async (params, context) => {
       refuseFromLook(params, context)
@@ -300,7 +305,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     // What a Connect is waiting on; read from memory and the tools file, so a client can ask often.
     name: 'bots.tools.signInStatus',
-    permission: 'workspace',
+    ...sharedByBot('workspace'),
     params: BotToolTarget,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
