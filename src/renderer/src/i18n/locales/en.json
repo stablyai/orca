@@ -892,7 +892,7 @@
       "description": "Choose how chats look and behave.",
       "names": {
         "title": "Chat names",
-        "description": "Use each chat’s agent to name it from its first message. Choose another naming agent in Advanced. Until a name is generated, a chat shows its first message.",
+        "description": "New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.",
         "enable": "Name chats automatically",
         "recipe": "Chat name",
         "useChatAgent": "Use chat agent",
@@ -4661,8 +4661,7 @@
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
-        "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "issueUpdated": "Updated {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",
@@ -25806,6 +25805,11 @@
         "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
         "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
       },
+      "jira": {
+        "disconnectFailed": "Couldn't disconnect Jira.",
+        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
+        "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+      },
       "statusUnavailable": "Unavailable"
     }
   },
@@ -27231,6 +27235,22 @@
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
+    "archiveWarning": {
+      "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
+      "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "failedToStart": "Archive script didn't run: it failed to start or finish before deletion.",
+      "manualHowToRun": "Run the archive script manually from the repository, or check Project Settings › Hooks.",
+      "checkoutMissing": "Archive script didn't run: the worktree checkout was already missing.",
+      "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
+      "hostUnsupported": "Archive script didn't run: the workspace host needs an update to run archive scripts.",
+      "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
+      "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
+      "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
+      "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
+      "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
+      "openSettings": "Project settings"
+    },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
       "description": "This permanently deletes \"{{name}}\", every nested worktree listed below, and all files inside them, including uncommitted changes. Their terminals and agents will be stopped.",
@@ -28174,7 +28194,8 @@
         "other": "other invisible characters"
       },
       "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
-      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "listSeparator": ", "
     }
   },
   "quitAndStopAllSessions": {
@@ -28596,6 +28617,7 @@
       "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
+      "hostTokenStorage": "This token is stored on {{host}}.",
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",
       "localTokenStorage": "Your token is stored locally and encrypted when local runtime storage supports it.",
       "connectionFailed": "Connection failed"
@@ -30284,6 +30306,7 @@
       "resultsToThread": "results to the event's thread",
       "resultsNowhere": "results not sent",
       "resultsToPlace": "results to {{place}}",
+      "startsAutomation": "“{{automation}}” · {{results}}",
       "hostOffline": "{{bot}}’s computer is offline",
       "hostNeedsUpdate": "Your Orca needs an update before {{bot}} can do this.",
       "errors": {

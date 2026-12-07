@@ -121,10 +121,15 @@ export function openProfileStateDatabase(
   }
 }
 
+export type OpenProfileStateDatabaseReadOnlyOptions = {
+  verifyIntegrity?: boolean
+}
+
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -153,7 +158,9 @@ export function openProfileStateDatabaseReadOnly(
 
   try {
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
-    verifyProfileStateIntegrity(db)
+    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      verifyProfileStateIntegrity(db)
+    }
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       throw new ProfileStateDatabaseOpenError(
         'newer-schema',

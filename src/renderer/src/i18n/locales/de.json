@@ -4129,8 +4129,7 @@
         "workspaceSection": "Arbeitsbereich",
         "noWorkspaceYet": "Noch keiner",
         "issueDescriptionLabel": "Issue-Beschreibung",
-        "namedUserUpdatedIssue": "{{name}} hat das Issue aktualisiert · {{time}}",
-        "someoneUpdatedIssue": "Jemand hat das Issue aktualisiert · {{time}}"
+        "issueUpdated": "Aktualisiert {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Arbeitsbereich starten",
