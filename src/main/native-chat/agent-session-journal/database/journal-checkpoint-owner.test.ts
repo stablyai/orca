@@ -190,6 +190,7 @@ it('a released bulk wait stops rechecking WAL pressure', async () => {
     terminate: async () => 0
   })
   const owner = new JournalCheckpointOwner(writer, filename, {
+    pinnedMs: 30_000,
     factory: () => {
       // The real worker checks once at startup and replies before taking requests.
       queueMicrotask(() => pinned.emit('message', { type: 'checked', id: 0, ran: false }))

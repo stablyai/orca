@@ -9,7 +9,10 @@ import type {
   JournalSqlResponse,
   JournalSqlTiming
 } from './journal-sql-protocol'
-import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
+import {
+  JournalSqlWriterStallReport,
+  type JournalSqlPostedWrite
+} from './journal-sql-writer-stall-report'
 import { createJournalSqlWriteVolumeReport } from './journal-sql-write-volume-report'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
@@ -40,11 +43,9 @@ export class JournalSqlOwner {
   private readonly exited = Promise.withResolvers<void>()
   private readonly pending = new Map<
     number,
-    {
+    JournalSqlPostedWrite & {
       resolve: (response: JournalSqlResponse) => void
       reject: (error: Error) => void
-      write: boolean
-      postedAt: number
     }
   >()
   private nextId = 0
@@ -59,7 +60,7 @@ export class JournalSqlOwner {
   onFault: (error: Error) => void = () => {}
   /** Each mid-run change of compressed tool-output writes, after the writer has it. */
   onStoredOutputWrites: (enabled: boolean) => void = () => {}
-  private readonly stalls = new JournalSqlWriterStallReport()
+  private readonly stalls = new JournalSqlWriterStallReport(this.pending)
   private readonly writeVolume = createJournalSqlWriteVolumeReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
@@ -233,18 +234,14 @@ export class JournalSqlOwner {
     }
     const id = ++this.nextId
     return new Promise((resolve, reject) => {
-      this.pending.set(id, {
-        resolve,
-        reject,
-        write:
-          command.type !== 'close' &&
-          !(command.type === 'maintenance' && command.operation.kind === 'projection-state'),
-        postedAt: performance.now()
-      })
+      const postedAt = performance.now()
+      const pending = { resolve, reject, postedAt, op: this.stalls.posted(command, postedAt) }
+      this.pending.set(id, pending)
       try {
         this.worker.postMessage(prepareJournalSqlRequest(id, command))
       } catch (error) {
         this.pending.delete(id)
+        this.stalls.settled(pending)
         reject(error)
       }
     })
@@ -252,6 +249,7 @@ export class JournalSqlOwner {
 
   private async finishClose(): Promise<void> {
     this.closing = true
+    this.stalls.stopWatching()
     this.writeVolume?.flush()
     if (this.failure && !this.didExit) {
       try {
@@ -284,6 +282,7 @@ export class JournalSqlOwner {
     if (response.id !== undefined) {
       this.pending.delete(response.id)
     }
+    this.stalls.settled(pending)
     if (pending && 'timing' in response) {
       const roundTripMs = performance.now() - pending.postedAt
       this.stalls.record(roundTripMs, response.timing)
@@ -313,7 +312,7 @@ export class JournalSqlOwner {
     this.ready.reject(error)
     for (const pending of this.pending.values()) {
       pending.reject(
-        pending.write
+        pending.op !== undefined
           ? new JournalIndeterminateWriteError(
               'journal owner exited before write acknowledgement',
               { cause: error }
@@ -322,6 +321,7 @@ export class JournalSqlOwner {
       )
     }
     this.pending.clear()
+    this.stalls.stopWatching()
     this.onFault(error)
   }
 }

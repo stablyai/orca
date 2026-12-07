@@ -16,6 +16,7 @@ import {
 // SQLite's default, for the writer's own commits while no worker is answering; off while one is.
 const WRITER_ALONE_FRAMES = 1000
 const PARKED_RECHECK_MS = 100
+const PINNED_MS = 5000
 
 /** The writer admits and measures; a worker thread runs PASSIVE checkpoints beside it and is replaced when it dies. */
 export class JournalCheckpointOwner {
@@ -31,6 +32,9 @@ export class JournalCheckpointOwner {
   /** WAL frames since the last reset; the writer reports it beside each commit. */
   log = 0
   private checkpointed = 0
+  private progressAt = 0
+  private parkedAt: number | undefined
+  private walPinned = false
   private unknown = true
   private frames: ReturnType<Database.Database['prepare']> | undefined
   private readonly waiters = new JournalWalWaiters()
@@ -44,6 +48,7 @@ export class JournalCheckpointOwner {
       factory?: () => WorkerRequestTransport
       restartDelayMs?: number
       stallMs?: number
+      pinnedMs?: number
       writerFallbackStallMs?: number
       idleTeardownMs?: number
       /** The SQL writer thread's own checkpoints while a write waits; without it the owner only measures. */
@@ -110,6 +115,7 @@ export class JournalCheckpointOwner {
         return
       }
       const released = await new Promise<boolean | undefined>((resolve) => {
+        this.parkedAt ??= performance.now()
         this.waiters.park(urgent, resolve)
         this.armRecheck()
       })
@@ -124,6 +130,7 @@ export class JournalCheckpointOwner {
   release(urgent: boolean): void {
     this.waiters.release(urgent)
     if (this.waiters.size === 0) {
+      this.parkedAt = undefined
       clearTimeout(this.recheck)
       this.recheck = undefined
     }
@@ -131,6 +138,10 @@ export class JournalCheckpointOwner {
 
   admits(urgent: boolean): boolean {
     return !this.gated(urgent)
+  }
+
+  get pinned(): boolean {
+    return this.walPinned
   }
 
   /** Also called in finally after rollback or partially successful autocommit maintenance. */
@@ -157,17 +168,22 @@ export class JournalCheckpointOwner {
   }
 
   private gated(urgent: boolean): boolean {
+    if (
+      !this.walPinned &&
+      this.parkedAt !== undefined &&
+      performance.now() - Math.max(this.parkedAt, this.progressAt) >=
+        (this.options.pinnedMs ?? PINNED_MS)
+    ) {
+      this.walPinned = true
+    }
     const stopped = this.stopped || this.degraded()
     return journalWalGated({ stopped, unknown: this.unknown, log: this.log }, urgent)
   }
 
-  /**
-   * A stalled worker or a failing step the writer relies on: as on main after its deadline, admission
-   * opens (writes reach SQLite and get its error) and the writer checkpoints its own commits.
-   */
+  /** Admission opens when checkpointing fails or stops making progress. */
   private degraded(): boolean {
     const failed = this.checkpointFailed || this.truncateFailed || this.unknown
-    return this.workers.stalled() || failed
+    return this.walPinned || this.workers.stalled() || failed
   }
 
   /** The writer checkpoints its own commits only when off-thread checkpointing is unavailable or long-hung. */
@@ -209,8 +225,14 @@ export class JournalCheckpointOwner {
       if (Number(state!.log) < 0) {
         return
       }
-      this.log = Number(state!.log)
-      this.checkpointed = Number(state!.checkpointed)
+      const log = Number(state!.log)
+      const checkpointed = Number(state!.checkpointed)
+      if (checkpointed > this.checkpointed || log < this.log) {
+        this.progressAt = performance.now()
+        this.walPinned = false
+      }
+      this.log = log
+      this.checkpointed = checkpointed
       this.unknown = false
     } catch {
       this.unknown = true
@@ -262,6 +284,8 @@ export class JournalCheckpointOwner {
     this.waiters.wake((urgent) => this.gated(urgent))
     if (this.waiters.size > 0) {
       this.armRecheck()
+    } else {
+      this.parkedAt = undefined
     }
   }
 

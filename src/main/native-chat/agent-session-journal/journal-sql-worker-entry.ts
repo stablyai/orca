@@ -249,7 +249,8 @@ async function drain(): Promise<void> {
           depth,
           ...clock.timing(request, startedAt, gate.ms, runMs),
           batch: writes.length,
-          walFrames
+          walFrames,
+          walPinned: checkpoint?.pinned === true
         }
       })
     }

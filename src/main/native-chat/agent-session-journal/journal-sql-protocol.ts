@@ -34,6 +34,7 @@ export type JournalSqlTiming = {
   runMs: number
   batch: number
   walFrames: number
+  walPinned: boolean
 }
 
 export type JournalSqlWriteVolume = {
