@@ -138,7 +138,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     getPtyId: () => getPtyIdForPaneKey(paneKey),
     usesHookTurnEnds: (snapshot) => hookLaneOwnsTurnEnd(paneKey, snapshot),
     shouldWaitForChildWorkBeforeCompletion: () =>
-      useAppStore.getState().settings?.notifications?.notifyOnlyWhenWorkspaceAgentsDone === true,
+      useAppStore.getState().settings?.notifications?.notifyOnlyWhenTabAgentsDone === true,
     inspectProcess: async (): Promise<RuntimeTerminalProcessInspection> => ({
       foregroundProcess: null,
       hasChildProcesses: false

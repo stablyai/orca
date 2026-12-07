@@ -92,6 +92,7 @@ export function createAgentCompletionHookObserver({
           // Wait until live child/background work settles into a combined 'done' row instead of
           // opening a stamped tail that would swallow the final completion event.
           state.workingStatusObserved = true
+          clearPendingHookDone()
           options.dispatchHookLifecycle?.(payload)
           return
         }
@@ -224,7 +225,11 @@ export function createAgentCompletionHookObserver({
     observeHookStatus,
     seedHookStatus: (payload: AgentCompletionStatusSnapshot) => {
       const { turnCompletedAt, ...unstampedPayload } = payload
-      if (isFiniteTurnCompletedAt(turnCompletedAt)) {
+      // A working row carrying turnCompletedAt has not notified yet when waiting for child work;
+      // keep the stamp unhandled across reloads so the eventual combined 'done' still notifies.
+      const preserveDeferredChildCompletion =
+        payload.state === 'working' && options.shouldWaitForChildWorkBeforeCompletion?.() === true
+      if (isFiniteTurnCompletedAt(turnCompletedAt) && !preserveDeferredChildCompletion) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
       observeHookStatus(unstampedPayload)

@@ -17,8 +17,8 @@ export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
-  /** Hold completion alerts until every agent and child task in the workspace finishes. Local only. */
-  notifyOnlyWhenWorkspaceAgentsDone: boolean
+  /** Hold completion alerts until every agent and child task in the tab finishes. Local only. */
+  notifyOnlyWhenTabAgentsDone: boolean
   agentNeedsInput: boolean
   terminalBell: boolean
   suppressWhenFocused: boolean

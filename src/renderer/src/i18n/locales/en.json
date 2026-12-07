@@ -2237,11 +2237,11 @@
       "finishFailed": "Orca could not do that."
     },
     "notifications": {
-      "notifyOnlyWhenWorkspaceAgentsDone": {
-        "label": "Wait until all workspace agents finish",
-        "description": "Only notify when every agent and child task in the workspace finishes. Permission and input prompts still notify right away.",
+      "notifyOnlyWhenTabAgentsDone": {
+        "label": "Wait until all agents in a tab finish",
+        "description": "Only notify when every agent and child task in the tab finishes. Permission and input prompts still notify right away.",
         "search": {
-          "workspace": "workspace",
+          "tab": "tab",
           "all": "all",
           "batch": "batch"
         }

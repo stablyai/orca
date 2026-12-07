@@ -164,19 +164,18 @@ export function NotificationsPane({
         <NotificationSettingToggle
           icon={<ListChecks className="size-4" />}
           label={t(
-            'settings.notifications.notifyOnlyWhenWorkspaceAgentsDone.label',
-            'Wait until all workspace agents finish'
+            'settings.notifications.notifyOnlyWhenTabAgentsDone.label',
+            'Wait until all agents in a tab finish'
           )}
           description={t(
-            'settings.notifications.notifyOnlyWhenWorkspaceAgentsDone.description',
-            'Only notify when every agent and child task in the workspace finishes. Permission and input prompts still notify right away.'
+            'settings.notifications.notifyOnlyWhenTabAgentsDone.description',
+            'Only notify when every agent and child task in the tab finishes. Permission and input prompts still notify right away.'
           )}
-          checked={notificationSettings.notifyOnlyWhenWorkspaceAgentsDone}
+          checked={notificationSettings.notifyOnlyWhenTabAgentsDone}
           disabled={!notificationSettings.enabled || !notificationSettings.agentTaskComplete}
           onToggle={() =>
             void updateNotificationSettings({
-              notifyOnlyWhenWorkspaceAgentsDone:
-                !notificationSettings.notifyOnlyWhenWorkspaceAgentsDone
+              notifyOnlyWhenTabAgentsDone: !notificationSettings.notifyOnlyWhenTabAgentsDone
             })
           }
         />

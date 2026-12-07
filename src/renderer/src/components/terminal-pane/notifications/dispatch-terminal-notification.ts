@@ -49,7 +49,11 @@ import {
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
-import { shouldDeferWorkspaceCompletionNotification } from '@/attention/workspace-all-done-notification-gate'
+import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
+import {
+  clearDeferredTabCompletionForPane,
+  retainDeferredTabCompletion
+} from '@/attention/tab-deferred-completion-queue'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
 
@@ -170,20 +174,6 @@ export function dispatchTerminalNotification(
   const agentNotificationStateStartedAt =
     eventAgentStatusSnapshot?.stateStartedAt ?? freshStoredAgentStatus?.stateStartedAt
   const turnState = completionTurnState(event, agentStatus)
-  if (
-    shouldDeferWorkspaceCompletionNotification(state, {
-      worktreeId,
-      paneKey: event.paneKey,
-      source: event.source,
-      agentState: turnState
-    })
-  ) {
-    recordAgentFinishDropped('workspace-agents-still-working', {
-      workspaceId: worktreeId,
-      paneKey: event.paneKey
-    })
-    return false
-  }
   const readOrchestration = () =>
     event.paneKey === undefined ? undefined : canonicalOrchestrationForRow(state, event.paneKey)
   const botNews =
@@ -223,6 +213,32 @@ export function dispatchTerminalNotification(
       })
     }
     return false
+  }
+  if (
+    shouldDeferTabCompletionNotification(state, {
+      worktreeId,
+      paneKey: event.paneKey,
+      source: event.source,
+      agentState: turnState
+    })
+  ) {
+    if (event.paneKey) {
+      retainDeferredTabCompletion({
+        worktreeId,
+        paneKey: event.paneKey,
+        retry: () => {
+          dispatchTerminalNotification(worktreeId, event)
+        }
+      })
+    }
+    recordAgentFinishDropped('tab-agents-still-working', {
+      workspaceId: worktreeId,
+      paneKey: event.paneKey
+    })
+    return false
+  }
+  if (event.source === 'agent-task-complete') {
+    clearDeferredTabCompletionForPane(event.paneKey)
   }
   if (event.source === 'agent-task-complete' && attentionDecision.unread === null) {
     recordAgentFinishDropped('viewed', { workspaceId: worktreeId, paneKey: event.paneKey })
