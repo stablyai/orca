@@ -98,7 +98,9 @@ export function useHostRepoIconDataUrls(
       if (!wasConnected) {
         wasConnected = true
         session.queue.resetRetries({ clearUnavailable: true })
-        session.queue.enqueue(idsRef.current, Date.now())
+        if (session.queue.sync(idsRef.current, Date.now())) {
+          setRead({ client: session.client, dataUrls: session.queue.snapshotResolved() })
+        }
         pumpSession(session, idsRef, setRead)
       }
     })
@@ -127,7 +129,9 @@ export function useHostRepoIconDataUrls(
       session.queue.resetRetries()
     }
     if (client.getState() === 'connected') {
-      session.queue.enqueue(ids, Date.now())
+      if (session.queue.sync(ids, Date.now())) {
+        setRead({ client: session.client, dataUrls: session.queue.snapshotResolved() })
+      }
       pumpSession(session, idsRef, setRead)
     }
   }, [client, ids, refreshGeneration])

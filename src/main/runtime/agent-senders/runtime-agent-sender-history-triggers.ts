@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { projectionMutationTriggers } from '../orchestration/db/projection-mutation-triggers'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import {
+  readAgentSenderExternalVersions,
+  readOrchestrationCacheExternalVersion
+} from '../orchestration/db/cache-revisions/orchestration-cache-revisions'
 import { tolerant } from './agent-sender-row-decoding'
 
 const GENERATION_NOTICE_FUNCTION = 'orca_agent_sender_generation_changed'
@@ -123,50 +127,44 @@ export function readAgentSenderTriggerRevisions(
 function parseGenerationRow(row: unknown): {
   history: number
   principals: number
-  external: number
 } {
   if (
     typeof row === 'object' &&
     row !== null &&
     'history' in row &&
     'principals' in row &&
-    'external' in row &&
     typeof row.history === 'number' &&
-    typeof row.principals === 'number' &&
-    typeof row.external === 'number'
+    typeof row.principals === 'number'
   ) {
     return {
       history: row.history,
-      principals: row.principals,
-      external: row.external
+      principals: row.principals
     }
   }
   throw new Error('Unexpected agent_sender_generation row')
 }
 
-const DATA_VERSION_SQL = 'SELECT data_version FROM pragma_data_version'
+/** Logical external revisions for agent-sender tables, moving only on other connections' watched writes. */
+export function readAgentSenderExternalRevisions(db: OrchestrationDb): {
+  history: string
+  principals: string
+} {
+  return readAgentSenderExternalVersions(db.db)
+}
 
-/** Cached statement that moves only when another SQLite connection commits. */
-export function readAgentSenderDataVersion(db: OrchestrationDb): number {
-  const row = db.db.prepare(DATA_VERSION_SQL).get()
-  if (
-    typeof row === 'object' &&
-    row !== null &&
-    'data_version' in row &&
-    typeof row.data_version === 'number'
-  ) {
-    return row.data_version
-  }
-  throw new Error('Unexpected pragma_data_version row')
+/** Logical external revision for federated_dispatches principals. */
+export function readAgentSenderPrincipalsExternalVersion(db: OrchestrationDb): string {
+  return readOrchestrationCacheExternalVersion(db.db, 'agent_sender_principals')
 }
 
 export type AgentSenderGenerationSnapshot = {
   generation: AgentSenderGeneration
-  external: number
+  externalHistory: string
+  externalPrincipals: string
 }
 
-/** Install the triggers once per connection, then read the generations they keep. data_version
- *  moves only for other connections' commits, which the triggers can't see. */
+/** Install the triggers once per connection, then read the generations they keep plus logical
+ *  external revisions that move only for other connections' watched-table commits. */
 export function readAgentSenderGenerationSnapshot(
   db: OrchestrationDb,
   install: boolean
@@ -174,25 +172,22 @@ export function readAgentSenderGenerationSnapshot(
   if (install || !triggerStates.has(db)) {
     ensureAgentSenderTriggersInstalled(db)
   }
-  // One cached statement: PRAGMA statements are never cached, and every publication reads this.
+  const external = readAgentSenderExternalRevisions(db)
   const row = parseGenerationRow(
-    db.db
-      .prepare(
-        'SELECT history, principals, (SELECT data_version FROM pragma_data_version) AS external FROM temp.agent_sender_generation'
-      )
-      .get()
+    db.db.prepare('SELECT history, principals FROM temp.agent_sender_generation').get()
   )
   return {
     generation: {
-      history: `${row.history}:${row.external}`,
-      principals: `${row.principals}:${row.external}`
+      history: `${row.history}:${external.history}`,
+      principals: `${row.principals}:${external.principals}`
     },
-    external: row.external
+    externalHistory: external.history,
+    externalPrincipals: external.principals
   }
 }
 
-/** Install the triggers once per connection, then read the generations they keep. data_version
- *  moves only for other connections' commits, which the triggers can't see. */
+/** Install the triggers once per connection, then read the generations they keep. External
+ *  revisions move only for other connections' commits to watched tables. */
 export function readAgentSenderGeneration(
   db: OrchestrationDb,
   install: boolean

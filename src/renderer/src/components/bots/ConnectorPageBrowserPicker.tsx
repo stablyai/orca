@@ -1,5 +1,5 @@
 // @protected-copy: used in security-surface setup dialogs
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, Globe, Monitor, Server } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
@@ -12,62 +12,121 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
+import { cn } from '@/lib/class-names'
 import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { useBotComputerLabel } from './use-bot-host-label'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
 
 export function ConnectorPageBrowserPicker({
   bot,
   url,
+  getUrl,
   service,
   label,
   choices,
+  className,
+  size = 'default',
+  autoFocus,
+  disabled,
+  ariaLabel,
   onOpened,
   onBeforeOpen
 }: {
   bot: BotRef
-  url: string
   service: string
   label: string
   choices: readonly ConnectorBrowser[]
+  className?: string
+  size?: 'default' | 'sm' | 'xs'
+  autoFocus?: boolean
+  disabled?: boolean
+  ariaLabel?: string
   onOpened?: (destination: ConnectorBrowser, localPage?: BrowserOpenResult) => void
   onBeforeOpen?: (
     destination: ConnectorBrowser,
     opening: Promise<boolean>,
     cancel: () => void
   ) => { beforeWorkspaceReveal: () => void } | void
-}): React.JSX.Element {
+} & (
+  | { url: string; getUrl?: never }
+  | { url?: never; getUrl: () => Promise<string | null> }
+)): React.JSX.Element {
   const t = useTranslate()
-  const host = useBotComputerLabel(bot.hostId) ?? bot.hostId
-  const launch = useRef<AbortController | null>(null)
-  useEffect(
+  const launch = useRef<{ controller: AbortController; revealing: boolean } | null>(null)
+  const [resolving, setResolving] = useState(false)
+  const [menuHost, setMenuHost] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    const invalidated = launch.current
+    if (invalidated) {
+      launch.current = null
+      invalidated.controller.abort()
+      setResolving(false)
+    }
+  }, [bot.hostId, bot.id, url])
+  useLayoutEffect(
     () => () => {
-      launch.current?.abort()
+      // Revealing a workspace can unmount Settings before the opener reports its result.
+      if (!launch.current?.revealing) {
+        launch.current?.controller.abort()
+      }
+      launch.current = null
     },
-    [bot.hostId, bot.id, url]
+    []
   )
 
   const open = (destination: ConnectorBrowser): void => {
-    launch.current?.abort()
-    const request = new AbortController()
+    if (getUrl && launch.current && !launch.current.controller.signal.aborted) {
+      return
+    }
+    launch.current?.controller.abort()
+    const controller = new AbortController()
+    const request = { controller, revealing: false }
     launch.current = request
+    if (getUrl) {
+      setResolving(true)
+    }
     let beforeWorkspaceReveal: (() => void) | undefined
     // Set up the caller's return handling before a browser can take focus.
-    const opening = Promise.resolve().then(async () => {
-      let localPage: BrowserOpenResult | undefined
-      const opened = await openConnectorPageIn(destination, bot, url, request.signal, {
-        onBeforeWorkspaceReveal: beforeWorkspaceReveal,
-        onOpenedInOrca: (page) => {
-          localPage = page
+    const opening = Promise.resolve()
+      .then(async () => {
+        if (controller.signal.aborted) {
+          return false
+        }
+        let target: string | null | undefined
+        try {
+          target = getUrl ? await getUrl() : url
+        } catch {
+          return false
+        }
+        if (!target || controller.signal.aborted) {
+          return false
+        }
+        let localPage: BrowserOpenResult | undefined
+        const opened = await openConnectorPageIn(destination, bot, target, controller.signal, {
+          onBeforeWorkspaceReveal: () => {
+            request.revealing = true
+            beforeWorkspaceReveal?.()
+          },
+          onOpenedInOrca: (page) => {
+            localPage = page
+          }
+        })
+        if (opened && !controller.signal.aborted) {
+          onOpened?.(destination, localPage)
+          return true
+        }
+        return false
+      })
+      .finally(() => {
+        if (launch.current === request) {
+          launch.current = null
+          if (getUrl) {
+            setResolving(false)
+          }
         }
       })
-      if (opened && !request.signal.aborted) {
-        onOpened?.(destination, localPage)
-        return true
-      }
-      return false
-    })
-    const lifecycle = onBeforeOpen?.(destination, opening, () => request.abort())
+    const lifecycle = onBeforeOpen?.(destination, opening, () => controller.abort())
     if (lifecycle) {
       beforeWorkspaceReveal = lifecycle.beforeWorkspaceReveal
     }
@@ -76,7 +135,16 @@ export function ConnectorPageBrowserPicker({
   const primary = choices[0] ?? 'regular'
   if (isPairedWebClientWindow() || choices.length <= 1) {
     return (
-      <Button type="button" variant="outline" className="w-full" onClick={() => open(primary)}>
+      <Button
+        type="button"
+        variant="outline"
+        size={size}
+        className={cn('w-full', className)}
+        autoFocus={autoFocus}
+        aria-label={ariaLabel}
+        disabled={disabled || resolving}
+        onClick={() => open(primary)}
+      >
         {label}
         <ExternalLink />
       </Button>
@@ -84,6 +152,8 @@ export function ConnectorPageBrowserPicker({
   }
 
   const openIn = t('bots.connectorBrowser.openIn', 'Open in…')
+  const readHostLabel = () => selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId)
+  const host = menuHost ?? (primary === 'paired' ? readHostLabel() : null) ?? bot.hostId
   const options = {
     regular: {
       label: t('bots.connectorBrowser.regularBrowser', 'Regular browser on this computer'),
@@ -121,12 +191,28 @@ export function ConnectorPageBrowserPicker({
     }
   }
   return (
-    <DropdownMenu modal={false}>
-      <div className="flex w-full items-stretch rounded-md border border-border bg-background shadow-xs dark:border-input dark:bg-input/30">
+    <DropdownMenu
+      modal={false}
+      onOpenChange={(open) => {
+        if (open && choices.includes('paired')) {
+          setMenuHost(readHostLabel())
+        }
+      }}
+    >
+      <div
+        className={cn(
+          'flex w-full items-stretch rounded-md border border-border bg-background shadow-xs dark:border-input dark:bg-input/30',
+          className
+        )}
+      >
         <Button
           type="button"
           variant="menu-launch"
+          size={size}
           className="justify-center whitespace-normal focus-visible:z-10"
+          autoFocus={autoFocus}
+          aria-label={ariaLabel}
+          disabled={disabled || resolving}
           title={options[primary].label}
           onClick={() => open(primary)}
         >
@@ -137,8 +223,9 @@ export function ConnectorPageBrowserPicker({
           <Button
             type="button"
             variant="menu-segment"
-            size="icon"
-            className="w-10 focus-visible:z-10"
+            size={size === 'default' ? 'icon' : size === 'sm' ? 'icon-sm' : 'icon-xs'}
+            className={cn('focus-visible:z-10', size === 'default' && 'w-10')}
+            disabled={disabled || resolving}
             aria-label={openIn}
             title={openIn}
           >
