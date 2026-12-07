@@ -12,31 +12,50 @@ export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign
 
 const MAX_LOG_SUMMARY_CHARS = 300
 const MAX_USER_DETAIL_CHARS = 200
-const OPAQUE_TOKEN_MIN_CHARS = 64
 
-// Redact URLs carrying OAuth codes, tokens, state, or secrets before generic redaction.
-const SENSITIVE_URL_PATTERN =
-  /https?:\/\/[^\s"'<>)\]]*[?&#](?:[a-z_]*token|code|state|client_secret|api_key|key|secret|password|auth|session|sig|signature)=[^\s"'<>)\]]*/gi
+// Redact any URL with a query string or fragment before generic redaction so percent-encoded
+// OAuth parameters (e.g. `%63ode=`) or custom token params cannot bypass redaction.
+const SENSITIVE_URL_PATTERN = /https?:\/\/[^\s"'<>)\]]*[?#][^\s"'<>)\]]*/gi
 const GOOGLE_SECRET_PATTERN =
   /(?<![A-Za-z0-9._-])(?:ya29\.[A-Za-z0-9._-]+|AIza[0-9A-Za-z_-]{20,})(?![A-Za-z0-9._-])|(?<![A-Za-z0-9/_-])(?:1\/\/[A-Za-z0-9._-]{16,}|4\/[0-9A-Za-z_-]{15,})(?![A-Za-z0-9/_-])|(?<![\w-])(?:auth(?:orization)?[-_]?code|oauth[-_]?code)\s*[:=]\s*\S+/gi
-// Exclude semver specs like `antigravity-cli@1.5.24` by requiring a non-numeric-version domain with alpha TLD.
+// Exclude semver specs like `antigravity-cli@1.5.24`; allow trailing sentence punctuation.
 const EMAIL_PATTERN =
-  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9.-])/g
+  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
+// Redact long unlabelled opaque/base64 tokens while sparing file paths and plain URLs.
+const OPAQUE_TOKEN_PATTERN =
+  /(?<![A-Za-z0-9._~+/=\\:-])(?!https?:\/\/|[A-Za-z]:[\\/]|[.~]?\/)[A-Za-z0-9._~+/=-]{64,}(?![A-Za-z0-9._~+/=\\:-])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
+const PEM_END_PATTERN = /-----END [A-Z ]+-----/
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
 
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
-function sanitizeAgyLoginOutput(raw: string): string {
-  const plain = stripAnsiEscapeSequences(raw).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
+function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
+  let text = raw
+  if (truncated) {
+    // A truncated tail may start mid-credential or mid-PEM block; drop the partial first line
+    // and any headless PEM trailer before running pattern redaction.
+    const newline = text.indexOf('\n')
+    if (newline === -1) {
+      return ''
+    }
+    text = text.slice(newline + 1)
+    const end = PEM_END_PATTERN.exec(text)
+    const begin = text.indexOf('-----BEGIN ')
+    if (end && (begin === -1 || begin > end.index)) {
+      text = text.slice(end.index + end[0].length)
+    }
+  }
+  const plain = stripAnsiEscapeSequences(text).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
   return redactString(plain.replace(SENSITIVE_URL_PATTERN, '[redacted]'))
     .replace(GOOGLE_SECRET_PATTERN, '[redacted]')
     .replace(EMAIL_PATTERN, '[redacted]')
+    .replace(OPAQUE_TOKEN_PATTERN, '[redacted]')
     .replace(REDACTED_TAG_PATTERN, '[redacted]')
 }
 
 /** Single-line, secret-free, length-bounded tail of agy output for host logs. */
-export function agyLoginLogSummary(output: string): string {
-  const collapsed = sanitizeAgyLoginOutput(output).replace(/\s+/g, ' ').trim()
+export function agyLoginLogSummary(output: string, options?: { truncated?: boolean }): string {
+  const collapsed = sanitizeAgyLoginOutput(output, options?.truncated).replace(/\s+/g, ' ').trim()
   if (collapsed.length <= MAX_LOG_SUMMARY_CHARS) {
     return collapsed
   }
@@ -44,8 +63,8 @@ export function agyLoginLogSummary(output: string): string {
 }
 
 /** Short, user-readable reason from pre-link agy output when safe to show, else null. */
-function agyPreLinkFailureDetail(output: string): string | null {
-  const lines = sanitizeAgyLoginOutput(output)
+function agyPreLinkFailureDetail(output: string, truncated = false): string | null {
+  const lines = sanitizeAgyLoginOutput(output, truncated)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
@@ -61,14 +80,6 @@ function agyPreLinkFailureDetail(output: string): string | null {
   if (/^[{[]/.test(candidate)) {
     return null
   }
-  if (
-    candidate.length >= OPAQUE_TOKEN_MIN_CHARS &&
-    !/\s/.test(candidate) &&
-    !candidate.includes('/') &&
-    !candidate.includes('\\')
-  ) {
-    return null
-  }
   const readable = candidate.replace(REDACTED_TAG_PATTERN, '').replace(/[^A-Za-z0-9]+/g, '')
   if (readable.length < 3) {
     return null
@@ -79,7 +90,10 @@ function agyPreLinkFailureDetail(output: string): string | null {
 }
 
 /** What a failed `agy acp --login` says, from its output. */
-export function agyLoginFailure(output: string, options?: { beforeLink?: boolean }): string {
+export function agyLoginFailure(
+  output: string,
+  options?: { beforeLink?: boolean; truncated?: boolean }
+): string {
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
     return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
   }
@@ -94,7 +108,7 @@ export function agyLoginFailure(output: string, options?: { beforeLink?: boolean
     return 'Google sign-in for Antigravity was not approved. Start sign-in again.'
   }
   if (options?.beforeLink) {
-    const detail = agyPreLinkFailureDetail(output)
+    const detail = agyPreLinkFailureDetail(output, options.truncated)
     if (detail) {
       return `Could not start Antigravity sign-in: ${detail}`
     }

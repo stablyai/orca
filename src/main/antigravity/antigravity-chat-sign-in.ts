@@ -155,17 +155,14 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
+  let tailTruncated = false
   let pending = ''
   const read = (chunk: Buffer | string): void => {
     const text = chunk.toString()
-    const combined = tail + text
-    if (combined.length > OUTPUT_TAIL_CHARS) {
-      const sliced = combined.slice(-OUTPUT_TAIL_CHARS)
-      const newline = sliced.indexOf('\n')
-      tail = newline === -1 ? sliced : sliced.slice(newline + 1)
-    } else {
-      tail = combined
+    if (tail.length + text.length > OUTPUT_TAIL_CHARS) {
+      tailTruncated = true
     }
+    tail = (tail + text).slice(-OUTPUT_TAIL_CHARS)
     pending += text
     const lines = pending.split(/\r?\n/)
     pending = lines.pop() ?? ''
@@ -194,12 +191,12 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
     if (beforeLink && !signal.aborted) {
       const exitLabel =
         exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
-      const summary = agyLoginLogSummary(tail)
+      const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
       console.warn(
         `[antigravity] agy acp --login exited before sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
       )
     }
-    return agyLoginFailure(tail, { beforeLink })
+    return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })
   } finally {
     signal.removeEventListener('abort', stop)
   }

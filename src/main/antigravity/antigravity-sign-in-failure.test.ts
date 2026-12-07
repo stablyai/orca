@@ -56,9 +56,9 @@ it('bounds long pre-link errors and log tails', () => {
 
 it('redacts tokens, sensitive URLs, and emails from both UI errors and log summaries', () => {
   const leaky =
-    'auth failed for alice.smith+dev@example.com with Bearer ya29.secretAccessToken123 ' +
+    'Unable to sign in as alice.smith+dev@example.com. Bearer ya29.secretAccessToken123 ' +
     'refresh 1//0gRefreshSecretToken123456 key AIzaSyD1234567890abcdefghijk ' +
-    'at https://antigravity.google/oauth-callback?code=4/0AeanS0secretCode12345&state=stateVal99 ' +
+    'at https://antigravity.google/oauth-callback?%63ode=4%2F0AeanS0secretCode12345&%73tate=stateVal99 ' +
     'code 4/0AeanS0bareAuthCode12345'
   const shown = agyLoginFailure(leaky, { beforeLink: true })
   const summary = agyLoginLogSummary(leaky)
@@ -73,10 +73,28 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
     expect(output).not.toContain('0AeanS0bareAuthCode12345')
     expect(output).toContain('[redacted]')
   }
+  expect(shown).toContain('Unable to sign in as [redacted].')
+
+  // Truncated tails drop partial first lines and headless PEM trailers so cut credentials never leak.
+  const cutSingleLine = 'AbCdEf0123456789'.repeat(250)
+  expect(agyLoginLogSummary(cutSingleLine, { truncated: true })).toBe('')
+  expect(agyLoginFailure(cutSingleLine, { beforeLink: true, truncated: true })).toBe(SIGN_IN_FAILED)
+
+  const headlessPem =
+    'partialFirstLine\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\n-----END PRIVATE KEY-----\nmise ERROR shim broken\n'
+  expect(agyLoginLogSummary(headlessPem, { truncated: true })).toBe('mise ERROR shim broken')
+  expect(agyLoginFailure(headlessPem, { beforeLink: true, truncated: true })).toBe(
+    'Could not start Antigravity sign-in: mise ERROR shim broken'
+  )
 })
 
 it('keeps existing recognised sign-in failures unchanged', () => {
-  for (const options of [undefined, { beforeLink: true }, { beforeLink: false }]) {
+  for (const options of [
+    undefined,
+    { beforeLink: true },
+    { beforeLink: false },
+    { beforeLink: true, truncated: true }
+  ]) {
     expect(agyLoginFailure('error: SUBSCRIPTION_REQUIRED', options)).toBe(
       ANTIGRAVITY_SUBSCRIPTION_REQUIRED
     )
@@ -94,4 +112,10 @@ it('keeps existing recognised sign-in failures unchanged', () => {
       'Google sign-in for Antigravity was not approved. Start sign-in again.'
     )
   }
+  const nearHeadTail = `${'x'.repeat(1000)} SUBSCRIPTION_REQUIRED\n${'z'.repeat(3450)}\n`.slice(
+    -4_000
+  )
+  expect(agyLoginFailure(nearHeadTail, { beforeLink: true, truncated: true })).toBe(
+    ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+  )
 })
