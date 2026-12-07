@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { guardRunningTerminalClose } from './running-terminal-close-guard'
@@ -10,13 +11,14 @@ const WORKSPACE = 'wt-1'
 const running = vi.hoisted(() => {
   const ptyIds = new Set<string>()
   /** When set, a probe of the whole workspace never answers, as with a stalled remote host. */
-  const stall = { workspace: false }
+  const stall = { workspace: false, idleRescan: false }
   return { ptyIds, stall }
 })
 
 vi.mock('./pty-running-work-probe', () => ({
   probePtyRunningWork: async (ptyIds: readonly string[]) =>
-    running.stall.workspace && ptyIds.length > 1
+    (running.stall.workspace && ptyIds.length > 1) ||
+    (running.stall.idleRescan && ptyIds.length === 1 && ptyIds[0] === 'pty-dev')
       ? new Promise<never>(() => {})
       : ptyIds.map((ptyId) => ({
           ptyId,
@@ -56,65 +58,116 @@ function seedWorkspace(): void {
   })
 }
 
-async function promptForClosingAgentTab() {
-  guardRunningTerminalClose({
-    terminalTabId: 'tab-agent',
-    worktreeId: WORKSPACE,
-    onClose: () => {}
-  })
-  await vi.waitFor(() => {
-    expect(
-      useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
-    ).not.toBeNull()
-  })
+function closeAgentTab(onClose: () => void = () => {}): void {
+  guardRunningTerminalClose({ terminalTabId: 'tab-agent', worktreeId: WORKSPACE, onClose })
+}
+
+function shownPrompt() {
   return useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
 }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
 
 afterEach(() => {
   vi.useRealTimers()
   running.stall.workspace = false
+  running.stall.idleRescan = false
   running.ptyIds.clear()
   useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 describe('guardRunningTerminalClose', () => {
-  it('does not offer sleeping the workspace when another tab runs work sleep would lose', async () => {
+  it('offers sleeping the workspace only while no other tab runs work sleep would lose', async () => {
     seedWorkspace()
     running.ptyIds.add('pty-agent')
     running.ptyIds.add('pty-dev')
 
-    const request = await promptForClosingAgentTab()
+    closeAgentTab()
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()).not.toBeNull()
+    expect(shownPrompt()?.canSleepInstead).toBeUndefined()
 
-    expect(request?.canSleepInstead).toBeUndefined()
+    useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
+    running.ptyIds.delete('pty-dev')
+    closeAgentTab()
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()?.canSleepInstead).toBe(true)
   })
 
-  it('offers sleeping the workspace when only resumable agents run in it', async () => {
+  it('offers Sleep without waiting on a second scan of idle terminals', async () => {
     seedWorkspace()
     running.ptyIds.add('pty-agent')
+    running.stall.idleRescan = true
 
-    const request = await promptForClosingAgentTab()
+    closeAgentTab()
+    await vi.runAllTimersAsync()
 
-    expect(request?.canSleepInstead).toBe(true)
+    expect(shownPrompt()?.canSleepInstead).toBe(true)
   })
 
   it('opens the prompt without Sleep when the workspace check does not answer in time', async () => {
-    vi.useFakeTimers()
     seedWorkspace()
     running.ptyIds.add('pty-agent')
     running.stall.workspace = true
 
-    guardRunningTerminalClose({
-      terminalTabId: 'tab-agent',
-      worktreeId: WORKSPACE,
-      onClose: () => {}
-    })
-    await vi.advanceTimersByTimeAsync(999)
-    expect(useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm).toBeNull()
-    await vi.advanceTimersByTimeAsync(1)
+    closeAgentTab()
+    await vi.runAllTimersAsync()
 
-    const request = useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
-    expect(request).not.toBeNull()
-    expect(request?.canSleepInstead).toBeUndefined()
+    expect(shownPrompt()).not.toBeNull()
+    expect(shownPrompt()?.canSleepInstead).toBeUndefined()
+  })
+
+  it('closes without asking when "Don\'t ask again" is chosen while the check runs', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    running.stall.workspace = true
+    let closed = false
+
+    closeAgentTab(() => {
+      closed = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/synthetic'),
+        skipCloseTerminalWithRunningProcessConfirm: true
+      }
+    })
+    await vi.runAllTimersAsync()
+
+    expect(shownPrompt()).toBeNull()
+    expect(closed).toBe(true)
+  })
+
+  it('does not ask about a tab that closed while the check ran', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    running.stall.workspace = true
+
+    closeAgentTab()
+    await vi.advanceTimersByTimeAsync(0)
+    useAppStore.setState({ ptyIdsByTabId: { 'tab-dev': ['pty-dev'] } })
+    await vi.runAllTimersAsync()
+
+    expect(shownPrompt()).toBeNull()
+  })
+
+  it('does not bring back a prompt the user cancelled when the tab was closed twice', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    running.stall.workspace = true
+
+    closeAgentTab()
+    await vi.advanceTimersByTimeAsync(500)
+    closeAgentTab()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(shownPrompt()).not.toBeNull()
+    useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
+    await vi.runAllTimersAsync()
+
+    expect(shownPrompt()).toBeNull()
   })
 })

@@ -38,10 +38,15 @@ function observedWorkspaceCanResume(
   )
 }
 
-/** Recheck every observed workspace terminal before the alternate action stops the workspace. */
+/**
+ * Recheck every observed workspace terminal before the alternate action stops the workspace.
+ * `rescanIdle: false` skips the second scan that proves idle terminals stayed idle; only the
+ * offer uses it, and the action itself always runs the full check.
+ */
 export async function revalidateTerminalCloseSleep(
   worktreeId: string,
-  terminalTabId: string
+  terminalTabId: string,
+  options: { rescanIdle?: boolean } = {}
 ): Promise<boolean> {
   const before = workspaceTerminalPtys(useAppStore.getState(), worktreeId, terminalTabId)
   const candidates = new Set([...before.values()].flat())
@@ -66,7 +71,7 @@ export async function revalidateTerminalCloseSleep(
     return false
   }
   const idle = [...candidates].filter((id) => !busy.has(id))
-  if (idle.length === 0) {
+  if (idle.length === 0 || options.rescanIdle === false) {
     return true
   }
   const finalIdle = await probePtyRunningWork(idle, {

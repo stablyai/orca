@@ -20,17 +20,24 @@ export type RunningTerminalCloseGuardOptions = {
 /** How long the prompt waits on the workspace check; past it, the prompt opens without Sleep. */
 const SLEEP_OFFER_CHECK_TIMEOUT_MS = 1_000
 
-/** Whether the workspace can sleep, or false once `timeoutMs` passes without an answer. */
+/** Whether the workspace can sleep, or false once SLEEP_OFFER_CHECK_TIMEOUT_MS passes without an answer. */
 function checkSleepOffer(worktreeId: string, terminalTabId: string): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), SLEEP_OFFER_CHECK_TIMEOUT_MS)
   })
   return Promise.race([
-    revalidateTerminalCloseSleep(worktreeId, terminalTabId).catch(() => false),
+    // One scan is enough to offer it: choosing Sleep runs the full check, idle re-scan included.
+    revalidateTerminalCloseSleep(worktreeId, terminalTabId, { rescanIdle: false }).catch(
+      () => false
+    ),
     timedOut
   ]).finally(() => clearTimeout(timer))
 }
+
+// Tabs whose close is still being checked, so a repeated close cannot bring back a prompt the
+// user already answered.
+const pendingCloseTabIds = new Set<string>()
 
 /** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
 export function shouldConfirmRunningTerminalClose(
@@ -65,6 +72,11 @@ export function guardRunningTerminalClose(params: {
     onClose()
     return
   }
+  if (pendingCloseTabIds.has(terminalTabId)) {
+    onCancel?.()
+    return
+  }
+  pendingCloseTabIds.add(terminalTabId)
 
   // Probe, timeout, and errors race; only the first decision may own the close.
   let decided = false
@@ -73,6 +85,7 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
+    pendingCloseTabIds.delete(terminalTabId)
     onClose()
   }
   let checkingSleep = false
@@ -90,6 +103,7 @@ export function guardRunningTerminalClose(params: {
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
     decided = true
+    pendingCloseTabIds.delete(terminalTabId)
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
     if (decided || checkingSleep) {
@@ -115,9 +129,22 @@ export function guardRunningTerminalClose(params: {
     void checkSleepOffer(worktreeId, terminalTabId)
       .then((canSleepInstead) => {
         checkingSleep = false
-        if (!decided) {
-          openPrompt(copyKind, canSleepInstead)
+        if (decided) {
+          return
         }
+        const latest = useAppStore.getState()
+        // The tab may have closed while the check ran; there is nothing left to ask about.
+        if (collectTabPtyIds(latest, terminalTabId).length === 0) {
+          decided = true
+          pendingCloseTabIds.delete(terminalTabId)
+          return
+        }
+        // "Don't ask again" may have been chosen on another prompt while this one waited.
+        if (latest.settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+          closeNow()
+          return
+        }
+        openPrompt(copyKind, canSleepInstead)
       })
       // Like the synchronous path, a thrown prompt falls through to the close.
       .catch(() => {
