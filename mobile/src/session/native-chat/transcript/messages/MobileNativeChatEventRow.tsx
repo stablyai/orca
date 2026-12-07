@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
 import {
@@ -151,36 +151,12 @@ export function MobileNativeChatEventRow({
           </MobileNativeChatEventIcon>
         </View>
         {words ? (
-          // Fills the row so the name's half is of the row, not of its words; the action follows them.
-          <View pointerEvents="box-none" style={styles.split}>
-            <Text
-              pointerEvents={toggles ? 'none' : 'auto'}
-              numberOfLines={1}
-              accessibilityLabel={[words.before, words.name, words.after].filter(Boolean).join(' ')}
-              style={[styles.words, styles.before, type]}
-            >
-              {words.before}
-            </Text>
-            <Text
-              aria-hidden
-              pointerEvents="none"
-              numberOfLines={1}
-              style={[styles.name, words.after ? styles.splitName : styles.after, type]}
-            >
-              {words.name}
-            </Text>
-            {words.after ? (
-              <Text
-                aria-hidden
-                pointerEvents="none"
-                numberOfLines={1}
-                style={[styles.words, styles.splitAfter, type]}
-              >
-                {words.after}
-              </Text>
-            ) : null}
-            {action ? <View style={[styles.action, line]}>{action}</View> : null}
-          </View>
+          <EventRowWords
+            words={words}
+            type={type}
+            toggles={toggles}
+            action={action ? <View style={[styles.action, line]}>{action}</View> : null}
+          />
         ) : (
           // box-none keeps a subtitle's own buttons tappable over the row's button.
           <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
@@ -216,6 +192,87 @@ export function MobileNativeChatEventRow({
         ) : null}
       </View>
       {toggles && open ? <View style={styles.details}>{details}</View> : null}
+    </View>
+  )
+}
+
+type EventRowWordsProps = {
+  words: { before: string; name: string; after?: string }
+  type: ReturnType<typeof mobileNativeChatEventRowType>
+  toggles: boolean
+  action: ReactNode
+}
+
+/** The name's width when the words overflow, as the desktop row shares it: name and subject split the room
+ *  left after the heading evenly, and one that needs less than half leaves the rest to the other. */
+function eventRowNameShare(name: number, after: number, room: number): number | undefined {
+  const gap = spacing.xs
+  if (name + gap + after <= room + 0.5) {
+    return undefined
+  }
+  const half = (room - gap) / 2
+  return name <= half ? name : after <= half ? room - gap - after : half
+}
+
+/** A row's words as heading · name · subject; the action follows them, the heading never shrinks. */
+function EventRowWords({ words, type, toggles, action }: EventRowWordsProps): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  // Full widths come from an unseen copy: React Native has no fit-content cap to share by.
+  const [size, setSize] = useState<{ name?: number; after?: number; room?: number }>({})
+  const measure =
+    (key: 'name' | 'after' | 'room') =>
+    (event: LayoutChangeEvent): void => {
+      // A point over a text's width, as the web reports it in whole pixels and would cut it.
+      const width = Math.ceil(event.nativeEvent.layout.width) + (key === 'room' ? 0 : 1)
+      setSize((last) => (last[key] === width ? last : { ...last, [key]: width }))
+    }
+  const share =
+    words.after && size.name !== undefined && size.after !== undefined && size.room !== undefined
+      ? eventRowNameShare(size.name, size.after, size.room)
+      : undefined
+  const nameShare =
+    share === undefined
+      ? styles.shrink
+      : // A cut name's ellipsis leaves room of its own, so it reaches half into the gap.
+        share < (size.name ?? 0)
+        ? { width: share + spacing.xxs, flexShrink: 0, marginRight: -spacing.xxs }
+        : { width: share, flexShrink: 0 }
+  return (
+    <View pointerEvents="box-none" style={styles.split}>
+      <Text
+        pointerEvents={toggles ? 'none' : 'auto'}
+        numberOfLines={1}
+        accessibilityLabel={[words.before, words.name, words.after].filter(Boolean).join(' ')}
+        style={[styles.words, styles.before, type]}
+      >
+        {words.before}
+      </Text>
+      {/* Overflowing, it already fills its room; growing keeps that room from following the cuts. */}
+      <View
+        pointerEvents="none"
+        style={[styles.shares, share !== undefined && styles.fill]}
+        onLayout={measure('room')}
+      >
+        <Text aria-hidden numberOfLines={1} style={[styles.name, nameShare, type]}>
+          {words.name}
+        </Text>
+        {words.after ? (
+          <Text aria-hidden numberOfLines={1} style={[styles.words, styles.shrink, type]}>
+            {words.after}
+          </Text>
+        ) : null}
+      </View>
+      {action}
+      {words.after ? (
+        <View aria-hidden pointerEvents="none" style={styles.measure}>
+          <Text onLayout={measure('name')} numberOfLines={1} style={[styles.name, type]}>
+            {words.name}
+          </Text>
+          <Text onLayout={measure('after')} numberOfLines={1} style={[styles.words, type]}>
+            {words.after}
+          </Text>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -256,8 +313,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Centred on the words and their subtitle, past the stack's minimum gap.
   trailing: { flexShrink: 0, alignSelf: 'center', marginLeft: spacing.xxs },
   name: { color: colors.textPrimary },
-  // As the desktop's row: the name gets at most half, so what follows it keeps the rest. A gap, not
-  // a space, since a line's edge spaces don't hold on every platform; the margin stands for the spacer.
+  // Fills the row, as the desktop's. A gap, not a space, since a line's edge spaces don't hold on every
+  // platform; the margin stands for the spacer.
   split: {
     flex: 1,
     minWidth: 0,
@@ -266,10 +323,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginRight: spacing.sm + spacing.xsm
   },
   before: { flexShrink: 0 },
-  // At most half the row; the subject's far larger shrink has it give way first, the name once it's gone.
-  splitName: { flexShrink: 1, minWidth: 0, maxWidth: '50%' },
-  after: { flexShrink: 1, minWidth: 0 },
-  splitAfter: { flexShrink: 1000, minWidth: 0 },
+  shares: { flexShrink: 1, minWidth: 0, flexDirection: 'row', gap: spacing.xs },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  fill: { flexGrow: 1 },
+  // Bounded by the row, which still tells whether a part needs more than half.
+  measure: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    opacity: 0,
+    overflow: 'hidden',
+    alignItems: 'flex-start'
+  },
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
