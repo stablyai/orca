@@ -65,14 +65,6 @@ export const BotChatsSeen = lazyZodSchema(() =>
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
-/** Stop persistent PR watching for one bot and pull request (`watch-pr --stop`). */
-export const BotPrWatchStop = lazyZodSchema(() =>
-  z.object({
-    botId: requiredString('Missing bot id'),
-    pr: requiredString('Missing pull request')
-  })
-)
-
 /** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
 export const BotChatReset = lazyZodSchema(() =>
   z.object({

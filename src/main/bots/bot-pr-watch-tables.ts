@@ -131,11 +131,8 @@ export class BotPrWatchTables {
     }
     return this.tx(() => {
       const cur = this.get(botId, key)
-      if (!cur || (isWatchTerminal(cur) && patch.pausedReason === 'manual_stop')) {
-        return cur
-      }
-      const vals = new Map(Object.entries(cur))
-      return entries.every(([k, v]) => vals.get(k) === v)
+      const vals = cur ? new Map(Object.entries(cur)) : null
+      return !cur || entries.every(([k, v]) => vals?.get(k) === v)
         ? cur
         : this.save({ ...cur, ...Object.fromEntries(entries) })
     })

@@ -132,9 +132,10 @@ export function NativeChatMessageList({
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
   const showPrWatchUpgradeTip = useAppStore((state) => shouldShowPrWatchUpgradeTip(state.settings))
+  const tipRows = structureMessages ?? rows
   const latestPrEventTipId = useMemo(
-    () => (showPrWatchUpgradeTip ? latestPullRequestEventMessageId(rows) : null),
-    [showPrWatchUpgradeTip, rows]
+    () => (showPrWatchUpgradeTip ? latestPullRequestEventMessageId(tipRows) : null),
+    [showPrWatchUpgradeTip, tipRows]
   )
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)

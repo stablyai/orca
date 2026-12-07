@@ -7,15 +7,13 @@ import {
   BotItemsLink,
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { BotPrWatchStop } from '../../../../shared/rpc-contract/bots-params'
-import { isWatchTerminal, normalizePrWatchSubject } from '../../../bots/bot-pr-watch-triggers'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
 } from '../../../bots/bot-item-dispatch-facts'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import { addItem } from './bots-items-add'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -271,37 +269,4 @@ function startersOf(
   )
 }
 
-const PR_WATCH_STOP = defineMethod({
-  name: 'bots.prWatch.stop',
-  permission: 'workspace',
-  share: 'not-shared',
-  params: BotPrWatchStop,
-  handler: async ({ botId, pr: rawPr }, { runtime }) => {
-    runtime.bots.assertEnabled()
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
-    if (!bot) {
-      throw new InvalidArgumentError(`Unknown bot: ${botId}`)
-    }
-    const pr = normalizePrWatchSubject(rawPr)
-    if (!pr) {
-      throw new InvalidArgumentError(`Invalid pull request: ${rawPr}`)
-    }
-    const store = await runtime.botItems.existingStore(false)
-    const row = store ? (await store.prWatchByPr(pr)).find((w) => w.botId === bot.id) : undefined
-    const stopped =
-      Boolean(store && row && !isWatchTerminal(row) && row.pausedReason !== 'manual_stop') &&
-      (
-        await store!.prWatchUpdate(bot.id, pr, {
-          pausedReason: 'manual_stop',
-          awaitingPush: false,
-          updatedAt: Date.now()
-        })
-      )?.pausedReason === 'manual_stop'
-    if (stopped) {
-      runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['items'] })
-    }
-    return { pr, botId: bot.id, stopped }
-  }
-})
-
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, PR_WATCH_STOP]
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]

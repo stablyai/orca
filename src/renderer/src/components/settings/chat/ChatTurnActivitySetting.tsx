@@ -1,23 +1,23 @@
 import { useSyncExternalStore } from 'react'
-import {
-  getProviderRuntimeSessionGeneration,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
+import { useProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { nativeChatShowsTurnDiffSummary } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
-  buildPrWatchSettingsPatch,
   DEFAULT_PR_WATCH_EVENTS,
   prWatchModeOf,
   shouldShowPrWatchUpgradeTip,
   type PrWatchEventToggleKey,
   type PrWatchMode,
-  type PrWatchSettings,
   type PrWatchSettingsPatch
 } from '../../../../../shared/settings/pr-watch-settings'
+import {
+  getPrWatchQueueDraft,
+  queuePrWatchUpdate,
+  subscribePrWatchQueue
+} from './pr-watch-update-queue'
 import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import {
@@ -73,40 +73,6 @@ export function PrWatchUpgradeTip({
   )
 }
 
-type PrWatchQueueEntry = { count: number; draft?: PrWatchSettings; chain: Promise<void> }
-const prWatchQueues = new Map<number, PrWatchQueueEntry>()
-const prWatchListeners = new Set<() => void>()
-const notifyPrWatchQueue = (): void => prWatchListeners.forEach((fn) => fn())
-const subscribePrWatchQueue = (fn: () => void): (() => void) => {
-  prWatchListeners.add(fn)
-  return () => prWatchListeners.delete(fn)
-}
-
-/** Chains PR-watch updates per runtime session generation across Settings and Chat remounts. */
-export function queuePrWatchUpdate(
-  current: PrWatchSettings | undefined,
-  patch: PrWatchSettingsPatch,
-  persist: (next: ReturnType<typeof buildPrWatchSettingsPatch>) => void | Promise<void>
-): PrWatchSettings {
-  const key = getProviderRuntimeSessionGeneration()
-  const q = prWatchQueues.get(key) ?? { count: 0, chain: Promise.resolve() }
-  const next = buildPrWatchSettingsPatch(q.count > 0 ? q.draft : current, patch)
-  q.count += 1
-  q.draft = next.prWatch
-  prWatchQueues.set(key, q)
-  notifyPrWatchQueue()
-  q.chain = q.chain
-    .catch(() => undefined)
-    .then(() => persist(next))
-    .finally(() => {
-      if ((q.count -= 1) <= 0) {
-        prWatchQueues.delete(key)
-        notifyPrWatchQueue()
-      }
-    })
-  return next.prWatch
-}
-
 /** 3-mode PR & CI updates setting (Wake agent / Show only / Off) with nested per-event switches. */
 function ChatPrWatchSetting({
   settings,
@@ -121,9 +87,8 @@ function ChatPrWatchSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const generation = useProviderRuntimeSessionGeneration()
-  const optimistic = useSyncExternalStore(
-    subscribePrWatchQueue,
-    () => prWatchQueues.get(generation)?.draft
+  const optimistic = useSyncExternalStore(subscribePrWatchQueue, () =>
+    getPrWatchQueueDraft(generation)
   )
   const effective = optimistic ?? settings.prWatch
   const mode = prWatchModeOf({ prWatch: effective })

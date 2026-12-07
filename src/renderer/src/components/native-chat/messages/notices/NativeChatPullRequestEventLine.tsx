@@ -21,10 +21,8 @@ import {
   shouldShowPrWatchUpgradeTip
 } from '../../../../../../shared/settings/pr-watch-settings'
 import { NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-ci-result-lines-setting-target'
-import {
-  PrWatchUpgradeTip,
-  queuePrWatchUpdate
-} from '../../../settings/chat/ChatTurnActivitySetting'
+import { PrWatchUpgradeTip } from '../../../settings/chat/ChatTurnActivitySetting'
+import { queuePrWatchUpdate } from '../../../settings/chat/pr-watch-update-queue'
 import { NativeChatCardHideButton } from '../disclosure/NativeChatCardHideButton'
 import { hideNativeChatCardKind } from '../disclosure/native-chat-card-kind-hidden-toast'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
