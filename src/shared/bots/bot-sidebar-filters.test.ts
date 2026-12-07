@@ -109,14 +109,21 @@ describe('Bot options saved and relayed values', () => {
     ])
   })
 
-  it('Hide popped-out bots drops bots owned by another window with no attention exception, keeping groups and main-owned bots', () => {
+  it('Hide popped-out bots drops bots and bot groups owned by another window with no attention exception, keeping main-owned bots and groups', () => {
     const entries = [
       bot('main-bot', 'local'),
       bot('popped-urgent', 'local'),
       bot('popped-remote', 'runtime:g16'),
-      group('group-room', 'local')
+      group('main-group', 'local'),
+      group('popped-group', 'local'),
+      group('popped-remote-group', 'runtime:g16')
     ]
-    const poppedOut = new Set(['popped-urgent', 'popped-remote', 'group-room'])
+    const poppedOut = new Set([
+      'popped-urgent',
+      'popped-remote',
+      'popped-group',
+      'popped-remote-group'
+    ])
     const isPoppedOut = (entry: Entry): boolean => poppedOut.has(entry.id)
 
     expect(DEFAULT_BOT_SIDEBAR_VIEW.hidePoppedOutBots).toBe(false)
@@ -132,16 +139,16 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView({ hidePoppedOutBots: true }).hidePoppedOutBots).toBe(true)
 
     const filtered = withoutPoppedOutBots(entries, hiding, isPoppedOut)
-    expect(ids(filtered)).toEqual(['main-bot', 'group-room'])
+    expect(ids(filtered)).toEqual(['main-bot', 'main-group'])
     // Even if popped-urgent needs attention, arranging the filtered entries never brings it back.
     expect(
       ids(
         arrangeBotSidebarEntries(filtered, hiding, (entry) => ({
           asleep: false,
-          needsYou: entry.id === 'popped-urgent',
+          needsYou: entry.id === 'popped-urgent' || entry.id === 'popped-group',
           activityAt: 1000
         }))
       )
-    ).toEqual(['main-bot', 'group-room'])
+    ).toEqual(['main-bot', 'main-group'])
   })
 })
