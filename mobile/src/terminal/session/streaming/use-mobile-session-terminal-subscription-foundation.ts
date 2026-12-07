@@ -1,4 +1,6 @@
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback, useLayoutEffect, useState } from 'react'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { useSessionRouteRequest } from '../../../session/use-session-route-request'
 import type { MobileSessionNativeChatDictationModel } from '../../../session/use-mobile-session-native-chat-dictation'
 import { TerminalResumeState } from './terminal-stream-resume'
 
@@ -6,6 +8,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   scope: MobileSessionNativeChatDictationModel
 ) {
   const {
+    hostId,
+    worktreeId,
     setCoveredStreamRevision,
     setTerminalKeyboardMetrics,
     terminalCwdRef,
@@ -25,8 +29,24 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease
   } = scope
   const [terminalResume] = useState(() => new TerminalResumeState())
-  // True once per workspace route open until the first active tab snapshot lands.
-  const awaitingInitialRouteOpenRef = useRef(true)
+  const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
+  // Armed only by a one-shot route open param so reclaimed-page remounts stay passive.
+  const awaitingInitialRouteOpenRef = useRef(false)
+  const consumedOpenIntentRef = useRef<typeof openIntentRequest>(null)
+  const routeScopeRef = useRef(`${hostId}\0${worktreeId}`)
+  useLayoutEffect(() => {
+    const nextScope = `${hostId}\0${worktreeId}`
+    if (routeScopeRef.current !== nextScope) {
+      routeScopeRef.current = nextScope
+      awaitingInitialRouteOpenRef.current = false
+    }
+    if (openIntentRequest && openIntentRequest !== consumedOpenIntentRef.current) {
+      consumedOpenIntentRef.current = openIntentRequest
+      if (openIntentRequest.value !== '') {
+        awaitingInitialRouteOpenRef.current = true
+      }
+    }
+  }, [hostId, openIntentRequest, worktreeId])
   const getTerminalRef = useCallback((handle: string | null) => {
     return handle ? terminalRefs.current.get(handle) : undefined
   }, [])

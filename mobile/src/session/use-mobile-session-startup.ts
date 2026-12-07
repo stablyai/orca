@@ -45,7 +45,6 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     clearDelayedActionTimers,
     showToast,
     clearTerminalCache,
-    awaitingInitialRouteOpenRef,
     setSplitTerminalHandles,
     terminalPaneViewportsRef,
     fetchTerminals,
@@ -57,9 +56,6 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     sessionTabActionSheetKeyboardHideSubRef.current?.remove()
     sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
-    if (awaitingInitialRouteOpenRef) {
-      awaitingInitialRouteOpenRef.current = true
-    }
     setSplitTerminalHandles(null)
     terminalPaneViewportsRef.current.clear()
     activeHandleRef.current = null
@@ -115,7 +111,6 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     clearDelayedActionTimers,
     clearPendingLiveInputCommit,
     clearTerminalCache,
-    awaitingInitialRouteOpenRef,
     setSplitTerminalHandles,
     terminalPaneViewportsRef,
     readLastSessionTabs,

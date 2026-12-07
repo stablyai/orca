@@ -48,20 +48,7 @@ export function useReconcileVisibleTerminalSubscriptions(
       }
     }
     if (connState === 'connected') {
-      for (const handle of visible) {
-        subscribeToTerminal(handle)
-      }
+      visible.forEach((handle) => subscribeToTerminal(handle))
     }
-  }, [
-    visibleKey,
-    connState,
-    explicitOpenHandlesRef,
-    pendingSelectionRef,
-    routeShownRef,
-    subscribeToTerminal,
-    terminalResume,
-    terminalUnsubsRef,
-    unsubscribeTerminal,
-    visibleTerminalHandlesRef
-  ])
+  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 }

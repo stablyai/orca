@@ -82,8 +82,7 @@ export class MobileRelayRpcStreams {
       method,
       params,
       listener,
-      subscribeOptions?.envelope,
-      subscribeOptions?.onSent
+      subscribeOptions?.envelope
     )
     if (subscribeOptions?.onBinaryFrame) {
       this.binaryListeners.set(id, subscribeOptions.onBinaryFrame)

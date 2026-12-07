@@ -10,6 +10,7 @@ import type {
 } from './rpc-client-stream-request'
 import {
   buildRequestStreamUnsubscribe,
+  isTerminalSubscribedAck,
   stripTerminalSubscribeIntentForReplay,
   updateTerminalSubscriptionViewport
 } from './rpc-client-terminal-subscription'
@@ -207,6 +208,9 @@ export class RpcClientStreamRegistry {
         this.activeBrowserRequestId = response.id
       }
     }
+    if (isTerminalSubscribedAck(result)) {
+      stripTerminalSubscribeIntentForReplay(stream)
+    }
     if (isTerminalSubscribedResult(result) && stream.listener) {
       this.terminalRouter.register(response.id, result.streamId, stream.listener)
     }
@@ -280,12 +284,7 @@ export class RpcClientStreamRegistry {
 
   private send(id: string, stream: StreamRequest): boolean {
     const { method, params, envelope } = stream
-    const sent = this.options.sendFrame({ id, method, params, envelope })
-    if (sent) {
-      stripTerminalSubscribeIntentForReplay(stream)
-      stream.onSent?.()
-    }
-    return sent
+    return this.options.sendFrame({ id, method, params, envelope })
   }
 
   private remove(id: string): void {

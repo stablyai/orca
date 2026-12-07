@@ -4,7 +4,10 @@ import type { ConnectionState } from './connection-state'
 import { createStableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { RpcClientStreamRegistry } from '../rpc/rpc-client-stream-registry'
-import { createExplicitOpenIntentTracker } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import {
+  createExplicitOpenIntentTracker,
+  subscribeMobileTerminalSafely
+} from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 function createDirectSession(state: ConnectionState, sendOk = true) {
   let nextSeq = 0
@@ -12,17 +15,11 @@ function createDirectSession(state: ConnectionState, sendOk = true) {
   const registry = new RpcClientStreamRegistry({
     getState: () => state,
     nextId: () => `req-${++nextSeq}`,
-    sendFrame: (payload) => {
-      if (sendOk) {
-        sentFrames.push(payload)
-      }
-      return sendOk
-    }
+    sendFrame: (payload) => (sendOk ? (sentFrames.push(payload), true) : false)
   })
   const client: RpcClient = {
     sendRequest: vi.fn(async () => ({ id: '0', ok: true as const, result: {} })),
-    subscribe: (method, params, onData, options) =>
-      registry.subscribe(method, params, onData, options),
+    subscribe: (method, params, onData, opts) => registry.subscribe(method, params, onData, opts),
     updateTerminalSubscriptionViewport: vi.fn(),
     getState: () => state,
     getReconnectAttempt: () => 0,
@@ -31,70 +28,83 @@ function createDirectSession(state: ConnectionState, sendOk = true) {
     notifyForeground: vi.fn(),
     close: vi.fn()
   }
-  return { client, registry, sentFrames }
+  const ack = (streamId: number | null = 1) =>
+    registry.handleResponse({
+      id: sentFrames.at(-1)!.id,
+      ok: true,
+      streaming: true,
+      result: { type: 'subscribed', streamId }
+    })
+  const replay = () => (registry.markForReplay(), registry.replayAfterAuthentication())
+  return { client, sentFrames, ack, replay }
 }
 
 function subscribeExplicit(
   logical: RpcClient,
-  explicitOpenHandles: Set<string>,
+  handles: Set<string>,
+  covered = false,
   ptyId = 'pty-1'
-): void {
-  const tracker = createExplicitOpenIntentTracker(explicitOpenHandles, ptyId, false)
-  logical.subscribe(
-    'terminal.subscribe',
+) {
+  const tracker = createExplicitOpenIntentTracker(handles, ptyId, covered)
+  subscribeMobileTerminalSafely(
+    logical,
     {
       terminal: ptyId,
       client: { id: 'phone-1', type: 'mobile' },
-      viewport: { cols: 48, rows: 24 },
-      intent: 'user'
+      ...(covered ? {} : { viewport: { cols: 48, rows: 24 } })
     },
     () => {},
-    { onSent: tracker.markSent }
+    () => {},
+    tracker
   )
 }
 
 describe('terminal.subscribe explicit-open intent replay stripping', () => {
-  it('strips intent: user after the first wire write so reconnect and migration replays stay passive', async () => {
+  it('preserves intent: user across unacknowledged replays and strips it after host subscribed ack', async () => {
     const session1 = createDirectSession('connected')
     const logical = createStableLogicalRpcClient(session1.client, 'lan')
-    const explicitOpenHandles = new Set<string>(['pty-1'])
+    const explicitOpenHandles = new Set(['pty-1'])
     subscribeExplicit(logical, explicitOpenHandles)
-
-    expect(session1.sentFrames).toHaveLength(1)
     expect(session1.sentFrames[0]?.params).toMatchObject({ intent: 'user' })
-    expect(explicitOpenHandles.has('pty-1')).toBe(false)
+    expect(explicitOpenHandles.has('pty-1')).toBe(true)
 
-    // Same-socket reconnect replay must omit intent.
-    session1.registry.markForReplay()
-    session1.registry.replayAfterAuthentication()
-    expect(session1.sentFrames).toHaveLength(2)
-    expect(session1.sentFrames[1]?.params).not.toHaveProperty('intent')
-
-    // Path migration replay must also omit intent.
+    // Reconnect and path migration before host ack keep intent: user.
+    session1.replay()
+    expect(session1.sentFrames[1]?.params).toMatchObject({ intent: 'user' })
     const session2 = createDirectSession('connected')
     await logical.migrateTo(session2.client, 'tailscale')
-    expect(session2.sentFrames).toHaveLength(1)
-    expect(session2.sentFrames[0]?.params).not.toHaveProperty('intent')
+    expect(session2.sentFrames[0]?.params).toMatchObject({ intent: 'user' })
+    expect(explicitOpenHandles.has('pty-1')).toBe(true)
+
+    // Once host acknowledges subscribed, intent clears and subsequent replays stay passive.
+    session2.ack(1)
+    expect(explicitOpenHandles.has('pty-1')).toBe(false)
+    session2.replay()
+    expect(session2.sentFrames[1]?.params).not.toHaveProperty('intent')
+    const session3 = createDirectSession('connected')
+    await logical.migrateTo(session3.client, 'relay')
+    expect(session3.sentFrames[0]?.params).not.toHaveProperty('intent')
   })
 
-  it('sends intent: user on first wire write after migrating a queued subscribe, then strips subsequent replays', async () => {
-    const explicitOpenHandles = new Set<string>(['pty-1'])
+  it('sends intent: user after migrating a queued subscribe and drops latent intent on covered lease ack', async () => {
+    const explicitOpenHandles = new Set(['pty-1', 'pty-chat'])
     const reconnecting = createDirectSession('reconnecting', false)
     const logical = createStableLogicalRpcClient(reconnecting.client, 'lan')
     subscribeExplicit(logical, explicitOpenHandles)
-
     expect(reconnecting.sentFrames).toHaveLength(0)
-    expect(explicitOpenHandles.has('pty-1')).toBe(true)
 
     const connected = createDirectSession('connected')
     await logical.migrateTo(connected.client, 'tailscale')
-    expect(connected.sentFrames).toHaveLength(1)
     expect(connected.sentFrames[0]?.params).toMatchObject({ intent: 'user' })
+    connected.ack(2)
     expect(explicitOpenHandles.has('pty-1')).toBe(false)
-
-    connected.registry.markForReplay()
-    connected.registry.replayAfterAuthentication()
-    expect(connected.sentFrames).toHaveLength(2)
+    connected.replay()
     expect(connected.sentFrames[1]?.params).not.toHaveProperty('intent')
+
+    // A chat-covered lease never sends intent and drops latent intent once acknowledged.
+    subscribeExplicit(logical, explicitOpenHandles, true, 'pty-chat')
+    expect(connected.sentFrames.at(-1)?.params).not.toHaveProperty('intent')
+    connected.ack(null)
+    expect(explicitOpenHandles.has('pty-chat')).toBe(false)
   })
 })

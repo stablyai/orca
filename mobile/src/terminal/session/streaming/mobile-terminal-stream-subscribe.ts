@@ -1,4 +1,6 @@
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { isTerminalSubscribedAck } from '../../../transport/rpc/rpc-client-terminal-subscription'
+import { isTerminalCoveredByNativeChat } from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   pendingSelectionHandle,
   withoutPendingHandle,
@@ -13,13 +15,13 @@ export type MobileTerminalSubscribeOptions = {
 
 export type ExplicitOpenIntentTracker = {
   userOpenIntent: boolean
-  markSent: () => void
-  restoreIfUnsent: () => void
+  markAcknowledged: () => void
+  restoreIfUnacknowledged: () => void
 }
 
 export function noteExplicitTerminalOpen(
   scope: {
-    explicitOpenHandlesRef?: { current: Set<string> }
+    explicitOpenHandlesRef: { current: Set<string> }
     terminalUnsubsRef: { current: ReadonlyMap<string, unknown> }
     subscribingHandlesRef: { current: ReadonlySet<string> }
     leaseOnlyHandlesRef: { current: ReadonlySet<string> }
@@ -33,7 +35,7 @@ export function noteExplicitTerminalOpen(
       (!scope.terminalUnsubsRef.current.has(handle) &&
         !scope.subscribingHandlesRef.current.has(handle)))
   ) {
-    scope.explicitOpenHandlesRef?.current.add(handle)
+    scope.explicitOpenHandlesRef.current.add(handle)
   }
 }
 
@@ -73,8 +75,8 @@ export function applyActiveTabTerminalSelection(args: {
   subscribeToTerminal: (handle: string, options?: MobileTerminalSubscribeOptions) => void
 }): void {
   const { scope, active, followsHost, pendingHandle, pendingTabId } = args
-  const isInitialRouteOpen = scope.awaitingInitialRouteOpenRef?.current ?? false
-  if (scope.awaitingInitialRouteOpenRef) {
+  const isInitialRouteOpen = !followsHost && (scope.awaitingInitialRouteOpenRef?.current ?? false)
+  if (!followsHost && scope.awaitingInitialRouteOpenRef) {
     scope.awaitingInitialRouteOpenRef.current = false
   }
   const nextHandle =
@@ -102,20 +104,26 @@ export function applyActiveTabTerminalSelection(args: {
 export function createExplicitOpenIntentTracker(
   explicitOpenHandles: Set<string>,
   handle: string,
-  covered: boolean
+  covered: boolean,
+  isStillCovered?: () => boolean
 ): ExplicitOpenIntentTracker {
-  const userOpenIntent = !covered && explicitOpenHandles.has(handle)
-  let sent = false
+  const hadIntent = explicitOpenHandles.has(handle)
+  const userOpenIntent = !covered && hadIntent
+  let acknowledged = false
   return {
     userOpenIntent,
-    markSent() {
-      if (userOpenIntent && !sent) {
-        sent = true
+    markAcknowledged() {
+      if (acknowledged) {
+        return
+      }
+      acknowledged = true
+      // Drop latent explicit intent once a chat-covered lease is confirmed under a committed chat view.
+      if (userOpenIntent || (covered && hadIntent && (isStillCovered?.() ?? true))) {
         explicitOpenHandles.delete(handle)
       }
     },
-    restoreIfUnsent() {
-      if (userOpenIntent && !sent) {
+    restoreIfUnacknowledged() {
+      if (userOpenIntent && !acknowledged) {
         explicitOpenHandles.add(handle)
       }
     }
@@ -128,6 +136,8 @@ export function armMobileTerminalSubscription(
     leaseOnlyHandlesRef: { current: Set<string> }
     subscribeSeqRef: { current: Map<string, number> }
     explicitOpenHandlesRef: { current: Set<string> }
+    showNativeChatRef: { current: boolean }
+    activeHandleRef: { current: string | null }
     getTerminalRef: (handle: string | null) => TerminalWebViewHandle | undefined
     scheduleDelayedAction: (fn: () => void, ms: number) => void
   },
@@ -143,18 +153,26 @@ export function armMobileTerminalSubscription(
   }
   const seq = (scope.subscribeSeqRef.current.get(handle) ?? 0) + 1
   scope.subscribeSeqRef.current.set(handle, seq)
+  let lifetime!: ReturnType<typeof createMobileTerminalStreamLifetime>
   const explicitOpenIntent = createExplicitOpenIntentTracker(
     scope.explicitOpenHandlesRef.current,
     handle,
-    covered
+    covered,
+    () =>
+      lifetime.isCurrent() &&
+      isTerminalCoveredByNativeChat(
+        scope.showNativeChatRef.current,
+        scope.activeHandleRef.current,
+        handle
+      )
   )
-  const lifetime = createMobileTerminalStreamLifetime({
+  lifetime = createMobileTerminalStreamLifetime({
     isSubscriptionCurrent: () => scope.subscribeSeqRef.current.get(handle) === seq,
     currentTerminal: () => scope.getTerminalRef(handle),
     scheduleDelayedAction: scope.scheduleDelayedAction,
     onEnd: () => {
       onEnd()
-      explicitOpenIntent.restoreIfUnsent()
+      explicitOpenIntent.restoreIfUnacknowledged()
     }
   })
   return { seq, explicitOpenIntent, lifetime }
@@ -209,24 +227,14 @@ export function subscribeMobileTerminalSafely(
   const requestParams = intent?.userOpenIntent ? { ...params, intent: 'user' as const } : params
   const handleData: Parameters<RpcClient['subscribe']>[2] = intent
     ? (result) => {
-        if (
-          typeof result === 'object' &&
-          result !== null &&
-          'type' in result &&
-          result.type === 'subscribed'
-        ) {
-          intent.markSent()
+        if (isTerminalSubscribedAck(result)) {
+          intent.markAcknowledged()
         }
         onData(result)
       }
     : onData
   try {
-    return client.subscribe(
-      'terminal.subscribe',
-      requestParams,
-      handleData,
-      intent ? { onSent: intent.markSent } : undefined
-    )
+    return client.subscribe('terminal.subscribe', requestParams, handleData)
   } catch {
     // Synchronous subscribe failures still need to release the subscribing marker.
     onSynchronousError()

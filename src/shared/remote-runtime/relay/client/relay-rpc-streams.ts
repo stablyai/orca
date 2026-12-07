@@ -104,8 +104,7 @@ export class RelayRpcStreams<TEnvelope = Record<string, unknown>> {
     method: string,
     params: unknown,
     listener: (result: unknown) => void,
-    envelope?: TEnvelope,
-    onSent?: () => void
+    envelope?: TEnvelope
   ): { id: string; release: () => void } {
     const id = this.options.nextId()
     const stream: RelayStream<TEnvelope> = {
@@ -122,9 +121,7 @@ export class RelayRpcStreams<TEnvelope = Record<string, unknown>> {
       .then(() => {
         if (!stream.cancelled) {
           stream.sendOrder = ++this.sendCount
-          if (this.options.sendFrame({ id, method, params: stream.params, envelope })) {
-            onSent?.()
-          } else {
+          if (!this.options.sendFrame({ id, method, params: stream.params, envelope })) {
             this.fail(id, stream, 'Connection interrupted')
           }
         }

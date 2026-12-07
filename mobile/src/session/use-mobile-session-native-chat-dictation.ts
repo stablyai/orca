@@ -46,33 +46,22 @@ export function useMobileSessionNativeChatDictation(
     showToast,
     resetLiveInputFocus
   } = scope
-  const handleSelectTerminalView = useCallback(
-    (tabId: string) => {
-      const tab = sessionTabsRef.current.find((entry) => entry.id === tabId)
-      const handle =
-        tab?.type === 'terminal' && typeof tab.terminal === 'string'
-          ? tab.terminal
-          : tabId === activeSessionTabIdRef.current
-            ? activeHandleRef.current
-            : null
-      if (handle) {
-        noteExplicitTerminalOpen(
-          { explicitOpenHandlesRef, terminalUnsubsRef, subscribingHandlesRef, leaseOnlyHandlesRef },
-          handle,
-          { intent: 'user' }
-        )
-      }
-    },
-    [
-      activeHandleRef,
-      activeSessionTabIdRef,
-      explicitOpenHandlesRef,
-      leaseOnlyHandlesRef,
-      sessionTabsRef,
-      subscribingHandlesRef,
-      terminalUnsubsRef
-    ]
-  )
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const tab = sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const handle =
+      tab?.type === 'terminal' && typeof tab.terminal === 'string'
+        ? tab.terminal
+        : tabId === activeSessionTabIdRef.current
+          ? activeHandleRef.current
+          : null
+    if (handle) {
+      noteExplicitTerminalOpen(
+        { explicitOpenHandlesRef, terminalUnsubsRef, subscribingHandlesRef, leaseOnlyHandlesRef },
+        handle,
+        { intent: 'user' }
+      )
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,

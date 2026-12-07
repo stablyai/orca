@@ -35,7 +35,16 @@ export function updateTerminalSubscriptionViewport(
   }
 }
 
-/** Strip one-shot user-open intent once written so transport replays stay passive. */
+export function isTerminalSubscribedAck(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    'type' in result &&
+    result.type === 'subscribed'
+  )
+}
+
+/** Strip one-shot user-open intent once acknowledged so transport replays stay passive. */
 export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamRequest): void {
   if (
     stream.method !== 'terminal.subscribe' ||
@@ -51,7 +60,7 @@ export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamReque
   )
 }
 
-/** Attach a logical subscription record to a physical session and strip one-shot open intent once written. */
+/** Attach a logical subscription record to a physical session and strip one-shot open intent on host ack. */
 export function attachLogicalSubscription<
   T extends MutableStreamRequest & {
     listener: (result: unknown) => void
@@ -63,16 +72,13 @@ export function attachLogicalSubscription<
     record.params,
     (result) => {
       if (isCurrent()) {
+        if (isTerminalSubscribedAck(result)) {
+          stripTerminalSubscribeIntentForReplay(record)
+        }
         record.listener(result)
       }
     },
-    {
-      ...record.options,
-      onSent: () => {
-        stripTerminalSubscribeIntentForReplay(record)
-        record.options?.onSent?.()
-      }
-    }
+    record.options
   )
 }
 

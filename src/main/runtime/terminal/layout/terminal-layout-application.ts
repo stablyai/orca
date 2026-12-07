@@ -175,9 +175,6 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
-    if (mode === 'auto') {
-      this.desktopRestoreEpochByPty.delete(ptyId)
-    }
     if (mode === this.getDefaultMobileDisplayMode(ptyId)) {
       this.mobileDisplayModes.delete(ptyId)
     } else {
@@ -186,29 +183,14 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   // Pin desktop mode across passive mobile resubscribes without downgrading an explicit mobile desktop pin (#28487).
-  protected holdMobileDisplayModeForDesktopRestore(ptyId: string, trackEpoch = true): number {
-    const epoch = ++this.nextDesktopRestoreEpoch
-    if (trackEpoch) {
-      this.desktopRestoreEpochByPty.set(ptyId, epoch)
-    } else {
-      this.desktopRestoreEpochByPty.delete(ptyId)
-    }
+  protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
     if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
       this.mobileDisplayModes.delete(ptyId)
-      return epoch
+      return
     }
     if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
       this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
     }
-    return epoch
-  }
-
-  protected completeDesktopRestoreReclaim(ptyId: string, epoch: number): boolean {
-    if (this.desktopRestoreEpochByPty.get(ptyId) !== epoch) {
-      return false
-    }
-    this.desktopRestoreEpochByPty.delete(ptyId)
-    return true
   }
 
   protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): void {
@@ -216,7 +198,6 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       return
     }
     this.mobileDisplayModes.delete(ptyId)
-    this.desktopRestoreEpochByPty.delete(ptyId)
   }
 
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
