@@ -22779,6 +22779,7 @@
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
         "waitingFor": "Aguardando {{agent}}…",
+        "sendingTo": "Enviando para {{agent}}…",
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",

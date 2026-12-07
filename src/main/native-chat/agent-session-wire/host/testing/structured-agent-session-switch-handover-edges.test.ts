@@ -325,7 +325,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     }
   })
 
-  it('switching back to fromProvider on a different account still tombstones the unaccepted switch divider', async () => {
+  it('switching back to fromProvider on a different account appends a divider back', async () => {
     const claudeAccountB = {
       variable: 'CLAUDE_CONFIG_DIR',
       path: '/private-fixture/claude-b'
@@ -359,7 +359,10 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(back).toMatchObject({ ok: true, value: { submission: {} } })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(await listDividers(current)).toHaveLength(0)
+    expect((await listDividers(current)).map((item) => item.body)).toMatchObject([
+      { harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' } },
+      { harnessSwitch: { fromAgent: 'codex', toAgent: 'claude' } }
+    ])
   })
 
   it('gate-off skips custody checks while gate-on queues picked sends when work is owed', async () => {
