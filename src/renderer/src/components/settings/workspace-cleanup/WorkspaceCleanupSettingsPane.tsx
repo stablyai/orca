@@ -23,6 +23,7 @@ import { useWorkspaceCleanupHostRules } from './use-workspace-cleanup-host-rules
 import { useWorkspaceCleanupHostActivity } from './use-workspace-cleanup-host-activity'
 import { WorkspaceCleanupAutomaticSection } from './workspace-cleanup-automatic-section'
 import { WorkspaceCleanupManualSection } from './workspace-cleanup-manual-section'
+import { WorkspaceCleanupDeletedSection } from './workspace-cleanup-deleted-section'
 import { WorkspaceCleanupActivitySection } from './workspace-cleanup-activity-section'
 import { WorkspaceCleanupProtectionSection } from './workspace-cleanup-protection-section'
 import { newRemovals, summarizeMatches } from './workspace-cleanup-preview-matches'
@@ -341,6 +342,7 @@ export function WorkspaceCleanupSettingsPane({
   }
 
   const showManual = matchesSettingsSearch(query, [search.review])
+  const showRecentlyDeleted = matchesSettingsSearch(query, [search.recentlyDeleted])
   const showRuleRows = matchesSettingsSearch(query, [
     search.merged,
     search.unchanged,
@@ -391,6 +393,9 @@ export function WorkspaceCleanupSettingsPane({
   return (
     <>
       {showManual ? <WorkspaceCleanupManualSection /> : null}
+      {showRecentlyDeleted && settings ? (
+        <WorkspaceCleanupDeletedSection settings={settings} updateSettings={updateSettings} />
+      ) : null}
       <WorkspaceCleanupAutomaticSection
         anyRuleOn={anyRuleOn}
         report={report}
