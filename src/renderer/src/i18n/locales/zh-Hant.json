@@ -2349,7 +2349,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 已設定。請在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），讓 Orca 只將你的權杖傳送至你的 Gitea 主機。",
-        "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。"
+        "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。",
+        "invalidServerUrl": "請輸入有效的 http:// 或 https:// Gitea 伺服器 URL。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 伺服器 URL",
+        "saveServerUrl": "儲存",
+        "saveFailed": "無法儲存 Gitea 伺服器 URL。",
+        "envOverrideNotice": "此環境已設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>，將覆寫設定中儲存的 URL。",
+        "remoteHostUnsupported": "請更新此主機上的 Orca 或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以設定 Gitea 伺服器 URL。",
+        "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
+        "retryLoad": "重試"
       }
     }
   },
@@ -26037,17 +26046,7 @@
       "addEmoji": "新增表情符號",
       "addEmojiTooltip": "新增表情符號（或輸入 :）",
       "noEmojiFound": "找不到表情符號",
-      "labels": "標籤：{{labels}}",
-      "peek": {
-        "closed": "已關閉",
-        "open": "開啟中",
-        "merged": "已合併",
-        "draft": "草稿",
-        "failing": "失敗",
-        "running": "待處理",
-        "cancelled": "已取消",
-        "passing": "通過"
-      }
+      "labels": "標籤：{{labels}}"
     },
     "attachments": {
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
@@ -29142,8 +29141,6 @@
         "note": "此連結僅可使用一次。請在開啟連結的裝置上用你自己的 Slack 帳戶登入；Orca Cloud 會將核准結果傳回 {{host}}。",
         "noteUntilHere": "此連結僅可使用一次，有效期限為 {{time}}。請在開啟連結的裝置上用你自己的 Slack 帳戶登入。",
         "noteHere": "此連結僅可使用一次。請在開啟連結的裝置上用你自己的 Slack 帳戶登入。",
-        "openOn": "在 {{host}} 上開啟 Slack",
-        "otherDevice": "在其他裝置上核准",
         "linkLabel": "Slack 核准連結",
         "copied": "已複製"
       }

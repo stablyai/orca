@@ -3327,7 +3327,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está definido. Insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que o Orca envie seu token apenas ao seu host do Gitea.",
-        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Insira uma URL válida de servidor Gitea com http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL do servidor Gitea",
+        "saveServerUrl": "Salvar",
+        "saveFailed": "Falha ao salvar a URL do servidor Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> está definida neste ambiente e substitui a URL salva em Configurações.",
+        "remoteHostUnsupported": "Atualize o Orca neste host ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para configurar a URL do servidor Gitea.",
+        "loadFailed": "Não foi possível carregar a URL do servidor Gitea salva para este host.",
+        "retryLoad": "Tentar novamente"
       }
     }
   },
@@ -26853,16 +26862,6 @@
       "linkedCount_other": "{{count}} vinculados",
       "linkedCount_many": "{{count}} vinculados",
       "labels": "Rótulos: {{labels}}",
-      "peek": {
-        "closed": "fechado",
-        "open": "aberto",
-        "merged": "com merge",
-        "draft": "rascunho",
-        "failing": "falhando",
-        "running": "pendente",
-        "cancelled": "cancelado",
-        "passing": "com sucesso"
-      },
       "addEmoji": "Adicionar emoji",
       "addEmojiTooltip": "Adicione emoji (ou digite :)",
       "noEmojiFound": "Nenhum emoji encontrado"
@@ -30431,8 +30430,6 @@
         "note": "Funciona uma vez. Entre no Slack com a sua própria conta lá; o Orca Cloud repassa a aprovação para {{host}}.",
         "noteUntilHere": "Funciona uma vez, até {{time}}. Entre no Slack com a sua própria conta lá.",
         "noteHere": "Funciona uma vez. Entre no Slack com a sua própria conta lá.",
-        "openOn": "Abrir o Slack em {{host}}",
-        "otherDevice": "Aprovar em outro dispositivo",
         "linkLabel": "Link de aprovação do Slack",
         "copied": "Copiado"
       },

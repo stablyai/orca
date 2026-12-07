@@ -15,6 +15,7 @@ import {
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
@@ -25,6 +26,8 @@ export type WorkerWorktreeCreationTarget = {
   parentFolderWorkspace?: WorkspaceKey
   /** The paired coordinator's own workspace, on its machine. */
   crossStoreParent?: CrossStoreParentRef
+  /** Durable bot owner passed by the paired coordinator for this worker's workspace. */
+  botOwner?: WorkspaceBotOwner
 }
 
 export async function resolveWorkerWorktreeCreationTarget(args: {
@@ -33,11 +36,13 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   repo?: string
   callerWorktreeId: string
   crossStoreParent?: CrossStoreParentRef
+  botOwner?: WorkspaceBotOwner
 }): Promise<WorkerWorktreeCreationTarget> {
   const { requestedWorktree, repo } = args
+  const botOwner = args.botOwner ? { botOwner: { ...args.botOwner, how: 'created' as const } } : {}
   // An explicit repo is all a top-level worktree needs, so callers outside a worktree can use it.
   if (requestedWorktree === 'new-top-level' && repo) {
-    return { repoSelector: repo }
+    return { repoSelector: repo, ...botOwner }
   }
   // Its parent is on another machine, so the destination repo here is explicit.
   if (requestedWorktree === 'new-child' && args.crossStoreParent) {
@@ -47,7 +52,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
         '--worktree new-child on a paired server needs --repo <selector> naming the repo there.'
       )
     }
-    return { repoSelector: repo, crossStoreParent: args.crossStoreParent }
+    return { repoSelector: repo, crossStoreParent: args.crossStoreParent, ...botOwner }
   }
   const caller = parseWorkspaceKey(args.callerWorktreeId)
   if (caller?.type === 'folder') {
@@ -185,6 +190,7 @@ export async function createWorkerWorktree(args: {
         }
       : {}),
     activate: false,
+    ...(target.botOwner ? { botOwner: target.botOwner } : {}),
     lineage: target.crossStoreParent
       ? {
           crossStoreParent: target.crossStoreParent,
