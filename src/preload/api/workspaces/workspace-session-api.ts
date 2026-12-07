@@ -56,6 +56,8 @@ export type WorkspaceSessionApi = {
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
     flush: () => Promise<void>
+    /** Release main's pending runtime move-in rehydration barrier after retries exhaust. */
+    releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

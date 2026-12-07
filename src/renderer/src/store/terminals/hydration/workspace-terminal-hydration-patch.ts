@@ -211,10 +211,12 @@ export function targetScopedWorkspaceHydrationPatch(
     },
     // Already fell back to live state; tab-keyed tombstones cannot use workspace-key replacement.
     closedTerminalTabTombstonesByTabId: hydrated.closedTerminalTabTombstonesByTabId,
-    pairedTerminalTabCloseIntentsByEnvironment: {
-      ...state.pairedTerminalTabCloseIntentsByEnvironment,
-      ...hydrated.pairedTerminalTabCloseIntentsByEnvironment
-    },
+    pairedTerminalTabCloseIntentsByEnvironment: options.preserveActiveSelection
+      ? {
+          ...state.pairedTerminalTabCloseIntentsByEnvironment,
+          ...hydrated.pairedTerminalTabCloseIntentsByEnvironment
+        }
+      : hydrated.pairedTerminalTabCloseIntentsByEnvironment,
     automaticAgentResumeClaimsByTabId: replaceHydratedRecordKeys(
       state.automaticAgentResumeClaimsByTabId,
       hydrated.automaticAgentResumeClaimsByTabId,

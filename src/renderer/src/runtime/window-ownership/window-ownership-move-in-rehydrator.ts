@@ -1,7 +1,4 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
@@ -9,15 +6,9 @@ import {
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   isWorkspaceKey,
-  normalizeWorkspaceSessionKeyToWorkspaceId,
   worktreeWorkspaceKey,
   type WorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity,
-  parseWorktreeHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   currentWindowKey,
@@ -26,59 +17,16 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { AppState } from '@/store/types'
+import {
+  collectMovedInRuntimeWorkspaces,
+  isEmptyDefaultWorkspaceSession,
+  type MovedInRuntimeWorkspace
+} from './window-ownership-move-in-detection'
 
-export type MovedInRuntimeWorkspace = {
-  readonly identity: string
-  readonly workspaceKey: string
-}
+export { collectMovedInRuntimeWorkspaces, isEmptyDefaultWorkspaceSession }
+export type { MovedInRuntimeWorkspace }
 
-/**
- * Find runtime-partition workspaces whose ownership just transitioned into `thisWindowKey`
- * (move back, close of another window, gather, or transfer into an existing window).
- */
-export function collectMovedInRuntimeWorkspaces(
-  prev: WindowOwnershipSnapshot,
-  next: WindowOwnershipSnapshot,
-  thisWindowKey: string
-): Map<ExecutionHostId, MovedInRuntimeWorkspace[]> {
-  const byHost = new Map<ExecutionHostId, Map<string, string>>()
-  const candidates = new Set<string>([
-    ...Object.keys(prev.ownerByWorkspace),
-    ...Object.keys(next.ownerByWorkspace)
-  ])
-  for (const identity of candidates) {
-    const prevOwner = prev.ownerByWorkspace[identity] ?? MAIN_WINDOW_KEY
-    const nextOwner = next.ownerByWorkspace[identity] ?? MAIN_WINDOW_KEY
-    if (prevOwner === thisWindowKey || nextOwner !== thisWindowKey) {
-      continue
-    }
-    const parsed = parseWorktreeHostIdentity(identity)
-    if (!parsed) {
-      continue
-    }
-    const hostId = getExecutionHostIdFromWorktreeHostIdentity(parsed)
-    if (!hostId || parseExecutionHostId(hostId)?.kind !== 'runtime') {
-      continue
-    }
-    const workspaceKey = normalizeWorkspaceSessionKeyToWorkspaceId(
-      getWorktreeIdFromHostIdentity(parsed)
-    )
-    let entries = byHost.get(hostId)
-    if (!entries) {
-      entries = new Map()
-      byHost.set(hostId, entries)
-    }
-    entries.set(identity, workspaceKey)
-  }
-  const result = new Map<ExecutionHostId, MovedInRuntimeWorkspace[]>()
-  for (const [hostId, entries] of byHost) {
-    result.set(
-      hostId,
-      [...entries.entries()].map(([identity, workspaceKey]) => ({ identity, workspaceKey }))
-    )
-  }
-  return result
-}
+export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
 
 export type WindowOwnershipMoveInRehydratorDeps = {
   readonly store: {
@@ -86,10 +34,12 @@ export type WindowOwnershipMoveInRehydratorDeps = {
     subscribe: (listener: (state: AppState) => void) => () => void
   }
   readonly getSession: (hostId: ExecutionHostId) => Promise<WorkspaceSessionState>
+  readonly releaseRehydrationBarrier?: (hostId: ExecutionHostId) => Promise<void>
   readonly acknowledged: Pick<AcknowledgedWorkspaceSessionEntries, 'forget'>
   readonly getSnapshot?: () => WindowOwnershipSnapshot
   readonly subscribeSnapshot?: (listener: () => void) => () => void
   readonly getWindowKey?: () => string
+  readonly retryDelaysMs?: readonly number[]
   readonly onResumeAfterHold: () => void
   readonly runHydration: (apply: () => void) => void
   readonly onError?: (hostId: ExecutionHostId, error: unknown) => void
@@ -103,7 +53,8 @@ export type WindowOwnershipMoveInRehydrator = {
 
 /**
  * Re-hydrate moved-in runtime-partition workspaces from main before this window can write them,
- * holding debounced session writes until `session:get(hostId)` settles.
+ * holding debounced session writes until `session:get(hostId)` settles (retrying with backoff,
+ * keeping current state on empty-default reads, and releasing main's barrier if retries exhaust).
  */
 export function createWindowOwnershipMoveInRehydrator(
   deps: WindowOwnershipMoveInRehydratorDeps
@@ -111,12 +62,17 @@ export function createWindowOwnershipMoveInRehydrator(
   const getSnapshot = deps.getSnapshot ?? getWindowOwnershipSnapshot
   const subscribeSnapshot = deps.subscribeSnapshot ?? subscribeWindowOwnershipSnapshot
   const getWindowKey = deps.getWindowKey ?? currentWindowKey
+  const retryDelaysMs = deps.retryDelaysMs ?? DEFAULT_REHYDRATION_RETRY_DELAYS_MS
 
   let disposed = false
   let prevSnapshot = getSnapshot()
   let inFlightCount = 0
   const pendingByHost = new Map<ExecutionHostId, Map<string, string>>()
   const inFlightPromises = new Set<Promise<void>>()
+  const activeRetryTimers = new Set<{
+    readonly timer: ReturnType<typeof setTimeout>
+    readonly cancel: () => void
+  }>()
 
   const isWriteHeld = (): boolean => inFlightCount > 0 || pendingByHost.size > 0
 
@@ -126,14 +82,30 @@ export function createWindowOwnershipMoveInRehydrator(
     }
   }
 
-  const applyHostRehydration = (
-    hostId: ExecutionHostId,
-    entries: readonly MovedInRuntimeWorkspace[],
-    session: WorkspaceSessionState
-  ): void => {
+  const sleepForRetry = (delayMs: number): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      if (disposed) {
+        resolve(false)
+        return
+      }
+      const handle = {
+        timer: setTimeout(() => {
+          activeRetryTimers.delete(handle)
+          resolve(!disposed)
+        }, delayMs),
+        cancel: () => {
+          clearTimeout(handle.timer)
+          activeRetryTimers.delete(handle)
+          resolve(false)
+        }
+      }
+      activeRetryTimers.add(handle)
+    })
+
+  const ownedWorkspaceKeysOf = (entries: readonly MovedInRuntimeWorkspace[]): string[] => {
     const snapshot = getSnapshot()
     const thisKey = getWindowKey()
-    const stillOwned = [
+    return [
       ...new Set(
         entries
           .filter(
@@ -142,7 +114,20 @@ export function createWindowOwnershipMoveInRehydrator(
           .map((entry) => entry.workspaceKey)
       )
     ]
+  }
+
+  const applyHostRehydration = (
+    hostId: ExecutionHostId,
+    entries: readonly MovedInRuntimeWorkspace[],
+    session: WorkspaceSessionState
+  ): void => {
+    const stillOwned = ownedWorkspaceKeysOf(entries)
     if (stillOwned.length === 0) {
+      return
+    }
+    if (isEmptyDefaultWorkspaceSession(session)) {
+      // Never wipe live tabs with an empty-default / unpersisted partition read.
+      deps.acknowledged.forget(hostId)
       return
     }
     const validKeys: WorkspaceKey[] = stillOwned.map((key) =>
@@ -170,6 +155,45 @@ export function createWindowOwnershipMoveInRehydrator(
     })
   }
 
+  const rehydrateHostWithRetry = async (
+    hostId: ExecutionHostId,
+    entries: readonly MovedInRuntimeWorkspace[]
+  ): Promise<void> => {
+    let lastError: unknown = null
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+      if (disposed || ownedWorkspaceKeysOf(entries).length === 0) {
+        return
+      }
+      try {
+        const session = await deps.getSession(hostId)
+        if (!disposed) {
+          applyHostRehydration(hostId, entries, session)
+        }
+        return
+      } catch (error) {
+        lastError = error
+        if (attempt < retryDelaysMs.length) {
+          const keepGoing = await sleepForRetry(retryDelaysMs[attempt]!)
+          if (!keepGoing) {
+            return
+          }
+        }
+      }
+    }
+    if (disposed) {
+      return
+    }
+    deps.onError?.(hostId, lastError)
+    // Fall back to pre-fix behavior instead of leaving main's barrier wedged for writes/shutdown.
+    if (deps.releaseRehydrationBarrier) {
+      try {
+        await deps.releaseRehydrationBarrier(hostId)
+      } catch {
+        // Main's barrier TTL guarantees fallback even if the release IPC fails.
+      }
+    }
+  }
+
   const drainPending = (): void => {
     if (disposed || pendingByHost.size === 0 || !deps.store.getState().workspaceSessionReady) {
       return
@@ -184,34 +208,20 @@ export function createWindowOwnershipMoveInRehydrator(
     pendingByHost.clear()
     for (const [hostId, entries] of batch) {
       inFlightCount += 1
-      const promise = deps
-        .getSession(hostId)
-        .then(
-          (session) => {
-            if (!disposed) {
-              applyHostRehydration(hostId, entries, session)
-            }
-          },
-          (error: unknown) => {
-            if (!disposed) {
-              deps.onError?.(hostId, error)
-            }
-          }
-        )
-        .finally(() => {
-          inFlightCount -= 1
-          inFlightPromises.delete(promise)
-          if (disposed) {
-            return
-          }
-          if (pendingByHost.size > 0 && deps.store.getState().workspaceSessionReady) {
-            drainPending()
-            return
-          }
-          if (!isWriteHeld()) {
-            deps.onResumeAfterHold()
-          }
-        })
+      const promise = rehydrateHostWithRetry(hostId, entries).finally(() => {
+        inFlightCount -= 1
+        inFlightPromises.delete(promise)
+        if (disposed) {
+          return
+        }
+        if (pendingByHost.size > 0 && deps.store.getState().workspaceSessionReady) {
+          drainPending()
+          return
+        }
+        if (!isWriteHeld()) {
+          deps.onResumeAfterHold()
+        }
+      })
       inFlightPromises.add(promise)
     }
   }
@@ -251,6 +261,9 @@ export function createWindowOwnershipMoveInRehydrator(
     dispose: () => {
       disposed = true
       pendingByHost.clear()
+      for (const handle of activeRetryTimers) {
+        handle.cancel()
+      }
       unsubSnapshot()
       unsubStore()
     }

@@ -21,6 +21,8 @@ import { useAppStore } from '@/store/index'
 import { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence/workspace-session-host-write-subscriber'
 import type { SessionApi } from '@/lib/workspace/persistence/workspace-session-host-persistence'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { createWindowOwnershipMoveInRehydrator } from './window-ownership-move-in-rehydrator'
 
 const SHARED_BOT_HOST = toRuntimeExecutionHostId('shared-bot-fc65aae6-2865-477e-8b8b-97a37f55faa0')
@@ -512,5 +514,248 @@ describe('createWindowOwnershipMoveInRehydrator (item 769)', () => {
 
     unsubWrites()
     rehydrator.dispose()
+  })
+
+  it('keeps current tabs for teammate-view hosts and empty-default session reads on move-in', async () => {
+    const teammateWs = 'person:bot-1:home'
+    const teammateHost = teammateViewHostId(teammateWs)
+    const teammateGroupId = `headless-terminals:${teammateWs}`
+    const teammateTab = makeUnifiedTab(
+      'teammate-home',
+      'teammate-session',
+      teammateWs,
+      teammateGroupId,
+      'agent-session',
+      'Teammate Home'
+    )
+    const teammateBrowserTab = makeBrowserTab(
+      'bw-teammate',
+      teammateWs,
+      'https://orca.dev/teammate',
+      'Teammate Doc'
+    )
+
+    const sharedGroupId = `headless-terminals:${SHARED_BOT_FOLDER}`
+    const sharedTab = makeUnifiedTab(
+      'shared-home',
+      'shared-session',
+      SHARED_BOT_FOLDER,
+      sharedGroupId,
+      'agent-session',
+      'Shared Home'
+    )
+    const sharedBrowserTab = makeBrowserTab(
+      'bw-shared',
+      SHARED_BOT_FOLDER,
+      'https://orca.dev/shared',
+      'Shared Doc'
+    )
+
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      hydrationSucceeded: true,
+      unifiedTabsByWorktree: {
+        [teammateWs]: [teammateTab],
+        [SHARED_BOT_FOLDER]: [sharedTab]
+      },
+      groupsByWorktree: {
+        [teammateWs]: [makeGroup(teammateGroupId, teammateWs, [teammateTab.id])],
+        [SHARED_BOT_FOLDER]: [makeGroup(sharedGroupId, SHARED_BOT_FOLDER, [sharedTab.id])]
+      },
+      browserTabsByWorktree: {
+        [teammateWs]: [teammateBrowserTab],
+        [SHARED_BOT_FOLDER]: [sharedBrowserTab]
+      }
+    })
+
+    const teammateIdentity = workspaceIdentityOf(teammateHost, teammateWs)
+    const sharedIdentity = workspaceIdentityOf(SHARED_BOT_HOST, SHARED_BOT_FOLDER)
+    let snapshot: WindowOwnershipSnapshot = {
+      claims: [],
+      ownerByWorkspace: {
+        [teammateIdentity]: 'win-bot-1',
+        [sharedIdentity]: 'win-bot-1'
+      }
+    }
+    const listeners = new Set<() => void>()
+    const emitSnapshot = (next: WindowOwnershipSnapshot): void => {
+      snapshot = next
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+
+    const getSessionMock = vi.fn(async () => getDefaultWorkspaceSession())
+    const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: getSessionMock,
+      acknowledged,
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      getWindowKey: () => MAIN_WINDOW_KEY,
+      onResumeAfterHold: () => {},
+      runHydration: (apply) => apply()
+    })
+
+    // 1. Teammate-view host moves back: skipped completely (no session:get, tabs preserved).
+    emitSnapshot({
+      claims: [],
+      ownerByWorkspace: { [sharedIdentity]: 'win-bot-1' }
+    })
+    expect(getSessionMock).not.toHaveBeenCalled()
+    expect(rehydrator.isWriteHeld()).toBe(false)
+    expect(useAppStore.getState().unifiedTabsByWorktree[teammateWs]).toEqual([teammateTab])
+    expect(useAppStore.getState().browserTabsByWorktree[teammateWs]).toEqual([teammateBrowserTab])
+
+    // 2. Writable runtime host moves back, but session:get returns empty-default: tabs preserved!
+    emitSnapshot({ claims: [], ownerByWorkspace: {} })
+    await rehydrator.waitForWriteHold()
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).toHaveBeenCalledWith(SHARED_BOT_HOST)
+    expect(rehydrator.isWriteHeld()).toBe(false)
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_BOT_FOLDER]).toEqual([sharedTab])
+    expect(useAppStore.getState().browserTabsByWorktree[SHARED_BOT_FOLDER]).toEqual([
+      sharedBrowserTab
+    ])
+
+    rehydrator.dispose()
+  })
+
+  it('retries failed session:get with backoff, succeeds on transient failure, and releases main barrier + resumes writes when retries exhaust', async () => {
+    const homeGroupId = `headless-terminals:${SHARED_BOT_FOLDER}`
+    const homeTab = makeUnifiedTab(
+      'structured-agent-session-home',
+      'home-session',
+      SHARED_BOT_FOLDER,
+      homeGroupId,
+      'agent-session',
+      'Home'
+    )
+    const staleBrowserTab = makeUnifiedTab(
+      'bt-stale',
+      'bw-stale',
+      SHARED_BOT_FOLDER,
+      homeGroupId,
+      'browser',
+      'Stale'
+    )
+    const cleanSession: WorkspaceSessionState = {
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      unifiedTabs: { [SHARED_BOT_FOLDER]: [homeTab] },
+      tabGroups: { [SHARED_BOT_FOLDER]: [makeGroup(homeGroupId, SHARED_BOT_FOLDER, [homeTab.id])] },
+      activeGroupIdByWorktree: { [SHARED_BOT_FOLDER]: homeGroupId }
+    }
+
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      hydrationSucceeded: true,
+      unifiedTabsByWorktree: { [SHARED_BOT_FOLDER]: [homeTab, staleBrowserTab] },
+      groupsByWorktree: {
+        [SHARED_BOT_FOLDER]: [
+          makeGroup(homeGroupId, SHARED_BOT_FOLDER, [homeTab.id, staleBrowserTab.id])
+        ]
+      }
+    })
+
+    const sharedIdentity = workspaceIdentityOf(SHARED_BOT_HOST, SHARED_BOT_FOLDER)
+    let snapshot: WindowOwnershipSnapshot = {
+      claims: [],
+      ownerByWorkspace: { [sharedIdentity]: 'win-bot-1' }
+    }
+    const listeners = new Set<() => void>()
+    const emitSnapshot = (next: WindowOwnershipSnapshot): void => {
+      snapshot = next
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+
+    // Sub-case A: transient failure (fails twice, succeeds on 3rd attempt after backoff).
+    let attempts = 0
+    const transientGet = vi.fn(async () => {
+      attempts += 1
+      if (attempts < 3) {
+        throw new Error(`transient-${attempts}`)
+      }
+      return cleanSession
+    })
+    const releaseBarrierMock = vi.fn(async () => {})
+    const onErrorMock = vi.fn()
+    const onResumeMock = vi.fn()
+    const rehydratorA = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: transientGet,
+      releaseRehydrationBarrier: releaseBarrierMock,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      getWindowKey: () => MAIN_WINDOW_KEY,
+      retryDelaysMs: [50, 150],
+      onResumeAfterHold: onResumeMock,
+      runHydration: (apply) => apply(),
+      onError: onErrorMock
+    })
+
+    emitSnapshot({ claims: [], ownerByWorkspace: {} })
+    expect(rehydratorA.isWriteHeld()).toBe(true)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(rehydratorA.isWriteHeld()).toBe(true)
+    await vi.advanceTimersByTimeAsync(150)
+    await rehydratorA.waitForWriteHold()
+
+    expect(transientGet).toHaveBeenCalledTimes(3)
+    expect(rehydratorA.isWriteHeld()).toBe(false)
+    expect(releaseBarrierMock).not.toHaveBeenCalled()
+    expect(onErrorMock).not.toHaveBeenCalled()
+    expect(onResumeMock).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_BOT_FOLDER]).toEqual([homeTab])
+    rehydratorA.dispose()
+
+    // Sub-case B: permanent failure exhausts retries, logs error, releases main barrier, and unblocks writes.
+    snapshot = { claims: [], ownerByWorkspace: { [sharedIdentity]: 'win-bot-2' } }
+    const permanentGet = vi.fn(async () => {
+      throw new Error('disk-unreadable')
+    })
+    const onResumeB = vi.fn()
+    const rehydratorB = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: permanentGet,
+      releaseRehydrationBarrier: releaseBarrierMock,
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      getSnapshot: () => snapshot,
+      subscribeSnapshot: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      getWindowKey: () => MAIN_WINDOW_KEY,
+      retryDelaysMs: [50, 150],
+      onResumeAfterHold: onResumeB,
+      runHydration: (apply) => apply(),
+      onError: onErrorMock
+    })
+
+    emitSnapshot({ claims: [], ownerByWorkspace: {} })
+    expect(rehydratorB.isWriteHeld()).toBe(true)
+    await vi.advanceTimersByTimeAsync(250)
+    await rehydratorB.waitForWriteHold()
+
+    expect(permanentGet).toHaveBeenCalledTimes(3)
+    expect(rehydratorB.isWriteHeld()).toBe(false)
+    expect(onErrorMock).toHaveBeenCalledTimes(1)
+    expect(releaseBarrierMock).toHaveBeenCalledTimes(1)
+    expect(releaseBarrierMock).toHaveBeenCalledWith(SHARED_BOT_HOST)
+    expect(onResumeB).toHaveBeenCalledTimes(1)
+    rehydratorB.dispose()
   })
 })

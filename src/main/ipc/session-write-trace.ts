@@ -159,6 +159,17 @@ export function registerSessionReadAndFlushHandlers(
   )
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
+  ipcMain.handle('session:release-rehydration-barrier', (event, hostId?: string | null) => {
+    const senderWindowKey = resolveFullWindowSender(event)?.windowKey ?? null
+    if (!senderWindowKey || !runtime.windowOwnership) {
+      return
+    }
+    runtime.windowOwnership.runtimeRehydration?.releasePartition(
+      senderWindowKey,
+      hostId,
+      'renderer-rehydration-failed'
+    )
+  })
   ipcMain.handle(
     'session:read-terminal-scrollback',
     (_event, args: { ref?: unknown } | undefined) =>
