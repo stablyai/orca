@@ -25,12 +25,15 @@ import type {
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import {
+  canKeyedEntriesWithMainOwnedView,
   entriesWithMainOwnedView,
   forgetWindowLayoutCopies,
+  keyedEntriesWithMainOwnedView,
   patchWithMainOwnedView,
   settleWindowLayoutCopies,
   withMainOwnedView
 } from './main-owned-session-saves'
+import { patchHostSlice } from './workspace-session-host-entries-write'
 import {
   fleet,
   key,
@@ -456,5 +459,95 @@ describe('sparse window saves on a main-owned layout', () => {
         process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
       }
     }
+  })
+
+  it('keyedEntriesWithMainOwnedView matches full windowViewRecordOf across consecutive title saves and rejects uninitialized hosts', () => {
+    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
+    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    try {
+      const base = localDesktopSession()
+      const uninitializedPatch = {
+        fields: {},
+        entries: {
+          tabsByWorktree: {
+            set: { [GIT_KEY]: structuredClone(base.tabsByWorktree[GIT_KEY]!) },
+            remove: []
+          }
+        }
+      }
+      expect(canKeyedEntriesWithMainOwnedView(host, uninitializedPatch)).toBe(false)
+      expect(keyedEntriesWithMainOwnedView(host, uninitializedPatch)).toBeNull()
+
+      // Seed the partition copy with an initial full save.
+      entriesWithMainOwnedView(host, structuredClone(base), {
+        fields: structuredClone(base),
+        entries: {}
+      })
+      const stored = structuredClone(base)
+
+      for (const nextTitle of ['Claude Code — Step 1', 'Codex — Step 2', 'Claude Code — Step 3']) {
+        const nextRows = structuredClone(stored.tabsByWorktree[GIT_KEY]!)
+        nextRows.find((entry) => entry.id === 'tab-shell')!.title = nextTitle
+        const nextUnified = structuredClone(stored.unifiedTabs![GIT_KEY]!)
+        nextUnified.find((entry) => entry.id === 'tab-shell')!.label = nextTitle
+
+        const keyedPatch = {
+          fields: {},
+          entries: {
+            tabsByWorktree: { set: { [GIT_KEY]: nextRows }, remove: [] },
+            unifiedTabs: { set: { [GIT_KEY]: nextUnified }, remove: [] }
+          }
+        }
+        expect(canKeyedEntriesWithMainOwnedView(host, keyedPatch)).toBe(true)
+        const result = keyedEntriesWithMainOwnedView(host, keyedPatch)
+        expect(result).not.toBeNull()
+        expect(result!.patch).toEqual({ fields: {}, entries: {} })
+        expect(result!.view?.workspaces).toEqual([GIT_KEY])
+        expect(result!.view?.terminalRows?.['tab-shell']?.title).toBe(nextTitle)
+
+        stored.tabsByWorktree[GIT_KEY] = nextRows
+        stored.unifiedTabs![GIT_KEY] = nextUnified
+      }
+    } finally {
+      if (prevOracle === undefined) {
+        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+      } else {
+        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+      }
+    }
+  })
+
+  it('patchHostSlice skips empty non-browser entries writes while still sending empty browser-field saves', async () => {
+    const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+    const calls: unknown[] = []
+    const api = {
+      get: async () => localDesktopSession(),
+      patch: async () => {},
+      patchEntries: async (
+        patch: unknown,
+        _hostId?: unknown,
+        _relays?: unknown,
+        view?: unknown
+      ) => {
+        calls.push({ patch, view })
+        return { status: 'applied' as const }
+      }
+    }
+    const base = localDesktopSession()
+    await patchHostSlice(api, base, host, acknowledged)
+    expect(calls).toHaveLength(1)
+
+    // Unchanged non-browser slice sends 0 IPCs.
+    await patchHostSlice(api, { tabsByWorktree: base.tabsByWorktree }, host, acknowledged)
+    expect(calls).toHaveLength(1)
+
+    // Unchanged browser-field slice still reaches main so evicted-guest re-listing sees the save.
+    await patchHostSlice(
+      api,
+      { browserTabsByWorktree: base.browserTabsByWorktree },
+      host,
+      acknowledged
+    )
+    expect(calls).toHaveLength(2)
   })
 })

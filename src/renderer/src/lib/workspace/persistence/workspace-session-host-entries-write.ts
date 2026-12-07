@@ -115,6 +115,23 @@ export function carriedRelayAnswer(
   }
 }
 
+function isNoopEntriesWrite(
+  patch: WorkspaceSessionEntriesPatch,
+  slice: WorkspaceSessionPatch,
+  relays: DesktopRelayWrite['hosts'][number] | undefined,
+  view: WindowViewRecord | undefined
+): boolean {
+  return (
+    relays === undefined &&
+    view === undefined &&
+    Object.keys(patch.fields).length === 0 &&
+    Object.keys(patch.entries).length === 0 &&
+    // Browser-tab saves still reach main when empty so evicted-guest re-listing sees the partition's save.
+    !Object.hasOwn(slice, 'browserTabsByWorktree') &&
+    !Object.hasOwn(slice, 'browserPagesByWorkspace')
+  )
+}
+
 /** One partition's write: only the entries main hasn't acknowledged when it supports that, else
  *  the whole fields. A failed or fenced write forgets main's copy so the next one goes whole.
  *  `relays` (entries writes only): this partition's relay ids, applied in the same write. */
@@ -137,6 +154,10 @@ export function patchHostSlice(
   const { patch, view } = ORCA_LAYOUT_OWNER_IS_MAIN
     ? entriesWithMainOwnedView(hostId, slice, diff.patch)
     : { patch: diff.patch, view: undefined }
+  if (isNoopEntriesWrite(patch, slice, relays, view)) {
+    diff.acknowledge()
+    return Promise.resolve()
+  }
   return sendHostEntries(api.patchEntries, { ...diff, patch }, hostId, acknowledged, relays, view)
 }
 
@@ -152,7 +173,6 @@ export function sendHostEntries(
   onSkipped?: () => void
 ): Promise<CarriedRelayStatus | void> {
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-  // Sent even when empty: main's unchanged-save handling still has to see this partition's save.
   return (
     ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchEntries(patch, target, relays, view)

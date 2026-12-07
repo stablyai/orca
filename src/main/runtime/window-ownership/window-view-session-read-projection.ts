@@ -12,12 +12,34 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
+import { createMarkdownFileOwnershipClassifier } from './window-view-close-intent-frontmatter-fence'
 import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
   isOwnedBySender,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+
+function filterRecordByEntries<T>(
+  record: Readonly<Record<string, T>> | undefined,
+  keep: (key: string, value: T) => boolean
+): Record<string, T> | undefined {
+  if (!record) {
+    return undefined
+  }
+  const filtered: Record<string, T> = {}
+  for (const [key, value] of Object.entries(record)) {
+    if (keep(key, value)) {
+      Object.defineProperty(filtered, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true
+      })
+    }
+  }
+  return filtered
+}
 
 /**
  * Project a stored WorkspaceSessionState to only the workspaces owned by `senderWindowKey`
@@ -40,6 +62,24 @@ export function projectWindowSessionForRead(
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
+  const markdownFrontmatterVisible =
+    stored.markdownFrontmatterVisible !== undefined
+      ? Object.keys(stored.markdownFrontmatterVisible).length > 0
+        ? filterRecordByKeys(
+            stored.markdownFrontmatterVisible,
+            (() => {
+              const classify = createMarkdownFileOwnershipClassifier(
+                stored,
+                {},
+                ownerOf,
+                senderWindowKey,
+                partition
+              )
+              return (fileId: string) => classify(fileId) !== 'foreign'
+            })()
+          )
+        : {}
+      : undefined
 
   let activeWorktreeId = stored.activeWorktreeId
   let activeWorkspaceKey = stored.activeWorkspaceKey
@@ -153,6 +193,20 @@ export function projectWindowSessionForRead(
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
       : {}),
+    ...(stored.desktopRelayOwnerByTabId !== undefined
+      ? {
+          desktopRelayOwnerByTabId: filterRecordByKeys(stored.desktopRelayOwnerByTabId, ownsTab)
+        }
+      : {}),
+    ...(stored.sleepingAgentSessionsByPaneKey !== undefined
+      ? {
+          sleepingAgentSessionsByPaneKey: filterRecordByEntries(
+            stored.sleepingAgentSessionsByPaneKey,
+            (_paneKey, record) => ownsWorkspace(record.worktreeId)
+          )
+        }
+      : {}),
+    ...(markdownFrontmatterVisible !== undefined ? { markdownFrontmatterVisible } : {}),
     ...(stored.defaultTerminalTabsAppliedByWorktreeId !== undefined
       ? {
           defaultTerminalTabsAppliedByWorktreeId: filterRecordByKeys(

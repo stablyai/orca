@@ -102,7 +102,7 @@ describe('companion window zoom chords', () => {
     }
   )
 
-  it('keeps deny-all session permissions off full windows and routes full zoom to renderer IPC', () => {
+  it('keeps deny-all session permissions and before-input-event off full windows while routing wheel zoom', () => {
     const full = track(
       openAppWindow({
         kind: 'workspace',
@@ -115,7 +115,18 @@ describe('companion window zoom chords', () => {
     )
     expect(full.webContents.session.setPermissionRequestHandler).not.toHaveBeenCalled()
     expect(full.webContents.session.setPermissionCheckHandler).not.toHaveBeenCalled()
-    expect(pressKey(full, '=', 'Equal')).toBe(true)
+    expect(full.webContents.listenerCount('before-input-event')).toBe(0)
+    expect(pressKey(full, '=', 'Equal')).toBe(false)
+    expect(full.webContents.send).not.toHaveBeenCalled()
+
+    const wheelEvent = {
+      defaultPrevented: false,
+      preventDefault(): void {
+        this.defaultPrevented = true
+      }
+    }
+    full.webContents.emit('zoom-changed', wheelEvent, 'in')
+    expect(wheelEvent.defaultPrevented).toBe(true)
     expect(full.webContents.send).toHaveBeenCalledWith('terminal:zoom', 'in')
     expect(full.webContents.getZoomLevel()).toBe(0)
 

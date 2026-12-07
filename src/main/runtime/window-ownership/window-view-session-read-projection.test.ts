@@ -86,6 +86,118 @@ describe('projectWindowSessionForRead', () => {
     expect(forProject.activeWorktreeId).toBeNull()
   })
 
+  it('filters sleepingAgentSessionsByPaneKey, desktopRelayOwnerByTabId, and markdownFrontmatterVisible to owned workspaces', () => {
+    const wsMain = 'repo-b::/main'
+    const wsPopout = 'repo-a::/popout'
+    const owners = new Map([
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsMain), MAIN_WINDOW_KEY],
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsPopout), 'win-popout']
+    ])
+    const ownerOf = (ws: ReturnType<typeof workspaceIdentityOf>): string =>
+      owners.get(ws) ?? MAIN_WINDOW_KEY
+
+    const stored = {
+      activeRepoId: 'repo-b',
+      activeWorktreeId: wsMain,
+      activeTabId: 'tab-main',
+      tabsByWorktree: {
+        [wsMain]: [
+          {
+            id: 'tab-main',
+            ptyId: null,
+            worktreeId: wsMain,
+            title: 'Main',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ],
+        [wsPopout]: [
+          {
+            id: 'tab-popout',
+            ptyId: null,
+            worktreeId: wsPopout,
+            title: 'Popout',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'tab-main': { root: null, activeLeafId: null, expandedLeafId: null },
+        'tab-popout': { root: null, activeLeafId: null, expandedLeafId: null }
+      },
+      openFilesByWorktree: {
+        [wsMain]: [
+          {
+            filePath: '/main/README.md',
+            relativePath: 'README.md',
+            worktreeId: wsMain,
+            language: 'markdown'
+          }
+        ],
+        [wsPopout]: [
+          {
+            filePath: '/popout/README.md',
+            relativePath: 'README.md',
+            worktreeId: wsPopout,
+            language: 'markdown'
+          }
+        ]
+      },
+      sleepingAgentSessionsByPaneKey: {
+        'pane-main': {
+          paneKey: 'pane-main',
+          worktreeId: wsMain,
+          tabId: 'tab-main',
+          agent: 'claude' as const,
+          providerSession: { key: 'session_id' as const, id: 'sess-main' },
+          prompt: '',
+          state: 'done' as const,
+          capturedAt: 1,
+          updatedAt: 1
+        },
+        'pane-popout': {
+          paneKey: 'pane-popout',
+          worktreeId: wsPopout,
+          tabId: 'tab-popout',
+          agent: 'codex' as const,
+          providerSession: { key: 'session_id' as const, id: 'sess-popout' },
+          prompt: '',
+          state: 'done' as const,
+          capturedAt: 2,
+          updatedAt: 2
+        }
+      },
+      desktopRelayOwnerByTabId: {
+        'tab-main': 'pty-main',
+        'tab-popout': 'pty-popout'
+      },
+      markdownFrontmatterVisible: {
+        '/main/README.md': true,
+        '/popout/README.md': true
+      },
+      lastVisitedAtByWorktreeId: {
+        [wsMain]: 100,
+        [wsPopout]: 200
+      }
+    }
+
+    const forPopout = projectWindowSessionForRead(stored, null, 'win-popout', ownerOf, true)
+    expect(Object.keys(forPopout.sleepingAgentSessionsByPaneKey ?? {})).toEqual(['pane-popout'])
+    expect(Object.keys(forPopout.desktopRelayOwnerByTabId ?? {})).toEqual(['tab-popout'])
+    expect(Object.keys(forPopout.markdownFrontmatterVisible ?? {})).toEqual(['/popout/README.md'])
+    expect(forPopout.lastVisitedAtByWorktreeId).toEqual(stored.lastVisitedAtByWorktreeId)
+
+    const forMain = projectWindowSessionForRead(stored, null, MAIN_WINDOW_KEY, ownerOf, true)
+    expect(Object.keys(forMain.sleepingAgentSessionsByPaneKey ?? {})).toEqual(['pane-main'])
+    expect(Object.keys(forMain.desktopRelayOwnerByTabId ?? {})).toEqual(['tab-main'])
+    expect(Object.keys(forMain.markdownFrontmatterVisible ?? {})).toEqual(['/main/README.md'])
+  })
+
   it('projects and fences browserPagesByWorkspace by owning worktree instead of treating browserWorkspaceId as a worktreeId', () => {
     const wsMain = 'repo-b::/main'
     const wsPopout = 'repo-a::/popout'

@@ -212,6 +212,23 @@ export class PartitionSaveIndex {
     this.dirty = false
   }
 
+  replaceWorkspaceRows(
+    key: string,
+    prevRows: readonly TerminalTab[] | undefined,
+    nextRows: readonly TerminalTab[] | undefined,
+    layouts: WorkspaceSessionPatch['terminalLayoutsByTabId']
+  ): void {
+    if (this.dirty) {
+      return
+    }
+    if (prevRows) {
+      this.removeWorkspaceRows(key, prevRows)
+    }
+    if (nextRows) {
+      this.addWorkspaceRows(key, nextRows, layouts)
+    }
+  }
+
   /**
    * Advance the index for an entries save and resolve the changed workspaces (matching `viewRecordWorkspacesOf`).
    * Reads prior row homes before applying `tabsByWorktree` updates so removed rows still map to their workspace.

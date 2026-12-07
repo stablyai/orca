@@ -2,14 +2,9 @@ import type { BrowserWindow } from 'electron'
 import { clampUIZoomLevel } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { normalizeTerminalShortcutPolicy } from '../../shared/keybindings/effective'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../shared/keybindings/types'
-import {
-  getWindowShortcutActionId,
-  nativeZoomCommandMatchesKeybindings,
-  windowShortcutActionCapturesTerminal
-} from '../../shared/keybindings/window-shortcut-policy'
+import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { mainWindow } from './app-window-registry'
-import { resolveZoomShortcutDirection } from './companion-window-zoom'
 import { installRendererFocusMirror } from './renderer-focus-mirror'
 
 /** Main window's live zoom level when loaded, else its persisted UI zoom setting. */
@@ -33,7 +28,7 @@ export function resolveMainWindowZoomLevel(
   return clampUIZoomLevel(nativeSettings?.getUI().uiZoomLevel ?? 0)
 }
 
-/** Route keyboard and native zoom gestures in secondary full windows to that window's renderer. */
+/** Route native wheel/pinch zoom commands in secondary full windows without intercepting keydowns in main. */
 export function installSecondaryFullWindowZoomRouting(
   window: BrowserWindow,
   options: {
@@ -62,30 +57,7 @@ export function installSecondaryFullWindowZoomRouting(
     )
   })
 
-  contents.on('before-input-event', (event, input) => {
-    if (event.defaultPrevented || input.type !== 'keyDown') {
-      return
-    }
-    const shortcutContext = getShortcutContext()
-    const direction = resolveZoomShortcutDirection(input, getKeybindings?.(), shortcutContext)
-    if (!direction) {
-      return
-    }
-    event.preventDefault()
-    const action = { type: 'zoom', direction } as const
-    if (
-      shortcutContext.context === 'terminal' &&
-      shortcutContext.terminalShortcutPolicy === 'orca-first' &&
-      windowShortcutActionCapturesTerminal(action)
-    ) {
-      const actionId = getWindowShortcutActionId(action)
-      if (actionId) {
-        contents.send('ui:terminalShortcutCaptured', { actionId })
-      }
-    }
-    contents.send('terminal:zoom', direction)
-  })
-
+  // Keyboard zoom shortcuts run in the secondary window's renderer so typing never queues behind main.
   contents.on('zoom-changed', (event, zoomDirection) => {
     if (zoomDirection !== 'in' && zoomDirection !== 'out') {
       return

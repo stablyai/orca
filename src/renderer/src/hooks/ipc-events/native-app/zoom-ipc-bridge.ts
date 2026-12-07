@@ -1,5 +1,11 @@
 import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
+import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
+import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-handlers'
+import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   computeEditorFontSize,
   nextEditorFontZoomLevel
@@ -9,6 +15,12 @@ import {
   zoomLevelToPercent,
   stepUIZoomLevel
 } from '../../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { normalizeTerminalShortcutPolicy } from '../../../../../shared/keybindings/effective'
+import {
+  getWindowShortcutActionId,
+  windowShortcutActionCapturesTerminal
+} from '../../../../../shared/keybindings/window-shortcut-policy'
+import { resolveZoomShortcutDirection } from '../../../../../shared/keybindings/zoom-shortcut-direction'
 import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 
 import { useAppStore } from '../../../store/index'
@@ -24,7 +36,7 @@ import {
 
 export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    window.api.ui.onTerminalZoom((direction) => {
+    subscribeTerminalZoom((direction) => {
       const store = useAppStore.getState()
       const { activeView, activeTabType, editorFontZoomLevel, setEditorFontZoomLevel, settings } =
         store
@@ -80,5 +92,55 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  // Why: re-parse main-process agent status here so the renderer applies the same normalization regardless of hook vs OSC source.
+  // Secondary full windows resolve zoom chords locally so main never intercepts every keydown via before-input-event.
+  if (!isMainWindow()) {
+    const onSecondaryZoomKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.key === 'Process' ||
+        event.getModifierState('AltGraph')
+      ) {
+        return
+      }
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[data-shortcut-recorder-active]') !== null
+      ) {
+        return
+      }
+      const { keybindings, settings } = useAppStore.getState()
+      const context = getKeybindingContext(event.target)
+      const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
+        settings?.terminalShortcutPolicy
+      )
+      const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, {
+        context,
+        terminalShortcutPolicy
+      })
+      if (!direction) {
+        return
+      }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const action = { type: 'zoom', direction } as const
+      if (
+        context === 'terminal' &&
+        terminalShortcutPolicy === 'orca-first' &&
+        windowShortcutActionCapturesTerminal(action)
+      ) {
+        const actionId = getWindowShortcutActionId(action)
+        if (actionId) {
+          showTerminalShortcutCaptureNotification({
+            actionId,
+            platform: shortcutPlatform,
+            keybindings
+          })
+        }
+      }
+      dispatchTerminalZoom(direction)
+    }
+    addAppKeyListener('keydown', onSecondaryZoomKeyDown, { first: true })
+    unsubs.push(() => removeAppKeyListener('keydown', onSecondaryZoomKeyDown))
+  }
 }

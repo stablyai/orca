@@ -11,6 +11,10 @@ import type {
 import { sendHostEntries } from './workspace-session-host-entries-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
+  canKeyedEntriesWithMainOwnedView,
+  keyedEntriesWithMainOwnedView
+} from './main-owned-session-saves'
+import {
   buildHostSessionRouting,
   type HostPersistenceState,
   type HostSessionRouting,
@@ -45,7 +49,7 @@ export function patchWorkspaceSessionEntriesByHost(
   acknowledged: AcknowledgedWorkspaceSessionEntries
 ): Promise<SessionWriteOutcome | void> | null {
   const { patchEntries } = api
-  if (ORCA_LAYOUT_OWNER_IS_MAIN || !patchEntries) {
+  if (!patchEntries) {
     return null
   }
   const routing = buildHostSessionRouting(state, true)
@@ -69,28 +73,57 @@ export function patchWorkspaceSessionEntriesByHost(
       ) {
         return null
       }
-      let entries = entriesByHost.get(hostId)
-      if (!entries) {
-        entries = {}
-        entriesByHost.set(hostId, entries)
+      let hostEntries = entriesByHost.get(hostId)
+      if (!hostEntries) {
+        hostEntries = {}
+        entriesByHost.set(hostId, hostEntries)
       }
-      ;(entries[field] ??= {})[worktreeId] = value
+      ;(hostEntries[field] ??= {})[worktreeId] = value
     }
   }
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
   for (const hostId of hostIds) {
-    const diff = acknowledged.diffEntries(hostId, entriesByHost.get(hostId) ?? {})
-    if (!diff) {
+    const hostEntries = entriesByHost.get(hostId)
+    if (!hostEntries) {
+      continue
+    }
+    const diff = acknowledged.diffEntries(hostId, hostEntries)
+    if (
+      !diff ||
+      (ORCA_LAYOUT_OWNER_IS_MAIN && !canKeyedEntriesWithMainOwnedView(hostId, diff.patch))
+    ) {
       return null
     }
     diffs.push([hostId, diff])
   }
   let skipped = false
-  const writes = diffs.map(([hostId, diff]) =>
-    sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, undefined, () => {
-      skipped ||= Object.keys(diff.patch.entries).length > 0
-    })
-  )
+  const writes = diffs.map(([hostId, diff]) => {
+    const { patch, view } = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? (keyedEntriesWithMainOwnedView(hostId, diff.patch) ?? {
+          patch: diff.patch,
+          view: undefined
+        })
+      : { patch: diff.patch, view: undefined }
+    if (
+      view === undefined &&
+      Object.keys(patch.fields).length === 0 &&
+      Object.keys(patch.entries).length === 0
+    ) {
+      diff.acknowledge()
+      return Promise.resolve()
+    }
+    return sendHostEntries(
+      patchEntries,
+      { ...diff, patch },
+      hostId,
+      acknowledged,
+      undefined,
+      view,
+      () => {
+        skipped ||= Object.keys(patch.entries).length > 0 || view !== undefined
+      }
+    )
+  })
   return settleSessionWrites(writes, null).then(() =>
     skipped ? { pendingFields: fields } : undefined
   )
