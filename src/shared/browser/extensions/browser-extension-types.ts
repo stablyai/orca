@@ -48,6 +48,7 @@ export type BrowserExtensionFailure =
   | { reason: 'support-disabled' }
   | { reason: 'invalid-web-store-input' }
   | { reason: 'profile-unavailable' }
+  | { reason: 'install-list-unreadable' }
   | { reason: 'already-added'; name: string }
 
 export type BrowserExtensionActionResult =

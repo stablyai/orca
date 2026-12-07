@@ -14,6 +14,14 @@ const DEGRADED_READ_RETRY_MS = 1_000
 const UNREADABLE_LIST_ERROR =
   'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
 
+export class BrowserExtensionInstallListUnreadableError extends Error {
+  readonly failure = { reason: 'install-list-unreadable' } as const
+
+  constructor() {
+    super(UNREADABLE_LIST_ERROR)
+  }
+}
+
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
@@ -202,6 +210,11 @@ export class BrowserExtensionInstallStore {
       if (isMissingFileError(error)) {
         return { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
       }
+      console.warn(
+        '[browser-extensions] Could not read installed extension list:',
+        join(this.rootDirectory, INSTALLED_FILE_NAME),
+        error
+      )
       return null
     }
     if (!Array.isArray(raw)) {
@@ -232,7 +245,12 @@ export class BrowserExtensionInstallStore {
     if (migrated && complete) {
       try {
         this.persist(entries)
-      } catch {
+      } catch (error) {
+        console.warn(
+          '[browser-extensions] Could not migrate installed extension list:',
+          join(this.rootDirectory, INSTALLED_FILE_NAME),
+          error
+        )
         return null
       }
     }
@@ -243,7 +261,7 @@ export class BrowserExtensionInstallStore {
   private loadForWrite(): Map<string, InstalledBrowserExtension> {
     const loaded = this.load(true)
     if (!loaded?.complete) {
-      throw new Error(UNREADABLE_LIST_ERROR)
+      throw new BrowserExtensionInstallListUnreadableError()
     }
     return loaded.entries
   }

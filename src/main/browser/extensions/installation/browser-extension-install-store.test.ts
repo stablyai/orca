@@ -80,6 +80,9 @@ describe('browser extension install store', () => {
       expect(store.get(ID_A)).toBeNull()
       expect(store.listIfReadable()).toBeNull()
       expect(() => store.getForWrite(ID_A)).toThrow(/could not be read/)
+      expect(() => store.getForWrite(ID_A)).toThrowError(
+        expect.objectContaining({ failure: { reason: 'install-list-unreadable' } })
+      )
       expect(() => store.save(record(ID_C))).toThrow(/could not be read/)
       await expect(store.remove(ID_A)).rejects.toThrow(/could not be read/)
       expect(readFileSync(installedPath, 'utf8')).toBe(rawContents)
