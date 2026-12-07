@@ -1,7 +1,7 @@
 // A short-lived MCP 2026-07-28 client for the skills extension: one request at a time to a server the
 // agent already reaches, over its own stdio child or its HTTP endpoint. The protocol carries its
 // version and capabilities on every request, so no handshake or session outlives a listing or read.
-import { parsedMessage, sseAnswer } from './mcp-skills-sse'
+import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import {
@@ -253,8 +253,8 @@ export function httpSkillsConnection(
       const message = response.headers.get('content-type')?.includes('text/event-stream')
         ? await sseAnswer(response, id, MAX_RESPONSE_BYTES)
         : parsedMessage(await boundedText(response))
-      // An HTTP error body that isn't a JSON-RPC response is a transport failure, not an answer.
-      if (!message || !('result' in message || 'error' in message)) {
+      // A body that isn't a valid JSON-RPC answer to this request is a transport failure, not an answer.
+      if (!message || !isAnswerTo(message, id)) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`)
       }
       return settle(message)

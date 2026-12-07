@@ -8,6 +8,18 @@ export function parsedMessage(text: string): Record<string, unknown> | null {
   }
 }
 
+/** A well-formed JSON-RPC 2.0 answer to request `id`: a result, or an error with a numeric code and a string message. */
+export function isAnswerTo(message: Record<string, unknown> | null, id: number): boolean {
+  if (!message || message.jsonrpc !== '2.0' || message.id !== id) {
+    return false
+  }
+  if ('result' in message) {
+    return !('error' in message)
+  }
+  const error = record(message.error)
+  return typeof error?.code === 'number' && typeof error.message === 'string'
+}
+
 /** The answer to request `id` in an SSE stream; stops reading at the first event that carries it. */
 export async function sseAnswer(
   response: Response,
@@ -65,7 +77,7 @@ export async function sseAnswer(
   }
 }
 
-/** The response to request `id` in an SSE body: the first event carrying it with a result or error. */
+/** The response to request `id` in an SSE body: the first event that is a well-formed answer to it. */
 export function sseResponseFor(id: number, body: string): Record<string, unknown> | null {
   for (const event of body.replace(/\r\n?/g, '\n').split('\n\n')) {
     const data = event
@@ -74,7 +86,7 @@ export function sseResponseFor(id: number, body: string): Record<string, unknown
       .map((line) => line.slice(5).replace(/^ /, ''))
       .join('\n')
     const message = data ? parsedMessage(data) : null
-    if (message?.id === id && ('result' in message || 'error' in message)) {
+    if (message && isAnswerTo(message, id)) {
       return message
     }
   }
