@@ -28947,7 +28947,7 @@
       "sortManualDescription": "拖曳機器人即可調整順序。新機器人會放在最上面。",
       "sortSmartDescription": "先顯示需要你處理的機器人，再依最近活動排序。",
       "hidePaused": "隱藏已暫停的機器人",
-      "hideShared": "隱藏他人分享的代理程式",
+      "hideShared": "隱藏他人分享的機器人",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
       "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區"
     },
