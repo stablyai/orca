@@ -7,6 +7,7 @@ import {
   readGitCommonHeadIdentities,
   type WorktreeHeadIdentityCache
 } from './worktree-head-identity-reader'
+import { publishedHeadIdentity } from './worktree-head-identity-rebaseline'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
@@ -118,10 +119,10 @@ function freshIdentitiesFor(
     return [...identities]
   }
   const fresh: WorktreeHeadIdentity[] =
-    fallback.primary && state.cache.primary ? [state.cache.primary] : []
+    fallback.primary && state.cache.primary ? [publishedHeadIdentity(state.cache.primary)] : []
   for (const [name, identity] of state.cache.entries) {
     if (fallback.entryKeys.has(headIdentityEntryKey(name))) {
-      fresh.push(identity)
+      fresh.push(publishedHeadIdentity(identity))
     }
   }
   return fresh

@@ -101,6 +101,42 @@ describe('readGitCommonHeadIdentities', () => {
     ])
   })
 
+  it('reports a non-branch primary HEAD as detached when the worktree listing fails', async () => {
+    const commonDir = await makeCommonDir()
+    await writeFile(join(commonDir, 'HEAD'), 'ref: refs/custom/head\n')
+    await writeLooseRef(commonDir, 'refs/custom/head', OID_A)
+    // A file where the worktrees directory belongs makes the listing fail.
+    await writeFile(join(commonDir, 'worktrees'), '')
+
+    const read = await readGitCommonHeadIdentities(commonDir)
+
+    expect(read.complete).toBe(false)
+    expect(read.identities).toEqual([
+      { worktreePath: dirname(commonDir), head: OID_A, branch: null }
+    ])
+  })
+
+  it('keeps following a non-branch HEAD target through packed-refs updates', async () => {
+    const commonDir = await makeCommonDir()
+    await writeFile(join(commonDir, 'HEAD'), 'ref: refs/heads/main\n')
+    await writeLooseRef(commonDir, 'refs/heads/main', OID_A)
+    const linkedPath = join(dirname(commonDir), '..', 'linked-wt')
+    await addLinkedWorktree(commonDir, 'linked-wt', linkedPath, 'ref: refs/custom/head')
+    const packed = '# pack-refs with: peeled fully-peeled sorted\n'
+    await writeFile(join(commonDir, 'packed-refs'), `${packed}${OID_A} refs/custom/head\n`)
+    const cache = createWorktreeHeadIdentityCache()
+    await readGitCommonHeadIdentities(commonDir, cache, FULL_HEAD_IDENTITY_SCOPE)
+
+    await writeFile(join(commonDir, 'packed-refs'), `${packed}${OID_B} refs/custom/head\n`)
+    const warm = await readGitCommonHeadIdentities(
+      commonDir,
+      cache,
+      PACKED_REFS_HEAD_IDENTITY_SCOPE
+    )
+
+    expect(warm.identities).toContainEqual({ worktreePath: linkedPath, head: OID_B, branch: null })
+  })
+
   it('rejects traversal-shaped symrefs instead of reading outside the common dir', async () => {
     const commonDir = await makeCommonDir()
     // Crafted HEAD ref names must not traverse through Windows backslash separators.

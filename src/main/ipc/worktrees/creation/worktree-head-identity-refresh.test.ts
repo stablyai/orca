@@ -21,8 +21,10 @@ import {
 } from './worktree-head-identity-refresh'
 import {
   FULL_HEAD_IDENTITY_SCOPE,
+  headIdentityEntryKey,
   PACKED_REFS_HEAD_IDENTITY_SCOPE
 } from './worktree-head-identity-scope'
+import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
 
 const OID = 'a'.repeat(40)
 const tempDirs: string[] = []
@@ -81,6 +83,50 @@ it('re-lists exactly once when a cached branch stops resolving, even if another 
     await refreshWorktreeHeadIdentities(host, state, true, FULL_HEAD_IDENTITY_SCOPE)
     expect(await relistsAfterPackedRefsPass()).toBe(1)
     expect(await relistsAfterPackedRefsPass()).toBe(0)
+  } finally {
+    disposeWorktreeHeadIdentityRefreshState(state)
+  }
+})
+
+it('hands a scoped pass a non-branch HEAD as detached', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-head-refresh-'))
+  tempDirs.push(root)
+  const commonDir = join(root, 'repo', '.git')
+  await mkdir(commonDir, { recursive: true })
+  await writeFile(join(commonDir, 'HEAD'), 'ref: refs/heads/main\n')
+  await addLinkedWorktree(commonDir, 'x', 'refs/custom/head')
+  await writeFile(
+    join(commonDir, 'packed-refs'),
+    `${OID} refs/heads/main\n${OID} refs/custom/head\n`
+  )
+  const host = {
+    path: commonDir,
+    repos: new Map([['repo-1', {}]]),
+    mainWindow: new BrowserWindow(),
+    disposed: false
+  }
+  const state = createWorktreeHeadIdentityRefreshState()
+  let fresh: readonly WorktreeHeadIdentity[] = []
+
+  try {
+    await refreshWorktreeHeadIdentities(host, state, false, FULL_HEAD_IDENTITY_SCOPE)
+    await refreshWorktreeHeadIdentities(
+      host,
+      state,
+      true,
+      {
+        all: false,
+        packedRefs: false,
+        primary: false,
+        listing: false,
+        entryNames: new Set([headIdentityEntryKey('x')])
+      },
+      () => {},
+      (_changed, verified) => {
+        fresh = verified
+      }
+    )
+    expect(fresh.map((identity) => identity.branch)).toEqual([null])
   } finally {
     disposeWorktreeHeadIdentityRefreshState(state)
   }
