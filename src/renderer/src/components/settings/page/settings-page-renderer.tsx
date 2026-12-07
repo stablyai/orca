@@ -99,8 +99,11 @@ export function renderSettingsPage(
       <SettingsSidebar
         settings={model.settings}
         activeSectionId={model.activeSectionId}
+        activeCheckout={view.activeCheckout}
+        revealRequestTick={model.pendingNavRequestTick}
         generalGroups={view.generalNavGroups}
         repoSections={view.repoNavSections}
+        projectTree={view.projectTree}
         searchCandidates={navigation.searchCandidates}
         searchInputRef={interactions.searchInputRef}
         // Deep-linked panes/modals own focus; plain entry focuses search.
@@ -148,6 +151,7 @@ export function renderSettingsPage(
                 : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
+          scrollElement={interactions.contentScrollElement}
           hostPicker={
             !model.isWebClient &&
             !isBotsSettingsSection(model.activeSectionId) &&

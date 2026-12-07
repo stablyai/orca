@@ -39,7 +39,8 @@ export default function WorktreeCreationPanel({
   const checkoutProgress = getVisibleCheckoutProgress(entry)
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={title}
         isError={isError}

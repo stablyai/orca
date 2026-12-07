@@ -48,7 +48,8 @@ export const BOT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
-  'dsh'
+  'dsh',
+  'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */

@@ -649,6 +649,7 @@
     "accounts.antigravityMoveUnheldTerminals",
     "accounts.antigravityReadCurrent",
     "accounts.antigravityRemove",
+    "accounts.antigravityRename",
     "accounts.antigravityReorder",
     "accounts.antigravitySelect",
     "accounts.beginClaudeSignIn",
