@@ -313,4 +313,37 @@ describe('E2EEChannel v2', () => {
       desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: oversizeWithEnvelope })
     ).toBe(Number.POSITIVE_INFINITY)
   })
+
+  it('compresses an 8 MiB compressible binary reply before enforcing the 8 MiB sealed wire cap', () => {
+    const ctx = setup()
+    const { schedule } = startV2(ctx)
+    const transcriptHashB64 = Buffer.from(schedule.transcriptHash).toString('base64')
+    ctx.channel.handleRawMessage(
+      clientText(
+        JSON.stringify({
+          type: 'e2ee_auth',
+          v: 2,
+          transcriptHashB64,
+          deviceToken: 'valid-token',
+          clientCapabilities: [COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+        }),
+        schedule,
+        0n
+      )
+    )
+    const accepted: RpcBinarySendResult[] = []
+    ctx.channel.onMessage((_request, _textReply, binaryReply) => {
+      accepted.push(
+        binaryReply(new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES), {
+          compressible: true
+        })
+      )
+    })
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-1","method":"terminal.subscribe"}', schedule, 1n)
+    )
+    expect(accepted).toEqual([true])
+    expect(ctx.onError).not.toHaveBeenCalled()
+    expect(ctx.ws.sent).toHaveLength(3)
+  })
 })

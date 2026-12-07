@@ -12,6 +12,7 @@ import { encryptBytes } from '../../../../../shared/remote-runtime/e2ee/node/e2e
 import {
   createDesktopMobileE2EEV2OutboundQueue,
   desktopMobileE2EEV2OutboundItemBytes,
+  desktopMobileE2EEV2PlaintextAdmissionBytes,
   MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
@@ -119,7 +120,7 @@ export class MobileE2EEDesktopOutboundOwner {
     method: string,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
-    const plainBytes = desktopMobileE2EEV2OutboundItemBytes(plain)
+    const plainBytes = desktopMobileE2EEV2PlaintextAdmissionBytes(plain)
     if (!Number.isFinite(plainBytes)) {
       this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
       return false
@@ -144,7 +145,11 @@ export class MobileE2EEDesktopOutboundOwner {
         ? { ...plain, byteLength: plainBytes - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES }
         : plain
     const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
-    const bytes = item === itemWithBytes ? plainBytes : desktopMobileE2EEV2OutboundItemBytes(item)
+    const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
+    if (!Number.isFinite(bytes)) {
+      this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+      return false
+    }
     if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
       return 'backlogged'
     }

@@ -26,7 +26,7 @@ export type DesktopMobileE2EEV2OutboundItem =
   | { kind: 'text'; plaintext: string; byteLength?: number }
   | { kind: 'binary'; plaintext: Uint8Array<ArrayBufferLike> }
 
-export function desktopMobileE2EEV2OutboundItemBytes(
+export function desktopMobileE2EEV2PlaintextAdmissionBytes(
   item: DesktopMobileE2EEV2OutboundItem
 ): number {
   const bytes =
@@ -37,10 +37,16 @@ export function desktopMobileE2EEV2OutboundItemBytes(
           : Number.POSITIVE_INFINITY
         : mobileE2EETextPayloadAdmissionBytes(item.plaintext)
       : mobileE2EEBinaryPayloadAdmissionBytes(item.plaintext)
-  if (!Number.isFinite(bytes)) {
-    return bytes
+  return Number.isFinite(bytes) ? bytes + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES : bytes
+}
+
+export function desktopMobileE2EEV2OutboundItemBytes(
+  item: DesktopMobileE2EEV2OutboundItem
+): number {
+  const sealedBytes = desktopMobileE2EEV2PlaintextAdmissionBytes(item)
+  if (!Number.isFinite(sealedBytes)) {
+    return sealedBytes
   }
-  const sealedBytes = bytes + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES
   // Sealed binary frames must stay within the 8 MiB Relay wire limit after adding the 82-byte v2 envelope.
   if (item.kind === 'binary' && sealedBytes > REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES) {
     return Number.POSITIVE_INFINITY
