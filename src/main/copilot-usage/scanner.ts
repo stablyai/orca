@@ -1,4 +1,3 @@
-import Database from '../sqlite/sync-database'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import {
   createUsageWorktreeResolver,
@@ -13,10 +12,12 @@ import {
   type CopilotSessionStoreCandidate
 } from './copilot-session-store-discovery'
 import { copilotUsageAggregation } from './copilot-usage-aggregation'
-import { parseCopilotUsageRow } from './copilot-usage-row-parsing'
-import { iterateCopilotUsageRows } from './copilot-usage-row-queries'
+import { readCopilotWslSessionStoreParsedEvents } from './copilot-usage-wsl-sqlite-isolated-read'
+import { readCopilotSessionStoreParsedEventsFromDatabase } from './copilot-usage-wsl-sqlite-session-read'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import type {
   CopilotUsageAttributedEvent,
+  CopilotUsageParsedEvent,
   CopilotUsageDailyAggregate,
   CopilotUsagePersistedDatabase,
   CopilotUsageProcessedDatabase,
@@ -26,8 +27,15 @@ import type {
 const { finalizeSessions, mergeSessions, mergeDailyAggregates, sortDailyAggregates } =
   copilotUsageAggregation
 
-/** Copilot CLI writes the ledger while it runs; wait briefly on its write lock instead of failing. */
-export const COPILOT_SQLITE_BUSY_TIMEOUT_MS = 5_000
+export { COPILOT_SQLITE_BUSY_TIMEOUT_MS } from './copilot-usage-wsl-sqlite-session-read'
+
+async function loadCopilotSessionStoreParsedEvents(
+  dbPath: string
+): Promise<CopilotUsageParsedEvent[]> {
+  return isWslUncPath(dbPath)
+    ? readCopilotWslSessionStoreParsedEvents(dbPath)
+    : readCopilotSessionStoreParsedEventsFromDatabase(dbPath)
+}
 
 export async function parseCopilotUsageDatabase(
   dbPath: string,
@@ -40,49 +48,36 @@ export async function parseCopilotUsageDatabase(
 ): Promise<CopilotUsagePersistedDatabase> {
   const processedDatabase =
     options.processedDatabase ?? (await getProcessedCopilotDatabaseInfo(dbPath))
-  const db = new Database(dbPath, {
-    readonly: true,
-    fileMustExist: true,
-    timeout: COPILOT_SQLITE_BUSY_TIMEOUT_MS
-  })
-  try {
-    db.pragma('query_only = ON')
-    const events: CopilotUsageAttributedEvent[] = []
-    const ownedEventKeys: string[] = []
-    // Duplicate keys inside one store are a dedupe, not a deferral to another store.
-    const seenEventKeys = new Set<string>()
-    let hasDeferredClaims = false
-    for (const row of iterateCopilotUsageRows(db)) {
-      const parsed = parseCopilotUsageRow(row)
-      if (!parsed) {
-        continue
-      }
-      // Stable event_ids dedupe across stores; row-id fallbacks stay local to this database.
-      const ownershipKey = parsed.eventKey.startsWith('event:')
-        ? parsed.eventKey
-        : `db:${dbPath}:${parsed.eventKey}`
-      if (seenEventKeys.has(ownershipKey)) {
-        continue
-      }
-      seenEventKeys.add(ownershipKey)
-      if (options.claimEventKey && !options.claimEventKey(ownershipKey)) {
-        hasDeferredClaims = true
-        continue
-      }
-      ownedEventKeys.push(ownershipKey)
-      const attributed = attributeUsageEvent(parsed, resolveWorktree)
-      if (attributed) {
-        events.push(attributed)
-      }
+  const parsedEvents = await loadCopilotSessionStoreParsedEvents(dbPath)
+  const events: CopilotUsageAttributedEvent[] = []
+  const ownedEventKeys: string[] = []
+  // Duplicate keys inside one store are a dedupe, not a deferral to another store.
+  const seenEventKeys = new Set<string>()
+  let hasDeferredClaims = false
+  for (const parsed of parsedEvents) {
+    // Stable event_ids dedupe across stores; row-id fallbacks stay local to this database.
+    const ownershipKey = parsed.eventKey.startsWith('event:')
+      ? parsed.eventKey
+      : `db:${dbPath}:${parsed.eventKey}`
+    if (seenEventKeys.has(ownershipKey)) {
+      continue
     }
-    return {
-      ...processedDatabase,
-      ...copilotUsageAggregation.aggregate(events),
-      ownedEventKeys,
-      hasDeferredClaims
+    seenEventKeys.add(ownershipKey)
+    if (options.claimEventKey && !options.claimEventKey(ownershipKey)) {
+      hasDeferredClaims = true
+      continue
     }
-  } finally {
-    db.close()
+    ownedEventKeys.push(ownershipKey)
+    const attributed = attributeUsageEvent(parsed, resolveWorktree)
+    if (attributed) {
+      events.push(attributed)
+    }
+  }
+  return {
+    ...processedDatabase,
+    ...copilotUsageAggregation.aggregate(events),
+    ownedEventKeys,
+    hasDeferredClaims
   }
 }
 

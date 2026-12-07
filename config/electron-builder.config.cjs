@@ -472,6 +472,7 @@ module.exports = {
     'out/main/daemon-relay-entry.js',
     'out/main/session-scanner-service-entry.js',
     'out/main/wsl-transcript-fs-process-entry.js',
+    'out/main/copilot-usage-wsl-sqlite-process-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
     'out/main/agent-identity-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
