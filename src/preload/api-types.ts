@@ -1,3 +1,4 @@
+import type { AssistantsApi } from './api/workspaces/assistants-bridge'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -112,6 +113,7 @@ export type PreloadApi = {
   projects: ProjectsApi
   projectGroups: ProjectGroupsApi
   folderWorkspaces: FolderWorkspacesApi
+  assistants: AssistantsApi
   sparsePresets: SparsePresetsApi
   worktrees: WorktreeApi
   workspaceCleanup: WorkspaceCleanupApi

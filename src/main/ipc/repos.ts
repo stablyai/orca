@@ -1,3 +1,4 @@
+import { registerAssistantHandlers } from '../assistants/assistant-handlers'
 import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
@@ -116,6 +117,7 @@ export function registerRepoHandlers(
   }
   registerProjectGroupHandlers(mainWindow, store, runtime)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime)
+  registerAssistantHandlers(store, runtime)
   registerLazyIpcHandleGroup(PROJECT_HOST_SETUP_CHANNELS, async (ipc) => {
     const { registerProjectHostSetupHandlers } = await import('./repos/project-host-setup-handlers')
     registerProjectHostSetupHandlers(mainWindow, store, metadata, ipc)
