@@ -112,6 +112,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_unsupported_for_agent_session',
   'recipient_ambiguous',
   'recipient_run_mismatch',
+  'recipient_unreachable',
+  'recipient_busy',
   'dispatch_inactive',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',
@@ -293,12 +295,8 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
 
 /** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
 function orchestrationErrorData(error: unknown): object | undefined {
-  return error instanceof OrchestrationError &&
-    typeof error.data === 'object' &&
-    error.data !== null &&
-    !Array.isArray(error.data)
-    ? error.data
-    : undefined
+  const data = error instanceof OrchestrationError ? error.data : undefined
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

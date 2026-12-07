@@ -122,8 +122,12 @@ export function PrThreadRow({
   const openThread = onOpenThread && !editing ? () => onOpenThread(false) : undefined
   const ask =
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
-  const replyInThread =
-    group.kind === 'thread' && onOpenThread ? () => onOpenThread(true) : undefined
+  const primaryLink =
+    onOpenThread && !editing
+      ? actions !== undefined && group.kind === 'thread'
+        ? { label: t('pullRequest.commentCard.reply', 'Reply'), onPress: () => onOpenThread(true) }
+        : { label: t('common.open', 'Open'), onPress: () => onOpenThread(false) }
+      : null
   // Under its own line in a diff the comment reads in full; the clamp is for the Comments list.
   const rootPreview = useMemo(
     () => (atLine ? NO_PREVIEW : prCommentPreview(root.body, severity !== null)),
@@ -169,7 +173,7 @@ export function PrThreadRow({
         ]
       : []
   ].filter((items) => items.length > 0)
-  const showLinks = actions !== undefined && !editing && (replyInThread || canResolve)
+  const showLinks = !editing && Boolean(primaryLink || canResolve || ask)
   const content = (
     <>
       <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
@@ -246,10 +250,10 @@ export function PrThreadRow({
         ) : null}
         {showLinks ? (
           <View style={styles.links}>
-            {replyInThread ? (
+            {primaryLink ? (
               <PrTextLink
-                label={t('pullRequest.commentCard.reply', 'Reply')}
-                onPress={replyInThread}
+                label={primaryLink.label}
+                onPress={primaryLink.onPress}
                 style={styles.linkTarget}
               />
             ) : null}
@@ -282,9 +286,11 @@ export function PrThreadRow({
   )
   return (
     <>
-      {/* Touch only: a button role would hide the links and ⋯ inside from VoiceOver; Reply opens the thread. */}
+      {/* Touch only: accessible={false} keeps links and ⋯ reachable in VoiceOver; Reply or Open drills in. */}
       {openThread ? (
         <Pressable
+          accessible={false}
+          tabIndex={-1}
           style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
           onPress={openThread}
         >

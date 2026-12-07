@@ -143,6 +143,8 @@ export type AcpDialectNotification =
         AcpTurnEnding,
         'stopReason' | 'failureDetail' | 'failureFrame' | 'usageLimit' | 'notSignedIn'
       >
+      /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
+      provisionalFailure?: true
       usage?: AgentSessionContextUsage
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
@@ -242,6 +244,8 @@ export type AcpDialect = {
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
+  /** A diff with no old text is a file the call created; others also omit it for edits. */
+  diffNullOldTextIsNewFile?: true
   toolName?(update: ToolCallUpdate): string | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,

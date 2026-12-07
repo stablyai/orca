@@ -90,7 +90,8 @@ export function acpChildLaunchAccountKey(
   if (target === null) {
     return null
   }
-  return isAcpReadySession(session) && session.connection.sharedServerLoginInvalidated
+  return isAcpReadySession(session) &&
+    (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
     ? `${target}\0retired`
     : target
 }

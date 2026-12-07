@@ -139,8 +139,7 @@ test.describe('paired desktop writes to a switch-on server’s workspace land in
           })
           .not.toEqual([])
         const closedPtyIds = await serverPtyIdsOfTab(host, worktreeId, toHostSessionTabId(closing))
-        // Only the active tab shows its close button, so select the tab first.
-        await desktopTab(desktop.page, closing).click()
+        await desktopTab(desktop.page, closing).hover()
         await desktopTab(desktop.page, closing)
           .locator('[data-tab-close-button="true"]')
           .click({ force: true })

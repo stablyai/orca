@@ -40,8 +40,8 @@ export function commitConversationClearRecord(
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
   const {
-    pendingProviderSwitch: _pendingProviderSwitch,
     providerHandoff: _providerHandoff,
+    providerSwitchDivider: _clearedDivider,
     ...kept
   } = withoutAgentSessionInstructionsKey(source)
   state.records.set(clear.sessionId, {
