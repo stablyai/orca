@@ -6,7 +6,6 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
@@ -112,7 +111,7 @@ export function SlackConfigTokenForm({
     reads.current++
     awaitingCopy.current = openSystemHttpLinkReportingOutcome(SLACK_APPS_URL)
   }
-  const browserButton = browser && !compact && !isPairedWebClientWindow() && (
+  const browserButton = browser && !compact && (
     <ConnectorPageBrowserPicker
       bot={browser.bot}
       url={SLACK_APPS_URL}
@@ -133,11 +132,13 @@ export function SlackConfigTokenForm({
       }}
       onCopyLink={() => {
         cancelClipboardRead()
-        void window.api.ui
-          .writeClipboardText(SLACK_APPS_URL)
-          .then(() =>
-            toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied'))
-          )
+        void window.api.ui.writeClipboardText(SLACK_APPS_URL).then(
+          () => toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied')),
+          () =>
+            toast.error(
+              t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', { url: SLACK_APPS_URL })
+            )
+        )
       }}
     />
   )

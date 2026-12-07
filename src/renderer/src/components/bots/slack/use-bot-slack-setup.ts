@@ -263,18 +263,24 @@ export function useBotSlackSetup(
     [step, wait, onStepAside]
   )
 
+  // False when the clipboard refused: the link still shows, to copy by hand.
   const copyLink = useCallback(
-    async (byHand = false) => {
-      if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
-        if (!byHand) {
-          await window.api.ui.writeClipboardText(step.link.authorizeUrl)
-        }
-        // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
-        const now = latestStep.current
-        if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
-          wait(step.teamId, step.link, true)
-        }
+    async (byHand = false): Promise<boolean> => {
+      if ((step.kind !== 'ready' && step.kind !== 'waiting') || !step.link) {
+        return true
       }
+      const copied =
+        byHand ||
+        (await window.api.ui.writeClipboardText(step.link.authorizeUrl).then(
+          () => true,
+          () => false
+        ))
+      // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
+      const now = latestStep.current
+      if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
+        wait(step.teamId, step.link, true)
+      }
+      return copied
     },
     [step, wait]
   )

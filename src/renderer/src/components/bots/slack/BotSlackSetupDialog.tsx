@@ -7,7 +7,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botSlackErrorMessage } from './bot-slack-copy'
@@ -76,7 +76,17 @@ function BotSlackSetupFlow({
     forgetTokenDraft()
     void setup.submitToken(token)
   }
-  const { approved, copyLink } = setup
+  const { approved } = setup
+  const copyLink = async (byHand?: boolean): Promise<void> => {
+    if (!(await setup.copyLink(byHand))) {
+      toast.error(
+        t(
+          'bots.slack.approve.copyFailed',
+          'Couldn’t copy the link. Copy it from the field instead.'
+        )
+      )
+    }
+  }
   const approve = (url: string, autoFocus = false): React.JSX.Element => (
     <ConnectorPageBrowserPicker
       bot={bot}
@@ -279,8 +289,8 @@ function BotSlackSetupFlow({
           />
         )
       case 'waiting':
-        // A paired computer's link copied for another device: the same step, waiting on Slack.
-        if (bot.hostId !== LOCAL_EXECUTION_HOST_ID && step.copied && step.link) {
+        // A link copied for another device: the same step, waiting on Slack.
+        if (step.copied && step.link) {
           return (
             <SlackApproveStep
               hostName={hostName}

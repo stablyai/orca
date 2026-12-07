@@ -222,7 +222,6 @@ export function SlackReconnectStep({
         >
           <SlackConfigTokenForm
             compact
-            // This desktop's own token is made with this computer's Slack login.
             submitLabel={
               unsure
                 ? t('bots.slack.reconnect.continue', 'Continue')

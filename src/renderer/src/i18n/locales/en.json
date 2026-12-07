@@ -29539,7 +29539,8 @@
         "openSettings": "Open Slack app settings",
         "generate": "Generate a token for this workspace",
         "copyRefresh": "Copy the Refresh Token",
-        "linkCopied": "Slack app settings link copied"
+        "linkCopied": "Slack app settings link copied",
+        "copyFailed": "Couldn’t copy {{url}}"
       },
       "workspaces": {
         "otherTeam": "That token is for another workspace. Orca keeps it for that workspace.",
@@ -29639,7 +29640,8 @@
         "noteUntilHere": "Works once, until {{time}}. Sign in to Slack as yourself there.",
         "noteHere": "Works once. Sign in to Slack as yourself there.",
         "linkLabel": "Slack approval link",
-        "copied": "Copied"
+        "copied": "Copied",
+        "copyFailed": "Couldn’t copy the link. Copy it from the field instead."
       },
       "connect": {
         "linked": "Slack linked."
