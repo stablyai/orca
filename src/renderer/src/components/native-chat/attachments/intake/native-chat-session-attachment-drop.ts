@@ -137,8 +137,16 @@ async function attachNativeChatUploadedPaths(args: {
       args.chips.drop(chipId)
     }
   }
-  let stored: Map<string, string>
-  let reasons: Map<string, string>
+  const stored = new Map<string, string[]>()
+  const reasons = new Map<string, string[]>()
+  const enqueue = (map: Map<string, string[]>, key: string, value: string): void => {
+    const queue = map.get(key)
+    if (queue) {
+      queue.push(value)
+    } else {
+      map.set(key, [value])
+    }
+  }
   try {
     const result = await args.upload(pending.map(({ path }) => path))
     if (!result.ok) {
@@ -146,18 +154,20 @@ async function attachNativeChatUploadedPaths(args: {
       args.setNotice(result.notice)
       return
     }
-    stored = new Map(result.uploaded.map(({ sourcePath, path }) => [sourcePath, path]))
-    reasons = new Map([
-      ...result.skipped.map(({ sourcePath, reason }): [string, string] => [
-        sourcePath,
-        describeDropSkipReason(reason) ?? reason
-      ]),
-      ...result.failed.map(({ sourcePath, reason }): [string, string] => [sourcePath, reason])
-    ])
+    for (const { sourcePath, path } of result.uploaded) {
+      enqueue(stored, sourcePath, path)
+    }
+    for (const { sourcePath, reason } of result.skipped) {
+      enqueue(reasons, sourcePath, describeDropSkipReason(reason) ?? reason)
+    }
+    for (const { sourcePath, reason } of result.failed) {
+      enqueue(reasons, sourcePath, reason)
+    }
   } catch (error) {
-    stored = new Map()
     const cause = extractIpcErrorMessage(error, '')
-    reasons = new Map(pending.map(({ path }) => [path, cause]))
+    for (const { path } of pending) {
+      enqueue(reasons, path, cause)
+    }
   }
   if (args.isAbandoned()) {
     dropAll()
@@ -171,10 +181,10 @@ async function attachNativeChatUploadedPaths(args: {
   const notAttached: { name: string; reason: string }[] = []
   const references: { id: string; path: string }[] = []
   for (const { path, chipId } of pending) {
-    const storedPath = stored.get(path)
+    const storedPath = stored.get(path)?.shift()
     if (!storedPath) {
       if (args.chips.drop(chipId)) {
-        notAttached.push({ name: basename(path), reason: reasons.get(path) ?? '' })
+        notAttached.push({ name: basename(path), reason: reasons.get(path)?.shift() ?? '' })
       }
       continue
     }

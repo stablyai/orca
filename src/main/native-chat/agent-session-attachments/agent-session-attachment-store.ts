@@ -2,29 +2,23 @@
 
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import type { InFlightUpload } from './agent-session-attachment-in-flight-upload'
+import { readAttachmentImagePreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
-import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
   createUploadFolder,
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
-import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
-import {
-  LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
-  assertPreviewWithinTransportBudget,
-  previewableBinaryByteLimit
-} from '../../runtime/files/file-preview-budget'
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
@@ -32,14 +26,9 @@ import {
 } from './agent-session-attachment-references'
 
 const UPLOAD_MAX_CONCURRENT = 8
+const UPLOAD_MAX_PIPELINED_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
-const NOT_AN_IMAGE = 'Not an attachment image'
-const PREVIEW_TOO_LARGE = 'file_too_large'
-
-function isTooLarge(error: unknown): boolean {
-  return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
 
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
@@ -100,7 +89,9 @@ export class AgentSessionAttachmentStore {
       expectedLength: args.byteLength,
       receivedLength: 0,
       owned: false,
-      part: false
+      part: false,
+      pendingAppends: 0,
+      appendTail: Promise.resolve()
     }))
     const upload = this.uploads.peek(uploadId)!
     this.uploads.begin(uploadId)
@@ -124,27 +115,54 @@ export class AgentSessionAttachmentStore {
     contentBase64: string
   }): Promise<{ receivedBytes: number }> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (this.uploads.isWorking(args.uploadId)) {
+    if (
+      (this.uploads.isWorking(args.uploadId) && upload.pendingAppends === 0) ||
+      upload.pendingAppends >= UPLOAD_MAX_PIPELINED_CHUNKS
+    ) {
       throw new Error('Attachment chunk is already being written')
     }
-    const bytes = Buffer.from(args.contentBase64, 'base64')
-    const nextLength = nextChunkedUploadLength(upload, args.offset, bytes.byteLength, {
-      outOfOrder: 'Attachment chunk offset is out of order',
-      exceeded: 'Attachment upload exceeded its declared size'
-    })
-    this.uploads.begin(args.uploadId)
-    let failure: { error: unknown } | undefined
-    try {
-      await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
-      upload.receivedLength = nextLength
-    } catch (error) {
-      failure = { error }
+    const waitForPrior = upload.pendingAppends > 0 ? upload.appendTail : null
+    if (upload.pendingAppends === 0) {
+      this.uploads.begin(args.uploadId)
     }
-    await this.settle(args.uploadId, upload, 'idle')
-    if (failure) {
-      throw failure.error
-    }
-    return { receivedBytes: upload.receivedLength }
+    upload.pendingAppends += 1
+    const run = (async (): Promise<{ receivedBytes: number }> => {
+      let failure: { error: unknown } | undefined
+      let receivedBytes = upload.receivedLength
+      try {
+        if (waitForPrior) {
+          await waitForPrior
+        }
+        if (!this.uploads.peek(args.uploadId)) {
+          throw new Error(NOT_FOUND)
+        }
+        const bytes = Buffer.from(args.contentBase64, 'base64')
+        const nextLength = nextChunkedUploadLength(upload, args.offset, bytes.byteLength, {
+          outOfOrder: 'Attachment chunk offset is out of order',
+          exceeded: 'Attachment upload exceeded its declared size'
+        })
+        await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
+        upload.receivedLength = nextLength
+        receivedBytes = nextLength
+      } catch (error) {
+        failure = { error }
+      }
+      upload.pendingAppends -= 1
+      if (upload.pendingAppends === 0) {
+        await this.settle(args.uploadId, upload, 'idle')
+      } else if (!this.uploads.peek(args.uploadId)) {
+        throw new Error(NOT_FOUND)
+      }
+      if (failure) {
+        throw failure.error
+      }
+      return { receivedBytes }
+    })()
+    upload.appendTail = run.then(
+      () => {},
+      () => {}
+    )
+    return run
   }
 
   async commitUpload(args: {
@@ -275,37 +293,11 @@ export class AgentSessionAttachmentStore {
     return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
   }
 
-  async readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
-    if (
-      !IMAGE_FILE_MIME_TYPES[extname(filePath).toLowerCase()] ||
-      !parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
-    ) {
-      throw new Error(NOT_AN_IMAGE)
-    }
-    await this.whenWritten(filePath)
-    let read: Awaited<ReturnType<typeof readAuthorizedDocPreviewFile>>
-    try {
-      read = await readAuthorizedDocPreviewFile({
-        boundaryPath: this.rootDir,
-        entryPath: filePath,
-        implicitRootPath: null,
-        authorizedRootPaths: [],
-        targetPath: filePath,
-        maxTextBytes: 0,
-        maxBinaryBytes:
-          maxContentBytes === undefined
-            ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
-            : previewableBinaryByteLimit(maxContentBytes)
-      })
-    } catch (error) {
-      // Uniform failures reveal nothing about unrelated server files.
-      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
-    }
-    if (!read.isBinary || !read.mimeType?.startsWith('image/')) {
-      throw new Error(NOT_AN_IMAGE)
-    }
-    return assertPreviewWithinTransportBudget(
-      { content: read.content, isBinary: true, isImage: true, mimeType: read.mimeType },
+  readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
+    return readAttachmentImagePreview(
+      this.rootDir,
+      filePath,
+      (path) => this.whenWritten(path),
       maxContentBytes
     )
   }

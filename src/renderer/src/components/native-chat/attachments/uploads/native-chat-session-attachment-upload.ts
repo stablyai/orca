@@ -5,7 +5,10 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_CAPABILITY,
+  AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../../../../i18n/i18n'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { readRuntimeHostStatusEntry } from '../../../../store/slices/runtime-status/views/runtime-status-owner'
@@ -14,12 +17,47 @@ import {
   lastVerifiedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
+function buildUploadTarget(
+  owner: NativeChatRuntimeSessionAttachmentOwner,
+  status: Pick<RuntimeStatus, 'runtimeId' | 'capabilities'>
+): AgentSessionAttachmentUploadTarget {
+  return {
+    environmentId: owner.environmentId,
+    sessionId: owner.sessionId,
+    expectedEnvironmentPairingRevision: owner.pairingRevision,
+    expectedEnvironmentRuntimeId: status.runtimeId,
+    pipelined:
+      status.capabilities?.includes(AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_CAPABILITY) === true
+  }
+}
+
+function readyVerifiedUploadTarget(
+  owner: NativeChatRuntimeSessionAttachmentOwner
+): AgentSessionAttachmentUploadTarget | null {
+  const snapshot = readRuntimeHostStatusEntry(owner.environmentId)?.snapshot
+  if (
+    !snapshot ||
+    snapshot.verification !== 'verified' ||
+    snapshot.retired ||
+    snapshot.transport !== 'ready' ||
+    (owner.pairingRevision !== undefined && snapshot.pairingRevision !== owner.pairingRevision) ||
+    !snapshot.status?.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)
+  ) {
+    return null
+  }
+  return buildUploadTarget(owner, snapshot.status)
+}
+
 /** Check attachment capability and receiving process before uploading; older hosts need an update, never a client-local path. */
 export async function prepareNativeChatSessionAttachmentUpload(
   owner: NativeChatRuntimeSessionAttachmentOwner
 ): Promise<
   { ok: true; target: AgentSessionAttachmentUploadTarget } | { ok: false; notice: string }
 > {
+  const cached = readyVerifiedUploadTarget(owner)
+  if (cached) {
+    return { ok: true, target: cached }
+  }
   const status = await callRuntimeRpc<RuntimeStatus>(
     { kind: 'environment', environmentId: owner.environmentId },
     'status.get',
@@ -36,15 +74,7 @@ export async function prepareNativeChatSessionAttachmentUpload(
       )
     }
   }
-  return {
-    ok: true,
-    target: {
-      environmentId: owner.environmentId,
-      sessionId: owner.sessionId,
-      expectedEnvironmentPairingRevision: owner.pairingRevision,
-      expectedEnvironmentRuntimeId: status.runtimeId
-    }
-  }
+  return { ok: true, target: buildUploadTarget(owner, status) }
 }
 
 /** Upload to the paired chat store; chips own progress display and callers report failures. */
@@ -64,10 +94,5 @@ export function cachedNativeChatPasteUploadTarget(
   if (!status?.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)) {
     return null
   }
-  return {
-    environmentId: owner.environmentId,
-    sessionId: owner.sessionId,
-    expectedEnvironmentPairingRevision: owner.pairingRevision,
-    expectedEnvironmentRuntimeId: status.runtimeId
-  }
+  return buildUploadTarget(owner, status)
 }

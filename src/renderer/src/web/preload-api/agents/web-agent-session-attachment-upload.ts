@@ -9,6 +9,12 @@ import {
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
+  createAttachmentChunkPipeline,
+  mapWithAttachmentConcurrency
+} from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
@@ -66,10 +72,16 @@ async function uploadWebAgentSessionAttachment(
       byteLength: file.byteLength
     }
   )
+  const pipeline = createAttachmentChunkPipeline(
+    target.pipelined === true ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
+  )
   try {
     for await (const chunk of appends) {
-      await callPinned(target, 'agentSessionAttachment.uploadAppend', { uploadId, ...chunk })
+      await pipeline.enqueue(() =>
+        callPinned(target, 'agentSessionAttachment.uploadAppend', { uploadId, ...chunk })
+      )
     }
+    await pipeline.flush()
     return await callPinned<AgentSessionAttachmentUploadCommitResult>(
       target,
       'agentSessionAttachment.uploadCommit',
@@ -77,6 +89,7 @@ async function uploadWebAgentSessionAttachment(
     )
   } catch (error) {
     await callPinned(target, 'agentSessionAttachment.uploadAbort', { uploadId }).catch(() => {})
+    await pipeline.settlePending()
     throw error
   }
 }
@@ -107,37 +120,57 @@ async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend>
 
 const MAX_MEGABYTES = AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)
 
-/** Upload picked/dropped file tokens to the paired chat store in input order, matching desktop path uploads. */
+type BrowserFileUploadOutcome =
+  | { kind: 'uploaded'; sourcePath: string; path: string }
+  | { kind: 'failed'; sourcePath: string; reason: string }
+
+async function uploadOneBrowserFile(
+  target: AgentSessionAttachmentUploadTarget,
+  sourcePath: string
+): Promise<BrowserFileUploadOutcome> {
+  const file = readBrowserAttachmentFile(sourcePath)
+  if (!file) {
+    return { kind: 'failed', sourcePath, reason: 'Attach the file again.' }
+  }
+  if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+    return {
+      kind: 'failed',
+      sourcePath,
+      reason: `'${file.name}' is over the ${MAX_MEGABYTES} MB chat attachment limit`
+    }
+  }
+  try {
+    const stored = await uploadWebAgentSessionAttachment(
+      target,
+      { name: file.name, byteLength: file.size },
+      browserFileAppends(file)
+    )
+    return { kind: 'uploaded', sourcePath, path: stored.path }
+  } catch (error) {
+    return {
+      kind: 'failed',
+      sourcePath,
+      reason: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
+/** Upload picked/dropped file tokens concurrently while preserving input order, matching desktop path uploads. */
 export async function uploadBrowserFilesToWebAgentSessionAttachments(
   args: AgentSessionAttachmentUploadTarget & { paths: readonly string[] }
 ): Promise<AgentSessionAttachmentPathUploadResult> {
   const { paths, ...target } = args
+  const outcomes = await mapWithAttachmentConcurrency(
+    paths,
+    AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
+    (sourcePath) => uploadOneBrowserFile(target, sourcePath)
+  )
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  for (const sourcePath of paths) {
-    const file = readBrowserAttachmentFile(sourcePath)
-    if (!file) {
-      result.failed.push({ sourcePath, reason: 'Attach the file again.' })
-      continue
-    }
-    if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-      result.failed.push({
-        sourcePath,
-        reason: `'${file.name}' is over the ${MAX_MEGABYTES} MB chat attachment limit`
-      })
-      continue
-    }
-    try {
-      const stored = await uploadWebAgentSessionAttachment(
-        target,
-        { name: file.name, byteLength: file.size },
-        browserFileAppends(file)
-      )
-      result.uploaded.push({ sourcePath, path: stored.path })
-    } catch (error) {
-      result.failed.push({
-        sourcePath,
-        reason: error instanceof Error ? error.message : String(error)
-      })
+  for (const outcome of outcomes) {
+    if (outcome.kind === 'uploaded') {
+      result.uploaded.push({ sourcePath: outcome.sourcePath, path: outcome.path })
+    } else {
+      result.failed.push({ sourcePath: outcome.sourcePath, reason: outcome.reason })
     }
   }
   return result

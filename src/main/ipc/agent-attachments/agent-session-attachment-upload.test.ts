@@ -13,7 +13,13 @@ import {
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { ConnectorShareHoldRequest } from '../../../shared/connector-share-contract'
-import { uploadBufferToAgentSessionAttachments } from './agent-session-attachment-upload'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import { mapWithAttachmentConcurrency } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
+import {
+  uploadBufferToAgentSessionAttachments,
+  uploadBufferWith,
+  type AgentSessionAttachmentCall
+} from './agent-session-attachment-upload'
 
 // Every paired-server path starts by resolving its selector in the registry.
 const paired = vi.hoisted(() => ({ resolve: vi.fn() }))
@@ -127,4 +133,150 @@ describe('attachment uploads to a shared agent’s host', () => {
       expect(paired.resolve).not.toHaveBeenCalled()
     }
   )
+})
+
+function readNumberField(params: unknown, key: string): number {
+  if (typeof params === 'object' && params !== null && key in params) {
+    const value = Reflect.get(params, key)
+    if (typeof value === 'number') {
+      return value
+    }
+  }
+  throw new Error(`Expected numeric ${key}`)
+}
+
+function readStringField(params: unknown, key: string): string {
+  if (typeof params === 'object' && params !== null && key in params) {
+    const value = Reflect.get(params, key)
+    if (typeof value === 'string') {
+      return value
+    }
+  }
+  throw new Error(`Expected string ${key}`)
+}
+
+describe('attachment upload pipelining and file concurrency', () => {
+  it('pipelines up to 4 uploadAppend RPCs in flight when pipelined is enabled and stays serial when disabled', async () => {
+    const runWithPipelining = async (pipelined: boolean) => {
+      const buffer = Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 6, 0x61)
+      let activeAppends = 0
+      let peakAppends = 0
+      const dispatchedOffsets: number[] = []
+      const pendingResolvers: (() => void)[] = []
+
+      const call: AgentSessionAttachmentCall = async (method, params) => {
+        if (method === 'agentSessionAttachment.uploadStart') {
+          return { uploadId: 'u-1' }
+        }
+        if (method === 'agentSessionAttachment.uploadAppend') {
+          const offset = readNumberField(params, 'offset')
+          dispatchedOffsets.push(offset)
+          activeAppends += 1
+          peakAppends = Math.max(peakAppends, activeAppends)
+          await new Promise<void>((resolve) => {
+            pendingResolvers.push(() => {
+              activeAppends -= 1
+              resolve()
+            })
+            if (dispatchedOffsets.length === 6) {
+              while (pendingResolvers.length > 0) {
+                const next = pendingResolvers.shift()
+                if (next) {
+                  queueMicrotask(next)
+                }
+              }
+            } else if (pendingResolvers.length >= (pipelined ? 4 : 1)) {
+              const next = pendingResolvers.shift()
+              if (next) {
+                queueMicrotask(next)
+              }
+            }
+          })
+          return { receivedBytes: offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES }
+        }
+        if (method === 'agentSessionAttachment.uploadCommit') {
+          expect(activeAppends).toBe(0)
+          return { path: '/stored/u-1/big.png', name: 'big.png', byteLength: buffer.byteLength }
+        }
+        return { aborted: true }
+      }
+
+      const committed = await uploadBufferWith(
+        call,
+        'chat-1',
+        'big.png',
+        buffer,
+        undefined,
+        pipelined
+      )
+      return { peakAppends, dispatchedOffsets, committed }
+    }
+
+    const pipelinedResult = await runWithPipelining(true)
+    expect(pipelinedResult.peakAppends).toBe(4)
+    expect(pipelinedResult.dispatchedOffsets).toEqual([
+      0,
+      AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
+      AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 2,
+      AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 3,
+      AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 4,
+      AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 5
+    ])
+    expect(pipelinedResult.committed.path).toBe('/stored/u-1/big.png')
+
+    const serialResult = await runWithPipelining(false)
+    expect(serialResult.peakAppends).toBe(1)
+  })
+
+  it('aborts the upload and surfaces the first chunk error during pipelined transfer', async () => {
+    const buffer = Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES * 5, 0x62)
+    let abortedUploadId: string | null = null
+    const call: AgentSessionAttachmentCall = async (method, params) => {
+      if (method === 'agentSessionAttachment.uploadStart') {
+        return { uploadId: 'u-err' }
+      }
+      if (method === 'agentSessionAttachment.uploadAppend') {
+        const offset = readNumberField(params, 'offset')
+        if (offset === AGENT_SESSION_ATTACHMENT_CHUNK_BYTES) {
+          throw new Error('disk full on chunk 2')
+        }
+        return { receivedBytes: offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES }
+      }
+      if (method === 'agentSessionAttachment.uploadAbort') {
+        abortedUploadId = readStringField(params, 'uploadId')
+        return { aborted: true }
+      }
+      throw new Error(`unexpected ${method}`)
+    }
+
+    await expect(
+      uploadBufferWith(call, 'chat-1', 'fail.png', buffer, undefined, true)
+    ).rejects.toThrow('disk full on chunk 2')
+    expect(abortedUploadId).toBe('u-err')
+  })
+
+  it('runs bounded file concurrency while preserving input order when later files finish first', async () => {
+    const delays = [40, 5, 25, 1, 10]
+    let active = 0
+    let peak = 0
+    const results = await mapWithAttachmentConcurrency(
+      ['a.png', 'b.png', 'c.png', 'd.png', 'e.png'],
+      3,
+      async (name, index) => {
+        active += 1
+        peak = Math.max(peak, active)
+        await new Promise((resolve) => setTimeout(resolve, delays[index]))
+        active -= 1
+        return `stored:${name}`
+      }
+    )
+    expect(peak).toBe(3)
+    expect(results).toEqual([
+      'stored:a.png',
+      'stored:b.png',
+      'stored:c.png',
+      'stored:d.png',
+      'stored:e.png'
+    ])
+  })
 })

@@ -134,6 +134,8 @@ export type AgentSessionAttachmentUploadTarget = {
   sessionId: string
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId: string
+  /** True when the host advertises pipelined uploadAppend queuing. */
+  pipelined?: boolean
 }
 
 /** Item composers keep the same upload target as their pending files when the bot changes chats. */
