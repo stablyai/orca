@@ -1,6 +1,5 @@
 import {
   addPendingRemoval,
-  assertAcceptedBranchChoice,
   settlementsByWorktreeId,
   waitForPendingWorktreeRemoval,
   type RemovalSettlement
@@ -127,7 +126,7 @@ export function startBackgroundWorktreeRemoval(
   return settlement.result
 }
 
-/** Retry only after the folder is moved to trash or gone; preserve the originally accepted choices. */
+/** Retry a failed removal, honoring an explicit branch choice on retry since the earlier attempt did not complete. */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
@@ -146,13 +145,13 @@ export function retryFailedWorktreeRemoval(
   if (!failed) {
     return waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   }
-  assertAcceptedBranchChoice(failed, deleteBranch)
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
     const record: WorktreeRemovalRecord = {
       ...original,
-      force: force ?? original.force
+      force: force ?? original.force,
+      deleteBranch: deleteBranch ?? original.deleteBranch
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)

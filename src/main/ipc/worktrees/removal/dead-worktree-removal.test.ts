@@ -15,8 +15,12 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import {
   finishAcceptedWorktreeRemoval,
-  loadWorktreeRemovalRecords
+  loadWorktreeRemovalRecords,
+  retryFailedWorktreeRemoval,
+  waitForPendingWorktreeRemoval
 } from '../../../workspaces/removal/worktree-background-removal'
+import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
@@ -541,5 +545,104 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
 
     expect(rows[0]?.removalError).toBeUndefined()
     expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
+  })
+
+  it('allows retrying a failed removal after rm -rf with a different deleteBranch choice while keeping in-flight refusals', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'retry-branch-choice')
+    const recordsDir = join(scratchDir, 'records')
+    await mkdir(recordsDir, { recursive: true })
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/branch-choice'], repoPath)
+    const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+    await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+    await loadWorktreeRemovalRecords(recordsDir)
+
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store provides repo/meta/settings lookups for retry.
+    const store = Object.assign({} as RuntimeStore, {
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      getWorktreeMeta: () => undefined,
+      getSettings: () => ({})
+    })
+    const worktreeId = `repo::${worktreePath}`
+    const failedRecord = {
+      worktreeId,
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      branch: 'feature/branch-choice',
+      head,
+      deleteBranch: true,
+      force: true,
+      requestedAt: 1_700_000_000_000,
+      failure: { message: 'previous delete failed', failedAt: 1_700_000_000_000 }
+    }
+    failedWorktreeRemovals.set(worktreeId, failedRecord)
+
+    let purged = false
+    let retryPromise: Promise<RemoveWorktreeResult> | undefined
+    const accepted = await retryFailedRemovalUnlessRegistered(
+      worktreeId,
+      worktreePath,
+      [],
+      {},
+      () => {
+        retryPromise = retryFailedWorktreeRemoval(
+          worktreeId,
+          undefined,
+          (rec) =>
+            interruptedLocalWorktreeRemovalJob(rec, {
+              store,
+              acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+              closeWatchers: async () => {},
+              preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+              purge: () => {
+                purged = true
+              },
+              onRemoved: () => {},
+              publish: () => {}
+            }),
+          true,
+          false
+        )
+        return retryPromise
+      },
+      true
+    )
+    expect(accepted).toBe(true)
+    await retryPromise
+    expect(purged).toBe(true)
+    expect(failedWorktreeRemovals.has(worktreeId)).toBe(false)
+    expect(await git(['branch', '--list', 'feature/branch-choice'], repoPath)).toContain(
+      'feature/branch-choice'
+    )
+
+    // Reverse direction: failed deleteBranch: false retried with deleteBranch: true deletes merged branch.
+    failedWorktreeRemovals.set(worktreeId, { ...failedRecord, deleteBranch: false })
+    await retryFailedWorktreeRemoval(
+      worktreeId,
+      undefined,
+      (rec) =>
+        interruptedLocalWorktreeRemovalJob(rec, {
+          store,
+          acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+          closeWatchers: async () => {},
+          preservedBranchCleanup: { preserveHead: (v) => v ?? {}, remember: () => {} },
+          purge: () => {},
+          onRemoved: () => {},
+          publish: () => {}
+        }),
+      true,
+      true
+    )
+    expect(await git(['branch', '--list', 'feature/branch-choice'], repoPath)).toBe('')
+
+    // An active in-flight removal still refuses a conflicting deleteBranch choice.
+    pendingWorktreeRemovals.set(worktreeId, { ...failedRecord, deleteBranch: true })
+    expect(() => waitForPendingWorktreeRemoval(worktreeId, undefined, false)).toThrow(
+      'different branch choice'
+    )
   })
 })

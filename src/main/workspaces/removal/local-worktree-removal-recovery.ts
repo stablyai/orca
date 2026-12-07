@@ -195,7 +195,10 @@ export async function recoverPartialLocalWorktreeRemoval(
           })
           if (trashPath) {
             await args.onTrashed?.(trashPath)
-            await removeHostTree(trashPath, { signal: args.signal })
+            await removeHostTree(trashPath, {
+              signal: args.signal,
+              identifyBlockingProcesses: true
+            })
           }
         } else {
           await removeLocalWorktreePath(

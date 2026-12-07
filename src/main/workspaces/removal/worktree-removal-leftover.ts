@@ -37,11 +37,19 @@ import {
 
 export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
 
-/** Absent .git or a proven orphan marker can identify a leftover; live or foreign registrations cannot. */
+/** Absent folder/marker or a proven orphan marker can identify a leftover; live, non-directory, or foreign replacements cannot. */
 export async function isUnregisteredRemovalLeftover(
   repoPath: string,
   worktreePath: string
 ): Promise<boolean> {
+  try {
+    const root = await lstat(worktreePath)
+    if (!root.isDirectory()) {
+      return false
+    }
+  } catch (error) {
+    return getErrorCode(error) === 'ENOENT'
+  }
   try {
     await lstat(join(worktreePath, '.git'))
   } catch (error) {
