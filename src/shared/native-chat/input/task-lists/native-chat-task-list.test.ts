@@ -104,7 +104,10 @@ it('scopes removals, truncated replacements, and running empty calls in the dock
   const emptyStd = {
     provider: 'antigravity',
     kind: 'plan',
-    payload: { head: '{"sessionUpdate":"plan","entries":[]}', truncated: false }
+    payload: {
+      head: '{"sessionUpdate":"plan","entries":[{"content":"  ","status":"pending"}]}',
+      truncated: false
+    }
   }
   expect(readAntigravityPlanFrame(emptyStd)).toEqual({
     kind: 'removed',

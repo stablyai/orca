@@ -46,17 +46,19 @@ const TRUNCATED_PLAN_REMOVED_RE =
 const TRUNCATED_EMPTY_PLAN_RE =
   /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan"\s*,\s*)?"entries"\s*:\s*\[\s*\]/
 
-function itemsFrame(planId: string, entries: readonly unknown[]): AntigravityPlanFrame | null {
-  if (entries.length === 0) {
-    return { kind: 'removed', planId }
-  }
+function itemsFrame(planId: string, entries: readonly unknown[]): AntigravityPlanFrame {
   const steps = entries.flatMap((entry) => {
     const title = isRecord(entry) ? nonempty(entry.content) : undefined
     return isRecord(entry) && title ? [{ title, status: entry.status }] : []
   })
+  if (steps.length === 0) {
+    return { kind: 'removed', planId }
+  }
   const input = { planId, steps }
   const list = normalizeNativeChatTaskList('update_steps', input)
-  return list && list.tasks.length > 0 ? { kind: 'items', input, list } : null
+  return list && list.tasks.length > 0
+    ? { kind: 'items', input, list }
+    : { kind: 'removed', planId }
 }
 
 function parseJson(text: string): unknown {

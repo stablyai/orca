@@ -42,13 +42,16 @@ export const ACP_SUBSTANTIVE_UPDATES = [
   'plan'
 ]
 
+const nonBlankPlanEntries = (entries: readonly PlanEntry[]): PlanEntry[] =>
+  entries.filter((entry) => entry.content.trim().length > 0)
+
 export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
   return (
     ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
     (dialect.structuredPlanTasks === true &&
       update.sessionUpdate === 'plan_update' &&
       update.plan.type === 'items' &&
-      update.plan.entries.length > 0 &&
+      update.plan.entries.some((entry) => entry.content.trim().length > 0) &&
       acpNamedPlanId(update.plan.planId) !== undefined)
   )
 }
@@ -173,12 +176,13 @@ export function acpSessionUpdate(
     }
     case 'plan':
       if (context.dialect.structuredPlanTasks) {
-        if (update.entries.length > 0) {
-          return [...prefix, structuredPlanEvent(ACP_STANDARD_PLAN_ID, update.entries)]
+        const visibleEntries = nonBlankPlanEntries(update.entries)
+        if (visibleEntries.length > 0) {
+          return [...prefix, structuredPlanEvent(ACP_STANDARD_PLAN_ID, visibleEntries)]
         }
-        // Put `sessionUpdate` and `entries` ahead of `_meta` so >16 KiB metadata still leaves the empty clear in head.
-        const { sessionUpdate, entries, ...rest } = update
-        const payload = { sessionUpdate, entries, ...rest }
+        // Put `sessionUpdate` and `entries: []` ahead of `_meta` so >16 KiB metadata still leaves the empty clear in head.
+        const { sessionUpdate, entries: _entries, ...rest } = update
+        const payload = { sessionUpdate, entries: [], ...rest }
         return [...prefix, { type: 'provider.frame', frameKind: 'plan', payload, ...join }]
       }
       return [
@@ -212,16 +216,19 @@ export function acpSessionUpdate(
     case 'plan_update':
       if (context.dialect.structuredPlanTasks) {
         const scopedPlanId = acpNamedPlanId(update.plan.planId)
-        if (update.plan.type === 'items' && update.plan.entries.length > 0 && scopedPlanId) {
-          return [...prefix, structuredPlanEvent(scopedPlanId, update.plan.entries)]
+        if (update.plan.type === 'items' && scopedPlanId) {
+          const visibleEntries = nonBlankPlanEntries(update.plan.entries)
+          if (visibleEntries.length > 0) {
+            return [...prefix, structuredPlanEvent(scopedPlanId, visibleEntries)]
+          }
         }
-        // Put `sessionUpdate`, `type`, `planId` (and `entries` for empty items) first so >16 KiB payloads stay recoverable while preserving `_meta`.
+        // Put `sessionUpdate`, `type`, `planId` (and `entries` for empty/blank-only items) first so >16 KiB payloads stay recoverable while preserving `_meta`.
         const { sessionUpdate, plan: rawPlan, ...restUpdate } = update
         const orderedPlan =
           rawPlan.type === 'items'
             ? (() => {
                 const { type, planId, entries, ...restPlan } = rawPlan
-                return { type, planId, entries, ...restPlan }
+                return { type, planId, entries: scopedPlanId ? [] : entries, ...restPlan }
               })()
             : (() => {
                 const { type, planId, ...restPlan } = rawPlan

@@ -126,7 +126,11 @@ it('orders markdown plan_update keys before content so truncated frames clear an
 
   const emptyStd = send(
     t,
-    { sessionUpdate: 'plan', _meta: { blob: 'z'.repeat(20_000) }, entries: [] },
+    {
+      sessionUpdate: 'plan',
+      _meta: { blob: 'z'.repeat(20_000) },
+      entries: [{ content: '   ', priority: 'medium', status: 'pending' }]
+    },
     105
   ).find((e) => e.type === 'provider.frame')
   const emptyStdBounded =
