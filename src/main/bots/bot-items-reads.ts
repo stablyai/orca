@@ -176,29 +176,35 @@ export class BotItemsReads extends BotItemsTables {
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
     const singleStatus = query.statuses.length === 1
-    const statusClause = singleStatus
-      ? ' AND status = ?'
-      : ' AND status IN (SELECT value FROM json_each(?))'
-    const activeAtMost =
+    const plannedOnly = singleStatus && query.statuses[0] === 'planned'
+    const statusClause = plannedOnly
+      ? " AND status = 'planned'"
+      : singleStatus
+        ? ' AND status = ?'
+        : ' AND status IN (SELECT value FROM json_each(?))'
+    const activity =
       query.activeAtMost !== undefined
-        ? ' AND last_activity_at <= ? AND (snoozed_until IS NULL OR snoozed_until <= ?)'
-        : ''
+        ? 'MAX(last_activity_at, COALESCE(snoozed_until, last_activity_at))'
+        : 'last_activity_at'
+    const activeAtMost = query.activeAtMost !== undefined ? ` AND ${activity} <= ?` : ''
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
     const dir = asc ? 'ASC' : 'DESC'
     const cursor = query.cursor
-      ? ` AND (last_activity_at ${cmp} ? OR (last_activity_at = ? AND number ${cmp} ?))`
+      ? ` AND (${activity} ${cmp} ? OR (${activity} = ? AND number ${cmp} ?))`
       : ''
     const items = this.db
       .prepare(
         `SELECT items.* FROM ${from} ${scope}${statusClause}${activeAtMost}${cursor}
-         ORDER BY last_activity_at ${dir}, number ${dir} LIMIT ?`
+         ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
       )
       .all(
         ...(query.uids ? [JSON.stringify(query.uids)] : []),
         ...scopeArgs,
-        singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses),
-        ...(query.activeAtMost !== undefined ? [query.activeAtMost, query.activeAtMost] : []),
+        ...(plannedOnly
+          ? []
+          : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)]),
+        ...(query.activeAtMost !== undefined ? [query.activeAtMost] : []),
         ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
         query.limit
       )

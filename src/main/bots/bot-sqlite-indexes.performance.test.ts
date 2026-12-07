@@ -326,4 +326,28 @@ describe('bot SQLite partial/covering index query plans', () => {
       plan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
     ).toBe(true)
   })
+
+  it('seeks stale Planned items via idx_items_planned_activity without temp B-tree sorting', () => {
+    const path = tempDbPath('bot-items-planned.sqlite')
+    const store = BotItemsStore.open(path)
+    disposables.push(store)
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.list({
+      botId: BOT.botId,
+      statuses: ['planned'],
+      order: 'asc',
+      activeAtMost: 1_000,
+      skipCounts: true,
+      limit: 12
+    })
+    const plannedSql = String(prepare.mock.calls.at(-1)?.[0])
+    prepare.mockRestore()
+
+    const db = new SyncDatabase(path)
+    disposables.push({ dispose: () => db.close() })
+    const plan = explainPlan(db, plannedSql, BOT.botId, 1_000, 12)
+    expect(plan.some((line) => line.includes('USING INDEX idx_items_planned_activity'))).toBe(true)
+    expect(plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+  })
 })
