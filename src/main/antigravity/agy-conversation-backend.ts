@@ -7,8 +7,12 @@ import type {
   AcpConversationBackendLaunch,
   AcpConversationBackendReplacementReason
 } from '../acp/launch/acp-launch-contract'
-import { acpEffortOption, acpSelectByCategory } from '../acp/options/acp-select-choices'
-import type { SessionConfigOption } from '../acp/generated/acp-protocol.generated'
+import {
+  acpEffortOption,
+  acpSelectByCategory,
+  acpSelectChoices
+} from '../acp/options/acp-select-choices'
+import type { ModelInfo, SessionConfigOption } from '../acp/generated/acp-protocol.generated'
 import { savedChatAuthOverridesAgyHost } from './antigravity-chat-route'
 
 const MAX_CURSOR_LENGTH = 4096
@@ -108,25 +112,47 @@ function resumeModelInventory(response: Parameters<AcpConversationBackend['recor
   return { ids: modelSelectOptionIds(option), current: option?.currentValue }
 }
 
-function confirmsGroupedResumeModel(
+function confirmsAgyModelConfig(
   model: string,
-  response: Parameters<AcpConversationBackend['record']>[1],
   configOptions: readonly SessionConfigOption[],
-  resolvedModel: string | undefined
+  available: readonly ModelInfo[],
+  acceptGroupedAlias: boolean
 ): boolean {
-  if (!response.models || response.models.currentModelId !== model || !resolvedModel) {
+  const option = acpSelectByCategory(configOptions, 'model')
+  if (!option) {
     return false
   }
+  const { currentValue } = option
   const variant = parseAntigravityLevelModelId(model)
-  const initial = response.configOptions ?? []
-  // agy can report a display-name alias and effort alongside the active variant ID on resume.
+  const effort = acpEffortOption(configOptions)?.currentValue
+  if (variant && effort !== undefined && effort !== variant.level) {
+    return false
+  }
+  if (currentValue === model) {
+    return true
+  }
+  if (
+    !variant ||
+    effort !== variant.level ||
+    available.some(({ modelId }) => modelId === currentValue)
+  ) {
+    return false
+  }
+  if (currentValue === variant.family) {
+    return true
+  }
+  if (!acceptGroupedAlias || variant.separator !== ':') {
+    return false
+  }
+  // agy groups variants by their display names, so an alias must name exactly one family.
+  const label = acpSelectChoices(option).find(({ value }) => value === currentValue)?.name
+  const matching = available.filter(({ name }) => name.replace(/\s+\([^()]+\)$/, '') === label)
   return (
-    variant?.separator === ':' &&
-    !response.models.availableModels.some(({ modelId }) => modelId === resolvedModel) &&
-    acpSelectByCategory(initial, 'model')?.currentValue === resolvedModel &&
-    acpSelectByCategory(configOptions, 'model')?.currentValue === resolvedModel &&
-    acpEffortOption(initial)?.currentValue === variant.level &&
-    acpEffortOption(configOptions)?.currentValue === variant.level
+    matching.some(({ modelId }) => modelId === model) &&
+    matching.every(({ modelId }) => {
+      const parsed = parseAntigravityLevelModelId(modelId)
+      return parsed?.separator === ':' && parsed.family === variant.family
+    })
   )
 }
 
@@ -194,12 +220,36 @@ export const AGY_CONVERSATION_BACKEND: AcpConversationBackend = {
     if (!model || !resumeModelInventory(response).ids.includes(model)) {
       return undefined
     }
-    const current = options.concreteModelId()
+    const available = response.models?.availableModels ?? []
+    const active = response.models?.currentModelId
+    const initial = response.configOptions ?? []
+    const initialModel = acpSelectByCategory(initial, 'model')
+    const currentModel = acpSelectByCategory(options.configOptions, 'model')
+    const effort = parseAntigravityLevelModelId(model)?.level
+    const agreesWithEffort = (config: readonly SessionConfigOption[]) => {
+      const reported = acpEffortOption(config)?.currentValue
+      return effort === undefined || reported === undefined || reported === effort
+    }
     return {
       model,
       confirmed:
-        current === model ||
-        confirmsGroupedResumeModel(model, response, options.configOptions, current)
+        (!active || active === model) &&
+        agreesWithEffort(initial) &&
+        (!initialModel ||
+          (currentModel !== null &&
+            confirmsAgyModelConfig(model, initial, available, active === model))) &&
+        (currentModel
+          ? confirmsAgyModelConfig(
+              model,
+              options.configOptions,
+              available,
+              active === model && initialModel?.currentValue === currentModel.currentValue
+            )
+          : active === model && agreesWithEffort(options.configOptions)),
+      confirmsWrite: (fromConfig) =>
+        fromConfig
+          ? confirmsAgyModelConfig(model, options.configOptions, available, false)
+          : options.concreteModelId() === model && agreesWithEffort(options.configOptions)
     }
   }
 }

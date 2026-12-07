@@ -11,6 +11,7 @@ import {
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -19,19 +20,52 @@ it.each([
   ['a different variant is active', 'copilot/gemini-4-neon:high', 'high', 'high', 'restored'],
   ['the reported effort disagrees', 'copilot/gemini-4-neon:low', 'high', 'high', 'rejected'],
   ['the effort changes during setup', 'copilot/gemini-4-neon:low', 'low', 'high', 'rejected'],
-  ['the write drops the model select', 'copilot/gemini-4-neon:low', 'low', 'high', 'model-missing']
+  ['the write drops the model select', 'copilot/gemini-4-neon:low', 'low', 'high', 'model-missing'],
+  ['the alias names the wrong family', 'copilot/gemini-4-neon:low', 'low', 'low', 'wrong-alias'],
+  [
+    'the initial concrete ID conflicts with effort',
+    'copilot/gemini-4-neon:low',
+    'high',
+    'low',
+    'initial-conflict'
+  ],
+  [
+    'the concrete write reply conflicts with effort',
+    'copilot/gemini-4-neon:low',
+    'low',
+    'high',
+    'write-conflict'
+  ],
+  [
+    'the grouped write reply omits effort',
+    'copilot/gemini-4-neon:high',
+    'high',
+    'high',
+    'effort-missing'
+  ],
+  [
+    'the startup active ID conflicts with the selector',
+    'copilot/gemini-4-neon:high',
+    'low',
+    'low',
+    'active-conflict'
+  ]
 ])(
   'checks grouped Antigravity model proof when %s',
   async (_, active, initial, latest, outcome) => {
     const saved = 'copilot/gemini-4-neon:low'
-    const configOptions = (effort: string) => [
+    const grouped = 'gemini-4-neon-·-copilot'
+    const configOptions = (effort: string, model = grouped) => [
       {
         id: 'model',
         category: 'model',
         name: 'Model',
         type: 'select' as const,
-        currentValue: 'gemini-4-neon-·-copilot',
-        options: [{ value: 'gemini-4-neon-·-copilot', name: 'Gemini 4 Neon · Copilot' }]
+        currentValue: model,
+        options: [
+          { value: grouped, name: 'Gemini 4 Neon · Copilot' },
+          { value: 'gemini-4-carbon-·-copilot', name: 'Gemini 4 Carbon · Copilot' }
+        ]
       },
       {
         id: 'thought_level',
@@ -45,6 +79,12 @@ it.each([
         ]
       }
     ]
+    const selector =
+      outcome === 'wrong-alias'
+        ? 'gemini-4-carbon-·-copilot'
+        : outcome === 'initial-conflict' || outcome === 'active-conflict'
+          ? saved
+          : grouped
     const response = {
       models: {
         currentModelId: active,
@@ -53,11 +93,11 @@ it.each([
           { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
         ]
       },
-      configOptions: configOptions(initial)
+      configOptions: configOptions(initial, selector)
     }
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(response)
-    options.adoptConfigOptions(configOptions(latest))
+    options.adoptConfigOptions(configOptions(latest, selector))
     const opened = completeAcpHandshakeLink(
       {
         launch: {
@@ -72,7 +112,6 @@ it.each([
           resume: {
             sessionId: 'native-grouped',
             key: 'k',
-            cwd: '/tmp',
             cursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}',
             mayBeUnsaved: async () => false,
             lossKeys: []
@@ -89,7 +128,18 @@ it.each([
             if (outcome === 'restored') {
               return { configOptions: [{ ...configOptions('low')[0]!, currentValue: value }] }
             }
-            return { configOptions: outcome === 'model-missing' ? [] : configOptions('high') }
+            if (outcome === 'model-missing') {
+              return { configOptions: [] }
+            }
+            if (outcome === 'effort-missing') {
+              return { configOptions: [configOptions('low')[0]!] }
+            }
+            if (outcome === 'write-conflict') {
+              return { configOptions: configOptions('high', saved) }
+            }
+            return {
+              configOptions: configOptions('low', outcome === 'wrong-alias' ? selector : grouped)
+            }
           },
           setModel: async () => ({})
         },
@@ -101,7 +151,7 @@ it.each([
       { kind: 'resume', sessionId: 'native-grouped', response },
       null
     )
-    if (outcome === 'rejected' || outcome === 'model-missing') {
+    if (outcome !== 'unchanged' && outcome !== 'restored') {
       await expect(opened).rejects.toThrow(`antigravity did not restore the saved model ${saved}`)
       return
     }
@@ -109,8 +159,24 @@ it.each([
       link: { origin: 'resumed', handle: { nativeId: 'native-grouped' } },
       resumeCursor: '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
     })
-    if (outcome === 'restored') {
-      expect(options.concreteModelId()).toBe(saved)
+    expect(options.concreteModelId()).toBe(saved)
+    if (outcome === 'unchanged') {
+      const session = { spec: ANTIGRAVITY_LAUNCH_SPEC, options }
+      const apply = (model: string) =>
+        applyAcpMessageOptions(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only spec and options are needed with the expected controls already applied.
+          session as unknown as AcpStructuredSession,
+          { model },
+          async (key, value) => {
+            throw new Error(`unexpected ${key} write to ${value}`)
+          },
+          () => true
+        )
+      await expect(apply(grouped)).resolves.toBe(true)
+      await expect(apply(saved)).resolves.toBe(true)
+      options.adoptConfigOptions(configOptions('high'))
+      expect(options.concreteModelId()).toBe(grouped)
+      await expect(apply(saved)).rejects.toThrow('unexpected model write')
     }
   }
 )

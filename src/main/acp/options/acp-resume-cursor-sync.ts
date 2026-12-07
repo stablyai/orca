@@ -11,8 +11,7 @@ import {
 } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { acpReopenTakeover } from '../session/start/acp-session-reopen-failure'
-import { acpSelectByCategory } from './acp-select-choices'
-import { applyAcpSessionOption } from './acp-session-option-write'
+import { writeAcpSessionOption } from './acp-session-option-write'
 import type { AcpStructuredOptions } from './acp-structured-options'
 
 type AcpResumeCursorSession = Pick<
@@ -54,23 +53,24 @@ export async function completeAcpHandshakeLink(
       : undefined
   if (resumeModel && !resumeModel.confirmed) {
     const { model } = resumeModel
-    const writesConfig = acpSelectByCategory(options.configOptions, 'model') !== null
-    await applyAcpSessionOption(
-      { spec, connection, options },
-      { key: 'model', value: model },
-      {
-        agent: spec.agent,
-        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-        signal
-      }
-    )
-    // Without a model select, concreteModelId would fall back to the startup response.
-    if (
-      options.concreteModelId() !== model ||
-      (writesConfig && !acpSelectByCategory(options.configOptions, 'model'))
-    ) {
+    const write = options.write('model', model)
+    if (!write) {
       throw new Error(`${spec.agent} did not restore the saved model ${model}`)
     }
+    options.notePick('model')
+    await writeAcpSessionOption(connection, options, write, {
+      key: 'model',
+      value: model,
+      agent: spec.agent,
+      timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+      signal
+    })
+    if (!resumeModel.confirmsWrite(write.method === 'config')) {
+      throw new Error(`${spec.agent} did not restore the saved model ${model}`)
+    }
+  }
+  if (resumeModel?.confirmed) {
+    options.adoptResumeModel(resumeModel.model)
   }
   return buildAcpHandshakeLink({
     backend,

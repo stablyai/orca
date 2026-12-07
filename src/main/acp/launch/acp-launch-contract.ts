@@ -63,7 +63,7 @@ export type AcpConversationBackend = {
     cursor: string | undefined,
     response: AcpSessionStarted['response'],
     options: Pick<AcpStructuredOptions, 'configOptions' | 'concreteModelId'>
-  ): { model: string; confirmed: boolean } | undefined
+  ): { model: string; confirmed: boolean; confirmsWrite(fromConfig: boolean): boolean } | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
