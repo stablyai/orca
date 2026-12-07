@@ -12,6 +12,7 @@ import type {
 } from '../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   WORKSPACE_CLEANUP_UNWATCHED_CAUSES,
+  type RetainedChatHistoryPreview,
   type WorkspaceCleanupPreview,
   type WorkspaceCleanupReport,
   type WorkspaceCleanupRun,
@@ -91,6 +92,9 @@ export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview):
       !WORKSPACE_CLEANUP_UNWATCHED_CAUSES.has(row.evaluation.cause)
   )
   if (watched.length === 0) {
+    if (preview.retainedChatHistory) {
+      return formatRetainedHistoryPreview(preview.retainedChatHistory)
+    }
     return preview.rows.some(
       (row) => row.evaluation.action === 'keep' && row.evaluation.cause === 'rules-off'
     )
@@ -102,7 +106,32 @@ export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview):
     ['WORKSPACE', 'PROJECT', 'ACTION', 'WHY'],
     watched.map((row) => [...workspaceCells(row), row.evaluation.action, formatWhy(row.evaluation)])
   )
-  return `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}`
+  const history = preview.retainedChatHistory
+    ? `\n\n${formatRetainedHistoryPreview(preview.retainedChatHistory)}`
+    : ''
+  return `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}${history}`
+}
+
+function formatRetainedHistoryPreview(history: RetainedChatHistoryPreview): string {
+  const usage = `Orca chat history uses ${formatBytes(history.usedBytes)} of its ${formatBytes(history.limitBytes)} limit.`
+  if (history.state === 'over-limit') {
+    const table = formatTable(
+      ['CHAT', 'LAST USED', 'WORKSPACE'],
+      history.chats.map((chat) => [
+        chat.sessionId,
+        new Date(chat.lastActivityAt).toISOString(),
+        chat.path
+      ])
+    )
+    return `${usage} Would delete ${history.chats.length} idle chats, oldest first.\n\n${table}`
+  }
+  const reason =
+    history.state === 'held'
+      ? ' No eligible chat was found.'
+      : history.state === 'reclaim-pending'
+        ? ' Waiting for Orca to reclaim pages.'
+        : ''
+  return usage + reason
 }
 
 function formatRunSummary(run: WorkspaceCleanupRun): string {
@@ -116,7 +145,11 @@ function formatRunSummary(run: WorkspaceCleanupRun): string {
           chats.freedBytes > 0 ? ` (${formatBytes(chats.freedBytes)})` : ''
         }${chats.failed > 0 ? `, ${chats.failed} failed` : ''}.`
       : ''
-  return `Removed ${counts.removed}${archived}, kept ${counts.kept}, failed ${counts.failed}.${freed}${chatLine}`
+  const history = run.retainedChatHistory
+  const retentionLine = history
+    ? ` Retained-workspace chat history deleted ${history.deleted}, failed ${history.failed}. Journal used ${formatBytes(history.usedBytes)} before and ${formatBytes(history.usedBytesAfter)} after.`
+    : ''
+  return `Removed ${counts.removed}${archived}, kept ${counts.kept}, failed ${counts.failed}.${freed}${chatLine}${retentionLine}`
 }
 
 export function formatWorkspaceCleanupRun(run: WorkspaceCleanupRun): string {

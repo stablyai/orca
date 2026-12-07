@@ -22,6 +22,7 @@ export async function readBotItemsCleanupHolds(args: {
   dispatches: readonly string[]
   prs: readonly string[]
   automations: readonly string[]
+  sessionIds?: readonly string[]
   worktreePaths?: readonly string[]
   includeFiles?: boolean
 }): Promise<BotItemsCleanupHolds> {
@@ -43,6 +44,7 @@ export async function readBotItemsCleanupHolds(args: {
     args.dispatches.length === 0 &&
     args.prs.length === 0 &&
     args.automations.length === 0 &&
+    !args.sessionIds?.length &&
     !hasWorktreePaths &&
     !args.includeFiles
   ) {
@@ -60,10 +62,11 @@ export async function readBotItemsCleanupHolds(args: {
       dispatches: args.dispatches,
       prs: args.prs,
       automations: args.automations,
+      ...(args.sessionIds?.length ? { sessionIds: args.sessionIds } : {}),
       ...(hasWorktreePaths ? { worktreePaths: args.worktreePaths } : {}),
       ...(args.includeFiles ? { includeFiles: true } : {})
     })
-    if (!result.verified) {
+    if (!result.verified || (args.sessionIds?.length && !result.sessionIds)) {
       return { status: 'unverified' }
     }
     return {
@@ -72,7 +75,8 @@ export async function readBotItemsCleanupHolds(args: {
       prsLower: new Set(result.prs.map((pr) => pr.toLowerCase())),
       automations: new Set(result.automations),
       heldWorktreePaths: new Set(result.heldWorktreePaths ?? []),
-      filePaths: result.files
+      filePaths: result.files,
+      ...(result.sessionIds ? { sessionIds: new Set(result.sessionIds) } : {})
     }
   } catch (error) {
     console.warn('[workspace-cleanup] Bot items hold query failed; holding candidates', error)

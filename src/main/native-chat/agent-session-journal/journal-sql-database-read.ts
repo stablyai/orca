@@ -34,6 +34,8 @@ import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconci
 import { readMeta } from './database/journal-legacy-reconcile-marks'
 import { readDeletedChats } from './journal-deleted-chats'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
+import { estimateRetainedHistoryBytes, readRetainedHistoryUsage } from './journal-retained-history'
+import { readJournalChatCopyState, readMessageChats } from './journal-chat-lookup'
 import {
   hasUnsentJournalConnectorReply,
   readJournalConnectorReplies,
@@ -68,6 +70,8 @@ export type JournalSqlDatabaseRead =
   | { kind: 'sessions'; after: string | null }
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
+  | { kind: 'retained-history-usage'; limitBytes: number }
+  | { kind: 'retained-history-bytes'; sessionId: string; idleBefore: number }
   | { kind: 'message-chats'; messageId: string }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
@@ -96,6 +100,8 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'sessions'; sessionIds: string[] }
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: ReturnType<typeof readJournalChatCopyState> }
+  | ({ kind: 'retained-history-usage' } & ReturnType<typeof readRetainedHistoryUsage>)
+  | { kind: 'retained-history-bytes'; bytes: number }
   | { kind: 'message-chats'; sessionIds: string[] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
@@ -281,6 +287,13 @@ function read(
       return { kind: 'forgotten-chats', sessionIds: readForgottenJournalChats(db, operation.after) }
     case 'chat-copy-state':
       return { kind: 'chat-copy-state', state: readJournalChatCopyState(db, operation.sessionId) }
+    case 'retained-history-usage':
+      return { kind: operation.kind, ...readRetainedHistoryUsage(db, operation.limitBytes) }
+    case 'retained-history-bytes':
+      return {
+        kind: operation.kind,
+        bytes: estimateRetainedHistoryBytes(db, operation.sessionId, operation.idleBefore)
+      }
     case 'chat-exists':
       return {
         kind: 'chat-exists',
@@ -293,29 +306,4 @@ function read(
     case 'stored-output-prepare-oversized':
       return prepareOversizedStoredOutputRow(db, operation.rowid)
   }
-}
-
-/** Chats whose current history holds a message by this id, sent or queued. No index leads with it:
- *  callers read this once per run Orca lost track of, never per message. */
-function readMessageChats(db: Database.Database, messageId: string): string[] {
-  const current = 'JOIN journal_chat_state c ON c.session_id=r.session_id AND c.epoch=r.epoch'
-  return db
-    .prepare(
-      `SELECT r.session_id FROM journal_submission_attempts r ${current} WHERE r.message_id=?1 AND r.current=1
-      UNION SELECT r.session_id FROM journal_queue_cards r ${current} WHERE r.message_id=?1`
-    )
-    .all(messageId)
-    .map((row) => String(row.session_id))
-}
-
-/**
- * Whether a cleanup may delete the chat now: its rows are in this store (`copied`), it never had
- * any (`absent`), or an older Orca's copy of it is still being converted (`pending`).
- */
-function readJournalChatCopyState(
-  db: Database.Database,
-  sessionId: string
-): 'copied' | 'absent' | 'pending' {
-  const row = db.prepare('SELECT epoch FROM journal_chat_state WHERE session_id=?').get(sessionId)
-  return !row ? 'absent' : row.epoch === null ? 'pending' : 'copied'
 }

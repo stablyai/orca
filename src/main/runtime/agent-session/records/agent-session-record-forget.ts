@@ -4,7 +4,7 @@ import {
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { setAgentSessionTabVisibility } from './agent-session-tab-table'
+import { effectiveAgentSessionTabs, setAgentSessionTabVisibility } from './agent-session-tab-table'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
@@ -14,6 +14,7 @@ export type AgentSessionIdleForget = {
   sessionId: string
   location: AgentSessionExecutionLocation
   idleBefore: number
+  keepOpen?: boolean
 }
 
 /**
@@ -42,6 +43,12 @@ export function forgetIdleAgentSessionRecord(
     (successor !== null && (state.records.has(successor) || state.unreadableRecords.has(successor)))
   ) {
     return false
+  }
+  if (forget.keepOpen) {
+    const tabs = effectiveAgentSessionTabs(state, legacyTabIds)
+    if (tabs.tabIdFor(forget.sessionId) !== undefined || tabs.isInBackground(forget.sessionId)) {
+      return false
+    }
   }
   // A tabless chat's writer never loaded the tab index, which then stays exactly as saved.
   if (!(forget.tabless === true && state.sessionTabs === null)) {

@@ -233,6 +233,14 @@ orca serve service uninstall
 
 Use `orca serve --supervise` directly when another service manager or a container already restarts the process.
 
+### Limit saved Orca chat history
+
+Set `ORCA_RETAINED_CHAT_HISTORY_LIMIT_MIB` in the server process environment to opt in. For example, `ORCA_RETAINED_CHAT_HISTORY_LIMIT_MIB=4096 orca serve` sets a 4 GiB limit. An unset value or zero disables this policy.
+
+When the server's Orca journal exceeds that limit, its existing hourly cleanup can permanently delete the oldest idle Orca chats in retained worktrees. Worktrees with live activity or open bot items are kept, as are open chat tabs and `/clear` continuations. The server leaves provider transcripts and checkout files in place. Protected history can keep the journal above the limit. Orca reclaims the freed journal pages in the background.
+
+Use `orca workspace cleanup preview --json` to read the candidates before the first hourly pass and `orca workspace cleanup report --json` to inspect the last result. Connect the CLI to the same server that owns the worktrees.
+
 ### Limit terminal memory on a Linux server
 
 By default, nothing caps how much memory a terminal's processes use, so one runaway job can push the whole server into the kernel's out-of-memory killer. On Linux you can cap each terminal by setting these variables in the environment that starts `orca serve` (or in its service unit):

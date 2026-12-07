@@ -89,7 +89,8 @@ function journal(gone: Partial<AgentSessionRecord> = {}) {
 function forget(
   db: Database.Database,
   location: AgentSessionRecord['location'] = LOCATION,
-  tabless = false
+  tabless = false,
+  keepOpen = false
 ) {
   const result = inTransaction(db, () =>
     applyJournalWriterEffect(db, '/state', {
@@ -103,7 +104,8 @@ function forget(
             location,
             idleBefore: IDLE_BEFORE,
             legacyTabIds: [],
-            tabless
+            tabless,
+            keepOpen
           }
         }
       }
@@ -196,6 +198,13 @@ it('deletes a tabless chat without loading the tab index, and never takes a tab 
   expect(forget(stale, LOCATION, true)).toBe(true)
   expect(count(stale, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(0)
   expect(count(stale, "agent_session_tabs WHERE session_id='kept-chat'")).toBe(1)
+})
+
+it('retains a tab opened after the retained-history planner read the chat', () => {
+  const db = journal()
+  expect(forget(db, LOCATION, true, true)).toBe(false)
+  expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(1)
+  expect(count(db, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(1)
 })
 
 it('takes the revision a chat awaiting its older-Orca compare waited on, so no copy brings it back', () => {

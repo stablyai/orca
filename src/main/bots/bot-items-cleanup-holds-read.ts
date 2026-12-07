@@ -9,6 +9,7 @@ export type BotItemsCleanupHoldsQuery = {
   dispatches: readonly string[]
   prs: readonly string[]
   automations: readonly string[]
+  sessionIds?: readonly string[]
   /** Candidate worktree paths checked against an invalidated in-worker active file-link containment index. */
   worktreePaths?: readonly string[]
   /** Legacy flag for callers requesting the raw active file-link list directly. */
@@ -19,6 +20,7 @@ export type BotItemsCleanupHoldsResult = {
   dispatches: string[]
   prs: string[]
   automations: string[]
+  sessionIds?: string[]
   /** Subset of queried `worktreePaths` that contain at least one active bot-item file link. */
   heldWorktreePaths: string[]
   files: string[]
@@ -238,5 +240,32 @@ export function readActiveBotItemCleanupHolds(
         .all()
         .map((row) => String(row.ref))
     : []
-  return { dispatches, prs: [...prs], automations, heldWorktreePaths, files, verified: true }
+  const sessionIds = query.sessionIds?.length
+    ? db
+        .prepare(`WITH RECURSIVE owners(id) AS (
+        SELECT MIN(owner_bot_id) FROM items
+        UNION ALL SELECT (SELECT MIN(owner_bot_id) FROM items WHERE owner_bot_id > owners.id)
+          FROM owners WHERE id IS NOT NULL
+      ), sessions(id, ref) AS (
+        SELECT value, value FROM json_each(?1)
+        UNION ALL SELECT value, 'orca_session_id:' || value FROM json_each(?1)
+      )
+      SELECT sessions.id
+        FROM owners CROSS JOIN items i ON i.owner_bot_id = owners.id
+        JOIN sessions ON sessions.ref = i.chat_id
+        WHERE i.status IN ('planned', 'working', 'waiting', 'needs_you')
+      UNION SELECT sessions.id FROM sessions CROSS JOIN active_item_links l
+        ON l.kind = 'url' AND l.ref = sessions.ref`)
+        .all(JSON.stringify(query.sessionIds))
+        .map((row) => String(row.id))
+    : undefined
+  return {
+    dispatches,
+    prs: [...prs],
+    automations,
+    heldWorktreePaths,
+    files,
+    verified: true,
+    ...(sessionIds ? { sessionIds } : {})
+  }
 }

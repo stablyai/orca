@@ -49,6 +49,29 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   onChatCopied = (listener: (sessionId: string) => void): (() => void) =>
     this.journalDatabase.conversions.onCopied(listener)
 
+  async retainedHistoryUsage(limitBytes: number) {
+    const result = await this.journalDatabase.readers.database({
+      kind: 'retained-history-usage',
+      limitBytes
+    })
+    if (result.kind !== 'retained-history-usage') {
+      throw new Error('Journal reader did not return history usage.')
+    }
+    return result
+  }
+
+  async estimateRetainedHistoryBytes(sessionId: string, idleBefore: number): Promise<number> {
+    const result = await this.journalDatabase.readers.database({
+      kind: 'retained-history-bytes',
+      sessionId,
+      idleBefore
+    })
+    if (result.kind !== 'retained-history-bytes') {
+      throw new Error('Journal reader did not return chat history size.')
+    }
+    return result.bytes
+  }
+
   /** Deletes a chat at rest for good, with its tab, when `stillWanted` agrees after any conversion
    *  of it. Its journal rows follow in background pages on the next maintenance tick, so a batch
    *  of deletions shares one pass. The caller holds the chat's conversation lane, so nothing opens
@@ -75,7 +98,7 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
           kind: 'forget-idle',
           ...forget,
           legacyTabIds: this.transactions.legacySessionTabIds,
-          tabless: this.holdsNoTab(forget.sessionId)
+          tabless: !forget.keepOpen && this.holdsNoTab(forget.sessionId)
         })
     )
   }

@@ -23,9 +23,18 @@ import {
   collectWorkspaceCleanupWorkspaces,
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
-import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
+import {
+  decideWorkspaceCleanups,
+  removeWorkspacesForCleanup
+} from './workspace-cleanup-removal-step'
+import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
+import { runWithGitCause } from '../../observability/git-operation-cause'
+import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  createPassBotAutomationIndex,
+  type BotAutomationIndex
+} from './workspace-cleanup-bot-automation-index'
 import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 
 export type DecidedCleanupWorkspace = {
@@ -161,6 +170,7 @@ export function shouldRecordWorkspaceCleanupRun(
     !isScheduled ||
     run.error !== undefined ||
     run.chatHistory !== undefined ||
+    run.retainedChatHistory !== undefined ||
     !onlyUnmatched ||
     hasEnabledGeneralWorkspaceCleanupRules(store)
   )
@@ -177,6 +187,57 @@ export async function readWorkspaceCleanupSizes(
     }
   }
   return sizes
+}
+
+export const RUNNER_GIT_CAUSE = {
+  family: 'cleanup',
+  reason: 'cleanup-runner',
+  cache: 'uncached'
+} as const
+
+export async function runWorkspaceCleanupRules(args: {
+  runtime: OrcaRuntimeService
+  store: RuntimeStore
+  globalRules: () => WorkspaceCleanupRules
+  beginEvidencePass: () => WorkspaceCleanupGitEvidencePass
+  decide: (
+    readAutomationIndex: () => BotAutomationIndex,
+    evidencePass: WorkspaceCleanupGitEvidencePass
+  ) => Promise<DecidedCleanupWorkspace[]>
+  signal: AbortSignal
+}): Promise<{ rows: WorkspaceCleanupRunRow[]; error?: string }> {
+  const { runtime, store, globalRules, evidencePass, signal } = args
+  const rows: WorkspaceCleanupRunRow[] = []
+  const automationIndex = createPassBotAutomationIndex(store, runtime)
+  try {
+    const evidencePass = args.beginEvidencePass()
+    const decided = await args.decide(automationIndex.read, evidencePass)
+    const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
+    rows.push(...keptRows)
+    evidencePass.commit(keptIds)
+    await measureRemovalSizes(removals, signal)
+    // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
+    removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
+    const results = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
+      removeWorkspacesForCleanup({
+        runtime,
+        store,
+        globalRules,
+        removals,
+        now: () => Date.now(),
+        readAutomationIndex: automationIndex.read,
+        signal
+      })
+    )
+    for (const { ref, reason, outcome } of results) {
+      rows.push({ ...ref, reason, ...outcome })
+    }
+    return { rows }
+  } catch (cause) {
+    return { rows, error: errorMessage(cause) }
+  } finally {
+    automationIndex.dispose()
+  }
 }
 
 /** True when any newly enabled cleanup rule or chat-history part was not in the previous set. */

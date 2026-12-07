@@ -46,7 +46,8 @@ export function listHostNativeChats(): AgentSessionRecord[] {
  */
 export async function forgetHostNativeChats(
   chats: readonly AgentSessionRecord[],
-  shouldForget: (chat: AgentSessionRecord) => Promise<boolean>
+  shouldForget: (chat: AgentSessionRecord) => Promise<boolean>,
+  options?: { keepOpen: boolean }
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   for (const chat of [...chats].sort((left, right) => right.createdAt - left.createdAt)) {
@@ -67,8 +68,16 @@ export async function forgetHostNativeChats(
           return false
         }
         const tabShown = host.isSessionTabVisible(sessionId)
+        if (tabShown && options?.keepOpen) {
+          return false
+        }
         const deleted = await host.deps.store.forgetIdleChat(
-          { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
+          {
+            sessionId,
+            location,
+            idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS,
+            ...(options?.keepOpen ? { keepOpen: true } : {})
+          },
           () => shouldForget(chat)
         )
         if (deleted === true && tabShown) {

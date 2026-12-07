@@ -46,6 +46,7 @@ export type BotItemsCleanupHolds =
       dispatches: ReadonlySet<string>
       prsLower: ReadonlySet<string>
       automations: ReadonlySet<string>
+      sessionIds?: ReadonlySet<string>
       heldWorktreePaths: ReadonlySet<string>
       filePaths: readonly string[]
     }

@@ -68,6 +68,12 @@ export type WorkspaceCleanupRun = {
   freedBytes: number
   /** Chat history of deleted workspaces this run deleted; absent when the setting was off or on older hosts. */
   chatHistory?: { deleted: number; failed: number; freedBytes: number }
+  retainedChatHistory?: RetainedChatHistoryPreview & {
+    deleted: number
+    failed: number
+    usedBytesAfter: number
+    allocatedBytesAfter: number
+  }
   /** Removed, archived and failed rows, then kept ones, capped at WORKSPACE_CLEANUP_REPORT_ROW_LIMIT. */
   rows: WorkspaceCleanupRunRow[]
   /** Set when the run itself could not finish, in plain words. */
@@ -91,6 +97,15 @@ export type WorkspaceCleanupPreviewRow = WorkspaceCleanupWorkspaceRef &
 export type WorkspaceCleanupPreview = {
   evaluatedAt: number
   rows: WorkspaceCleanupPreviewRow[]
+  retainedChatHistory?: RetainedChatHistoryPreview
+}
+
+export type RetainedChatHistoryPreview = {
+  limitBytes: number
+  allocatedBytes: number
+  usedBytes: number
+  state: 'under-limit' | 'reclaim-pending' | 'over-limit' | 'held'
+  chats: { sessionId: string; path: string; lastActivityAt: number; estimatedBytes: number }[]
 }
 
 /** Emitted by the host that ran it; clients may toast. */
