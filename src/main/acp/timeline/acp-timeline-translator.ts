@@ -51,6 +51,8 @@ export class AcpTimelineTranslator {
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
+  /** Dialect-tracked background work that gates idle eviction without pinning UI child work. */
+  readonly idleWork = new Set<string>()
   readonly children: AcpChildSessions
   readonly ownership: AcpTimelineOwnership
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
@@ -86,6 +88,7 @@ export class AcpTimelineTranslator {
       dialect: this.dialect,
       backgroundTasks: this.backgroundTasks,
       subagents: this.subagents,
+      idleWork: this.idleWork,
       threadGoal: new AcpThreadGoalTimeline(),
       failures: this.failures
     }
@@ -95,6 +98,7 @@ export class AcpTimelineTranslator {
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.subagents.dispose()
+    this.idleWork.clear()
   }
 
   publication = (): (() => void) | undefined => this.ownership.publication()
