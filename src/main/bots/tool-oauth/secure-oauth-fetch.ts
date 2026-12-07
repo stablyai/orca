@@ -6,12 +6,8 @@ import {
   FetchResponseBodyTooLargeError,
   readFetchResponseBytesWithinLimit
 } from '../../../shared/network/fetch-response-body'
-import {
-  hostAddresses,
-  isPublicAddress,
-  systemAddressLookup,
-  type AddressLookup
-} from './oauth-endpoint-address'
+import { isPublicIpAddress } from '../../network/public-ip-address'
+import { hostAddresses, systemAddressLookup, type AddressLookup } from './oauth-endpoint-address'
 
 export type OAuthFetch = (url: string | URL, init?: RequestInit) => Promise<Response>
 
@@ -61,7 +57,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
     resourcePublic ??= hostAddresses(new URL(options.resource), resolve).then(
-      (addresses) => addresses.length > 0 && addresses.every(isPublicAddress),
+      (addresses) => addresses.length > 0 && addresses.every(isPublicIpAddress),
       () => {
         throw new OAuthFetchRefused('lookup-failed', new URL(options.resource).origin)
       }
@@ -76,7 +72,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     } catch {
       throw new OAuthFetchRefused('lookup-failed', url.origin)
     }
-    if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
+    if (addresses.length === 0 || !addresses.every(isPublicIpAddress)) {
       throw new OAuthFetchRefused('private-endpoint', url.origin)
     }
   }
