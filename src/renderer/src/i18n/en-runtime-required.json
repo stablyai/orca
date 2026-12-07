@@ -3885,6 +3885,10 @@
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
       }
     },
+    "globalRules": {
+      "syncedAllToast_one": "Synced {{count}} agent",
+      "syncedAllToast_other": "Synced {{count}} agents"
+    },
     "mcp": {
       "serverCount_one": "{{count}} server",
       "serverCount_other": "{{count}} servers"

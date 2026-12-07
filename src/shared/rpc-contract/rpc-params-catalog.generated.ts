@@ -564,6 +564,12 @@ import {
   WorkItemsList
 } from './github/github-repo-work-item-params'
 import {
+  GlobalRulesLinkParams,
+  GlobalRulesReadParams,
+  GlobalRulesSaveParams,
+  GlobalRulesUnlinkParams
+} from './global-rules-params'
+import {
   DocsAppendParams,
   DocsCommentParams,
   DocsCreateParams,
@@ -1914,6 +1920,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.updateMRState': UpdateMrState,
   'gitlab.workItemByPath': WorkItemByPath,
   'gitlab.workItemDetails': WorkItemDetailsOfGitlabParams,
+  'globalRules.link': GlobalRulesLinkParams,
+  'globalRules.read': GlobalRulesReadParams,
+  'globalRules.save': GlobalRulesSaveParams,
+  'globalRules.unlink': GlobalRulesUnlinkParams,
   'google.bot.connected': GoogleBotConnectedParams,
   'google.bot.set': GoogleBotAccessSetParams,
   'google.calendar.calendars': CalendarCalendarsParams,

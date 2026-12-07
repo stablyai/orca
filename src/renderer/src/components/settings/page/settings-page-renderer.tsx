@@ -15,6 +15,7 @@ import {
   renderAccountsSettingsSection,
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
+  renderGlobalRulesSettingsSection,
   renderLinearSettingsSection,
   renderMcpServersSettingsSection,
   renderOrchestrationSettingsSection
@@ -205,6 +206,7 @@ export function renderSettingsPage(
                     value={model.isWebClient ? null : getSettingsHostServerName(model, t)}
                   >
                     {renderAgentsSettingsSection(context, t)}
+                    {renderGlobalRulesSettingsSection(context, t)}
                     {renderMcpServersSettingsSection(context, t)}
                     {renderAccountsSettingsSection(context, t)}
                     {renderOrchestrationSettingsSection(context, t)}
