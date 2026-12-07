@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
-  isMainWindow,
+  canHidePoppedOut,
   isProjectWindow,
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -128,7 +127,7 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 
 export function useSidebarWorktreeFilters() {
   const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
-  const ignorePoppedOut = !isMainWindow() || isPairedWebClientWindow()
+  const ignorePoppedOut = !canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
 
   const revealWorkspaceFilters = useCallback(

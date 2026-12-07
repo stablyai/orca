@@ -9,7 +9,7 @@ import {
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import {
-  isMainWindow,
+  canHidePoppedOut,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
@@ -32,7 +32,6 @@ import {
   withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
 import {
   isSharedBotHost,
@@ -111,7 +110,7 @@ export function useBotSidebarArrangement(
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
-  const canHidePoppedOut = isMainWindow() && !isPairedWebClientWindow()
+  const canHide = canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)
   // Why gated: Manual and Name order read no activity, so stamps must not rerank them.
@@ -134,7 +133,7 @@ export function useBotSidebarArrangement(
         view,
         (entry) => entry.kind === 'bot' && isShared(entry.bot.hostId)
       ),
-      canHidePoppedOut ? view : { ...view, hidePoppedOutBots: false },
+      canHide ? view : { ...view, hidePoppedOutBots: false },
       (entry) => poppedOutIds?.has(entry.id) === true
     ),
     view,

@@ -11,8 +11,7 @@ import {
   SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { Button } from '@/components/ui/button'
 import {
@@ -83,7 +82,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
     setFilterRepoIds,
     addRepo
   } = getAppStoreState()
-  const showHidePoppedOut = isMainWindow() && !isPairedWebClientWindow()
+  const showHidePoppedOut = canHidePoppedOut()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -235,7 +234,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           <FilterToggleRow
             icon={<SquareArrowOutUpRight className="size-3.5" />}
             label={t(
-              'auto.components.sidebar.SidebarFilter.poppedOut',
+              'auto.components.sidebar.SidebarWorkspaceFilterSection.poppedOut',
               'Hide popped-out workspaces'
             )}
             checked={hidePoppedOutWorkspaces}

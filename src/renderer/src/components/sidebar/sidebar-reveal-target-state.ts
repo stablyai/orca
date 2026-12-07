@@ -32,8 +32,7 @@ import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -133,8 +132,7 @@ function ownerInputs(
   const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
-  const hidePoppedOut =
-    state.botSidebarView?.hidePoppedOutBots === true && isMainWindow() && !isPairedWebClientWindow()
+  const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null
   const owners: SidebarRevealOwner[] = entries.map((entry) => ({
     kind: entry.kind,

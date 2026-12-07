@@ -20,8 +20,10 @@ import {
 } from '../../worktree-list/listing/visible-worktree-activity-inputs'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -41,8 +43,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const repos = useAppStore((s) => s.repos)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const rawHidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
-  const hidePoppedOutWorkspaces =
-    rawHidePoppedOutWorkspaces && isMainWindow() && !isPairedWebClientWindow()
+  const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces && canHidePoppedOut()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const needsWindowOwnership = !showSleepingWorkspaces || hidePoppedOutWorkspaces

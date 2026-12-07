@@ -5,8 +5,10 @@ import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/p
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { getRenderedProjectCollapseKeys } from './project-collapse-all'
 
@@ -42,7 +44,8 @@ export function useMarkedSidebarRows(
     [rowModel.hostOptions]
   )
   const effectiveHidePoppedOut =
-    hidePoppedOut === true && !projectWindowScope && isMainWindow() && !isPairedWebClientWindow()
+    hidePoppedOut === true &&
+    canHidePoppedOut({ effectiveWindowKey: thisWindowKey, projectScope: projectWindowScope })
   const markedSectionRows = useMemo(
     () =>
       projectWindowScope

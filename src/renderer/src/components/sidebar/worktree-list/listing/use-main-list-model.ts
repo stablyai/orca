@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
@@ -166,8 +168,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const thisWindowKey = currentWindowKey()
   const hidePoppedOutWorkspaces =
     filterState.hidePoppedOutWorkspaces === true &&
-    !args.projectWindowScope &&
-    thisWindowKey === MAIN_WINDOW_KEY
+    canHidePoppedOut({
+      effectiveWindowKey: thisWindowKey,
+      projectScope: args.projectWindowScope
+    })
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForPlan = needsWindowOwnership ? thisWindowKey : undefined

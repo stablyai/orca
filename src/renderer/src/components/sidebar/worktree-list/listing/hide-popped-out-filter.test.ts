@@ -1,10 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getDefaultUIState } from '../../../../../../shared/orca-profiles/constants'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
@@ -27,15 +26,14 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../../shared/workspace-vie
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { persistedUIWriteFieldsToWireUpdate } from '@/store/slices/ui/persisted-ui-write-baseline'
-import { hydrateWorkspaceFilters } from '@/store/slices/ui/ui-slice-hydration-workspace-filters'
-import {
-  clearSidebarFilters,
-  sidebarHasActiveFilters,
-  type SidebarFilterSetters,
-  type SidebarFilterState
-} from '../controls/sidebar-filter-actions'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
 import { computeVisibleWorktrees } from './compute-visible-worktrees'
+import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
+import {
+  buildShortcutTargetsFromRenderedRows,
+  computeUnmountedSidebarRows
+} from './visible-worktrees'
 
 const REMOTE_HOST_ID: ExecutionHostId = 'ssh:remote-1'
 
@@ -408,67 +406,104 @@ describe('Hide popped-out workspaces filter', () => {
     expect(planned.visibleWorktrees.map((w) => w.id)).toEqual(['repo-a::main'])
   })
 
-  it('defaults off, persists via wire update, hydrates safely, and integrates with active/clear filter actions', () => {
-    const defaults = getDefaultUIState()
-    expect(defaults.hidePoppedOutWorkspaces).toBe(false)
-
-    const hydratedDefault = hydrateWorkspaceFilters(
-      { ...defaults, hidePoppedOutWorkspaces: undefined },
-      { agentsVisibleHostIds: null, agentsFilterRepoIds: [], botsVisibleHostIds: null },
-      new Set(),
-      { persistedFilterRepoIds: [], persistedAgentsFilterRepoIds: [] },
-      [],
-      []
-    )
-    expect(hydratedDefault.hidePoppedOutWorkspaces).toBe(false)
-
-    const hydratedOn = hydrateWorkspaceFilters(
-      { ...defaults, hidePoppedOutWorkspaces: true },
-      { agentsVisibleHostIds: null, agentsFilterRepoIds: [], botsVisibleHostIds: null },
-      new Set(),
-      { persistedFilterRepoIds: [], persistedAgentsFilterRepoIds: [] },
-      [],
-      []
-    )
-    expect(hydratedOn.hidePoppedOutWorkspaces).toBe(true)
-
-    expect(persistedUIWriteFieldsToWireUpdate({ hidePoppedOutWorkspaces: true })).toEqual({
-      hidePoppedOutWorkspaces: true
-    })
-
-    const baseState: SidebarFilterState = {
-      showSleepingWorkspaces: true,
-      filterRepoIds: [],
-      hideDefaultBranchWorkspace: false,
-      hideAutomationGeneratedWorkspaces: false,
-      hideCliCreatedWorkspaces: false,
-      hideDetachedHeadWorkspaces: false,
-      hideWorkspacesFromOtherDevices: false,
-      hidePoppedOutWorkspaces: true,
-      alwaysShowDefaultBranchWorkspace: true,
-      visibleWorkspaceHostIds: null,
-      workspaceHostScope: 'all'
+  it('M1: gates shortcut and unmounted main-order visibility on effective window key in workspace/tab windows', () => {
+    const prevWindow = globalThis.window
+    const prevState = useAppStore.getState()
+    const wtMain2 = makeWorktree('repo-a::feat-2', 'repo-a')
+    const localRepos = [repoA, repoB]
+    const localRepoMap = new Map(localRepos.map((r) => [r.id, r]))
+    const localWorktreesByRepo = {
+      'repo-a': [wtMain, wtPopped, wtMain2],
+      'repo-b': [wtProjPopped]
     }
-    expect(sidebarHasActiveFilters(baseState)).toBe(true)
-    expect(sidebarHasActiveFilters(baseState, { ignorePoppedOut: true })).toBe(false)
+    const sortedIds = [wtMain.id, wtPopped.id, wtMain2.id, wtProjPopped.id]
 
-    const setHidePoppedOutWorkspaces = vi.fn()
-    const setters: SidebarFilterSetters = {
-      setShowSleepingWorkspaces: vi.fn(),
-      setAlwaysShowDefaultBranchWorkspace: vi.fn(),
-      setHideDefaultBranchWorkspace: vi.fn(),
-      setHideAutomationGeneratedWorkspaces: vi.fn(),
-      setHideCliCreatedWorkspaces: vi.fn(),
-      setHideDetachedHeadWorkspaces: vi.fn(),
-      setHideWorkspacesFromOtherDevices: vi.fn(),
-      setHidePoppedOutWorkspaces,
-      setFilterRepoIds: vi.fn(),
-      setVisibleWorkspaceHostIds: vi.fn()
+    const setWindowOwnership = (windowKey: string, windowKind: string): void => {
+      Object.defineProperty(globalThis, 'window', {
+        value: { api: { ownership: { windowKey, windowKind } } },
+        configurable: true,
+        writable: true
+      })
     }
-    clearSidebarFilters(baseState, setters, { ignorePoppedOut: true })
-    expect(setHidePoppedOutWorkspaces).not.toHaveBeenCalled()
 
-    clearSidebarFilters(baseState, setters)
-    expect(setHidePoppedOutWorkspaces).toHaveBeenCalledWith(false)
+    try {
+      setWindowOwnershipSnapshot(snapshot)
+      useAppStore.setState({
+        repos: localRepos,
+        worktreesByRepo: localWorktreesByRepo,
+        folderWorkspaces: [],
+        groupBy: 'repo',
+        sortBy: 'name',
+        filterRepoIds: [],
+        showSleepingWorkspaces: true,
+        hidePoppedOutWorkspaces: true,
+        collapsedGroups: new Set()
+      })
+
+      setWindowOwnership(MAIN_WINDOW_KEY, 'main')
+      const mainOptions = buildVisibleWorktreeOptionsFromState(
+        useAppStore.getState(),
+        new Map(),
+        localRepoMap
+      )
+      expect(mainOptions.thisWindowKey).toBe(MAIN_WINDOW_KEY)
+      expect(mainOptions.hidePoppedOutWorkspaces).toBe(true)
+      const mainVisible = computeVisibleWorktrees(localWorktreesByRepo, sortedIds, mainOptions).map(
+        (w) => w.id
+      )
+      expect(mainVisible).toEqual(['repo-a::main', 'repo-a::feat-2'])
+
+      // Cmd+N shortcut targets in main drop both the popped-out workspace and the popped-out project marker.
+      const mainRows = computeUnmountedSidebarRows()
+      expect(mainRows.some((r) => r.type === 'project-window-marker')).toBe(false)
+      expect(
+        buildShortcutTargetsFromRenderedRows(mainRows, 'single-location').map((t) => t.id)
+      ).toEqual(['repo-a::main', 'repo-a::feat-2'])
+
+      // Workspace and tab windows share main's effectiveWindowKey for buildVisibleWorktreeOptionsFromState
+      // so main-order filtering agrees with main instead of leaving popped-out rows in Cmd+N numbering.
+      for (const windowKind of ['workspace', 'tab'] as const) {
+        setWindowOwnership('win-ws', windowKind)
+        const secondaryOptions = buildVisibleWorktreeOptionsFromState(
+          useAppStore.getState(),
+          new Map(),
+          localRepoMap
+        )
+        expect(secondaryOptions.thisWindowKey, windowKind).toBe(MAIN_WINDOW_KEY)
+        expect(secondaryOptions.hidePoppedOutWorkspaces, windowKind).toBe(true)
+        expect(
+          computeVisibleWorktrees(localWorktreesByRepo, sortedIds, secondaryOptions).map(
+            (w) => w.id
+          ),
+          windowKind
+        ).toEqual(mainVisible)
+      }
+
+      // Scoped workspace window keeps its own claimed workspace in computeUnmountedSidebarRows despite main's filter.
+      setWindowOwnership('win-ws', 'workspace')
+      expect(
+        buildShortcutTargetsFromRenderedRows(computeUnmountedSidebarRows(), 'single-location').map(
+          (t) => t.id
+        )
+      ).toEqual([wtPopped.id])
+    } finally {
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      Object.defineProperty(globalThis, 'window', {
+        value: prevWindow,
+        configurable: true,
+        writable: true
+      })
+      useAppStore.setState({
+        repos: prevState.repos,
+        worktreesByRepo: prevState.worktreesByRepo,
+        folderWorkspaces: prevState.folderWorkspaces,
+        groupBy: prevState.groupBy,
+        sortBy: prevState.sortBy,
+        filterRepoIds: prevState.filterRepoIds,
+        showSleepingWorkspaces: prevState.showSleepingWorkspaces,
+        hidePoppedOutWorkspaces: prevState.hidePoppedOutWorkspaces,
+        collapsedGroups: prevState.collapsedGroups
+      })
+    }
   })
 })

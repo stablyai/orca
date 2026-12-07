@@ -8,8 +8,7 @@ import {
   SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
@@ -146,7 +145,7 @@ export function HidePoppedOutWorkspacesFilterRow(): React.JSX.Element | null {
   const t = useTranslate()
   const hide = useAppStore((s) => s.hidePoppedOutWorkspaces)
   const setHide = useAppStore((s) => s.setHidePoppedOutWorkspaces)
-  if (!isMainWindow() || isPairedWebClientWindow()) {
+  if (!canHidePoppedOut()) {
     return null
   }
   return (

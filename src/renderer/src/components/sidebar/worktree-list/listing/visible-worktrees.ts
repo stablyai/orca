@@ -41,13 +41,12 @@ import {
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
+  canHidePoppedOut,
   currentWindowBotClaims,
   currentWindowKey,
   currentWindowProjectScope,
-  isBotWindow,
-  isMainWindow
+  isBotWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -182,8 +181,7 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; main applies its own markers.
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
-  const hidePoppedOut =
-    state.hidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow()
+  const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   return applySidebarWindowMarkers({
     rows: rawRows,
     visibleWorktrees,
@@ -194,9 +192,9 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     repos: state.repos,
     collapsedGroups: state.collapsedGroups,
     hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state), {
-      ignorePoppedOut: !isMainWindow() || isPairedWebClientWindow()
+      ignorePoppedOut: !actsAsMain
     }),
-    hidePoppedOut
+    hidePoppedOut: state.hidePoppedOutWorkspaces === true && actsAsMain
   })
 }
 

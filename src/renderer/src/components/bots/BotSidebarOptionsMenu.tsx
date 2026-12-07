@@ -1,7 +1,6 @@
 import React from 'react'
 import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
@@ -90,7 +89,7 @@ export function BotSidebarOptionsMenu({
   const view = useAppStore((s) => s.botSidebarView)
   const setView = useAppStore((s) => s.setBotSidebarView)
   const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
-  const showHidePoppedOut = isMainWindow() && !isPairedWebClientWindow()
+  const showHidePoppedOut = canHidePoppedOut()
   const activeFilterCount =
     countActiveBotSidebarFilters({
       ...view,

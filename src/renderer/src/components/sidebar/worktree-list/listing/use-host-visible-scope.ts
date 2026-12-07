@@ -8,8 +8,10 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { withoutPoppedOutFolderWorkspaces } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
@@ -37,8 +39,7 @@ export function useSidebarHostVisibleScope(args: {
     hideWorkspacesFromOtherDevices,
     hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces
   } = filterState
-  const hidePoppedOutWorkspaces =
-    rawHidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow()
+  const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
   const visibleHostIdSet = useMemo(

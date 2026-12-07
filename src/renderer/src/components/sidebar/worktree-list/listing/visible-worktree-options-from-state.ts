@@ -10,9 +10,11 @@ import {
   getPairedDeviceIdsByEnvironment
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
-import { currentWindowKey, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  currentWindowKey
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 
@@ -26,6 +28,7 @@ export function buildVisibleWorktreeOptionsFromState(
   const windowKind = typeof window !== 'undefined' ? window.api?.ownership?.windowKind : undefined
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
+  const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   return {
     filterRepoIds: state.filterRepoIds,
     showSleepingWorkspaces: state.showSleepingWorkspaces,
@@ -43,8 +46,7 @@ export function buildVisibleWorktreeOptionsFromState(
     ),
     windowOwnership: getWindowOwnershipIndex(),
     thisWindowKey,
-    hidePoppedOutWorkspaces:
-      state.hidePoppedOutWorkspaces === true && isMainWindow() && !isPairedWebClientWindow(),
+    hidePoppedOutWorkspaces: state.hidePoppedOutWorkspaces === true && actsAsMain,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,

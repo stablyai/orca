@@ -8555,7 +8555,6 @@
           "automationCreated": "Hide automation-created",
           "cliCreated": "Hide CLI-created",
           "detachedHead": "Hide detached HEAD",
-          "poppedOut": "Hide popped-out workspaces",
           "keepDefaultBranch": "Except default branch",
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces"
         },
