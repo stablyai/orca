@@ -182,6 +182,9 @@ export async function branchLandsInTarget(
   targetOid: string,
   capabilities: GitCapabilityCache
 ): Promise<boolean> {
+  if (branchOid === targetOid) {
+    return true
+  }
   // Shallow/unrelated histories cannot support a merge proof; avoid the expensive tree walk.
   const mergeBases =
     (await readOptionalGitStdout(runGit, ['merge-base', '--all', targetOid, branchOid]))?.split(
@@ -191,11 +194,15 @@ export async function branchLandsInTarget(
   if (!mergeBase) {
     return false
   }
+  if (mergeBases.includes(branchOid)) {
+    return true
+  }
   const branchChanges = await readBranchTreeChanges(runGit, mergeBase, branchOid)
   if (!branchChanges?.length) {
     // An unchanged tree does not prove empty or reverted commits were merged.
     try {
       await runGit(['merge-base', '--is-ancestor', branchOid, targetOid])
+      return true
     } catch {
       return false
     }

@@ -6,14 +6,13 @@ import {
   differentCheckoutAtPathError
 } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { withGitCatFileBatchPoolSuspended } from '../../source-control/diffs/git-cat-file-batch-pool'
-import { deleteBranchAfterWorktreeRemoval } from './worktree-branch-removal'
+import { deleteBranchAfterWorktreeRemoval, localBranchExists } from './worktree-branch-removal'
 import {
   preserveDetachedHeadAfterWorktreeRemoval,
   readDetachedHeadBeforeRemoval
@@ -45,7 +44,7 @@ import {
   tryRecoverMissingGitLinkRemovalError
 } from './prunable-worktree-registration-removal'
 
-export { removeMissingWorktreeRegistration, removePrunableWorktreeRegistration }
+export { localBranchExists, removeMissingWorktreeRegistration, removePrunableWorktreeRegistration }
 
 const branchCleanupQueueByRepo = new Map<string, Promise<void>>()
 
@@ -192,10 +191,10 @@ async function performRemoveWorktree(
             preserveDetachedHeadAfterWorktreeRemoval(repoPath, worktreePath, detachedHead, options)
           )
         )
-      : {}
+      : { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   if (options.deleteBranch === false) {
-    return {}
+    return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
@@ -271,8 +270,14 @@ export async function deleteBranchOfUnregisteredWorktree(
     }
   })
   try {
-    if (!branch?.name || !(await localBranchExists(repoPath, branch.name, options))) {
-      return {}
+    if (!branch?.name) {
+      return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+    }
+    if (options.deleteBranch === false) {
+      return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
+    }
+    if (!(await localBranchExists(repoPath, branch.name, options))) {
+      return { branchDeleted: false, branchDeleteOutcome: 'not-found' }
     }
     return await withRepoRefMaintenancePaused('worktree-remove', () =>
       deleteBranchOfRemovedWorktree(repoPath, branch.name, branch.head, options)
@@ -287,26 +292,6 @@ export async function deleteBranchOfUnregisteredWorktree(
 function removalWorkerOptions(options: RemoveWorktreeOptions): RemoveWorktreeOptions {
   // uv_spawn can block even for async Git; keep native process creation off Electron's UI loop.
   return process.platform === 'darwin' ? { ...options, spawnOnWorkerThread: true } : options
-}
-
-export async function localBranchExists(
-  repoPath: string,
-  branchName: string,
-  options: RemoveWorktreeOptions
-): Promise<boolean> {
-  try {
-    await gitExecFileAsync(
-      ['show-ref', '--verify', '--quiet', '--', `refs/heads/${branchName}`],
-      gitExecOptions(repoPath, options)
-    )
-    return true
-  } catch (error) {
-    // Only show-ref exit 1 proves absence; other errors must fail removal, not skip branch cleanup.
-    if (!isShowRefNoMatchError(error)) {
-      throw error
-    }
-    return false
-  }
 }
 
 // Git can exit 0 leaving the emptied checkout directory; finish that accepted delete.
