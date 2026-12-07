@@ -187,7 +187,8 @@ async function resolveSessionFileById(
       includeCompressed: options.includeCompressedCodex,
       wslTier,
       accountDirs: codexAccountSessionsDirs,
-      findInDirs: (dirs, lookupOptions) => findFirstInDirs('codex', trimmedId, dirs, lookupOptions),
+      findInDirs: (dirs, lookupOptions, resolveHit) =>
+        findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
       lookupBase: {
         signal,
         assertCurrent: options.assertCurrent,
@@ -256,7 +257,8 @@ async function findFirstInDirs(
   agent: SessionIdLookupAgent,
   sessionId: string,
   dirs: readonly string[],
-  options: HostSessionLookupOptions
+  options: HostSessionLookupOptions,
+  resolveHit?: (hit: string, dir: string) => Promise<string>
 ): Promise<string | null> {
   const { signal, strictErrors } = options
   let unavailable: WslTranscriptFsError | undefined
@@ -266,7 +268,7 @@ async function findFirstInDirs(
         ? await findWslSessionPath(agent, dir, sessionId, signal, options.includeCompressed)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {
-        return hit
+        return resolveHit ? await resolveHit(hit, dir) : hit
       }
     } catch (error) {
       signal?.throwIfAborted()

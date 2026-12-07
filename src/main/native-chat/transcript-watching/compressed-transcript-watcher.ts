@@ -29,9 +29,8 @@ function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<voi
     }
     if (reset) {
       watcher?.close()
-      watcher = null
       clearTimeout(timer)
-      timer = undefined
+      ;[watcher, timer] = [null, undefined]
     }
     delay = delay ? Math.min(delay * 2, TWIN_FALLBACK_MAX_MS) : TWIN_FALLBACK_MIN_MS
     arm(delay, () => void onChange().finally(() => fallback()))
@@ -41,16 +40,11 @@ function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<voi
       if (!timer && delay === 0 && (!file || names.has(String(file).toLowerCase()))) {
         arm(50, () => void onChange())
       }
-    })
-    watcher.on('error', () => fallback(true))
+    }).on('error', () => fallback(true))
   } catch {
     fallback(true)
   }
-  return () => {
-    stopped = true
-    clearTimeout(timer)
-    watcher?.close()
-  }
+  return () => ((stopped = true), clearTimeout(timer), watcher?.close())
 }
 
 /** Watches a `.jsonl.zst` rollout, promoting to `.jsonl` on restore and demoting back on re-compression. */
@@ -62,7 +56,9 @@ export async function installCompressedTranscriptWatcher(
   deps: { observeTwinCheck?: (check: () => Promise<void>) => () => void } = {}
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWsl = isWslTranscriptWatcherPath(filePath)
-  let [closed, switching, activePath] = [false, false, filePath]
+  const isSsh = Boolean(parseSshTranscriptPath(filePath))
+  let [closed, pendingCheck, activePath] = [false, false, filePath]
+  let inFlight: Promise<void> | null = null
   let current = await installTranscriptWatcher(filePath, decode, args, signal)
   if (signal?.aborted || !current) {
     current?.unsubscribe()
@@ -70,45 +66,55 @@ export async function installCompressedTranscriptWatcher(
     return null
   }
   const abort = new AbortController()
-  const checkTwin = async () => {
-    if (closed || switching) {
+  const switchTwinOnce = async () => {
+    const nextPath = await preferredRolloutTwinSwitch(activePath, isWsl, abort.signal)
+    if (!nextPath || closed) {
       return
     }
-    switching = true
-    try {
-      const nextPath = await preferredRolloutTwinSwitch(activePath, isWsl, abort.signal)
-      if (!nextPath || closed) {
-        return
-      }
-      const nextArgs: SubscribeNativeChatTranscriptArgs = {
-        ...args,
-        filePath: nextPath,
-        onInitialSnapshot: (m, h, b, e, lc) =>
-          !e && args.onReplace
-            ? args.onReplace(m, h, b, lc)
-            : args.onInitialSnapshot?.(m, h, b, e, lc)
-      }
-      const next = await installTranscriptWatcher(nextPath, decode, nextArgs, abort.signal)
-      if (!next || closed) {
-        next?.unsubscribe()
-        return
-      }
-      activePath = nextPath
-      current?.unsubscribe()
-      current = next
-    } catch {
-      // Retry on the next twin event.
-    } finally {
-      switching = false
+    const nextArgs: SubscribeNativeChatTranscriptArgs = { ...args, filePath: nextPath }
+    if (args.onReplace || args.onInitialSnapshot) {
+      nextArgs.onInitialSnapshot = (m, h, b, e, lc) =>
+        !e && args.onReplace
+          ? args.onReplace(m, h, b, lc)
+          : args.onInitialSnapshot?.(m, h, b, e, lc)
     }
+    const next = await installTranscriptWatcher(nextPath, decode, nextArgs, abort.signal)
+    if (!next || closed) {
+      next?.unsubscribe()
+      return
+    }
+    activePath = nextPath
+    current?.unsubscribe()
+    current = next
+  }
+  const checkTwin = (): Promise<void> => {
+    if (closed) {
+      return Promise.resolve()
+    }
+    if (inFlight) {
+      return ((pendingCheck = true), inFlight)
+    }
+    return (inFlight = (async () => {
+      try {
+        do {
+          pendingCheck = false
+          await switchTwinOnce().catch(() => {})
+        } while (pendingCheck && !closed)
+      } finally {
+        inFlight = null
+      }
+    })())
   }
   const stopTwin = deps.observeTwinCheck
     ? deps.observeTwinCheck(checkTwin)
     : isWsl
       ? observeWslTranscriptRunningState(filePath, checkTwin, () => {})
-      : parseSshTranscriptPath(filePath)
+      : isSsh
         ? () => {}
         : observeLocalTwinDirectory(filePath, checkTwin)
+  if (!isSsh) {
+    void checkTwin()
+  }
   return {
     watching: current.watching,
     unsubscribe: () => {

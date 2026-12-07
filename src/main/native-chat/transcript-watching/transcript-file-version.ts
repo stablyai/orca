@@ -3,8 +3,10 @@ import {
   readTranscriptSlice,
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../transcript-filesystem/wsl-transcript-fs-error'
-import { isZstdTranscriptPath } from '../transcript-streaming/transcript-zstd-decompression'
+import {
+  isDeterministicZstdDecodeError,
+  isZstdTranscriptPath
+} from '../transcript-streaming/transcript-zstd-decompression'
 
 const BOUNDARY_FINGERPRINT_BYTES = 64
 
@@ -100,7 +102,7 @@ export function createCompressedFailureGuard(filePath: string) {
       attempted = null
       if (isENOENT(error)) {
         failed = null
-      } else if (active && version && !(error instanceof WslTranscriptFsError)) {
+      } else if (active && version && isDeterministicZstdDecodeError(error)) {
         failed = version
         return true
       }

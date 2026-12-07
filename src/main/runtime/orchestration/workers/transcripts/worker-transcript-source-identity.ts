@@ -43,12 +43,18 @@ export function localWorkerTranscriptSourceIdentity(
 export function workerTranscriptSourceChanged(
   before: WorkerTranscriptSourceIdentity,
   after: WorkerTranscriptSourceIdentity | null,
-  minimumSize: number
+  minimumSize: number,
+  filePath?: string
 ): boolean {
   if (!after || before.fingerprint !== after.fingerprint) {
     return true
   }
-  if (after.size < before.size || after.size < minimumSize) {
+  if (
+    after.size < before.size ||
+    after.size < minimumSize ||
+    (filePath !== undefined &&
+      workerTranscriptForwardCursorInvalid(filePath, minimumSize, after.size))
+  ) {
     return true
   }
   // Same-size metadata movement cannot be append-only and may be an in-place replacement.

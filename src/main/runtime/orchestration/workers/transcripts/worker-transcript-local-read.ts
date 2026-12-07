@@ -69,7 +69,7 @@ export async function readInitialLocalWorkerTranscriptPage(
     turnObserver?.observe
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
-  if (workerTranscriptSourceChanged(before, after, page.consumedTo)) {
+  if (workerTranscriptSourceChanged(before, after, page.consumedTo, filePath)) {
     return sourceChanged()
   }
   const boundaryCheckpoint = await readLocalTranscriptPathBoundaryCheckpoint(
@@ -155,8 +155,8 @@ export async function readForwardLocalWorkerTranscriptPage(
       (expectedBoundaryCheckpoint !== undefined &&
         afterCheckpoint !== expectedBoundaryCheckpoint) ||
       !boundaryCheckpoint ||
-      workerTranscriptSourceChanged(sourceIdentity, handleAfter, page.nextOffset) ||
-      workerTranscriptSourceChanged(sourceIdentity, pathAfter, page.nextOffset)
+      workerTranscriptSourceChanged(sourceIdentity, handleAfter, page.nextOffset, filePath) ||
+      workerTranscriptSourceChanged(sourceIdentity, pathAfter, page.nextOffset, filePath)
       ? sourceChanged()
       : { ...page, boundaryCheckpoint }
   } finally {

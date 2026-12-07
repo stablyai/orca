@@ -11,6 +11,18 @@ export class ZstdTranscriptSizeLimitError extends Error {
   }
 }
 
+export function isDeterministicZstdDecodeError(error: unknown): boolean {
+  if (error instanceof ZstdTranscriptSizeLimitError) {
+    return true
+  }
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+  return (
+    typeof code === 'string' &&
+    ((code.startsWith('ZSTD_error_') && code !== 'ZSTD_error_memory_allocation') ||
+      /^(?:Z_(?:BUF|DATA|STREAM|VERSION)_ERROR|Z_NEED_DICT)$/.test(code))
+  )
+}
+
 export function isZstdTranscriptPath(path: string): boolean {
   const lower = path.toLowerCase()
   return lower.endsWith('.zst') || lower.endsWith('.zstd')

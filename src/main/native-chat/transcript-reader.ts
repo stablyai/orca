@@ -31,6 +31,7 @@ export type ReadTranscriptResult =
 export type ReadTranscriptOptions = ResolveSessionFileOptions & {
   filePath?: string
   sourceOrder?: boolean
+  onDecodedBytes?: (bytes: number) => void
 }
 
 /** Read the full transcript with no message cap; skip malformed/unknown records using the tailer’s decoders. */
@@ -62,7 +63,7 @@ export async function readNativeChatTranscript(
     const decode = nativeChatLineDecoderForAgent(agent)
     if (decode) {
       return {
-        messages: await readTranscript(filePath, decode, options.sourceOrder)
+        messages: await readTranscript(filePath, decode, options)
       }
     }
     return { error: `Unsupported agent for Chat UI transcript: ${agent}` }
@@ -78,7 +79,7 @@ export async function readNativeChatTranscript(
 async function readTranscript(
   filePath: string,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  sourceOrder = false
+  options: Pick<ReadTranscriptOptions, 'sourceOrder' | 'onDecodedBytes'> = {}
 ): Promise<NativeChatMessage[]> {
   const compressed = isZstdTranscriptPath(filePath)
   const raw = openTranscriptReadStream(filePath, compressed ? {} : { encoding: 'utf-8' }, 'exact')
@@ -86,8 +87,17 @@ async function readTranscript(
     ? zstdTranscriptStream(raw, MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES)
     : raw
   try {
-    return (await decodeTranscriptStream(stream, filePath, 0, decode, true, Infinity, sourceOrder))
-      .messages
+    const decoded = await decodeTranscriptStream(
+      stream,
+      filePath,
+      0,
+      decode,
+      true,
+      Infinity,
+      options.sourceOrder ?? false
+    )
+    options.onDecodedBytes?.(decoded.consumedBytes)
+    return decoded.messages
   } finally {
     stream.destroy()
     raw.destroy()

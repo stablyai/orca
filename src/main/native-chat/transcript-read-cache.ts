@@ -13,6 +13,7 @@ import {
   WslTranscriptFsError,
   wslTranscriptFsRefusal
 } from './transcript-filesystem/wsl-transcript-fs-error'
+import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 
 // Share one unwindowed parse per resolved path across desktop and paired clients.
 // Session IDs can resolve to different worktree files; connection keys would duplicate memory.
@@ -20,8 +21,9 @@ import {
 type CachedTranscript = {
   result: ReadTranscriptResult
   mtimeMs: number
-  /** Disk bytes approximate parsed memory for eviction. */
+  /** Disk bytes for freshness checks; compressed transcripts charge decoded memory separately. */
   bytes: number
+  weightBytes: number
   readOrder: number
 }
 
@@ -40,7 +42,7 @@ function setCached(key: string, value: CachedTranscript): void {
   cache.set(key, value)
   let totalBytes = 0
   for (const entry of cache.values()) {
-    totalBytes += entry.bytes
+    totalBytes += entry.weightBytes
   }
   // Keep the newest even over budget to avoid reparsing a single large active transcript on every read.
   while (cache.size > 1 && (cache.size > MAX_CACHE_ENTRIES || totalBytes > maxCacheBytes)) {
@@ -48,7 +50,7 @@ function setCached(key: string, value: CachedTranscript): void {
     if (oldest === undefined) {
       break
     }
-    totalBytes -= cache.get(oldest)?.bytes ?? 0
+    totalBytes -= cache.get(oldest)?.weightBytes ?? 0
     cache.delete(oldest)
   }
 }
@@ -127,14 +129,25 @@ export async function readNativeChatTranscriptCached(
 
   return inFlightReads.run(stableInFlightKey([key, mtimeMs, bytes, epoch]), async () => {
     const readOrder = ++nextReadOrder
-    const result = await readNativeChatTranscript(agent, sessionId, { filePath })
+    let decodedBytes = 0
+    const result = await readNativeChatTranscript(agent, sessionId, {
+      filePath,
+      onDecodedBytes: (n) => {
+        decodedBytes = n
+      }
+    })
     // Late parses must not overwrite a newer completed read or repopulate a cleared cache.
     if (
       epoch === cacheEpoch &&
       (cache.get(key)?.readOrder ?? 0) < readOrder &&
       !isRetryableReadError(result)
     ) {
-      setCached(key, { result, mtimeMs, bytes, readOrder })
+      const fallbackDecoded =
+        !decodedBytes && isZstdTranscriptPath(filePath) && 'messages' in result
+          ? Buffer.byteLength(JSON.stringify(result.messages))
+          : 0
+      const weightBytes = Math.max(bytes, decodedBytes || fallbackDecoded)
+      setCached(key, { result, mtimeMs, bytes, weightBytes, readOrder })
     }
     return result
   })

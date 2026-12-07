@@ -169,6 +169,7 @@ function subscribeViaResolvePoll(
             (candidate) =>
               toHostReadableTranscriptPath(candidate, {
                 signal: resolveController.signal,
+                wslDistro: args.wslDistro,
                 wslSnapshot
               }),
             resolveController.signal

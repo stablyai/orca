@@ -154,36 +154,31 @@ export async function installTranscriptWatcher(
     }
     watchedVersion ??= current
 
-    const snap =
-      // Zero is a valid bounded window; do not fall back to an unbounded incremental read.
-      contentReplaced && !initialDrain && onReplace && (initialLimit !== undefined || zst.active)
-        ? await readSnapshot(initialLimit ?? Number.MAX_SAFE_INTEGER)
-        : null
-    if (closed) {
-      return
+    const emitSnap = async (
+      limit: number,
+      emit: (s: Awaited<ReturnType<typeof readSnapshot>>) => void
+    ) => {
+      const s = await readSnapshot(limit)
+      if (!closed) {
+        state.offset = state.pendingStart = s.consumedTo
+        state.latestTimestamp = s.latestTimestamp ?? Number.NEGATIVE_INFINITY
+        emit(s)
+      }
     }
-    if (snap && onReplace) {
-      state.offset = state.pendingStart = snap.consumedTo
-      state.latestTimestamp = snap.latestTimestamp ?? Number.NEGATIVE_INFINITY
-      onReplace(snap.messages, snap.hasMore, snap.beforeOffset, snap.lifecycle)
-      await finishSuccessfulDrain(current)
-      return
-    }
-
-    const init =
-      initialDrain && onInitialSnapshot && (initialLimit !== undefined || zst.active)
-        ? await readSnapshot(initialLimit ?? Number.MAX_SAFE_INTEGER)
-        : null
-    if (closed) {
-      return
-    }
-    if (initialDrain && onInitialSnapshot) {
-      initialDrain = false
-      if (init) {
-        state.offset = state.pendingStart = init.consumedTo
-        state.latestTimestamp = init.latestTimestamp ?? Number.NEGATIVE_INFINITY
-        onInitialSnapshot(init.messages, init.hasMore, init.beforeOffset, undefined, init.lifecycle)
+    const wantsSnap = initialLimit !== undefined || zst.active
+    const snapLimit = initialLimit ?? Number.MAX_SAFE_INTEGER
+    if (contentReplaced && !initialDrain && onReplace && wantsSnap) {
+      await emitSnap(snapLimit, (s) =>
+        onReplace(s.messages, s.hasMore, s.beforeOffset, s.lifecycle)
+      )
+    } else if (initialDrain && onInitialSnapshot) {
+      if (wantsSnap) {
+        await emitSnap(snapLimit, (s) => {
+          initialDrain = false
+          onInitialSnapshot(s.messages, s.hasMore, s.beforeOffset, undefined, s.lifecycle)
+        })
       } else {
+        initialDrain = false
         let lifecycle: NativeChatTurnLifecycle | undefined
         const messages = await readIncrementalTranscriptMessages(
           filePath,
@@ -202,15 +197,20 @@ export async function installTranscriptWatcher(
         }
         onInitialSnapshot(messages, false, 0, undefined, lifecycle)
       }
-    } else {
+    } else if (zst.active && (initialDrain || contentReplaced)) {
+      await emitSnap(Number.MAX_SAFE_INTEGER, (s) => {
+        initialDrain = false
+        if (s.messages.length > 0 || s.lifecycle) {
+          onAppend(s.messages, s.lifecycle)
+        }
+      })
+    } else if (!zst.active) {
       initialDrain = false
-      if (zst.active) {
-        state.offset = state.pendingStart = current.size
-      } else {
-        await readAndEmitAppends()
-      }
+      await readAndEmitAppends()
     }
-    await finishSuccessfulDrain(current)
+    if (!closed) {
+      await finishSuccessfulDrain(current)
+    }
   }
 
   async function drain(runningChecked = false): Promise<void> {
