@@ -31,6 +31,19 @@ export const HANDSHAKE_TIMEOUT_MS = 30_000
 export const TERMINATE_SESSION_TIMEOUT_MS = 2_000
 export const RECONNECT_ID = 'orca-reconnect-'
 
+/**
+ * Rejects once `ms` have passed, until cancelled. Its rejection is already handled, so losing a
+ * race to it never leaves an unhandled rejection behind.
+ */
+export function deadline(ms: number, message: string): { expired: Promise<never>; cancel(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms)
+  })
+  void expired.catch(() => {})
+  return { expired, cancel: () => clearTimeout(timer) }
+}
+
 export async function terminateSessionWithTimeout(
   upstream: UpstreamTransport,
   timeoutMs: number

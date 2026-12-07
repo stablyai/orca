@@ -4,6 +4,7 @@ import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-arr
 import {
   cancelledRequestId,
   createHttpTransport,
+  deadline,
   HANDSHAKE_TIMEOUT_MS,
   isInitialize,
   isInitialized,
@@ -296,34 +297,34 @@ export class HttpBridge {
       throw new Error('The MCP bridge closed.')
     }
     const id = `${RECONNECT_ID}${this.generation + 1}`
-    let timer: ReturnType<typeof setTimeout> | undefined
+    // One deadline for the whole replay: a send that never settles would otherwise hold `reopening`,
+    // and every message waiting behind it, for good.
+    const { expired, cancel } = deadline(
+      HANDSHAKE_TIMEOUT_MS,
+      'The server didn’t answer after Orca restarted.'
+    )
     const answered = new Promise<JSONRPCMessage>((resolve, reject) => {
       this.replies.set(id, { upstream, resolve, reject })
-      timer = setTimeout(
-        () => reject(new Error('The server didn’t answer after Orca restarted.')),
-        HANDSHAKE_TIMEOUT_MS
-      )
     })
+    // Shutdown rejects this while the send is still in flight, before anything awaits it.
     void answered.catch(() => {})
-    let answer: JSONRPCMessage
     try {
-      const sendDone = upstream.send({ ...handshake, id })
-      void sendDone.catch(() => {})
-      await Promise.race([sendDone, answered])
-      answer = await answered
+      await Promise.race([upstream.send({ ...handshake, id }), answered, expired])
+      const answer = await Promise.race([answered, expired])
+      if ('error' in answer) {
+        throw new Error(answer.error.message || 'The server rejected the replayed handshake.')
+      }
+      const version = 'result' in answer ? answer.result.protocolVersion : undefined
+      if (typeof version === 'string') {
+        upstream.setProtocolVersion(version)
+      }
+      if (this.initialized) {
+        const notice: JSONRPCMessage = { jsonrpc: '2.0', method: 'notifications/initialized' }
+        await Promise.race([upstream.send(notice), expired])
+      }
     } finally {
-      clearTimeout(timer)
+      cancel()
       this.replies.delete(id)
-    }
-    if ('error' in answer) {
-      throw new Error(answer.error.message || 'The server rejected the replayed handshake.')
-    }
-    const version = 'result' in answer ? answer.result.protocolVersion : undefined
-    if (typeof version === 'string') {
-      upstream.setProtocolVersion(version)
-    }
-    if (this.initialized) {
-      await upstream.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
     }
   }
 }
