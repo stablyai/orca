@@ -12,6 +12,8 @@ export type SessionSearchFileRow = {
   state: SessionSearchFileState
   failCount: number
   failedMtimeMs: number | null
+  sessionRowId?: number | null
+  cwdMissing?: boolean
 }
 
 export type SessionSearchResumableCursor = { byteOffset: number; prefixHash: string }
@@ -43,6 +45,7 @@ export type SessionSearchIndexStore = Pick<
   | 'setRetentionCutoffMs'
 > & {
   readonly acceptingReads?: boolean
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean>
   prepare?(): Promise<void>
   flush?(): Promise<void>
 }

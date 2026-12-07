@@ -1,7 +1,7 @@
 import type { GitFileStatus, GitStatusEntry } from './git-status-types'
 
 type StatusPath = Pick<GitStatusEntry, 'path' | 'status'>
-import { normalizeRelativePath, splitPathSegments } from '../../file-access/cross-platform-path'
+import { normalizeRelativePath } from '../../file-access/cross-platform-path'
 
 const STATUS_PRIORITY: Record<GitFileStatus, number> = {
   deleted: 5,
@@ -27,16 +27,16 @@ export function getDominantStatus(statuses: Iterable<GitFileStatus>): GitFileSta
   return dominantStatus
 }
 
+// Git separates paths with '/' on every OS; a backslash is part of a POSIX file name.
 export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitFileStatus> {
   const statusByPath = new Map<string, GitFileStatus>()
 
   for (const entry of entries) {
-    const path = normalizeRelativePath(entry.path)
-    const existing = statusByPath.get(path)
+    const existing = statusByPath.get(entry.path)
     const resolved = existing
       ? (getDominantStatus([existing, entry.status]) ?? entry.status)
       : entry.status
-    statusByPath.set(path, resolved)
+    statusByPath.set(entry.path, resolved)
   }
 
   return statusByPath
@@ -52,7 +52,7 @@ export function buildFolderStatusMap(
       continue
     }
 
-    const segments = splitPathSegments(entry.path)
+    const segments = entry.path.split('/').filter(Boolean)
     if (segments.length <= 1) {
       continue
     }
@@ -109,11 +109,19 @@ export function getPathDecoration<T>(
   return composed === null ? null : (byPath.get(composed) ?? null)
 }
 
+function hasPathOrComposed(paths: ReadonlySet<string>, relativePath: string): boolean {
+  if (paths.has(relativePath)) {
+    return true
+  }
+  const composed = composedVariant(relativePath)
+  return composed !== null && paths.has(composed)
+}
+
 export function isPathIgnored(ignored: Set<string>, relativePath: string): boolean {
   if (ignored.size === 0) {
     return false
   }
-  if (ignored.has(relativePath)) {
+  if (hasPathOrComposed(ignored, relativePath)) {
     return true
   }
   let candidate = relativePath
@@ -123,7 +131,7 @@ export function isPathIgnored(ignored: Set<string>, relativePath: string): boole
       return false
     }
     candidate = candidate.slice(0, idx)
-    if (ignored.has(candidate)) {
+    if (hasPathOrComposed(ignored, candidate)) {
       return true
     }
   }

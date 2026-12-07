@@ -49,6 +49,8 @@ export type StructuredAgentSessionOptimisticMessage = {
   options?: Readonly<Record<string, string>>
   /** Sent while the chat read Stopping: drawn after the turn being stopped. */
   sentWhileStopping?: true
+  /** A steer the host holds until the running turn takes it in. */
+  steers?: true
 }
 
 export function structuredAgentSessionCommandItemIds(
@@ -125,6 +127,22 @@ function startFailureRowsAfter(
     }
   }
   return rows
+}
+
+/** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
+export function structuredAgentSessionReplacedStartFailureRowIds(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[]
+): Set<string> {
+  if (!submissions.some((submission) => submission.dispatchState === 'rejected')) {
+    return new Set()
+  }
+  const { resent } = structuredAgentSessionRejectedShownInPlace(
+    submissions,
+    structuredAgentSessionCommandItemIds(items),
+    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+  )
+  return resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
 }
 
 export function projectStructuredAgentSessionMessages(

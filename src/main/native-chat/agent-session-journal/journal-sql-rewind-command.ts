@@ -87,13 +87,17 @@ export function applyJournalSqlRewindCommand(
   }
   let childBoundary = record.forkedFrom?.childBoundary
   if (cursor.epoch === rewind.expectedEpoch) {
-    const handle = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+    // A portable rewind continues in a fresh session, so it keeps no provider handle.
+    const handle = rewind.portable
+      ? undefined
+      : agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
     const plan =
-      handle &&
+      (handle || rewind.portable) &&
       planJournalDomainRewindCut(new JournalSqlScope(db, target.sessionId, target.epoch), {
         itemId: rewind.itemId,
         provider: record.provider,
-        nativeId: handle.nativeId
+        nativeId: handle?.nativeId ?? '',
+        portable: rewind.portable
       })
     if (!plan) {
       throw new Error('agent_session_rewind:invalid-target')
@@ -151,15 +155,6 @@ export function applyJournalSqlRewindCommand(
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
     if (!local) {
-      const providerHandle = agentSessionJournalProviderHandle({
-        agent: record.provider,
-        providerHandle: rewind.providerFork
-          ? claudeProviderHandle(
-              rewind.providerFork.sessionId,
-              rewind.providerFork.resumeCursor ?? null
-            )
-          : (handle ?? null)
-      })
       const origin =
         nativeOrigin ??
         (head.historyOrigin &&
@@ -171,10 +166,10 @@ export function applyJournalSqlRewindCommand(
       ).run(sequence, origin ? JSON.stringify(origin) : null, ...prefix)
       commit.contextBoundary = sequence
     }
-    if (local && nativeOrigin) {
+    if (local && (nativeOrigin || rewind.portable)) {
       db.prepare(
         'UPDATE journal_chat_state SET history_origin_json=? WHERE session_id=? AND epoch=?'
-      ).run(JSON.stringify(nativeOrigin), ...prefix)
+      ).run(nativeOrigin ? JSON.stringify(nativeOrigin) : null, ...prefix)
     }
     const span = db
       .prepare(`SELECT item_id,context_clear FROM journal_items INDEXED BY journal_items_root_position

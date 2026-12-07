@@ -42,6 +42,7 @@ export const PLUGIN_VIEW_COMMAND_SPECS: CommandSpec[] = [
       'status-bar',
       'window'
     ],
+    booleanFlags: ['in-place', 'status-bar', 'window'],
     positionalArgs: ['plugin'],
     notes: [
       'Shows the panel like `orca plugin open`, waits until it has drawn (a components panel: its first tree from the current code, then until no host call such as plugin.request is in flight and its answer has drawn, at most 3s more; an html panel: its page loaded), then captures exactly the panel, with the window hidden or behind others. It never shows, raises or focuses the window, and it does not leave Settings or another full-page view.',

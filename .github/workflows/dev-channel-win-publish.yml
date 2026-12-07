@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$CHANNEL" in
-            hourly|daily|adhoc) ;;
+            hourly|adhoc) ;;
             *) echo "::error::Unknown dev channel '$CHANNEL'."; exit 1 ;;
           esac
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-${CHANNEL}\.[0-9]+$ ]]; then

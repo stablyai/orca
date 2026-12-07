@@ -28,7 +28,7 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps } from './external-conversation-workers'
+import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 import {
   conversationPane,
@@ -80,7 +80,7 @@ export type ConversationEvent =
       resumes?: true
     })
   // Whether orchestration workers the chat started still run, told on each change.
-  | (ConversationPane & { kind: 'workers'; running: boolean })
+  | (ConversationPane & { kind: 'workers'; running: boolean; open: number; active: number })
   // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
   | ActivityEvent
 
@@ -94,11 +94,9 @@ export type ConversationSnapshot = {
     turnId: number | null
     /** When the conversation last showed activity: its link, or its agent's latest status report. */
     activeAt: number
-    /** Once the chat's workers were read. */
-    workersRunning?: boolean
     /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
     trace?: SnapshotEntryTrace
-  })[]
+  } & WorkersSnapshot)[]
 }
 
 export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
@@ -185,7 +183,10 @@ export class ConversationEvents {
           console.warn('[connector] could not keep an adopted turn on its link', error)
         }
       },
-      turnEnded: (paneKey) => this.shown.forgetPane(paneKey)
+      turnEnded: (paneKey) => {
+        this.shown.forgetPane(paneKey)
+        this.activity.forget(paneKey)
+      }
     })
   }
 
@@ -232,6 +233,7 @@ export class ConversationEvents {
   unlinked({ workspace, link }: LinkedConversation): void {
     this.shown.forgetConversation(link)
     this.chats.dates.forget(link.paneKey)
+    this.activity.forget(link.paneKey)
     this.emit({ kind: 'unlinked', ...conversationPane(link, workspace.worktreeId) })
   }
 
@@ -304,14 +306,7 @@ export class ConversationEvents {
           }
         }
         if (prompt) {
-          setPromptPublication(
-            entry,
-            this.shown.offer(
-              link,
-              prompt.promptId,
-              live ? () => this.deps.promptCursor?.(link, prompt.promptId) : undefined
-            )
-          )
+          this.publishPrompt(entry, link, prompt.promptId, live !== null)
         }
         return entry
       })
@@ -338,6 +333,16 @@ export class ConversationEvents {
     return true
   }
 
+  private publishPrompt(
+    target: Parameters<typeof setPromptPublication>[0],
+    link: ExternalConversationLink,
+    promptId: string,
+    withCursor: boolean
+  ): void {
+    const cursor = withCursor ? () => this.deps.promptCursor?.(link, promptId) : undefined
+    setPromptPublication(target, this.shown.offer(link, promptId, cursor))
+  }
+
   private emit(event: ConversationEvent): void {
     this.answered.saw(event)
     if (event.kind === 'prompt') {
@@ -346,13 +351,7 @@ export class ConversationEvents {
       } else {
         const linked = this.linkedFor(event.paneKey)
         if (linked) {
-          const promptId = event.prompt.promptId
-          setPromptPublication(
-            event,
-            this.shown.offer(linked.link, promptId, () =>
-              this.deps.promptCursor?.(linked.link, promptId)
-            )
-          )
+          this.publishPrompt(event, linked.link, event.prompt.promptId, true)
         }
       }
     }

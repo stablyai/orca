@@ -17,7 +17,7 @@ import {
 } from '../../cookies/session-restore/browser-session-cookie-route-restore'
 import {
   browserRoutePartitionPendingDeletesPath,
-  queueBrowserRoutePartitionDirectoryDelete
+  queueBrowserRoutePartitionDirectoryDeleteAsync
 } from './browser-route-partition-pending-deletes'
 
 /**
@@ -35,8 +35,14 @@ export function browserRoutePartitionStorageDependencies(
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
       await forgetBrowserRoutePartitionSessionCookies(partition)
+      if (isPartitionLive(partition)) {
+        return
+      }
       // Why before the wipe: a running extension would write to storage again after it.
       await retireBrowserExtensionRouteProfile(partition)
+      if (isPartitionLive(partition)) {
+        return
+      }
       // Why not when cold: `fromPartition` would load the session and lock the folder it deletes.
       if (mode === 'live') {
         const partitionSession = session.fromPartition(partition)
@@ -48,7 +54,7 @@ export function browserRoutePartitionStorageDependencies(
     releaseRetiredPartitions: releaseRetiredRoutePartitions,
     removePartitionDirectory: async (directory) => {
       if (mode === 'live') {
-        queueBrowserRoutePartitionDirectoryDelete(
+        await queueBrowserRoutePartitionDirectoryDeleteAsync(
           browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
           directory
         )

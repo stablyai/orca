@@ -43,6 +43,7 @@ export function usePendingDrawEscape({
         annotateEscOwner(event.target) === pageId
       ) {
         event.preventDefault()
+        event.stopPropagation()
         exitUnlessIntercepted()
       }
     }

@@ -2,10 +2,21 @@ import { shell, type WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
 
+// Allow only Orca's plain support address (no query string, headers, or other recipients).
+const ALLOWED_PRIVILEGED_MAILTO_URLS = new Set(['mailto:help@stably.ai'])
+
+export function normalizePrivilegedExternalUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim()
+  if (ALLOWED_PRIVILEGED_MAILTO_URLS.has(trimmed.toLowerCase())) {
+    return trimmed
+  }
+  return normalizeExternalBrowserUrl(rawUrl)
+}
+
 /** Keep remote documents from inheriting an Orca window's privileged preload. */
 export function installPrivilegedWindowNavigationPolicy(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
-    const externalUrl = normalizeExternalBrowserUrl(url)
+    const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
       void shell.openExternal(externalUrl)
     }
@@ -17,7 +28,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     if (isRendererDocumentNavigation(contents.getURL(), url)) {
       return
     }
-    const externalUrl = normalizeExternalBrowserUrl(url)
+    const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
       void shell.openExternal(externalUrl)
     }

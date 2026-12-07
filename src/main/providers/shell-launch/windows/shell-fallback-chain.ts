@@ -51,7 +51,7 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   if (basename !== 'pwsh.exe' && basename !== 'powershell.exe') {
     return []
   }
-  const chain = resolveWindowsPowerShellSpawnChain(basename, args.resolveOptions)
+  const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) =>
     toAttempt(candidate, args.cwd, args.defaultCwd, args.wslContext, args.startupCommand)
   )

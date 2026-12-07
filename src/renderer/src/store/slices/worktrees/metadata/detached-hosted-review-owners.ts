@@ -39,6 +39,10 @@ export function observeDetachedHostedReviewOwner(
   return owner
 }
 
+export function hasDetachedHostedReviewOwners(): boolean {
+  return detachedOwnersByCopy.size > 0
+}
+
 /** An attached listing row proves the copy reattached; its old proof must not judge a later detach. */
 export function forgetDetachedOwner(worktreeId: string, copyOwner: string): void {
   detachedOwnersByCopy.delete(reviewClearTombstoneKey(worktreeId, copyOwner))

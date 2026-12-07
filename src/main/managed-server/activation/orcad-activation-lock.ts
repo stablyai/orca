@@ -189,7 +189,7 @@ async function orphanRetainedFence(
   try {
     await runWithOrcadFence(fence, () =>
       execOrcadRemote(
-        withoutAbortSignal(options),
+        activationCleanupTarget(options),
         orphanInstallLockCommand(options.host, fence.lockDir)
       )
     )
@@ -231,7 +231,7 @@ async function releaseActivationFence(
   const lockRoot = orcadActivationTransactionRoot(options.host, options.remoteHome)
   const journal = orcadActivationTransactionPath(options.host, options.remoteHome)
   // Cancellation must not prevent releasing a fence already proven unnecessary.
-  const target = withoutAbortSignal(options)
+  const target = activationCleanupTarget(options)
   const command = isWindowsRemoteHost(options.host)
     ? orcadWindowsHomeOpCommand(options.host, options.remoteHome, 'fence-release', [
         fence.lockDir,
@@ -244,6 +244,10 @@ async function releaseActivationFence(
   if (answer.endsWith('SUPERSEDED')) {
     console.warn('[orcad] A newer run had taken this activation fence over; it was left in place.')
   }
+}
+
+function activationCleanupTarget(options: OrcadActivationLockOptions): OrcadActivationLockOptions {
+  return { ...withoutAbortSignal(options), conn: options.conn.cleanupTransport ?? options.conn }
 }
 
 /** Rename then check ownership, restoring foreign entries so stalled release cannot delete a successor's state. */

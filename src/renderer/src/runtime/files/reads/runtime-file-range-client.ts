@@ -1,14 +1,15 @@
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { validateFileRangeRequest } from '../../../../../shared/file-content/file-range-read'
 import type { RuntimeFileReadArgs } from '../runtime-file-client-types'
+import type { PathStat } from '../../../../../shared/file-access/path-stat'
 import {
   assertExternalSshReadOwnership,
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   remoteFileRequest,
@@ -60,12 +61,7 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
   }
 }
 
-export type RuntimeFileSnapshot = {
-  size: number
-  isDirectory: boolean
-  mtime: number
-  ctime?: number
-}
+export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
 export function statRemoteRuntimeFile(
   remote: RuntimeRemoteFileAddress

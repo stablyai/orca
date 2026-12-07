@@ -1,5 +1,9 @@
 // Push agent finish/input alerts and bells from windowless execution hosts using desktop rules. A window already pushes these phones; the phone suppresses its own visible chat.
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import {
   agentPaneWorkspace,
   type AgentPaneChange
@@ -13,6 +17,10 @@ import {
   isCoordinatorOnlyNews,
   withApprovalTitle
 } from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+import {
+  isBotSpawnedNewsMuted,
+  type BotWorkspacePlace
+} from '../../../../shared/bots/bot-spawned-agent-mute'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
@@ -29,6 +37,7 @@ export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?:
 
 type PaneNews = {
   worktreeId: string
+  toolName?: string
   event: MobileNotificationDispatchEvent
 }
 
@@ -45,6 +54,10 @@ export type TerminalAgentPhonePushDeps = {
   /** In-memory only, as the window's: the alert must not wait on a lookup. */
   readWorkspaceLabels: (worktreeId: string, paneKey: string) => TerminalAgentWorkspaceLabels
   isWorkspaceMuted: (worktreeId: string) => boolean
+  readBotWorkspacePlace?: (
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ) => BotWorkspacePlace
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   readTerminalTitle: (paneKey: string) => string | null
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
@@ -69,6 +82,7 @@ export class TerminalAgentPhonePush {
         const labels = this.readLabels(worktreeId, paneKey)
         return {
           worktreeId,
+          ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
           paneKey,
           row,
           labels,
@@ -204,15 +218,25 @@ export class TerminalAgentPhonePush {
 
   private send(decided: PaneNews, current: () => PaneNews = () => decided): void {
     // Recheck window ownership at delivery to avoid duplicating a newly opened window's push.
-    const { agentState, paneKey } = decided.event
+    const { agentState, paneKey, workspaceExecutionHostId } = decided.event
+    const turnState = withApprovalTitle(
+      agentState,
+      paneKey ? this.deps.readTerminalTitle(paneKey) : null
+    )
+    const readOrchestration = () => (paneKey ? this.deps.readOrchestration(paneKey) : undefined)
     if (
       this.deps.hasWindow() ||
       this.deps.isWorkspaceMuted(decided.worktreeId) ||
-      (paneKey &&
-        isCoordinatorOnlyNews(
-          withApprovalTitle(agentState, this.deps.readTerminalTitle(paneKey)),
-          () => this.deps.readOrchestration(paneKey)
-        ))
+      (paneKey && isCoordinatorOnlyNews(turnState, readOrchestration)) ||
+      isBotSpawnedNewsMuted(
+        { agentState: turnState, toolName: decided.toolName },
+        () =>
+          this.deps.readBotWorkspacePlace?.(
+            decided.worktreeId,
+            workspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
+          ) ?? null,
+        readOrchestration
+      )
     ) {
       return
     }

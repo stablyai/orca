@@ -68,7 +68,7 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     sameUnifiedTabs,
     batchContext
   )
-  const nextGroupsByWorktree = withWorktreeEntry(
+  const nextGroupsByWorktree = withWorktreeTabEntry(
     state,
     'groupsByWorktree',
     worktreeId,

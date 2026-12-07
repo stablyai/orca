@@ -6,7 +6,7 @@ import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
@@ -214,17 +214,23 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
   registerClientHostCookieImportHandlers(ipc)
   registerCookieClearHandlers(ipc)
 
-  ipc.handle('browser:session:detectBrowsers', (event): DetectedBrowserPickerEntry[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
+  ipc.handle(
+    'browser:session:detectBrowsers',
+    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return []
+      }
+      return detectedBrowserPickerEntries()
     }
-    return detectedBrowserPickerEntries()
-  })
+  )
 
   // List browsers on the machine whose cookie store import will read.
   ipc.handle(
     'browser:session:detectBrowsersForClientHost',
-    (event, args: { environmentId: string }): DetectedBrowserPickerEntry[] | null => {
+    async (
+      event,
+      args: { environmentId: string }
+    ): Promise<DetectedBrowserPickerEntry[] | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
@@ -263,7 +269,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const source = browserCookieImportSource(args)
+      const source = await browserCookieImportSource(args)
       if ('reason' in source) {
         return source
       }
@@ -300,8 +306,8 @@ type DetectedBrowserPickerEntry = {
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-function detectedBrowserPickerEntries(): DetectedBrowserPickerEntry[] {
-  return detectInstalledBrowsers().map((browser) => ({
+async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
+  return (await detectInstalledBrowsers()).map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

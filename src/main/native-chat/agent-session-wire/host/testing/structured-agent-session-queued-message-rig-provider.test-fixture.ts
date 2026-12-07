@@ -1,6 +1,8 @@
+import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -12,6 +14,7 @@ import {
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from '../../journal-ingress/structured-agent-session-event-sink'
+import type { AgentSessionProviderHandleLink } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
@@ -19,8 +22,13 @@ import {
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 
-export type QueuedRigProviderOptions = {
+// With how the rig opens its record store, such as the bots teammates' Homes are titled by.
+export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   acquiredAccountHome?: () => AgentSessionAccountHome
+  /** The saved account each child launches on, and what a start would record now. */
+  accountKey?: () => string
+  /** What a running child should match, when not `accountKey` (null: hold it where it is). */
+  launchAccountKey?: () => string | null
   agent?: 'claude'
   rewind?: NonNullable<StructuredAgentSessionAdapter['rewind']>
   recoverRewind?: NonNullable<StructuredAgentSessionAdapter['recoverRewind']>
@@ -33,9 +41,16 @@ export type QueuedRigProviderOptions = {
   /** The model its child reports running; otherwise the agent's own `default`. */
   reportsModel?: string
   reportsEffort?: string
+  readOptions?: NonNullable<StructuredAgentSessionAdapter['readOptions']>
   /** The first acquisition hands back a kept agent that had already ended (`KEPT_ENDED`);
    *  `during-startup`: its open fails as its connection closes. */
   endedBeforeAcquire?: true | 'during-startup'
+  /** Set false to simulate a provider adapter that lacks turn-only interruptTurn. */
+  supportsTurnInterrupt?: boolean
+  /** Link the conversation as the child opens, as ACP agents do, not as it is acquired. */
+  linksOnOpen?: true
+  /** Puts real provider code ahead of the scripted provider (its opener before each acquire). */
+  wrapAdapter?: (scripted: StructuredAgentSessionAdapter) => StructuredAgentSessionAdapter
 }
 
 export const KEPT_ENDED_GENERATION = 'kept-ended'
@@ -44,7 +59,7 @@ export const KEPT_ENDED_GENERATION = 'kept-ended'
 export const QUEUED_RIG_STOP_GRACE_MS = 2_000
 
 export function createQueuedRigProvider(
-  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  getStore: () => Pick<AgentSessionRecordStore, 'getRecord'>,
   options: QueuedRigProviderOptions,
   host: () => StructuredAgentSessionHost
 ) {
@@ -63,6 +78,12 @@ export function createQueuedRigProvider(
   const cancelTurn: Mock<StructuredAgentSessionAdapter['cancelTurn']> = vi.fn(async () => ({
     cancelled: true
   }))
+  const interruptTurn: Mock<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> = vi.fn(
+    async ({ turnId }) => ({
+      cancelled: true,
+      turnId
+    })
+  )
   const setOption: Mock<StructuredAgentSessionAdapter['setOption']> = vi.fn(async () => undefined)
   const closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>> = vi.fn(
     async () => true
@@ -71,21 +92,26 @@ export function createQueuedRigProvider(
     vi.fn(async () => true)
   let events: StructuredAgentSessionEventSink | undefined
   let proveOpen: (() => void) | null = null
+  const openLinks = new Map<string, AgentSessionProviderHandleLink>()
 
   const reported = () => ({
     model: options.reportsModel ?? 'default',
     ...(options.reportsEffort ? { effort: options.reportsEffort } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
-    open: (input) =>
-      options.endedBeforeAcquire === 'during-startup' &&
-      input.acquisitionGeneration === KEPT_ENDED_GENERATION
+    ...(options.readOptions ? { readOptions: options.readOptions } : {}),
+    open: (input) => {
+      const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
+      const opened = () => ({ reportedOptions: reported(), ...(link ? { link } : {}) })
+      return options.endedBeforeAcquire === 'during-startup' &&
+        input.acquisitionGeneration === KEPT_ENDED_GENERATION
         ? Promise.reject(new Error('kept agent connection closed'))
         : options.starting
           ? new Promise((resolve) => {
-              proveOpen = () => resolve({ reportedOptions: reported() })
+              proveOpen = () => resolve(opened())
             })
-          : Promise.resolve({ reportedOptions: reported() }),
+          : Promise.resolve(opened())
+    },
     acquire: async ({ identity, fence, spawnToken, events: sink }) => {
       starts()
       const hold = startHold
@@ -97,13 +123,27 @@ export function createQueuedRigProvider(
         throw failure
       }
       events = sink
-      const record = store.getRecord(identity.sessionId)
+      const record = getStore().getRecord(identity.sessionId)
       const context = record ? activeProviderContext(record) : null
       const resumes = options.restartable === true && context?.head != null
       const thread = context?.pendingClear
         ? `${THREAD}-context-${record!.providerContextBoundary!.operationId}`
         : (context?.head?.handle.nativeId ?? THREAD)
       const accountHome = options.acquiredAccountHome?.()
+      const accountKey = options.accountKey?.()
+      const link: AgentSessionProviderHandleLink = {
+        linkId: `link-${fence}`,
+        handle:
+          identity.agent === 'claude'
+            ? claudeProviderHandle(thread, null)
+            : identity.agent === 'codex'
+              ? codexProviderHandle(thread)
+              : { transport: 'acp', agent: identity.agent, nativeId: thread },
+        origin: resumes ? 'resumed' : 'created',
+        mintedAtFence: fence,
+        observedAt: NOW
+      }
+      openLinks.set(identity.sessionId, link)
       return {
         process: {
           hostId: 'local',
@@ -116,19 +156,14 @@ export function createQueuedRigProvider(
             ? KEPT_ENDED_GENERATION
             : 'generation-1',
         ...(accountHome ? { accountHome } : {}),
-        link: {
-          linkId: `link-${fence}`,
-          handle:
-            identity.agent === 'claude'
-              ? claudeProviderHandle(thread, null)
-              : codexProviderHandle(thread),
-          origin: resumes ? ('resumed' as const) : ('created' as const),
-          mintedAtFence: fence,
-          observedAt: NOW
-        }
+        ...(accountKey === undefined ? {} : { accountKey }),
+        ...(options.linksOnOpen ? {} : { link })
       }
     },
     dispatch,
+    ...(options.accountKey
+      ? { launchAccountKey: options.launchAccountKey ?? options.accountKey }
+      : {}),
     captureMessageSteeringInputs: () => ({
       kind: 'codex',
       compiler: {
@@ -143,6 +178,7 @@ export function createQueuedRigProvider(
     releaseAcquisition,
     compact,
     cancelTurn,
+    ...(options.supportsTurnInterrupt === false ? {} : { interruptTurn }),
     answerPrompt: vi.fn(async ({ commit }) => commit()),
     setOption,
     ...(options.endedBeforeAcquire
@@ -156,7 +192,7 @@ export function createQueuedRigProvider(
           rewind: options.rewind,
           rewindSupport: () => ({ supported: true as const }),
           prepareRewind: async ({ sessionId, beforeTurnId }) => {
-            const record = store.getRecord(sessionId)!
+            const record = getStore().getRecord(sessionId)!
             const threadId = activeProviderContext(record).head!.handle.nativeId
             const turns = (
               await readTestJournalSnapshot(
@@ -197,7 +233,8 @@ export function createQueuedRigProvider(
     return (await host().currentWork(sessionId))?.working() ?? false
   }
 
-  const adapter = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const started = options.starting ? scripted : startsWhenPublished(scripted, host)
+  const adapter = options.wrapAdapter?.(started) ?? started
 
   function finishCompact(): void {
     const { command } = compact.mock.calls.at(-1)![0]
@@ -241,6 +278,7 @@ export function createQueuedRigProvider(
     failNextStart,
     compact,
     cancelTurn,
+    interruptTurn,
     setOption,
     closeSession,
     releaseAcquisition,
@@ -255,8 +293,14 @@ export function eventually(assertion: () => void | Promise<void>): Promise<void>
 
 export type RigSendOptions = {
   internal?: true
+  /** With internal: a host send of a person's words, as a bot room delivers one. */
+  personsMessage?: true
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
+  optionsAgent?: 'claude' | 'codex'
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
+  /** Another chat on the rig's host; the rig's own otherwise. */
+  sessionId?: string
 }

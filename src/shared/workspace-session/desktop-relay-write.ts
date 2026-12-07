@@ -1,3 +1,4 @@
+import type { WindowViewRecord } from '../workspace-layout/persistence/window-view-record'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { DesktopRelayHostWrite } from './desktop-relay-ownership'
 
@@ -14,6 +15,8 @@ export type DesktopRelayWrite = {
 export type WorkspaceSessionSetOptions = {
   relays?: 'separate'
   carried?: DesktopRelayWrite['hosts'][number]
+  /** Main-owned layouts: the window's view record of the partition (the snapshot carries no layout fields). */
+  view?: WindowViewRecord
 }
 
 /** `relays`: how main took `carried`, absent when nothing was carried or the save was skipped. */

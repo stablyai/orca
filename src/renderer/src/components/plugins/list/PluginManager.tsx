@@ -42,6 +42,7 @@ import {
 import { PluginDetailPage } from '../page/PluginDetailPage'
 import { useOrcaVersion, type PluginPageNavigation } from '../state/use-plugin-page-navigation'
 import type { PluginLogsState } from '../state/use-plugin-logs'
+import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 function resultCountLabel(count: number, t: Translate = translate): string {
   return count === 1
@@ -56,7 +57,8 @@ export const PLUGIN_GROUP_ROW_CAP = 12
 
 /** A capped group's rows: the first ones, plus every installed one so its switch stays in view. */
 export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEntry[] {
-  return rows.filter((entry, index) => index < PLUGIN_GROUP_ROW_CAP || entry.installed)
+  return visibleWithOverflow(rows, PLUGIN_GROUP_ROW_CAP, (entry) => entry.installed !== null)
+    .visible
 }
 
 type PluginManagerProps = {
@@ -300,6 +302,7 @@ export function PluginManager({
           fetchPreview={catalog.fetchPreview}
           install={install}
           refreshing={catalog.refreshBusy}
+          reloadCatalog={catalog.rereadCachedCatalog}
           onConsent={onConsent}
           onBack={back}
           hasPreviousPage={page.previousKey !== null}

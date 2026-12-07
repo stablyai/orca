@@ -8,11 +8,13 @@ import type { BotSettingsPage } from './bot-settings-place'
 export const SettingsControlsOffContext = createContext(false)
 
 // Hairlines between rows start at the text, under an icon only when both rows have one.
+// Direct children mark themselves with `data-inset-row` (set by SettingsInsetRow) instead of
+// using universal `> * + *`, which triggers Blink full-BODY subtree restyles on body insertions.
 const INSET_GROUP = cn(
   'overflow-hidden rounded-[10px] bg-foreground/[0.035]',
-  '[&>*+*]:relative [&>*+*]:before:pointer-events-none [&>*+*]:before:absolute [&>*+*]:before:top-0',
-  "[&>*+*]:before:right-0 [&>*+*]:before:left-3 [&>*+*]:before:border-t [&>*+*]:before:border-border [&>*+*]:before:content-['']",
-  '[&>[data-row-icon]+[data-row-icon]]:before:left-[38px]'
+  '[&>[data-inset-row]+[data-inset-row]]:relative [&>[data-inset-row]+[data-inset-row]]:before:pointer-events-none [&>[data-inset-row]+[data-inset-row]]:before:absolute [&>[data-inset-row]+[data-inset-row]]:before:top-0',
+  "[&>[data-inset-row]+[data-inset-row]]:before:right-0 [&>[data-inset-row]+[data-inset-row]]:before:left-3 [&>[data-inset-row]+[data-inset-row]]:before:border-t [&>[data-inset-row]+[data-inset-row]]:before:border-border [&>[data-inset-row]+[data-inset-row]]:before:content-['']",
+  '[&>[data-inset-row][data-row-icon]+[data-inset-row][data-row-icon]]:before:left-[38px]'
 )
 
 export function SettingsInsetGroup({
@@ -20,7 +22,8 @@ export function SettingsInsetGroup({
   action,
   foot,
   children,
-  className
+  className,
+  overflowVisible = false
 }: {
   title?: React.ReactNode
   /** At the heading's end, such as Add. */
@@ -28,6 +31,8 @@ export function SettingsInsetGroup({
   foot?: React.ReactNode
   children: React.ReactNode
   className?: string
+  /** Lets a popup open past the card; only for groups whose rows draw no edge-to-edge fill. */
+  overflowVisible?: boolean
 }): React.JSX.Element {
   return (
     <section className={cn('flex min-w-0 flex-col gap-1.5', className)}>
@@ -39,7 +44,7 @@ export function SettingsInsetGroup({
           {action}
         </div>
       ) : null}
-      <div className={INSET_GROUP}>{children}</div>
+      <div className={cn(INSET_GROUP, overflowVisible && 'overflow-visible')}>{children}</div>
       {foot ? <p className="px-3 text-xs leading-[17px] text-muted-foreground">{foot}</p> : null}
     </section>
   )
@@ -140,6 +145,7 @@ export function SettingsInsetRow({
     return (
       <button
         type="button"
+        data-inset-row=""
         data-settings-page={page}
         data-row-icon={text.icon ? '' : undefined}
         onClick={onOpen}
@@ -156,6 +162,7 @@ export function SettingsInsetRow({
   }
   return (
     <div
+      data-inset-row=""
       data-row-icon={text.icon ? '' : undefined}
       className={cn(
         ROW,

@@ -120,7 +120,8 @@ export function useBrowserGuestAnnotateTools({
     browserAnnotationsLength: annotationSend.browserAnnotations.length
   })
   const { browserAnnotations } = annotationSend
-  const { pendingAnnotationPayload, cancelPendingBrowserCapture } = grabAnnotations
+  const { pendingAnnotationPayload, selectedPayloads, cancelPendingBrowserCapture } =
+    grabAnnotations
   const markerIds = useAppStore((s) =>
     currentDocumentUrl === undefined
       ? undefined
@@ -131,14 +132,22 @@ export function useBrowserGuestAnnotateTools({
   const tokenRef = useRef(token)
   const isActiveRef = useRef(isActive)
   const pendingAnnotationPayloadRef = useRef(pendingAnnotationPayload)
+  const selectedPayloadsRef = useRef(selectedPayloads)
   const currentDocumentUrlRef = useRef(currentDocumentUrl)
   const cancelPendingBrowserCaptureRef = useRef(cancelPendingBrowserCapture)
   useLayoutEffect(() => {
     isActiveRef.current = isActive
     pendingAnnotationPayloadRef.current = pendingAnnotationPayload
+    selectedPayloadsRef.current = selectedPayloads
     currentDocumentUrlRef.current = currentDocumentUrl
     cancelPendingBrowserCaptureRef.current = cancelPendingBrowserCapture
-  }, [cancelPendingBrowserCapture, currentDocumentUrl, isActive, pendingAnnotationPayload])
+  }, [
+    cancelPendingBrowserCapture,
+    currentDocumentUrl,
+    isActive,
+    pendingAnnotationPayload,
+    selectedPayloads
+  ])
 
   // Stable identity: the local pane reattaches its guest when this changes.
   const sync = useCallback((): void => {
@@ -159,6 +168,7 @@ export function useBrowserGuestAnnotateTools({
             }
           }),
       pendingPayload: pendingAnnotationPayloadRef.current,
+      selectedPayloads: selectedPayloadsRef.current,
       surfaceActive: isActiveRef.current,
       token: tokenRef.current,
       transport
@@ -216,7 +226,15 @@ export function useBrowserGuestAnnotateTools({
 
   useEffect(() => {
     sync()
-  }, [browserAnnotations, markerIds, currentDocumentUrl, isActive, pendingAnnotationPayload, sync])
+  }, [
+    browserAnnotations,
+    markerIds,
+    currentDocumentUrl,
+    isActive,
+    pendingAnnotationPayload,
+    selectedPayloads,
+    sync
+  ])
 
   const hasShortcuts = shortcuts !== undefined
   useBrowserGrabShortcuts({
@@ -229,6 +247,10 @@ export function useBrowserGuestAnnotateTools({
     toolsDisabled,
     startGrabIntent: grabAnnotations.startGrabIntent,
     handleGrabActionShortcut: grabAnnotations.handleGrabActionShortcut,
+    hasSelectedElements: selectedPayloads.length > 0 || pendingAnnotationPayload !== null,
+    onCopySelection: grabAnnotations.handleCopySelectedElements,
+    onCutSelection: grabAnnotations.handleCutSelectedElements,
+    onNavigateSelection: grabAnnotations.handleNavigateGrabSelection,
     grabIsInteractive: grab.state !== 'idle' && grab.state !== 'error'
   })
 

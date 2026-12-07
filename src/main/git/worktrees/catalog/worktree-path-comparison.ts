@@ -1,12 +1,15 @@
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../../shared/file-access/cross-platform-path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { translateWslOutputPaths } from '../../command-runner/host-routing/wsl-path-translation'
 
 /** Path syntax determines case folding: preserve POSIX and WSL ext4 tails even on Windows to avoid merging checkouts. */
 export function canonicalWorktreePath(pathValue: string, platform = process.platform): string {
-  if (looksLikePosixAbsolutePath(pathValue)) {
+  if (isPosixAbsolutePath(pathValue)) {
     return canonicalPosixPath(pathValue, platform)
   }
   const wslKey = wslUncComparisonKey(pathValue)
@@ -18,9 +21,45 @@ export function canonicalWorktreePath(pathValue: string, platform = process.plat
     : canonicalPosixPath(pathValue, platform)
 }
 
+function hasDotSegment(pathValue: string): boolean {
+  const len = pathValue.length
+  let idx = pathValue.indexOf('/.')
+  while (idx !== -1) {
+    const after = idx + 2
+    if (after === len || pathValue.charCodeAt(after) === 47) {
+      return true
+    }
+    if (
+      pathValue.charCodeAt(after) === 46 &&
+      (after + 1 === len || pathValue.charCodeAt(after + 1) === 47)
+    ) {
+      return true
+    }
+    idx = pathValue.indexOf('/.', after)
+  }
+  return false
+}
+
+function isAlreadyNormalizedPosixAbsolutePath(pathValue: string): boolean {
+  if (pathValue.charCodeAt(0) !== 47) {
+    return false
+  }
+  if (pathValue.length === 1) {
+    return true
+  }
+  return (
+    pathValue.charCodeAt(pathValue.length - 1) !== 47 &&
+    !pathValue.includes('//') &&
+    !hasDotSegment(pathValue)
+  )
+}
+
 // macOS Git reports /tmp checkouts as /private/tmp.
 function canonicalPosixPath(pathValue: string, platform: NodeJS.Platform): string {
-  const normalized = posix.normalize(posix.resolve(pathValue))
+  // posix.resolve already normalizes; skip it completely for already-canonical absolute POSIX paths.
+  const normalized = isAlreadyNormalizedPosixAbsolutePath(pathValue)
+    ? pathValue
+    : posix.resolve(pathValue)
   if (platform !== 'darwin') {
     return normalized
   }
@@ -42,28 +81,55 @@ function wslUncComparisonKey(pathValue: string): string | null {
   )
 }
 
+/** The platform whose comparison keys both paths share, or null when they name different filesystems. */
+function sharedComparisonPlatform(
+  leftPath: string,
+  rightPath: string,
+  platform: NodeJS.Platform
+): NodeJS.Platform | null {
+  const leftIsPosix = isPosixAbsolutePath(leftPath)
+  if (leftIsPosix || isPosixAbsolutePath(rightPath)) {
+    // win32.resolve would attach a drive to POSIX paths and manufacture cross-filesystem equality.
+    return leftIsPosix && isPosixAbsolutePath(rightPath) ? platform : null
+  }
+  return platform === 'win32' ||
+    isWindowsAbsolutePathLike(leftPath) ||
+    isWindowsAbsolutePathLike(rightPath)
+    ? 'win32'
+    : platform
+}
+
 export function areWorktreePathsEqual(
   leftPath: string,
   rightPath: string,
   platform = process.platform
 ): boolean {
-  const leftIsPosix = looksLikePosixAbsolutePath(leftPath)
-  if (leftIsPosix || looksLikePosixAbsolutePath(rightPath)) {
-    // win32.resolve would attach a drive to POSIX paths and manufacture cross-filesystem equality.
-    return (
-      leftIsPosix &&
-      looksLikePosixAbsolutePath(rightPath) &&
-      canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
-    )
+  if (leftPath === rightPath) {
+    return true
   }
-  if (
-    platform === 'win32' ||
-    isWindowsAbsolutePathLike(leftPath) ||
-    isWindowsAbsolutePathLike(rightPath)
-  ) {
-    return canonicalWorktreePath(leftPath, 'win32') === canonicalWorktreePath(rightPath, 'win32')
+  const keyPlatform = sharedComparisonPlatform(leftPath, rightPath, platform)
+  return (
+    keyPlatform !== null &&
+    canonicalWorktreePath(leftPath, keyPlatform) === canonicalWorktreePath(rightPath, keyPlatform)
+  )
+}
+
+/** Strict containment under the same keys as areWorktreePathsEqual. */
+export function isWorktreePathDescendant(
+  childPath: string,
+  parentPath: string,
+  platform = process.platform
+): boolean {
+  const keyPlatform = sharedComparisonPlatform(childPath, parentPath, platform)
+  if (keyPlatform === null) {
+    return false
   }
-  return canonicalWorktreePath(leftPath, platform) === canonicalWorktreePath(rightPath, platform)
+  const parent = canonicalWorktreePath(parentPath, keyPlatform)
+  // POSIX and WSL UNC keys use `/`; win32-normalized keys use `\\`. Roots already end in their separator.
+  const separator = parent.startsWith('/') ? '/' : '\\'
+  const prefix = parent.endsWith(separator) ? parent : `${parent}${separator}`
+  const child = canonicalWorktreePath(childPath, keyPlatform)
+  return child.length > prefix.length && child.startsWith(prefix)
 }
 
 export function dedupeWorktreesByPath<T extends { path: string }>(
@@ -83,7 +149,7 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
   for (const worktree of worktrees) {
     const pathValue = worktree.path
     let match: number | undefined
-    if (looksLikePosixAbsolutePath(pathValue)) {
+    if (isPosixAbsolutePath(pathValue)) {
       const key = canonicalWorktreePath(pathValue, platform)
       match = posixKeys.get(key)
       if (match === undefined) {
@@ -112,12 +178,7 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
 }
 
 function looksLikeWindowsPath(pathValue: string): boolean {
-  return /^[A-Za-z]:[\\/]/.test(pathValue) || pathValue.startsWith('\\\\')
-}
-
-// One leading slash only: `//server/share` and WSL UNC aliases are Windows roots, not POSIX paths.
-export function looksLikePosixAbsolutePath(pathValue: string): boolean {
-  return pathValue.startsWith('/') && !pathValue.startsWith('//')
+  return isWindowsAbsolutePathLike(pathValue)
 }
 
 export function resolveRevParsePath(repoPath: string, value: string): string {
@@ -130,16 +191,21 @@ export function resolveRevParsePath(repoPath: string, value: string): string {
     : posix.resolve(repoPath, value)
 }
 
-/** Prefer the backlink spelling `git worktree list` keys rows by, only when it differs from --show-toplevel by case. */
+/**
+ * Prefer the backlink spelling `git worktree list` keys rows by, only when it differs from --show-toplevel
+ * by case or Unicode form (macOS precomposeunicode registers NFC while the toplevel keeps on-disk NFD).
+ */
 export function resolveRegisteredWorktreePath(
   backlinkFile: string,
   gitDir: string,
   topLevel: string
 ): string {
   const backlink = backlinkFile.trimEnd().replace(/\/\.git$/, '')
-  // Skip fs.realpath: it would restore the on-disk case; the case-only check below rejects any other divergence from Git.
+  // Skip fs.realpath: it would restore the on-disk spelling; the check below rejects any other divergence from Git.
   const candidate = win32.isAbsolute(backlink) ? backlink : posix.normalize(`${gitDir}/${backlink}`)
-  return candidate.toLowerCase() === topLevel.toLowerCase() ? candidate : topLevel
+  return candidate.normalize('NFC').toLowerCase() === topLevel.normalize('NFC').toLowerCase()
+    ? candidate
+    : topLevel
 }
 
 export function translateWorktreePath(
@@ -150,4 +216,9 @@ export function translateWorktreePath(
   const prefix = 'worktree '
   const translated = translateWslOutputPaths(`${prefix}${worktreePath}`, repoPath, options)
   return translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
+}
+
+/** A Windows drive path as Git lists it (`C:/…`); worktree ids use that spelling (#57602). */
+export function gitListingDrivePathSpelling(path: string): string {
+  return /^[A-Za-z]:\\/.test(path) ? path.replace(/\\/g, '/') : path
 }

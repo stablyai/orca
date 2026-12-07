@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { gzipSync } from 'node:zlib'
 import nacl from 'tweetnacl'
 import type { WebSocket } from 'ws'
 import {
@@ -14,6 +15,8 @@ import {
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
+import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -32,24 +35,32 @@ function createMockWs() {
   }
 }
 
-function hello(): MobileE2EEV2Hello {
+function hello(transport: 'relay' | 'direct' = 'relay'): MobileE2EEV2Hello {
   return {
     type: 'e2ee_hello',
     v: 2,
     clientPublicKeyB64: Buffer.from(client.publicKey).toString('base64'),
     clientNonceB64: Buffer.from(new Uint8Array(32).fill(3)).toString('base64'),
     capabilities: { framing: [2], payloadKinds: ['text', 'binary'] },
-    context: {
-      protocol: 'orca-mobile-e2ee',
-      initiator: 'mobile',
-      responder: 'desktop',
-      transport: 'relay',
-      relayHostId: 'AbCdEf0123_-xyZ9'
-    }
+    context:
+      transport === 'relay'
+        ? {
+            protocol: 'orca-mobile-e2ee',
+            initiator: 'mobile',
+            responder: 'desktop',
+            transport: 'relay',
+            relayHostId: 'AbCdEf0123_-xyZ9'
+          }
+        : {
+            protocol: 'orca-mobile-e2ee',
+            initiator: 'mobile',
+            responder: 'desktop',
+            transport: 'direct'
+          }
   }
 }
 
-function setup() {
+function setup(transport: 'relay' | 'direct' = 'relay') {
   const ws = createMockWs()
   const onReady = vi.fn()
   const onError = vi.fn()
@@ -70,14 +81,17 @@ function setup() {
     resolveAuthenticatedDevice,
     onReady,
     onError,
-    transportContext: { transport: 'relay', relayHostId: 'AbCdEf0123_-xyZ9' },
-    requireV2: true
+    transportContext:
+      transport === 'relay'
+        ? { transport: 'relay', relayHostId: 'AbCdEf0123_-xyZ9' }
+        : { transport: 'direct' },
+    requireV2: transport === 'relay'
   })
   return { ws, channel, onReady, onError, resolveAuthenticatedDevice }
 }
 
-function startV2(ctx: ReturnType<typeof setup>) {
-  const clientHello = hello()
+function startV2(ctx: ReturnType<typeof setup>, transport: 'relay' | 'direct' = 'relay') {
+  const clientHello = hello(transport)
   ctx.channel.handleRawMessage(JSON.stringify(clientHello))
   const ready = JSON.parse(ctx.ws.sent[0]!.data.toString()) as MobileE2EEV2Ready
   const handshake = validateMobileE2EEV2Handshake(clientHello, ready)!
@@ -171,8 +185,47 @@ describe('E2EEChannel v2', () => {
     second.channel.onMessage(replayedMutation)
     second.channel.handleRawMessage(capturedAuth)
     second.channel.handleRawMessage(capturedMutation)
+    expect(second.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
     expect(second.resolveAuthenticatedDevice).not.toHaveBeenCalled()
     expect(replayedMutation).not.toHaveBeenCalled()
+  })
+
+  it('closes direct v2 awaiting_auth decrypt failures with 4003 instead of 4001', () => {
+    const textCtx = setup('direct')
+    startV2(textCtx, 'direct')
+    textCtx.channel.handleRawMessage('corrupt-post-ready-frame')
+    expect(textCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
+    expect(textCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
+
+    const binaryCtx = setup('direct')
+    startV2(binaryCtx, 'direct')
+    binaryCtx.channel.handleRawMessage(new Uint8Array([1, 2, 3, 4]))
+    expect(binaryCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
+    expect(binaryCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
+  })
+
+  it('still closes with 4001 on v2 credential rejection and legacy awaiting_auth decrypt failure', () => {
+    const v2BadCred = setup('direct')
+    const { schedule } = startV2(v2BadCred, 'direct')
+    const transcriptHashB64 = Buffer.from(schedule.transcriptHash).toString('base64')
+    v2BadCred.channel.handleRawMessage(
+      clientText(
+        JSON.stringify({ type: 'e2ee_auth', v: 2, transcriptHashB64, deviceToken: 'bad-token' }),
+        schedule,
+        0n
+      )
+    )
+    expect(v2BadCred.onError).toHaveBeenCalledWith(4001, 'Unauthorized')
+
+    const legacy = setup('direct')
+    legacy.channel.handleRawMessage(
+      JSON.stringify({
+        type: 'e2ee_hello',
+        publicKeyB64: Buffer.from(client.publicKey).toString('base64')
+      })
+    )
+    legacy.channel.handleRawMessage('corrupt-legacy-auth-frame')
+    expect(legacy.onError).toHaveBeenCalledWith(4001, 'Unauthorized')
   })
 
   it('preserves one queued counter order across text and binary replies', () => {
@@ -217,5 +270,30 @@ describe('E2EEChannel v2', () => {
     expect(openServerFrame(ctx.ws.sent[2]!.data, 'binary', schedule, 1n)).toEqual(
       new Uint8Array([1])
     )
+  })
+
+  it('keeps a binary frame plain when the 6-byte compressed header would make it larger than the payload', () => {
+    const base = new Uint8Array(2048)
+    let state = 1
+    for (let i = 0; i < base.length; i++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      base[i] = state >>> 24
+    }
+    // Find a prefix length where this runtime's zlib shrinks by 1..5 bytes so the 6-byte header would grow the frame.
+    let boundaryPayload: Uint8Array | undefined
+    for (let zeros = 1; zeros <= 200; zeros++) {
+      const payload = base.slice()
+      payload.fill(0, 0, zeros)
+      const gzipped = gzipSync(payload, { level: 1 })
+      if (gzipped.byteLength < payload.byteLength && gzipped.byteLength + 6 > payload.byteLength) {
+        boundaryPayload = payload
+        break
+      }
+    }
+    expect(boundaryPayload).toBeDefined()
+    const plain = { kind: 'binary' as const, plaintext: boundaryPayload! }
+    expect(
+      compressMobileE2EEV2Item(plain, [COMPRESSED_FRAMES_CLIENT_CAPABILITY], { compressible: true })
+    ).toBe(plain)
   })
 })

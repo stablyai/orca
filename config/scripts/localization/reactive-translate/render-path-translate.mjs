@@ -251,7 +251,7 @@ function statementDeclares(statement, name) {
 }
 
 /** Whether `scope` (a block-like node, function, catch or for statement) binds `name`. */
-function scopeDeclares(scope, name) {
+export function scopeDeclares(scope, name) {
   if (isFunctionLike(scope)) {
     if (ts.isFunctionExpression(scope) && scope.name?.text === name) {
       return true

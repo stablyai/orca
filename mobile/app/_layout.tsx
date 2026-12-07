@@ -5,7 +5,7 @@ import {
   notificationViewingOfRoute,
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { Stack, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -40,6 +40,7 @@ import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale
 import { startMobileUiLanguage } from '../src/i18n/ui-language-preference'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
+import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
 
 export { NativeScreenRecovery as ErrorBoundary } from '../src/components/feedback/NativeScreenRecovery'
 
@@ -66,11 +67,8 @@ Notifications.setNotificationHandler({
 // Survive root recovery, including shells without clearLastNotificationResponse.
 const handledNotificationIds = new Set<string>()
 
-export default function RootLayout() {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const colorScheme = useMobileColorScheme()
-  useFollowDeviceUiLocale()
+// Keep route-param tracking in a leaf so every navigation doesn't re-render RootLayout and the entire provider tree.
+function NotificationViewingTracker() {
   const pathname = usePathname()
   const {
     hostId,
@@ -88,8 +86,17 @@ export default function RootLayout() {
     )
     return () => setNotificationViewingWorkspace(null)
   }, [pathname, hostId, worktreeId, executionHost])
+  return null
+}
+
+export default function RootLayout() {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const colorScheme = useMobileColorScheme()
+  useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
+  const splashHiddenRef = useRef(false)
 
   useEffect(() => {
     // Reconcile the crash-persistent pairing journal before another scan can replace it.
@@ -101,6 +108,7 @@ export default function RootLayout() {
   // Cold start, then foreground and timer checks on the desktop updater's cadence.
   useEffect(() => appUpdateChecker.start(), [])
   useEffect(() => startAndroidForegroundPushPresentation(), [])
+  useEffect(() => startJsStallWatch(), [])
 
   // Notification taps arrive through expo-notifications, not Linking; route both cold and warm responses to their host/worktree.
   useEffect(() => {
@@ -186,6 +194,10 @@ export default function RootLayout() {
 
   // Hide splash only after Stack layout; a placeholder render can precede real screen content and expose a grey gap.
   const onNavigatorLayout = useCallback(async () => {
+    if (splashHiddenRef.current) {
+      return
+    }
+    splashHiddenRef.current = true
     await Promise.all([appearanceReady, languageReady])
     // Let the language switch commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -196,6 +208,7 @@ export default function RootLayout() {
   return (
     <RpcClientProvider>
       <OrcaQueryProvider>
+        <NotificationViewingTracker />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <SideRailProvider>

@@ -5,11 +5,9 @@ import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecy
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { registerDetectedWorktreeHandlers } from './worktrees/listing/register-detected-worktree-handlers'
-import { registerHostCatalogHandlers } from './worktrees/listing/register-host-catalog-handlers'
 import { registerWorktreeCatalogHandlers } from './worktrees/listing/register-worktree-catalog-handlers'
 import { registerDetectedWorktreeScanInvalidation } from './worktrees/listing/register-detected-worktree-scan-invalidation'
 import { registerSparseCheckoutCacheInvalidation } from './worktrees/listing/register-sparse-checkout-cache-invalidation'
-import { registerWorktreeMetadataHandlers } from './worktrees/metadata/register-worktree-metadata-handlers'
 import {
   createWorktreeRemovalRegistry,
   type WorktreeIpcContext
@@ -51,11 +49,22 @@ const WORKTREE_HOOK_CHECK_CHANNELS = ['hooks:check'] as const
 const WORKTREE_HOOK_INSPECTION_CHANNELS = ['hooks:inspectSetupScriptImports'] as const
 const WORKTREE_HOOK_FILE_CHANNELS = ['hooks:readIssueCommand', 'hooks:writeIssueCommand'] as const
 
+const WORKTREE_HOST_CATALOG_CHANNELS = [
+  'worktrees:listKnownForExecutionHost',
+  'worktrees:forgetRemovedForExecutionHost'
+] as const
+const WORKTREE_METADATA_CHANNELS = [
+  'worktrees:updateMeta',
+  'worktrees:listLineage',
+  'worktrees:updateLineage',
+  'worktrees:persistSortOrder',
+  'worktrees:getBranchRenameFailureOutput'
+] as const
+
 const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:listRetiredNames',
   'worktrees:listDetected',
-  'worktrees:listKnownForExecutionHost',
-  'worktrees:forgetRemovedForExecutionHost',
+  ...WORKTREE_HOST_CATALOG_CHANNELS,
   'worktrees:cancelListDetected',
   'worktrees:scanStartingWslDistro',
   ...WORKTREE_CREATE_CHANNELS,
@@ -64,11 +73,7 @@ const WORKTREE_HANDLER_CHANNELS = [
   ...WORKTREE_REMOVAL_CHANNELS,
   ...WORKTREE_SLEEP_CHANNELS,
   ...WORKTREE_FORGET_CHANNELS,
-  'worktrees:updateMeta',
-  'worktrees:listLineage',
-  'worktrees:updateLineage',
-  'worktrees:persistSortOrder',
-  'worktrees:getBranchRenameFailureOutput',
+  ...WORKTREE_METADATA_CHANNELS,
   ...WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS,
   ...WORKTREE_HOOK_CHECK_CHANNELS,
   ...WORKTREE_HOOK_INSPECTION_CHANNELS,
@@ -101,9 +106,18 @@ export function registerWorktreeHandlers(
   )
 
   registerWorktreeCatalogHandlers(context)
-  registerHostCatalogHandlers(context)
   registerDetectedWorktreeHandlers(context)
-  registerWorktreeMetadataHandlers(context)
+
+  registerLazyIpcHandleGroup(WORKTREE_HOST_CATALOG_CHANNELS, async (ipc) => {
+    const { registerHostCatalogHandlers } =
+      await import('./worktrees/listing/register-host-catalog-handlers')
+    registerHostCatalogHandlers(context, ipc)
+  })
+  registerLazyIpcHandleGroup(WORKTREE_METADATA_CHANNELS, async (ipc) => {
+    const { registerWorktreeMetadataHandlers } =
+      await import('./worktrees/metadata/register-worktree-metadata-handlers')
+    registerWorktreeMetadataHandlers(context, ipc)
+  })
 
   registerLazyIpcHandleGroup(WORKTREE_PREFETCH_CHANNELS, async (ipc) => {
     const { registerWorktreePrefetchHandler } =

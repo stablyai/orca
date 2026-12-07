@@ -13,6 +13,7 @@ import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { presentPrMerge } from './actions/pr-actions-state'
 import { PrCreateSheet } from './sheets/PrCreateSheet'
 import { PrReviewersSheet } from './sheets/PrReviewersSheet'
+import { MobileLinkPrForm } from './sheets/MobileLinkPrForm'
 import { livePrDetails, readyPrData, type MobilePrTab } from './use-mobile-pr-tab'
 import type { PrTabSheetRequest } from './pr-tab-requests'
 import { prSheetStylesSheet } from './pr-tab-styles'
@@ -25,6 +26,11 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 // Sheets for the PR tab's decisions; one Modal swaps between them so iOS never stacks presentations.
 export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
   const t = useMobileTranslation()
+  const [linkingRequestId, setLinkingRequestId] = useState<number | null>(null)
+  const linkingPr =
+    linkingRequestId !== null &&
+    tab.sheetRequest?.kind === 'linkPr' &&
+    tab.sheetRequest.id === linkingRequestId
   return (
     <>
       <KeyedBottomDrawer
@@ -33,7 +39,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
         sheetKey={(request: PrTabSheetRequest) => `${request.kind}\u0000${request.id}`}
         onClose={tab.closeSheet}
         onAfterClose={tab.onSheetAfterClose}
-        dismissible={!tab.creatingPr}
+        dismissible={!tab.creatingPr && !linkingPr}
         dragContentToDismiss={false}
       >
         {(request) => {
@@ -50,6 +56,23 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
               return <PrEditTextSheet tab={tab} request={request} field="title" />
             case 'editDescription':
               return <PrEditTextSheet tab={tab} request={request} field="body" />
+            case 'linkPr':
+              return (
+                <MobileLinkPrForm
+                  client={tab.client}
+                  worktreeId={tab.worktreeId}
+                  onCancel={tab.closeSheet}
+                  onSubmittingChange={(submitting) =>
+                    setLinkingRequestId((current) =>
+                      submitting ? request.id : current === request.id ? null : current
+                    )
+                  }
+                  onLinked={() => {
+                    tab.closeSheetIf(request)
+                    tab.refetch()
+                  }}
+                />
+              )
             case 'createPr':
               return <PrCreateSheet tab={tab} />
           }

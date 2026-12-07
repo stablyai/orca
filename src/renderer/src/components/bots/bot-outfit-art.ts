@@ -5,25 +5,44 @@ import { useSyncExternalStore } from 'react'
 import type { BotMascotId } from '../../../../shared/bot-avatar'
 import type { BotAvatarOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 
+/** Pixel rect [x, y, width, height] of one sprite inside its outfit WebP sheet. */
+export type BotOutfitRect = readonly [number, number, number, number]
+
+/** Pixel dimensions [width, height] of an outfit WebP sprite sheet. */
+export type BotOutfitSheetSize = readonly [number, number]
+
+/** Resolved slice of an outfit WebP sprite sheet ready to draw. */
+export type BotOutfitSprite = {
+  sheet: string
+  sheetSize: BotOutfitSheetSize
+  rect: BotOutfitRect
+}
+
 /** One mascot's outfit. Its art is a bitmap baked from the vector art with its soft shading, so drawing
  *  it needs no SVG filter; an outfit that changes the face (the eyes looking down) also carries that face
  *  and the body lines it no longer draws. */
 export type BotOutfitLayer = {
-  /** Base64 WebP, baked for a 96 px tile. */
-  art: string
+  /** Pixel rect in the small outfit WebP sprite sheet, baked for a 96 px tile. */
+  rect: BotOutfitRect
   /** Where the art sits on the 128 px tile: x, y, width, height; the large art fills the same box. */
   at: readonly [number, number, number, number]
   face?: string
-  /** With `face`: the mascot it redraws, baked as a 96 px bitmap like the mascots' own, base64 WebP. */
-  faceArt?: string
+  /** With `face`: pixel rect of the redrawn mascot in the small outfit WebP sprite sheet. */
+  faceRect?: BotOutfitRect
   /** Path data swapped in the mascot's body (not its defs): [from, to]. */
   redraw?: readonly (readonly [string, string])[]
 }
 
-export type BotOutfitLayers = Partial<Record<BotMascotId, BotOutfitLayer>>
+export type BotOutfitLayers = {
+  sheet: BotOutfitSheetSize
+  layers: Partial<Record<BotMascotId, BotOutfitLayer>>
+}
 
-/** Each mascot's art baked for a 384 px tile, and any redrawn mascot at 512 px, base64 WebP. */
-export type BotOutfitLargeArt = Partial<Record<BotMascotId, { art: string; faceArt?: string }>>
+/** Each mascot's art baked for a 384 px tile, and any redrawn mascot at 512 px, in the large WebP sprite sheet. */
+export type BotOutfitLargeArt = {
+  sheet: BotOutfitSheetSize
+  layers: Partial<Record<BotMascotId, { rect: BotOutfitRect; faceRect?: BotOutfitRect }>>
+}
 
 /** One lazily read file per outfit, with the pictures waiting for it. */
 type OutfitFile<T> = {
@@ -142,9 +161,29 @@ export function outfitFiles<T>(
   }
 }
 
+const SMALL_SHEET_URLS = import.meta.glob<string>(
+  '../../../../shared/bot-mascots/outfits/small/*.webp',
+  { query: '?url', import: 'default', eager: true }
+)
+const LARGE_SHEET_URLS = import.meta.glob<string>(
+  '../../../../shared/bot-mascots/outfits/large/*.webp',
+  { query: '?url', import: 'default', eager: true }
+)
+
+export function getBotOutfitSheetUrl(
+  outfit: BotAvatarOutfit,
+  size: 'small' | 'large'
+): string | undefined {
+  return size === 'large'
+    ? LARGE_SHEET_URLS[`../../../../shared/bot-mascots/outfits/large/${outfit}.webp`]
+    : SMALL_SHEET_URLS[`../../../../shared/bot-mascots/outfits/small/${outfit}.webp`]
+}
+
+// `no-inline`: these files are small enough that the bundler would otherwise embed each as a data URL in
+// the code every page loads, for outfits a user may never pick.
 const layerFile = outfitFiles<BotOutfitLayers>(
   import.meta.glob<string>('../../../../shared/bot-mascots/outfits/*.json', {
-    query: '?url',
+    query: '?url&no-inline',
     import: 'default',
     eager: true
   }),
@@ -152,7 +191,7 @@ const layerFile = outfitFiles<BotOutfitLayers>(
 )
 const largeArtFile = outfitFiles<BotOutfitLargeArt>(
   import.meta.glob<string>('../../../../shared/bot-mascots/outfits/large/*.json', {
-    query: '?url',
+    query: '?url&no-inline',
     import: 'default',
     eager: true
   }),
