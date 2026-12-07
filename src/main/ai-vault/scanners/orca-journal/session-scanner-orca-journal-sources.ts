@@ -143,7 +143,7 @@ export async function orcaJournalDiscoveries(
     path: buildOrcaJournalSessionPath(dbPath, row.sessionId),
     mtimeMs: row.mtimeMs,
     modifiedAt: new Date(row.mtimeMs).toISOString(),
-    sizeBytes: row.lastSequence
+    revision: row.lastSequence
   })
   const discoveries: SessionFileDiscovery[] = []
   for (const [agent, agentRows] of byAgent) {

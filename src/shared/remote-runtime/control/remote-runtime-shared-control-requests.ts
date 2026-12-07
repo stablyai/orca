@@ -86,10 +86,14 @@ export class SharedControlRequests {
     /** A stream that would otherwise need a socket of its own: it gets a binary channel. */
     stream?: Pick<
       SharedControlTypes.SharedControlLogicalSubscription<unknown>,
-      'channelCapabilities' | 'idlePassive'
+      'channelCapabilities' | 'idlePassive' | 'executionHost'
     > & { binaryChannel: true }
   ): Promise<SharedControlTypes.RemoteRuntimeSharedSubscription> {
     const binaryChannels = stream ? this.host.binaryChannels() : null
+    // A relayed stream must ride a channel: one replayed on a reconnect would skip the relay check.
+    if (stream?.executionHost && !binaryChannels) {
+      throw remoteRuntimeUnavailableError('Relayed streams need a connection with binary channels.')
+    }
     return startSharedControlSubscription({
       subscriptions: this.host.subscriptions,
       deviceToken: pairedRuntimeConnectionToken(this.host.connection()),
@@ -106,6 +110,7 @@ export class SharedControlRequests {
           send: (payload) => this.host.sendEncrypted(payload)
         }),
       closeSubscription: (requestId) => this.host.closeSubscription(requestId),
+      executionHost: stream?.executionHost,
       binaryChannel: binaryChannels
         ? {
             assign: (subscription) => binaryChannels.assign(subscription, stream!),
@@ -117,7 +122,9 @@ export class SharedControlRequests {
               if (ended()) {
                 return Promise.reject(remoteRuntimeUnavailableError('The stream has ended.'))
               }
-              return this.request(method, params, timeoutMs, undefined, undefined, {
+              const { executionHost } = subscription
+              const envelope = executionHost ? { executionHost } : undefined
+              return this.request(method, params, timeoutMs, envelope, undefined, {
                 binaryChannel: subscription.binaryChannel,
                 beforeSend: () => {
                   if (ended()) {

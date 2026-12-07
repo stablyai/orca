@@ -37,6 +37,12 @@ export class LazyRpcMethodLoader {
     this.registry = new Map(buildRegistry(withoutMethodsThisHostDoesNotServe(methods)))
   }
 
+  /** The registered method after loading its lazy group; null when no group or registry has it. */
+  async loadMethod(methodName: string): Promise<RpcMethod | RpcStreamingMethod | null> {
+    await this.ensureMethodLoaded(methodName)
+    return this.registry.get(methodName) ?? null
+  }
+
   /** Returns a load promise if an unregistered method belongs to a lazy group, else null. */
   ensureMethodLoaded(methodName: string): Promise<void> | null {
     if (this.registry.has(methodName) || this.groups.length === 0) {

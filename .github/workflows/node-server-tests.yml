@@ -22,6 +22,10 @@ on:
       - '.github/workflows/node-server-tests.yml'
   workflow_dispatch:
     inputs:
+      ref:
+        description: Git ref every lane checks out (defaults to dispatched branch)
+        type: string
+        default: ''
       build_template:
         description: Also merge every lane's slot into the desktop orcad template artifact
         type: boolean
@@ -158,7 +162,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.runners || '["ubuntu-22.04","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-2022","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       JOBS: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'max' || '' }}
@@ -408,19 +412,36 @@ jobs:
           retention-days: 7
           overwrite: true
       - name: Build Rust helpers for standalone Bun desktop template
-        if: inputs.build_template && inputs.standalone_bun
+        if: inputs.build_template && inputs.standalone_bun && runner.os != 'Linux'
         shell: bash
         run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
           node config/scripts/native-build/build-orca-terminal-host.mjs
           node config/scripts/native-build/build-orca-sidecar.mjs
-          target="$(node -p "process.platform === 'linux' ? \`linux-\${process.arch}-glibc\` : \`\${process.platform}-\${process.arch}\`")"
+          target="$(node -p "\`\${process.platform}-\${process.arch}\`")"
           exe="$(node -p "process.platform === 'win32' ? '.exe' : ''")"
-          build_dir="$(node -p "\`\${process.platform}-\${process.arch}\`")"
           mkdir -p "out/orcad-rust-bins/$target"
-          cp "native/orca-terminal-host/.build/$build_dir/orca-terminal-host$exe" "out/orcad-rust-bins/$target/"
-          cp "native/orca-sidecar/.build/$build_dir/orca-sidecar$exe" "out/orcad-rust-bins/$target/"
+          cp "native/orca-terminal-host/.build/$target/orca-terminal-host$exe" "out/orcad-rust-bins/$target/"
+          cp "native/orca-sidecar/.build/$target/orca-sidecar$exe" "out/orcad-rust-bins/$target/"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Smoke compiled standalone Bun orcad on native host
+        if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
+        shell: bash
+        env:
+          ORCAD_RUST_BIN_DIR: out/orcad-rust-bins
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --smoke --out-dir out/orcad-bun-smoke
+          rm -rf out/orcad-bun-smoke
       - name: Upload Rust helpers for standalone Bun desktop template
-        if: inputs.build_template && inputs.standalone_bun
+        if: inputs.build_template && inputs.standalone_bun && runner.os != 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: orcad-rust-bins-${{ matrix.os }}
@@ -515,7 +536,7 @@ jobs:
             image: quay.io/pypa/manylinux_2_28_aarch64@sha256:c22ffd129ac99a8a42d1f2c2f4e88a9089288dd9ee987a7092da1c7dc48f27a9
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.image }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       # The image puts /opt/clang first on PATH; the slot is built with its gcc-toolset.
@@ -556,6 +577,38 @@ jobs:
           path: out/mobile-web
       - run: pnpm build:orcad
       - run: pnpm test:node-server --artifact
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.build_template && inputs.standalone_bun
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build and smoke glibc 2.28 Rust helpers and standalone Bun orcad
+        if: inputs.build_template && inputs.standalone_bun
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add "$(uname -m)-unknown-linux-musl" || true
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          arch="$(node -p "process.arch")"
+          target="linux-${arch}-glibc"
+          mkdir -p "out/orcad-rust-bins/$target"
+          cp "native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host" "out/orcad-rust-bins/$target/"
+          cp "native/orca-sidecar/.build/linux-${arch}/orca-sidecar" "out/orcad-rust-bins/$target/"
+          ORCAD_RUST_BIN_DIR="out/orcad-rust-bins" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --smoke --out-dir out/orcad-bun-smoke
+          rm -rf out/orcad-bun-smoke
+      - name: Upload glibc 2.28 Rust helpers for standalone Bun desktop template
+        if: inputs.build_template && inputs.standalone_bun
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-rust-bins-glibc-${{ matrix.os }}
+          path: out/orcad-rust-bins/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Keep this runner's glibc 2.28 slot for the desktop template
         if: inputs.build_template
         uses: actions/upload-artifact@v7
@@ -641,7 +694,7 @@ jobs:
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
     steps:
@@ -692,13 +745,67 @@ jobs:
           docker exec -i orcad-alpine sh -s <<'MUSL_RUST_HELPERS'
           set -eu
           apk add --no-cache cargo rust
-          node config/scripts/native-build/build-orca-terminal-host.mjs
-          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"
           mkdir -p "out/orcad-rust-bins/linux-${arch}-musl"
           cp "native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host" "out/orcad-rust-bins/linux-${arch}-musl/"
           cp "native/orca-sidecar/.build/linux-${arch}/orca-sidecar" "out/orcad-rust-bins/linux-${arch}-musl/"
           MUSL_RUST_HELPERS
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: inputs.build_template && inputs.standalone_bun
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Smoke compiled musl standalone Bun orcad inside Alpine
+        if: inputs.build_template && inputs.standalone_bun
+        env:
+          ORCAD_RUST_BIN_DIR: out/orcad-rust-bins
+        run: |
+          set -euo pipefail
+          arch="$(bun -p "process.arch")"
+          bun config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --target "linux-${arch}-musl" --out-dir out/orcad-bun-musl
+          docker exec -i orcad-alpine sh -s <<'ALPINE_BUN_SMOKE'
+          set -eu
+          rm -rf /tmp/orcad-alpine-cwd /tmp/orcad-alpine-ud
+          mkdir -p /tmp/orcad-alpine-cwd /tmp/orcad-alpine-ud
+          cd /tmp/orcad-alpine-cwd
+          expected_version="$(tr -d '\r\n' < /work/out/orcad-bun-musl/.version)"
+          expected_hash="$(tr -d '\r\n' < /work/out/orcad-bun-musl/.build-hash)"
+          actual_version="$(/work/out/orcad-bun-musl/orcad --version | tr -d '\r\n')"
+          if [ "$actual_version" != "$expected_version" ]; then
+            echo "Alpine --version mismatch: got '$actual_version', expected '$expected_version'"
+            exit 1
+          fi
+          /work/out/orcad-bun-musl/orcad --orcad-native-preflight | grep -q '"status":"ok"'
+          /work/out/orcad-bun-musl/orcad --orcad-smoke-load-check
+          ORCA_USER_DATA=/tmp/orcad-alpine-ud /work/out/orcad-bun-musl/orcad --port 0 --json --no-pairing > /tmp/orcad-alpine-ready.log 2>/tmp/orcad-alpine-err.log &
+          pid=$!
+          ok=0
+          for _ in $(seq 1 60); do
+            if grep -q '"orca_server_ready"' /tmp/orcad-alpine-ready.log 2>/dev/null; then
+              ok=1
+              break
+            fi
+            sleep 0.25
+          done
+          kill -TERM "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          if [ "$ok" != "1" ]; then
+            echo "Alpine standalone Bun orcad did not become ready:"
+            cat /tmp/orcad-alpine-ready.log /tmp/orcad-alpine-err.log
+            exit 1
+          fi
+          EXPECTED_HASH="$expected_hash" node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync("/tmp/orcad-alpine-ready.log", "utf8").trim().split(/\r?\n/);
+            const ready = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.type === "orca_server_ready");
+            if (!ready) throw new Error("missing orca_server_ready JSON");
+            if (ready.health?.terminalDaemon?.state !== "live") throw new Error("expected terminalDaemon.state=live, got " + JSON.stringify(ready.health?.terminalDaemon));
+            if (ready.health?.buildHash !== process.env.EXPECTED_HASH) throw new Error("buildHash mismatch: " + ready.health?.buildHash + " vs " + process.env.EXPECTED_HASH);
+          '
+          ALPINE_BUN_SMOKE
+          rm -rf out/orcad-bun-musl
       - name: Clean up the Alpine qualification container
         if: always()
         run: docker rm --force orcad-alpine
@@ -729,7 +836,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -742,7 +849,7 @@ jobs:
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
           script: |
-            const deadline = Date.now() + 25 * 60_000
+            const deadline = Date.now() + 35 * 60_000
             const pollIntervalMs = 15_000
             const maxTransientRetries = 5
             let consecutiveErrors = 0

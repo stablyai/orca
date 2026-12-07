@@ -65,7 +65,8 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'cursor_metadata_title_rows_version',
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
-  ]
+  ],
+  ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"]
 ]
 const ROWS_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) => rowsRepairSql(key, filter)).join(
   ''
@@ -222,6 +223,16 @@ export class SessionParseCacheDatabase {
 
   reclaimSpace(): void {
     this.run((db) => db.pragma('incremental_vacuum'), undefined)
+  }
+
+  get isOpen(): boolean {
+    return this.db !== null
+  }
+
+  shrinkMemory(): void {
+    if (this.db !== null) {
+      this.idleShrink.schedule(() => this.db, 0)
+    }
   }
 
   close(): void {

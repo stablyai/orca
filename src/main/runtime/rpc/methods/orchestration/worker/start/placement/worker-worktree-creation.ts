@@ -1,6 +1,4 @@
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { ExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
-import { admitWorkspaceWorker } from '../../../../../../workspaces/lifecycle/workspace-worker-lifecycle'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -23,8 +21,6 @@ import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-te
 export type WorkerWorktreeCreationTarget = {
   repoSelector: string
   parentWorktreeId?: string
-  parentHostId?: ExecutionHostId | null
-  parentInstanceId?: string
   /** Set instead of `parentWorktreeId` when the caller is a folder workspace (a bot's home, say). */
   parentFolderWorkspace?: WorkspaceKey
   /** The paired coordinator's own workspace, on its machine. */
@@ -34,7 +30,7 @@ export type WorkerWorktreeCreationTarget = {
 export async function resolveWorkerWorktreeCreationTarget(args: {
   runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'>
   requestedWorktree: string
-  repo: string | undefined
+  repo?: string
   callerWorktreeId: string
   crossStoreParent?: CrossStoreParentRef
 }): Promise<WorkerWorktreeCreationTarget> {
@@ -82,13 +78,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
     })
   return {
     repoSelector: repo ?? callerWorktree.repoId,
-    ...(requestedWorktree === 'new-child'
-      ? {
-          parentWorktreeId: callerWorktree.id,
-          parentHostId: callerWorktree.hostId,
-          parentInstanceId: callerWorktree.instanceId
-        }
-      : {})
+    ...(requestedWorktree === 'new-child' ? { parentWorktreeId: callerWorktree.id } : {})
   }
 }
 
@@ -125,6 +115,8 @@ export async function resolveWorkerWorktreeName(
   )
   return { name: generated, nameWasGenerated: true }
 }
+
+const SESSION_ADDRESS = 'orca_session_id:'
 
 export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
@@ -163,8 +155,8 @@ export async function createWorkerWorktree(args: {
     params.setup
   )
   let terminalCreation: RuntimeTerminalCreate | undefined
-  const parentId = target.parentWorktreeId ?? target.parentFolderWorkspace
-  const createArgs: Parameters<OrcaRuntimeService['createManagedWorktree']>[0] = {
+  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+  const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
     },
@@ -181,19 +173,7 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    onWorkspaceCreated: (worktreeId) => {
-      const { changes } = db.withoutWorkerStatusNotice(() =>
-        db.db
-          .prepare(
-            'UPDATE worker_dispatches SET worktree_id = ?, updated_at = ? WHERE dispatch_id = ?'
-          )
-          .run(worktreeId, new Date().toISOString(), dispatchId)
-      )
-      if (changes !== 1) {
-        throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
-      }
-      args.onWorkspaceCreated?.(worktreeId)
-    },
+    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
@@ -217,27 +197,14 @@ export async function createWorkerWorktree(args: {
             : {}),
           noParent: requestedWorktree === 'new-top-level',
           callerTerminalHandle: params.from,
+          // A chat caller has no terminal; its session places the create among bots.
+          ...(params.from.startsWith(SESSION_ADDRESS)
+            ? { callerAgentSessionId: params.from.slice(SESSION_ADDRESS.length) }
+            : {}),
           orchestrationContext: args.orchestrationContext
         }
-  }
-  const runCreate = () => {
-    if (parentId) {
-      runtime.assertWorkerWorkspaceCurrent({
-        id: parentId,
-        hostId: target.parentHostId,
-        instanceId: target.parentInstanceId
-      })
-    }
-    db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
-    return runtime.createManagedWorktree(createArgs)
-  }
-  const created = parentId
-    ? await admitWorkspaceWorker(
-        runtime,
-        () => ({ id: parentId, hostId: target.parentHostId }),
-        runCreate
-      )
-    : await runCreate()
+  })
+  const terminalHandle = created.startupTerminal?.handle
   effects.push({
     kind: 'worktree',
     action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
@@ -251,7 +218,6 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
-  const terminalHandle = created.startupTerminal?.handle
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: setupDecision,

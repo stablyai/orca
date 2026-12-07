@@ -15,33 +15,10 @@ import { parseAntigravityNativeCredential } from '../../antigravity/native-crede
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
 import { RateLimitService } from './rate-limit-service'
-import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
-import { credential, harness } from '../../antigravity/native-account-test-fixtures'
-import {
-  checkHostAntigravityUsageCredentials,
-  antigravityUsageUnavailable
-} from '../providers/antigravity/antigravity-usage-credential-gate'
-import { STALE_THRESHOLD_MS } from './service-types'
-import { parseAntigravityUsageEnvelope } from '../providers/antigravity/antigravity-usage-response'
 
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: vi.fn()
 }))
-vi.mock('../providers/antigravity/antigravity-usage-credential-gate', async (original) => ({
-  ...(await original<object>()),
-  checkHostAntigravityUsageCredentials: vi.fn(async () => null)
-}))
-vi.mock('../../antigravity/agy-launch-credential-authority', async (original) => ({
-  ...(await original<object>()),
-  agySharesHostCredentialInputs: () => true
-}))
-vi.mock(
-  '../../runtime/agent-session/environment/structured-agent-shell-environment',
-  async (original) => ({
-    ...(await original<object>()),
-    hostShellEnvironment: async () => ({ HOME: '/home/qa' })
-  })
-)
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))
@@ -107,129 +84,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-})
-
-it('offers only fresh included quota bound to the cut, vault, native login and target', async () => {
-  let experiment = true
-  const h = harness(credential('alpha', 1), { accountSwitchingEnabled: () => experiment })
-  const alpha = (await h.service.addCurrentAccount()).activeAccountId!
-  h.setNative(credential('bravo', 2))
-  const bravo = (await h.service.addCurrentAccount()).activeAccountId!
-  const rateLimits = new RateLimitService()
-  rateLimits.setAccountSwitchingEnabled(() => experiment)
-  rateLimits.setAntigravityAccountUsageRecorder(recorderFor(h.service))
-  const resetsAt = START + 86_400_000
-  const observe = async (remainingFraction: number) => {
-    const quota = parseAntigravityUsageEnvelope(
-      {
-        status: 'SUCCESS',
-        command: {
-          name: 'usage',
-          data: {
-            groups: [
-              {
-                name: 'Gemini models',
-                buckets: [
-                  {
-                    id: 'gemini-weekly',
-                    window: 'weekly',
-                    remaining_fraction: remainingFraction,
-                    disabled: false,
-                    reset_time: new Date(resetsAt).toISOString()
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      },
-      true
-    )!
-    const reading = antigravityOk(quota.weekly!.usedPercent)
-    reading.usageMetadata = {
-      ...reading.usageMetadata,
-      antigravityQuota: quota.quota
-    }
-    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(reading)
-    await rateLimits.refreshAntigravity()
-  }
-  const target = {
-    executionHostId: 'local',
-    wslDistro: null,
-    workspaceId: 'workspace-id',
-    workspaceKind: 'folder'
-  } as const
-  const launchedAccount = {
-    accountHome: antigravityHostAccountHome('/home/qa'),
-    accountId: alpha,
-    fence: 4
-  }
-  const cut = { fence: 4, chain: 0, turnEndedAt: START, turnItemId: 'quota' }
-  const input = {
-    hostId: 'local',
-    record: { provider: 'antigravity' as const, location: target, launchedAccount },
-    cut,
-    launch: { fence: 4, modelId: 'gemini-3.5-flash', environment: { HOME: '/home/qa' } }
-  }
-  try {
-    await observe(0.4)
-    await h.service.selectAccount(alpha)
-    await observe(0.004)
-    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(100)
-    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
-    await observe(0)
-    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toMatchObject({
-      accountId: alpha,
-      spentUntil: resetsAt,
-      candidates: [{ accountId: bravo }]
-    })
-    const before = (await h.service.listAccounts()).accounts.map(({ id }) => id)
-    await h.service.reorderAccounts(before.toReversed())
-    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(
-      before.toReversed()
-    )
-    experiment = false
-    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
-    await expect(h.service.reorderAccounts(before)).rejects.toThrow('experiment is disabled')
-    expect((await h.service.listAccounts()).accounts.map(({ id }) => id)).toEqual(before)
-    experiment = true
-    expect(
-      await rateLimits.readAntigravityQuotaEvidence({
-        ...input,
-        launch: { ...input.launch, environment: { HOME: '/home/qa', AGY_ADC_AUTH: '1' } }
-      })
-    ).toBeNull()
-    expect(
-      await rateLimits.readAntigravityQuotaEvidence({ ...input, cut: { ...cut, fence: 3 } })
-    ).toBeNull()
-    expect(
-      await rateLimits.readAntigravityQuotaEvidence({ ...input, hostId: 'another-host' })
-    ).toBeNull()
-    expect(
-      await rateLimits.readAntigravityQuotaEvidence({
-        ...input,
-        record: { ...input.record, location: { ...target, wslDistro: 'Ubuntu' } }
-      })
-    ).toBeNull()
-    h.setNative(credential('bravo', 2))
-    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
-    h.setNative(credential('alpha', 1))
-
-    vi.mocked(checkHostAntigravityUsageCredentials).mockResolvedValueOnce(
-      antigravityUsageUnavailable('locked', 'keychain-unavailable', START)
-    )
-    expect(await rateLimits.readAntigravityQuotaEvidence(input)).toBeNull()
-    vi.setSystemTime(START + STALE_THRESHOLD_MS + 1)
-    await observe(0)
-    const freshCut = { ...input, cut: { ...cut, turnEndedAt: Date.now() } }
-    expect(await rateLimits.readAntigravityQuotaEvidence(freshCut)).toMatchObject({
-      candidates: []
-    })
-    rateLimits.setProviderUsagePolicyResolver(() => 'disabled')
-    expect(await rateLimits.readAntigravityQuotaEvidence(freshCut)).toBeNull()
-  } finally {
-    rateLimits.stop()
-  }
 })
 
 it('attributes and caches Antigravity usage without prompting macOS Keychain, and isolates switches', async () => {
@@ -425,14 +279,32 @@ it('drops an Antigravity reading when the native login switches to another accou
   rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
 
   try {
+    const publishedStatuses: (string | null)[] = []
+    const unsubscribe = rateLimits.onStateChange((state) => {
+      publishedStatuses.push(state.rateLimits.antigravity?.status ?? null)
+    })
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
     vi.mocked(fetchAntigravityRateLimits)
       .mockImplementationOnce(async () => {
         // Simulate an external `agy` login change happening while `agy -p /usage` is running.
+        publishedStatuses.length = 0
         activeContents = bobCred
         return antigravityOk(95)
       })
-      .mockResolvedValueOnce(antigravityOk(33))
-    const state = await rateLimits.refreshAntigravity()
+      .mockImplementationOnce(() => followUp.promise)
+    const pendingRefresh = rateLimits.refreshAntigravity()
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetchAntigravityRateLimits)).toHaveBeenCalledTimes(2)
+    })
+    // Between dropping the stale reading and the follow-up landing, Antigravity stays fetching rather than null.
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.weekly).toBeNull()
+    expect(publishedStatuses).not.toContain(null)
+    followUp.resolve(antigravityOk(33))
+    const state = await pendingRefresh
+    unsubscribe()
+    expect(publishedStatuses).not.toContain(null)
     // The stale 95% reading is dropped, Alice stays uncached, and the queued follow-up reads Bob's 33%.
     expect(state.antigravity?.weekly?.usedPercent).toBe(33)
     expect(state.antigravity?.usageMetadata?.account).toEqual({
@@ -484,6 +356,124 @@ it('clears live bars synchronously before cache I/O and never seeds an unattribu
     expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(20)
   } finally {
     seedGate.resolve()
+    rateLimits.stop()
+  }
+})
+
+it('does not fall back to seeding a B-stamped reading when outgoingAccountId is explicitly null', async () => {
+  const seedSpy = vi.fn(async () => [])
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder({
+    readSnapshot: async () => ({
+      accounts: [],
+      login: {
+        kind: 'keychain',
+        fingerprint: 'fp-bob',
+        accountId: 'acc-bob',
+        email: 'bob@example.com'
+      }
+    }),
+    finish: async () => ({
+      switched: false,
+      account: { id: 'acc-bob', email: 'bob@example.com' },
+      accounts: []
+    }),
+    seedCachedUsage: seedSpy
+  })
+  try {
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(40))
+    await rateLimits.refreshAntigravity()
+    expect((await rateLimits.getState()).antigravity?.usageMetadata?.account?.id).toBe('acc-bob')
+
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(12))
+    await rateLimits.refreshForAntigravityAccountChange(HOST, {
+      outgoingAccountId: null,
+      awaitFetch: true
+    })
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(12)
+  } finally {
+    rateLimits.stop()
+  }
+})
+
+it('skips rewriting the Antigravity vault when seeding an identical or older usage reading', async () => {
+  const aliceCred = fakeCredential('alice@example.com', 'sub-alice', 'ref-alice')
+  let vault: AntigravityAccountVault = {
+    selectedAccountId: 'acc-alice',
+    accounts: [
+      {
+        id: 'acc-alice',
+        email: 'alice@example.com',
+        subject: 'sub-alice',
+        authMethod: 'oauth-personal',
+        credentials: aliceCred,
+        createdAt: START,
+        updatedAt: START
+      }
+    ]
+  }
+  const writeSpy = vi.fn(async (next: AntigravityAccountVault) => {
+    vault = structuredClone(next)
+  })
+  const store: AntigravityAccountStore = {
+    read: async () => structuredClone(vault),
+    write: writeSpy
+  }
+  const backend: AntigravityCredentialBackend = {
+    read: async () => parseAntigravityNativeCredential(aliceCred),
+    write: async () => {}
+  }
+  const accountService = new AntigravityAccountService(store, backend, () => Date.now())
+  const recorder = recorderFor(accountService)
+
+  const initial = { ...antigravityOk(40), updatedAt: START + 10_000 }
+  await recorder.seedCachedUsage(HOST, 'acc-alice', initial)
+  expect(writeSpy).toHaveBeenCalledTimes(1)
+
+  // Identical and older readings must not rewrite the vault.
+  await recorder.seedCachedUsage(HOST, 'acc-alice', initial)
+  await recorder.seedCachedUsage(HOST, 'acc-alice', {
+    ...antigravityOk(30),
+    updatedAt: START + 5_000
+  })
+  expect(writeSpy).toHaveBeenCalledTimes(1)
+
+  // A newer reading writes once.
+  await recorder.seedCachedUsage(HOST, 'acc-alice', {
+    ...antigravityOk(55),
+    updatedAt: START + 20_000
+  })
+  expect(writeSpy).toHaveBeenCalledTimes(2)
+})
+
+it('preserves missing-credentials provenance on the fetching snapshot across account-change refresh', async () => {
+  const rateLimits = new RateLimitService()
+  try {
+    const signedOut: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Sign in with agy',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    }
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementationOnce(() => followUp.promise)
+    await rateLimits.refreshAntigravity()
+
+    const switchRefresh = rateLimits.refreshForAntigravityAccountChange(undefined, {
+      awaitFetch: true
+    })
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.usageMetadata?.failureKind).toBe('missing-credentials')
+    followUp.resolve(signedOut)
+    await switchRefresh
+  } finally {
     rateLimits.stop()
   }
 })

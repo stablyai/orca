@@ -36,8 +36,7 @@ export { CONNECTOR_PATHS } from './connector-cloud-paths'
 
 /** The services a person connects in one browser trip (connect-messages.ts in the cloud contract;
  *  connector-mirrored-constants.test.ts keeps them equal). */
-export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
-export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
+export { CONNECTOR_CONNECT_SOURCES, type ConnectorConnectSource } from './connector-return-link-url'
 
 /** An operation fenced to an Orca account that is no longer active. */
 export const CONNECT_ACCOUNT_CHANGED = 'account_changed'

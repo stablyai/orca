@@ -2,9 +2,11 @@ import { OrchestrationError } from '../../orchestration-error'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
 
-export type OrcaAuthoredMail = 'item-mail' | 'bot-request'
+export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
 
-/** Reserve Orca's item-mail sender, bot requests, and persisted lifecycle decisions for their own writers. */
+export type OrcaAuthoredMail = 'item-mail' | 'bot-request' | 'side-chat-notice'
+
+/** Reserve Orca's own senders, bot requests, and persisted lifecycle decisions for their writers. */
 export function callerMailProvenance(msg: {
   from: string
   type?: string
@@ -12,11 +14,11 @@ export function callerMailProvenance(msg: {
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (from === BOT_ITEM_MAIL_SENDER && orcaAuthored !== 'item-mail') {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `${BOT_ITEM_MAIL_SENDER} is Orca's own sender.`
-    )
+  if (orcaAuthored === 'item-mail' || orcaAuthored === 'side-chat-notice') {
+    return payload
+  }
+  if (from === BOT_ITEM_MAIL_SENDER || from === BOT_SIDE_CHAT_NOTICE_SENDER) {
+    throw new OrchestrationError('invalid_argument', `${from} is Orca's own sender.`)
   }
   const lifecycle = isDispatchMutationMessageType(msg.type)
   if (!payload || (orcaAuthored && !lifecycle)) {

@@ -44,3 +44,87 @@ export function acpCutKeyNames(
   }
   return overflow || carriedOverflow ? [...keys, RELAY_CUT_KEYS_OVERFLOW] : [...keys]
 }
+
+/** Records a cut entry within `cap`; returns true when the cap refused it so the caller flags overflow. */
+export function recordBoundedCut<T>(
+  map: Map<string, T>,
+  id: string,
+  value: T,
+  cap: number
+): boolean {
+  if (map.has(id) || map.size < cap) {
+    map.set(id, value)
+    return false
+  }
+  return true
+}
+
+/** Moves a session's cut entries between maps within `cap`; returns true if any could not move. */
+export function moveBoundedSessionCuts(
+  from: Map<string, AcpRelayItem>,
+  to: Map<string, AcpRelayItem>,
+  cap: number,
+  session?: string,
+  except?: string
+): boolean {
+  let overflow = false
+  for (const [id, item] of from) {
+    if (item.session !== session || id === except) {
+      continue
+    }
+    if (to.has(id) || to.size < cap) {
+      from.delete(id)
+      to.set(id, item)
+    } else {
+      overflow = true
+    }
+  }
+  return overflow
+}
+
+export function addBoundedCutChild(set: Set<string>, child: string, cap: number): boolean {
+  if (set.has(child) || set.size < cap) {
+    set.add(child)
+    return false
+  }
+  return true
+}
+
+export function applyInheritedCuts(input: {
+  cuts: readonly { session: string; id: string; child: boolean; resumes: boolean }[]
+  overflow: boolean
+  savedThrough: number
+  openChildren: readonly string[]
+  cap: number
+  isKnown: (id: string) => boolean
+  pausedCuts: Map<string, AcpRelayItem>
+  overflowChildren: Set<string>
+  retire: (id: string, item: AcpRelayItem) => void
+}): boolean {
+  let carriedOverflow = input.overflow
+  for (const { session, id, child, resumes } of input.cuts) {
+    if (input.isKnown(id)) {
+      continue
+    }
+    if (resumes) {
+      if (
+        recordBoundedCut(
+          input.pausedCuts,
+          id,
+          { session, child, last: input.savedThrough },
+          input.cap
+        )
+      ) {
+        carriedOverflow = true
+      }
+    } else {
+      input.retire(id, { session, child, last: input.savedThrough })
+    }
+  }
+  for (const child of input.overflow ? input.openChildren : []) {
+    if (addBoundedCutChild(input.overflowChildren, child, input.cap)) {
+      carriedOverflow = true
+    }
+  }
+  return carriedOverflow
+}

@@ -1,7 +1,7 @@
 import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { findClaudeExecutableIndex } from './agent-resume-launch-command'
+import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -15,16 +15,25 @@ function agentOptionTokens(
   agentArgs: string | null | undefined,
   shell: AgentStartupShell
 ): readonly string[] | null {
-  if (agent === 'claude') {
-    // Why: a wrapper that is not literally claude (Happy) can append its own flags after the
-    // forwarded args, and a `--` before them would turn those flags into the prompt.
+  if (agent === 'claude' || agent === 'codex') {
+    // Why: the launch command carries the override, agentArgs and session args, so an override
+    // that already ends options (`codex --`) gets no second `--`.
     const launch = tokenizeStartupCommand(launchCommand, shell)
-    if (!launch.ok) {
+    if (launch.ok) {
+      const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
+        isAgentExecutableToken(token, [agent])
+      )
+      if (index !== -1) {
+        return launch.tokens.slice(index + 1)
+      }
+    }
+    if (agent === 'claude') {
+      // Why: a wrapper that is not literally claude (Happy) can append its own flags after the
+      // forwarded args, and a `--` before them would turn those flags into the prompt.
       return null
     }
-    const index = findClaudeExecutableIndex(launch.tokens, shell)
-    return index === -1 ? null : launch.tokens.slice(index + 1)
   }
+  // Why: a wrapper Orca can't see through (`npx @openai/codex`) still forwards the agentArgs.
   const parsed = tokenizeStartupCommand(agentArgs?.trim() ?? '', shell)
   return parsed.ok ? parsed.tokens : []
 }

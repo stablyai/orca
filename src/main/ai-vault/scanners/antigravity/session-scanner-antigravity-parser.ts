@@ -1,21 +1,14 @@
-import { basename, dirname, join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import {
   remoteSessionContentLines,
   type RemoteSessionContent
 } from '../../transcripts/remote-session-content-lines'
-import {
-  consumeCompleteJsonlLines,
-  noteTranscriptSourceFailure
-} from '../../parsing/session-scanner-jsonl-reader'
+import { consumeCompleteJsonlLines } from '../../parsing/session-scanner-jsonl-reader'
 import {
   MAX_SESSION_TRANSCRIPT_RECORD_BYTES,
   type SkippedTranscriptRecord
 } from '../../transcripts/session-transcript-record-budget'
-import {
-  openTranscriptReadStream,
-  wslGatedReaddir
-} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -27,10 +20,9 @@ import {
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionText } from '../../parsing/session-scanner-messages'
+import { isRegularAntigravityChunkFile, listAntigravityChunkPaths } from './antigravity-chunk-fs'
 import {
   antigravityConversationIdFromTranscriptPath,
-  compareAntigravityChunkFileNames,
-  isAntigravityChunkFileName,
   isAntigravityChunkTranscriptPath
 } from './session-scanner-antigravity-paths'
 import { antigravityHistoryPromptHash } from './antigravity-history-prompt'
@@ -57,12 +49,17 @@ export async function parseAntigravitySessionFile(
   onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
 ): Promise<AiVaultSession | null> {
   const state = createAntigravitySessionResumeState(file, messages)
-  const chunkPaths = isAntigravityChunkTranscriptPath(file.path)
-    ? await listAntigravityChunkPaths(file.path, signal)
-    : [file.path]
+  const chunked = isAntigravityChunkTranscriptPath(file.path)
+  const chunkPaths = chunked ? await listAntigravityChunkPaths(file.path, signal) : [file.path]
+  if (chunkPaths === null) {
+    return null
+  }
   const skippedRecords: SkippedTranscriptRecord[] = []
   for (const chunkPath of chunkPaths) {
     throwIfAiVaultScanCancelled(signal)
+    if (chunked && !(await isRegularAntigravityChunkFile(chunkPath, signal))) {
+      return null
+    }
     const read = await consumeCompleteJsonlLines({
       path: chunkPath,
       start: 0,
@@ -81,30 +78,6 @@ export async function parseAntigravitySessionFile(
     onSkippedRecords?.(skippedRecords)
   }
   return state.finalize(platform)
-}
-
-async function listAntigravityChunkPaths(
-  anchorPath: string,
-  signal?: AbortSignal
-): Promise<string[]> {
-  const seriesDir = dirname(anchorPath)
-  let entries
-  try {
-    entries = await wslGatedReaddir(seriesDir, 'scan', signal)
-  } catch (error) {
-    throwIfAiVaultScanCancelled(signal)
-    noteTranscriptSourceFailure(error)
-    throw error
-  }
-  const names = entries
-    .filter((entry) => entry.isFile() && isAntigravityChunkFileName(entry.name))
-    .map((entry) => entry.name)
-    .sort(compareAntigravityChunkFileNames)
-  if (!names.includes(basename(anchorPath))) {
-    // Let the subsequent stream open raise the real ENOENT source failure.
-    return [anchorPath]
-  }
-  return names.map((name) => join(seriesDir, name))
 }
 
 export async function parseAntigravitySessionContent(
@@ -201,7 +174,8 @@ function extractAntigravityUserRequest(content: string): string | null {
     return extractString(content)
   }
   const bodyStart = startIndex + opener.length
-  const endIndex = content.indexOf('</USER_REQUEST>', bodyStart)
+  const closerIndex = content.lastIndexOf('</USER_REQUEST>')
+  const endIndex = closerIndex >= bodyStart ? closerIndex : -1
   return extractString(
     endIndex === -1 ? content.slice(bodyStart) : content.slice(bodyStart, endIndex)
   )
@@ -239,7 +213,13 @@ export async function readAntigravityOpeningPrompt(
   if (isAntigravityChunkTranscriptPath(filePath)) {
     try {
       const chunkPaths = await listAntigravityChunkPaths(filePath, signal)
-      targetPath = chunkPaths[0] ?? filePath
+      if (!chunkPaths || chunkPaths.length === 0) {
+        return undefined
+      }
+      targetPath = chunkPaths[0]
+      if (!(await isRegularAntigravityChunkFile(targetPath, signal))) {
+        return undefined
+      }
     } catch (error) {
       return handleOpeningPromptError(error, signal, onError)
     }

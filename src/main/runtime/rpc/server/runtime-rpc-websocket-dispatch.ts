@@ -16,6 +16,10 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowli
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  relayRuntimeClientCall,
+  runtimeClientRelayCapabilities
+} from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
 import {
   routeOwnerDeviceViewRequest,
@@ -35,6 +39,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     if (executionHost === undefined) {
       return request
     }
+    const refuse = (code: string, message: string): null => {
+      reply(JSON.stringify(this.buildError(request.id, code, message)))
+      return null
+    }
     const target = parseExecutionHostId(typeof executionHost === 'string' ? executionHost : null)
     if (target?.kind === 'local' || target?.kind === 'ssh') {
       return request
@@ -50,16 +58,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         }
       } catch (error) {
         // Ambiguous ownership must answer the phone instead of leaving it waiting.
-        reply(
-          JSON.stringify(
-            this.buildError(
-              request.id,
-              'invalid_argument',
-              error instanceof Error ? error.message : String(error)
-            )
-          )
-        )
-        return null
+        return refuse('invalid_argument', error instanceof Error ? error.message : String(error))
       }
     }
     // Phone workspace tags cannot choose routing; only this Mac's table does.
@@ -71,29 +70,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return local
     }
     if (!target) {
-      reply(
-        JSON.stringify(this.buildError(request.id, 'invalid_argument', 'Invalid executionHost'))
-      )
+      refuse('invalid_argument', 'Invalid executionHost')
     } else if (!socket) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'Servers are reachable only over an encrypted pairing'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'Servers are reachable only over an encrypted pairing')
     } else if (!this.mobileDesktopRelay) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'This computer does not relay to servers'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'This computer does not relay to servers')
     } else {
       this.mobileDesktopRelay.forward(
         {
@@ -284,6 +265,20 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         return
       }
       request = localRequest
+    } else if (
+      device.scope === 'runtime' &&
+      request.executionHost !== undefined &&
+      (await relayRuntimeClientCall(
+        {
+          relay: this.mobileDesktopRelay,
+          clients: this.relayedRuntimeClients,
+          methodPolicy: (method) => this.dispatcher.ensureMethodLoaded(method).catch(() => null),
+          buildError: (id, code, message) => this.buildError(id, code, message)
+        },
+        { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
+      ))
+    ) {
+      return
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.
@@ -302,7 +297,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         scope: device.scope,
         principal,
         callerScope,
-        stager: admitted.stager
+        stager: admitted.stager,
+        connectionCapabilities: runtimeClientRelayCapabilities(
+          device,
+          authenticatedSocket,
+          this.mobileDesktopRelay
+        )
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )

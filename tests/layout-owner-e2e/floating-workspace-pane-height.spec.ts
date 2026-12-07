@@ -9,7 +9,7 @@ const PANEL_SELECTOR = '[data-floating-terminal-panel]'
 const OPEN_PANEL_SELECTOR = `${PANEL_SELECTOR}[aria-hidden="false"]`
 const GROUP_BODY_SELECTOR = '[data-tab-group-body-id]'
 const TOGGLE_EVENT = 'orca-toggle-floating-terminal'
-// A visible floating pane must own real space below its tab strip.
+// The default panel is 560px tall with a 36px titlebar; anything near zero is the regression.
 const MIN_PANE_EDGE_PX = 100
 
 type E2EUnifiedTab = {
@@ -138,15 +138,14 @@ test('floating panel group bodies and panes own real pixels, single group and sp
     expect(box!.width, 'split group body width').toBeGreaterThan(MIN_PANE_EDGE_PX)
   }
 
-  const strips = openPanel.locator('[data-tab-group-strip-id]')
-  await expect(strips).toHaveCount(2)
-  const firstStrip = openPanel.locator(`[data-tab-group-strip-id="${first.groupId}"]`)
-  await expect(firstStrip.locator(`[data-tab-id="${first.id}"]`)).toBeVisible()
-  await expect(
-    openPanel
-      .locator(`[data-tab-group-strip-id]:not([data-tab-group-strip-id="${first.groupId}"])`)
-      .locator(`[data-tab-id="${second.id}"]`)
-  ).toBeVisible()
+  // Focusing either group must keep its tab reachable in the titlebar.
+  await expect(openPanel.locator(`[data-tab-id="${second.id}"]`)).toBeVisible()
+  const firstBody = openPanel.locator(`[data-tab-group-body-id="${first.groupId}"]`)
+  const firstBodyBox = await firstBody.boundingBox()
+  expect(firstBodyBox).not.toBeNull()
+  // Click body coordinates because its anchored overlay owns the same focus-group pointer handler.
+  await orcaPage.mouse.click(firstBodyBox!.x + 20, firstBodyBox!.y + 20)
+  await expect(openPanel.locator(`[data-tab-id="${first.id}"]`)).toBeVisible()
 })
 
 test('floating tabs keep their preferred width and share constrained space before overflowing', async ({
@@ -246,7 +245,7 @@ test('@headful floating header keeps a drag and maximize target with expanded an
     await openFloatingPanel(orcaPage)
 
     const panel = orcaPage.locator(OPEN_PANEL_SELECTOR).first()
-    const handle = panel.locator('[data-tab-group-strip-id] [data-floating-terminal-drag-handle]')
+    const handle = panel.locator('[data-floating-terminal-drag-handle]')
     const strip = panel.locator('.terminal-tab-strip').first()
     await expect
       .poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth))

@@ -3,9 +3,14 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import type { OutputPlaneHandoverHydration } from './session-handover-state'
 
 export type SessionOptions = {
   sessionId: string
+  /** Preserved across live daemon handover so attached clients match the same incarnation. */
+  incarnationId?: string
+  /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
+  handoverOutput?: OutputPlaneHandoverHydration
   cols: number
   rows: number
   terminalHandle?: string
@@ -19,6 +24,7 @@ export type SessionOptions = {
   historySeedAfterContent?: true
   scrollback?: number
   wslDistro?: string
+  uncHost?: string | null
   /** Called once if the WSL bootstrap names its guest root shell in the launch output. */
   onWslGuestRoot?: (root: WslGuestRoot) => void
   // Let the host reap exited sessions and their scrollback emulators.
