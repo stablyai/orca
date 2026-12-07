@@ -14,7 +14,7 @@ import {
 } from './mobile-terminal-viewport-resubscribe'
 import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
-import { acceptTerminalLayoutSeq, terminalDisplayModeAdopter } from './terminal-stream-layout'
+import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 
@@ -26,7 +26,6 @@ export function useMobileSessionTerminalSubscription(
   const {
     client,
     clientId,
-    setTerminalModes,
     terminalCwdRef,
     getTerminalPaneViewport,
     terminalUnsubsRef,
@@ -106,7 +105,7 @@ export function useMobileSessionTerminalSubscription(
         }
       }
 
-      const { seq, explicitOpenIntent, lifetime } = armMobileTerminalSubscription(
+      const { seq, explicitOpenIntent, lifetime, adoptDisplayMode } = armMobileTerminalSubscription(
         scope,
         handle,
         covered,
@@ -133,8 +132,6 @@ export function useMobileSessionTerminalSubscription(
 
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
-
-      const adoptDisplayMode = terminalDisplayModeAdopter(setTerminalModes, handle)
 
       // Send viewport in subscribe so host fitting precedes snapshot serialization without a focus/fit race.
       const stopStream = subscribeMobileTerminalSafely(

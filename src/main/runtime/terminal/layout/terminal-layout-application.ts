@@ -194,18 +194,16 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): void {
-    if (this.mobileDisplayModes.get(ptyId) !== 'desktop-restore-hold') {
-      return
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop-restore-hold') {
+      this.mobileDisplayModes.delete(ptyId)
     }
-    this.mobileDisplayModes.delete(ptyId)
   }
 
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
     const stored = this.mobileDisplayModes.get(ptyId)
-    if (stored === 'desktop-restore-hold') {
-      return 'desktop'
-    }
-    return stored ?? this.getDefaultMobileDisplayMode(ptyId)
+    return stored === 'desktop-restore-hold'
+      ? 'desktop'
+      : (stored ?? this.getDefaultMobileDisplayMode(ptyId))
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that

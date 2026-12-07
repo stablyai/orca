@@ -35,14 +35,8 @@ export function updateTerminalSubscriptionViewport(
   }
 }
 
-export function isTerminalSubscribedAck(result: unknown): boolean {
-  return (
-    typeof result === 'object' &&
-    result !== null &&
-    'type' in result &&
-    result.type === 'subscribed'
-  )
-}
+export const isTerminalSubscribedAck = (result: unknown): boolean =>
+  typeof result === 'object' && result !== null && 'type' in result && result.type === 'subscribed'
 
 /** Strip one-shot user-open intent once acknowledged so transport replays stay passive. */
 export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamRequest): void {
@@ -71,12 +65,13 @@ export function attachLogicalSubscription<
     record.method,
     record.params,
     (result) => {
-      if (isCurrent()) {
-        if (isTerminalSubscribedAck(result)) {
-          stripTerminalSubscribeIntentForReplay(record)
-        }
-        record.listener(result)
+      if (!isCurrent()) {
+        return
       }
+      if (isTerminalSubscribedAck(result)) {
+        stripTerminalSubscribeIntentForReplay(record)
+      }
+      record.listener(result)
     },
     record.options
   )

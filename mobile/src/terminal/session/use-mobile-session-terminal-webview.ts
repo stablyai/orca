@@ -214,10 +214,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
     const companion = terminals.find((terminal) => terminal.handle !== activeHandle)
     if (activeHandle && companion) {
+      if (terminalUnsubsRef.current.has(companion.handle)) {
+        scope.unsubscribeTerminalRef.current(companion.handle)
+        terminalResume.forget(companion.handle)
+      }
       noteExplicitTerminalOpen(scope, companion.handle, { intent: 'user' })
       setSplitTerminalHandles([activeHandle, companion.handle])
     }
-  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminals])
+  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminalResume, terminals])
 
   const focusFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
   const handleTerminalInteraction = useCallback(

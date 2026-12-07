@@ -6,108 +6,90 @@ const DESKTOP = { cols: 120, rows: 40 }
 const PHONE = { cols: 48, rows: 24 }
 
 function createRuntime(ptyId: string, autoRestoreFitMs?: number | null) {
-  const store =
+  const runtime = new OrcaRuntimeService(
     autoRestoreFitMs === undefined
       ? undefined
       : partialRuntimeStore({ getSettings: () => ({ mobileAutoRestoreFitMs: autoRestoreFitMs }) })
-  const runtime = new OrcaRuntimeService(store)
-  const resizes: { ptyId: string; cols: number; rows: number }[] = []
+  )
+  let resizeCount = 0
   const sizes = new Map([[ptyId, DESKTOP]])
   runtime.setPtyController({
     write: () => true,
     kill: () => true,
-    resize: (id, cols, rows) => (
-      resizes.push({ ptyId: id, cols, rows }),
-      sizes.set(id, { cols, rows }),
-      true
-    ),
+    resize: (id, cols, rows) => ((resizeCount += 1), sizes.set(id, { cols, rows }), true),
     getSize: (id) => sizes.get(id) ?? DESKTOP,
     getForegroundProcess: async () => 'bash'
   })
   runtime.registerPty(ptyId, 'wt-1')
   runtime.recordRendererGeometry(ptyId, DESKTOP.cols, DESKTOP.rows)
-  return { runtime, resizes, sizes }
+  return {
+    ptyId,
+    runtime,
+    sizes,
+    sub: (vp: typeof PHONE | undefined, intent?: 'user') =>
+      runtime.handleMobileSubscribe(ptyId, 'phone-1', vp, intent ? { intent } : undefined),
+    unsub: () => runtime.handleMobileUnsubscribe(ptyId, 'phone-1'),
+    state: () => [runtime.getMobileDisplayMode(ptyId), sizes.get(ptyId)] as const,
+    getResizeCount: () => resizeCount
+  }
 }
 
 describe('desktop Restore hold vs explicit mobile reopen', () => {
-  it('keeps passive resubscribes in desktop mode after Restore, then clears the hold on explicit user open', async () => {
-    const { runtime, resizes, sizes } = createRuntime('pty-1')
-    try {
-      await runtime.handleMobileSubscribe('pty-1', 'phone-1', PHONE)
-      expect(runtime.getMobileDisplayMode('pty-1')).toBe('auto')
-      expect(sizes.get('pty-1')).toEqual(PHONE)
-
-      await runtime.reclaimTerminalForDesktop('pty-1')
-      expect(runtime.getMobileDisplayMode('pty-1')).toBe('desktop')
-      expect(sizes.get('pty-1')).toEqual(DESKTOP)
-
-      const resizesBeforePassive = resizes.length
-      runtime.handleMobileUnsubscribe('pty-1', 'phone-1')
-      await runtime.handleMobileSubscribe('pty-1', 'phone-1', PHONE)
-      expect(runtime.getMobileDisplayMode('pty-1')).toBe('desktop')
-      expect(resizes.length).toBe(resizesBeforePassive)
-      expect(sizes.get('pty-1')).toEqual(DESKTOP)
-
-      runtime.handleMobileUnsubscribe('pty-1', 'phone-1')
-      await runtime.handleMobileSubscribe('pty-1', 'phone-1', PHONE, { intent: 'user' })
-      expect(runtime.getMobileDisplayMode('pty-1')).toBe('auto')
-      expect(sizes.get('pty-1')).toEqual(PHONE)
-
-      // An explicit mobile desktop pin survives Restore and explicit user reopens.
-      runtime.setMobileDisplayMode('pty-1', 'desktop')
-      await runtime.applyMobileDisplayMode('pty-1')
-      await runtime.reclaimTerminalForDesktop('pty-1')
-      runtime.handleMobileUnsubscribe('pty-1', 'phone-1')
-      await runtime.handleMobileSubscribe('pty-1', 'phone-1', PHONE, { intent: 'user' })
-      expect(runtime.getMobileDisplayMode('pty-1')).toBe('desktop')
-      expect(sizes.get('pty-1')).toEqual(DESKTOP)
-    } finally {
-      await runtime.onPtyExit('pty-1', 0)
-    }
-  })
-
-  it('captures fresh desktop width and restores on later unsubscribe after explicit reopen inside 250ms soft-leave grace', async () => {
+  it('enforces Restore hold, explicit open, desktop pin, soft-leave grace, and concurrent Restore race', async () => {
     vi.useFakeTimers()
-    const { runtime, sizes } = createRuntime('pty-soft', 5_000)
+    const [main, soft, race] = [
+      createRuntime('pty-1'),
+      createRuntime('pty-soft', 5_000),
+      createRuntime('pty-race')
+    ]
     try {
-      await runtime.handleMobileSubscribe('pty-soft', 'phone-1', PHONE)
-      await runtime.reclaimTerminalForDesktop('pty-soft')
-      runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
-      // Desktop resizes while phone is in soft-leave grace; explicit reopen must capture the new width.
-      sizes.set('pty-soft', { cols: 140, rows: 45 })
-      runtime.recordRendererGeometry('pty-soft', 140, 45)
-      await runtime.handleMobileSubscribe('pty-soft', 'phone-1', undefined, { intent: 'user' })
-      expect(runtime.getMobileDisplayMode('pty-soft')).toBe('auto')
-      runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
-      await runtime.handleMobileSubscribe('pty-soft', 'phone-1', PHONE)
-      expect(sizes.get('pty-soft')).toEqual(PHONE)
-      // A no-viewport handoff inside soft-leave grace (e.g. Native Chat lease) must keep wasResizedToPhone so auto-restore runs.
-      runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
-      await runtime.handleMobileSubscribe('pty-soft', 'phone-1', undefined)
-      runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
-      await vi.advanceTimersByTimeAsync(5_500)
-      expect(sizes.get('pty-soft')).toEqual({ cols: 140, rows: 45 })
-    } finally {
-      await runtime.onPtyExit('pty-soft', 0)
-      vi.useRealTimers()
-    }
-  })
+      await main.sub(PHONE)
+      await main.runtime.reclaimTerminalForDesktop('pty-1')
+      const beforePassive = main.getResizeCount()
+      main.unsub()
+      await main.sub(PHONE)
+      expect([main.getResizeCount(), ...main.state()]).toEqual([beforePassive, 'desktop', DESKTOP])
+      main.unsub()
+      await main.sub(PHONE, 'user')
+      expect(main.state()).toEqual(['auto', PHONE])
+      main.runtime.setMobileDisplayMode('pty-1', 'desktop')
+      await main.runtime.applyMobileDisplayMode('pty-1')
+      await main.runtime.reclaimTerminalForDesktop('pty-1')
+      main.unsub()
+      await main.sub(PHONE, 'user')
+      expect(main.state()).toEqual(['desktop', DESKTOP])
 
-  it('does not clobber mobile driver or phone fit when explicit reopen overlaps an in-flight Restore', async () => {
-    const { runtime, sizes } = createRuntime('pty-race')
-    try {
-      await runtime.handleMobileSubscribe('pty-race', 'phone-1', PHONE)
+      await soft.sub(PHONE)
+      await soft.runtime.reclaimTerminalForDesktop('pty-soft')
+      soft.unsub()
+      soft.sizes.set('pty-soft', { cols: 140, rows: 45 })
+      soft.runtime.recordRendererGeometry('pty-soft', 140, 45)
+      await soft.sub(undefined, 'user')
+      expect(soft.runtime.getMobileDisplayMode('pty-soft')).toBe('auto')
+      soft.unsub()
+      await soft.sub(PHONE)
+      expect(soft.sizes.get('pty-soft')).toEqual(PHONE)
+      soft.unsub()
+      await soft.sub(undefined)
+      soft.unsub()
+      await vi.advanceTimersByTimeAsync(5_500)
+      expect(soft.sizes.get('pty-soft')).toEqual({ cols: 140, rows: 45 })
+
+      await race.sub(PHONE)
       const [reclaimed] = await Promise.all([
-        runtime.reclaimTerminalForDesktop('pty-race'),
-        runtime.handleMobileSubscribe('pty-race', 'phone-1', PHONE, { intent: 'user' })
+        race.runtime.reclaimTerminalForDesktop('pty-race'),
+        race.sub(PHONE, 'user')
       ])
-      expect(reclaimed).toBe(false)
-      expect(runtime.getMobileDisplayMode('pty-race')).toBe('auto')
-      expect(runtime.getDriver('pty-race')).toEqual({ kind: 'mobile', clientId: 'phone-1' })
-      expect(sizes.get('pty-race')).toEqual(PHONE)
-      expect(runtime.getAllTerminalFitOverrides().has('pty-race')).toBe(true)
+      expect([reclaimed, ...race.state(), race.runtime.getDriver('pty-race')]).toEqual([
+        false,
+        'auto',
+        PHONE,
+        { kind: 'mobile', clientId: 'phone-1' }
+      ])
+      expect(race.runtime.getAllTerminalFitOverrides().has('pty-race')).toBe(true)
     } finally {
-      await runtime.onPtyExit('pty-race', 0)
+      await Promise.all([main, soft, race].map((r) => r.runtime.onPtyExit(r.ptyId, 0)))
+      vi.useRealTimers()
     }
   })
 })

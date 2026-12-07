@@ -7,48 +7,46 @@ export function useReconcileVisibleTerminalSubscriptions(
 ): void {
   const {
     visibleTerminalHandles,
-    visibleTerminalHandlesRef,
     connState,
-    routeShownRef,
-    terminalUnsubsRef,
-    explicitOpenHandlesRef,
-    pendingSelectionRef,
     terminalResume,
     unsubscribeTerminal,
     subscribeToTerminal
   } = scope
   const visibleKey = visibleTerminalHandles.join('\0')
   const connStateSeenRef = useRef(connState)
-  const routeShownSeenRef = useRef(routeShownRef.current)
+  const routeShownSeenRef = useRef(scope.routeShownRef.current)
   useEffect(() => {
-    const visible = visibleTerminalHandlesRef.current
+    const visible = scope.visibleTerminalHandlesRef.current
     const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
     connStateSeenRef.current = connState
-    const returnedToRoute = !routeShownSeenRef.current && routeShownRef.current
-    routeShownSeenRef.current = routeShownRef.current
+    if (lostConnection) {
+      scope.awaitingInitialRouteOpenRef.current = false
+    }
+    const returnedToRoute = !routeShownSeenRef.current && scope.routeShownRef.current
+    routeShownSeenRef.current = scope.routeShownRef.current
     // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    for (const handle of terminalUnsubsRef.current.keys()) {
+    for (const handle of scope.terminalUnsubsRef.current.keys()) {
       if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
         unsubscribeTerminal(handle)
       }
     }
-    for (const handle of explicitOpenHandlesRef.current) {
+    for (const handle of scope.explicitOpenHandlesRef.current) {
       if (
         !visible.includes(handle) &&
-        !pendingSelectionWantsHandle(pendingSelectionRef.current, handle)
+        !pendingSelectionWantsHandle(scope.pendingSelectionRef.current, handle)
       ) {
-        explicitOpenHandlesRef.current.delete(handle)
+        scope.explicitOpenHandlesRef.current.delete(handle)
       }
     }
     if (returnedToRoute) {
-      for (const handle of visible) {
-        if (!terminalUnsubsRef.current.has(handle)) {
-          explicitOpenHandlesRef.current.add(handle)
+      visible.forEach((h) => {
+        if (!scope.terminalUnsubsRef.current.has(h)) {
+          scope.explicitOpenHandlesRef.current.add(h)
         }
-      }
+      })
     }
     if (connState === 'connected') {
-      visible.forEach((handle) => subscribeToTerminal(handle))
+      visible.forEach((h) => subscribeToTerminal(h))
     }
   }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
 }
