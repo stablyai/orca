@@ -98,7 +98,7 @@ export function BotConnectorPageRow({
             </span>
             {/* Too narrow for the name beside its actions, they wrap under it, in line with it. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
-              <div className="min-w-0 grow basis-32">
+              <div className="min-w-0 grow basis-48">
                 <h2 className="line-clamp-2 text-base leading-5 font-semibold break-words">
                   {nameText}
                 </h2>
@@ -108,21 +108,29 @@ export function BotConnectorPageRow({
                   </p>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                {props.notice}
-                <RowFixOrStatus
-                  props={props.status?.listOnly ? { ...props, status: null } : props}
-                  onOpen={open}
-                />
-                {props.trailing}
-                {actions ? (
-                  <BotConnectorMenu
-                    name={nameText}
-                    actions={actions}
-                    alwaysShown
-                    popover={props.menuPopover}
-                  />
+              {/* A notice wraps apart from the rest, and its line may break, so a long one stays
+                  inside; the fix keeps its ⋯ beside it while they fit. */}
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 pt-0.5">
+                {props.notice ? (
+                  <span className="flex min-w-0 *:min-w-0 *:shrink! *:whitespace-normal!">
+                    {props.notice}
+                  </span>
                 ) : null}
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <RowFixOrStatus
+                    props={props.status?.listOnly ? { ...props, status: null } : props}
+                    onOpen={open}
+                  />
+                  {props.trailing}
+                  {actions ? (
+                    <BotConnectorMenu
+                      name={nameText}
+                      actions={actions}
+                      alwaysShown
+                      popover={props.menuPopover}
+                    />
+                  ) : null}
+                </span>
               </div>
             </div>
           </div>

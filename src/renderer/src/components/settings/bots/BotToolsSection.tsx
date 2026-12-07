@@ -90,13 +90,14 @@ function OwnToolRow(props: {
       trailing={null}
       defaultOpen={signIn.started}
     >
-      {/* Too narrow for the address beside its actions, they wrap under it; the -ml-2 lines the
-          first ghost button's label up with the address. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4">
-        <p className="min-w-0 grow basis-40 truncate font-mono text-xs leading-5 text-muted-foreground">
+      {/* The address shows in full, wrapping; too narrow for it beside its actions, they wrap under
+          it, the -ms-2 lining the first ghost button's label up with it. Baseline keeps the
+          actions level with its first line. */}
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-4">
+        <p className="min-w-0 grow basis-40 font-mono text-xs leading-5 break-all text-muted-foreground">
           {tool.detail}
         </p>
-        <div className="-ml-2 flex shrink-0 items-center gap-2">
+        <div className="-ms-2 flex shrink-0 items-center gap-2">
           {other ? (
             <Button variant="ghost" size="xs" disabled={busy} onClick={retryBotToolCheck}>
               {t('settings.bots.tools.details.checkAgain', 'Check again')}
