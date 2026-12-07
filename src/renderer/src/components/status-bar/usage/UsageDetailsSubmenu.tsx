@@ -33,9 +33,8 @@ import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
 import {
-  getClaudeAccountSettings,
-  getClaudeAccountSyncKey,
-  getCodexAccountSyncKey
+  getClaudeAccountRosterSyncKey,
+  getClaudeAccountSettings
 } from '../accounts/provider-account-sync-key'
 import {
   buildCodexStatusSwitchGroups,
@@ -96,8 +95,12 @@ export function UsageDetailsSubmenu({
   const settings = useAppStore((s) => s.settings)
   const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
-  const codexSyncKey = useAppStore((s) => getCodexAccountSyncKey(s.settings))
-  const claudeSyncKey = useAppStore((s) => getClaudeAccountSyncKey(s.settings))
+  const codexSyncKey = useAppStore((s) =>
+    s.settings
+      ? `${s.settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(s.settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${s.settings.codexManagedAccounts.map((account) => `${account.id}:${account.updatedAt}`).join('|')}:${JSON.stringify(s.settings.managedAccountDisplayNames?.codex ?? null)}`
+      : 'no-settings'
+  )
+  const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
 
   const owner = ownerUsage.owner
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
@@ -216,9 +219,12 @@ export function UsageDetailsSubmenu({
     resolveHostAccountLabel: (id) => claudeInfo.group?.targets.find((item) => item.id === id)?.label
   })
 
-  const { sections, oldestUpdatedAt } = useMemo(() => {
+  const { sections, oldestUpdatedAt } = useMemo((): {
+    sections: UsageDetailsAgentSection[]
+    oldestUpdatedAt: number | null
+  } => {
     if (!open) {
-      return { sections: [] as UsageDetailsAgentSection[], oldestUpdatedAt: null }
+      return { sections: [], oldestUpdatedAt: null }
     }
     const savedAgLabel = t('accounts.antigravity.saved', 'Saved Google account')
     const built: UsageDetailsAgentSection[] = []
@@ -354,7 +360,7 @@ export function UsageDetailsSubmenu({
     <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
       <DropdownMenuSubTrigger
         disabled={disabled}
-        className="w-full cursor-pointer items-center justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
+        className="w-full cursor-pointer items-center justify-between"
       >
         {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
       </DropdownMenuSubTrigger>

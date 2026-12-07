@@ -379,10 +379,7 @@ export function UsageRosterPanel({
           onManageAccounts={onManageAccounts}
         />
       ) : (
-        <DropdownMenuItem
-          disabled
-          className="w-full justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-        >
+        <DropdownMenuItem disabled className="w-full justify-between">
           {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
           <ChevronRight size={14} className="text-muted-foreground" />
         </DropdownMenuItem>
