@@ -49,7 +49,8 @@ type UploadContext = AgentSessionAttachmentUploadTarget & {
 async function callAttachmentMethod<TResult>(
   context: UploadContext,
   method: string,
-  params: unknown
+  params: unknown,
+  onDispatched?: () => void
 ): Promise<TResult> {
   if (isRuntimeEnvironmentManuallyDisconnected(context.environmentId)) {
     throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
@@ -64,7 +65,8 @@ async function callAttachmentMethod<TResult>(
     undefined,
     {
       expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-      signal: context.signal
+      signal: context.signal,
+      onDispatched
     }
   )
   if (response.ok !== true) {
@@ -79,12 +81,18 @@ async function callAttachmentMethod<TResult>(
 export type AgentSessionAttachmentCall = (
   method: string,
   params: unknown,
-  abort?: boolean
+  abort?: boolean,
+  onDispatched?: () => void
 ) => Promise<unknown>
 
 function environmentCall(context: UploadContext): AgentSessionAttachmentCall {
-  return (method, params, abort) =>
-    callAttachmentMethod(abort ? { ...context, signal: undefined } : context, method, params)
+  return (method, params, abort, onDispatched) =>
+    callAttachmentMethod(
+      abort ? { ...context, signal: undefined } : context,
+      method,
+      params,
+      onDispatched
+    )
 }
 
 /** Abort failed transfers so the server frees their slots and part files. */
@@ -108,8 +116,13 @@ async function uploadAttachment(
   )
   try {
     await writeBody((contentBase64, offset) =>
-      pipeline.enqueue(() =>
-        call('agentSessionAttachment.uploadAppend', { uploadId, offset, contentBase64 })
+      pipeline.enqueue((onDispatched) =>
+        call(
+          'agentSessionAttachment.uploadAppend',
+          { uploadId, offset, contentBase64 },
+          false,
+          onDispatched
+        )
       )
     )
     await pipeline.flush()
@@ -282,13 +295,13 @@ export async function uploadExternalPathsToAgentSessionAttachments(
     context.signal
   )
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  for (const outcome of outcomes) {
+  for (const [inputIndex, outcome] of outcomes.entries()) {
     if (outcome.kind === 'uploaded') {
-      result.uploaded.push({ sourcePath: outcome.sourcePath, path: outcome.path })
+      result.uploaded.push({ sourcePath: outcome.sourcePath, path: outcome.path, inputIndex })
     } else if (outcome.kind === 'skipped') {
-      result.skipped.push({ sourcePath: outcome.sourcePath, reason: outcome.reason })
+      result.skipped.push({ sourcePath: outcome.sourcePath, reason: outcome.reason, inputIndex })
     } else {
-      result.failed.push({ sourcePath: outcome.sourcePath, reason: outcome.reason })
+      result.failed.push({ sourcePath: outcome.sourcePath, reason: outcome.reason, inputIndex })
     }
   }
   return result

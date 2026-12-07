@@ -122,14 +122,16 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
   responseTimeoutMs?: number,
-  idlePassive?: boolean
+  idlePassive?: boolean,
+  onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const connection = getSharedControlConnection(environmentId, pairedConnection)
   return connection.request(method, params, timeoutMs, envelope, signal, {
     prepareRequest,
     prepareGuard,
     responseTimeoutMs,
-    idlePassive
+    idlePassive,
+    onDispatched
   })
 }
 
@@ -161,6 +163,7 @@ export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
       call.signal,
       {
         beforeSend,
+        onDispatched: call.onDispatched,
         prepareRequest: call.prepareRequest,
         prepareGuard: call.prepareGuard,
         idlePassive: call.idlePassive

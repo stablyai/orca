@@ -150,10 +150,10 @@ export function agentSessionAttachmentUploadDestination(
 }
 
 export type AgentSessionAttachmentPathUploadResult = {
-  /** Input order; `path` is where the server stored the file. */
-  uploaded: { sourcePath: string; path: string }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason }[]
-  failed: { sourcePath: string; reason: string }[]
+  /** Input order; `path` is where the server stored the file, and `inputIndex` binds duplicate paths to their exact input slot. */
+  uploaded: { sourcePath: string; path: string; inputIndex?: number }[]
+  skipped: { sourcePath: string; reason: ImportSkipReason; inputIndex?: number }[]
+  failed: { sourcePath: string; reason: string; inputIndex?: number }[]
 }
 
 /** Save clipboard images into the runtimeEnvironmentId server's chat store rather than its temp directory. */

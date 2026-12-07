@@ -164,15 +164,20 @@ describe('attachment upload pipelining and file concurrency', () => {
       const dispatchedOffsets: number[] = []
       const pendingResolvers: (() => void)[] = []
 
-      const call: AgentSessionAttachmentCall = async (method, params) => {
+      const call: AgentSessionAttachmentCall = async (method, params, _abort, onDispatched) => {
         if (method === 'agentSessionAttachment.uploadStart') {
           return { uploadId: 'u-1' }
         }
         if (method === 'agentSessionAttachment.uploadAppend') {
           const offset = readNumberField(params, 'offset')
+          // Simulate slower async pre-dispatch preparation on earlier chunks; transport dispatch
+          // must still stay strictly ordered before the next chunk begins.
+          const prepDelayMs = offset === 0 ? 15 : 1
+          await new Promise((resolve) => setTimeout(resolve, prepDelayMs))
           dispatchedOffsets.push(offset)
           activeAppends += 1
           peakAppends = Math.max(peakAppends, activeAppends)
+          onDispatched?.()
           await new Promise<void>((resolve) => {
             pendingResolvers.push(() => {
               activeAppends -= 1

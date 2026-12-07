@@ -13,6 +13,8 @@ export type RuntimeEnvironmentCall = {
   signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
+  /** Invoked synchronously once a shared-control transport hands this RPC to its socket. */
+  onDispatched?: () => void
   /** A background request (a poll): an idle host's passive control socket doesn't count it as use. */
   idlePassive?: boolean
 }

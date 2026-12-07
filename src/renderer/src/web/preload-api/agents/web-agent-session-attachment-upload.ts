@@ -77,9 +77,15 @@ async function uploadWebAgentSessionAttachment(
   )
   try {
     for await (const chunk of appends) {
-      await pipeline.enqueue(() =>
-        callPinned(target, 'agentSessionAttachment.uploadAppend', { uploadId, ...chunk })
-      )
+      await pipeline.enqueue((onDispatched) => {
+        const pending = callPinned(target, 'agentSessionAttachment.uploadAppend', {
+          uploadId,
+          ...chunk
+        })
+        // callPinned dispatches synchronously onto the shared browser WebSocket before awaiting the reply.
+        onDispatched()
+        return pending
+      })
     }
     await pipeline.flush()
     return await callPinned<AgentSessionAttachmentUploadCommitResult>(
@@ -166,11 +172,11 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
     (sourcePath) => uploadOneBrowserFile(target, sourcePath)
   )
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
-  for (const outcome of outcomes) {
+  for (const [inputIndex, outcome] of outcomes.entries()) {
     if (outcome.kind === 'uploaded') {
-      result.uploaded.push({ sourcePath: outcome.sourcePath, path: outcome.path })
+      result.uploaded.push({ sourcePath: outcome.sourcePath, path: outcome.path, inputIndex })
     } else {
-      result.failed.push({ sourcePath: outcome.sourcePath, reason: outcome.reason })
+      result.failed.push({ sourcePath: outcome.sourcePath, reason: outcome.reason, inputIndex })
     }
   }
   return result

@@ -36,6 +36,8 @@ export function requestSharedControl<TResult>(args: {
   refreshTimeoutOnKeepalive?: boolean
   /** Runs once the socket is ready, just before sending; a throw rejects without sending. */
   beforeSend?: () => void
+  /** Runs synchronously once `send(requestId)` hands the frame to the socket. */
+  onDispatched?: () => void
   /** Tags a background request so an idle host doesn't count it as use. */
   idlePassive?: boolean
   binaryChannel?: number
@@ -160,6 +162,7 @@ export function requestSharedControl<TResult>(args: {
           continue
         }
         send(requestId)
+        args.onDispatched?.()
         break
       }
     }

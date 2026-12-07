@@ -56,9 +56,9 @@ export function reserveNativeChatAttachmentChips(
 }
 
 type NativeChatAttachmentUploadResult = {
-  uploaded: { sourcePath: string; path: string }[]
-  skipped: { sourcePath: string; reason: string }[]
-  failed: { sourcePath: string; reason: string }[]
+  uploaded: { sourcePath: string; path: string; inputIndex?: number }[]
+  skipped: { sourcePath: string; reason: string; inputIndex?: number }[]
+  failed: { sourcePath: string; reason: string; inputIndex?: number }[]
 }
 
 /** Upload paired-server files behind pending chips; Send waits, and removed chips must never attach. */
@@ -137,6 +137,10 @@ async function attachNativeChatUploadedPaths(args: {
       args.chips.drop(chipId)
     }
   }
+  type PendingUploadOutcome =
+    | { kind: 'uploaded'; path: string }
+    | { kind: 'failed'; reason: string }
+  const outcomesByIndex = new Map<number, PendingUploadOutcome>()
   const stored = new Map<string, string[]>()
   const reasons = new Map<string, string[]>()
   const enqueue = (map: Map<string, string[]>, key: string, value: string): void => {
@@ -154,19 +158,32 @@ async function attachNativeChatUploadedPaths(args: {
       args.setNotice(result.notice)
       return
     }
-    for (const { sourcePath, path } of result.uploaded) {
-      enqueue(stored, sourcePath, path)
+    for (const { sourcePath, path, inputIndex } of result.uploaded) {
+      if (inputIndex !== undefined) {
+        outcomesByIndex.set(inputIndex, { kind: 'uploaded', path })
+      } else {
+        enqueue(stored, sourcePath, path)
+      }
     }
-    for (const { sourcePath, reason } of result.skipped) {
-      enqueue(reasons, sourcePath, describeDropSkipReason(reason) ?? reason)
+    for (const { sourcePath, reason, inputIndex } of result.skipped) {
+      const message = describeDropSkipReason(reason) ?? reason
+      if (inputIndex !== undefined) {
+        outcomesByIndex.set(inputIndex, { kind: 'failed', reason: message })
+      } else {
+        enqueue(reasons, sourcePath, message)
+      }
     }
-    for (const { sourcePath, reason } of result.failed) {
-      enqueue(reasons, sourcePath, reason)
+    for (const { sourcePath, reason, inputIndex } of result.failed) {
+      if (inputIndex !== undefined) {
+        outcomesByIndex.set(inputIndex, { kind: 'failed', reason })
+      } else {
+        enqueue(reasons, sourcePath, reason)
+      }
     }
   } catch (error) {
     const cause = extractIpcErrorMessage(error, '')
-    for (const { path } of pending) {
-      enqueue(reasons, path, cause)
+    for (const [index] of pending.entries()) {
+      outcomesByIndex.set(index, { kind: 'failed', reason: cause })
     }
   }
   if (args.isAbandoned()) {
@@ -180,11 +197,18 @@ async function attachNativeChatUploadedPaths(args: {
   }
   const notAttached: { name: string; reason: string }[] = []
   const references: { id: string; path: string }[] = []
-  for (const { path, chipId } of pending) {
-    const storedPath = stored.get(path)?.shift()
+  for (const [index, { path, chipId }] of pending.entries()) {
+    const indexed = outcomesByIndex.get(index)
+    const storedPath = indexed
+      ? indexed.kind === 'uploaded'
+        ? indexed.path
+        : undefined
+      : stored.get(path)?.shift()
     if (!storedPath) {
+      const reason =
+        indexed?.kind === 'failed' ? indexed.reason : (reasons.get(path)?.shift() ?? '')
       if (args.chips.drop(chipId)) {
-        notAttached.push({ name: basename(path), reason: reasons.get(path)?.shift() ?? '' })
+        notAttached.push({ name: basename(path), reason })
       }
       continue
     }

@@ -1,11 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRequestGuard,
-  RuntimeRequestPreparation,
-  RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 import {
   type KnownRuntimeEnvironment,
@@ -36,6 +31,7 @@ import {
   subscribeRemoteRuntimeSharedControlRequest
 } from '../connections/runtime-environment-request-connections'
 import { sendSupportRoutedCallOnRuntime } from './runtime-environment-runtime-pinned-send'
+import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
 type SupportRoute = {
   environment: KnownRuntimeEnvironment
@@ -82,22 +78,16 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
   )
 }
 
-export function executeSupportRoutedCall(args: {
-  userDataPath: string
-  environment: KnownRuntimeEnvironment
-  method: string
-  params: unknown
-  timeoutMs: number
-  responseTimeoutMs?: number
-  expectedPairingRevision?: number
-  expectedRuntimeId?: string
-  envelope?: RuntimeOrchestrationEnvelope
-  signal?: AbortSignal
-  prepareRequest?: RuntimeRequestPreparation
-  prepareGuard?: RuntimeRequestGuard
-  idlePassive?: boolean
-  recordUsage?: false
-}): Promise<RuntimeRpcResponse<unknown>> {
+export function executeSupportRoutedCall(
+  args: RuntimeEnvironmentCall & {
+    userDataPath: string
+    environment: KnownRuntimeEnvironment
+    responseTimeoutMs?: number
+    expectedPairingRevision?: number
+    expectedRuntimeId?: string
+    recordUsage?: false
+  }
+): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
     initialEnvironment: args.environment,
@@ -120,7 +110,8 @@ export function executeSupportRoutedCall(args: {
             args.prepareRequest,
             args.prepareGuard,
             args.responseTimeoutMs,
-            args.idlePassive
+            args.idlePassive,
+            args.onDispatched
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined

@@ -4,12 +4,17 @@ export const AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW = 4
 export const AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY = 3
 
 export type AttachmentChunkPipeline = {
-  enqueue: (send: () => Promise<unknown>) => Promise<void>
+  /**
+   * Queue one chunk send. `enqueue` waits until the chunk signals `onDispatched` (meaning it has
+   * been written to the ordered transport) or settles, so concurrent replies can overlap up to
+   * `maxInFlight` without later chunks overtaking earlier ones during async preparation.
+   */
+  enqueue: (send: (onDispatched: () => void) => Promise<unknown>) => Promise<void>
   flush: () => Promise<void>
   settlePending: () => Promise<void>
 }
 
-/** Bounds in-flight chunk RPCs while preserving strict dispatch order and surfacing the first error. */
+/** Bounds in-flight chunk RPCs while preserving strict transport dispatch order and surfacing the first error. */
 export function createAttachmentChunkPipeline(maxInFlight: number): AttachmentChunkPipeline {
   const limit = Math.max(1, maxInFlight)
   const inFlight = new Set<Promise<void>>()
@@ -29,9 +34,14 @@ export function createAttachmentChunkPipeline(maxInFlight: number): AttachmentCh
         await Promise.race(inFlight)
         throwIfFailed()
       }
-      const pending: Promise<void> = send().then(
+      let markDispatched!: () => void
+      const dispatched = new Promise<void>((resolve) => {
+        markDispatched = resolve
+      })
+      const pending: Promise<void> = send(markDispatched).then(
         () => {
           inFlight.delete(pending)
+          markDispatched()
         },
         (error) => {
           inFlight.delete(pending)
@@ -39,13 +49,17 @@ export function createAttachmentChunkPipeline(maxInFlight: number): AttachmentCh
             hasError = true
             firstError = error
           }
+          markDispatched()
         }
       )
       inFlight.add(pending)
       if (limit === 1) {
         await pending
         throwIfFailed()
+        return
       }
+      await dispatched
+      throwIfFailed()
     },
     async flush() {
       if (inFlight.size > 0) {
