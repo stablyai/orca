@@ -59,8 +59,8 @@ export class AgentStatusProjection {
   get display() {
     return this.data.display
   }
-  dashboardCounts(): DashboardCounts {
-    return this.data.dashboardTotals
+  dashboardCounts(options?: { includeSleeping?: boolean }): DashboardCounts {
+    return options?.includeSleeping ? this.data.dashboardTotals : this.data.dashboardAwakeTotals
   }
   terminalLeafAgentTypes(tabId: string) {
     return readTerminalLeafAgentTypes(this.data, tabId)

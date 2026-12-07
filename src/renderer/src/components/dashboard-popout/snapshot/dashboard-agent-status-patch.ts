@@ -45,8 +45,11 @@ export function patchDashboardSnapshotFromAgentStatus(
     return { matched: false, snapshot }
   }
   const card = snapshot.cards[index]
+  const sleeping = event.paneSleep !== undefined
+  const sleepChanged = sleeping !== (card.sleeping === true)
   if (
-    event.receivedAt <= (card.statusUpdatedAt ?? 0) ||
+    event.receivedAt < (card.statusUpdatedAt ?? 0) ||
+    (event.receivedAt === (card.statusUpdatedAt ?? 0) && !sleepChanged) ||
     (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId)
   ) {
     return { matched: true, snapshot }
@@ -63,8 +66,10 @@ export function patchDashboardSnapshotFromAgentStatus(
   const bucket = dashboardBucketForDotState(
     dashboardCardBaseDisplayState({ dotState, workingMode, unseen })
   )
+  const { sleeping: _previousSleeping, ...baseCard } = card
   const nextCard: DashboardCard = {
-    ...card,
+    ...baseCard,
+    ...(sleeping ? { sleeping: true, ptyId: null } : {}),
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
     ...(event.lastAssistantMessage !== undefined

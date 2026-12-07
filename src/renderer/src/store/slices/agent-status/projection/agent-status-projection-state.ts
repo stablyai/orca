@@ -37,7 +37,9 @@ export class AgentStatusProjectionState {
   activeDashboardOwners: Set<string> | null = new Set<string>()
   readonly countedRows = new Map<string, CountedRow>()
   readonly countsByWorktree = new Map<string, DashboardCounts>()
+  readonly awakeCountsByWorktree = new Map<string, DashboardCounts>()
   dashboardTotals: DashboardCounts = EMPTY_COUNTS
+  dashboardAwakeTotals: DashboardCounts = EMPTY_COUNTS
   readonly listeners = new Map<string, Set<() => void>>()
   readonly changedKeys = new Set<string>()
   fullResync = false

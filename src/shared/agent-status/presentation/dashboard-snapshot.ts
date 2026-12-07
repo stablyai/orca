@@ -135,6 +135,8 @@ export type DashboardCard = {
   askSummary?: string
   /** Resolve conversation names like sidebar rows; omit unusable status-only titles. */
   conversationName?: string
+  /** True when this pane carries Orca's recorded sleep state; optional for older preloads. */
+  sleeping?: boolean
   /** Carry main-renderer-owned host input facts to the pop-out; null when no live PTY exists. */
   terminalInput?: DashboardCardTerminalInput
 }
@@ -176,6 +178,7 @@ export type DashboardSnapshot = {
   /** Include active map workspaces without cards; optional for older preload producers. */
   workspaces?: DashboardWorkspace[]
   showIdle?: boolean
+  showSleeping?: boolean
   /** Store-derived filters keep zero-card projects/statuses selectable; optional for older preloads. */
   filterOptions?: DashboardFilterOptions
   /** Launch choices resolved on each workspace's execution host. */

@@ -22,6 +22,47 @@ import type { ProjectionRows } from './agent-status-projection-rows'
 
 const EMPTY_ACTIVE_OWNERS: ReadonlySet<string> = new Set()
 
+function stageBucketTotals(
+  existingByWorktree: ReadonlyMap<string, DashboardCounts>,
+  ownerUpdates: ReadonlyMap<string, Record<DashboardBucket, number>>,
+  currentTotals: DashboardCounts,
+  previousActiveOwners: ReadonlySet<string>,
+  nextActiveOwners: ReadonlySet<string>
+): Record<DashboardBucket, number> {
+  const totals = { ...currentTotals }
+  const adjustTotals = (counts: DashboardCounts, delta: number) => {
+    for (const name of ['attention', 'working', 'done', 'idle'] as const) {
+      totals[name] += counts[name] * delta
+    }
+  }
+  for (const [owner, counts] of ownerUpdates) {
+    if (previousActiveOwners.has(owner)) {
+      adjustTotals(existingByWorktree.get(owner) ?? EMPTY_COUNTS, -1)
+      adjustTotals(counts, 1)
+    }
+  }
+  if (nextActiveOwners !== previousActiveOwners) {
+    for (const [owner, existingCounts] of existingByWorktree) {
+      const wasActive = previousActiveOwners.has(owner)
+      const isActive = nextActiveOwners.has(owner)
+      if (wasActive !== isActive) {
+        adjustTotals(ownerUpdates.get(owner) ?? existingCounts, isActive ? 1 : -1)
+      }
+    }
+    for (const [owner, counts] of ownerUpdates) {
+      if (existingByWorktree.has(owner)) {
+        continue
+      }
+      const wasActive = previousActiveOwners.has(owner)
+      const isActive = nextActiveOwners.has(owner)
+      if (wasActive !== isActive) {
+        adjustTotals(counts, isActive ? 1 : -1)
+      }
+    }
+  }
+  return totals
+}
+
 export function stageProjectionCounts(
   data: AgentStatusProjectionState,
   state: AppState,
@@ -62,15 +103,25 @@ export function stageProjectionCounts(
     selectFolderWorkspaces(previous) === selectFolderWorkspaces(state)
   const countUpdates = new Map<string, CountedRow | undefined>()
   const ownerCounts = new Map<string, Record<DashboardBucket, number>>()
-  const adjust = (row: CountedRow, delta: number) => {
-    let counts = ownerCounts.get(row.owner)
+  const ownerAwakeCounts = new Map<string, Record<DashboardBucket, number>>()
+  const adjustBucket = (
+    target: Map<string, Record<DashboardBucket, number>>,
+    existing: ReadonlyMap<string, DashboardCounts>,
+    owner: string,
+    bucket: DashboardBucket,
+    delta: number
+  ) => {
+    let counts = target.get(owner)
     if (!counts) {
-      ownerCounts.set(
-        row.owner,
-        (counts = { ...(data.countsByWorktree.get(row.owner) ?? EMPTY_COUNTS) })
-      )
+      target.set(owner, (counts = { ...(existing.get(owner) ?? EMPTY_COUNTS) }))
     }
-    counts[row.bucket] += delta
+    counts[bucket] += delta
+  }
+  const adjust = (row: CountedRow, delta: number) => {
+    adjustBucket(ownerCounts, data.countsByWorktree, row.owner, row.bucket, delta)
+    if (!row.sleeping) {
+      adjustBucket(ownerAwakeCounts, data.awakeCountsByWorktree, row.owner, row.bucket, delta)
+    }
   }
   if (countRows.size > 0) {
     const turnRecords = readAgentRowTurnRecords(state)
@@ -82,10 +133,15 @@ export function stageProjectionCounts(
         row && owner && row.rowSource !== 'subagent'
           ? {
               owner,
-              bucket: dashboardRowBucketProjection(row, turnRecords).bucket
+              bucket: dashboardRowBucketProjection(row, turnRecords).bucket,
+              sleeping: row.entry.paneSleep !== undefined
             }
           : undefined
-      if (before?.owner === after?.owner && before?.bucket === after?.bucket) {
+      if (
+        before?.owner === after?.owner &&
+        before?.bucket === after?.bucket &&
+        before?.sleeping === after?.sleeping
+      ) {
         continue
       }
       if (before) {
@@ -116,37 +172,20 @@ export function stageProjectionCounts(
     ownersUnchanged && data.activeDashboardOwners !== null
       ? data.activeDashboardOwners
       : collectActiveDashboardOwnerIds(state)
-  const totals = { ...data.dashboardTotals }
-  const adjustTotals = (counts: DashboardCounts, delta: number) => {
-    for (const name of ['attention', 'working', 'done', 'idle'] as const) {
-      totals[name] += counts[name] * delta
-    }
-  }
-  for (const [owner, counts] of ownerCounts) {
-    if (previousActiveOwners.has(owner)) {
-      adjustTotals(data.countsByWorktree.get(owner) ?? EMPTY_COUNTS, -1)
-      adjustTotals(counts, 1)
-    }
-  }
-  if (nextActiveOwners !== previousActiveOwners) {
-    for (const [owner, existingCounts] of data.countsByWorktree) {
-      const wasActive = previousActiveOwners.has(owner)
-      const isActive = nextActiveOwners.has(owner)
-      if (wasActive !== isActive) {
-        adjustTotals(ownerCounts.get(owner) ?? existingCounts, isActive ? 1 : -1)
-      }
-    }
-    for (const [owner, counts] of ownerCounts) {
-      if (data.countsByWorktree.has(owner)) {
-        continue
-      }
-      const wasActive = previousActiveOwners.has(owner)
-      const isActive = nextActiveOwners.has(owner)
-      if (wasActive !== isActive) {
-        adjustTotals(counts, isActive ? 1 : -1)
-      }
-    }
-  }
+  const totals = stageBucketTotals(
+    data.countsByWorktree,
+    ownerCounts,
+    data.dashboardTotals,
+    previousActiveOwners,
+    nextActiveOwners
+  )
+  const awakeTotals = stageBucketTotals(
+    data.awakeCountsByWorktree,
+    ownerAwakeCounts,
+    data.dashboardAwakeTotals,
+    previousActiveOwners,
+    nextActiveOwners
+  )
   return () => {
     data.activeDashboardOwners = nextActiveOwners
     for (const [key, row] of countUpdates) {
@@ -163,8 +202,22 @@ export function stageProjectionCounts(
         data.countsByWorktree.delete(owner)
       }
     }
-    if (!equal(totals, data.dashboardTotals)) {
+    for (const [owner, counts] of ownerAwakeCounts) {
+      if (Object.values(counts).some(Boolean)) {
+        data.awakeCountsByWorktree.set(owner, counts)
+      } else {
+        data.awakeCountsByWorktree.delete(owner)
+      }
+    }
+    const totalsChanged = !equal(totals, data.dashboardTotals)
+    const awakeTotalsChanged = !equal(awakeTotals, data.dashboardAwakeTotals)
+    if (totalsChanged) {
       data.dashboardTotals = totals
+    }
+    if (awakeTotalsChanged) {
+      data.dashboardAwakeTotals = awakeTotals
+    }
+    if (totalsChanged || awakeTotalsChanged) {
       data.notices.add('dashboard-counts')
     }
   }

@@ -18,16 +18,29 @@ const countInputsChanged = (a: DashboardCard, b: DashboardCard) =>
 
 export function createDashboardBoardProjection() {
   let previous:
-    | { cards: DashboardCard[]; showIdle: boolean; query: string; filters: DashboardFilters }
+    | {
+        cards: DashboardCard[]
+        showIdle: boolean
+        showSleeping: boolean
+        query: string
+        filters: DashboardFilters
+      }
     | undefined
   let visibleCards: DashboardCard[] = []
   let lanes: Record<DashboardBucket, DashboardLane>
   let timestampIndex = -1
-  return (cards: DashboardCard[], showIdle: boolean, search: string, filters: DashboardFilters) => {
+  return (
+    cards: DashboardCard[],
+    showIdle: boolean,
+    showSleeping: boolean,
+    search: string,
+    filters: DashboardFilters
+  ) => {
     const query = search.trim().toLowerCase()
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
-    const visible = (card: DashboardCard) => showIdle || card.bucket !== 'idle'
+    const visible = (card: DashboardCard) =>
+      (showIdle || card.bucket !== 'idle') && (showSleeping || card.sleeping !== true)
     const matches = (card: DashboardCard) =>
       visible(card) && matchesDashboardCard(card, query, filters)
     // Keep a known timestamp across local changes until its own card loses it.
@@ -45,6 +58,7 @@ export function createDashboardBoardProjection() {
       !before ||
       !changed ||
       before.showIdle !== showIdle ||
+      before.showSleeping !== showSleeping ||
       changed.some((index) => {
         const a = cards[index],
           b = before.cards[index]
@@ -57,6 +71,7 @@ export function createDashboardBoardProjection() {
       !before ||
       !changed ||
       before.showIdle !== showIdle ||
+      before.showSleeping !== showSleeping ||
       before.query !== query ||
       before.filters !== filters ||
       changed.some((index) => {
@@ -116,7 +131,7 @@ export function createDashboardBoardProjection() {
         idle: lane('idle')
       }
     }
-    previous = { cards, showIdle, query, filters }
+    previous = { cards, showIdle, showSleeping, query, filters }
     return { lanes: lanes!, visibleCards, hasRelativeTimestamps: timestampIndex !== -1 }
   }
 }

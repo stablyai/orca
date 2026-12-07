@@ -16,6 +16,7 @@ export function captureProjectionState(
     ? new Set(data.activeDashboardOwners)
     : null
   captured.dashboardTotals = data.dashboardTotals
+  captured.dashboardAwakeTotals = data.dashboardAwakeTotals
   captured.inputs = data.inputs
   captured.remoteRows = data.remoteRows
   captured.activeAgentCount = data.activeAgentCount
@@ -46,6 +47,9 @@ export function captureProjectionState(
   }
   for (const [key, value] of data.countsByWorktree) {
     captured.countsByWorktree.set(key, value)
+  }
+  for (const [key, value] of data.awakeCountsByWorktree) {
+    captured.awakeCountsByWorktree.set(key, value)
   }
   for (const [key, value] of data.mobileOwners) {
     captured.mobileOwners.set(key, value)

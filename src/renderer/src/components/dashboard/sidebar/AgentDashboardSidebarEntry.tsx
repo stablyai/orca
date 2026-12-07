@@ -67,8 +67,11 @@ function DashboardBucketCounts({
 
 export default function AgentDashboardSidebarEntry(): React.JSX.Element {
   const t = useTranslate()
-  const dashboardBucketCounts = useAgentBucketCounts()
   const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
+  const showSleeping = useAppStore(
+    (s) => s.settings?.experimentalAgentDashboardShowSleeping === true
+  )
+  const dashboardBucketCounts = useAgentBucketCounts(showSleeping)
   const openAsPopout = useAppStore((s) => resolveAgentDashboardMode(s.settings) === 'popout')
   const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)

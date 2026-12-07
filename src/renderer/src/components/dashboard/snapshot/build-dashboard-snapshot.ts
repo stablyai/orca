@@ -107,7 +107,6 @@ export function buildDashboardSnapshot(
     options.includeCardDetails === false ? undefined : []
   let repoIconsByRepoId: Record<string, RepoIcon | null> = {}
   const includeCardDetails = options.includeCardDetails !== false
-  const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
   const activeWorktrees =
     dirtyWorktrees && reuse
       ? reuse.activeWorktrees
@@ -299,7 +298,8 @@ export function buildDashboardSnapshot(
     ...(workspaces
       ? { workspaces: (dirtyWorktrees ? reuse?.snapshot?.workspaces : undefined) ?? workspaces }
       : {}),
-    showIdle,
+    showIdle: state.settings?.experimentalAgentDashboardShowIdle === true,
+    showSleeping: state.settings?.experimentalAgentDashboardShowSleeping === true,
     filterOptions,
     repoIconsByRepoId
   }

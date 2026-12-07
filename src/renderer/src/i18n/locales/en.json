@@ -25847,7 +25847,9 @@
     "close": "Close dashboard",
     "settings": {
       "showIdle": "Show idle agents",
-      "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
+      "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default.",
+      "showSleeping": "Show sleeping tabs",
+      "showSleepingCopy": "Include agents whose terminal tabs are asleep. Hidden by default."
     },
     "settingsTooltip": "Board settings",
     "card": {

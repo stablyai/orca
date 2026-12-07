@@ -29,6 +29,9 @@ export function AgentDashboardSettingsMenu({
   const t = useTranslate()
   const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
   const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
+  const showSleeping = useAppStore(
+    (s) => s.settings?.experimentalAgentDashboardShowSleeping === true
+  )
   const updateSettings = useAppStore((s) => s.updateSettings)
 
   const handleModeChange = (next: AgentDashboardMode): void => {
@@ -130,6 +133,28 @@ export function AgentDashboardSettingsMenu({
               })
             }}
             aria-label={t('dashboardPopout.settings.showIdle', 'Show idle agents')}
+          />
+        </div>
+        <div className="flex items-start justify-between gap-3 rounded-md px-1.5 py-1.5">
+          <span className="min-w-0 space-y-0.5">
+            <span className="block text-[12px] font-medium leading-4 text-foreground">
+              {t('dashboardPopout.settings.showSleeping', 'Show sleeping tabs')}
+            </span>
+            <span className="block text-[11px] leading-4 text-muted-foreground">
+              {t(
+                'dashboardPopout.settings.showSleepingCopy',
+                'Include agents whose terminal tabs are asleep. Hidden by default.'
+              )}
+            </span>
+          </span>
+          <Switch
+            checked={showSleeping}
+            onCheckedChange={() => {
+              void updateSettings({
+                experimentalAgentDashboardShowSleeping: !showSleeping
+              })
+            }}
+            aria-label={t('dashboardPopout.settings.showSleeping', 'Show sleeping tabs')}
           />
         </div>
       </DropdownMenuContent>

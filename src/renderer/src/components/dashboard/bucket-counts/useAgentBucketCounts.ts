@@ -4,9 +4,9 @@ import { useAgentPresentation } from '../../sidebar/workspace-card/activity/useW
 
 export type AgentBucketCounts = Readonly<Record<DashboardBucket, number>>
 
-export function useAgentBucketCounts(): AgentBucketCounts {
+export function useAgentBucketCounts(includeSleeping = false): AgentBucketCounts {
   return useAgentPresentation(
     'dashboard-counts',
-    useCallback((projection) => projection.dashboardCounts(), [])
+    useCallback((projection) => projection.dashboardCounts({ includeSleeping }), [includeSleeping])
   )
 }

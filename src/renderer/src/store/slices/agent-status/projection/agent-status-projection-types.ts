@@ -52,7 +52,7 @@ export const EMPTY_COUNTS: DashboardCounts = Object.freeze({
   idle: 0
 })
 
-export type CountedRow = { owner: string; bucket: DashboardBucket }
+export type CountedRow = { owner: string; bucket: DashboardBucket; sleeping: boolean }
 
 export type Candidate = { rank: number; updatedAt: number; dead: boolean }
 

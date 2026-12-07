@@ -201,7 +201,8 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
               changes.some(
                 ({ previous, current }) =>
                   previous?.terminalResumeEligible === false ||
-                  current?.terminalResumeEligible === false
+                  current?.terminalResumeEligible === false ||
+                  Boolean(previous?.paneSleep) !== Boolean(current?.paneSleep)
               )
             ) {
               publishThrottled()
