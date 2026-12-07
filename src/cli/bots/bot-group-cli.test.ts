@@ -161,4 +161,16 @@ describe('orca group model', () => {
       'Pass --bot <name|id> or --all'
     )
   })
+
+  it('rejects empty values for --bot, --model, and --thread flags', async () => {
+    await expect(
+      GROUP_HANDLERS['group model'](makeContext({ group: 'eng', thread: '' }, {}).context)
+    ).rejects.toThrow('Missing value for --thread')
+    await expect(
+      GROUP_HANDLERS['group model'](makeContext({ group: 'eng', bot: '' }, {}).context)
+    ).rejects.toThrow('Missing value for --bot')
+    await expect(
+      GROUP_HANDLERS['group model'](makeContext({ group: 'eng', model: '' }, {}).context)
+    ).rejects.toThrow('Missing value for --model')
+  })
 })

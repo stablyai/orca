@@ -1,9 +1,16 @@
 // Helpers and RPC writer for the group chat per-bot model picker.
+import { translate } from '@/i18n/i18n'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
+import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupMember } from '../../../../shared/bots/bot-group'
-import type { BotGroupSetModelResult } from '../../../../shared/bots/bot-group-model-types'
+import type {
+  BotGroupMemberModelInfo,
+  BotGroupModelsResult,
+  BotGroupSetModelResult,
+  BotModelSource
+} from '../../../../shared/bots/bot-group-model-types'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -25,6 +32,29 @@ export type BotGroupModelEntry = {
   bot: Bot
   member: BotGroupMember
   session?: BotGroupModelSession
+  /** Resolved non-override model source from `bots.groups.models` or tests/fixtures. */
+  defaultSource?: BotModelSource
+}
+
+export function resolvedDefaultSourceOf(
+  info: Pick<BotGroupMemberModelInfo, 'source' | 'botModel'>
+): BotModelSource {
+  if (info.source === 'bot' || (info.source === 'group' && info.botModel !== null)) {
+    return 'bot'
+  }
+  return info.source === 'agent-default' ? 'agent-default' : 'default'
+}
+
+export async function readBotGroupDefaultSources(args: {
+  host: BotOnHost
+  groupId: string
+  threadId: string | undefined
+}): Promise<ReadonlyMap<string, BotModelSource>> {
+  const result = await callBotRpc<BotGroupModelsResult>(args.host, 'bots.groups.models', {
+    groupId: args.groupId,
+    ...(args.threadId ? { threadId: args.threadId } : {})
+  })
+  return new Map(result.members.map((member) => [member.botId, resolvedDefaultSourceOf(member)]))
 }
 
 export function modelDescriptorOf(
@@ -105,13 +135,109 @@ export function summarizeBotGroupModelTrigger(
   return { modelLabel, optionsLabel, tooltipLabel, accessibleName }
 }
 
+export type WriteBotGroupModelOverrideResult = {
+  /** Resolved source returned by the host after applying or resetting the override. */
+  source?: BotModelSource
+  /** Explicit notice shown when a legacy host accepted a session-only fallback instead of saving a group override. */
+  fallbackNotice?: string
+}
+
+export function mergeScopedDefaultSources(
+  current: ReadonlyMap<string, BotModelSource>,
+  roomScope: string,
+  sources: ReadonlyMap<string, BotModelSource>
+): ReadonlyMap<string, BotModelSource> {
+  const next = new Map(current)
+  for (const [botId, source] of sources) {
+    next.set(`${roomScope}:${botId}`, source)
+  }
+  return next
+}
+
+export function focusPopoverSearchInput(event: Event): void {
+  const content = event.currentTarget
+  if (!(content instanceof HTMLElement)) {
+    return
+  }
+  const search = content.querySelector<HTMLElement>('[cmdk-input]')
+  if (search) {
+    event.preventDefault()
+    search.focus({ preventScroll: true })
+  }
+}
+
+export function togglePendingOptionKey(
+  current: ReadonlySet<string>,
+  optionKey: string,
+  pick: unknown
+): ReadonlySet<string> {
+  const next = new Set(current)
+  if (pick === null) {
+    next.delete(optionKey)
+  } else {
+    next.add(optionKey)
+  }
+  return next
+}
+
+export function activePendingOptionIdsOf(
+  pendingOptionKeys: ReadonlySet<string>,
+  activeSessionId: string
+): ReadonlySet<string> {
+  const prefix = `${activeSessionId}:`
+  const ids = new Set<string>()
+  for (const key of pendingOptionKeys) {
+    if (key.startsWith(prefix)) {
+      ids.add(key.slice(prefix.length))
+    }
+  }
+  return ids
+}
+
+export async function runBotGroupModelWrite(args: {
+  group: BotGroup
+  threadId: string | undefined
+  entry: BotGroupModelEntry
+  model: string | null
+  onGroupChange: (group: BotGroup) => void
+  onSetModelOverride?: (botId: string, model: string | null) => Promise<void>
+  onResetSource: (source: BotModelSource) => void
+  onNotice: (message: string) => void
+  onError: (error: unknown) => void
+  onSettled: () => void
+}): Promise<void> {
+  try {
+    if (args.onSetModelOverride) {
+      await args.onSetModelOverride(args.entry.bot.id, args.model)
+      return
+    }
+    const outcome = await writeBotGroupModelOverride({
+      group: args.group,
+      threadId: args.threadId,
+      entry: args.entry,
+      model: args.model,
+      onGroupChange: args.onGroupChange
+    })
+    if (outcome.source && args.model === null) {
+      args.onResetSource(outcome.source)
+    }
+    if (outcome.fallbackNotice) {
+      args.onNotice(outcome.fallbackNotice)
+    }
+  } catch (error) {
+    args.onError(error)
+  } finally {
+    args.onSettled()
+  }
+}
+
 export async function writeBotGroupModelOverride(args: {
   group: BotGroup
   threadId: string | undefined
   entry: BotGroupModelEntry
   model: string | null
   onGroupChange: (group: BotGroup) => void
-}): Promise<void> {
+}): Promise<WriteBotGroupModelOverrideResult> {
   try {
     const result = await callBotGroupRpc<BotGroupSetModelResult>(
       args.group,
@@ -124,15 +250,24 @@ export async function writeBotGroupModelOverride(args: {
       }
     )
     args.onGroupChange(result.group)
+    return { source: result.source }
   } catch (error) {
-    if (
-      args.model !== null &&
-      args.entry.session &&
-      error instanceof RuntimeRpcCallError &&
-      error.code === 'method_not_found'
-    ) {
-      await args.entry.session.optionSurface.setOption('model', args.model)
-      return
+    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+      if (args.model !== null && args.entry.session) {
+        await args.entry.session.optionSurface.setOption('model', args.model)
+        return {
+          fallbackNotice: translate(
+            'bots.groups.models.overrideFallbackNotice',
+            'Applied to this session only. Update Orca on this host to save per-group model overrides.'
+          )
+        }
+      }
+      throw new Error(
+        translate(
+          'bots.groups.models.needsHostUpdate',
+          'Update Orca on this host to manage per-group model overrides.'
+        )
+      )
     }
     throw error
   }

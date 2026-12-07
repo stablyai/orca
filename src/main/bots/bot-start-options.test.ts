@@ -81,6 +81,43 @@ describe('bot.json model config round-trip', () => {
       model: 'nvidia/nemotron-3.5-super-vl-120b'
     })
   })
+
+  it('preserves a bot.json-only model across rename/avatar rewrites and drops it on agent switch or explicit clear', async () => {
+    const folder = join(root, 'adrian')
+    const baseBot = makeBot({ id: 'bot-2', name: 'Adrian', folder: 'adrian', agent: 'opencode' })
+    await writeBotHome(fs, folder, baseBot)
+    await writeFile(
+      join(folder, 'bot.json'),
+      JSON.stringify({
+        id: 'bot-2',
+        name: 'Adrian',
+        agent: 'opencode',
+        model: 'kimi/kimi-k3.1-pro',
+        launchOptions: { effort: 'high' }
+      })
+    )
+
+    // Rename without bot.launch preserves the bot.json-only model and launchOptions.
+    await writeBotHome(fs, folder, { ...baseBot, name: 'Adrian V2', avatar: 'mascot:A1' })
+    await expect(readBotHomeLaunch(fs, folder)).resolves.toEqual({
+      model: 'kimi/kimi-k3.1-pro',
+      options: { effort: 'high' }
+    })
+
+    // Switching agents drops the previous agent's bot.json-only model.
+    await writeBotHome(fs, folder, { ...baseBot, name: 'Adrian V2', agent: 'codex' })
+    await expect(readBotHomeLaunch(fs, folder)).resolves.toBeUndefined()
+
+    // Explicit clear (`preserveFileLaunch: false`) removes a bot.json-only model.
+    await writeFile(
+      join(folder, 'bot.json'),
+      JSON.stringify({ id: 'bot-2', name: 'Adrian V2', agent: 'codex', model: 'gpt-5.4' })
+    )
+    await writeBotHome(fs, folder, { ...baseBot, name: 'Adrian V2', agent: 'codex' }, undefined, {
+      preserveFileLaunch: false
+    })
+    await expect(readBotHomeLaunch(fs, folder)).resolves.toBeUndefined()
+  })
 })
 
 describe('bot model inheritance precedence', () => {
@@ -175,6 +212,33 @@ describe('bot model inheritance precedence', () => {
       options: {},
       model: null,
       source: 'agent-default'
+    })
+  })
+
+  it('preserves bot.json launchOptions when a group override picks the same model and merges options on foreground starts', () => {
+    expect(
+      resolveBotModelSeed(settingsWithDefaults, makeBot(), {
+        modelOverride: 'file/bot-json-model',
+        botJsonLaunch: { model: 'file/bot-json-model', options: { effort: 'high' } },
+        inheritChatDefault: true
+      })
+    ).toEqual({
+      options: { model: 'file/bot-json-model', effort: 'high' },
+      model: 'file/bot-json-model',
+      source: 'group'
+    })
+
+    // Foreground start merges bot.launch.options over bot.json.launchOptions without inheriting user default model.
+    expect(
+      botStartOptions(
+        settingsWithDefaults,
+        makeBot({ launch: { options: { fastMode: 'true' } } }),
+        false,
+        { botJsonLaunch: { options: { effort: 'high', fastMode: 'false' } } }
+      )
+    ).toEqual({
+      effort: 'high',
+      fastMode: 'true'
     })
   })
 })

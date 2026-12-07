@@ -30563,7 +30563,9 @@
         "selectBot": "Select bot",
         "customOverrideDot": "Custom model",
         "resetToDefault": "Reset to default",
-        "unavailable": "Model options are not available yet."
+        "unavailable": "Model options are not available yet.",
+        "overrideFallbackNotice": "Applied to this session only. Update Orca on this host to save per-group model overrides.",
+        "needsHostUpdate": "Update Orca on this host to manage per-group model overrides."
       }
     },
     "google": {

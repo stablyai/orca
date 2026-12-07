@@ -5,7 +5,7 @@ import type {
   BotGroupSetModelResult
 } from '../../shared/bots/bot-group-model-types'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -78,11 +78,11 @@ export const GROUP_HANDLERS: Record<string, CommandHandler> = {
     if (!groupSelector) {
       throw new RuntimeClientError('invalid_argument', 'Missing <group> name or id')
     }
-    const botSelector = getOptionalStringFlag(flags, 'bot')
-    const model = getOptionalStringFlag(flags, 'model')
+    const botSelector = getPresentStringFlag(flags, 'bot')
+    const model = getPresentStringFlag(flags, 'model')
     const reset = flags.has('reset')
     const all = flags.has('all')
-    const threadId = getOptionalStringFlag(flags, 'thread')
+    const threadId = getPresentStringFlag(flags, 'thread')
     if (model && reset) {
       throw new RuntimeClientError('invalid_argument', 'Use either --model or --reset, not both')
     }

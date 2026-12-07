@@ -34,7 +34,7 @@ export const BotGroupMemberSchema = lazyZodSchema(() =>
     model: z
       .string()
       .min(1)
-      .max(512)
+      .max(256)
       .refine((value) => !value.includes('\0'))
       .optional()
       .catch(undefined)

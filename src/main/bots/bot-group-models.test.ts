@@ -9,13 +9,17 @@ import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW,
   hostTestAttachParams,
+  hostTestMessage,
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { readAgentSessionExecutionOptions } from '../../shared/agent-session/options/protocol/agent-session-execution-options'
+import { BotGroupSetModel, type BotGroup } from '../../shared/bots/bot-group'
+import { BotGroupMemberSchema } from '../../shared/bots/bot-group-record-schema'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotGroupRuntime } from './bot-group-runtime'
 import { keepSessionPicksOnBot } from './bot-session-option-picks'
@@ -39,7 +43,11 @@ describe('bot group per-bot model overrides', () => {
     }
   })
 
-  async function setupGroup() {
+  async function setupGroup(options?: {
+    settings?: Record<string, unknown>
+    adrianOptions?: Record<string, string>
+    pepeOptions?: Record<string, string>
+  }) {
     vi.useFakeTimers()
     vi.setSystemTime(HOST_TEST_NOW)
     rig = await createQueuedMessageTestRig()
@@ -63,7 +71,11 @@ describe('bot group per-bot model overrides', () => {
       folderWorkspaceId: 'fw-pepe'
     })
 
-    const attach = async (sessionId: string, workspaceId: string) => {
+    const attach = async (
+      sessionId: string,
+      workspaceId: string,
+      seededOptions?: Record<string, string>
+    ) => {
       const attached = await rig!.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -74,27 +86,29 @@ describe('bot group per-bot model overrides', () => {
             payloadFingerprint: ''
           },
           providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` },
-          location: { ...HOST_TEST_LOCATION, workspaceId, workspaceKind: 'folder' }
+          location: { ...HOST_TEST_LOCATION, workspaceId, workspaceKind: 'folder' },
+          ...(seededOptions ? { options: seededOptions } : {})
         })
       )
       expect(attached).toMatchObject({ ok: true })
     }
     const adrianSession = 'bot-group-member-adrian'
     const pepeSession = 'bot-group-member-pepe'
-    await attach(adrianSession, 'folder:fw-adrian')
-    await attach(pepeSession, 'folder:fw-pepe')
+    await attach(adrianSession, 'folder:fw-adrian', options?.adrianOptions)
+    await attach(pepeSession, 'folder:fw-pepe', options?.pepeOptions)
 
     const notifyBotGroupsChanged = vi.fn()
+    const currentSettings = options?.settings ?? {
+      nativeChatSessionOptions: {
+        codex: { model: 'gpt-5.3-codex' }
+      }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double provides the exact OrcaRuntimeService methods exercised by BotGroupRuntime.models and setModel.
     const runtime = {
       getOrchestrationDb: () => db!,
       ensureStructuredAgentSessionHost: async () => rig!.host,
       requireStore: () => ({
-        getSettings: () => ({
-          nativeChatSessionOptions: {
-            codex: { model: 'gpt-5.3-codex' }
-          }
-        })
+        getSettings: () => currentSettings
       }),
       bots: {
         enabled: () => true,
@@ -125,7 +139,10 @@ describe('bot group per-bot model overrides', () => {
 
   it('sets per-bot model overrides on existing sessions, persists them without bumping revision, and resets to inherited defaults', async () => {
     const { groups, adrian, pepe, adrianSession, pepeSession, notifyBotGroupsChanged } =
-      await setupGroup()
+      await setupGroup({
+        adrianOptions: { model: 'gpt-5.4' },
+        pepeOptions: { model: 'gpt-5.3-codex' }
+      })
 
     const initial = await groups.models({ groupId: 'group-1' })
     expect(initial.members).toEqual([
@@ -154,7 +171,7 @@ describe('bot group per-bot model overrides', () => {
     expect(setRes.source).toBe('group')
     expect(groups.store.get('group-1').revision).toBe(1)
     expect(rig!.store.getRecord(pepeSession)?.options?.model).toBe('o3-pro')
-    expect(rig!.store.getRecord(adrianSession)?.options?.model).toBeUndefined()
+    expect(rig!.store.getRecord(adrianSession)?.options?.model).toBe('gpt-5.4')
     expect(notifyBotGroupsChanged).toHaveBeenCalledWith(['group-1'])
 
     // Reset Pepe back to inherited default restores the user's chat default on the session.
@@ -167,6 +184,84 @@ describe('bot group per-bot model overrides', () => {
     expect(resetRes.effectiveModel).toBe('gpt-5.3-codex')
     expect(resetRes.source).toBe('default')
     expect(rig!.store.getRecord(pepeSession)?.options?.model).toBe('gpt-5.3-codex')
+  })
+
+  it('clears the saved model key on reset to agent default so later sends remain valid', async () => {
+    const { groups, pepe, pepeSession } = await setupGroup({
+      settings: {},
+      pepeOptions: { model: 'o3-pro', effort: 'high' }
+    })
+
+    const resetRes = await groups.setModel({
+      groupId: 'group-1',
+      botId: pepe.id,
+      model: null
+    })
+    expect(resetRes.member.model).toBeUndefined()
+    expect(resetRes.effectiveModel).toBeNull()
+    expect(resetRes.source).toBe('agent-default')
+
+    const savedOptions = rig!.store.getRecord(pepeSession)?.options
+    expect(savedOptions).toEqual({ effort: 'high' })
+    expect(savedOptions && 'model' in savedOptions).toBe(false)
+    expect(readAgentSessionExecutionOptions(savedOptions)).toEqual({ effort: 'high' })
+
+    const fence = rig!.store.getRecord(pepeSession)!.lease.runtimeFence
+    const body = hostTestMessage('ping')
+    const sent = await rig!.host.send(QUEUED_RIG_CALLER, {
+      envelope: {
+        sessionId: pepeSession,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: fence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.send',
+          sessionId: pepeSession,
+          fields: { body }
+        })
+      },
+      body
+    })
+    expect(sent).toMatchObject({ ok: true })
+  })
+
+  it('reports agent-default for existing sessions without a saved model even after a user default is configured', async () => {
+    const { groups, pepe, pepeSession } = await setupGroup({
+      adrianOptions: { model: 'gpt-5.4' }
+    })
+
+    const listed = await groups.models({ groupId: 'group-1' })
+    const pepeInfo = listed.members.find((member) => member.botId === pepe.id)
+    expect(pepeInfo).toMatchObject({
+      botId: pepe.id,
+      sessionModel: null,
+      effectiveModel: null,
+      source: 'agent-default'
+    })
+
+    // Explicitly resetting applies the newly configured user default to the session.
+    const resetRes = await groups.setModel({ groupId: 'group-1', botId: pepe.id, model: null })
+    expect(resetRes.effectiveModel).toBe('gpt-5.3-codex')
+    expect(resetRes.source).toBe('default')
+    expect(rig!.store.getRecord(pepeSession)?.options?.model).toBe('gpt-5.3-codex')
+  })
+
+  it('enforces the 256-character execution-option model limit on RPC input and stored members', () => {
+    const maxAllowed = 'm'.repeat(256)
+    const tooLong = 'm'.repeat(257)
+
+    expect(
+      BotGroupSetModel.safeParse({ groupId: 'g-1', botId: 'b-1', model: maxAllowed }).success
+    ).toBe(true)
+    expect(
+      BotGroupSetModel.safeParse({ groupId: 'g-1', botId: 'b-1', model: tooLong }).success
+    ).toBe(false)
+
+    expect(
+      BotGroupMemberSchema.parse({ botId: 'b-1', sessionId: 's-1', model: maxAllowed }).model
+    ).toBe(maxAllowed)
+    expect(
+      BotGroupMemberSchema.parse({ botId: 'b-1', sessionId: 's-1', model: tooLong }).model
+    ).toBeUndefined()
   })
 
   it('keeps group member session picks from mutating global bot.launch or chat defaults', async () => {

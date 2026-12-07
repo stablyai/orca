@@ -40,7 +40,6 @@ import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replaceme
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { botHomeFolder, localBotHomeFilesystem, readBotHomeLaunch } from './bot-home'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
@@ -235,17 +234,17 @@ export async function startBotSession(
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
-  const botJsonLaunch =
-    !input.modelOverride && !bot.launch?.model
-      ? await readBotHomeLaunch(localBotHomeFilesystem, botHomeFolder(bot))
-      : undefined
+  const host = botStructuredHost(runtime, input.refuseDuringShutdown)
+  const botJsonLaunch = !bot.launch?.model
+    ? await readBotHomeLaunch(localBotHomeFilesystem, botHomeFolder(bot))
+    : undefined
   const homeRecord =
     input.inheritChatDefault &&
     !input.modelOverride &&
     !bot.launch?.model &&
     !botJsonLaunch?.model &&
     bot.chatSessionId
-      ? getStructuredAgentSessionHost()?.deps.store.getRecord(bot.chatSessionId)
+      ? (await host()).deps.store.getRecord(bot.chatSessionId)
       : undefined
   const homeSessionModel =
     homeRecord?.provider === bot.agent ? homeRecord.options?.model : undefined
@@ -266,7 +265,6 @@ export async function startBotSession(
     ...launch,
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
   }
-  const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
     input.background ||

@@ -88,7 +88,7 @@ const BotGroupModelValue = lazyZodSchema(() =>
     .string()
     .trim()
     .min(1)
-    .max(512)
+    .max(256)
     .refine((value) => !value.includes('\0'), 'Invalid model')
 )
 

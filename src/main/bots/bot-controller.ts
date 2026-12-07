@@ -230,7 +230,9 @@ export class BotController {
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
       if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+        const folder = botHomeFolder(next, this.deps.botsRoot())
+        const options = { preserveFileLaunch: updates.launch === undefined }
+        await writeBotHome(this.deps.filesystem, folder, next, undefined, options)
       }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })

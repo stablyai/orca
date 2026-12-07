@@ -8,6 +8,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { cn } from '@/lib/class-names'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotModelSource } from '../../../../shared/bots/bot-group-model-types'
 import {
   sessionOptionDispatchUnconfirmed,
   type SessionOptionDescriptor,
@@ -20,10 +21,15 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { botErrorText } from './bot-presentation'
 import {
+  activePendingOptionIdsOf,
   extraOptionsOf,
+  focusPopoverSearchInput,
+  mergeScopedDefaultSources,
   modelDescriptorOf,
+  readBotGroupDefaultSources,
+  runBotGroupModelWrite,
   summarizeBotGroupModelTrigger,
-  writeBotGroupModelOverride,
+  togglePendingOptionKey,
   type BotGroupModelEntry,
   type BotGroupModelSession
 } from './bot-group-model-picker-state'
@@ -67,7 +73,11 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
     () => recipientId ?? entries[0]?.bot.id ?? null
   )
   const [savingBotId, setSavingBotId] = useState<string | null>(null)
-  const [pendingOptionIds, setPendingOptionIds] = useState<ReadonlySet<string>>(() => new Set())
+  const savingRef = useRef(false)
+  const [pendingOptionKeys, setPendingOptionKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [fetchedSources, setFetchedSources] = useState<ReadonlyMap<string, BotModelSource>>(
+    () => new Map()
+  )
   const focusReturn = useNativeChatPickerFocusReturn(focusComposer)
 
   const recipientEntry = useMemo(
@@ -86,17 +96,41 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
   const demandedRef = useRef<string | null>(null)
   const activeSession = activeEntry?.session
   const activeBotId = activeEntry?.bot.id ?? null
+  const activeSessionId = activeEntry?.member.sessionId ?? ''
+  const demandModelCatalog = activeSession?.optionSurface.demandModelCatalog
   useEffect(() => {
-    if (!open || !activeBotId) {
+    if (!open || !activeBotId || !activeSession || !demandModelCatalog) {
       demandedRef.current = null
       return
     }
-    const key = `${activeBotId}:${activeEntry?.member.sessionId ?? ''}`
+    const key = `${activeBotId}:${activeSessionId}`
     if (demandedRef.current !== key) {
       demandedRef.current = key
-      activeSession?.optionSurface.demandModelCatalog?.()
+      demandModelCatalog()
     }
-  }, [open, activeBotId, activeEntry?.member.sessionId, activeSession])
+  }, [open, activeBotId, activeSessionId, activeSession, demandModelCatalog])
+
+  const roomScope = `${group.id}:${threadId ?? ''}`
+  const groupHostId = group.hostId
+  const groupId = group.id
+  useEffect(() => {
+    if (!open || onSetModelOverride) {
+      return
+    }
+    let cancelled = false
+    void readBotGroupDefaultSources({ host: { hostId: groupHostId }, groupId, threadId })
+      .then((sources) => {
+        if (!cancelled) {
+          setFetchedSources((current) => mergeScopedDefaultSources(current, roomScope, sources))
+        }
+      })
+      .catch(() => {
+        // Older hosts without `bots.groups.models` fall back to `bot.launch` detection.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [groupHostId, groupId, onSetModelOverride, open, roomScope, threadId])
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -110,67 +144,76 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
 
   const writeModel = useCallback(
     async (entry: BotGroupModelEntry, model: string | null) => {
-      if (savingBotId !== null) {
+      if (savingRef.current) {
         return
       }
+      savingRef.current = true
       focusReturn.notePick()
       setSavingBotId(entry.bot.id)
-      try {
-        await (onSetModelOverride
-          ? onSetModelOverride(entry.bot.id, model)
-          : writeBotGroupModelOverride({ group, threadId, entry, model, onGroupChange }))
-      } catch (error) {
-        toast.error(botErrorText(error))
-      } finally {
-        setSavingBotId(null)
-      }
+      await runBotGroupModelWrite({
+        group,
+        threadId,
+        entry,
+        model,
+        onGroupChange,
+        onSetModelOverride,
+        onResetSource: (source) =>
+          setFetchedSources((current) =>
+            new Map(current).set(`${roomScope}:${entry.bot.id}`, source)
+          ),
+        onNotice: (message) => toast.warning(message),
+        onError: (error) => toast.error(botErrorText(error)),
+        onSettled: () => {
+          savingRef.current = false
+          setSavingBotId(null)
+        }
+      })
     },
-    [focusReturn, group, onGroupChange, onSetModelOverride, savingBotId, threadId]
+    [focusReturn, group, onGroupChange, onSetModelOverride, roomScope, threadId]
   )
 
   const markPending = useCallback(
-    (id: string) => (pick: unknown) =>
-      setPendingOptionIds((current) => {
-        const next = new Set(current)
-        if (pick === null) {
-          next.delete(id)
-        } else {
-          next.add(id)
-        }
-        return next
-      }),
+    (optionKey: string) => (pick: unknown) =>
+      setPendingOptionKeys((current) => togglePendingOptionKey(current, optionKey, pick)),
     []
   )
 
   const handleSetExtraOption = useCallback(
     (entry: BotGroupModelEntry, descriptor: SessionOptionDescriptor, value: SessionOptionValue) => {
       const surface = entry.session?.optionSurface
-      if (!surface || pendingOptionIds.has(descriptor.id)) {
+      const optionKey = `${entry.member.sessionId}:${descriptor.id}`
+      if (!surface || pendingOptionKeys.has(optionKey)) {
         return
       }
       focusReturn.notePick()
-      runSessionOptionSurfaceCall({ id: descriptor.id, value }, markPending(descriptor.id), () =>
+      runSessionOptionSurfaceCall({ id: descriptor.id, value }, markPending(optionKey), () =>
         surface.setOption(descriptor.id, value)
       )
     },
-    [focusReturn, markPending, pendingOptionIds]
+    [focusReturn, markPending, pendingOptionKeys]
   )
 
   const handleAction = useCallback(
     (entry: BotGroupModelEntry, descriptor: SessionOptionDescriptor) => {
       const surface = entry.session?.optionSurface
-      if (!surface || pendingOptionIds.has(descriptor.id)) {
+      const optionKey = `${entry.member.sessionId}:${descriptor.id}`
+      if (!surface || pendingOptionKeys.has(optionKey)) {
         return
       }
       if (descriptor.action?.type !== 'agent-picker') {
         focusReturn.notePick()
       }
       setOpen(false)
-      runSessionOptionSurfaceCall({ id: descriptor.id }, markPending(descriptor.id), () =>
+      runSessionOptionSurfaceCall({ id: descriptor.id }, markPending(optionKey), () =>
         surface.invokeAction(descriptor.id)
       )
     },
-    [focusReturn, markPending, pendingOptionIds]
+    [focusReturn, markPending, pendingOptionKeys]
+  )
+
+  const activePendingOptionIds = useMemo(
+    () => activePendingOptionIdsOf(pendingOptionKeys, activeSessionId),
+    [activeSessionId, pendingOptionKeys]
   )
 
   if (entries.length === 0 || !activeEntry) {
@@ -191,17 +234,22 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
 
   const activeModel = modelDescriptorOf(activeEntry)
   const activeOptions = extraOptionsOf(activeEntry)
-  const activeBusy = savingBotId === activeEntry.bot.id
+  const activeBusy = savingBotId !== null
   const activeModelReason = activeModel
     ? nativeChatSessionOptionDisabledReason(activeModel.disabledReason, say)
     : null
   const activeCurrentValue =
     activeModel?.kind.type === 'select'
-      ? (activeModel.fallbackModel ?? activeModel.kind.currentValue)
+      ? activeModel.kind.currentValue
       : (activeEntry.member.model ?? activeEntry.bot.launch?.model ?? '')
-  const sourceLabel = activeEntry.bot.launch?.model
-    ? t('bots.groups.models.sourceBot', 'Bot default')
-    : t('bots.groups.models.sourceInherited', 'Inherited default')
+  const resolvedDefaultSource =
+    activeEntry.defaultSource ??
+    fetchedSources.get(`${roomScope}:${activeEntry.bot.id}`) ??
+    (activeEntry.bot.launch?.model ? 'bot' : 'default')
+  const sourceLabel =
+    resolvedDefaultSource === 'bot'
+      ? t('bots.groups.models.sourceBot', 'Bot default')
+      : t('bots.groups.models.sourceInherited', 'Inherited default')
   const dispatched = Boolean(
     recipientModel &&
     (sessionOptionDispatchUnconfirmed(recipientModel) ||
@@ -232,17 +280,7 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
           side="top"
           collisionPadding={8}
           className="flex w-96 max-w-(--radix-popover-content-available-width) flex-col"
-          onOpenAutoFocus={(event) => {
-            const content = event.currentTarget
-            if (!(content instanceof HTMLElement)) {
-              return
-            }
-            const search = content.querySelector<HTMLElement>('[cmdk-input]')
-            if (search) {
-              event.preventDefault()
-              search.focus({ preventScroll: true })
-            }
-          }}
+          onOpenAutoFocus={focusPopoverSearchInput}
           onInteractOutside={focusReturn.onInteractOutside}
           onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           onKeyDown={(event) => {
@@ -320,8 +358,13 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
           </div>
           {activeModel && activeModel.kind.type === 'select' && !activeModel.action ? (
             <NativeChatModelCombobox
+              key={activeEntry.member.sessionId}
               choices={activeModel.kind.choices}
               currentValue={activeCurrentValue}
+              allowSelectCurrent={
+                activeEntry.member.model !== activeCurrentValue ||
+                activeModel.valueSource !== 'applied'
+              }
               readOnly={!activeModel.settable}
               readOnlyReason={activeModelReason}
               busy={activeBusy}
@@ -355,9 +398,10 @@ export const BotGroupModelPicker = memo(function BotGroupModelPicker({
           )}
           {activeOptions.length > 0 ? (
             <NativeChatSessionOptionRows
+              key={activeEntry.member.sessionId}
               options={activeOptions}
               shownReason={activeModel?.settable === false ? activeModelReason : null}
-              pendingIds={pendingOptionIds}
+              pendingIds={activePendingOptionIds}
               onSet={(descriptor, value) => handleSetExtraOption(activeEntry, descriptor, value)}
               onAction={(descriptor) => handleAction(activeEntry, descriptor)}
             />

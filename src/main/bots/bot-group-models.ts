@@ -101,10 +101,13 @@ export async function listBotGroupModels(
       ...(homeSessionModel ? { homeSessionModel } : {}),
       inheritChatDefault: true
     })
-    const sessionModel = host.deps.store.getRecord(member.sessionId)?.options?.model?.trim() || null
+    const sessionRecord = host.deps.store.getRecord(member.sessionId)
+    const sessionModel = sessionRecord?.options?.model?.trim() || null
     const overrideModel = member.model ?? null
     const hasSessionDivergence =
       !overrideModel && sessionModel !== null && sessionModel !== resolved.model
+    // Existing sessions without a saved model start on the agent's own default rather than re-reading new defaults.
+    const existingWithoutModel = sessionRecord !== undefined && sessionModel === null
     members.push({
       botId: bot.id,
       botName: bot.name,
@@ -113,8 +116,12 @@ export async function listBotGroupModels(
       overrideModel,
       botModel,
       sessionModel,
-      effectiveModel: sessionModel ?? resolved.model,
-      source: hasSessionDivergence ? 'group' : resolved.source
+      effectiveModel: existingWithoutModel ? null : (sessionModel ?? resolved.model),
+      source: existingWithoutModel
+        ? 'agent-default'
+        : hasSessionDivergence
+          ? 'group'
+          : resolved.source
     })
   }
   return {
@@ -183,27 +190,43 @@ export function setBotGroupMemberModel(
       ...(homeSessionModel ? { homeSessionModel } : {}),
       inheritChatDefault: true
     })
-    const sessionValue = target.model ?? ''
-    const record = host.deps.store.requireWritableRecord(member.sessionId)
-    const outcome = await host.setOption(
-      { callerKey: `bot-group-model:${input.threadId ?? input.groupId}:${member.botId}` },
-      {
-        envelope: {
-          sessionId: member.sessionId,
-          clientOperationId: mintAgentSessionOperationId(Date.now()),
-          expectedRuntimeFence: record.lease.runtimeFence,
-          payloadFingerprint: computeAgentSessionPayloadFingerprint({
-            method: 'agentSession.setOption',
+    if (target.model !== null) {
+      const record = host.deps.store.requireWritableRecord(member.sessionId)
+      const outcome = await host.setOption(
+        { callerKey: `bot-group-model:${input.threadId ?? input.groupId}:${member.botId}` },
+        {
+          envelope: {
             sessionId: member.sessionId,
-            fields: { key: 'model', value: sessionValue }
-          })
-        },
-        key: 'model',
-        value: sessionValue
+            clientOperationId: mintAgentSessionOperationId(Date.now()),
+            expectedRuntimeFence: record.lease.runtimeFence,
+            payloadFingerprint: computeAgentSessionPayloadFingerprint({
+              method: 'agentSession.setOption',
+              sessionId: member.sessionId,
+              fields: { key: 'model', value: target.model }
+            })
+          },
+          key: 'model',
+          value: target.model
+        }
+      )
+      if (!outcome.ok) {
+        throw new Error(outcome.refusal.message)
       }
-    )
-    if (!outcome.ok) {
-      throw new Error(outcome.refusal.message)
+    } else {
+      await host.serialize(member.sessionId, async () => {
+        const record = host.deps.store.requireWritableRecord(member.sessionId)
+        if (!record.options || !('model' in record.options)) {
+          return
+        }
+        const { model: _clearedModel, ...rest } = record.options
+        await host.deps.store.replaceSessionOptions({
+          sessionId: member.sessionId,
+          fence: record.lease.runtimeFence,
+          options: rest,
+          now: Date.now()
+        })
+        host.reads.publishStatus(member.sessionId)
+      })
     }
     const updated = updateRoomMemberModel(previous, input.threadId, input.botId, input.model)
     groups.store.put(updated.group)

@@ -42,6 +42,21 @@ function userDefaultLaunchOptions(
   return Object.keys(seed).length > 0 ? seed : undefined
 }
 
+function mergedBotOwnOptions(
+  storeLaunch: Bot['launch'],
+  fileLaunch: BotLaunch | undefined
+): Record<string, string> | undefined {
+  const storeOwn = botLaunchSeedOptions(storeLaunch)
+  const fileOwn = botLaunchSeedOptions(fileLaunch)
+  if (!fileOwn) {
+    return storeOwn
+  }
+  if (storeOwn?.model && fileOwn.model && storeOwn.model !== fileOwn.model) {
+    return storeOwn
+  }
+  return { ...fileOwn, ...storeOwn }
+}
+
 /**
  * Resolves the effective model and launch options for a bot session, along with where the model came from:
  * 1. Explicit per-group override (`modelOverride`)
@@ -54,15 +69,7 @@ export function resolveBotModelSeed(
   bot: Pick<Bot, 'agent' | 'launch'>,
   context: BotStartOptionsContext = {}
 ): ResolvedBotModelSeed {
-  const storeOwn = botLaunchSeedOptions(bot.launch)
-  const fileOwn = botLaunchSeedOptions(context.botJsonLaunch)
-  const botOwn =
-    storeOwn?.model || !fileOwn
-      ? storeOwn
-      : {
-          ...fileOwn,
-          ...storeOwn
-        }
+  const botOwn = mergedBotOwnOptions(bot.launch, context.botJsonLaunch)
   const groupModel = context.modelOverride?.trim()
   if (groupModel) {
     const options =
@@ -104,8 +111,7 @@ export function botStartOptions(
 ): Record<string, string> {
   const resolved = resolveBotModelSeed(settings, bot, context)
   if (!background && resolved.source !== 'group' && resolved.source !== 'bot') {
-    const own = botLaunchSeedOptions(bot.launch) ?? botLaunchSeedOptions(context.botJsonLaunch)
-    return own ?? {}
+    return mergedBotOwnOptions(bot.launch, context.botJsonLaunch) ?? {}
   }
   return resolved.options
 }
