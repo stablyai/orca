@@ -1,4 +1,4 @@
-import { gitRefTargetsBranchOnRemote } from './git-remote-branch-name'
+import { gitRefTargetsBranchOnRemote, splitRemoteBranchName } from './git-remote-branch-name'
 import { findGitRemoteNameByFetchUrl } from './git-remote-url-index'
 
 type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
@@ -14,7 +14,7 @@ export type ConfiguredBranchRemoteUpstream = {
 
 const FALLBACK_DEFAULT_BRANCH_NAMES = new Set(['main', 'master'])
 
-export type ConfiguredPushRemote = {
+type ConfiguredPushRemote = {
   remote: string
   branchRemote: string | null
 }
@@ -71,12 +71,44 @@ async function isRemoteDefaultBranch(
   if (isUrlValuedRemote(remoteName)) {
     return false
   }
+  if (FALLBACK_DEFAULT_BRANCH_NAMES.has(branchName)) {
+    return true
+  }
   const remoteHead = await readRemoteDefaultBranch(runGit, remoteName)
   if (remoteHead !== null) {
     return remoteHead === branchName
   }
-  // Git <2.48 does not write refs/remotes/<remote>/HEAD on fetch; guard standard default names without borrowing origin's HEAD.
-  return FALLBACK_DEFAULT_BRANCH_NAMES.has(branchName)
+  // Git <2.48 omits refs/remotes/<remote>/HEAD on added remotes; fall back to origin's HEAD.
+  return (await readRemoteDefaultBranch(runGit, 'origin')) === branchName
+}
+
+function stripRemoteRefPrefix(ref: string): string {
+  if (ref.startsWith('refs/remotes/')) {
+    return ref.slice('refs/remotes/'.length)
+  }
+  if (ref.startsWith('remotes/')) {
+    return ref.slice('remotes/'.length)
+  }
+  return ref
+}
+
+function hasBaseRefOnDifferentRemote(baseRef: string | null, remoteName: string): boolean {
+  const trimmed = baseRef?.trim()
+  if (!trimmed || (trimmed.startsWith('refs/') && !trimmed.startsWith('refs/remotes/'))) {
+    return false
+  }
+  const stripped = stripRemoteRefPrefix(trimmed)
+  if (stripped.startsWith(`${remoteName}/`)) {
+    return false
+  }
+  return splitRemoteBranchName(stripped) !== null
+}
+
+async function normalizeRemoteName(runGit: GitCommandRunner, remote: string): Promise<string> {
+  if (!isUrlValuedRemote(remote)) {
+    return remote
+  }
+  return (await findRemoteNameForUrl(runGit, remote)) ?? remote
 }
 
 export async function resolveConfiguredPushRemote(
@@ -92,22 +124,14 @@ export async function resolveConfiguredPushRemote(
   if (!remote) {
     return null
   }
-  const normalizedRemote = isUrlValuedRemote(remote)
-    ? ((await findRemoteNameForUrl(runGit, remote)) ?? remote)
-    : remote
-  // The two usually name the same URL; resolving it twice reads the remote table twice.
+  const normalizedRemote = await normalizeRemoteName(runGit, remote)
   if (!branchRemote) {
     return { remote: normalizedRemote, branchRemote: null }
   }
-  return {
-    remote: normalizedRemote,
-    branchRemote:
-      branchRemote === remote
-        ? normalizedRemote
-        : isUrlValuedRemote(branchRemote)
-          ? ((await findRemoteNameForUrl(runGit, branchRemote)) ?? branchRemote)
-          : branchRemote
-  }
+  // Reuse the resolved remote when both config values match to avoid a duplicate `git remote -v`.
+  const normalizedBranchRemote =
+    branchRemote === remote ? normalizedRemote : await normalizeRemoteName(runGit, branchRemote)
+  return { remote: normalizedRemote, branchRemote: normalizedBranchRemote }
 }
 
 export async function canPushConfiguredMergeBranchTarget(
@@ -134,8 +158,11 @@ export async function canPushConfiguredMergeBranchTarget(
   ) {
     return false
   }
-  // Without a recorded base (e.g. a branch cut in a terminal), do not push into another remote's default branch.
-  if (!baseRef && (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef))) {
+  // Guard default branches on other remotes unless a recorded base on a different remote marks a fork PR.
+  if (
+    !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote) &&
+    (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef))
+  ) {
     return false
   }
   return true

@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
 import { gitPush } from './remote'
 
 const execFileAsync = promisify(execFile)
@@ -112,6 +113,49 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   )
 
+  it('companion push on a branch cut from upstream/main publishes to origin instead of upstream', async () => {
+    const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
+    git('switch', '--quiet', '-c', 'feat', 'upstream/main')
+    const upstreamMainTip = git('rev-parse', 'upstream/main').trim()
+    const featTip = commit('companion change')
+    const store: Parameters<typeof pushCompanionMember>[0]['store'] = {
+      getWorktreeMetaForHost: () => ({
+        displayName: 'wt-1',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        taskFolderMembers: [
+          {
+            memberId: 'm-1',
+            displayName: 'repo',
+            kind: 'git',
+            sourcePath: repoPath,
+            checkoutPath: repoPath,
+            relativePath: 'repo'
+          }
+        ]
+      })
+    }
+
+    const result = await pushCompanionMember({
+      store,
+      worktreeId: 'wt-1',
+      memberRootPath: repoPath
+    })
+
+    expect(result.remote).toBe('origin')
+    expect(result.branch).toBe('feat')
+    expect(remoteBranchTip('upstream', 'main')).toBe(upstreamMainTip)
+    expect(remoteBranchTip('upstream', 'feat')).toBeNull()
+    expect(remoteBranchTip('origin', 'feat')).toBe(featTip)
+  })
+
   it.each<{
     name: string
     setup: (git: (...args: string[]) => string) => void
@@ -120,15 +164,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     {
       name: 'refuses pushing a branch cut from upstream/main into upstream/main',
       setup: (git) => git('switch', '--quiet', '-c', 'feat', 'upstream/main'),
-      expectedTarget: null
-    },
-    {
-      name: 'refuses upstream/main even when neither upstream nor origin has a HEAD symref',
-      setup: (git) => {
-        git('remote', 'set-head', 'upstream', '--delete')
-        git('remote', 'set-head', 'origin', '--delete')
-        git('switch', '--quiet', '-c', 'feat', 'upstream/main')
-      },
       expectedTarget: null
     },
     {
@@ -150,9 +185,32 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       expectedTarget: null
     },
     {
-      name: 'keeps pushing a fork branch when the fork has no HEAD symref even if origin HEAD shares that name',
+      name: 'refuses pushing a branch cut from a non-upstream remote default branch via origin HEAD when its symref is absent',
       setup: (git) => {
-        git('remote', 'set-head', 'origin', 'feature')
+        git('push', '--quiet', 'origin', 'main:develop')
+        git('fetch', '--quiet', 'origin')
+        git('remote', 'set-head', 'origin', 'develop')
+        git('remote', 'set-head', 'parent', '--delete')
+        git('switch', '--quiet', '-c', 'feat', 'parent/develop')
+      },
+      expectedTarget: null
+    },
+    {
+      name: 'refuses pushing into parent/main even when parent HEAD points to develop (GitFlow)',
+      setup: (git) => git('switch', '--quiet', '-c', 'hotfix', 'parent/main'),
+      expectedTarget: null
+    },
+    {
+      name: 'refuses pushing into parent/main when recorded base is on the same remote',
+      setup: (git) => {
+        git('switch', '--quiet', '-c', 'hotfix', 'parent/main')
+        git('config', 'branch.hotfix.base', 'parent/develop')
+      },
+      expectedTarget: null
+    },
+    {
+      name: 'keeps pushing a non-default fork branch when the fork has no HEAD symref',
+      setup: (git) => {
         git('remote', 'set-head', 'contributor', '--delete')
         git('switch', '--quiet', '-c', 'pr-123', 'contributor/feature')
       },

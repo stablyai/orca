@@ -20,6 +20,23 @@ async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promis
   }
 }
 
+function findCompanionGitMember(
+  store: Pick<Store, 'getWorktreeMetaForHost'>,
+  worktreeId: string,
+  memberRootPath: string,
+  notFoundMessage = 'Companion repository not found in this workspace'
+) {
+  const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+  const targetPath = path.resolve(memberRootPath)
+  const member = (meta?.taskFolderMembers ?? []).find(
+    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+  )
+  if (!member) {
+    throw new Error(notFoundMessage)
+  }
+  return member
+}
+
 export async function commitCompanionMember(args: {
   store: Pick<Store, 'getWorktreeMetaForHost'>
   worktreeId: string
@@ -31,15 +48,7 @@ export async function commitCompanionMember(args: {
   if (!trimmedMessage) {
     throw new Error('Commit message is required')
   }
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
-  if (!member) {
-    throw new Error('Companion repository not found in this workspace')
-  }
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
 
   const stagedNames = (
     await runTaskFolderGit(member.checkoutPath, ['diff', '--cached', '--name-only'])
@@ -123,11 +132,13 @@ function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
   }
 }
 
+async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
+  return (await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')).trim()
+}
+
 async function resolveFirstPublishRemote(checkoutPath: string, branch: string): Promise<string> {
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
-    const val = (
-      await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')
-    ).trim()
+    const val = await readGitConfigValue(checkoutPath, key)
     if (val === '.') {
       throw new Error(
         'Push destination is configured to the local repository ("."); configure a remote to publish.'
@@ -137,17 +148,18 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
       return val
     }
   }
-  const branchRemote = (
-    await runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(
-      () => ''
-    )
-  ).trim()
-  if (branchRemote === '.') {
-    throw new Error(
-      'Branch remote is configured to the local repository ("."); configure a remote to publish.'
-    )
-  }
-  if (branchRemote) {
+  const [branchRemote, branchMerge] = await Promise.all([
+    readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
+    readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
+  ])
+  // A branch tracking a different branch name (e.g. upstream/main) is a base, not a publish target.
+  const mergedBranch = branchMerge.replace(/^refs\/heads\//, '')
+  if (branchRemote && (!mergedBranch || mergedBranch === branch)) {
+    if (branchRemote === '.') {
+      throw new Error(
+        'Branch remote is configured to the local repository ("."); configure a remote to publish.'
+      )
+    }
     return branchRemote
   }
   const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
@@ -165,10 +177,10 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
 
 async function hasConfiguredUpstream(checkoutPath: string, branch: string): Promise<boolean> {
   const [remote, merge] = await Promise.all([
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(() => ''),
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')
+    readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
+    readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
-  return Boolean(remote.trim() && merge.trim())
+  return Boolean(remote && merge)
 }
 
 function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
@@ -188,15 +200,7 @@ export async function pushCompanionMember(args: {
   worktreeId: string
   memberRootPath: string
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
-  )
-  if (!member) {
-    throw new Error('Companion repository not found in this workspace')
-  }
+  const member = findCompanionGitMember(args.store, args.worktreeId, args.memberRootPath)
   const branch = (
     await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
   ).trim()
@@ -265,15 +269,12 @@ export async function getCompanionFileDiff(args: {
   filePath: string
   untracked?: boolean
 }): Promise<{ diff: string }> {
-  const meta = readWorktreeMetaForHost(args.store, args.worktreeId, LOCAL_EXECUTION_HOST_ID)
-  const members = meta?.taskFolderMembers ?? []
-  const targetPath = path.resolve(args.memberRootPath)
-  const member = members.find(
-    (entry) => entry.kind === 'git' && path.resolve(entry.checkoutPath) === targetPath
+  const member = findCompanionGitMember(
+    args.store,
+    args.worktreeId,
+    args.memberRootPath,
+    'Repository not found in this workspace'
   )
-  if (!member) {
-    throw new Error('Repository not found in this workspace')
-  }
   const normalizedRel = args.filePath.replaceAll('\\', '/').replace(/^\.\//, '')
   if (
     !normalizedRel ||
