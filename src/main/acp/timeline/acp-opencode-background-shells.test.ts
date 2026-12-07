@@ -229,6 +229,17 @@ describe('OpenCode background shell tasks', () => {
     )
     expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
 
+    // A usage_update mints no wake turn, so it must not drain the queue either.
+    h.update(
+      {
+        sessionUpdate: 'usage_update',
+        used: 100,
+        size: 200_000
+      },
+      400
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_1'])
+
     const wake = h.update(
       {
         sessionUpdate: 'agent_message_chunk',
