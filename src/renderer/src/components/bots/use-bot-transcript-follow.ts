@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   geometryOf,
@@ -130,13 +130,22 @@ export function useBotTranscriptFollow({
     }),
     [reader.revealFindMatch, messageCopyText]
   )
+  const { scrollToBottom } = scroll
+  const [followCommit, setFollowCommit] = useState(0)
+  // Follow to the tail only after the sender's pending state (e.g. folded question + comment) commits.
+  useLayoutEffect(() => {
+    if (followCommit > 0) {
+      scrollToBottom()
+    }
+  }, [followCommit, scrollToBottom])
+  const jumpToLatest = useCallback(() => setFollowCommit((n) => n + 1), [])
   return {
     scrollRef,
     contentRef,
     scrollerProps: { ...reader.scrollerProps, onScroll },
     toolRunScroll,
     showJump: scroll.showJump,
-    jumpToLatest: scroll.scrollToBottom,
+    jumpToLatest,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,

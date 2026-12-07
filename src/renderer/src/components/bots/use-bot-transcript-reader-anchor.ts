@@ -2,12 +2,19 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
 type Anchor = { node: Element; top: number }
 
+/** False for nodes hidden via `display: none`, whose rect collapses to top=0 while still connected. */
+function isLaidOut(node: Element): boolean {
+  return node.getClientRects().length > 0
+}
+
 /** The first row the viewport's top edge crosses or sits above, descending into partly hidden rows. */
 function topRow(scroller: HTMLElement, content: HTMLElement): Element {
   const edge = scroller.getBoundingClientRect().top
   let node: Element = content
   for (;;) {
-    const next = [...node.children].find((child) => child.getBoundingClientRect().bottom > edge)
+    const next = [...node.children].find(
+      (child) => isLaidOut(child) && child.getBoundingClientRect().bottom > edge
+    )
     if (!next) {
       return node
     }
@@ -50,7 +57,7 @@ export function useBotTranscriptReaderAnchor({
     }
     const observer = new ResizeObserver(() => {
       const held = anchor.current
-      if (held && held.node.isConnected && !readerAtEnd()) {
+      if (held && held.node.isConnected && isLaidOut(held.node) && !readerAtEnd()) {
         const moved = held.node.getBoundingClientRect().top - held.top
         if (moved !== 0) {
           scrollTo(scroller.scrollTop + moved)

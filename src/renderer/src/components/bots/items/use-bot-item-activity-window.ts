@@ -55,6 +55,26 @@ function holdsReader(slot: HTMLElement): boolean {
   return Boolean(selection && !selection.isCollapsed && selection.containsNode(slot, true))
 }
 
+function syncObservedSlots(
+  list: HTMLElement,
+  observer: IntersectionObserver,
+  observed: Set<Element>
+): void {
+  const current = new Set(list.querySelectorAll(`:scope > [${BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE}]`))
+  for (const slot of observed) {
+    if (!current.has(slot)) {
+      observer.unobserve(slot)
+      observed.delete(slot)
+    }
+  }
+  for (const slot of current) {
+    if (!observed.has(slot)) {
+      observer.observe(slot)
+      observed.add(slot)
+    }
+  }
+}
+
 export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow[]): {
   listRef: React.RefObject<HTMLDivElement | null>
   isDrawn: (row: BotItemActivityWindowRow, index: number) => boolean
@@ -75,6 +95,9 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
   // A short Activity, or no observer (tests): a plain list.
   const windowed = tail > 0 && !unscrolled && typeof IntersectionObserver !== 'undefined'
   const order = rows.map((row) => row.key).join('\n')
+
+  const observerRef = useRef<IntersectionObserver | null>(null)
+  const observedRef = useRef(new Set<Element>())
 
   useLayoutEffect(() => {
     const list = listRef.current
@@ -120,9 +143,7 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
       },
       { root: scroller, rootMargin: NEAR_MARGIN }
     )
-    for (const slot of list.querySelectorAll(`:scope > [${BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE}]`)) {
-      observer.observe(slot)
-    }
+    observerRef.current = observer
     const draw = (event: Event): void => {
       const key = slotKey(event.target)
       if (key === null) {
@@ -137,10 +158,23 @@ export function useBotItemActivityWindow(rows: readonly BotItemActivityWindowRow
       )
     }
     list.addEventListener(BOT_ITEM_ACTIVITY_DRAW_EVENT, draw)
+    const observed = observedRef.current
     return () => {
       observer.disconnect()
+      observerRef.current = null
+      observed.clear()
       list.removeEventListener(BOT_ITEM_ACTIVITY_DRAW_EVENT, draw)
     }
+  }, [windowed])
+
+  // Observe only newly added slots and drop removed ones so appended events never re-sweep the list.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const observer = observerRef.current
+    if (!windowed || !list || !observer) {
+      return
+    }
+    syncObservedSlots(list, observer, observedRef.current)
   }, [windowed, order])
 
   const keepTouched = useCallback((event: React.SyntheticEvent) => {

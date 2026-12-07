@@ -546,3 +546,62 @@ it('folds a multi-question ask as answered count while keeping the owner reply c
   expect(answerCard.textContent).toContain('You')
   expect(answerCard.textContent).toContain('Region? → Yes')
 })
+
+it('renders the reply quote on a pending answer so swapping to the host event keeps card height flat', () => {
+  const asked = askOf('q1', ['Promote fake release now?'], 1)
+  const shape = {
+    body: '',
+    decisions: [
+      {
+        question: 'Promote fake release now?',
+        replies: [{ label: 'Yes promote', recommended: false }]
+      }
+    ]
+  }
+  const makePending = (id: string, plain: boolean) => ({
+    event: {
+      id,
+      kind: 'commented' as const,
+      actor: { kind: 'owner' as const },
+      data: { text: plain ? 'Unrelated note' : 'Yes promote' },
+      at: 2
+    },
+    paths: [],
+    after: 1,
+    eventId: null,
+    requestId: `req-${id}`,
+    questionId: plain ? null : 'q1',
+    plain,
+    intent: plain ? undefined : { askId: 'q1', shape, answers: ['Yes promote'] },
+    failed: false
+  })
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={asking('q1')}
+        events={[asked]}
+        pending={{
+          shown: [makePending('pending:ans', false), makePending('pending:plain', true)],
+          send: () => {},
+          retry: () => {},
+          discard: () => {}
+        }}
+        quickReplies={{
+          ...NO_ACTIONS,
+          sent: new Map([['q1', ['Yes promote']]])
+        }}
+      />
+    </TooltipProvider>
+  )
+  const answerCard = document.querySelector<HTMLElement>(
+    '[data-bot-item-comment-id="pending:ans"]'
+  )!
+  const plainCard = document.querySelector<HTMLElement>(
+    '[data-bot-item-comment-id="pending:plain"]'
+  )!
+  expect(
+    answerCard.querySelector('button[aria-label*="Replying to: Promote fake release now?"]')
+  ).toBeTruthy()
+  expect(plainCard.querySelector('button[aria-label*="Replying to:"]')).toBeNull()
+})
