@@ -12,3 +12,6 @@ export const CLAUDE_PROFILE_MISSING_MESSAGE =
 
 export const CLAUDE_PROFILE_SETUP_FAILED_MESSAGE =
   'The selected Claude account could not be set up. Try again or choose another account.'
+
+export const CLAUDE_BOT_ACCOUNT_UNAVAILABLE_MESSAGE =
+  "This bot runs only on its own Claude account, which is signed out or was removed. Sign in to it again, or change the bot's Claude account with `orca bot set --claude-account`."
