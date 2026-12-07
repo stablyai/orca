@@ -2,7 +2,10 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { useAppStore } from '@/store/index'
 import { projectViewRequestKey } from '@/store/github/cache/cache-identity'
-import { inflightProjectViewRequests } from '@/store/github/requests/request-coordination'
+import {
+  inflightProjectViewRequests,
+  projectViewFetchAttemptAt
+} from '@/store/github/requests/request-coordination'
 import type { GitHubProjectSettings } from '../../../../../shared/github/projects/project-types'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
@@ -22,19 +25,9 @@ export function useProjectViewFocusRefetch(input: {
     force?: boolean,
     queryOverride?: string
   ) => Promise<void>
-  fetchInFlightRef: { current: boolean }
-  lastFetchAttemptAtRef: { current: number | null }
 }): void {
-  const {
-    activeProject,
-    viewId,
-    sourceScope,
-    currentCacheKey,
-    currentAppliedOverride,
-    doFetch,
-    fetchInFlightRef,
-    lastFetchAttemptAtRef
-  } = input
+  const { activeProject, viewId, sourceScope, currentCacheKey, currentAppliedOverride, doFetch } =
+    input
   const shown = Boolean(activeProject && viewId && currentCacheKey)
   const foregroundFocused = useOrcaWindowForegroundFocused(shown)
   const foregroundFocusedRef = useRef(foregroundFocused)
@@ -57,14 +50,13 @@ export function useProjectViewFocusRefetch(input: {
       viewId,
       ...(currentAppliedOverride !== undefined ? { queryOverride: currentAppliedOverride } : {})
     }
+    const requestKey = projectViewRequestKey(request, sourceScope)
     if (
       !shouldRefetchProjectViewOnShow({
         now: Date.now(),
         cacheFetchedAt: entry.fetchedAt,
-        attemptAt: lastFetchAttemptAtRef.current,
-        inFlight:
-          fetchInFlightRef.current ||
-          inflightProjectViewRequests.has(projectViewRequestKey(request, sourceScope))
+        attemptAt: projectViewFetchAttemptAt.get(requestKey) ?? null,
+        inFlight: inflightProjectViewRequests.has(requestKey)
       })
     ) {
       return

@@ -52,14 +52,10 @@ export function useProjectViewTable(
   const [appliedQueryByView, setAppliedQueryByView] = useState<Record<string, string>>({})
   const parentDroppedToastedRef = useRef<Set<string>>(new Set())
   const fetchRunIdRef = useRef(0)
-  const fetchInFlightRef = useRef(false)
-  const lastFetchAttemptAtRef = useRef<number | null>(null)
 
   const doFetch = useCallback(
     async (selection: ResolvedProjectSelection, force = false, queryOverride?: string) => {
       const runId = ++fetchRunIdRef.current
-      fetchInFlightRef.current = true
-      lastFetchAttemptAtRef.current = Date.now()
       setLoading(true)
       setError(null)
       try {
@@ -82,11 +78,8 @@ export function useProjectViewTable(
           setError({ error: result.error, totalCount: result.totalCount })
         }
       } finally {
-        if (fetchRunIdRef.current === runId) {
-          fetchInFlightRef.current = false
-          if (mountedRef.current) {
-            setLoading(false)
-          }
+        if (mountedRef.current && fetchRunIdRef.current === runId) {
+          setLoading(false)
         }
       }
     },
@@ -253,9 +246,7 @@ export function useProjectViewTable(
     sourceScope,
     currentCacheKey,
     currentAppliedOverride,
-    doFetch,
-    fetchInFlightRef,
-    lastFetchAttemptAtRef
+    doFetch
   })
 
   return {

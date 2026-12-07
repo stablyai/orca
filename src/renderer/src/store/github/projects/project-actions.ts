@@ -15,6 +15,7 @@ import {
   inflightProjectViewRequests,
   nextProviderRequestId,
   ownsInflightRequest,
+  projectViewFetchAttemptAt,
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from '../requests/request-coordination'
 import { createProjectFieldActions } from './project-field-mutations'
@@ -138,6 +139,7 @@ export const createProjectActions = (
       }
     })
 
+    projectViewFetchAttemptAt.set(requestKey, Date.now())
     inflightProjectViewRequests.set(requestKey, {
       promise: request,
       requestId,
