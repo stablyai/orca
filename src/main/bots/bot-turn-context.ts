@@ -6,7 +6,7 @@ import {
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import type { BotRecentChatsRead } from './bot-recent-chats'
 import { type BotTurnNote, type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
@@ -62,10 +62,7 @@ export function createBotTurnContext(
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
   /** What the bot's other chats did lately, as this turn's message may hear of it. */
-  recentChats: (
-    botId: string,
-    sessionId: string
-  ) => Promise<BotRecentChatsSection | null> = async () => null,
+  recentChats: BotRecentChatsRead = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
@@ -240,7 +237,7 @@ export function createBotTurnContext(
         readBotHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
-        recentChats(stored.botId, sessionId).catch(() => null),
+        recentChats(stored.botId, sessionId, stored.recentChatsSnapshot).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(
           () => null
         )
@@ -282,6 +279,7 @@ export function createBotTurnContext(
             ...home.given(),
             ...(rules ? { firstRunRulesGiven: true } : {}),
             ...(recentKey ? { recentChats: recentKey } : {}),
+            ...(recent?.snapshot !== undefined ? { recentChatsSnapshot: recent.snapshot } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
             ...noteKeys
           })

@@ -11,7 +11,12 @@ import {
 import { lookAroundIdleItemFacts } from './bot-look-around-prompt'
 import type { BotActiveWorkScope } from './bot-active-work-read'
 import { type BotItemAccess, botItemPeopleOfAudience, botItemsOfPeople } from './bot-item-access'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import {
+  botRecentChatsSnapshotKey,
+  type BotRecentChatsRead,
+  type BotRecentChatsSection,
+  type BotRecentChatsSnapshot
+} from './bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../shared/bot-types'
@@ -25,7 +30,8 @@ export type BotTurnNoteSources = {
   recentChats: (
     botId: string,
     sessionId: string,
-    agent: BotAgent | undefined
+    agent: BotAgent | undefined,
+    previous?: BotRecentChatsSnapshot | null
   ) => Promise<BotRecentChatsSection | null>
   activeWork: (
     botId: string,
@@ -47,7 +53,7 @@ export type BotTurnNoteSources = {
 export type BotTurnNotes = {
   /** What the bot's other chats did lately (the owner's chats only), with the live work of the
    *  turn's person, resent when either changes. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+  recentChats: BotRecentChatsRead
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
    *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
    *  nothing runs for (each once per chat until it changes). */
@@ -85,6 +91,7 @@ export function joinedTurnSections(
   const said = slots.filter(
     (section, index): section is BotActiveWorkSection =>
       section !== null &&
+      section.text.length > 0 &&
       (section.key !== NOTHING_LIVE_KEY ||
         (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
   )
@@ -118,24 +125,28 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
-    recentChats: async (botId, sessionId) => {
+    recentChats: async (botId, sessionId, previous) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
-      return joinedTurnSections(
-        sections,
-        sessionId,
-        await Promise.all([
-          // A slow read drops the recent chats (null).
-          botTurnScope(audience).ownerWork
-            ? withTimeout(
-                sources.recentChats(botId, sessionId, agent),
-                BOT_WORK_NOTE_TIMEOUT_MS,
-                null
-              )
-            : null,
-          activeWorkSlot(botId, audience, agent)
-        ])
-      )
+      const ownerWork = botTurnScope(audience).ownerWork
+      const [chats, work] = await Promise.all([
+        // A slow read drops the recent chats (null).
+        ownerWork
+          ? withTimeout(
+              sources.recentChats(botId, sessionId, agent, previous),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              null
+            )
+          : null,
+        activeWorkSlot(botId, audience, agent)
+      ])
+      const recentSlot =
+        chats ??
+        (ownerWork && previous ? { text: '', key: botRecentChatsSnapshotKey(previous) } : null)
+      const joined = joinedTurnSections(sections, sessionId, [recentSlot, work])
+      return joined && chats?.snapshot !== undefined
+        ? { ...joined, snapshot: chats.snapshot }
+        : joined
     },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
     turnNote: async (sessionId, botId, message, clientMessageId, recorded) => {

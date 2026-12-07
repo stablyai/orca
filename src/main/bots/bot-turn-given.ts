@@ -13,6 +13,7 @@ import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
+import type { BotRecentChatsSnapshot } from './bot-recent-chats'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
@@ -38,6 +39,8 @@ export type BotTurnGiven = BotTurnSkills & {
   topicsAtStart: string | null
   /** The other chats' section the agent was given (its key); null: none yet. */
   recentChats: string | null
+  /** Per-chat summaries last shown in the recent-chats section; null before the first injection. */
+  recentChatsSnapshot: BotRecentChatsSnapshot | null
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
@@ -108,6 +111,7 @@ export function launchedBotTurnGiven(launch: {
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
+    recentChatsSnapshot: kept?.recentChatsSnapshot ?? null,
     idleItems: resumedKey('idleItems'),
     personTurns: resumedKey('personTurns'),
     firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
