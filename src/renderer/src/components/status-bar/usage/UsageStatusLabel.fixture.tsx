@@ -170,8 +170,11 @@ function syntheticClaudeId(index: number): ProviderRateLimits['provider'] {
 }
 
 function crowdFixture(popoverWidth: 280 | 320) {
+  // Cursor is "Not configured" here, so the scrolled end also has a cut-off label without a note.
   const providers = [
-    ...rosterFor(LONG_HOST, true).slice(1),
+    ...rosterFor(LONG_HOST, true)
+      .slice(1)
+      .map((p) => (p.provider === 'cursor' ? notSetUp('cursor', LONG_HOST) : p)),
     ...Array.from({ length: 10 }, (_, index) => ({
       ...notSetUp('claude', `host-${index + 1}-${LONG_HOST}`),
       provider: syntheticClaudeId(index)

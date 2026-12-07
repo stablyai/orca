@@ -3,6 +3,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { UsageNoteInfo } from './UsageNoteInfo'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
+import { useExclusiveUsageTooltip } from './use-exclusive-usage-tooltip'
 
 const LABEL_CLASS = 'min-w-0 flex-1 truncate text-2xs text-muted-foreground'
 
@@ -44,6 +45,20 @@ function TruncatedLabel({
   const [hoverOpen, setHoverOpen] = React.useState(false)
   const keyboard = useMenuRowKeyboardHighlight(labelRef, isTruncated, label)
   const open = hoverOpen || keyboard.highlighted
+  const { clear: clearKeyboard, menu } = keyboard
+  useExclusiveUsageTooltip(open, () => {
+    setHoverOpen(false)
+    clearKeyboard()
+  })
+  // Why: the menu scrolls itself, and its scroll never reaches the window listener Radix uses.
+  React.useEffect(() => {
+    if (!menu || !hoverOpen) {
+      return
+    }
+    const close = (): void => setHoverOpen(false)
+    menu.addEventListener('scroll', close, true)
+    return () => menu.removeEventListener('scroll', close, true)
+  }, [menu, hoverOpen])
   return (
     <Tooltip
       open={open}

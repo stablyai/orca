@@ -1,5 +1,5 @@
 import React from 'react'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { isKeyboardFocusMarked } from '@/lib/keyboard/keyboard-input-modality'
 
 /**
  * Whether the menu item that contains `ref` is highlighted by keyboard or assistive tech.
@@ -29,18 +29,24 @@ export function useMenuRowKeyboardHighlight(
       setHighlighted(
         document.activeElement === row &&
           !dismissedRef.current &&
-          isKeyboardOrVirtualFocus() &&
+          // Why the marker: a menu focuses the hovered row by script, and modality stays
+          // "keyboard" after any key; the marker clears on the mouse move that caused it.
+          isKeyboardFocusMarked() &&
           (shouldReveal?.(anchor) ?? true)
       )
     evaluateRef.current = evaluate
-    const onFocus = (): void => {
-      dismissedRef.current = false
+    // Why focusin: the modality tracker classifies focus in window-capture focusin, which runs
+    // after a target 'focus' listener but before this one, so virtual focus is already known.
+    const onFocusIn = (event: FocusEvent): void => {
+      if (event.target === row) {
+        dismissedRef.current = false
+      }
       evaluate()
     }
-    const onBlur = (): void => setHighlighted(false)
+    const onFocusOut = (): void => setHighlighted(false)
     evaluate()
-    row.addEventListener('focus', onFocus)
-    row.addEventListener('blur', onBlur)
+    row.addEventListener('focusin', onFocusIn)
+    row.addEventListener('focusout', onFocusOut)
     // Why: a narrower menu can cut off a label that fit when the row gained focus. Only a
     // size-dependent reveal needs it; an unconditional one (the note) does not.
     const resize = shouldReveal
@@ -53,15 +59,19 @@ export function useMenuRowKeyboardHighlight(
     resize?.observe(anchor)
     return () => {
       evaluateRef.current = () => {}
-      row.removeEventListener('focus', onFocus)
-      row.removeEventListener('blur', onBlur)
+      row.removeEventListener('focusin', onFocusIn)
+      row.removeEventListener('focusout', onFocusOut)
       resize?.disconnect()
     }
   }, [ref, shouldReveal])
 
   // Why: a status that changes under a focused row must open (or drop) its reveal without a refocus.
+  const revisionRef = React.useRef(revision)
   React.useEffect(() => {
-    evaluateRef.current()
+    if (revisionRef.current !== revision) {
+      revisionRef.current = revision
+      evaluateRef.current()
+    }
   }, [revision])
 
   const clear = React.useCallback(() => {

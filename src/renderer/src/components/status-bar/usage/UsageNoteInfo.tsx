@@ -2,6 +2,7 @@ import React from 'react'
 import { Info } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
+import { useExclusiveUsageTooltip } from './use-exclusive-usage-tooltip'
 
 /** Decorative info icon; the owning menu item carries the note through aria-describedby. */
 export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
@@ -65,7 +66,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     }
   }, [item])
 
-  // Why: a pinned note ends on any press elsewhere, so only one stays pinned across rows.
+  // Why: a pinned note ends on any press elsewhere or on arrow navigation to another row.
   React.useEffect(() => {
     if (!pinned) {
       return
@@ -75,8 +76,17 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
         setPinned(false)
       }
     }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        setPinned(false)
+      }
+    }
     document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
   }, [pinned])
 
   // Why: a wheel-scrolled roster moves the row away from a pinned or hovered note.
@@ -98,6 +108,7 @@ export function UsageNoteInfo({ note }: { note: string }): React.JSX.Element {
     setHoverOpen(false)
     clearKeyboardOpen()
   }
+  useExclusiveUsageTooltip(open, closeAll)
 
   return (
     <Tooltip open={open} onOpenChange={setHoverOpen}>

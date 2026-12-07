@@ -132,6 +132,14 @@ export function lastPressWasTouch(): boolean {
   return modality === 'pointer' && lastPointerWasTouch
 }
 
+/**
+ * Whether keyboard or assistive-tech focus is current and no mouse has moved since. Unlike
+ * isKeyboardOrVirtualFocus, a mouse move clears it, so focus a hover moves by script reads false.
+ */
+export function isKeyboardFocusMarked(): boolean {
+  return keyboardFocusMarked
+}
+
 /** Whether the latest focus came from keyboard navigation or assistive tech, not a pointer. */
 export function isKeyboardOrVirtualFocus(): boolean {
   return modality === 'keyboard' || modality === 'virtual'

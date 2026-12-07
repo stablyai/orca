@@ -2,6 +2,7 @@ import React from 'react'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useExclusiveUsageTooltip } from './use-exclusive-usage-tooltip'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 
 /** Detailed/Compact as menu radio items, so the menu's arrow keys reach them and Enter or Space picks one. */
@@ -69,6 +70,7 @@ function UsageModeSegment({
   const pointerOpenRef = React.useRef(false)
   const movingRef = React.useRef(false)
   const [open, setOpen] = React.useState(false)
+  useExclusiveUsageTooltip(open, () => setOpen(false))
   return (
     // Why controlled: Radix also opens on focus, even with a pointer parked on the segment; only an
     // open that a pointer move on this segment started may show it. A hover focuses the menu item
