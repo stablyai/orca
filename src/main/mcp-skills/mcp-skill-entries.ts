@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { parse as parseYaml } from 'yaml'
 
 export const MCP_SKILLS_EXTENSION = 'io.modelcontextprotocol/skills'
-export const MAX_SKILL_BYTES = 16 * 1024 * 1024
+const MAX_SKILL_BYTES = 16 * 1024 * 1024
 export const MAX_SKILL_MD_BYTES = 256 * 1024
 const MAX_FRONTMATTER_CHARS = 32 * 1024
 
@@ -24,10 +24,7 @@ export type McpSkillEntry = {
 }
 
 export class McpSkillVerificationError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'McpSkillVerificationError'
-  }
+  override name = 'McpSkillVerificationError'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -45,10 +42,7 @@ export function stringRecord(value: unknown): Record<string, string> {
 }
 
 function boundedText(value: unknown, maxLength: number): string | null {
-  if (typeof value !== 'string' || value.length > maxLength) {
-    return null
-  }
-  const trimmed = value.trim()
+  const trimmed = typeof value === 'string' && value.length <= maxLength ? value.trim() : ''
   return trimmed.length > 0 ? trimmed : null
 }
 
@@ -122,7 +116,11 @@ export function mcpSkillEntryOf(value: unknown): McpSkillEntry | null {
   const entry = record(value)
   const uri = uriOf(entry?.uri)
   const frontmatter = record(entry?.frontmatter)
-  if (!uri || !frontmatter) {
+  if (
+    !uri ||
+    !frontmatter ||
+    Buffer.byteLength(JSON.stringify(frontmatter)) > MAX_FRONTMATTER_CHARS
+  ) {
     return null
   }
   const name = skillNameOf(uri, frontmatter)
@@ -169,7 +167,13 @@ export function verifiedSkillMarkdown(entry: McpSkillEntry, bytes: Uint8Array): 
   }
   const markdown = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
   const frontmatter = frontmatterOf(markdown)
-  if (!frontmatter || !isDeepStrictEqual(frontmatter, entry.frontmatter)) {
+  const matches =
+    frontmatter !== null &&
+    (entry.resources === 'dynamic'
+      ? isDeepStrictEqual(frontmatter, entry.frontmatter)
+      : boundedText(frontmatter.name, MAX_SKILL_NAME_LENGTH) === entry.name &&
+        boundedText(frontmatter.description, MAX_DESCRIPTION_LENGTH) === entry.description)
+  if (!matches) {
     throw new McpSkillVerificationError(
       'its SKILL.md frontmatter doesn’t match what the server listed'
     )

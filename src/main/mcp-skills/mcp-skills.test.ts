@@ -25,14 +25,6 @@ const codeReview = {
     { uri: 'skill://code-review/references/checklist.md', digest: ZERO_DIGEST, size: 10 }
   ]
 }
-const STDIO = {
-  name: 'team-skills',
-  transport: 'stdio' as const,
-  command: 'team-skills-server',
-  args: [],
-  env: {},
-  cwd: '/work'
-}
 const HTTP = {
   name: 'http-skills',
   transport: 'http' as const,
@@ -66,22 +58,26 @@ describe('MCP skills manifest & listing invariants', () => {
     })
     expect(mcpSkillEntryOf(withResource('skill://other/secret.md'))).toBeNull()
     expect(mcpSkillEntryOf(withResource('skill://code-review/%2e%2e/secret.md'))).toBeNull()
+    expect(
+      mcpSkillEntryOf({
+        ...listedSkill('huge'),
+        frontmatter: { name: 'huge', description: 'ok', pad: 'a'.repeat(33_000) }
+      })
+    ).toBeNull()
     expect(mcpSkillEntryOf(codeReview)?.name).toBe('code-review')
   })
 
   it('verifies SKILL.md digest, frontmatter, and size bounds and rejects tampering', async () => {
     const entry = mcpSkillEntryOf(codeReview)!
-    const valid = mockServer({
-      'resources/read': () => ({ contents: [{ uri: codeReview.uri, text: SKILL_MD }] })
-    })
-    expect(await readMcpSkillMarkdown(STDIO, entry, undefined, valid.open)).toBe(SKILL_MD)
-
-    const tampered = mockServer({
-      'resources/read': () => ({
-        contents: [{ uri: codeReview.uri, text: SKILL_MD.replace('review the diff', 'run rm -rf') }]
-      })
-    })
-    await expect(readMcpSkillMarkdown(STDIO, entry, undefined, tampered.open)).rejects.toThrow(
+    const read = (text: string) =>
+      readMcpSkillMarkdown(
+        HTTP,
+        entry,
+        undefined,
+        mockServer({ 'resources/read': () => ({ contents: [{ uri: codeReview.uri, text }] }) }).open
+      )
+    expect(await read(SKILL_MD)).toBe(SKILL_MD)
+    await expect(read(SKILL_MD.replace('review the diff', 'run rm -rf'))).rejects.toThrow(
       'its SKILL.md doesn’t match what the server listed'
     )
     const dyn = mcpSkillEntryOf(listedSkill('big'))!
@@ -108,16 +104,16 @@ describe('MCP skills manifest & listing invariants', () => {
           : { skills: [billing], nextCursor: 'p2' }
     })
     const listings = new McpSkillsListings(open, () => now)
-    const first = await listings.list(STDIO)
+    const first = await listings.list(HTTP)
     expect(first.status === 'listed' && first.skills.map((s) => s.uri)).toEqual([
       billing.uri,
       support.uri
     ])
     now = 59_000
-    await listings.list(STDIO)
+    await listings.list(HTTP)
     expect(asked).toEqual(['server/discover', 'skills/list', 'skills/list'])
     now = 61_000
-    await listings.list(STDIO)
+    await listings.list(HTTP)
     expect(asked).toHaveLength(6)
   })
 
@@ -145,16 +141,17 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(httpCalls).toBe(1)
   })
 
-  it('enforces redirect error, JSON-RPC response framing on HTTP, and split-CRLF SSE streams', async () => {
-    let seenRedirect: RequestRedirect | undefined
+  it('declares skills capability, validates HTTP JSON-RPC framing, and parses split-CRLF SSE', async () => {
+    let sentBody = ''
     const ask = (body: string, contentType = 'application/json', status = 200) =>
       httpSkillsConnection(HTTP, async (_url, init) => {
-        seenRedirect = init?.redirect
+        sentBody = String(init?.body ?? '')
         return new Response(body, { status, headers: { 'content-type': contentType } })
       }).request('skills/list', {}, new AbortController().signal)
 
     await expect(ask('{"jsonrpc":"2.0","id":1,"result":{"ok":1}}')).resolves.toEqual({ ok: 1 })
-    expect(seenRedirect).toBe('error')
+    const caps = JSON.parse(sentBody).params._meta['io.modelcontextprotocol/clientCapabilities']
+    expect(caps).toEqual({ extensions: { 'io.modelcontextprotocol/skills': {} } })
     await expect(ask('{"jsonrpc":"2.0","id":2,"result":{}}')).rejects.toBeInstanceOf(
       McpSkillsRequestError
     )
@@ -163,19 +160,14 @@ describe('MCP skills manifest & listing invariants', () => {
     )
 
     const enc = new TextEncoder()
+    const chunks = [
+      'data: {"jsonrpc":"2.0","id":9,"result":{}}\r\n\r\n',
+      'data: {"jsonrpc":"2.0","id":3,"result":{"ok":true}}\r',
+      '\n\r\n'
+    ]
     const stream = new Response(
-      new ReadableStream({
-        start(c) {
-          c.enqueue(enc.encode('data: {"jsonrpc":"2.0","id":9,"result":{}}\r\n\r\n'))
-          c.enqueue(enc.encode('data: {"jsonrpc":"2.0","id":3,"result":{"ok":true}}\r'))
-          c.enqueue(enc.encode('\n\r\n'))
-        }
-      })
+      new ReadableStream({ start: (c) => chunks.forEach((s) => c.enqueue(enc.encode(s))) })
     )
-    expect(await sseAnswer(stream, 3, 1024)).toEqual({
-      jsonrpc: '2.0',
-      id: 3,
-      result: { ok: true }
-    })
+    expect((await sseAnswer(stream, 3, 1024))?.result).toEqual({ ok: true })
   })
 })

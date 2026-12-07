@@ -5,7 +5,7 @@ import {
 } from '@orca/process-host/process-tree-termination'
 import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
 import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
-import { MAX_SKILL_MD_BYTES, record } from './mcp-skill-entries'
+import { MAX_SKILL_MD_BYTES, MCP_SKILLS_EXTENSION, record } from './mcp-skill-entries'
 import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
 
 export const MCP_MODERN_PROTOCOL_VERSION = '2026-07-28'
@@ -42,9 +42,9 @@ export class McpSkillsRequestError extends Error {
 }
 
 export class McpSkillsUnauthorizedError extends Error {
+  override name = 'McpSkillsUnauthorizedError'
   constructor() {
     super('The server asked for a sign-in')
-    this.name = 'McpSkillsUnauthorizedError'
   }
 }
 
@@ -52,6 +52,7 @@ export class McpSkillsUnauthorizedError extends Error {
 const MAX_RESPONSE_BYTES = 6 * MAX_SKILL_MD_BYTES + 1024 * 1024
 const STOP_GRACE_MS = 2_000
 const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
+const SKILLS_METHODS = new Set(['skills/list', 'skills/get'])
 
 function requestBody(id: number, method: string, params: Record<string, unknown>): string {
   return JSON.stringify({
@@ -63,7 +64,9 @@ function requestBody(id: number, method: string, params: Record<string, unknown>
       _meta: {
         'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
         'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
-        'io.modelcontextprotocol/clientCapabilities': {}
+        'io.modelcontextprotocol/clientCapabilities': SKILLS_METHODS.has(method)
+          ? { extensions: { [MCP_SKILLS_EXTENSION]: {} } }
+          : {}
       }
     }
   })
