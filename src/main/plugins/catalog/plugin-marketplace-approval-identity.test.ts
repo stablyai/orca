@@ -120,8 +120,7 @@ it('approves a same-byte repository migration only after the new offer passed pu
     userDataPath: f.root,
     hostVersion: '1.4.0',
     revokeConsent: (pluginKey) =>
-      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey }),
-    reconcileConsent: () => f.service.reconcileActivationState()
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
   })
   expect(await installer.install(await installer.preview(f.source.id, REVIEW_KEY))).toMatchObject({
     ok: true,
@@ -156,7 +155,7 @@ it('approves a revalidated offer after its catalog is re-added with another URL 
     marketplace: f.marketplace,
     userDataPath: f.root,
     hostVersion: '1.4.0',
-    revokeConsent: () => undefined
+    revokeConsent: () => async () => undefined
   })
   expect(await installer.install(await installer.previewInstalledUpdate(REVIEW_KEY))).toMatchObject(
     {

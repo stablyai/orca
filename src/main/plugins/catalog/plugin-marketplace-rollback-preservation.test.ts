@@ -31,7 +31,7 @@ it('preserves a pre-existing valid rollback directory when reusing its bytes is 
     marketplace: f.marketplace,
     userDataPath: f.root,
     hostVersion: '1.4.0',
-    revokeConsent: async () => undefined
+    revokeConsent: () => async () => undefined
   })
   const preview = await installer.previewInstalledUpdate(REVIEW_KEY)
   const guard = f.marketplace.withSourceSnapshot.bind(f.marketplace)
@@ -69,8 +69,7 @@ it('requires review after rollback when the single offer receipt names a newer i
     userDataPath: f.root,
     hostVersion: '1.4.0',
     revokeConsent: (pluginKey) =>
-      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey }),
-    reconcileConsent: () => f.service.reconcileActivationState()
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
   })
   expect(await installer.install(await installer.previewInstalledUpdate(REVIEW_KEY))).toMatchObject(
     {

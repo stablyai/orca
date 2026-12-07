@@ -68,9 +68,8 @@ it('settles a repository move and real uninstall without awaiting lifecycle unde
       reconciledUnderInstall = reconcile.mock.calls.length > before
       revoking.resolve()
       // Only releases the old implementation's deadlock after the invariant fails.
-      return Promise.race([pending, escapeOldCycle.promise])
-    },
-    reconcileConsent: () => f.service.reconcileActivationState()
+      return () => Promise.race([pending(), escapeOldCycle.promise])
+    }
   }
   const installer = new PluginMarketplaceInstaller(options)
   const preview = await installer.previewInstalledUpdate(REVIEW_KEY)

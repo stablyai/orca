@@ -55,7 +55,7 @@ it('releases the catalog generation after publication before pruning retained fi
     marketplace: f.marketplace,
     userDataPath: f.root,
     hostVersion: '1.4.0',
-    revokeConsent: async () => undefined
+    revokeConsent: () => async () => undefined
   })
   const preview = await installer.previewInstalledUpdate(REVIEW_KEY)
   const installing = installer.install(preview)

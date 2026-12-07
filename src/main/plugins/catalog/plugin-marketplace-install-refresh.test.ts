@@ -143,9 +143,10 @@ it.each([
       marketplace,
       userDataPath: root,
       hostVersion: '1.4.0',
-      revokeConsent: async (key) => {
+      revokeConsent: (key) => {
         consentWrites.push('revoke')
         delete consents[key]
+        return async () => undefined
       }
     })
     await refreshInstalledPluginCatalog({ installer, marketplace }, KEY, 0)
@@ -218,7 +219,7 @@ it('refuses confirmation after ten seconds of a held catalog refresh without ins
     marketplace,
     userDataPath: root,
     hostVersion: '1.4.0',
-    revokeConsent: async () => {
+    revokeConsent: () => {
       throw new Error('consent must not be written')
     }
   })

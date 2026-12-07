@@ -37,7 +37,7 @@ it.each(['fresh', 'installed', 'rollback'] as const)(
       marketplace: f.marketplace,
       userDataPath: f.root,
       hostVersion: '1.4.0',
-      revokeConsent: async () => {
+      revokeConsent: () => {
         throw new Error('no repository move')
       }
     })

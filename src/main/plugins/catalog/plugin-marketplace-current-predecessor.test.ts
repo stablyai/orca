@@ -47,8 +47,7 @@ it('decides repository movement from the predecessor captured inside the install
     userDataPath: f.root,
     hostVersion: '1.4.0',
     revokeConsent: (pluginKey: string) =>
-      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey }),
-    reconcileConsent: () => f.service.reconcileActivationState()
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
   }
   const installer = new PluginMarketplaceInstaller(options)
   const preview = await installer.previewInstalledUpdate(REVIEW_KEY)

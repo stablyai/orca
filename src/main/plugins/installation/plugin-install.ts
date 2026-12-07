@@ -6,10 +6,7 @@ import {
   PLUGIN_MANIFEST_FILENAME,
   isQualifiedPluginKey
 } from '../../../shared/plugins/manifest/plugin-manifest'
-import {
-  isAllowedPluginGitUrl,
-  type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isAllowedPluginGitUrl } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
 import {

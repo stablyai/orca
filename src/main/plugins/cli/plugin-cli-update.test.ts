@@ -77,8 +77,7 @@ async function createApprovedUpdateFixture(devPluginPaths: string[] = []) {
     userDataPath: f.root,
     hostVersion: '1.4.0',
     revokeConsent: (pluginKey) =>
-      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey }),
-    reconcileConsent: () => f.service.reconcileActivationState()
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
   })
   const deps: PluginCliInstallDeps = {
     service: f.service,
