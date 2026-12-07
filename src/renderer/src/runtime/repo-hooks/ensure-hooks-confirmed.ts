@@ -177,9 +177,8 @@ async function readOrcaYamlHookContent(
   const result = group
     ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
     : await checkRuntimeHooks(ownerHostId, repoId, opts)
-  const unreadable = result.status === 'error' || (result.hasHooks && !result.hooks)
-  const yamlHooks = unreadable ? null : ((result.hooks as OrcaHooks | null) ?? null)
-  return unreadable
+  const yamlHooks = result.status === 'error' ? null : ((result.hooks as OrcaHooks | null) ?? null)
+  return result.status === 'error'
     ? null
     : scriptKind === 'setup'
       ? getSetupTrustContent(yamlHooks)
