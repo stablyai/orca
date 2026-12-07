@@ -12,7 +12,17 @@ export type ConfiguredBranchRemoteUpstream = {
   isConfiguredUpstream: false
 }
 
-async function getGitConfigValue(runGit: GitCommandRunner, key: string): Promise<string | null> {
+const FALLBACK_DEFAULT_BRANCH_NAMES = new Set(['main', 'master'])
+
+export type ConfiguredPushRemote = {
+  remote: string
+  branchRemote: string | null
+}
+
+export async function getGitConfigValue(
+  runGit: GitCommandRunner,
+  key: string
+): Promise<string | null> {
   try {
     const { stdout } = await runGit(['config', '--get', key])
     const value = stdout.trim()
@@ -37,6 +47,98 @@ async function findRemoteNameForUrl(
   } catch {
     return null
   }
+}
+
+async function readRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string
+): Promise<string | null> {
+  const prefix = `refs/remotes/${remoteName}/`
+  try {
+    const { stdout } = await runGit(['symbolic-ref', '--quiet', `${prefix}HEAD`])
+    const ref = stdout.trim()
+    return ref.startsWith(prefix) ? ref.slice(prefix.length) : null
+  } catch {
+    return null
+  }
+}
+
+async function isRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string,
+  branchName: string
+): Promise<boolean> {
+  if (isUrlValuedRemote(remoteName)) {
+    return false
+  }
+  const remoteHead = await readRemoteDefaultBranch(runGit, remoteName)
+  if (remoteHead !== null) {
+    return remoteHead === branchName
+  }
+  // Git <2.48 does not write refs/remotes/<remote>/HEAD on fetch; guard standard default names without borrowing origin's HEAD.
+  return FALLBACK_DEFAULT_BRANCH_NAMES.has(branchName)
+}
+
+export async function resolveConfiguredPushRemote(
+  runGit: GitCommandRunner,
+  branch: string
+): Promise<ConfiguredPushRemote | null> {
+  const [pushRemote, pushDefault, branchRemote] = await Promise.all([
+    getGitConfigValue(runGit, `branch.${branch}.pushRemote`),
+    getGitConfigValue(runGit, 'remote.pushDefault'),
+    getGitConfigValue(runGit, `branch.${branch}.remote`)
+  ])
+  const remote = pushRemote ?? pushDefault ?? branchRemote
+  if (!remote) {
+    return null
+  }
+  const normalizedRemote = isUrlValuedRemote(remote)
+    ? ((await findRemoteNameForUrl(runGit, remote)) ?? remote)
+    : remote
+  // The two usually name the same URL; resolving it twice reads the remote table twice.
+  if (!branchRemote) {
+    return { remote: normalizedRemote, branchRemote: null }
+  }
+  return {
+    remote: normalizedRemote,
+    branchRemote:
+      branchRemote === remote
+        ? normalizedRemote
+        : isUrlValuedRemote(branchRemote)
+          ? ((await findRemoteNameForUrl(runGit, branchRemote)) ?? branchRemote)
+          : branchRemote
+  }
+}
+
+export async function canPushConfiguredMergeBranchTarget(
+  runGit: GitCommandRunner,
+  args: {
+    branch: string
+    pushRemote: ConfiguredPushRemote
+    branchRef: string
+    baseRef: string | null
+  }
+): Promise<boolean> {
+  const { branch, pushRemote, branchRef, baseRef } = args
+  if (gitRefTargetsBranchOnRemote(baseRef, pushRemote.remote, branchRef)) {
+    return false
+  }
+  if (branchRef === branch) {
+    return true
+  }
+  // branch.merge belongs to branch.remote; origin and upstream are base remotes, not contributor forks.
+  if (
+    pushRemote.remote === 'origin' ||
+    pushRemote.remote === 'upstream' ||
+    pushRemote.branchRemote !== pushRemote.remote
+  ) {
+    return false
+  }
+  // Without a recorded base (e.g. a branch cut in a terminal), do not push into another remote's default branch.
+  if (!baseRef && (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef))) {
+    return false
+  }
+  return true
 }
 
 export async function getConfiguredBranchRemoteUpstream(
@@ -74,38 +176,20 @@ export async function hasConfiguredBranchPushTarget(
   runGit: GitCommandRunner,
   currentBranchName: string
 ): Promise<boolean> {
-  const [pushRemote, pushDefault, branchRemote, mergeRef, baseRef] = await Promise.all([
-    getGitConfigValue(runGit, `branch.${currentBranchName}.pushRemote`),
-    getGitConfigValue(runGit, 'remote.pushDefault'),
-    getGitConfigValue(runGit, `branch.${currentBranchName}.remote`),
+  const [pushRemote, mergeRef, baseRef] = await Promise.all([
+    resolveConfiguredPushRemote(runGit, currentBranchName),
     getGitConfigValue(runGit, `branch.${currentBranchName}.merge`),
     getGitConfigValue(runGit, `branch.${currentBranchName}.base`)
   ])
-  const remote = pushRemote ?? pushDefault ?? branchRemote
+  const remote = pushRemote?.remote
   const branchName = mergeRef?.replace(/^refs\/heads\//, '') ?? ''
-  if (!remote || remote === '.' || !branchName || branchName === mergeRef) {
+  if (!pushRemote || !remote || remote === '.' || !branchName || branchName === mergeRef) {
     return false
   }
-  const pushRemoteName = isUrlValuedRemote(remote)
-    ? ((await findRemoteNameForUrl(runGit, remote)) ?? remote)
-    : remote
-  // The two usually name the same URL; resolving it twice reads the remote table twice.
-  const branchRemoteName = !branchRemote
-    ? null
-    : branchRemote === remote
-      ? pushRemoteName
-      : isUrlValuedRemote(branchRemote)
-        ? ((await findRemoteNameForUrl(runGit, branchRemote)) ?? branchRemote)
-        : branchRemote
-  if (gitRefTargetsBranchOnRemote(baseRef, pushRemoteName, branchName)) {
-    return false
-  }
-  // branch.merge belongs to branch.remote; pushDefault forks cannot borrow origin/main to become pushable.
-  if (
-    branchName !== currentBranchName &&
-    (pushRemoteName === 'origin' || branchRemoteName !== pushRemoteName)
-  ) {
-    return false
-  }
-  return true
+  return canPushConfiguredMergeBranchTarget(runGit, {
+    branch: currentBranchName,
+    pushRemote,
+    branchRef: branchName,
+    baseRef
+  })
 }
