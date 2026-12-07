@@ -23,7 +23,7 @@ function fakeRoot(): Parameters<typeof publishTerminalPaneSurface>[1] & {
         props.delete(name)
         return previous
       }
-    } as unknown as CSSStyleDeclaration,
+    },
     getAttribute: (name: string) => attrs.get(name) ?? null,
     setAttribute: (name: string, value: string) => void attrs.set(name, value),
     removeAttribute: (name: string) => void attrs.delete(name)
@@ -34,17 +34,23 @@ describe('terminalPaneSurfaceScheme', () => {
   it('classifies clearly dark and clearly light opaque backgrounds', () => {
     expect(terminalPaneSurfaceScheme('#000000')).toBe('dark')
     expect(terminalPaneSurfaceScheme('#1e1e1e')).toBe('dark')
+    expect(terminalPaneSurfaceScheme('rgba(30, 30, 30, 1)')).toBe('dark')
+    expect(terminalPaneSurfaceScheme('rgb(0, 0, 0)')).toBe('dark')
     expect(terminalPaneSurfaceScheme('#ffffff')).toBe('light')
     expect(terminalPaneSurfaceScheme('#fff')).toBe('light')
+    expect(terminalPaneSurfaceScheme('rgba(255, 255, 255, 1.0)')).toBe('light')
   })
 
   it('rejects mid tones, where app tab labels could lose contrast', () => {
     expect(terminalPaneSurfaceScheme('#808080')).toBeNull()
     expect(terminalPaneSurfaceScheme('#586e75')).toBeNull()
+    expect(terminalPaneSurfaceScheme('rgba(128, 128, 128, 1)')).toBeNull()
   })
 
-  it('rejects translucent and non-hex backgrounds', () => {
+  it('rejects translucent and invalid backgrounds', () => {
     expect(terminalPaneSurfaceScheme('rgba(0, 0, 0, 0.8)')).toBeNull()
+    expect(terminalPaneSurfaceScheme('rgba(0, 0, 0, 0.99)')).toBeNull()
+    expect(terminalPaneSurfaceScheme('rgba(256, 0, 0, 1)')).toBeNull()
     expect(terminalPaneSurfaceScheme('#00000080')).toBeNull()
     expect(terminalPaneSurfaceScheme('000000')).toBeNull()
     expect(terminalPaneSurfaceScheme('')).toBeNull()
@@ -59,6 +65,17 @@ describe('publishTerminalPaneSurface', () => {
     expect(root.attrs.get(TERMINAL_PANE_SCHEME_ATTRIBUTE)).toBe('dark')
 
     publishTerminalPaneSurface('rgba(16, 16, 16, 0.5)', root)
+    expect(root.props.has(TERMINAL_PANE_SURFACE_TOKEN)).toBe(false)
+    expect(root.attrs.has(TERMINAL_PANE_SCHEME_ATTRIBUTE)).toBe(false)
+  })
+
+  it('publishes an alpha-1 rgba background and clears when opacity drops below 1', () => {
+    const root = fakeRoot()
+    publishTerminalPaneSurface('rgba(16, 16, 16, 1)', root)
+    expect(root.props.get(TERMINAL_PANE_SURFACE_TOKEN)).toBe('rgba(16, 16, 16, 1)')
+    expect(root.attrs.get(TERMINAL_PANE_SCHEME_ATTRIBUTE)).toBe('dark')
+
+    publishTerminalPaneSurface('rgba(16, 16, 16, 0.9)', root)
     expect(root.props.has(TERMINAL_PANE_SURFACE_TOKEN)).toBe(false)
     expect(root.attrs.has(TERMINAL_PANE_SCHEME_ATTRIBUTE)).toBe(false)
   })
