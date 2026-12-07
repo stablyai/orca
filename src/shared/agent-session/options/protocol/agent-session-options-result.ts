@@ -1,7 +1,10 @@
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
-import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionJournalSpend
+} from '../../conversation-context/agent-session-context-usage'
 import type { AgentSessionRewindSupport } from '../../lifecycle/rewind/agent-session-rewind'
 import type {
   AgentSessionFastModeState,
@@ -41,7 +44,12 @@ export type AgentSessionOptionsResult = {
   /** Journal goal changed only by the agent's /goal; separate from threadGoal so older clients never offer host controls. */
   reportedThreadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
   /** Present for sessions writing turn context facts; current takes each part from the whole journal, including unloaded pages. */
-  contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
+  contextUsage?: {
+    current: AgentSessionContextUsage
+    contextFloor?: AgentJournalCursor
+    /** Whole-journal settled spend summary so session totals survive transcript trimming and pagination. */
+    sessionSpend?: AgentSessionJournalSpend
+  }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */

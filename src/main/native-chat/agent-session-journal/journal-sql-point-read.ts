@@ -182,6 +182,7 @@ function read(
     case 'context-floor':
     case 'running-turn':
     case 'context-usage':
+    case 'session-spend':
     case 'thread-goal-source':
     case 'claude-snapshot':
     case 'named-turn':

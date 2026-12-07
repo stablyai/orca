@@ -329,4 +329,281 @@ describe('native-chat-session-telemetry', () => {
     // Unrelated session remains strictly isolated.
     expect(store.record('session-2', { journalItems: [] })).toBeNull()
   })
+
+  it('retains capturedAt ordering so stale journal estimates never overwrite newer live readings', () => {
+    const store = createSessionCumulativeUsageStore()
+    const staleJournalTurn = makeTurnItem(
+      {
+        turnId: 't1',
+        state: 'running',
+        contextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 10
+            }
+          }
+        }
+      },
+      1
+    )
+
+    const initial = store.record('session-captured-at', {
+      journalItems: [staleJournalTurn],
+      turnId: 't1',
+      liveContextUsage: {
+        used: {
+          kind: 'estimate',
+          capturedAt: 2_500,
+          usage: {
+            inputTokens: 100,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 20
+          }
+        }
+      }
+    })
+    expect(initial?.totalTokens).toBe(120)
+
+    // Next render keeps the older journal row (capturedAt=2000) while liveContextUsage becomes a report.
+    const afterReport = store.record('session-captured-at', {
+      journalItems: [staleJournalTurn],
+      turnId: 't1',
+      liveContextUsage: {
+        used: {
+          kind: 'report',
+          model: 'claude-sonnet',
+          usedTokens: 500,
+          windowTokens: 200_000,
+          percentage: 1,
+          categories: [],
+          capturedAt: 2_800
+        }
+      }
+    })
+    expect(afterReport?.totalTokens).toBe(120)
+
+    // A genuinely newer response (higher capturedAt) replaces the previous estimate even with fewer tokens.
+    const newerSmaller = store.record('session-captured-at', {
+      journalItems: [staleJournalTurn],
+      turnId: 't1',
+      liveContextUsage: {
+        used: {
+          kind: 'estimate',
+          capturedAt: 3_000,
+          usage: {
+            inputTokens: 50,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 5
+          }
+        }
+      }
+    })
+    expect(newerSmaller?.totalTokens).toBe(55)
+  })
+
+  it('merges whole-journal settled spend baseline with live turns without double counting and prefers persisted turnSpend', () => {
+    const store = createSessionCumulativeUsageStore()
+    const baseline = {
+      settled: {
+        totalTokens: 50_000,
+        inputTokens: 5_000,
+        outputTokens: 4_000,
+        cacheReadInputTokens: 35_000,
+        cacheCreationInputTokens: 6_000,
+        turnsCounted: 8
+      },
+      settledThroughSequence: 20
+    }
+    // Turn at seq 20 is already included in baseline; turn at seq 21 has persisted multi-response turnSpend
+    // alongside a /context report in `used`.
+    const loadedAlreadyInBaseline = makeTurnItem(
+      {
+        turnId: 't8',
+        state: 'completed',
+        contextUsage: {
+          turnSpend: {
+            inputTokens: 1_000,
+            cacheCreationInputTokens: 500,
+            cacheReadInputTokens: 5_000,
+            outputTokens: 500
+          }
+        }
+      },
+      20
+    )
+    const newerSettledWithReport = makeTurnItem(
+      {
+        turnId: 't9',
+        state: 'completed',
+        contextUsage: {
+          used: {
+            kind: 'report',
+            model: 'claude-sonnet',
+            usedTokens: 22_000,
+            windowTokens: 200_000,
+            percentage: 11,
+            categories: [],
+            capturedAt: 4_000
+          },
+          turnSpend: {
+            inputTokens: 300,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 30
+          }
+        }
+      },
+      21
+    )
+
+    const merged = store.record(
+      'session-baseline',
+      {
+        journalItems: [loadedAlreadyInBaseline, newerSettledWithReport],
+        journalSpend: baseline
+      },
+      'epoch-1'
+    )
+    expect(merged).toEqual({
+      totalTokens: 50_330,
+      inputTokens: 5_300,
+      outputTokens: 4_030,
+      cacheReadInputTokens: 35_000,
+      cacheCreationInputTokens: 6_000,
+      turnsCounted: 9
+    })
+
+    // Rewind changes epoch and drops stale cached turns above baseline.
+    const afterRewind = store.record(
+      'session-baseline',
+      {
+        journalItems: [],
+        journalSpend: {
+          settled: {
+            totalTokens: 20_000,
+            inputTokens: 2_000,
+            outputTokens: 1_000,
+            cacheReadInputTokens: 15_000,
+            cacheCreationInputTokens: 2_000,
+            turnsCounted: 4
+          },
+          settledThroughSequence: 10
+        }
+      },
+      'epoch-2'
+    )
+    expect(afterRewind?.totalTokens).toBe(20_000)
+    expect(afterRewind?.turnsCounted).toBe(4)
+
+    // Anonymous liveContextUsage (from options.contextUsage) must not double-count when idle with a baseline.
+    const idleWithOptionsContext = store.record(
+      'session-baseline',
+      {
+        journalItems: [],
+        liveContextUsage: {
+          turnSpend: {
+            inputTokens: 2_000,
+            cacheCreationInputTokens: 2_000,
+            cacheReadInputTokens: 15_000,
+            outputTokens: 1_000
+          }
+        },
+        journalSpend: {
+          settled: {
+            totalTokens: 20_000,
+            inputTokens: 2_000,
+            outputTokens: 1_000,
+            cacheReadInputTokens: 15_000,
+            cacheCreationInputTokens: 2_000,
+            turnsCounted: 4
+          },
+          settledThroughSequence: 10
+        }
+      },
+      'epoch-2'
+    )
+    expect(idleWithOptionsContext?.totalTokens).toBe(20_000)
+    expect(idleWithOptionsContext?.turnsCounted).toBe(4)
+
+    // A live snapshot arriving for an already-settled turn must preserve `settled: true`
+    // so that trimming the turn once the baseline covers its sequence does not double-count.
+    const settledT1 = makeTurnItem(
+      {
+        turnId: 't-settled-live',
+        state: 'completed',
+        contextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 20
+            }
+          },
+          turnSpend: {
+            inputTokens: 100,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 20
+          }
+        }
+      },
+      10
+    )
+    store.record(
+      'session-settled-guard',
+      {
+        journalItems: [settledT1],
+        turnId: 't-settled-live',
+        liveContextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 2_000,
+            usage: {
+              inputTokens: 100,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 20
+            }
+          },
+          turnSpend: {
+            inputTokens: 100,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 20
+          }
+        }
+      },
+      'epoch-1'
+    )
+    const afterTrimAndBaseline = store.record(
+      'session-settled-guard',
+      {
+        journalItems: [],
+        journalSpend: {
+          settled: {
+            totalTokens: 120,
+            inputTokens: 100,
+            outputTokens: 20,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            turnsCounted: 1
+          },
+          settledThroughSequence: 10
+        }
+      },
+      'epoch-1'
+    )
+    expect(afterTrimAndBaseline?.totalTokens).toBe(120)
+    expect(afterTrimAndBaseline?.turnsCounted).toBe(1)
+  })
 })

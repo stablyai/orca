@@ -7,7 +7,10 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import type { AgentSessionContextUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionJournalSpend
+} from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycle } from '../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type { StructuredAgentContextUsage } from '../../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -40,10 +43,12 @@ export function useNativeChatSessionTelemetry(): NativeChatSessionTelemetry | nu
 
 export function NativeChatSessionTelemetryProvider({
   sessionId,
+  journalEpoch = null,
   journalItems,
   latestTurn,
   turnId,
   liveContextUsage,
+  sessionSpend = null,
   contextUsage,
   isWorking,
   stopping = false,
@@ -52,10 +57,12 @@ export function NativeChatSessionTelemetryProvider({
   children
 }: {
   sessionId: string
+  journalEpoch?: string | null
   journalItems: readonly AgentJournalRenderItem[]
   latestTurn?: AgentJournalTurnLifecycle | null
   turnId?: string | null
   liveContextUsage?: AgentSessionContextUsage | null
+  sessionSpend?: AgentSessionJournalSpend | null
   contextUsage?: StructuredAgentContextUsage | null
   isWorking: boolean
   stopping?: boolean
@@ -86,14 +93,19 @@ export function NativeChatSessionTelemetryProvider({
   }, [sessionId, journalItems, latestTurn, turnId, liveContextUsage, isWorking, refreshToken])
 
   useLayoutEffect(() => {
-    const nextUsage = sharedSessionCumulativeUsageStore.record(sessionId, {
-      journalItems,
-      latestTurn,
-      turnId,
-      liveContextUsage
-    })
+    const nextUsage = sharedSessionCumulativeUsageStore.record(
+      sessionId,
+      {
+        journalItems,
+        latestTurn,
+        turnId,
+        liveContextUsage,
+        journalSpend: sessionSpend
+      },
+      journalEpoch
+    )
     setCumulativeState({ sessionId, usage: nextUsage })
-  }, [sessionId, journalItems, latestTurn, turnId, liveContextUsage])
+  }, [sessionId, journalEpoch, journalItems, latestTurn, turnId, liveContextUsage, sessionSpend])
 
   useEffect(() => {
     if (!isWorking) {

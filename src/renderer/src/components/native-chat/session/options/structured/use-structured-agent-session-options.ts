@@ -219,7 +219,11 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       hostAgent,
       support?.fence === fence ? support.steering : undefined
     )
-  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
+  const fullSessionSupport = {
+    ...sessionSupport,
+    steerInterrupts,
+    sessionSpend: support?.contextUsage?.sessionSpend ?? null
+  }
   return {
     conversationCommands: support?.commands ?? [],
     compactInstructions: support?.compactInstructions === true,

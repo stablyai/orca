@@ -427,12 +427,20 @@ describe('native-chat-session-tps', () => {
     ).toBeNull()
   })
 
-  it('does not inherit usage from a loaded older turn when latestTurn names a newer unloaded turn', () => {
+  it('does not inherit usage or assistant text from a loaded older turn when latestTurn names a newer unloaded turn', () => {
     const store = createSessionTpsStore()
+    const olderUser: AgentJournalRenderItem = {
+      itemId: 'user:1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 900,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'First prompt' }] }
+    }
     const olderTurn = makeTurnItem(
       {
         turnId: 't1',
         state: 'completed',
+        userItemId: 'user:1',
         startedAt: 1_000,
         completedAt: 3_000,
         durationMs: 2_000,
@@ -449,13 +457,30 @@ describe('native-chat-session-tps', () => {
           }
         }
       },
-      1
+      2
     )
+    const olderAssistant: AgentJournalRenderItem = {
+      itemId: 'assistant:1',
+      revision: 1,
+      sequence: 3,
+      observedAt: 2_500,
+      turnScope: { kind: 'turn', turnItemId: olderTurn.itemId },
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [
+          {
+            type: 'text',
+            text: 'A long assistant response belonging strictly to t1 that must never be counted under t2.'
+          }
+        ]
+      }
+    }
 
     const snap = store.record(
       'chat-unloaded-turn',
       {
-        journalItems: [olderTurn],
+        journalItems: [olderUser, olderTurn, olderAssistant],
         latestTurn: { turnId: 't2', state: 'running', startedAt: 5_000 },
         turnId: 't2',
         isWorking: true
@@ -463,6 +488,35 @@ describe('native-chat-session-tps', () => {
       6_000
     )
     expect(snap).toBeNull()
+
+    // Valid T2 provider usage is still accepted even when T2's user/turn rows are not loaded yet.
+    const snapWithT2Usage = store.record(
+      'chat-unloaded-turn',
+      {
+        journalItems: [olderUser, olderTurn, olderAssistant],
+        latestTurn: { turnId: 't2', state: 'running', startedAt: 5_000 },
+        turnId: 't2',
+        liveContextUsage: {
+          used: {
+            kind: 'estimate',
+            capturedAt: 6_000,
+            usage: {
+              inputTokens: 400,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              outputTokens: 50
+            }
+          }
+        },
+        isWorking: true
+      },
+      6_000
+    )
+    expect(snapWithT2Usage).toMatchObject({
+      source: 'exact',
+      live: true,
+      outputTokens: 50
+    })
   })
 
   it('reports matching window token delta alongside window duration and clears stale live TPS after stall', () => {

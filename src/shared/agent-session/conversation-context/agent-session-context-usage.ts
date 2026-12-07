@@ -13,6 +13,80 @@ export function contextTokensFromUsage(usage: AgentSessionTokenUsage): number {
   return usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens
 }
 
+/** Mutually exclusive token totals accumulated across one or more main-thread turns. */
+export type AgentSessionCumulativeSpend = {
+  /** Sum of non-overlapping turn tokens: uncached input + cache write + cache read + output. */
+  totalTokens: number
+  /** Uncached input tokens across counted turns. */
+  inputTokens: number
+  /** Model output tokens across counted turns. */
+  outputTokens: number
+  /** Cache read input tokens across counted turns. */
+  cacheReadInputTokens: number
+  /** Cache creation input tokens across counted turns. */
+  cacheCreationInputTokens: number
+  /** Number of main-thread turns with provider token breakdowns included in the total. */
+  turnsCounted: number
+}
+
+/** Whole-journal settled spend snapshot so session totals survive transcript trimming and pagination. */
+export type AgentSessionJournalSpend = {
+  settled: AgentSessionCumulativeSpend | null
+  /** Highest journal sequence among settled root turns included in `settled`. */
+  settledThroughSequence: number
+}
+
+function positiveTokenCount(value: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** Sums mutually exclusive billing fields across distinct API responses within a turn. */
+export function sumAgentSessionTokenUsages(
+  usages: Iterable<AgentSessionTokenUsage>
+): AgentSessionTokenUsage {
+  let inputTokens = 0
+  let cacheCreationInputTokens = 0
+  let cacheReadInputTokens = 0
+  let outputTokens = 0
+  for (const usage of usages) {
+    inputTokens += positiveTokenCount(usage.inputTokens)
+    cacheCreationInputTokens += positiveTokenCount(usage.cacheCreationInputTokens)
+    cacheReadInputTokens += positiveTokenCount(usage.cacheReadInputTokens)
+    outputTokens += positiveTokenCount(usage.outputTokens)
+  }
+  return { inputTokens, cacheCreationInputTokens, cacheReadInputTokens, outputTokens }
+}
+
+/**
+ * Reads persisted per-turn billed spend. Prefers dedicated `turnSpend` (accumulated across
+ * multi-response turns and immune to context report overwrites), falling back to legacy
+ * `used.kind === 'estimate'` snapshots that carry output or cache billing fields.
+ */
+export function readBillableTurnSpend(
+  usage: AgentSessionContextUsage | null | undefined
+): AgentSessionTokenUsage | null {
+  const dedicated = usage?.turnSpend
+  if (dedicated) {
+    const normalized = sumAgentSessionTokenUsages([dedicated])
+    if (contextTokensFromUsage(normalized) + normalized.outputTokens > 0) {
+      return normalized
+    }
+  }
+  const used = usage?.used
+  if (!used || used.kind !== 'estimate') {
+    return null
+  }
+  const normalized = sumAgentSessionTokenUsages([used.usage])
+  if (
+    normalized.outputTokens === 0 &&
+    normalized.cacheCreationInputTokens === 0 &&
+    normalized.cacheReadInputTokens === 0
+  ) {
+    return null
+  }
+  return normalized
+}
+
 /** Longest model id a fact records; a longer one is not a model id. */
 export const MAX_CONTEXT_MODEL_ID_CHARS = 256
 export const MAX_CONTEXT_CATEGORIES = 64
@@ -62,6 +136,27 @@ export type AgentSessionContextUsed =
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+  /** Accumulated billed token spend across all root model responses in this turn.
+   *  Stored independently from `used` so context reports and resets never erase turn spend. */
+  turnSpend?: AgentSessionTokenUsage
+}
+
+function sameTokenUsage(
+  left: AgentSessionTokenUsage | undefined,
+  right: AgentSessionTokenUsage | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right) {
+    return false
+  }
+  return (
+    left.inputTokens === right.inputTokens &&
+    left.cacheCreationInputTokens === right.cacheCreationInputTokens &&
+    left.cacheReadInputTokens === right.cacheReadInputTokens &&
+    left.outputTokens === right.outputTokens
+  )
 }
 
 function sameContextUsed(
@@ -126,7 +221,8 @@ export function sameAgentSessionContextUsage(
   return (
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
-    sameContextUsed(left.used, right.used, true)
+    sameContextUsed(left.used, right.used, true) &&
+    sameTokenUsage(left.turnSpend, right.turnSpend)
   )
 }
 
@@ -142,6 +238,8 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    sameContextUsed(left.used, right.used, false) &&
+    sameTokenUsage(left.turnSpend, right.turnSpend)
   )
 }

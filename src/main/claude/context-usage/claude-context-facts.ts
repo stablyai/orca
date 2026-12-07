@@ -6,6 +6,7 @@ import {
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { ClaudeTurnSpendAccumulator } from './claude-turn-spend-accumulator'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -49,6 +50,7 @@ export class ClaudeContextFacts {
   private windowAsked = false
   private asksMidTurn = false
   private lastResponse: string | null = null
+  private readonly turnSpend = new ClaudeTurnSpendAccumulator()
   private livePublished = false
   private readonly throttle = new TurnContextUsageThrottle<{
     identity: AgentJournalItemIdentity
@@ -131,6 +133,7 @@ export class ClaudeContextFacts {
     if (!usage || contextTokensFromUsage(usage) === 0) {
       return
     }
+    const turnSpend = this.turnSpend.record(this.turn.id, claudeText(response?.id), usage)
     const named = claudeText(response?.model)
     const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
     if (model) {
@@ -153,7 +156,7 @@ export class ClaudeContextFacts {
       return
     }
     this.servedModel = model ?? this.servedModel
-    const dedupe = JSON.stringify([this.turn.id, usage])
+    const dedupe = JSON.stringify([this.turn.id, usage, turnSpend])
     if (dedupe === this.lastResponse && !this.throttle.hasPending) {
       return
     }
@@ -162,10 +165,7 @@ export class ClaudeContextFacts {
     if (window || windowIfNoneHeld) {
       this.journalMayLackWindow = false
     }
-    const contextUsage: AgentSessionContextUsage = {
-      used: { kind: 'estimate', usage, capturedAt: observedAt },
-      ...(window ? { window } : {})
-    }
+    const contextUsage = this.turnSpend.responseUsage(usage, turnSpend, observedAt, window)
     const turnIdentity = this.turn.identity
     if (this.knownWindowTokens === null && this.asksMidTurn && !this.windowAsked) {
       // Estimates cannot draw the ring without a window, so ask now instead of at settle.
@@ -177,11 +177,12 @@ export class ClaudeContextFacts {
       this.setLiveContextUsage(null)
       return
     }
+    const windowTokens = window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens
     const decision = this.throttle.observe(
       {
         turnKey: agentJournalItemKey(turnIdentity),
         usedTokens: contextTokensFromUsage(usage),
-        windowTokens: window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens,
+        windowTokens,
         at: observedAt,
         payload: { identity: turnIdentity, contextUsage }
       },
@@ -230,16 +231,17 @@ export class ClaudeContextFacts {
       this.journalMayLackWindow = false
       this.knownWindowTokens = facts.window.tokens
     }
+    const settleFacts = this.turnSpend.mergeSettleFacts(facts, claudeTokenUsage(message.usage))
     const settled = this.turn.identity
     if (settled === null) {
       this.turn.settle(end, undefined, stopped)
       this.flushPending()
-      if (facts) {
-        this.write(facts)
+      if (settleFacts) {
+        this.write(settleFacts)
       }
     } else {
       const pending = this.takePendingForTurn(settled)
-      const merged = pending || facts ? { ...pending, ...facts } : undefined
+      const merged = pending || settleFacts ? { ...pending, ...settleFacts } : undefined
       this.turn.settle(end, merged, stopped)
     }
     this.setLiveContextUsage(null)

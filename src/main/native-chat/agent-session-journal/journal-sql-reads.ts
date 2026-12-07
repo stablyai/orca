@@ -194,6 +194,7 @@ export function journalSqlReads(
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
+    sessionSpend: async () => (await read({ kind: 'session-spend' })).spend,
     visitItems: async (filter, visit) => {
       const { signal, running, agentId } = filter
       const selection: JournalItemKindsSelection =

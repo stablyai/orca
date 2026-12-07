@@ -274,7 +274,8 @@ export function extractTurnOutputStats(
         }
         const comp = positiveMs(item.body.completedAt)
         if (comp !== null) {
-          lastMsgCompletedAt = lastMsgCompletedAt === null ? comp : Math.max(lastMsgCompletedAt, comp)
+          lastMsgCompletedAt =
+            lastMsgCompletedAt === null ? comp : Math.max(lastMsgCompletedAt, comp)
         }
       }
     }

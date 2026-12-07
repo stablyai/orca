@@ -15,10 +15,12 @@ const PROMPT_FOOTER_TEXT =
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 type TelemetryProviderProps = ComponentProps<typeof NativeChatSessionTelemetryProvider>
 type TelemetrySource = {
+  epoch: TelemetryProviderProps['journalEpoch']
   liveJournalItems: TelemetryProviderProps['journalItems']
   latestTurn: { turn: NonNullable<TelemetryProviderProps['latestTurn']> } | null | undefined
   turnId: TelemetryProviderProps['turnId']
   liveContextUsage: TelemetryProviderProps['liveContextUsage']
+  sessionSpend: TelemetryProviderProps['sessionSpend']
   contextUsage: TelemetryProviderProps['contextUsage']
   isWorking: boolean
 }
@@ -84,10 +86,12 @@ export function NativeChatStructuredDockFooter({
       {composerShown || awaitingInput ? (
         <NativeChatSessionTelemetryProvider
           sessionId={pane.sessionId}
+          journalEpoch={telemetrySource.epoch}
           journalItems={telemetrySource.liveJournalItems}
           latestTurn={telemetrySource.latestTurn?.turn ?? null}
           turnId={telemetrySource.turnId}
           liveContextUsage={telemetrySource.liveContextUsage}
+          sessionSpend={telemetrySource.sessionSpend}
           contextUsage={telemetrySource.contextUsage}
           isWorking={telemetrySource.isWorking}
           stopping={stopControls.stopping}
@@ -110,10 +114,14 @@ export function NativeChatStructuredDockFooter({
               recallSource={{ messages, withoutImageMarkers: true }}
             />
           ) : (
-            <div className="mt-1 flex h-5.5 shrink-0 min-w-0 items-center px-3 text-2xs text-chat-foreground-faint">
-              <span className="ml-auto flex min-w-0 shrink items-center empty:hidden">
-                <NativeChatComposerTelemetryBadge textClassName={PROMPT_FOOTER_TEXT} />
-              </span>
+            <div className="shrink-0 bg-chat-pane">
+              <div className="native-chat-composer-gutter pb-3">
+                <div className="mx-auto flex h-5.5 w-full max-w-(--chat-content-max-width) min-w-0 items-center px-3 text-2xs text-chat-foreground-faint">
+                  <span className="ml-auto flex min-w-0 shrink items-center empty:hidden">
+                    <NativeChatComposerTelemetryBadge textClassName={PROMPT_FOOTER_TEXT} />
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </NativeChatSessionTelemetryProvider>

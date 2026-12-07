@@ -185,7 +185,7 @@ export function NativeChatComposerTelemetryBadge({
                 <span className="text-muted-foreground">
                   {t(
                     'components.native-chat.composerTelemetry.cumulativeNote',
-                    'Sum of latest reported response tokens across observed turns in this session (distinct from single-turn context window; excludes unloaded history and intermediate tool-loop calls).'
+                    'Cumulative billed token spend across main-thread turns in this session (distinct from single-turn context window).'
                   )}
                 </span>
               </>

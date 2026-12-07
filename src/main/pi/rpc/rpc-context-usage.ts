@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  sumAgentSessionTokenUsages,
+  type AgentSessionTokenUsage
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema } from './rpc-protocol'
@@ -19,6 +23,13 @@ const statsSchema = lazyZodSchema(() =>
 export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
+  private readonly turnResponses = new Map<string, AgentSessionTokenUsage>()
+  private anonSeq = 0
+
+  resetTurnSpend(): void {
+    this.turnResponses.clear()
+    this.anonSeq = 0
+  }
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
@@ -46,26 +57,31 @@ export class PiRpcContextUsage {
       : []
   }
 
-  live(value: unknown, at: number): ProviderTimelineEvent[] {
+  live(value: unknown, at: number, messageOrdinal?: number): ProviderTimelineEvent[] {
     const usage = piRpcUsageSchema.safeParse(value)
     if (!usage.success || Object.values(usage.data).every((tokens) => tokens === 0)) {
       return []
     }
     this.compactedTokens = undefined
+    const responseUsage: AgentSessionTokenUsage = {
+      inputTokens: usage.data.input,
+      outputTokens: usage.data.output,
+      cacheCreationInputTokens: usage.data.cacheWrite,
+      cacheReadInputTokens: usage.data.cacheRead
+    }
+    const key = messageOrdinal !== undefined ? `msg:${messageOrdinal}` : `anon:${++this.anonSeq}`
+    this.turnResponses.set(key, responseUsage)
+    const turnSpend = sumAgentSessionTokenUsages(this.turnResponses.values())
     return [
       {
         type: 'context.usage',
         usage: {
           used: {
             kind: 'estimate',
-            usage: {
-              inputTokens: usage.data.input,
-              outputTokens: usage.data.output,
-              cacheCreationInputTokens: usage.data.cacheWrite,
-              cacheReadInputTokens: usage.data.cacheRead
-            },
+            usage: responseUsage,
             capturedAt: at
-          }
+          },
+          turnSpend
         }
       }
     ]
