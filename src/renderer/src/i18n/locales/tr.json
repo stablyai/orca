@@ -29932,7 +29932,15 @@
       "startFailed": "Bu öneri artık listede yok.",
       "newSuggestions_one": "{{count}} yeni öneri · Görmek için tıklayın",
       "newSuggestions_other": "{{count}} yeni öneri · Görmek için tıklayın",
-      "newSuggestions": "{{count}} yeni öneri · Görmek için tıklayın"
+      "newSuggestions": "{{count}} yeni öneri · Görmek için tıklayın",
+      "showMore": "{{count}} tane daha göster",
+      "showFewer": "Daha az göster",
+      "drafted": "Taslağa eklendi",
+      "dismissed": "Kapatıldı",
+      "undo": "Geri al",
+      "startNamed": "Başlat: {{title}}",
+      "dismissNamed": "Kapat: {{title}}",
+      "undoNamed": "Kapatmayı geri al: {{title}}"
     },
     "webhooks": {
       "delete": {

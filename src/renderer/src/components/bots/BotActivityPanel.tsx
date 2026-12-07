@@ -37,6 +37,7 @@ import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
+  isBotItemFilterOn,
   type BotItemFilter
 } from '../../../../shared/bots/bot-item-groups'
 import {
@@ -49,6 +50,7 @@ import {
   botPersonPick,
   botItemsWhoseOfPick,
   botPickedOther,
+  sameBotPersonPick,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
 import { useBotPeoplePick } from './BotPersonPickItems'
@@ -325,6 +327,18 @@ function BotActivityTab({
           scroller={scroll}
           personMark={personMark}
           teammate={botPickedOther(pick, entries)?.label ?? null}
+          afterNeedsYou={
+            activity.upNext ? (
+              <BotUpNextSection
+                bot={bot}
+                upNext={activity.upNext}
+                hidden={
+                  isBotItemFilterOn(filter) ||
+                  !sameBotPersonPick(pick, botPersonPick(entries, null))
+                }
+              />
+            ) : null
+          }
         />
         <BotUpcomingSection
           bot={bot}
@@ -337,9 +351,6 @@ function BotActivityTab({
           hasConnectorNeed={hasConnectorNeed}
           now={clock}
         />
-        {activity.upNext ? (
-          <BotUpNextSection key={bot.id} bot={bot} upNext={activity.upNext} />
-        ) : null}
       </fieldset>
     </div>
   )

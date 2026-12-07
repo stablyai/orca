@@ -30440,7 +30440,15 @@
       "newSuggestions_other": "새 제안 {{count}}개 · 클릭하여 보기",
       "newCount": "새 제안 {{count}}개",
       "newSuggestions": "새 제안 {{count}}개 · 클릭하여 보기",
-      "lookingShort": "둘러보는 중"
+      "lookingShort": "둘러보는 중",
+      "showMore": "{{count}}개 더 보기",
+      "showFewer": "간략히 표시",
+      "drafted": "초안에 추가됨",
+      "dismissed": "닫음",
+      "undo": "실행 취소",
+      "startNamed": "시작: {{title}}",
+      "dismissNamed": "닫기: {{title}}",
+      "undoNamed": "닫기 실행 취소: {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} 외 {{count}}개",

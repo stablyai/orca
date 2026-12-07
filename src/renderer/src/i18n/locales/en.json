@@ -30440,7 +30440,15 @@
       "newSuggestions_other": "{{count}} new suggestions · click to see",
       "newCount": "{{count}} new",
       "newSuggestions": "{{count}} new suggestions · click to see",
-      "lookingShort": "Looking around"
+      "lookingShort": "Looking around",
+      "showMore": "Show {{count}} more",
+      "showFewer": "Show fewer",
+      "drafted": "Drafted",
+      "dismissed": "Dismissed",
+      "undo": "Undo",
+      "startNamed": "Start: {{title}}",
+      "dismissNamed": "Dismiss: {{title}}",
+      "undoNamed": "Undo dismiss: {{title}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} and {{count}} more",
