@@ -94,19 +94,6 @@ export function readAutomaticAccountSwitchHandledCuts(
   const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
-export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-  provider: AutomaticAccountSwitchProvider,
-  previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
-  return Object.keys(next).length > 0 ? next : undefined
-}
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
@@ -181,6 +168,7 @@ const HostOwnedSettingsSchema = z.object({
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
+  workspaceCleanupUnattendedDeletion: z.boolean(),
   giteaApiBaseUrl: z.string().nullable()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
@@ -219,6 +207,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
+  workspaceCleanupUnattendedDeletion: false,
   giteaApiBaseUrl: null
 }
 
@@ -246,7 +235,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
-  'orchestrationCoordinatorApprovalsEnabled'
+  'orchestrationCoordinatorApprovalsEnabled',
+  // Lets scheduled cleanup delete workspaces nobody asked it to.
+  'workspaceCleanupUnattendedDeletion'
 ]
 
 // COMPAT(host-setting-writes): hosts older than `hostSettingWrites` accept exactly the keys they report from this set.

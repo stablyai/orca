@@ -25220,7 +25220,9 @@
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Files like .env and local config can't be recovered. node_modules and build output don't count.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits.",
+          "unattendedDeletion": "Let scheduled cleanup delete workspaces",
+          "unattendedDeletionDescription": "Off: runs at launch, after updates and every hour only list what your rules match. Run rules now still deletes."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -25288,6 +25290,7 @@
           "notRemovable": "Main workspace or folder project",
           "projectOff": "Cleanup off for this project",
           "rulesOff": "No rule on",
+          "unattendedDeletionOff": "Automatic deletion is off",
           "withDetail": "{{cause}} · {{detail}}",
           "botWorkActive": "Bot work still active",
           "botWorkspaceShared": "Still needed by a bot",

@@ -8,11 +8,14 @@ import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-sett
 export function WorkspaceCleanupProtectionSection({
   keepIgnoredFiles,
   disabled,
-  onToggleKeepIgnoredFiles
+  onToggleKeepIgnoredFiles,
+  children
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
   onToggleKeepIgnoredFiles: () => void
+  /** Host-setting rows that guard what cleanup may delete. */
+  children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const search = getWorkspaceCleanupSettingsSearchParts()
@@ -35,6 +38,7 @@ export function WorkspaceCleanupProtectionSection({
           onChange={onToggleKeepIgnoredFiles}
         />
       </SearchableSetting>
+      {children}
     </SettingsGroup>
   )
 }

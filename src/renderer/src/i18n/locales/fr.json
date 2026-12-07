@@ -24202,7 +24202,9 @@
           "keepIgnoredFiles": "Conserver les espaces de travail contenant des fichiers ignorés",
           "keepIgnoredFilesDescription": "Les fichiers comme .env et la configuration locale ne peuvent pas être récupérés. node_modules et les sorties de build ne comptent pas.",
           "alwaysKeptLabel": "Toujours conservés",
-          "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés."
+          "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées, commits non poussés.",
+          "unattendedDeletion": "Autoriser le nettoyage planifié à supprimer des espaces de travail",
+          "unattendedDeletionDescription": "Désactivé : les exécutions au lancement, après les mises à jour et toutes les heures listent seulement ce que vos règles ciblent. « Exécuter les règles maintenant » supprime toujours."
         },
         "activity": {
           "loadFailed": "Impossible de charger l'activité : {{error}}",
@@ -24274,6 +24276,7 @@
           "notRemovable": "Espace de travail principal ou projet de dossier",
           "projectOff": "Nettoyage désactivé pour ce projet",
           "rulesOff": "Aucune règle activée",
+          "unattendedDeletionOff": "Suppression automatique désactivée",
           "withDetail": "{{cause}} · {{detail}}"
         },
         "trigger": {

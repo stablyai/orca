@@ -16,6 +16,7 @@ import type {
   WorkspaceCleanupRowDetails,
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow,
+  WorkspaceCleanupRunTrigger,
   WorkspaceCleanupWorkspaceRef
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -27,6 +28,7 @@ import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { mayDeleteWorkspacesOnTrigger } from './workspace-cleanup-unattended-guard'
 
 export type DecidedCleanupWorkspace = {
   workspace: WorkspaceCleanupWorkspace
@@ -34,8 +36,13 @@ export type DecidedCleanupWorkspace = {
   evaluation: WorkspaceCleanupEvaluation
 }
 
-/** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused. */
-export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedCleanupWorkspace[]): {
+/** Splits a pass into report rows, removals to re-check, and the kept rows whose evidence may be reused.
+ * Given a run's trigger, a run nobody started keeps every would-be removal unless the person opted in. */
+export function partitionDecidedWorkspaceCleanups(
+  decided: readonly DecidedCleanupWorkspace[],
+  store?: Pick<RuntimeStore, 'getSettings'>,
+  trigger?: WorkspaceCleanupRunTrigger
+): {
   keptRows: WorkspaceCleanupRunRow[]
   keptIds: string[]
   removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[]
@@ -43,7 +50,16 @@ export function partitionDecidedWorkspaceCleanups(decided: readonly DecidedClean
   const keptRows: WorkspaceCleanupRunRow[] = []
   const keptIds: string[] = []
   const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+  // Read after evaluation, so turning the safety switch off mid-pass still holds this run.
+  const mayDelete =
+    !store || !trigger || mayDeleteWorkspacesOnTrigger({ settings: store.getSettings(), trigger })
   for (const { workspace, ref, evaluation } of decided) {
+    if (evaluation.action === 'delete' && !mayDelete) {
+      // Not a reusable keep: the next run must re-read this workspace before it may delete it.
+      const { reason } = evaluation
+      keptRows.push({ ...ref, outcome: 'kept', reason, keepCause: 'unattended-deletion-off' })
+      continue
+    }
     if (evaluation.action === 'delete') {
       removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
       continue

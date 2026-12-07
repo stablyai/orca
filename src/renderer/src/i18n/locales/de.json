@@ -24192,7 +24192,9 @@
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
           "keepIgnoredFilesDescription": "Dateien wie .env und lokale Konfiguration lassen sich nicht wiederherstellen. node_modules und Build-Ausgaben zählen nicht.",
           "alwaysKeptLabel": "Immer behalten",
-          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
+          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits.",
+          "unattendedDeletion": "Geplante Bereinigung darf Arbeitsbereiche löschen",
+          "unattendedDeletionDescription": "Aus: Läufe beim Start, nach Updates und stündlich listen nur auf, was deine Regeln treffen. „Regeln jetzt ausführen“ löscht weiterhin."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",
@@ -24259,6 +24261,7 @@
           "notRemovable": "Hauptarbeitsbereich oder Ordnerprojekt",
           "projectOff": "Bereinigung für dieses Projekt deaktiviert",
           "rulesOff": "Keine Regel aktiv",
+          "unattendedDeletionOff": "Automatisches Löschen ist aus",
           "withDetail": "{{cause}} · {{detail}}"
         },
         "trigger": {

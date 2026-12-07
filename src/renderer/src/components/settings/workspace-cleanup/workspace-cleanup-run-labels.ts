@@ -120,6 +120,11 @@ export function formatCleanupKeepCause(
       )
     case 'rules-off':
       return t('components.settings.workspaceCleanup.keep.rulesOff', 'No rule on')
+    case 'unattended-deletion-off':
+      return t(
+        'components.settings.workspaceCleanup.keep.unattendedDeletionOff',
+        'Automatic deletion is off'
+      )
   }
   // A newer host can send a cause this build has no label for; the CLI's words beat nothing.
   return formatWorkspaceCleanupKeepCause(cause)

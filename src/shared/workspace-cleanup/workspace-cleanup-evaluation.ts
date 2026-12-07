@@ -43,6 +43,7 @@ export type WorkspaceCleanupKeepCause =
   | 'archive-script'
   | 'removing'
   | 'folder-workspace-sibling'
+  | 'unattended-deletion-off'
 
 export type WorkspaceCleanupWaiting = { elapsedDays: number; afterDays: number }
 
