@@ -282,7 +282,9 @@ export function MobileBotGroupTurn({
                         : turn.error
                           ? t('bots.groups.notStarted', 'Not started')
                           : t('bots.groups.starting', 'Starting…')
-                      : undefined
+                      : finished && !clock && !turn.error && turn.agent === 'antigravity'
+                        ? t('common.done', 'Done')
+                        : undefined
                 }
                 startedAt={clock?.startedAt ?? null}
                 workedSeconds={clock && working ? null : (clock?.durationMs ?? 0) / 1000}

@@ -251,7 +251,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             : t('bots.groups.starting', 'Starting…')
       : rejection
         ? t('bots.groups.notStarted', 'Not started')
-        : undefined
+        : finished && !lifecycle && turn.agent === 'antigravity'
+          ? t('bots.activity.completed', 'Completed')
+          : undefined
   if (quiet) {
     return null
   }
