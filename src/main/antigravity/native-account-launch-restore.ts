@@ -1,5 +1,6 @@
 import type { AntigravityAccountStore, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   AntigravityLaunchRestoreError,
   type AntigravityLoginEvidence,
@@ -82,9 +83,7 @@ async function prepareLogin(
     }
     const holders = current ? vault.accounts.filter((entry) => deps.matches(entry, current)) : []
     if (!selected || holders.length !== 1 || !deps.launchRestore) {
-      throw new Error(
-        'The native Antigravity account changed. Select the account again in Accounts before launching agy.'
-      )
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
     }
     if (deps.launchRestore.signInHoldsLogin()) {
       throw new Error('Antigravity sign-in is in progress. Finish it, then launch agy again.')

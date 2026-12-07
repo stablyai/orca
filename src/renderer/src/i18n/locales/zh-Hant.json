@@ -4074,8 +4074,7 @@
         "workspaceSection": "工作區",
         "noWorkspaceYet": "暫無",
         "issueDescriptionLabel": "議題說明",
-        "namedUserUpdatedIssue": "{{name}} 更新了議題 · {{time}}",
-        "someoneUpdatedIssue": "有人更新了議題 · {{time}}"
+        "issueUpdated": "更新於 {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "啟動工作區",
@@ -21379,6 +21378,7 @@
         "autoReviewApproveHint": "{{agent}} 可能會重試這項完全相同的操作一次，其審查仍會檢查該次重試。",
         "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
         "accountSwitch": "此回合將使用 {{from}} 完成。你的下一則訊息會使用 {{to}}。",
+        "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「AI 供應商帳戶」重新選擇帳戶，再啟動 agy。",
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
@@ -26505,6 +26505,19 @@
     },
     "messageTime": {
       "yesterday": "昨天 {{time}}"
+    },
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode 標籤",
+        "zeroWidth": "零寬度字元",
+        "direction": "文字方向控制字元",
+        "variationSelector": "多餘的變體選擇器",
+        "control": "控制字元",
+        "other": "其他不可見字元"
+      },
+      "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "listSeparator": "、"
     }
   },
   "quitAndStopAllSessions": {
@@ -29406,6 +29419,7 @@
       "resultsToThread": "結果傳送到事件所在的討論串",
       "resultsNowhere": "結果不傳送",
       "resultsToPlace": "結果傳送到 {{place}}",
+      "startsAutomation": "「{{automation}}」· {{results}}",
       "hostOffline": "{{bot}} 的電腦已離線",
       "hostNeedsUpdate": "你的 Orca 需要更新，{{bot}} 才能執行此操作。",
       "errors": {

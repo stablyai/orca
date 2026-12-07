@@ -3359,8 +3359,7 @@
         "workspaceSection": "워크스페이스",
         "noWorkspaceYet": "아직 없음",
         "issueDescriptionLabel": "이슈 설명",
-        "namedUserUpdatedIssue": "{{name}}님이 이슈를 업데이트함 · {{time}}",
-        "someoneUpdatedIssue": "누군가 이슈를 업데이트함 · {{time}}"
+        "issueUpdated": "{{time}} 업데이트됨"
       },
       "LinearItemDrawer": {
         "04008e6c46": "워크스페이스 시작",
@@ -21271,6 +21270,7 @@
         "autoReviewApproveHint": "{{agent}}이(가) 이 작업을 정확히 한 번 다시 시도할 수 있습니다. 재시도도 리뷰를 거칩니다.",
         "truncatedResponse": "공급자 응답이 잘렸습니다(원래 크기: {{bytes}}바이트).",
         "accountSwitch": "이번 턴은 {{from}}에서 마무리합니다. 다음 메시지부터 {{to}}을(를) 사용합니다.",
+        "antigravityNativeAccountChanged": "Antigravity 자체 계정이 변경되었습니다. agy를 실행하기 전에 ‘AI 공급자 계정’에서 계정을 다시 선택하세요.",
         "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",

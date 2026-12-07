@@ -4138,8 +4138,7 @@
         "workspaceSection": "Çalışma alanı",
         "noWorkspaceYet": "Henüz yok",
         "issueDescriptionLabel": "Sorun açıklaması",
-        "namedUserUpdatedIssue": "{{name}} sorunu güncelledi · {{time}}",
-        "someoneUpdatedIssue": "Birisi sorunu güncelledi · {{time}}"
+        "issueUpdated": "{{time}} güncellendi"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Çalışma alanı başlat",
@@ -21636,6 +21635,7 @@
         "safetyReview": "{{agent}} bir güvenlik incelemesi uyarısı bildirdi. Ayrıntıları görüntüleyin.",
         "truncatedResponse": "Sağlayıcı yanıtı kısaltıldı (özgün boyut: {{bytes}} bayt).",
         "accountSwitch": "Bu tur {{from}} ile tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+        "antigravityNativeAccountChanged": "Antigravity’nin kendi hesabı değişti. agy’yi başlatmadan önce hesabı “AI Sağlayıcı Hesapları” bölümünden yeniden seçin.",
         "accountNotMoved": "Bu sohbet hedef hesaba ({{to}}) taşınamadı: {{reason}}",
         "forkedFrom": "Çatallandığı kaynak",
         "forkedFromUnknown": "Başka bir sohbetten çatallandı",

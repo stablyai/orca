@@ -517,6 +517,7 @@
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
+      "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「帳戶」重新選擇帳戶，再啟動 agy。",
       "accountNotMoved": "無法將此聊天移到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
       "signIn": "登入",
@@ -7050,6 +7051,7 @@
       "resultsToThread": "結果傳送到事件所在的討論串",
       "resultsNowhere": "結果不傳送",
       "resultsToPlace": "結果傳送到 {{place}}",
+      "startsAutomation": "「{{automation}}」· {{results}}",
       "checks": {
         "key": "URL 或標頭中的金鑰",
         "generated": "{{sender}} 簽名，使用其簽名金鑰",
@@ -8521,5 +8523,20 @@
     "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
     "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
     "working": "請等代理程式完成後，再傳送佇列中的訊息。"
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode 標籤",
+        "zeroWidth": "零寬度字元",
+        "direction": "文字方向控制字元",
+        "variationSelector": "多餘的變體選擇器",
+        "control": "控制字元",
+        "other": "其他不可見字元"
+      },
+      "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "listSeparator": "、"
+    }
   }
 }

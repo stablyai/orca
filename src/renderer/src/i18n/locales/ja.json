@@ -3345,8 +3345,7 @@
         "workspaceSection": "ワークスペース",
         "noWorkspaceYet": "まだありません",
         "issueDescriptionLabel": "Issue の説明",
-        "namedUserUpdatedIssue": "{{name}} が Issue を更新 · {{time}}",
-        "someoneUpdatedIssue": "誰かが Issue を更新 · {{time}}"
+        "issueUpdated": "{{time}}に更新"
       },
       "LinearItemDrawer": {
         "04008e6c46": "ワークスペースを開始",
@@ -21033,6 +21032,7 @@
         "autoReviewApproveHint": "{{agent}} は、まったく同じ操作を 1 回だけ再試行する場合があります。再試行も自動レビューで確認されます。",
         "truncatedResponse": "プロバイダーの応答は切り詰められています（元のサイズ：{{bytes}} バイト）。",
         "accountSwitch": "このターンは {{from}} で完了します。次のメッセージでは {{to}} を使用します。",
+        "antigravityNativeAccountChanged": "Antigravity のネイティブアカウントが変更されました。agy を起動する前に「AI プロバイダーアカウント」でアカウントを選び直してください。",
         "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
         "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
         "forkedFrom": "分岐元",
