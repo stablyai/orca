@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
+import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import { DaemonPtyRouter } from './daemon-pty-router'
@@ -153,8 +154,14 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
       ).resolves.toMatchObject({ id: 'pty-new' })
       await vi.advanceTimersByTimeAsync(4 * 60 * 60_000)
       expect(legacy.requestIdleRetirementMock).not.toHaveBeenCalled()
+      expect(legacy.listSessionsAndRelays).toHaveBeenCalledTimes(0)
       expect(router.getLegacyAdapters()).toEqual([legacy])
-      expect(await legacy.probePtyLiveness('unowned')).toBe(false)
+      vi.spyOn(legacy, 'probePtyLiveness').mockResolvedValue(null)
+      legacy.listProcessesMock.mockRejectedValue(new Error('legacy inventory unavailable'))
+      await expect(
+        router.spawn({ sessionId: 'unowned', cwd: '/tmp', cols: 80, rows: 24 })
+      ).rejects.toBeInstanceOf(TerminalSessionOwnerUnverifiedError)
+      expect(router.getLegacyAdapters()).toEqual([legacy])
       vi.mocked(legacy.hasRetiredForIdle).mockReturnValue(true)
       await router.discoverLegacySessions()
       expect(router.getLegacyAdapters()).toEqual([])
