@@ -164,6 +164,12 @@ export const uiTabAndBrowserCommandsApi = {
     ipcRenderer.on('ui:switchRecentTab', listener)
     return () => ipcRenderer.removeListener('ui:switchRecentTab', listener)
   },
+  onTabStripSwipe: (callback: (direction: -1 | 1, x: number, y: number) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, direction: -1 | 1, x: number, y: number) =>
+      callback(direction, x, y)
+    ipcRenderer.on('ui:tabStripSwipe', listener)
+    return () => ipcRenderer.removeListener('ui:tabStripSwipe', listener)
+  },
   onCtrlTabKeyDown: (callback: (data: { shiftKey: boolean }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { shiftKey: boolean }) =>
       callback(data)

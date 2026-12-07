@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
+import { installMacTabSwipe } from '../../window/macos-tab-swipe'
 import {
   recordCrashBreadcrumb,
   recordCoalescedCrashBreadcrumb
@@ -177,6 +178,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     }
   })
   recordCrashBreadcrumb('main_window_created')
+  installMacTabSwipe(window)
   logStartupMilestone('window-created')
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
   window.once('ready-to-show', () => {

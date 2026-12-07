@@ -606,6 +606,13 @@ module.exports = {
         'orca_menu_dead_key.node'
       )
       await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
+      const tabSwipeAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-tab-swipe',
+        'orca_tab_swipe.node'
+      )
+      await signMacStandaloneHelper(tabSwipeAddon, 'Tab swipe recognizer', context.packager)
       const version = context.packager.appInfo.version
       let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
