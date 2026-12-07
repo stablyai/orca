@@ -147,6 +147,7 @@
 1 src/main/browser/extensions/web-store/browser-extension-webstore-service.ts
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
+1 src/main/browser/import/browser-history-import.ts # readForeignBrowserHistory runs SQLite off-main; only sync step is worker entry existence check
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts

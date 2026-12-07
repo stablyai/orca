@@ -1,5 +1,4 @@
 import { statSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
@@ -8,6 +7,7 @@ import {
   normalizeBrowserHistoryUrl
 } from '../../../shared/workspace-session/workspace-session-browser-history'
 import { isMacPrivacyDenial } from '../../browser/cookies/sources/browser-cookie-macos-privacy-denial'
+import SyncDatabase from '../../sqlite/sync-database'
 import type {
   BrowserHistorySqliteFormat,
   BrowserHistorySqliteReadResult
@@ -32,23 +32,35 @@ type RawHistoryRow = {
   lastVisitedAtMs: number
 }
 
+function parseMicrosecondBigInt(value: unknown): bigint | null {
+  if (typeof value === 'bigint') {
+    return value
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    return BigInt(value)
+  }
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return BigInt(Math.trunc(value))
+  }
+  return null
+}
+
 export function chromeTimeToEpochMs(chromeTime: unknown): number {
-  if (typeof chromeTime !== 'bigint' || chromeTime <= 0n) {
+  const micros = parseMicrosecondBigInt(chromeTime)
+  if (micros === null || micros <= 0n) {
     return 0
   }
-  const ms = Number(chromeTime / 1000n - CHROME_EPOCH_OFFSET_MS)
+  const ms = Number(micros / 1000n - CHROME_EPOCH_OFFSET_MS)
   return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
 
 export function firefoxTimeToEpochMs(firefoxTime: unknown): number {
-  if (typeof firefoxTime === 'bigint') {
-    const ms = Number(firefoxTime / 1000n)
-    return Number.isFinite(ms) && ms > 0 ? ms : 0
+  const micros = parseMicrosecondBigInt(firefoxTime)
+  if (micros === null || micros <= 0n) {
+    return 0
   }
-  if (typeof firefoxTime === 'number' && Number.isFinite(firefoxTime) && firefoxTime > 0) {
-    return Math.floor(firefoxTime / 1000)
-  }
-  return 0
+  const ms = Number(micros / 1000n)
+  return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
 
 export function safariTimeToEpochMs(safariSeconds: unknown): number {
@@ -132,23 +144,28 @@ function normalizeImportedHistoryRows(rows: readonly RawHistoryRow[]): {
   return { entries, skippedCount }
 }
 
+function isRowRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object'
+}
+
 function queryHistoryRows(
   databasePath: string,
   format: BrowserHistorySqliteFormat
 ): RawHistoryRow[] {
   const limit = MAX_BROWSER_HISTORY_ENTRIES * 2
-  const db = new DatabaseSync(databasePath, { readOnly: true, readBigInts: format !== 'safari' })
+  const db = new SyncDatabase(databasePath, { readonly: true, fileMustExist: true })
   try {
     if (format === 'chromium') {
       return db
         .prepare(
-          `SELECT url, title, visit_count, last_visit_time
+          `SELECT url, title, visit_count, CAST(last_visit_time AS TEXT) AS last_visit_time
            FROM urls
            WHERE hidden = 0 AND visit_count > 0 AND url != ''
            ORDER BY last_visit_time DESC
            LIMIT ?`
         )
         .all(limit)
+        .filter(isRowRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -159,13 +176,14 @@ function queryHistoryRows(
     if (format === 'firefox') {
       return db
         .prepare(
-          `SELECT url, title, visit_count, last_visit_date
+          `SELECT url, title, visit_count, CAST(last_visit_date AS TEXT) AS last_visit_date
            FROM moz_places
            WHERE hidden = 0 AND visit_count > 0 AND last_visit_date IS NOT NULL
            ORDER BY last_visit_date DESC
            LIMIT ?`
         )
         .all(limit)
+        .filter(isRowRecord)
         .map((row) => ({
           url: row.url,
           title: row.title,
@@ -199,6 +217,7 @@ function queryHistoryRows(
          ORDER BY t.last_visit_time DESC`
       )
       .all(limit)
+      .filter(isRowRecord)
       .map((row) => ({
         url: row.url,
         title: row.title,

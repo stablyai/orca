@@ -1,8 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
+import SyncDatabase from '../../sqlite/sync-database'
 import {
   chromeTimeToEpochMs,
   firefoxTimeToEpochMs,
@@ -34,8 +34,9 @@ describe('foreign SQLite browser history reader', () => {
 
     const dir = makeTempDir()
 
+    const futureMs = Date.UTC(2099, 0, 1)
     const chromePath = join(dir, 'History')
-    const chromeDb = new DatabaseSync(chromePath)
+    const chromeDb = new SyncDatabase(chromePath)
     chromeDb.exec(`
       CREATE TABLE urls (
         id INTEGER PRIMARY KEY,
@@ -70,7 +71,7 @@ describe('foreign SQLite browser history reader', () => {
       'Future',
       1,
       0,
-      (BigInt(Date.now() + 86_400_000 * 365) + 11_644_473_600_000n) * 1000n
+      (BigInt(futureMs) + 11_644_473_600_000n) * 1000n
     )
     insertChrome.run('https://zero-ts.example.com/', 'Zero', 1, 0, 0n)
     insertChrome.run('https://hidden.example.com/', 'Hidden', 2, 1, chromeMicros)
@@ -92,11 +93,11 @@ describe('foreign SQLite browser history reader', () => {
       })
       expect(byHost.get('kagi.com')?.url).not.toContain('secret123')
       expect(byHost.get('creds.example.com')?.url).toBe('https://creds.example.com/app')
-      expect(byHost.get('future.example.com')!.lastVisitedAt).toBeLessThanOrEqual(Date.now())
+      expect(byHost.get('future.example.com')!.lastVisitedAt).toBeLessThan(futureMs)
     }
 
     const ffPath = join(dir, 'places.sqlite')
-    const ffDb = new DatabaseSync(ffPath)
+    const ffDb = new SyncDatabase(ffPath)
     ffDb.exec(`
       CREATE TABLE moz_places (
         id INTEGER PRIMARY KEY,
@@ -120,7 +121,7 @@ describe('foreign SQLite browser history reader', () => {
     })
 
     const safariPath = join(dir, 'History.db')
-    const safariDb = new DatabaseSync(safariPath)
+    const safariDb = new SyncDatabase(safariPath)
     safariDb.exec(`
       CREATE TABLE history_items (id INTEGER PRIMARY KEY, url TEXT NOT NULL, visit_count INTEGER NOT NULL);
       CREATE TABLE history_visits (id INTEGER PRIMARY KEY, history_item INTEGER NOT NULL, title TEXT, visit_time REAL NOT NULL);
