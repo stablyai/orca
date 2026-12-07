@@ -58,18 +58,20 @@ export function useConfirmDiscardDraftAction(
 }
 
 export function useManageProjectsSettingsAction(
-  hasUnsavedDraft: boolean
+  hasUnsavedDraft: boolean,
+  onBeforeOpen?: () => void
 ): (repoId: string | null) => void {
   const confirm = useContext(ConfirmationDialogContext)
   return useCallback(
     (repoId: string | null) => {
       void confirmDiscardUnsavedDraft(confirm, hasUnsavedDraft, 'projects').then((approved) => {
         if (approved) {
+          onBeforeOpen?.()
           openManageProjectsSettings(repoId)
         }
       })
     },
-    [confirm, hasUnsavedDraft]
+    [confirm, hasUnsavedDraft, onBeforeOpen]
   )
 }
 

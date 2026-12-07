@@ -16069,12 +16069,15 @@
           "keyStored": "API key saved",
           "keyStoredHelp": "Stored locally and sent only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
           "keyStoredOnHostHelp": "Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Stored on the remote server and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.",
           "usingEnv": "Using DEEPSEEK_API_KEY from environment",
           "usingEnvHelp": "Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.",
           "usingEnvOnHostHelp": "Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.",
+          "usingEnvOnHostHelpNoName": "Orca reads DEEPSEEK_API_KEY from the remote server’s environment. Save a key below to override it.",
           "notConfigured": "No DeepSeek API key linked",
           "notConfiguredHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY in your environment.",
           "notConfiguredOnHostHelp": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.",
+          "notConfiguredOnHostHelpNoName": "Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on the remote server.",
           "refreshBalance": "Refresh balance",
           "hostOnly": "Change the DeepSeek API key in the desktop app on the computer running Orca.",
           "keyTitle": "API key",
@@ -25163,6 +25166,10 @@
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
+      "mobile": {
+        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
+        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+      },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
       },
@@ -27264,7 +27271,13 @@
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
     "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
-    "preservedBranchDescription": "Git couldn't safely delete it."
+    "preservedBranchDescription": "Git couldn't safely delete it.",
+    "detachedCommitsWorkspaceTitle": "Workspace deleted, commits saved",
+    "detachedCommitsWorktreeTitle": "Worktree deleted, commits saved",
+    "detachedCommitsDescription": "Its unpushed commits are on this new branch.",
+    "detachedCommitsNotSavedTitle": "Workspace deleted, but its commits weren't saved",
+    "detachedCommitsNotSavedDescription": "Orca couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
+    "copyCommitId": "Copy commit ID"
   },
   "worktree": {
     "setupTrust": {
@@ -29365,6 +29378,13 @@
       "title": "New bot",
       "name": "Name",
       "namePlaceholder": "Name your bot",
+      "linkProject": "Link to a project",
+      "removeProject": "Remove project",
+      "searchProjects": "Search projects…",
+      "noProjectsMatch": "No matching projects",
+      "projectStandalone": "None (standalone)",
+      "addProject": "Add project…",
+      "manageProjects": "Manage projects",
       "picture": "Picture",
       "previousPicture": "Previous picture",
       "nextPicture": "Next picture",
@@ -31831,6 +31851,22 @@
     "panel": {
       "idle": "Idle",
       "more": "More",
+      "projectRepoCount": "{{count}} repos",
+      "linkedProjectSubtitle": "Linked project context",
+      "contextRepos": "Repositories",
+      "contextNoRepos": "Standalone project (no repos yet)",
+      "contextEnvVars": "Environment variables",
+      "contextEnvCount": "{{count}} inherited",
+      "contextNone": "None",
+      "contextSecrets": "Project secrets",
+      "contextSecretsGranted": "{{granted}} of {{total}} granted",
+      "contextSkills": "Project skills",
+      "contextSkillsLinked": "Linked",
+      "contextInstructions": "Instructions",
+      "contextMcp": "Project MCP servers",
+      "contextEnabled": "Enabled",
+      "manageInBotSettings": "Manage in Bot Settings",
+      "openProjectSettings": "Open Project Settings",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you",
       "showNeedYou_one": "Show panel · {{count}} needs you",

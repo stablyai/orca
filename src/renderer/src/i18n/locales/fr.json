@@ -15124,6 +15124,9 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place."
         }
       },
       "right": {

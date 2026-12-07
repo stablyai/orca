@@ -11,6 +11,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { BotProjectMark } from '../BotProjectPicker'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
@@ -49,7 +50,7 @@ export function BotProjectBindingGroup({
   return (
     <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
       <SettingsInsetRow
-        icon={<FolderKanban />}
+        icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
         title={t('bots.settingsView.boundProject', 'Bound project')}
         detail={t(
           'bots.settingsView.boundProjectDetail',
@@ -71,7 +72,10 @@ export function BotProjectBindingGroup({
               </SelectItem>
               {projects.map((project) => (
                 <SelectItem key={project.id} value={project.id}>
-                  {project.displayName}
+                  <span className="inline-flex items-center gap-2">
+                    <BotProjectMark project={project} />
+                    <span className="truncate">{project.displayName}</span>
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
