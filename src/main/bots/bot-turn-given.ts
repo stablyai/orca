@@ -12,6 +12,7 @@ import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFiles } from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
+import type { BotRecentChatsSnapshot } from './bot-recent-chats'
 import {
   botLaunchedTurnRules,
   type BotLaunchedRules,
@@ -35,6 +36,8 @@ export type BotTurnGiven = BotTurnSkills & {
   topicsAtStart: string | null
   /** The other chats' section the agent was given (its key); null: none yet. */
   recentChats: string | null
+  /** Per-chat summaries last shown in the recent-chats section; null before the first injection. */
+  recentChatsSnapshot: BotRecentChatsSnapshot | null
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -76,6 +79,7 @@ export function launchedBotTurnGiven(launch: {
     topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: null,
+    recentChatsSnapshot: null,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
