@@ -79,27 +79,29 @@ export function createNoOpenerNavigationTracker(
   return {
     record: (payload: unknown, ev?: FrameEvt): void => {
       const p = payload === null ? null : parse(payload)
+      const f = readFrame(ev)
       if (payload === null) {
-        pending = null
-      } else if (p?.kind === 'sandbox') {
-        const f = readFrame(ev)
-        if (f) {
-          const next = { restricted: restr(f) || p.restricted, safeOpaque: p.safeOpaque }
-          void (p.safeOpaque < 0
-            ? hosts.delete(f.frameTreeNodeId)
-            : hosts.set(f.frameTreeNodeId, next))
+        if (!ev || pending?.frame?.frameTreeNodeId === f?.frameTreeNodeId) {
+          pending = null
         }
-      } else if (p) {
-        pending = { at: now(), report: p, frame: readFrame(ev) }
+      } else if (p?.kind === 'sandbox' && f) {
+        const next = { restricted: restr(f) || p.restricted, safeOpaque: p.safeOpaque }
+        const id = f.frameTreeNodeId
+        void (p.safeOpaque < 0 ? hosts.delete(id) : hosts.set(id, next))
+      } else if (p && p.kind !== 'sandbox') {
+        pending = { at: now(), report: p, frame: f }
       }
     },
-    clearHosts: (): void => hosts.clear(),
+    reset: (): void => void ((pending = null), hosts.clear()),
     consume: (req: NavReq) => {
       const cur = pending
-      pending = null
-      if (!cur || !isRecent(cur.at, now()) || !matches(cur.report, req)) {
+      if (!cur || !isRecent(cur.at, now())) {
+        return ((pending = null), null)
+      }
+      if (!matches(cur.report, req)) {
         return null
       }
+      pending = null
       const { suppressReferrer, sandboxed } = cur.report
       return { suppressReferrer, sandboxed: sandboxed === true, frame: cur.frame }
     },

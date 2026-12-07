@@ -294,7 +294,7 @@ export function trackBrowserGuestInputGesture(
         lastGestureSystemBrowserChord = isSystemBrowserLinkChord(payload)
       }
     }
-    const onDidNavigate = (): void => noOpener.clearHosts()
+    const onDidNavigate = (): void => noOpener.reset()
     guest.on('ipc-message', onGuestIpcMessage)
     guest.on('did-navigate', onDidNavigate)
     const releaseInput = stopInput
@@ -335,8 +335,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureAt = null
       lastGestureKind = null
       lastGestureSystemBrowserChord = false
-      noOpener.record(null)
-      noOpener.clearHosts()
+      noOpener.reset()
       unsubscribe?.()
       unsubscribe = null
     }

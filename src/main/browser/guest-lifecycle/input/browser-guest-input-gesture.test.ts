@@ -10,7 +10,10 @@ import {
   isSystemBrowserLinkChord,
   trackBrowserGuestInputGesture
 } from './browser-guest-input-gesture'
-import { resolveGuestNoOpenerPopup } from '../popups/browser-guest-noopener-popup'
+import {
+  buildManagedGuestChildPopupResponse,
+  resolveGuestNoOpenerPopup
+} from '../popups/browser-guest-noopener-popup'
 import { isSystemBrowserChordPopupRequest } from '../popups/browser-popup-new-tab-intent'
 
 function createFakeGuest(): { guest: WebContents; emitter: EventEmitter } {
@@ -194,45 +197,67 @@ describe('isSystemBrowserChordPopupRequest', () => {
 })
 
 describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
-  it('matches target/features/method and enforces sandbox blocks', () => {
+  it('matches target/features/method, keeps non-matches, and preserves sandbox', () => {
     const { guest, emitter } = createFakeGuest()
     Object.assign(guest, { getType: () => 'webview' })
     const gesture = trackBrowserGuestInputGesture(guest, { now: () => 1_000 })
     const url = 'https://auth.example.com/authorize'
     const send = (p: unknown, senderFrame?: unknown) =>
       emitter.emit('ipc-message', { senderFrame }, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, p)
-    const open = (
+    const resOf = (
       req: { frameName?: string; features?: string; postBody?: Electron.PostBody | null } = {}
-    ) => {
-      const r = resolveGuestNoOpenerPopup({ source: guest, gesture, url, ...req })
-      return [r.isGuestNoOpener, r.blockForSandbox, r.suppressReferrer]
+    ) => resolveGuestNoOpenerPopup({ source: guest, gesture, url, ...req })
+    const open = (req?: Parameters<typeof resOf>[0]) => {
+      const r = resOf(req)
+      return [r.isGuestNoOpener, r.preserveSandbox, r.suppressReferrer]
     }
     const blank = { kind: 'link', url, target: '_blank', suppressReferrer: true }
+    const no = [false, false, false]
+    const yes = [true, false, true]
     send(blank)
-    expect(open({ frameName: 'oauth', features: 'width=500' })).toEqual([false, false, false])
-    send(blank)
-    expect(open({ frameName: '' })).toEqual([true, false, true])
+    expect(open({ frameName: 'oauth' })).toEqual(no)
+    expect(open({ frameName: '', features: 'width=500' })).toEqual(no)
+    expect(open({ frameName: '' })).toEqual(yes)
+    expect(open({ frameName: '' })).toEqual(no)
     send({ kind: 'link', url, target: 'help', suppressReferrer: false })
     expect(open({ frameName: 'help' })).toEqual([true, false, false])
     send({ ...blank, kind: 'form' })
-    expect(open({ postBody: { contentType: 'text/plain', data: [] } })).toEqual([
-      false,
-      false,
-      false
-    ])
+    expect(open({ postBody: { contentType: 'text/plain', data: [] } })).toEqual(no)
+    emitter.emit('did-navigate')
+    expect(open({ frameName: '' })).toEqual(no)
     const frames: unknown[] = []
     const main = { frameTreeNodeId: 1, origin: 'https://app.example', parent: null, frames }
     const child = { frameTreeNodeId: 2, origin: 'null', parent: main, frames: [] }
     frames.push(child)
     Object.assign(guest, { mainFrame: main })
+    send(blank, main)
+    send(null, child)
+    expect(open({ frameName: '' })).toEqual(yes)
+    send(blank, main)
+    send(null, main)
+    expect(open({ frameName: '' })).toEqual(no)
     expect(open({ features: 'noopener,width=400' })).toEqual([false, true, false])
     send({ kind: 'sandbox', restricted: false, safeOpaque: 1 }, main)
     expect(open({ features: 'noopener,width=400' })).toEqual([true, false, false])
     child.origin = 'https://embed.example'
     send({ kind: 'sandbox', restricted: true, safeOpaque: 0 }, main)
-    expect(open({ features: 'noopener,width=400' })).toEqual([false, true, false])
+    const sb = resOf({ features: 'noopener,width=400' })
+    let tab = false
+    const pop = buildManagedGuestChildPopupResponse({
+      guest,
+      url,
+      features: 'noopener,width=400',
+      noOpener: sb,
+      showWhenAppActive: false,
+      hasOwner: () => true,
+      tryOpenAsTabWithoutOpener: () => ((tab = true), true),
+      createChildWindow: () => guest
+    })
+    void (pop.action === 'allow' && pop.createWindow?.({}))
+    const got = [sb.isGuestNoOpener, sb.preserveSandbox, pop.action, tab]
+    expect(got).toEqual([false, true, 'allow', false])
     send(blank, main)
-    expect(open({ frameName: '' })).toEqual([true, false, true])
+    expect(open({ frameName: '' })).toEqual(yes)
     send(blank, child)
     expect(open({ frameName: '' })).toEqual([false, true, true])
     gesture.dispose()

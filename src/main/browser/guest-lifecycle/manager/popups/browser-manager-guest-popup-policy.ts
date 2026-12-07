@@ -65,14 +65,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       // Spend activation even on popups so it cannot fund a later tab.
       const observed = gesture.consume()
       const request = { url, frameName, disposition, postBody }
-      const noOpener = resolveGuestNoOpenerPopup({
-        source: guest,
-        gesture,
-        url,
-        frameName,
-        features,
-        postBody
-      })
+      const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const externalUrl = normalizeExternalBrowserUrl(url)
       const shownToViewers = this.isListedAsServerPage(guest.id)
       const openExternal = (targetUrl: string): void => {
@@ -85,11 +78,9 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         openExternal(externalUrl)
         return { action: 'deny' }
       }
-      if (noOpener.blockForSandbox) {
-        this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
-        return { action: 'deny' }
-      }
+      const allowTab = !noOpener.preserveSandbox
       if (
+        allowTab &&
         this.openNewTabPopup(guest, request, observed, noOpener.isGuestNoOpener ? null : undefined)
       ) {
         return { action: 'deny' }
@@ -119,7 +110,13 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           createChildWindow: (options) =>
             this.createPopupChildWindowWithOriginBar(guest, url, options)
         })
-      } else if (externalUrl && !postBody && !shownToViewers && observed?.byAgent === false) {
+      } else if (
+        allowTab &&
+        externalUrl &&
+        !postBody &&
+        !shownToViewers &&
+        observed?.byAgent === false
+      ) {
         openExternal(externalUrl)
       } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
         // Report only the origin: popup URLs can contain one-time tokens.

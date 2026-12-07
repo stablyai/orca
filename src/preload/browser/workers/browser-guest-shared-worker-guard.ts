@@ -9,8 +9,7 @@ export function installBrowserGuestSharedWorkerGuard(): void {
     Boolean(d && 'featurePolicy' in d)
   const def = (t: Target, p: PropertyKey, d: PropertyDescriptor): boolean => {
     try {
-      Object.defineProperty(t, p, d)
-      return true
+      return (Object.defineProperty(t, p, d), true)
     } catch {
       return false
     }
@@ -34,7 +33,7 @@ export function installBrowserGuestSharedWorkerGuard(): void {
     try {
       if (
         !isWin(c) ||
-        Object.getOwnPropertyDescriptor(c, MARKER)?.value === true ||
+        Object.getOwnPropertyDescriptor(c, MARKER)?.value ||
         typeof c.SharedWorker !== 'function'
       ) {
         return
@@ -42,7 +41,7 @@ export function installBrowserGuestSharedWorkerGuard(): void {
       const SW = c.SharedWorker
       const Err = c.DOMException ?? DOMException
       const sw = new Proxy(SW, {
-        construct() {
+        construct: () => {
           throw new Err('SharedWorker unavailable after noopener popup.', 'SecurityError')
         }
       })
@@ -66,10 +65,9 @@ export function installBrowserGuestSharedWorkerGuard(): void {
               enumerable: pd.enumerable ?? true,
               get() {
                 const v: unknown = get.call(this)
-                const doc =
+                const d =
                   typeof v === 'object' && v !== null && 'defaultView' in v ? v.defaultView : null
-                guard(prop === 'contentWindow' ? v : doc)
-                return v
+                return (guard(prop === 'contentWindow' ? v : d), v)
               }
             })
           }

@@ -27,14 +27,14 @@ export function resolveGuestNoOpenerPopup(input: {
     !input.postBody &&
     isWebviewGuestWebContents(input.source) &&
     (parsedFeatures.noopener || nav !== null)
-  const blockForSandbox =
+  const preserveSandbox =
     noOpener &&
     (nav?.sandboxed === true ||
       input.gesture.hasRestrictedSandbox(input.source.mainFrame, nav?.frame))
   return {
     // Exclude POST (drops body and Lax/Strict CSRF checks); Electron loadURL has no initiator option for GET.
-    isGuestNoOpener: noOpener && !blockForSandbox,
-    blockForSandbox,
+    isGuestNoOpener: noOpener && !preserveSandbox,
+    preserveSandbox,
     suppressReferrer: parsedFeatures.noreferrer || nav?.suppressReferrer === true,
     parsedFeatures
   }
@@ -79,7 +79,7 @@ export function buildManagedGuestChildPopupResponse(input: {
     const { noopener: _n, noreferrer: _r, ...bounds } = noOpener.parsedFeatures
     const webPreferences = { ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences, session: guest.session }
     const httpReferrer = !noOpener.suppressReferrer && input.referrer?.url ? input.referrer : null
-    const directOptions: PopupChildWindowOptions = {
+    const opts: PopupChildWindowOptions = {
       ...(input.baseOptions ?? { ...safe, webPreferences }),
       ...bounds,
       showWhenAppActive,
@@ -87,20 +87,22 @@ export function buildManagedGuestChildPopupResponse(input: {
       initialLoadOptions: httpReferrer ? { httpReferrer } : undefined
     }
     const open = input.openDirect ?? ((o) => void (input.hasOwner() && input.createChildWindow(o)))
-    setImmediate(() => {
+    const run = () => {
       try {
-        void (!guest.isDestroyed() && open(directOptions))
+        void (!guest.isDestroyed() && open(opts))
       } finally {
         input.onDirectSettled?.()
       }
-    })
-    return { action: 'deny' }
+    }
+    return (setImmediate(run), { action: 'deny' })
   }
   const openAsTab = (o: PopupChildWindowOptions, allowTab = true): WebContents | null => {
     noteNoOpenerChild(guest, o)
-    return allowTab && input.tryOpenAsTabWithoutOpener?.(popupChildOpener(o))
-      ? discardPopupChildWindow(o, input.url)
-      : null
+    const tab =
+      allowTab &&
+      !noOpener.preserveSandbox &&
+      input.tryOpenAsTabWithoutOpener?.(popupChildOpener(o))
+    return tab ? discardPopupChildWindow(o, input.url) : null
   }
   if (isNativeBrowserPopupRequest(input)) {
     return allowNativeBrowserPopup({
@@ -113,20 +115,16 @@ export function buildManagedGuestChildPopupResponse(input: {
     })
   }
   // Restrict page-requested chrome so native popups remain verifiable and escapable.
+  const childOpts = (o: PopupChildWindowOptions): PopupChildWindowOptions => {
+    const webPreferences = { ...o.webPreferences, session: guest.session }
+    return input.baseOptions
+      ? o
+      : { ...o, ...(shownToViewers ? { show: false } : {}), showWhenAppActive, webPreferences }
+  }
   return {
     action: 'allow',
     overrideBrowserWindowOptions: input.baseOptions ?? SAFE_POPUP_WINDOW_OPTIONS,
     createWindow: (o: PopupChildWindowOptions) =>
-      openAsTab(o) ??
-      input.createChildWindow(
-        input.baseOptions
-          ? o
-          : {
-              ...o,
-              ...(shownToViewers ? { show: false } : {}),
-              showWhenAppActive,
-              webPreferences: { ...o.webPreferences, session: guest.session }
-            }
-      )
+      openAsTab(o) ?? input.createChildWindow(childOpts(o))
   }
 }

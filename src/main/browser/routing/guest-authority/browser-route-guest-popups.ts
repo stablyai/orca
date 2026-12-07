@@ -229,23 +229,17 @@ export function createBrowserRouteGuestPopupController(input: {
         ...request,
         features: details?.features
       })
-      if (
-        permitted &&
-        !noOpener.blockForSandbox &&
-        input.dependencies.openNewTabPopup?.(
-          source,
-          request,
-          observed,
-          noOpener.isGuestNoOpener ? null : undefined
-        )
-      ) {
+      const allowTab = !noOpener.preserveSandbox
+      const openTab = (opener?: Electron.WebFrameMain | null) =>
+        Boolean(input.dependencies.openNewTabPopup?.(source, request, observed, opener))
+      if (permitted && allowTab && openTab(noOpener.isGuestNoOpener ? null : undefined)) {
         return { action: 'deny' }
       }
       // At the cap, a request waiting on its child's opener may still become a tab, so createWindow applies the cap.
       const capped =
         popups.size + pendingDirect >= MAX_BROWSER_ROUTE_GUEST_POPUPS &&
-        (!waitsForPopupOpener(request, observed) || noOpener.isGuestNoOpener)
-      if (!permitted || capped || !observed || noOpener.blockForSandbox) {
+        (!waitsForPopupOpener(request, observed) || noOpener.isGuestNoOpener || !allowTab)
+      if (!permitted || capped || !observed) {
         if (!disposed) {
           reportBlockedPopup(details?.url)
         }
@@ -253,11 +247,8 @@ export function createBrowserRouteGuestPopupController(input: {
       }
       const options = {
         ...ROUTE_POPUP_WINDOW_OPTIONS,
-        webPreferences: {
-          ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences,
-          // Inherit the opener's cookies and SOCKS route even without a Chromium opener relationship.
-          partition: input.partition
-        }
+        // Inherit the opener's cookies and SOCKS route even without a Chromium opener relationship.
+        webPreferences: { ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences, partition: input.partition }
       }
       const targetUrl = details?.url ?? normalized
       return buildManagedGuestChildPopupResponse({
@@ -280,17 +271,14 @@ export function createBrowserRouteGuestPopupController(input: {
           ),
         nativeOpensAsTab: false,
         tryOpenAsTabWithoutOpener: (childOpener) =>
-          Boolean(
-            routePermits(normalized) &&
-            input.dependencies.openNewTabPopup?.(source, request, observed, childOpener)
-          ),
+          routePermits(normalized) && openTab(childOpener),
         createChildWindow: (o) => {
           if (!o.nativeWindow && popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
             reportBlockedPopup(request.url)
             return discardPopupChildWindow(o, request.url)
           }
           const loadInitialUrl =
-            !o.webContents && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
+            !o.webContents && allowTab && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
           return openPopup(
             o.nativeWindow ? o : { ...o, showWhenAppActive: observed.byAgent, loadInitialUrl },
             targetUrl

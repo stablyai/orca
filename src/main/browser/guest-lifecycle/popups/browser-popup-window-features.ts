@@ -53,6 +53,5 @@ export function parseBrowserPopupWindowFeatures(
       out.y = v
     }
   }
-  out.noopener = out.noopener || out.noreferrer
-  return out
+  return { ...out, noopener: out.noopener || out.noreferrer }
 }
