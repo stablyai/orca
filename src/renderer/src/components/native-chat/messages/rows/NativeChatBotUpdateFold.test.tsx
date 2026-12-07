@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { FoldedIconStack, FoldedMailIconStack } from './NativeChatFoldedMailIcons'
 import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
@@ -129,82 +130,7 @@ it('shows the latest same-ID edit at the existing calm deadline', () => {
   expect(preview()).toBe('Quill: Latest edit')
 })
 
-it('stacks bare update kind icons with cutout masks via FoldedIconStack', () => {
-  const itemMail: NativeChatMessage = {
-    id: 'im1',
-    role: 'user',
-    source: 'transcript',
-    timestamp: 2,
-    blocks: [{ type: 'text', text: 'Billing CSV export moved' }],
-    from: {
-      kind: 'agent',
-      senders: [
-        {
-          party: { address: 'orca:items', terminalHandle: null, orcaSessionId: null },
-          name: 'Orca'
-        }
-      ],
-      orchestration: {
-        message: 'mail-notice',
-        mailbox: 'relay',
-        dispatchId: null,
-        messages: [{ messageId: 'm1', runId: 'r1', from: 'orca:items' }]
-      }
-    }
-  }
-  const automation: NativeChatMessage = {
-    id: 'a1',
-    role: 'system',
-    source: 'transcript',
-    timestamp: 3,
-    blocks: [],
-    automationSaved: {
-      change: 'created',
-      automation: {
-        id: 'auto-1',
-        name: 'Nightly check',
-        enabled: true,
-        nextRunAt: 0,
-        updatedAt: 0,
-        dtstart: 0,
-        rrule: 'FREQ=DAILY',
-        workspaceId: null
-      }
-    }
-  }
-  const toolAdded: NativeChatMessage = {
-    id: 't1',
-    role: 'system',
-    source: 'transcript',
-    timestamp: 4,
-    blocks: [],
-    toolAdded: {
-      botId: 'b1',
-      tool: { name: 'metrics-probe', detail: 'Queue lag', remote: false },
-      addedAt: 4
-    }
-  }
-  const memoryUpdated: NativeChatMessage = {
-    id: 'mem1',
-    role: 'system',
-    source: 'transcript',
-    timestamp: 5,
-    blocks: [
-      {
-        type: 'text',
-        text: 'Memory updated',
-        presentation: 'bot-memory-updated',
-        botMemoryUpdated: {
-          botId: 'b1',
-          added: ['Retry cap is 60s'],
-          removed: [],
-          topics: [],
-          otherChanges: 0
-        }
-      }
-    ]
-  }
-
+it('translates request fold previews and derives distinct kind marks', () => {
   const sentRequest: NativeChatMessage = {
     id: 'req1',
     role: 'system',
@@ -214,11 +140,12 @@ it('stacks bare update kind icons with cutout masks via FoldedIconStack', () => 
       {
         type: 'text',
         text: 'Handed to Search',
+        presentation: 'bot-request',
         botRequest: {
           toBotId: 'b2',
           toBotName: 'Search',
           purpose: 'handoff',
-          subject: 'PR 892: review fixes',
+          subject: 'Webhook retry: review fixes',
           messageId: 'msg-sent'
         }
       }
@@ -233,6 +160,7 @@ it('stacks bare update kind icons with cutout masks via FoldedIconStack', () => 
       {
         type: 'text',
         text: 'Handed to Audit · Check logs',
+        presentation: 'sent-session-request',
         sentSessionRequest: {
           purpose: 'handoff',
           recipient: 'Audit',
@@ -241,132 +169,58 @@ it('stacks bare update kind icons with cutout masks via FoldedIconStack', () => 
       }
     ]
   }
-  const importDone: NativeChatMessage = {
-    id: 'imp1',
-    role: 'system',
-    source: 'transcript',
-    timestamp: 8,
-    blocks: [
-      {
-        type: 'text',
-        text: 'Imported',
-        botImportDone: {
-          app: 'OpenClaw',
-          name: 'Relay',
-          botId: 'b1',
-          created: [],
-          stayed: [],
-          paused: 0
-        }
-      }
-    ]
-  }
-
-  const cases: [NativeChatMessage, string, boolean, string?][] = [
-    [mail('m2'), 'agent', true],
-    [itemMail, 'item', false],
-    [automation, 'automation', false],
-    [toolAdded, 'tool', false],
-    [memoryUpdated, 'memory', false],
-    [sentRequest, 'request', false, 'Handed to Search · PR 892: review fixes'],
-    [sentSessionRequest, 'request', false, 'Handed to Audit · Check logs'],
-    [importDone, 'item', false, 'Import finished']
-  ]
-
-  // Same-kind fold renders a single bare icon with no cutout mask; width fits one slot.
-  for (const [sample, expectedKind, expectsAgentMark, expectedLine] of cases) {
-    const view = renderFold([sample, { ...sample, id: `${sample.id}-b` }])
-    const stack = view.container.querySelector('[data-native-chat-bot-fold-marks]')
-    expect(stack instanceof HTMLElement ? stack.style.width : '').toBe('calc(4.5 * var(--spacing))')
-    const marks = [...view.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
-    expect(marks.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
-      expectedKind
-    ])
-    const slot = marks[0]!
-    expect(slot.className).not.toContain('bg-')
-    expect(slot instanceof HTMLElement ? slot.style.maskImage : '').toBe('')
-    expect(Boolean(slot.querySelector('[data-mark]'))).toBe(expectsAgentMark)
-    if (!expectsAgentMark) {
-      expect(slot.querySelector('svg')).not.toBeNull()
-    }
-    if (expectedLine) {
-      expect(view.container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
-        expectedLine
-      )
-    }
-    view.unmount()
-  }
-
-  // Stacks up to 3 most recent distinct kinds via FoldedIconStack with overlapCutoutMask, newest on top.
-  const mixed = renderFold([memoryUpdated, toolAdded, automation, sentRequest])
-  const mixedStack = mixed.container.querySelector('[data-native-chat-bot-fold-marks]')
-  expect(mixedStack instanceof HTMLElement ? mixedStack.style.width : '').toBe(
-    'calc(11 * var(--spacing))'
-  )
-  const stacked = [...mixed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
-  expect(stacked.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
-    'tool',
-    'automation',
-    'request'
-  ])
-  // Earlier icons get radial-gradient cutouts for the marks above them; newest has no cutout.
-  expect(stacked[0] instanceof HTMLElement ? stacked[0].style.maskImage : '').toContain(
-    'radial-gradient('
-  )
-  expect(stacked[1] instanceof HTMLElement ? stacked[1].style.maskImage : '').toContain(
-    'radial-gradient('
-  )
-  expect(stacked[2] instanceof HTMLElement ? stacked[2].style.maskImage : '').toBe('')
-  expect(mixed.container.querySelector('[data-testid="folded-mail-icon-overflow"]')).toBeNull()
-  mixed.unmount()
-
-  // Repeated older kinds deduplicate in favor of the newest occurrence.
-  const deduped = renderFold([
-    sentRequest,
-    automation,
-    mail('m-mid'),
-    { ...sentRequest, id: 'req2' }
-  ])
-  expect(
-    [...deduped.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
-      node.getAttribute('data-native-chat-bot-fold-mark')
-    )
-  ).toEqual(['automation', 'agent', 'request'])
-  deduped.unmount()
-
-  // Keeps calmed marks frozen with count/newest even when an earlier message object is replaced.
-  vi.useFakeTimers()
-  const calmed = renderFold([mail('c1'), mail('c2')])
-  calmed.update([
-    mail('c1'),
-    { ...mail('c2'), blocks: [{ type: 'text', text: 'Replaced' }] },
-    toolAdded
-  ])
-  act(() => vi.advanceTimersByTime(500))
-  expect(
-    [...calmed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
-      node.getAttribute('data-native-chat-bot-fold-mark')
-    )
-  ).toEqual(['agent'])
-  act(() => vi.advanceTimersByTime(1000))
-  expect(
-    [...calmed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
-      node.getAttribute('data-native-chat-bot-fold-mark')
-    )
-  ).toEqual(['agent', 'tool'])
-  calmed.unmount()
-
-  // Translates request headings via t for both botRequest and sentSessionRequest.
   const germanT = (key: string, fallback: string) =>
-    key === 'components.native-chat.botRequest.handedTo'
-      ? 'Übergeben an'
-      : key === 'components.native-chat.botRequest.asked'
-        ? 'Gefragt'
-        : fallback
-  expect(nativeChatBotUpdateLine(sentRequest, germanT).line).toBe(
-    'Übergeben an Search · PR 892: review fixes'
+    key === 'components.native-chat.botRequest.handedTo' ? 'Übergeben an' : fallback
+  expect(nativeChatBotUpdateLine(sentRequest, germanT)).toEqual({
+    sender: null,
+    line: 'Übergeben an Search · Webhook retry: review fixes',
+    mark: 'request'
+  })
+  expect(nativeChatBotUpdateLine(sentSessionRequest, germanT)).toEqual({
+    sender: null,
+    line: 'Übergeben an Audit · Check logs',
+    mark: 'request'
+  })
+})
+
+it('keeps fixed-px slots and bg-chat-pane on FoldedMailIconStack while scaling var(--spacing) callers', () => {
+  const sender = (id: string) => ({
+    party: { address: `term_${id}`, terminalHandle: null, orcaSessionId: null },
+    name: id
+  })
+  const mailView = render(
+    <FoldedMailIconStack
+      senders={[sender('Quill'), sender('Harbor')]}
+      overflow={0}
+      worktreeId={null}
+    />
   )
-  expect(nativeChatBotUpdateLine(sentSessionRequest, germanT).line).toBe(
-    'Übergeben an Audit · Check logs'
+  const mailStack = mailView.getByTestId('folded-mail-icon-stack')
+  expect(mailStack.style.width).toBe('31px')
+  const [firstMailSlot, secondMailSlot] = [...mailStack.children]
+  expect(firstMailSlot?.className).toContain('bg-chat-pane')
+  expect(firstMailSlot instanceof HTMLElement ? firstMailSlot.style.maskImage : '').toBe(
+    'radial-gradient(circle at 22px 9px, transparent 10.5px, #000 11px)'
   )
+  expect(secondMailSlot instanceof HTMLElement ? secondMailSlot.style.maskImage : '').toBe('')
+  mailView.unmount()
+
+  const scaledView = render(
+    <FoldedIconStack
+      unit="var(--spacing)"
+      testId="scaled-stack"
+      items={[
+        { key: 'a', icon: <span /> },
+        { key: 'b', icon: <span /> }
+      ]}
+    />
+  )
+  const scaledStack = scaledView.getByTestId('scaled-stack')
+  expect(scaledStack.style.width).toBe('calc(7.75 * var(--spacing))')
+  const [firstScaledSlot] = [...scaledStack.children]
+  expect(firstScaledSlot?.className).not.toContain('bg-chat-pane')
+  expect(firstScaledSlot instanceof HTMLElement ? firstScaledSlot.style.maskImage : '').toContain(
+    'var(--spacing)'
+  )
+  scaledView.unmount()
 })

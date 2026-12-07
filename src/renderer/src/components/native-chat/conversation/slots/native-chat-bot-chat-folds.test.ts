@@ -314,6 +314,7 @@ it('folds sent requests and importDone with adjacent starts while keeping action
       {
         type: 'text',
         text: 'Handed to Search',
+        presentation: 'bot-request',
         botRequest: {
           toBotId: 'b2',
           toBotName: 'Search',
@@ -330,6 +331,7 @@ it('folds sent requests and importDone with adjacent starts while keeping action
       {
         type: 'text',
         text: 'Handed to Audit: Check logs',
+        presentation: 'sent-session-request',
         sentSessionRequest: {
           purpose: 'handoff',
           recipient: 'Audit',
@@ -344,6 +346,7 @@ it('folds sent requests and importDone with adjacent starts while keeping action
       {
         type: 'text',
         text: 'Import finished',
+        presentation: 'bot-import-done',
         botImportDone: {
           app: 'OpenClaw',
           name: 'Relay',
@@ -361,6 +364,7 @@ it('folds sent requests and importDone with adjacent starts while keeping action
       {
         type: 'text',
         text: 'Connect Slack',
+        presentation: 'connector-offer',
         connectorOffer: { botId: 'b1', source: 'slack' }
       }
     ]

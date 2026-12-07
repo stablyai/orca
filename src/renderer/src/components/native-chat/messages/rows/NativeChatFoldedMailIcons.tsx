@@ -8,60 +8,67 @@ import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/
 import { useAgentMessageSenderBot } from '../agent-senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
-const STACK_SIZE = 4.5
-const STACK_STEP = 3.25
-const STACK_GAP = 0.375
-const STACK_UNIT = 'var(--spacing)'
-const BOT_STACK_TILE = 'size-4.5 rounded-full border-0 text-3xs'
+const STACK_SIZE = 18
+const STACK_STEP = 13
+const STACK_GAP = 1.5
+const SPACING_PX = 4
+const BOT_STACK_TILE = 'size-[18px] rounded-full border-0 text-3xs'
 
 export type FoldedIconStackItem = {
   key: string
   icon: React.ReactNode
-  mark?: string
 }
 
-function stackLength(steps: number): string {
-  return `calc(${steps} * ${STACK_UNIT})`
+function stackLength(value: number, unit?: string): number | string {
+  return unit ? `calc(${value} * ${unit})` : value
 }
 
-/** Stacked bare icons plus an optional "+N" chip, using overlapCutoutMask so the gap between
- *  overlapping marks matches any row or hover background and scales with chat text size. */
+/** Stacked icons plus an optional "+N" chip, using overlapCutoutMask so the gap between
+ *  overlapping marks matches any row or hover background. Callers pass `unit="var(--spacing)"`
+ *  when their icons scale with chat text size, or omit it for fixed-px icons. */
 export function FoldedIconStack({
   items,
   overflow = 0,
-  testId,
-  markStack
+  unit,
+  slotClassName,
+  testId
 }: {
   items: readonly FoldedIconStackItem[]
   overflow?: number
+  unit?: string
+  slotClassName?: string
   testId?: string
-  markStack?: boolean
 }): React.JSX.Element {
+  const scale = unit ? 1 / SPACING_PX : 1
+  const size = STACK_SIZE * scale
+  const step = STACK_STEP * scale
+  const gap = STACK_GAP * scale
   const slotCount = items.length + (overflow > 0 ? 1 : 0)
   const slots = Array.from({ length: slotCount }, (_, index) => ({
-    x: index * STACK_STEP,
+    x: index * step,
     y: 0,
-    size: STACK_SIZE
+    size
   }))
-  const width = slotCount > 0 ? (slotCount - 1) * STACK_STEP + STACK_SIZE : STACK_SIZE
+  const width = slotCount > 0 ? (slotCount - 1) * step + size : size
+  const slotClasses = slotClassName
+    ? `absolute flex items-center justify-center rounded-full ${slotClassName}`
+    : 'absolute flex items-center justify-center rounded-full'
   return (
     <span
       className="relative block shrink-0"
-      style={{ width: stackLength(width), height: stackLength(STACK_SIZE) }}
+      style={{ width: stackLength(width, unit), height: stackLength(size, unit) }}
       data-testid={testId}
-      data-native-chat-bot-fold-marks={markStack ? '' : undefined}
     >
       {items.map((item, index) => (
         <span
           key={item.key}
-          data-native-chat-bot-fold-mark={item.mark}
-          className="absolute flex items-center justify-center rounded-full"
+          className={slotClasses}
           style={{
-            left: stackLength(slots[index]!.x),
+            left: stackLength(slots[index]!.x, unit),
             top: 0,
-            width: stackLength(STACK_SIZE),
-            height: stackLength(STACK_SIZE),
-            ...overlapCutoutMask(slots[index]!, slots.slice(index + 1), STACK_GAP, STACK_UNIT)
+            width: stackLength(size, unit),
+            height: stackLength(size, unit),
+            ...overlapCutoutMask(slots[index]!, slots.slice(index + 1), gap, unit)
           }}
         >
           {item.icon}
@@ -72,10 +79,10 @@ export function FoldedIconStack({
           data-testid="folded-mail-icon-overflow"
           className="absolute flex items-center justify-center rounded-full bg-muted text-3xs font-semibold tabular-nums text-chat-foreground-faint"
           style={{
-            left: stackLength(slots[items.length]!.x),
+            left: stackLength(slots[items.length]!.x, unit),
             top: 0,
-            width: stackLength(STACK_SIZE),
-            height: stackLength(STACK_SIZE)
+            width: stackLength(size, unit),
+            height: stackLength(size, unit)
           }}
         >
           +{overflow}
@@ -101,6 +108,7 @@ export function FoldedMailIconStack({
   return (
     <FoldedIconStack
       testId="folded-mail-icon-stack"
+      slotClassName="bg-chat-pane"
       overflow={overflow}
       items={senders.map((sender) => ({
         key: sender.party.address,

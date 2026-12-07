@@ -118,13 +118,10 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return 'kept'
   }
   const notice = nativeChatNoticeBlock(message.blocks)
-  if (notice?.failure) {
+  if (!notice || notice.failure) {
     return 'kept'
   }
-  const cardBlock =
-    notice ??
-    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
-  const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
+  const noticeCard = nativeChatBotCardOf(notice)
   if (noticeCard) {
     // A refused/unsent request is a failure, so it stays on its own row.
     if (
@@ -134,9 +131,6 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
       return 'kept'
     }
     return NATIVE_CHAT_BOT_CARD_ROW_KIND[noticeCard.kind]
-  }
-  if (!notice) {
-    return 'kept'
   }
   // A run that couldn't finish is a failure, which stays on its own row.
   return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'

@@ -2,11 +2,7 @@ import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
 import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
 import type { AutomationRunMessage } from '../../../automations/automation-run-message'
-import {
-  NATIVE_CHAT_BOT_CARD_ROW_KIND,
-  nativeChatBotChatRowKind
-} from './native-chat-bot-chat-rows'
-import type { NativeChatBotCardKind } from '../../bot-cards/native-chat-bot-card-kind'
+import { nativeChatBotChatRowKind } from './native-chat-bot-chat-rows'
 
 const row = (
   extra: Partial<NativeChatMessage>,
@@ -61,6 +57,7 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
             {
               type: 'text',
               text: 'Handed to Review',
+              presentation: 'bot-request',
               botRequest: {
                 toBotId: 'b1',
                 toBotName: 'Review',
@@ -83,6 +80,7 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
             {
               type: 'text',
               text: 'Handed to Review: Check it',
+              presentation: 'sent-session-request',
               sentSessionRequest: {
                 purpose: 'handoff',
                 recipient: 'Review',
@@ -103,6 +101,7 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
             {
               type: 'text',
               text: 'Imported',
+              presentation: 'bot-import-done',
               botImportDone: {
                 app: 'OpenClaw',
                 name: 'Relay',
@@ -134,6 +133,7 @@ it("keeps waiting mail, refused or unsent requests, failures, action cards and r
             {
               type: 'text',
               text: 'Not sent to Review',
+              presentation: 'bot-request',
               botRequest: {
                 toBotId: 'b1',
                 toBotName: 'Review',
@@ -156,6 +156,7 @@ it("keeps waiting mail, refused or unsent requests, failures, action cards and r
             {
               type: 'text',
               text: 'Not sent to Review',
+              presentation: 'bot-request',
               botRequest: {
                 toBotId: 'b1',
                 toBotName: 'Review',
@@ -194,6 +195,7 @@ it("keeps waiting mail, refused or unsent requests, failures, action cards and r
             {
               type: 'text',
               text: 'Connect Slack',
+              presentation: 'connector-offer',
               connectorOffer: { botId: 'b1', source: 'slack' }
             }
           ]
@@ -202,24 +204,6 @@ it("keeps waiting mail, refused or unsent requests, failures, action cards and r
       )
     )
   ).toBe('kept')
-})
-
-it('classifies every NativeChatBotCardKind explicitly as update or kept', () => {
-  const allKinds: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
-    memoryUpdated: 'update',
-    toolAdded: 'update',
-    importDone: 'update',
-    botRequest: 'update',
-    sentSessionRequest: 'update',
-    connectorOffer: 'kept',
-    importPlan: 'kept',
-    googleSetup: 'kept',
-    composioSetup: 'kept',
-    createOffer: 'kept',
-    webhook: 'kept'
-  }
-  expect(Object.keys(NATIVE_CHAT_BOT_CARD_ROW_KIND).sort()).toEqual(Object.keys(allKinds).sort())
-  expect(NATIVE_CHAT_BOT_CARD_ROW_KIND).toEqual(allKinds)
 })
 
 it('leaves item bookkeeping out, and draws an ask as Needs you', () => {
