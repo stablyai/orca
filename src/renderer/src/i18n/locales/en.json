@@ -1,4 +1,15 @@
 {
+  "assistants": {
+    "actionFailed": "Assistant action failed",
+    "toggleChats": "Show {{name}} chats",
+    "newChat": "New chat with {{name}}",
+    "actions": "{{name}} actions",
+    "unpin": "Remove from sidebar",
+    "noChats": "No chats yet",
+    "untitledChat": "New chat",
+    "title": "Assistants",
+    "pin": "Pin to sidebar…"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
