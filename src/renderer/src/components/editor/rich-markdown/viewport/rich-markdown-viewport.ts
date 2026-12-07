@@ -1,5 +1,6 @@
 import type { Editor, EditorEvents } from '@tiptap/core'
 import type { EditorView } from '@tiptap/pm/view'
+import { getMarkdownAnchorScrollTop } from '../../markdown/navigation/markdown-anchor-scroll'
 
 type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
@@ -61,16 +62,9 @@ export function scrollRichMarkdownElementIntoView(
 /** Scroll only this editor's container; native scrollIntoView also moves floating-panel ancestors. */
 export function scrollRichMarkdownElementToContainerTop(
   element: HTMLElement,
-  container: HTMLElement,
-  offset = 12
+  container: HTMLElement
 ): void {
-  const top = Math.max(
-    0,
-    element.getBoundingClientRect().top -
-      container.getBoundingClientRect().top +
-      container.scrollTop -
-      offset
-  )
+  const top = getMarkdownAnchorScrollTop(container, element, 'start')
   richMarkdownViewport(container).scroll(() => {
     markRichMarkdownNavigation(container)
     container.scrollTo({ top })
