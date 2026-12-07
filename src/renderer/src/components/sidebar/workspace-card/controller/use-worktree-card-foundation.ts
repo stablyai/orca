@@ -3,11 +3,14 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
 import {
+  getWorktreeExecutionHostId,
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
+import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
@@ -215,12 +218,17 @@ export function useWorktreeCardFoundation({
   const runtimeHostId = runtimeOwnerEnvironmentId
     ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId)
     : null
-  const runtimeEnvironmentName = useAppStore((s) =>
-    runtimeOwnerEnvironmentId
+  const rowHostId = getWorktreeExecutionHostId(worktree, repo, runtimeHostId ?? undefined)
+  const relayedWsl = relayedWslHostOf(rowHostId)
+  const runtimeEnvironmentName = useAppStore((s) => {
+    if (relayedWsl) {
+      return selectExecutionHostDisplayLabel(s, rowHostId)
+    }
+    return runtimeOwnerEnvironmentId
       ? (s.runtimeEnvironments.find((environment) => environment.id === runtimeOwnerEnvironmentId)
           ?.name ?? null)
       : null
-  )
+  })
   const runtimeHostLabel = runtimeHostId
     ? (getHostDisplayLabelOverrides(settings).get(runtimeHostId) ?? runtimeEnvironmentName)
     : null
@@ -270,6 +278,7 @@ export function useWorktreeCardFoundation({
     parsedRepoHost,
     runtimeHostId,
     runtimeHostLabel,
+    relayedWslHostLabel: relayedWsl ? runtimeEnvironmentName : null,
     isRuntimeDisconnected,
     titleRenaming,
     setTitleRenaming,

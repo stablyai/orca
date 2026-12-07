@@ -115,7 +115,11 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
 
 function CardHostBadge({ card, label }: { card: Card; label: string }): React.JSX.Element {
   const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />
+  return wslDistro && !card.relayedWslHostLabel ? (
+    <WslHostMark distro={wslDistro} />
+  ) : (
+    <WorktreeHostContextBadge label={label} />
+  )
 }
 
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {

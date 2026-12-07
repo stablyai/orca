@@ -49,7 +49,9 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
     }
   }
   const runtimeHost =
-    !repo?.connectionId && (card.parsedRepoHost?.kind === 'runtime' || Boolean(card.runtimeHostId))
+    !repo?.connectionId &&
+    (card.parsedRepoHost?.kind === 'runtime' ||
+      Boolean(card.runtimeHostId || card.relayedWslHostLabel))
   return {
     ws: {
       id: worktree.id,
@@ -75,7 +77,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
     repo: repo ? { id: repo.id, name: repo.displayName, ssh: Boolean(repo.connectionId) } : null,
     host: {
       kind: repo?.connectionId ? 'ssh' : runtimeHost ? 'runtime' : 'local',
-      contextLabel: card.hostContextLabel || null,
+      contextLabel: card.relayedWslHostLabel || card.hostContextLabel || null,
       runtimeDisconnected: card.isRuntimeDisconnected
     },
     git: {
