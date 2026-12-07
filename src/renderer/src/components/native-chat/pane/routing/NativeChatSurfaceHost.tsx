@@ -18,6 +18,7 @@ import { NativeChatHostOutageOwner } from '../../host-access/native-chat-host-ou
 import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
+import { focusChatOwningGroup, withGridViewPeers } from './native-chat-surface-grid-view'
 import {
   assignNativeChatSurfaceSlots,
   EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE,
@@ -123,6 +124,7 @@ function resolveShownEntries(
       owner,
       isActive: options.isActive,
       isFocusedGroup: options.isActive && group.id === activeGroupId,
+      isFocusedSplit: options.isActive && group.id === activeGroupId,
       preparingHandoff: options.preparingHandoff,
       hasSplitGroups,
       handoffId: options.handoffId
@@ -139,8 +141,9 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = useAppStore((state) => state.focusGroup)
   const focusOwningGroup = useCallback(
-    (targetGroupId: string) => focusGroup(worktreeId, targetGroupId),
-    [focusGroup, worktreeId]
+    (targetGroupId: string) =>
+      focusChatOwningGroup(focusGroup, worktreeId, targetGroupId, isActive),
+    [focusGroup, isActive, worktreeId]
   )
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   const effectsConnected = isActive || preparingHandoff
@@ -161,7 +164,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       worktreeId={worktreeId}
       groupId={groupId}
       isVisible={isActive}
-      unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
+      unfocusedSplitGroup={entry.hasSplitGroups && !entry.isFocusedSplit}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
       onShown={takeChatPaneFlash}
@@ -208,6 +211,7 @@ function sameEntry(a: ShownNativeChatSurfaceEntry, b: ShownNativeChatSurfaceEntr
     a.owner === b.owner &&
     a.isActive === b.isActive &&
     a.isFocusedGroup === b.isFocusedGroup &&
+    a.isFocusedSplit === b.isFocusedSplit &&
     a.preparingHandoff === b.preparingHandoff &&
     a.hasSplitGroups === b.hasSplitGroups &&
     a.handoffId === b.handoffId
@@ -368,14 +372,17 @@ export function createNativeChatSurfaceEntriesSelector(): (
  */
 export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   activeWorktreeId,
-  isTerminalViewActive
+  isTerminalViewActive,
+  gridViewPeerIds
 }: {
   activeWorktreeId: string | null
   isTerminalViewActive: boolean
+  /** Grid view members on screen beside the active workspace; their chats show but never take the keyboard. */
+  gridViewPeerIds?: readonly string[]
 }): React.JSX.Element {
-  const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
+  const selectEntries = useMemo(() => withGridViewPeers(createNativeChatSurfaceEntriesSelector), [])
   const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
+    selectEntries(state, activeWorktreeId, isTerminalViewActive, gridViewPeerIds)
   )
 
   const [heldSlots, setHeldSlots] = useState<{

@@ -58,6 +58,7 @@ import { createStructuredChatCompanionWritesSlice } from '../slices/agent-status
 import { createWorkspaceAttentionSlice } from '../slices/workspace-attention/workspace-attention-slice'
 import { createEphemeralVmLifecycleSlice } from '../slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { createTeammateViewSlice } from '../slices/teammate-view/teammate-view-slice'
+import { createWorkspaceGridViewSlice } from '../slices/workspace-grid-view/workspace-grid-view'
 import '@/i18n/i18n'
 import { withEditorBufferRecords } from '../slices/editor/buffers/editor-buffer-record-lifecycle'
 import { withAgentConversationRetention } from '../slices/agent-status/conversation/agent-conversation-retention'
@@ -130,7 +131,8 @@ export function createTestStore(
         ...createStructuredChatCompanionWritesSlice(...a),
         ...createWorkspaceAttentionSlice(...a),
         ...createEphemeralVmLifecycleSlice(...a),
-        ...createTeammateViewSlice(...a)
+        ...createTeammateViewSlice(...a),
+        ...createWorkspaceGridViewSlice(...a)
       }),
       true
     )

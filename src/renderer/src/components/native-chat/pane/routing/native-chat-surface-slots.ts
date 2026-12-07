@@ -12,6 +12,8 @@ export type ShownNativeChatSurfaceEntry = {
   owner: string
   isActive: boolean
   isFocusedGroup: boolean
+  /** The workspace's own focused split, regardless of which grid view cell holds the keyboard. */
+  isFocusedSplit: boolean
   preparingHandoff: boolean
   hasSplitGroups: boolean
   /** Pending worktree creation id while its draft is handed off to this chat. */

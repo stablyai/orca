@@ -109,12 +109,15 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   tab,
   isActive,
   isFocusedGroup,
+  isFocusedSplit,
   hasSplitGroups,
   onFocusOwningGroup
 }: {
   tab: Tab
   isActive: boolean
   isFocusedGroup: boolean
+  /** The workspace's own focused split, regardless of which grid view cell holds the keyboard. */
+  isFocusedSplit: boolean
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
@@ -123,7 +126,7 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
       worktreeId={tab.worktreeId}
       groupId={tab.groupId}
       isVisible={isActive}
-      unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
+      unfocusedSplitGroup={hasSplitGroups && !isFocusedSplit}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
     >
@@ -145,12 +148,14 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
   function StructuredAgentSessionPaneOverlayLayer({
     worktreeId,
     isWorktreeActive,
-    useWindowChatSurface = false
+    useWindowChatSurface = false,
+    isWorktreeFocused = isWorktreeActive
   }: {
     worktreeId: string
     isWorktreeActive: boolean
     /** When true, window-level NativeChatSurfaceHost mounts structured chats; this layer only tracks closed tabs and rooms. */
     useWindowChatSurface?: boolean
+    isWorktreeFocused?: boolean
   }): React.JSX.Element {
     const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStore(
       useShallow((state) => ({
@@ -220,16 +225,20 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
-        {roomTabs.map((tab) => (
-          <RoomOverlaySlot
-            key={tab.id}
-            tab={tab}
-            isActive={isActive(tab)}
-            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
-            hasSplitGroups={groups.length > 1}
-            onFocusOwningGroup={focusOwningGroup}
-          />
-        ))}
+        {roomTabs.map((tab) => {
+          const isFocusedSplit = isActive(tab) && tab.groupId === activeGroupId
+          return (
+            <RoomOverlaySlot
+              key={tab.id}
+              tab={tab}
+              isActive={isActive(tab)}
+              isFocusedGroup={isFocusedSplit && isWorktreeFocused}
+              isFocusedSplit={isFocusedSplit}
+              hasSplitGroups={groups.length > 1}
+              onFocusOwningGroup={focusOwningGroup}
+            />
+          )
+        })}
       </>
     )
   }
