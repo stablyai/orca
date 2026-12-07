@@ -4,8 +4,10 @@ import {
 } from './cli-writer-observation'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { AgentHookAttributionDiagnostics } from '../../../shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
-import { buildSpoolHookBody } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import {
+  buildSpoolHookBody,
+  type SpoolRecord
+} from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   checkHookOwnerPresence,
   restateHookRoot
@@ -130,7 +132,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
       this.normalizeLocalHookPayloadNow(source, body, isReplay)
     )
-    const event = value.event && this.fileHookRow(value.event)
+    const event = this.fileLocalHookRow(value.event, source, body)
     retainTmuxHookWriterTopology(event, body)
     const droidVerdictTranscriptPath = droidStopTranscriptPath(source, event, body)
     return { ...value, event, stopTranscriptPath: skipped.at(-1), droidVerdictTranscriptPath }

@@ -1,13 +1,21 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { opendir } from 'node:fs/promises'
 import { join, posix as pathPosix } from 'node:path'
 import semver from 'semver'
 import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
+import {
   isNoEntryError,
   readdir as readdirRemote
 } from '../agent-hooks/installation/remote/hook-sftp-operations'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
+
+const MAX_DSH_PROFILES = 64
+const MAX_DSH_PROFILE_DIR_ENTRIES = 256
+const MAX_DSH_MANIFEST_BYTES = 256 * 1024
 
 /** The package Orca's patch row names; DSH imports it from each profile. */
 export const DSH_HOOK_EXECUTOR_PACKAGE = '@deepseek-ai/dsh-hooks-claude-code'
@@ -48,7 +56,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 type BrokenDshProfile = { profileDir: string; problems: string[]; engineVersion: string | null }
 
 function parseManifest(text: string | null): PackageManifest | null {
-  if (!text) {
+  if (!text || Buffer.byteLength(text, 'utf8') > MAX_DSH_MANIFEST_BYTES) {
     return null
   }
   try {
@@ -64,6 +72,28 @@ function parseManifest(text: string | null): PackageManifest | null {
     }
   } catch {
     return null
+  }
+}
+
+async function readLocalManifest(filePath: string): Promise<PackageManifest | null> {
+  const opened = await openLocalRegularFile(filePath).catch(() => null)
+  if (!opened) {
+    return null
+  }
+  try {
+    if (opened.stats.size > MAX_DSH_MANIFEST_BYTES) {
+      return null
+    }
+    const buffer = await readLocalFileBounded(
+      opened.handle,
+      MAX_DSH_MANIFEST_BYTES,
+      opened.stats.size
+    )
+    return parseManifest(buffer.toString('utf8'))
+  } catch {
+    return null
+  } finally {
+    await opened.handle.close().catch(() => undefined)
   }
 }
 
@@ -127,71 +157,93 @@ function formatBrokenProfiles(
     profileDir: string
     problems: readonly string[]
     engineVersion: string | null
-  }[]
+  }[],
+  truncated: { profilesDir: string; checkedProfiles: number } | null
 ): string | null {
+  const truncationNote = truncated
+    ? `Checked only the first ${truncated.checkedProfiles} DSH profile(s) in ${truncated.profilesDir}; additional entries were not verified.`
+    : null
   if (broken.length === 0) {
-    return null
+    return truncationNote
   }
   const list = broken
     .map(({ profileDir, problems }) => `${profileDir} (${problems.join('; ')})`)
     .join('; ')
   const versionPin = broken.find((entry) => entry.engineVersion)?.engineVersion ?? '<dsh version>'
   const install = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${versionPin}`).join(' ')
-  return `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
+  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
+  return truncationNote ? `${base} ${truncationNote}` : base
 }
 
 /** Null when every DSH profile can load the row, or when DSH has not created a profile yet. */
-export function describeDshProfilesMissingHookPackages(dshHome: string): string | null {
+export async function describeDshProfilesMissingHookPackages(
+  dshHome: string
+): Promise<string | null> {
   const profilesDir = join(dshHome, 'profiles')
-  let entries: string[]
+  let dir
   try {
-    entries = readdirSync(profilesDir)
+    dir = await opendir(profilesDir)
   } catch (error) {
     return isDefinitiveAbsence(error)
       ? null
       : `Could not read the DSH profiles directory ${profilesDir}`
   }
   const broken: BrokenDshProfile[] = []
-  for (const profile of entries) {
-    const profileDir = join(profilesDir, profile)
-    const manifestPaths = [
-      join(profileDir, 'package.json'),
-      join(profileDir, 'node_modules', '@deepseek-ai', 'dsh-agent', 'package.json'),
-      // DSH resolves the row only from the profile's own node_modules; a parent copy cannot reach engine peers.
-      ...DSH_HOOK_PACKAGES.map((pkg) => join(profileDir, 'node_modules', pkg, 'package.json'))
-    ]
-    const manifests: (PackageManifest | null)[] = []
-    for (const filePath of manifestPaths) {
-      let text: string | null = null
-      try {
-        text = readFileSync(filePath, 'utf8')
-      } catch {
-        text = null
+  let scannedEntries = 0
+  let checkedProfiles = 0
+  let truncated = false
+  try {
+    while (scannedEntries < MAX_DSH_PROFILE_DIR_ENTRIES && checkedProfiles < MAX_DSH_PROFILES) {
+      const entry = await dir.read()
+      if (!entry) {
+        break
       }
-      manifests.push(parseManifest(text))
-    }
-    const [profileManifest, engineManifest, ...hookManifests] = manifests
-    if (!profileManifest) {
-      continue
-    }
-    const engineVersion = resolveProfileEngineVersion(profileManifest, engineManifest)
-    const problems: string[] = []
-    DSH_HOOK_PACKAGES.forEach((pkg, index) => {
-      const manifest = hookManifests[index]
-      if (!manifest) {
-        problems.push(`missing ${pkg}`)
-        return
+      scannedEntries += 1
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+        continue
       }
-      const incompatible = describeIncompatibleDshHookPackage(pkg, manifest, engineVersion)
-      if (incompatible) {
-        problems.push(`incompatible ${incompatible}`)
+      const profileDir = join(profilesDir, entry.name)
+      const profileManifest = await readLocalManifest(join(profileDir, 'package.json'))
+      if (!profileManifest) {
+        continue
       }
-    })
-    if (problems.length > 0) {
-      broken.push({ profileDir, problems, engineVersion })
+      checkedProfiles += 1
+      const [engineManifest, ...hookManifests] = await Promise.all([
+        readLocalManifest(
+          join(profileDir, 'node_modules', '@deepseek-ai', 'dsh-agent', 'package.json')
+        ),
+        // DSH resolves the row only from the profile's own node_modules; a parent copy cannot reach engine peers.
+        ...DSH_HOOK_PACKAGES.map((pkg) =>
+          readLocalManifest(join(profileDir, 'node_modules', pkg, 'package.json'))
+        )
+      ])
+      const engineVersion = resolveProfileEngineVersion(profileManifest, engineManifest)
+      const problems: string[] = []
+      DSH_HOOK_PACKAGES.forEach((pkg, index) => {
+        const manifest = hookManifests[index]
+        if (!manifest) {
+          problems.push(`missing ${pkg}`)
+          return
+        }
+        const incompatible = describeIncompatibleDshHookPackage(pkg, manifest, engineVersion)
+        if (incompatible) {
+          problems.push(`incompatible ${incompatible}`)
+        }
+      })
+      if (problems.length > 0) {
+        broken.push({ profileDir, problems, engineVersion })
+      }
     }
+    if (
+      (scannedEntries >= MAX_DSH_PROFILE_DIR_ENTRIES || checkedProfiles >= MAX_DSH_PROFILES) &&
+      (await dir.read()) !== null
+    ) {
+      truncated = true
+    }
+  } finally {
+    await dir.close().catch(() => undefined)
   }
-  return formatBrokenProfiles(broken)
+  return formatBrokenProfiles(broken, truncated ? { profilesDir, checkedProfiles } : null)
 }
 
 /** Async SFTP counterpart so remote hook installs verify profile packages instead of blindly reporting installed. */
@@ -207,6 +259,9 @@ export async function describeRemoteDshProfilesMissingHookPackages(
     return isNoEntryError(error) ? null : `Could not read the DSH profiles directory ${profilesDir}`
   }
   const broken: BrokenDshProfile[] = []
+  let scannedEntries = 0
+  let checkedProfiles = 0
+  let truncated = false
   for (const entry of entries) {
     if (
       entry.filename === '.' ||
@@ -215,9 +270,22 @@ export async function describeRemoteDshProfilesMissingHookPackages(
     ) {
       continue
     }
+    if (scannedEntries >= MAX_DSH_PROFILE_DIR_ENTRIES || checkedProfiles >= MAX_DSH_PROFILES) {
+      truncated = true
+      break
+    }
+    scannedEntries += 1
     const profileDir = pathPosix.join(profilesDir, entry.filename)
-    const [profileRaw, engineRaw, ...hookRaws] = await Promise.all([
-      readTextFileRemote(sftp, pathPosix.join(profileDir, 'package.json')).catch(() => null),
+    const profileRaw = await readTextFileRemote(
+      sftp,
+      pathPosix.join(profileDir, 'package.json')
+    ).catch(() => null)
+    const profileManifest = parseManifest(profileRaw)
+    if (!profileManifest) {
+      continue
+    }
+    checkedProfiles += 1
+    const [engineRaw, ...hookRaws] = await Promise.all([
       readTextFileRemote(
         sftp,
         pathPosix.join(profileDir, 'node_modules', '@deepseek-ai', 'dsh-agent', 'package.json')
@@ -229,10 +297,6 @@ export async function describeRemoteDshProfilesMissingHookPackages(
         ).catch(() => null)
       )
     ])
-    const profileManifest = parseManifest(profileRaw)
-    if (!profileManifest) {
-      continue
-    }
     const engineVersion = resolveProfileEngineVersion(profileManifest, parseManifest(engineRaw))
     const problems: string[] = []
     DSH_HOOK_PACKAGES.forEach((pkg, index) => {
@@ -250,5 +314,5 @@ export async function describeRemoteDshProfilesMissingHookPackages(
       broken.push({ profileDir, problems, engineVersion })
     }
   }
-  return formatBrokenProfiles(broken)
+  return formatBrokenProfiles(broken, truncated ? { profilesDir, checkedProfiles } : null)
 }
