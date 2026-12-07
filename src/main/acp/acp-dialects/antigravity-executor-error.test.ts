@@ -109,10 +109,11 @@ describe('Antigravity failed-turn row for a Google API error', () => {
       )
     )
     const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, messages.length + 2)
-    const rows = noticeEvents.flatMap((event) =>
+    const allEvents = [...noticeEvents, ...endEvents]
+    const rows = allEvents.flatMap((event) =>
       event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
     )
-    const textDeltas = noticeEvents.flatMap((event) =>
+    const textDeltas = allEvents.flatMap((event) =>
       event.type === 'text.delta' ? [event.text] : []
     )
     const turnEnd = endEvents.find((event) => event.type === 'turn.end')
@@ -166,18 +167,19 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   })
 
   it.each([
-    '\u26a0 PERMISSION_DENIED (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
-    '\u26a0 PERMISSION_DENIED (code 7): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
-    '\u26a0 request failed (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]'
+    '\n\u26a0 PERMISSION_DENIED (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]\n',
+    '\n\u26a0 PERMISSION_DENIED (code 7): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]\n',
+    '\n\u26a0 request failed (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]\n'
   ])(
     'classifies accepted provider verification notices and attaches their frame after the short notice: %s',
     (providerNotice) => {
+      const trimmedNotice = providerNotice.trim()
       const standalone = translateTurn(providerNotice)
       expect(standalone.rows).toMatchObject([
         {
           tone: 'error',
           text: 'Verification Required',
-          providerFrame: { payload: { head: providerNotice } }
+          providerFrame: { payload: { head: trimmedNotice } }
         }
       ])
       expect(standalone.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
@@ -188,7 +190,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
         {
           tone: 'error',
           text: 'Verification Required',
-          providerFrame: { payload: { head: providerNotice } }
+          providerFrame: { payload: { head: trimmedNotice } }
         }
       ])
       expect(upgraded.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
@@ -262,17 +264,17 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   it.each([
     '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n',
     '\n⚠ There was a network issue connecting to the server, please try again.\n',
-    '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema',
-    '⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing',
-    '⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found',
-    '⚠ UNAUTHENTICATED (code 401): Request had invalid authentication credentials.',
-    '⚠ PERMISSION_DENIED (code 403): Caller does not have permission',
-    '⚠ INTERNAL (code 500): Internal error encountered.',
-    '⚠ UNAVAILABLE (code 503): The service is currently unavailable.',
-    '⚠ DEADLINE_EXCEEDED (code 504): Deadline exceeded.',
-    '⚠ request failed (code 502): Bad Gateway',
-    '⚠ request failed with empty body (code 502)',
-    '⚠ request failed with status 503: Service Unavailable'
+    '\n⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0].function_declarations[0].parameters: invalid schema\n',
+    '\n⚠ INVALID_ARGUMENT (code 400): * GenerateContentRequest.tools[0]: bad\n* GenerateContentRequest.tools[1]: missing\n',
+    '\n⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found\n',
+    '\n⚠ UNAUTHENTICATED (code 401): Request had invalid authentication credentials.\n',
+    '\n⚠ PERMISSION_DENIED (code 403): Caller does not have permission\n',
+    '\n⚠ INTERNAL (code 500): Internal error encountered.\n',
+    '\n⚠ UNAVAILABLE (code 503): The service is currently unavailable.\n',
+    '\n⚠ DEADLINE_EXCEEDED (code 504): Deadline exceeded.\n',
+    '\n⚠ request failed (code 502): Bad Gateway\n',
+    '\n⚠ request failed with empty body (code 502)\n',
+    '\n⚠ request failed with status 503: Service Unavailable\n'
   ])('fails turns ending with end_turn on provider/executor notice: %s', (notice) => {
     const { rows, textDeltas, turnEnd } = translateTurn(notice)
     expect(textDeltas).toEqual([])
@@ -317,7 +319,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(partial).toContainEqual(
       expect.objectContaining({ type: 'text.delta', text: 'Checking files...' })
     )
-    expect(failure).toContainEqual(
+    expect([...failure, ...endEvents]).toContainEqual(
       expect.objectContaining({
         type: 'item.update',
         body: expect.objectContaining({
@@ -345,7 +347,13 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   })
 
   it.each([
+    '⚠ NOT_FOUND (code 404): Requested entity was not found.',
+    '⚠ request failed (code 502): Bad Gateway',
+    '⚠ request failed with empty body (code 502)',
+    '⚠ request failed with status 503: Service Unavailable',
+    '⚠ There was a network issue connecting to the server, please try again.',
     '⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.',
+    '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n\nThis happens when the model handle expires.\n',
     '⚠ agent executor error: timeout\n\nHere is how we handle that error in tests.',
     '⚠ There was a network issue connecting to the server, please try again.\n\nThis is the error the server showed.',
     'The log contained ⚠ NOT_FOUND (code 404): Requested entity was not found.',
@@ -359,6 +367,187 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(rows).toEqual([])
     expect(textDeltas).toEqual([reply])
     expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+  })
+
+  it('keeps framed notices as failures across tool status updates, wakeups, and blank chunks, while flushing on new model output', () => {
+    const notice = '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+    const followup = '\nThis happens when the model handle expires.'
+    const prose = translateTurn(notice, followup)
+    expect(prose.rows).toEqual([])
+    expect(prose.textDeltas).toEqual([notice, followup])
+    expect(prose.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+
+    // Even a session-loss-shaped notice followed by prose must not retire the session.
+    const poisonedQuote =
+      '\n⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found\n'
+    const quotedLoss = translateTurn(poisonedQuote, 'That means the session had a stale model.')
+    expect(quotedLoss.rows).toEqual([])
+    expect(quotedLoss.lost).toBeUndefined()
+    expect(quotedLoss.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+
+    // A new tool call after a framed warning proves the model kept running; a background tool_call_update does not.
+    const continued = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    continued.openPrompt('prompt-1', 1)
+    expect(
+      continued.notification(
+        'session/update',
+        {
+          sessionId: 'root',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: notice } }
+        },
+        2
+      )
+    ).toEqual([])
+    const toolEvents = continued.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'tool_call', toolCallId: 'call-1', title: 'Read file' }
+      },
+      3
+    )
+    expect(toolEvents.find((event) => event.type === 'text.delta')).toMatchObject({ text: notice })
+    expect(
+      continued
+        .promptResult('prompt-1', { stopReason: 'end_turn' }, 4)
+        .find((e) => e.type === 'turn.end')
+    ).toMatchObject({ outcome: 'success' })
+
+    const bgFailed = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    bgFailed.openPrompt('prompt-bg', 1)
+    bgFailed.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ UNAVAILABLE (code 503): Service unavailable.\n' }
+        }
+      },
+      2
+    )
+    bgFailed.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'tool_call_update', toolCallId: 'bg-1', status: 'completed' }
+      },
+      3
+    )
+    bgFailed.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\n' } }
+      },
+      4
+    )
+    const bgEnd = bgFailed.promptResult('prompt-bg', { stopReason: 'end_turn' }, 5)
+    expect(bgEnd.find((e) => e.type === 'item.update')).toMatchObject({
+      body: {
+        kind: 'status',
+        tone: 'error',
+        text: '⚠ UNAVAILABLE (code 503): Service unavailable.'
+      }
+    })
+    expect(bgEnd.find((e) => e.type === 'turn.end')).toMatchObject({ outcome: 'failure' })
+  })
+
+  it('keeps messageId-keyed and inline mid-line warning chunks as text while preserving unframed legacy executor notices after a step', () => {
+    const notice = '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const keyed = lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          messageId: 'msg-1',
+          content: { type: 'text', text: notice }
+        }
+      },
+      2
+    )
+    expect(keyed.flatMap((event) => (event.type === 'text.delta' ? [event.text] : []))).toEqual([
+      notice
+    ])
+    expect(
+      lane
+        .promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+        .find((e) => e.type === 'turn.end')
+    ).toMatchObject({ outcome: 'success' })
+
+    const inline = translateTurn('The log contained ', '⚠ agent executor error: timeout')
+    expect(inline.rows).toEqual([])
+    expect(inline.textDeltas).toEqual(['The log contained ', '⚠ agent executor error: timeout'])
+    expect(inline.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+
+    // Legacy agy 1.5.5 executor notices (trailing newline or after a usage_update step boundary) still fail.
+    const legacy = translateTurn('Checking files...', `${KEY_REJECTED}\n`)
+    expect(legacy.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+    expect(legacy.rows).toHaveLength(1)
+  })
+
+  it('reports pending session loss once when taken before promptResult and flushes pending notices on cancel', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const poisoned =
+      '\n⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M532: model not found\n'
+    lane.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: poisoned } }
+      },
+      2
+    )
+    // Mirrors AcpStructuredTurnFlight.onResult taking session loss right before promptResult.
+    expect(lane.failures.takeSessionLoss()?.message).toBe(poisoned.trim())
+    const endEvents = lane.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
+    expect(endEvents.find((event) => event.type === 'turn.end')).toMatchObject({
+      outcome: 'failure'
+    })
+    expect(lane.failures.takeSessionLoss()).toBeUndefined()
+
+    const cancelled = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    cancelled.openPrompt('prompt-2', 1)
+    const notice = '\n⚠ NOT_FOUND (code 404): Requested entity was not found.\n'
+    cancelled.notification(
+      'session/update',
+      {
+        sessionId: 'root',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: notice } }
+      },
+      2
+    )
+    const cancelEnd = cancelled.promptResult('prompt-2', { stopReason: 'cancelled' }, 3, 'stop')
+    expect(cancelEnd.flatMap((event) => (event.type === 'text.delta' ? [event.text] : []))).toEqual(
+      [notice]
+    )
+    expect(cancelEnd.find((event) => event.type === 'turn.end')).toMatchObject({
+      outcome: 'cancellation'
+    })
   })
 
   it('keeps retry notices as warning rows that still settle as success after recovery', () => {

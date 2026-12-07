@@ -290,6 +290,8 @@ export function MobileSessionActiveContent(props: {
                   <MobileNativeChatOverlay
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
+                    hostId={hostId}
+                    executionHost={executionHost}
                     worktreePath={controller.worktreePath}
                     worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}

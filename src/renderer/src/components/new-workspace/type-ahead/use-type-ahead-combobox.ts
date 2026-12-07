@@ -75,6 +75,7 @@ export function useTypeAheadCombobox(
   const close = useCallback((): void => {
     setOpen(false)
     setQuery('')
+    setArmed(null)
   }, [])
 
   const handleOpenChange = useCallback(
