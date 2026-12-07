@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../file-access/absolute-dir-override'
 
 /** CLI shims under Windows' profile AppData, which folder redirection can move away from the home default. */
@@ -21,5 +21,10 @@ export function windowsAppDataCliInstallDirectories(homePath: string): string[] 
 /** A redirectable profile folder's env root, then the home default it falls back to. */
 function profileAppDataRoots(envKey: 'APPDATA' | 'LOCALAPPDATA', homeFallback: string): string[] {
   const override = resolveAbsoluteDirOverride(process.env[envKey], homeFallback, 'win32')
-  return override === homeFallback ? [homeFallback] : [override, homeFallback]
+  const key = (dir: string): string =>
+    win32
+      .normalize(dir)
+      .replace(/[\\/]+$/, '')
+      .toLowerCase()
+  return key(override) === key(homeFallback) ? [homeFallback] : [override, homeFallback]
 }

@@ -28,4 +28,13 @@ describe('getVersionManagerBinPaths on Windows', () => {
     expect(dirs).not.toContain(join('Roaming', 'npm'))
     expect(dirs).toContain(join('C:\\Users\\me', 'AppData', 'Local', 'pnpm'))
   })
+
+  it('treats a casing or separator variant of the home default as the same folder', () => {
+    vi.stubEnv('APPDATA', 'c:\\users\\me\\appdata\\roaming\\')
+    vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\me\\AppData\\Local\\')
+
+    const dirs = getVersionManagerBinPaths({ platform: 'win32', homePath: 'C:\\Users\\me' })
+
+    expect(new Set(dirs).size).toBe(dirs.length)
+  })
 })
