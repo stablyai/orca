@@ -11,6 +11,7 @@ import { createAbortError } from '../../command-runner/process-capture/abort-err
 import { openDirectory } from '../../../../shared/open-directory'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
+import { withoutDotNetBuildOutput } from './dotnet-build-output-paths'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [
@@ -62,9 +63,6 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
     () => listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs)
   )
-  if (args.mainCheckoutPath === null) {
-    return summarizeAtRiskPaths(listing.paths, listing.complete)
-  }
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -73,6 +71,14 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
+  const filteredPaths = await Promise.race([
+    withoutDotNetBuildOutput(args.worktreePath, listing.paths, () => signal.aborted),
+    deadline.then(() => null)
+  ])
+  const paths = filteredPaths ?? listing.paths
+  if (args.mainCheckoutPath === null) {
+    return summarizeAtRiskPaths(paths, listing.complete)
+  }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
     deadline
@@ -85,7 +91,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const atRiskPaths: string[] = []
   let unverified = false
-  for (const relativePath of listing.paths) {
+  for (const relativePath of paths) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
