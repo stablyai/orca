@@ -6,7 +6,7 @@ import {
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { collectTabPtyIds } from './running-terminal-close-guard'
+import { collectTabPtyIds } from './terminal-close-ptys'
 import { probePtyRunningWork } from './pty-running-work-probe'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 

@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './running-terminal-close-guard'
+import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
 import { probePtyRunningWork } from './pty-running-work-probe'
 import { canSleepInsteadOfClosingTab } from './terminal-close-sleep-eligibility'
 
