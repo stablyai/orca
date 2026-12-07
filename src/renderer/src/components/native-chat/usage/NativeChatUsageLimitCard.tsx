@@ -29,6 +29,7 @@ import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-li
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
+  UsageLimitAutoSwitchTool,
   UsageLimitFocusSlot,
   UsageLimitMoreMenu,
   type UsageLimitMoreItem,
@@ -310,6 +311,13 @@ export function NativeChatUsageLimitCard({
             {slotKey === 'tools' ? (
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
+                {actions?.autoSwitch ? (
+                  <UsageLimitAutoSwitchTool
+                    provider={actions.autoSwitch.provider}
+                    target={actions.autoSwitch.target}
+                    disabled={!actionable}
+                  />
+                ) : null}
                 {shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool

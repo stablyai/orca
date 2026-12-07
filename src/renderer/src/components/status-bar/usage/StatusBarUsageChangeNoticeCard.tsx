@@ -29,6 +29,7 @@ export function StatusBarUsageChangeNoticeCard({
   dismiss,
   title,
   description,
+  icon,
   action
 }: {
   children: ReactNode
@@ -37,6 +38,7 @@ export function StatusBarUsageChangeNoticeCard({
   dismiss: () => void
   title: string
   description: ReactNode
+  icon?: ReactNode
   action?: { label: string; onClick: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
@@ -131,7 +133,7 @@ export function StatusBarUsageChangeNoticeCard({
                   className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-foreground"
                   aria-hidden="true"
                 >
-                  <BarChart3 className="size-3.5" />
+                  {icon ?? <BarChart3 className="size-3.5" />}
                 </span>
                 <div className="text-sm font-semibold leading-snug">{title}</div>
               </div>

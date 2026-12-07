@@ -209,6 +209,7 @@ export function getDefaultUIState(): PersistedUIState {
     // Why: only upgraded profiles saw the old default, so only they get the one-time change notice.
     usagePercentageDisplayChangeNoticeDismissed: true,
     statusBarCompactChangeNoticeDismissed: true,
+    automaticAccountSwitchNoticeDismissed: true,
     workspaceCleanup: { dismissals: {} },
     featureTipsSeenIds: [],
     featureInteractions: {},

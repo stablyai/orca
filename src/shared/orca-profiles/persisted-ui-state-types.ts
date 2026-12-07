@@ -240,6 +240,8 @@ export type PersistedUIState = {
   usagePercentageDisplayChangeNoticeDismissed?: boolean
   /** One-time Compact notice; load decides eligibility before filling missing preferences. */
   statusBarCompactChangeNoticeDismissed?: boolean
+  /** One-time automatic account switching notice; load resolves fresh profiles as dismissed. */
+  automaticAccountSwitchNoticeDismissed?: boolean
   /** Retired Alpha banner dismissal; kept because a paired client from an older build may still send it. */
   pluginsAlphaNoticeDismissed?: boolean
   /** User-hidden empty-state usage CTA; permanently hides the "Connect AI accounts" prompt even if providers are later disconnected. */

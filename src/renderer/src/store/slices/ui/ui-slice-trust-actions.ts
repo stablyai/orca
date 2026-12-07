@@ -130,6 +130,15 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
+    automaticAccountSwitchNoticeDismissed: true,
+    dismissAutomaticAccountSwitchNotice: () =>
+      set((s) => {
+        if (s.automaticAccountSwitchNoticeDismissed) {
+          return s
+        }
+        window.api.ui.set({ automaticAccountSwitchNoticeDismissed: true }).catch(console.error)
+        return { automaticAccountSwitchNoticeDismissed: true }
+      }),
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {

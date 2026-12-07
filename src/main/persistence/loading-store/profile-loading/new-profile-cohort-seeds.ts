@@ -57,7 +57,8 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
 export const NEW_OFFLINE_PROFILE_NOTICES = {
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   statusBarCompactChangeNoticeDismissed: true,
-  usagePercentageDisplayChangeNoticeDismissed: true
+  usagePercentageDisplayChangeNoticeDismissed: true,
+  automaticAccountSwitchNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {

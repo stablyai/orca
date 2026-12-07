@@ -100,8 +100,9 @@ export function mergeHostWebUIState(
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
-    // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
+    // Old hosts omit these fields; a cached arm must not make their strict ui.set reject updates.
+    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
+    automaticAccountSwitchNoticeDismissed: incoming.automaticAccountSwitchNoticeDismissed !== false
   }
 }
 

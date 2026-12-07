@@ -16,6 +16,11 @@ import type { AgentSessionContinuationRequest } from '../../../../../shared/agen
 import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitcherMenu'
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
+import { isAutomaticAccountSwitchProvider } from '@/components/provider-accounts/use-switchable-account-evidence'
+import {
+  getLocalProjectExecutionRuntimeContext,
+  getWslDistroFromPath
+} from '@/runtime/hosts/preflight/local-preflight-context'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -258,9 +263,41 @@ export function NativeChatUsageLimitActionsProvider({
     messages,
     view.onUsageLimitHandOffStarted
   ])
+  const isLocalWslWorkspace = useAppStore((state) => {
+    if (!hasUsageLimitStop || !pane.isVisible || pane.target.kind !== 'local' || !directory) {
+      return false
+    }
+    if (getWslDistroFromPath(directory.worktreePath) !== null) {
+      return true
+    }
+    const runtime = getLocalProjectExecutionRuntimeContext(state, directory.worktreeId)
+    return (
+      runtime !== undefined &&
+      !(runtime.status === 'resolved' && runtime.runtime.kind === 'local-host')
+    )
+  })
+  const autoSwitch = useMemo(
+    () =>
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      !view.wslDistro &&
+      !isLocalWslWorkspace &&
+      isAutomaticAccountSwitchProvider(pane.agent)
+        ? { provider: pane.agent, target: pane.target }
+        : undefined,
+    [
+      hasUsageLimitStop,
+      isLocalWslWorkspace,
+      pane.agent,
+      pane.isVisible,
+      pane.target,
+      view.wslDistro
+    ]
+  )
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
+      autoSwitch,
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -271,7 +308,7 @@ export function NativeChatUsageLimitActionsProvider({
           }
         : {})
     }),
-    [account, canHandOff, disabled, handOffPreparing, loading, openHandOff, pane.agent]
+    [account, autoSwitch, canHandOff, disabled, handOffPreparing, loading, openHandOff, pane.agent]
   )
   const stopView = useMemo(
     () => ({

@@ -173,26 +173,30 @@ export function normalizeLoadedUiState(
   ) {
     markNeedsSave()
   }
+  const isExistingProfile = isExistingPersistedProfile({
+    repoCount: parsed.repos?.length ?? 0,
+    onboardingClosedAt: normalizedOnboarding.closedAt,
+    ui: parsed.ui
+  })
   // Only upgraded profiles on the new default need the usage-display notice.
   const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
     rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
     rawUsagePercentageDisplay: parsed.ui?.usagePercentageDisplay,
-    isExistingProfile: isExistingPersistedProfile({
-      repoCount: parsed.repos?.length ?? 0,
-      onboardingClosedAt: normalizedOnboarding.closedAt,
-      ui: parsed.ui
-    })
+    isExistingProfile
   })
   const statusBarCompactChangeNoticeDismissed = resolveStatusBarCompactChangeNoticeDismissed({
     rawDismissed: parsed.ui?.statusBarCompactChangeNoticeDismissed,
     rawUsageMode: parsed.ui?.statusBarUsageMode,
-    isExistingProfile: isExistingPersistedProfile({
-      repoCount: parsed.repos?.length ?? 0,
-      onboardingClosedAt: normalizedOnboarding.closedAt,
-      ui: parsed.ui
-    })
+    isExistingProfile
   })
   if (parsed.ui?.statusBarCompactChangeNoticeDismissed !== statusBarCompactChangeNoticeDismissed) {
+    markNeedsSave()
+  }
+  const automaticAccountSwitchNoticeDismissed =
+    typeof parsed.ui?.automaticAccountSwitchNoticeDismissed === 'boolean'
+      ? parsed.ui.automaticAccountSwitchNoticeDismissed
+      : !isExistingProfile
+  if (parsed.ui?.automaticAccountSwitchNoticeDismissed !== automaticAccountSwitchNoticeDismissed) {
     markNeedsSave()
   }
   // Compact rollout notice supersedes the percentage notice.
@@ -231,6 +235,7 @@ export function normalizeLoadedUiState(
     setupGuideSidebarDismissed,
     usagePercentageDisplayChangeNoticeDismissed,
     statusBarCompactChangeNoticeDismissed,
+    automaticAccountSwitchNoticeDismissed,
     setupGuideBrowserMilestoneMigrated:
       typeof parsed.ui?.setupGuideBrowserMilestoneMigrated === 'boolean'
         ? parsed.ui.setupGuideBrowserMilestoneMigrated
