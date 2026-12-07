@@ -1,8 +1,16 @@
 ---
 title: Hot-swap Codex accounts
+description: Add multiple OpenAI Codex or Claude Code accounts in Orca and switch the active login in one click without re-authenticating or editing config files.
 ---
 
-Running multiple Codex accounts to maximize tokens is common. Orca lets you add each account once and switch the active one in a click, with no config editing.
+import { ImagePlaceholder } from '@/components/docs/prose'
+
+Running multiple Codex accounts to maximize tokens is common. Orca lets you add each account once and hot-swap the active one in a click, with no re-login and no config editing. The same flow works for Claude Code accounts.
+
+<ImagePlaceholder
+  src="/docs/videos/codex-account-switcher.mp4"
+  caption="Codex account switcher dropdown in the status bar"
+/>
 
 ## Add accounts
 
@@ -22,7 +30,7 @@ Because each added account has its own isolated home, two Codex terminal session
 
 ## System default
 
-The **System default** row is your current host Codex login under `~/.codex`. Accounts added in Orca do not rewrite that login; they run in isolated homes. Select System default when you want launches to match a terminal `codex` outside Orca.
+The **System default** row is your current host Codex login under `~/.codex`. Managed accounts added in Orca do not rewrite that login; they run in isolated homes. Select System default when you want launches to match a terminal `codex` outside Orca.
 
 ## When config edits seem ignored
 
@@ -38,5 +46,5 @@ For managed Codex accounts, Orca mirrors settings from your real `~/.codex/confi
 
 ## Other providers
 
-- **Claude Code** accounts are added the same way under **Settings → AI Provider Accounts → Claude**, and switching applies to the next Claude you start.
+- **Claude Code** accounts are added the same way under **Settings → AI Provider Accounts → Claude** (`~/.claude`), and switching applies to the next Claude session you start while keeping shared MCP server sign-ins.
 - **Antigravity** works differently: it switches one shared `agy` login rather than running isolated accounts. See [Antigravity accounts](/docs/agents/antigravity-accounts).

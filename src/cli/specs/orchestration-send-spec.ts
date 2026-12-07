@@ -1,5 +1,5 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { ORCHESTRATION_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import type { CommandSpec } from '../discovery/command-spec'
 import { ORCHESTRATION_SEND_FLAGS } from './orchestration-send-flags'
 
@@ -7,13 +7,12 @@ export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
   path: ['orchestration', 'send'],
   summary: 'Send an inter-agent message',
   usage:
-    'orca orchestration send --subject <text> [--to <run:id|dispatch:id|bot:name|legacy_handle>] [--interrupt] [--for <message_id>] [--chat <id|new> | --item <n> [--file <path>]...] [--on <server> | --on-client <computer>] [--run <run_id>] [--from <handle>] [--body <text> | --body-file <path|->] [--type <type>] [--priority <level>] [--thread-id <id>] [--payload <json>] [--task-id <id>] [--dispatch-id <id>] [--outcome <succeeded|failed>] [--files-modified <csv>] [--report-path <path>] [--phase <text>] [--retry-request <id>] [--json]',
+    'orca orchestration send --subject <text> [--to <run:id|dispatch:id|bot:name|legacy_handle>] [--interrupt | --delivery <queue|immediate>] [--for <message_id>] [--chat <id|new> | --item <n> [--file <path>]...] [--on <server> | --on-client <computer>] [--run <run_id>] [--from <handle>] [--body <text> | --body-file <path|->] [--type <type>] [--priority <level>] [--thread-id <id>] [--payload <json>] [--task-id <id>] [--dispatch-id <id>] [--outcome <succeeded|failed>] [--files-modified <csv>] [--report-path <path>] [--phase <text>] [--retry-request <id>] [--json]',
   allowedFlags: [...GLOBAL_FLAGS, ...ORCHESTRATION_SEND_FLAGS],
   identityFlagRoles: { from: 'caller' },
   repeatableFlags: ['file'],
   notes: [
-    `${AGENT_STATUS_RULE} A worker's is task-update --note; a bot's is its item (orca bot item comment). Between a worker and its coordinator, every send wakes the other, status included.`,
-    'Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.',
+    ORCHESTRATION_STATUS_RULE,
     'To answer a worker question, use orchestration reply --id <msg_id> --body-file <path> with the same Orca CLI executable.',
     'Group addresses (@all, @idle, @codex, ...) reach the live Dispatches of your own Run; a sender in no Run must use run:<id> or dispatch:<id>. @worktree:<id> names one workspace.',
     'Run groups exclude their owning coordinator; send to run:<id> to raise something with yours. Nested coordinators receive group mail in their child Run mailbox; @worktree:<id> includes workspace coordinators. On Windows PowerShell, quote group addresses such as --to "@all" or --to "@worktree:<id>".',
@@ -25,6 +24,7 @@ export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
     'Use --to dispatch:<id> for attempt-specific coordinator guidance; Orca durably relays it to a connected worker server.',
     'With --to dispatch:<id> (not --on, --on-client, or lifecycle --type values, which refuse --for), --for <message id> links the worker to a question you took and are directing it to answer (both follow-ups to a finished worker and mail to a running one). A valid dispatch send still goes through if the question cannot be linked; the receipt says why.',
     "Add --interrupt to stop a busy worker's current turn so the message is its next input; if that worker can't be interrupted it arrives as normal mail, and the receipt says which.",
+    'Add --delivery immediate (default: queue) to refuse busy, held, or settled local workers immediately instead of queuing behind an active turn or starting a follow-up.',
     'A worker_done with the active task/dispatch IDs completes that task only from the dispatched pane. When stable pane identity is unavailable, the sender handle must exactly match the dispatch assignee; injected preambles include the correct --from value.',
     'Prefer --task-id/--dispatch-id/etc. over raw --payload JSON in worker commands; PowerShell strips JSON quotes easily.',
     'For a long or multi-line body, write it to a file and pass --body-file <path> (or - for stdin); the CLI reads it on this computer, so no shell quoting applies.',

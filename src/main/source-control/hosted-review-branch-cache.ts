@@ -73,9 +73,10 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
   ].join(KEY_SEPARATOR)
 }
 
-// Only merged visibility depends on HEAD; commits must not defeat negative-cache pacing.
+// Only merged and GitLab closed visibility depend on HEAD; commits must not defeat negative-cache pacing.
 function isHeadSensitive(entry: CacheEntry): boolean {
-  return entry.review?.state === 'merged'
+  const review = entry.review
+  return review?.state === 'merged' || (review?.provider === 'gitlab' && review.state === 'closed')
 }
 
 function refreshIntervalMs(entry: CacheEntry, active: boolean): number {

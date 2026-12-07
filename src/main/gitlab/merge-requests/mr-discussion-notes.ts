@@ -17,7 +17,12 @@ type GitLabRawNote = {
   system?: boolean
   resolvable?: boolean
   resolved?: boolean
-  position?: { new_path?: string; new_line?: number; old_line?: number } | null
+  position?: {
+    old_path?: string | null
+    new_path?: string | null
+    old_line?: number | null
+    new_line?: number | null
+  } | null
 }
 
 export type GitLabRawDiscussion = {
@@ -37,6 +42,9 @@ function flattenDiscussions(
       if (note.system === true) {
         continue
       }
+      // Why: notes on removed lines set only old_line; GitHub LEFT threads also report old-file lines.
+      const path = note.position?.new_path ?? note.position?.old_path
+      const line = note.position?.new_line ?? note.position?.old_line
       out.push({
         id: note.id ?? 0,
         author: note.author?.username ?? 'unknown',
@@ -48,8 +56,8 @@ function flattenDiscussions(
         ...viewerAuthorship(note.author?.username, viewerUsername),
         ...(discussion.id ? { threadId: discussion.id } : {}),
         ...(note.resolvable === true ? { isResolved: note.resolved === true } : {}),
-        ...(note.position?.new_path ? { path: note.position.new_path } : {}),
-        ...(typeof note.position?.new_line === 'number' ? { line: note.position.new_line } : {})
+        ...(path ? { path } : {}),
+        ...(typeof line === 'number' ? { line } : {})
       })
     }
   }

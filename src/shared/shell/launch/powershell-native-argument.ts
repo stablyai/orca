@@ -18,6 +18,17 @@ function quotePowerShellMultilineLiteral(value: string): string {
   return `"${escaped}"`
 }
 
+/** Self-quotes `variable` for native passing that keeps raw quotes (5.1 legacy, cmd/batch): doubles quotes and the
+ * backslashes before them or the synthesized closing quote. */
+export function selfQuotePowerShellNativeArgExpression(variable: string): string {
+  return String.raw`'"' + ((${variable} -replace '(\\*)"', '$1$1""') -replace '(\\+)\z', '$1$1') + '"'`
+}
+
+/** Backslash-escapes quotes in `variable` for pwsh 6-7.2 legacy passing, which quotes spaced args itself. */
+export function escapePowerShellNativeArgQuotesExpression(variable: string): string {
+  return String.raw`${variable} -replace '(\\*)"', '$1$1\"'`
+}
+
 /** Runtime PowerShell mode decides argv escaping: 5.1/pre-7.3 legacy modes drop embedded quotes, while newer modes escape them.
  * For cmd/naive quote counting, double quotes; backslash-quote changes cmd parity
  * and could expose a later & as an operator. */
@@ -30,8 +41,8 @@ export function getPowerShellEscapeNativeArgsFunction(): string {
     $selfQuote = $cmd -or $PSVersionTable.PSVersion.Major -lt 6
     foreach ($arg in $Arguments) {
         if ($arg -isnot [string] -or $arg -notmatch '["\\\\]') { $arg; continue }
-        if ($selfQuote) { '"' + (($arg -replace '(\\\\*)"', '$1$1""') -replace '(\\\\+)\\z', '$1$1') + '"' }
-        else { $arg -replace '(\\\\*)"', '$1$1\\"' }
+        if ($selfQuote) { ${selfQuotePowerShellNativeArgExpression('$arg')} }
+        else { ${escapePowerShellNativeArgQuotesExpression('$arg')} }
     }
 }`
 }
