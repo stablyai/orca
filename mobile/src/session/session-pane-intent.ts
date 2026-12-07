@@ -2,6 +2,9 @@
  *  intent, and treats any later delivery of the same intent as an echo. */
 export const SESSION_PANE_INTENT_PARAM = 'paneIntent'
 
+/** Propagates an explicit intent cancellation from the native shell to invalidate retained page requests without conflating ordinary receipt clears. */
+export const SESSION_PANE_CANCELLED_INTENT_PARAM = 'paneCancelledIntent'
+
 let paneIntents = 0
 
 export function nextPaneIntent(): string {

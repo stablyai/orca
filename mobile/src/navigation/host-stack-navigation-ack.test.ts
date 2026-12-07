@@ -17,7 +17,11 @@ import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge
 import { createBridgeNotifyForwarder } from '../mobile-web-shell/host-streams/bridge-host-notify'
 import { usePageOpenTarget } from '../mobile-web-shell/routing/page-open-target'
 import type { MobileWebShellSessionState } from '../mobile-web-shell/session/mobile-web-shell-session-contract'
-import { SESSION_PANE_INTENT_PARAM } from '../session/session-pane-intent'
+import {
+  SESSION_PANE_CANCELLED_INTENT_PARAM,
+  SESSION_PANE_INTENT_PARAM
+} from '../session/session-pane-intent'
+import { MOBILE_WEB_PAGE_VERSION_ACKNOWLEDGES_PANE_TARGET } from '../transport/web-bundle/mobile-web-bundle-compat'
 import { executeMobileClientFocusRequest } from '../terminal/links/mobile-terminal-focus-execution'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { openWhenHostStackCommits } from './host-stack-deferred-mount'
@@ -158,7 +162,25 @@ const READY_SESSION: MobileWebShellSessionState = {
   sessionId: 'sess-1',
   buildId: 'build-1',
   generationDirectory: '/tmp/gen',
-  compat: { schemaVersion: 1, runtimeProtocolVersion: 1, minCompatibleRuntimeProtocolVersion: 1, pageVersion: 5 }
+  compat: {
+    schemaVersion: 1,
+    runtimeProtocolVersion: 1,
+    minCompatibleRuntimeProtocolVersion: 1,
+    pageVersion: MOBILE_WEB_PAGE_VERSION_ACKNOWLEDGES_PANE_TARGET
+  }
+} as MobileWebShellSessionState
+
+const LEGACY_READY_SESSION: MobileWebShellSessionState = {
+  kind: 'ready',
+  sessionId: 'sess-legacy',
+  buildId: 'build-legacy',
+  generationDirectory: '/tmp/gen-legacy',
+  compat: {
+    schemaVersion: 1,
+    runtimeProtocolVersion: 1,
+    minCompatibleRuntimeProtocolVersion: 1,
+    pageVersion: MOBILE_WEB_PAGE_VERSION_ACKNOWLEDGES_PANE_TARGET - 1
+  }
 } as MobileWebShellSessionState
 
 const FAILED_SESSION: MobileWebShellSessionState = {
@@ -227,7 +249,9 @@ describe('host-stack target acknowledgement and request expiry', () => {
       latestHook.onBridgeRouteParamClear(BRIDGE_OPEN_ROUTE_PARAM, openHref1)
     })
     await Promise.resolve()
-    expect(clearedParams).toEqual([{ param: BRIDGE_OPEN_ROUTE_PARAM, value: openHref1, intent: undefined }])
+    expect(clearedParams).toEqual([
+      { param: BRIDGE_OPEN_ROUTE_PARAM, value: openHref1, intent: undefined }
+    ])
     expect(coldResolved).toBeNull()
 
     // Mismatched intent pane acknowledgement does not settle the waiter.
@@ -373,16 +397,27 @@ describe('host-stack target acknowledgement and request expiry', () => {
       intent: undefined
     })
 
-    // Deliberate retry for the same href clears the cancelled mark.
-    const retryReq = coordinateHostStackNavigation(
-      null,
-      mountedNav.navigation,
-      mountedNav.router,
-      'host-b',
-      failedTarget,
-      true
-    )
+    // Deliberate retry for the same href after shell recovery clears the cancelled mark.
+    let retryReq!: PendingHostStackNavigation
+    act(() => {
+      renderer.update(
+        createElement(Harness, {
+          route: { pathname: '/h/host-b', params: { [BRIDGE_OPEN_ROUTE_PARAM]: failedHref } },
+          session: READY_SESSION
+        })
+      )
+      retryReq = coordinateHostStackNavigation(
+        null,
+        mountedNav.navigation,
+        mountedNav.router,
+        'host-b',
+        failedTarget,
+        true
+      )
+    })
     expect(isHostStackOpenCancelled('host-b', failedHref)).toBe(false)
+    expect(latestHook.pageRoute.params?.[BRIDGE_OPEN_ROUTE_PARAM]).toBe(failedHref)
+    expect(latestHook.pageRoute.params?.[SESSION_PANE_CANCELLED_INTENT_PARAM]).toBeUndefined()
     acknowledgeHostStackTargetPaneApplied({
       hostId: 'host-b',
       worktreeId: 'wt-fail',
@@ -423,6 +458,7 @@ describe('host-stack target acknowledgement and request expiry', () => {
     await expect(expiredPane.outcome).resolves.toBe(false)
     expect(isHostStackPaneCancelled({ hostId: 'host-b', route: expiredRoute })).toBe(true)
     expect(latestHook.pageRoute.params?.paneKey).toBeUndefined()
+    expect(latestHook.pageRoute.params?.[SESSION_PANE_CANCELLED_INTENT_PARAM]).toBe('intent-exp')
     expect(clearedParams).toContainEqual({
       param: 'paneKey',
       value: 'tab-1:leaf-1',
@@ -453,6 +489,7 @@ describe('host-stack target acknowledgement and request expiry', () => {
       renderer.update(createElement(Harness, { route: newerRoute, session: READY_SESSION }))
     })
     expect(latestHook.pageRoute.params?.paneKey).toBe('tab-1:leaf-1')
+    expect(latestHook.pageRoute.params?.[SESSION_PANE_CANCELLED_INTENT_PARAM]).toBeUndefined()
     acknowledgeHostStackTargetPaneApplied({
       hostId: 'host-b',
       worktreeId: 'wt-1',
@@ -472,7 +509,10 @@ describe('host-stack target acknowledgement and request expiry', () => {
       true
     )
     act(() => {
-      failHostStackTargetForRoute({ hostId: 'host-b', route: { pathname: '/h/host-b', params: {} } })
+      failHostStackTargetForRoute({
+        hostId: 'host-b',
+        route: { pathname: '/h/host-b', params: {} }
+      })
     })
     await expect(midReq.outcome).resolves.toBe(false)
     act(() => {
@@ -732,5 +772,92 @@ describe('host-stack target acknowledgement and request expiry', () => {
       paneIntent: 'intent-ret-b'
     })
     await expect(second.outcome).resolves.toBe(true)
+  })
+
+  it('negotiates legacy pageVersion=5 route-param-clear acknowledgements while requiring pane-target-applied on pageVersion>=6', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(8_000)
+
+    const hostNav = makeFakeNavigation(mountedHostIndexState('host-legacy'))
+    const openTarget = makeSessionTarget(
+      'host-legacy',
+      'wt-1',
+      'tab-1:leaf-1',
+      'intent-legacy-open'
+    )
+    const openHref = sessionOpenHref(openTarget)!
+    const openReq = coordinateHostStackNavigation(
+      null,
+      hostNav.navigation,
+      hostNav.router,
+      'host-legacy',
+      openTarget,
+      true,
+      { deadline: Date.now() + 1_000 }
+    )
+    let latestHook!: ReturnType<typeof usePageOpenTarget>
+    const clearedParams: { param: string; value: string; intent?: string }[] = []
+    function Harness(props: { route: BridgeInitRoute; session: MobileWebShellSessionState }) {
+      latestHook = usePageOpenTarget({
+        hostId: 'host-legacy',
+        route: props.route,
+        session: props.session,
+        isFocused: () => true,
+        openNatively: vi.fn(),
+        onRouteParamClear: (param, value, intent) => clearedParams.push({ param, value, intent })
+      })
+      return null
+    }
+    let renderer!: ReactTestRenderer
+    act(() => {
+      renderer = create(
+        createElement(Harness, {
+          route: { pathname: '/h/host-legacy', params: { [BRIDGE_OPEN_ROUTE_PARAM]: openHref } },
+          session: LEGACY_READY_SESSION
+        })
+      )
+    })
+    // Older pageVersion=5 bundle clears `open` without emitting `pane-target-applied`: settles true via legacy path.
+    act(() => {
+      latestHook.onBridgeRouteParamClear(BRIDGE_OPEN_ROUTE_PARAM, openHref)
+    })
+    await expect(openReq.outcome).resolves.toBe(true)
+
+    // Direct session route on pageVersion=5 clears `paneKey` without an `intent` field: forwards held intent and settles true.
+    clearedParams.length = 0
+    const sessionNav = makeFakeNavigation(mountedSessionState('host-legacy', 'wt-1'))
+    const directReq = coordinateHostStackNavigation(
+      null,
+      sessionNav.navigation,
+      sessionNav.router,
+      'host-legacy',
+      makeSessionTarget('host-legacy', 'wt-1', 'tab-2:leaf-2', 'intent-legacy-direct'),
+      true,
+      { deadline: Date.now() + 1_000 }
+    )
+    act(() => {
+      renderer.update(
+        createElement(Harness, {
+          route: {
+            pathname: '/h/host-legacy/session/wt-1',
+            params: {
+              paneKey: 'tab-2:leaf-2',
+              [SESSION_PANE_INTENT_PARAM]: 'intent-legacy-direct'
+            }
+          },
+          session: LEGACY_READY_SESSION
+        })
+      )
+    })
+    act(() => {
+      latestHook.onBridgeRouteParamClear('paneKey', 'tab-2:leaf-2')
+    })
+    expect(clearedParams).toEqual([
+      { param: 'paneKey', value: 'tab-2:leaf-2', intent: 'intent-legacy-direct' }
+    ])
+    await expect(directReq.outcome).resolves.toBe(true)
+    act(() => {
+      renderer.unmount()
+    })
   })
 })

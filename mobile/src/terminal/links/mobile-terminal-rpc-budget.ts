@@ -1,4 +1,5 @@
 import type { HostStackNavigationOptions } from '../../navigation/host-stack-navigation'
+import type { HostClientAcquisition } from '../../transport/connection/host-client-acquisition-registry'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   computeRouteRpcDeadline,
@@ -13,7 +14,8 @@ function countConnectedPendingPlaces(
   pending: readonly MobileTerminalHostPlace[],
   rpcClients: RpcClientPool,
   acquiredProbes: ReadonlyMap<string, { client: RpcClient }>,
-  clientsByHostId: ReadonlyMap<string, RpcClient>
+  clientsByHostId: ReadonlyMap<string, RpcClient>,
+  speculativeClients?: ReadonlyMap<string, RpcClient>
 ): number {
   if (pending.length === 0) {
     return 0
@@ -25,6 +27,7 @@ function countConnectedPendingPlaces(
   for (const candidate of pending) {
     const client =
       liveClients.get(candidate.hostId) ??
+      speculativeClients?.get(candidate.hostId) ??
       acquiredProbes.get(candidate.hostId)?.client ??
       clientsByHostId.get(candidate.hostId)
     if (client?.getState() === 'connected') {
@@ -55,8 +58,16 @@ export async function raceWithDynamicRpcBudget<T>(args: {
   if (startedAt >= deadline) {
     return DEADLINE_EXCEEDED
   }
+  const speculativeAcquisitions = new Map<string, HostClientAcquisition>()
+  const speculativeClients = new Map<string, RpcClient>()
   const countConnected = (): number =>
-    countConnectedPendingPlaces(pending, rpcClients, acquiredProbes, clientsByHostId)
+    countConnectedPendingPlaces(
+      pending,
+      rpcClients,
+      acquiredProbes,
+      clientsByHostId,
+      speculativeClients
+    )
   const initialConnected = countConnected()
   const initialDeadline = computeRouteRpcDeadline({
     now: startedAt,
@@ -97,14 +108,33 @@ export async function raceWithDynamicRpcBudget<T>(args: {
     }
     throw error
   })
-  reschedule(activeDeadline)
   const watchedHostIds = new Set<string>()
   const unsubHosts: (() => void)[] = []
-  const watchPendingHosts = (): void => {
+  let unsubTracker = (): void => {}
+  let unsubAllHosts = (): void => {}
+  const watchAndWarmPendingHosts = (): void => {
+    const liveClients = new Map(
+      rpcClients.getAllClients().map((entry) => [entry.hostId, entry.client])
+    )
     for (const candidate of pending) {
       if (!watchedHostIds.has(candidate.hostId)) {
         watchedHostIds.add(candidate.hostId)
         unsubHosts.push(rpcClients.subscribeHostState(candidate.hostId, updateBudget))
+      }
+      if (!speculativeAcquisitions.has(candidate.hostId)) {
+        const existing =
+          liveClients.get(candidate.hostId) ??
+          speculativeClients.get(candidate.hostId) ??
+          acquiredProbes.get(candidate.hostId)?.client ??
+          clientsByHostId.get(candidate.hostId)
+        if (existing?.getState() !== 'connected') {
+          const acquisition: HostClientAcquisition = {}
+          speculativeAcquisitions.set(candidate.hostId, acquisition)
+          const acquired = rpcClients.acquire(candidate.hostId, acquisition)
+          if (acquired) {
+            speculativeClients.set(candidate.hostId, acquired)
+          }
+        }
       }
     }
   }
@@ -112,7 +142,7 @@ export async function raceWithDynamicRpcBudget<T>(args: {
     if (tracker?.hasFresh()) {
       pending.push(...tracker.drainFresh())
     }
-    watchPendingHosts()
+    watchAndWarmPendingHosts()
     const nextDeadline = computeRouteRpcDeadline({
       now: startedAt,
       deadline,
@@ -123,16 +153,21 @@ export async function raceWithDynamicRpcBudget<T>(args: {
       reschedule(nextDeadline)
     }
   }
-  watchPendingHosts()
-  const unsubTracker = tracker?.subscribe(updateBudget) ?? (() => {})
-  const unsubAllHosts = rpcClients.subscribeAllHosts(updateBudget)
   try {
+    reschedule(activeDeadline)
+    unsubTracker = tracker?.subscribe(updateBudget) ?? (() => {})
+    unsubAllHosts = rpcClients.subscribeAllHosts(updateBudget)
+    watchAndWarmPendingHosts()
+    updateBudget()
     return await Promise.race([guarded, timeoutPromise])
   } finally {
     unsubTracker()
     unsubAllHosts()
     for (const unsub of unsubHosts) {
       unsub()
+    }
+    for (const [hostId, acquisition] of speculativeAcquisitions) {
+      rpcClients.release(hostId, acquisition)
     }
     if (timer !== null) {
       clearTimeout(timer)

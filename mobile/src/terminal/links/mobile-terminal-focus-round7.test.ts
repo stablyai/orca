@@ -140,20 +140,14 @@ describe('CodeRabbit round-7 mobile terminal focus invariants', () => {
 
     const origin = fakeClient('connected')
     const slowSuccessA = fakeClient('connected', async (method, _params, options) => {
-      if (
-        method === 'session.tabs.list' &&
-        options?.envelope?.executionHost === 'runtime:env-a'
-      ) {
+      if (method === 'session.tabs.list' && options?.envelope?.executionHost === 'runtime:env-a') {
         await new Promise((resolve) => setTimeout(resolve, 800))
         return makeTabsResponse('term_slow_ok')
       }
       return { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
     })
     const offlineB = fakeClient('disconnected', async (method, _params, options) => {
-      if (
-        method === 'session.tabs.list' &&
-        options?.envelope?.executionHost === 'runtime:env-b'
-      ) {
+      if (method === 'session.tabs.list' && options?.envelope?.executionHost === 'runtime:env-b') {
         return makeTabsResponse('term_alt_ok')
       }
       return { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
@@ -346,5 +340,176 @@ describe('CodeRabbit round-7 mobile terminal focus invariants', () => {
       ]
     })
     expect(fakeNav.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('speculatively connects a dormant reachable alternate during a stalled route without shortening for an offline alternate', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(50_000)
+
+    // 1. Stalled connected route A (2s verify + stalling inventory) + dormant reachable alternate B (not in getAllClients until acquire).
+    const origin = fakeClient('connected')
+    const stalledA = fakeClient('connected', () => new Promise<never>(() => {}))
+    const dormantB = fakeClient('disconnected', async (method, _params, options) => {
+      if (method === 'session.tabs.list' && options?.envelope?.executionHost === 'runtime:env-b') {
+        return makeTabsResponse('term_dormant_win')
+      }
+      return { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
+    })
+    const liveEntries: { hostId: string; client: RpcClient }[] = [
+      { hostId: 'desktop-a', client: stalledA.client }
+    ]
+    const allListeners = new Set<() => void>()
+    const stateListeners = new Map<string, Set<(state: ConnectionState) => void>>()
+    let activeSpeculativeAcquisitions = 0
+    const acquireCalls: string[] = []
+    const releaseCalls: string[] = []
+    const dormantPool = {
+      acquire: vi.fn((hostId: string) => {
+        acquireCalls.push(hostId)
+        if (hostId === 'desktop-b') {
+          activeSpeculativeAcquisitions += 1
+          // Simulate asynchronous connection of dormant paired host B 400ms after acquire.
+          setTimeout(() => {
+            dormantB.setState('connected')
+            if (!liveEntries.some((entry) => entry.hostId === 'desktop-b')) {
+              liveEntries.push({ hostId: 'desktop-b', client: dormantB.client })
+            }
+            for (const listener of stateListeners.get('desktop-b') ?? []) {
+              listener('connected')
+            }
+            for (const listener of allListeners) {
+              listener()
+            }
+          }, 400)
+          return null
+        }
+        return liveEntries.find((entry) => entry.hostId === hostId)?.client ?? null
+      }),
+      release: vi.fn((hostId: string) => {
+        releaseCalls.push(hostId)
+        if (hostId === 'desktop-b') {
+          activeSpeculativeAcquisitions -= 1
+        }
+      }),
+      getAllClients: () => [...liveEntries],
+      subscribeAllHosts: (listener: () => void) => {
+        allListeners.add(listener)
+        return () => allListeners.delete(listener)
+      },
+      subscribeHostState: (hostId: string, listener: (state: ConnectionState) => void) => {
+        let set = stateListeners.get(hostId)
+        if (!set) {
+          set = new Set()
+          stateListeners.set(hostId, set)
+        }
+        set.add(listener)
+        return () => set.delete(listener)
+      }
+    }
+
+    const navDormant = vi.fn(() => Promise.resolve(true))
+    const focusPromise = executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: origin.client,
+      requestTimeoutMs: 6_000,
+      target: {
+        handle: 'term_dormant_win',
+        worktreeId: 'wt-1',
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        environmentId: 'env-a'
+      },
+      rpcClients: dormantPool,
+      collectCandidates: async () => ({
+        directHosts: [],
+        relayedHosts: [
+          {
+            pairedHostId: 'desktop-a',
+            executionHost: 'runtime:env-a',
+            name: 'Build Box',
+            installationId: 'inst-1',
+            relay: 'ready'
+          },
+          {
+            pairedHostId: 'desktop-b',
+            executionHost: 'runtime:env-b',
+            name: 'Build Box',
+            installationId: 'inst-1',
+            relay: 'ready'
+          }
+        ],
+        clientsByHostId: new Map([['desktop-a', stalledA.client]])
+      }),
+      navigateToPlace: navDormant
+    })
+
+    // At 400ms B connects via speculative acquire, shrinking A's 6s budget to 3s; at 3s A times out and B succeeds immediately.
+    await vi.advanceTimersByTimeAsync(3_100)
+    await expect(focusPromise).resolves.toBe(true)
+    expect(acquireCalls).toContain('desktop-b')
+    expect(releaseCalls).toContain('desktop-b')
+    expect(activeSpeculativeAcquisitions).toBe(0)
+    expect(navDormant).toHaveBeenCalledWith(
+      { hostId: 'desktop-b', executionHost: 'runtime:env-b' },
+      'wt-1',
+      'tab-1:leaf-1',
+      expect.any(Object)
+    )
+
+    // 2. Dormant offline alternate is speculatively acquired, never connects, does not shorten slow A (4.5s / 6s), and releases cleanly.
+    const slowA = fakeClient('connected', async (method, _params, options) => {
+      if (method === 'session.tabs.list' && options?.envelope?.executionHost === 'runtime:env-a') {
+        await new Promise((resolve) => setTimeout(resolve, 4_500))
+        return makeTabsResponse('term_slow_a')
+      }
+      return { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
+    })
+    const offlinePool = makePool([{ hostId: 'desktop-a', client: slowA.client }])
+    const navSlowA = vi.fn(() => Promise.resolve(true))
+    const slowPromise = executeMobileClientFocusRequest({
+      originHostId: 'host-origin',
+      originClient: origin.client,
+      requestTimeoutMs: 6_000,
+      target: {
+        handle: 'term_slow_a',
+        worktreeId: 'wt-1',
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        environmentId: 'env-a'
+      },
+      rpcClients: offlinePool,
+      collectCandidates: async () => ({
+        directHosts: [],
+        relayedHosts: [
+          {
+            pairedHostId: 'desktop-a',
+            executionHost: 'runtime:env-a',
+            name: 'Build Box',
+            installationId: 'inst-2',
+            relay: 'ready'
+          },
+          {
+            pairedHostId: 'desktop-offline',
+            executionHost: 'runtime:env-off',
+            name: 'Build Box',
+            installationId: 'inst-2',
+            relay: 'ready'
+          }
+        ],
+        clientsByHostId: new Map([['desktop-a', slowA.client]])
+      }),
+      navigateToPlace: navSlowA
+    })
+
+    await vi.advanceTimersByTimeAsync(4_600)
+    await expect(slowPromise).resolves.toBe(true)
+    expect(offlinePool.acquire).toHaveBeenCalledWith('desktop-offline', expect.any(Object))
+    expect(offlinePool.release).toHaveBeenCalledWith('desktop-offline', expect.any(Object))
+    expect(navSlowA).toHaveBeenCalledWith(
+      { hostId: 'desktop-a', executionHost: 'runtime:env-a' },
+      'wt-1',
+      'tab-1:leaf-1',
+      expect.any(Object)
+    )
   })
 })

@@ -1,14 +1,22 @@
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react'
 import {
+  acknowledgeHostStackTargetFromRouteParamClear,
   acknowledgeHostStackTargetPaneApplied,
+  cancelledHostStackPaneIntentForRoute,
   failHostStackTargetForRoute,
   getHostStackTargetCancellationVersion,
   isHostStackOpenCancelled,
   isHostStackPaneCancelled,
   subscribeHostStackTargetCancellations
 } from '../../navigation/host-stack-target-acknowledgement'
-import { SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
-import { MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS } from '../../transport/web-bundle/mobile-web-bundle-compat'
+import {
+  SESSION_PANE_CANCELLED_INTENT_PARAM,
+  SESSION_PANE_INTENT_PARAM
+} from '../../session/session-pane-intent'
+import {
+  MOBILE_WEB_PAGE_VERSION_ACKNOWLEDGES_PANE_TARGET,
+  MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
+} from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import {
@@ -75,14 +83,17 @@ export function usePageOpenTarget(args: {
   const rawPaneKey = route.params?.paneKey
   const rawPaneIntent = route.params?.[SESSION_PANE_INTENT_PARAM]
   const cancelledPaneKey = rawPaneKey !== undefined && isHostStackPaneCancelled({ hostId, route })
+  const cancelledPaneIntent = cancelledHostStackPaneIntentForRoute({ hostId, route })
   const opensTargets = pageVersion !== null && pageVersion >= MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
+  const isLegacyPaneAckPage =
+    pageVersion !== null && pageVersion < MOBILE_WEB_PAGE_VERSION_ACKNOWLEDGES_PANE_TARGET
   const goesNative = requested !== undefined && pageVersion !== null && !opensTargets
   const open = goesNative
     ? undefined
     : (requested ?? (opensTargets ? (restore ?? undefined) : undefined))
 
   const pageRoute = useMemo(() => {
-    if (open === rawRequested && !cancelledPaneKey) {
+    if (open === rawRequested && !cancelledPaneKey && cancelledPaneIntent === null) {
       return route
     }
     const params: Record<string, string> = { ...route.params }
@@ -93,11 +104,14 @@ export function usePageOpenTarget(args: {
         params[BRIDGE_OPEN_ROUTE_PARAM] = open
       }
     }
-    if (cancelledPaneKey) {
+    if (cancelledPaneKey || cancelledPaneIntent !== null) {
       delete params.paneKey
     }
+    if (cancelledPaneIntent !== null) {
+      params[SESSION_PANE_CANCELLED_INTENT_PARAM] = cancelledPaneIntent
+    }
     return { ...route, params }
-  }, [cancelledPaneKey, open, rawRequested, route])
+  }, [cancelledPaneIntent, cancelledPaneKey, open, rawRequested, route])
 
   const clearCancelled = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
@@ -162,10 +176,29 @@ export function usePageOpenTarget(args: {
     },
     onRouteParamClear: clearRouteParam,
     onBridgeRouteParamClear: (param, value, intent) => {
-      if (param === 'paneKey' && (intent ?? '') !== (pageRoute.params?.[SESSION_PANE_INTENT_PARAM] ?? '')) {
-        return
+      const heldPaneIntent = pageRoute.params?.[SESSION_PANE_INTENT_PARAM] ?? ''
+      if (param === 'paneKey') {
+        if (isLegacyPaneAckPage) {
+          if (intent !== undefined && intent !== heldPaneIntent) {
+            return
+          }
+        } else if ((intent ?? '') !== heldPaneIntent) {
+          return
+        }
       }
-      clearRouteParam(param, value, intent)
+      const effectiveIntent =
+        isLegacyPaneAckPage && param === 'paneKey' && intent === undefined
+          ? pageRoute.params?.[SESSION_PANE_INTENT_PARAM]
+          : intent
+      clearRouteParam(param, value, effectiveIntent)
+      if (isLegacyPaneAckPage) {
+        acknowledgeHostStackTargetFromRouteParamClear({
+          hostId,
+          route: pageRoute,
+          param,
+          value
+        })
+      }
     },
     onBridgePaneTargetApplied: (target) => {
       acknowledgeHostStackTargetPaneApplied({ hostId, ...target })

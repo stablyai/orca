@@ -25,14 +25,24 @@ export function useNotificationPaneNavigation({
   connState?: string
   switchSessionTab: (tab: MobileSessionTab) => void
   worktreeId?: string
-  openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
+  openNativeSession?: (source: StructuredSessionOpenSource) => Promise<boolean>
 }) {
   const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const bridgeClient = usePageBridgeClientIfPresent()
   const executionHost = useWorkspaceExecutionHost()
   const applied = useRef<typeof request>(null)
+  const latestRequest = useRef<typeof request>(request)
+  const mounted = useRef(true)
 
   useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    latestRequest.current = request
     const paneKey = request?.value
     if (!request || applied.current === request) {
       return
@@ -49,6 +59,19 @@ export function useNotificationPaneNavigation({
           ...(executionHost ? { executionHost } : {})
         })
       }
+    }
+    const openAndAcknowledge = (source: StructuredSessionOpenSource): void => {
+      if (!openNativeSession) {
+        return
+      }
+      void openNativeSession(source).then(
+        (selected) => {
+          if (selected && mounted.current && latestRequest.current === request) {
+            acknowledge()
+          }
+        },
+        () => {}
+      )
     }
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
       applied.current = request
@@ -67,7 +90,7 @@ export function useNotificationPaneNavigation({
     if (tab) {
       applied.current = request
       if (tab.type === 'agent-session' && openNativeSession && worktreeId) {
-        void openNativeSession({
+        openAndAcknowledge({
           kind: 'notification',
           sessionId: tab.sessionId,
           worktreeId,
@@ -75,14 +98,13 @@ export function useNotificationPaneNavigation({
         })
       } else {
         switchSessionTab(tab)
+        acknowledge()
       }
-      acknowledge()
     } else if (openNativeSession && worktreeId) {
       const sessionId = structuredSessionIdFromNotificationPane(paneKey)
       if (sessionId) {
         applied.current = request
-        void openNativeSession({ kind: 'notification', sessionId, worktreeId })
-        acknowledge()
+        openAndAcknowledge({ kind: 'notification', sessionId, worktreeId })
       }
     }
   }, [
