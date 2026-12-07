@@ -11,7 +11,8 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
   ...(await importOriginal<typeof WebRuntimeCalls>()),
   callRuntimeResult
 }))
-vi.mock('../../runtime/client/web-runtime-session', () => ({
+vi.mock('../../runtime/client/web-runtime-session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../runtime/client/web-runtime-session')>()),
   requireActiveEnvironmentOrNull
 }))
 

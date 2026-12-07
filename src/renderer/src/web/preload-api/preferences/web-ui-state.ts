@@ -25,7 +25,36 @@ import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cl
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'
-import { UI_STORAGE_KEY, readJson } from '../web-storage'
+import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
+
+const DISMISSED_AUTO_SWITCH_HOSTS_KEY = 'orca.web.dismissedAutoSwitchNoticeHosts.v1'
+
+export function isAutoSwitchNoticeDismissedForHost(environmentId: string | undefined): boolean {
+  return (
+    environmentId !== undefined &&
+    readJson<Record<string, true>>(DISMISSED_AUTO_SWITCH_HOSTS_KEY, {})[environmentId] === true
+  )
+}
+
+export function setAutoSwitchNoticeDismissedForHost(
+  environmentId: string | undefined,
+  dismissed: boolean
+): void {
+  if (!environmentId) {
+    return
+  }
+  const current = readJson<Record<string, true>>(DISMISSED_AUTO_SWITCH_HOSTS_KEY, {})
+  if (Boolean(current[environmentId]) === dismissed) {
+    return
+  }
+  const next = { ...current }
+  if (dismissed) {
+    next[environmentId] = true
+  } else {
+    delete next[environmentId]
+  }
+  writeJson(DISMISSED_AUTO_SWITCH_HOSTS_KEY, next)
+}
 
 export function mergeWebUIState(
   base: PersistedUIState,
@@ -65,8 +94,12 @@ export function mergeWebUIState(
 
 export function mergeHostWebUIState(
   local: PersistedUIState,
-  incoming: PairedUiState
+  incoming: PairedUiState,
+  environmentId?: string
 ): PersistedUIState {
+  if (incoming.automaticAccountSwitchNoticeDismissed === true) {
+    setAutoSwitchNoticeDismissedForHost(environmentId, false)
+  }
   // All PersistedUIState members are optional; satisfies Record catches newly omitted keys that Pick would accept.
   const pinned = {
     automationHostFilter: local.automationHostFilter,
@@ -102,7 +135,9 @@ export function mergeHostWebUIState(
     ...pinned,
     // Old hosts omit these fields; a cached arm must not make their strict ui.set reject updates.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
-    automaticAccountSwitchNoticeDismissed: incoming.automaticAccountSwitchNoticeDismissed !== false
+    automaticAccountSwitchNoticeDismissed:
+      isAutoSwitchNoticeDismissedForHost(environmentId) ||
+      incoming.automaticAccountSwitchNoticeDismissed !== false
   }
 }
 
