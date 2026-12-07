@@ -30,7 +30,10 @@ import {
   RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH as ACTIVITY_BAR_SIDE_WIDTH
 } from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
-import { RightSidebarResizeHandle } from './layout/right-sidebar-resize-handle'
+import {
+  RightSidebarResizeHandle,
+  useAnnouncedRightSidebarDraftWidth
+} from './layout/right-sidebar-resize-handle'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useCancelVaultSearchFocusOnPress } from './ai-vault/use-cancel-vault-search-focus-on-press'
@@ -171,6 +174,8 @@ function RightSidebarInner(): React.JSX.Element {
     windowWidth,
     activityBarSideWidth
   )
+  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
+  const announceDraftWidth = useAnnouncedRightSidebarDraftWidth(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: rightSidebarOpen,
     width: renderedRightSidebarWidth,
@@ -178,10 +183,10 @@ function RightSidebarInner(): React.JSX.Element {
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth
+    setWidth: setRightSidebarWidth,
+    onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
-  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   // The grab continues 4 px past the handle into the panel; the workspace's scrollbars sit right at the seam.
   const seamBand = useRightSidebarSeamBand({
     enabled: rightSidebarOpen,

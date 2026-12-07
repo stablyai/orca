@@ -1,5 +1,6 @@
 // The right sidebar's resize edge: a pointer drag, or keyboard resizing as a separator. Arrow moves 16px,
 // Shift+Arrow 64px, Home and End go to the narrowest and widest. The sidebar sits on the right, so Left widens it.
+import { useCallback } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { PanelDragHandleBand } from '../../pane-resize/PaneSplitResizeHandle'
@@ -27,6 +28,19 @@ function rightSidebarKeyboardWidth(
             ? maxWidth
             : null
   return target === null ? null : Math.min(maxWidth, Math.max(minWidth, target))
+}
+
+/** A pointer drag's draft-width callback that keeps the handle's read-out current; the store commits on release. */
+export function useAnnouncedRightSidebarDraftWidth(
+  handleRef: React.RefObject<HTMLDivElement | null>
+): (width: number) => void {
+  return useCallback(
+    (width: number) => {
+      handleRef.current?.setAttribute('aria-valuenow', String(Math.round(width)))
+      handleRef.current?.setAttribute('aria-valuetext', `${Math.round(width)}px`)
+    },
+    [handleRef]
+  )
 }
 
 export function RightSidebarResizeHandle({

@@ -196,6 +196,9 @@ export function ResizeHandle({
             ? dragged
             : Math.min(dragged, Math.max(MIN_SPLIT_RATIO, 1 - secondPaneMinWidth / availablePx))
         draggedRatio = clamped
+        // The read-out follows the drag; the store commits once on release.
+        handle.setAttribute('aria-valuenow', String(Math.round(clamped * 100)))
+        handle.setAttribute('aria-valuetext', `${Math.round(clamped * 100)}%`)
         // Write pane styles during drag to avoid 60–120 global store updates per second; commit once on release.
         firstPane.style.flex = `${clamped} 1 0%`
         secondPane.style.flex = `${1 - clamped} 1 0%`
@@ -371,7 +374,13 @@ export function ResizeHandle({
       aria-valuetext={`${Math.round(ratio * 100)}%`}
       onPointerDown={onPointerDown}
       // Why: a pointer press must not leave focus here; arrows should go back to the pane, not resize it.
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => {
+        event.preventDefault()
+        // A handle focused from the keyboard lets go of focus too, so arrows stop resizing it.
+        if (document.activeElement === event.currentTarget) {
+          event.currentTarget.blur()
+        }
+      }}
       onKeyDown={onKeyDown}
     >
       {grabSegments?.map((style, index) => (
