@@ -62,9 +62,7 @@ describe('Antigravity TUI state settings', () => {
         const chunks: Buffer[] = []
         req.on('data', (c) => chunks.push(c))
         req.on('end', () => {
-          if (statusCode === 204) {
-            received.push(new URLSearchParams(Buffer.concat(chunks).toString('utf8')))
-          }
+          received.push(new URLSearchParams(Buffer.concat(chunks).toString('utf8')))
           res.writeHead(statusCode).end()
         })
       })
@@ -99,22 +97,27 @@ describe('Antigravity TUI state settings', () => {
         }
         const convA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
         const convB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+        const payload = (i: number) => JSON.parse(received[i]?.get('payload') ?? '{}')
         await send('working', convA)
         await send('idle', '')
-        await send('idle', convA)
         expect(received).toHaveLength(0)
 
-        const payload = (i: number) => JSON.parse(received[i]?.get('payload') ?? '{}')
-        statusCode = 204
-        await send('idle', convA)
         await send('idle', convA)
         expect(received).toHaveLength(1)
-        expect(received[0]?.get('hook_event_name')).toBe(ANTIGRAVITY_TUI_CONVERSATION_EVENT)
         expect(payload(0)).toEqual({ conversation_id: convA, agent_state: 'idle' })
 
-        await send('idle', convB)
+        statusCode = 204
+        await send('idle', convA)
+        await send('working', convB)
+        await send('idle', '')
+        await send('idle', convA)
         expect(received).toHaveLength(2)
-        expect(payload(1)).toEqual({ conversation_id: convB, agent_state: 'idle' })
+        expect(received[1]?.get('hook_event_name')).toBe(ANTIGRAVITY_TUI_CONVERSATION_EVENT)
+        expect(payload(1)).toEqual({ conversation_id: convA, agent_state: 'idle' })
+
+        await send('idle', convB)
+        expect(received).toHaveLength(3)
+        expect(payload(2)).toEqual({ conversation_id: convB, agent_state: 'idle' })
       } finally {
         await new Promise<void>((r) => server.close(() => r()))
         rmSync(dir, { recursive: true, force: true })

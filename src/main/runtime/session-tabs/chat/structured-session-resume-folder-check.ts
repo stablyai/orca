@@ -8,13 +8,17 @@ import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
 } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
-import { checkAntigravityTranscriptReadable } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
+import { prepareAntigravityImport } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
+import {
+  LEGACY_IMPORT_BLOCK_LIMITS,
+  MAX_LEGACY_IMPORT_RETAINED_BYTES
+} from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
 
 export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
-  /** Confirm an Antigravity conversation has readable saved history before closing its terminal. */
+  /** Confirm and prepare Antigravity history before closing its terminal; create reuses it if unchanged. */
   async assertAntigravityAdoptionTranscript(
     worktreeSelector: string,
     providerSessionId: string,
@@ -27,12 +31,21 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       providerSessionId
     )
     throwIfSignalAborted(signal)
-    const status = source
-      ? await checkAntigravityTranscriptReadable(providerSessionId, source.transcriptPath, signal)
-      : 'empty'
-    if (status !== 'ok') {
+    const prepared = source
+      ? await prepareAntigravityImport(
+          providerSessionId,
+          { filePath: source.transcriptPath, signal, cachePrepared: true },
+          LEGACY_IMPORT_BLOCK_LIMITS,
+          MAX_LEGACY_IMPORT_RETAINED_BYTES
+        )
+      : null
+    throwIfSignalAborted(signal)
+    if (!prepared || !prepared.ok || prepared.items.length === 0) {
       throw agentSessionRefusalError('agent_session_identity_required', {
-        reason: status === 'empty' ? 'transcriptNotFound' : 'transcriptUnreadable'
+        reason:
+          !prepared || (prepared.ok && prepared.sourceEmpty)
+            ? 'transcriptNotFound'
+            : 'transcriptUnreadable'
       })
     }
   }

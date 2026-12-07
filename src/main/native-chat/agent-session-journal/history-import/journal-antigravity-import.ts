@@ -1,25 +1,39 @@
-import { createReadStream } from 'node:fs'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { stat } from 'node:fs/promises'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import { decodeAntigravityTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-antigravity'
-import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
-import {
-  isZstdTranscriptPath,
-  zstdTranscriptStream
-} from '../../transcript-streaming/transcript-zstd-decompression'
+import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import { MAX_LEGACY_IMPORT_RECORD_BYTES } from './journal-legacy-transcript-stream'
 import {
   prepareRecordIdTranscriptImport,
   type RecordIdImportResult
 } from './journal-record-id-import'
+
+const preparedImports = new Map<
+  string,
+  {
+    items: JournalReplacementItem[]
+    stamp: string
+    limits: JournalPayloadLimits
+    retainedBytes: number
+    timer: ReturnType<typeof setTimeout>
+  }
+>()
+const dropPrepared = (key: string): void => {
+  clearTimeout(preparedImports.get(key)?.timer)
+  preparedImports.delete(key)
+}
+const transcriptStamp = (filePath: string) =>
+  stat(filePath, { bigint: true }).then(
+    (s) => `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
+    () => null
+  )
 
 /** An agy conversation's newest words from its transcript; agy step indexes are stable, so they
  *  are the journal's record ids. The transcript lives under the conversation's own folder, so
  *  that folder must name the conversation being adopted. */
 export async function prepareAntigravityImport(
   sessionId: string,
-  options: { filePath?: string; signal?: AbortSignal },
+  options: { filePath?: string; signal?: AbortSignal; cachePrepared?: boolean },
   limits: JournalPayloadLimits,
   retainedBytes: number
 ): Promise<RecordIdImportResult> {
@@ -32,7 +46,27 @@ export async function prepareAntigravityImport(
       error: 'The saved conversation does not match the requested provider identity.'
     }
   }
-  return prepareRecordIdTranscriptImport({
+  const key = `${sessionId}\0${options.filePath}`
+  const cached =
+    !options.cachePrepared && !options.signal?.aborted ? preparedImports.get(key) : undefined
+  if (cached) {
+    dropPrepared(key)
+    const stamp = await transcriptStamp(options.filePath)
+    if (
+      !options.signal?.aborted &&
+      stamp !== null &&
+      cached.stamp === stamp &&
+      cached.limits === limits &&
+      cached.retainedBytes === retainedBytes
+    ) {
+      return { ok: true, items: cached.items, sourceEmpty: false }
+    }
+  }
+  const stamp =
+    options.cachePrepared && !options.signal?.aborted
+      ? await transcriptStamp(options.filePath)
+      : null
+  const result = await prepareRecordIdTranscriptImport({
     agent: 'antigravity',
     sessionId,
     filePath: options.filePath,
@@ -41,46 +75,23 @@ export async function prepareAntigravityImport(
     limits,
     retainedBytes
   })
-}
-
-/** Stop as soon as one message decodes so admission never scans a full transcript to EOF. */
-export async function checkAntigravityTranscriptReadable(
-  sessionId: string,
-  filePath: string,
-  signal?: AbortSignal
-): Promise<'ok' | 'empty' | 'unreadable'> {
-  throwIfSignalAborted(signal)
-  if (antigravityConversationIdFromTranscriptPath(filePath) !== sessionId) {
-    return 'unreadable'
-  }
-  const found = new AbortController()
-  let hasMessage = false
-  try {
-    const raw = createReadStream(filePath, {
-      signal: signal ? AbortSignal.any([signal, found.signal]) : found.signal
-    })
-    await decodeTranscriptStream(
-      isZstdTranscriptPath(filePath) ? zstdTranscriptStream(raw) : raw,
-      filePath,
-      0,
-      (line) => {
-        throwIfSignalAborted(signal)
-        if (!hasMessage && decodeAntigravityTranscriptLine(line)) {
-          hasMessage = true
-          found.abort()
-        }
-        return null
-      },
-      true,
-      MAX_LEGACY_IMPORT_RECORD_BYTES
-    )
-  } catch (error) {
-    if (signal?.aborted) {
-      throw error
+  if (
+    options.cachePrepared &&
+    !options.signal?.aborted &&
+    stamp !== null &&
+    result.ok &&
+    result.items.length > 0
+  ) {
+    dropPrepared(key)
+    if (preparedImports.size >= 4) {
+      const oldest = preparedImports.keys().next().value
+      if (oldest !== undefined) {
+        dropPrepared(oldest)
+      }
     }
-    if (!found.signal.aborted) {
-      return 'unreadable'
-    }
+    const timer = setTimeout(() => preparedImports.delete(key), 60_000)
+    timer.unref?.()
+    preparedImports.set(key, { items: result.items, stamp, limits, retainedBytes, timer })
   }
-  return hasMessage ? 'ok' : 'empty'
+  return result
 }
