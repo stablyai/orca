@@ -28,7 +28,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
-import type { AcpSessionTitleStore } from '../../timeline/acp-session-title'
+import { acpSessionTitleStoreFor } from '../../timeline/acp-session-title'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -37,10 +37,10 @@ export async function startAcpStructuredSession(
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
   graceMs: () => number,
-  sharedServers?: AcpSharedServerPool,
-  observedTitles?: AcpSessionTitleStore
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
+  const observedTitles = acpSessionTitleStoreFor(children)
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
   let releaseSpawnWindow: (() => void) | undefined
@@ -111,7 +111,7 @@ export async function startAcpStructuredSession(
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),
       poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
-      observedTitles: observedTitles && {
+      observedTitles: {
         get: (providerSessionId) => observedTitles.get(`${sessionId}:${providerSessionId}`),
         set: (providerSessionId, title) =>
           observedTitles.set(`${sessionId}:${providerSessionId}`, title)

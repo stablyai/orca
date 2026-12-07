@@ -1,9 +1,25 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 
 export type AcpSessionTitleStore = {
   get: (key: string) => string | undefined
   set: (key: string, title: string) => void
+}
+
+const stores = new WeakMap<AcpStructuredChildren, AcpSessionTitleStore>()
+
+/** One owner's title baselines across child restarts, keyed by `<chat>:<provider session>`; the
+ *  owner is a session adapter's children, so a fresh adapter starts with none of them. */
+export function acpSessionTitleStoreFor(children: AcpStructuredChildren): AcpSessionTitleStore {
+  const existing = stores.get(children)
+  if (existing) {
+    return existing
+  }
+  const store = new BoundedMap<string, string>({ maxEntries: 2_048 })
+  stores.set(children, store)
+  return store
 }
 
 /** Tracks the latest normalized title per main ACP provider session locally, seeded from an
