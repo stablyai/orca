@@ -29,3 +29,18 @@ it('searches for a closing bracket once across 100 KB of unclosed label lines', 
     { found: false, searches: 1 }
   ])
 })
+
+// One walk over the escaped brackets serves all ten label lines; a walk per line would search 490,001 times.
+it('walks 100 KB of escaped closing brackets once for every label line before them', () => {
+  const escapedBrackets = `${'- [a\n'.repeat(10)}${'\\]'.repeat(49_000)}`
+
+  expect([
+    countClosingBracketSearches(() => hasMarkdownDefinitionLine(escapedBrackets, 'reference')),
+    countClosingBracketSearches(() =>
+      hasMarkdownDefinitionLine(`${escapedBrackets}]: crash on start`, 'reference', true)
+    )
+  ]).toEqual([
+    { found: false, searches: 49_001 },
+    { found: false, searches: 49_001 }
+  ])
+})

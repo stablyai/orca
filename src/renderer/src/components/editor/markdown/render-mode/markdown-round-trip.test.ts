@@ -138,6 +138,8 @@ describe('rich markdown round trip', () => {
       '- a\n  - b [r]\n\n    [r]: https://example.com/r\n',
       '> See [two lines].\n>\n> [two\n> lines]: https://example.com/q\n',
       'See [a\\[b].\n\n  [a\\[b]: https://example.com/docs\n',
+      'See [a\\]b].\n\n[a\\]b]: https://example.com/docs\n',
+      'See [a\\]b].\n\n> [a\\]b]: https://example.com/docs\n',
       'See [docs].\r\r  [docs]: https://example.com/docs\r'
     ]) {
       expect(getMarkdownRichModeUnsupportedReason(markdown)).toBe('reference-links')

@@ -102,8 +102,36 @@ function endsLikeReferenceDefinition(content: string, bodyStart: number): boolea
   }
 }
 
+/** First `]` at or after `close` that no backslash escapes, or Infinity when the rest has none. */
+function findUnescapedClose(content: string, close: number): number {
+  for (let index = close; index !== -1; index = content.indexOf(']', index + 1)) {
+    let backslashes = 0
+    while (content.charCodeAt(index - backslashes - 1) === 92) {
+      backslashes += 1
+    }
+    if (backslashes % 2 === 0) {
+      return index
+    }
+  }
+  return Infinity
+}
+
+type LabelClose = { index: number; bodyStart: number; endsLikeDefinition: boolean | null }
+
+function closesDefinition(content: string, close: LabelClose, confirm: boolean): boolean {
+  if (close.bodyStart === -1) {
+    return false
+  }
+  if (!confirm) {
+    return true
+  }
+  close.endsLikeDefinition ??= endsLikeReferenceDefinition(content, close.bodyStart)
+  return close.endsLikeDefinition
+}
+
 /**
  * Linear form of `^<containers>\[label\]:\s+\S`: one closing-bracket search serves every line before it.
+ * A label ends at its first `]` (the encoder's rule) or its first unescaped `]` (the parser's rule).
  * `confirmBehindContainers` is for callers with no parser to confirm a match: a definition behind a
  * container marker must then also end like one, so `- [Fixed]: crash on start` stays prose.
  */
@@ -112,9 +140,8 @@ export function hasMarkdownDefinitionLine(
   kind: MarkdownDefinitionKind,
   confirmBehindContainers = false
 ): boolean {
-  let close = -1
-  let bodyStart = -1
-  let endsLikeDefinition: boolean | null = null
+  const first: LabelClose = { index: -1, bodyStart: -1, endsLikeDefinition: null }
+  const unescaped: LabelClose = { index: -1, bodyStart: -1, endsLikeDefinition: null }
   let lineStart = 0
   while (lineStart < content.length) {
     const open = skipContainerPrefix(content, lineStart)
@@ -125,22 +152,25 @@ export function hasMarkdownDefinitionLine(
       labelStart < content.length &&
       content.charCodeAt(labelStart) !== 93
     ) {
-      if (close < labelStart) {
-        close = content.indexOf(']', labelStart)
-        if (close === -1) {
+      if (first.index < labelStart) {
+        first.index = content.indexOf(']', labelStart)
+        if (first.index === -1) {
           return false
         }
-        bodyStart = findDefinitionBodyStart(content, close, kind)
-        endsLikeDefinition = null
+        first.bodyStart = findDefinitionBodyStart(content, first.index, kind)
+        first.endsLikeDefinition = null
       }
-      if (bodyStart !== -1) {
-        if (kind === 'footnote' || open === lineStart || !confirmBehindContainers) {
-          return true
-        }
-        endsLikeDefinition ??= endsLikeReferenceDefinition(content, bodyStart)
-        if (endsLikeDefinition) {
-          return true
-        }
+      if (unescaped.index < first.index) {
+        unescaped.index = findUnescapedClose(content, first.index)
+        unescaped.bodyStart = findDefinitionBodyStart(content, unescaped.index, kind)
+        unescaped.endsLikeDefinition = null
+      }
+      const confirm = confirmBehindContainers && kind === 'reference' && open !== lineStart
+      if (
+        closesDefinition(content, first, confirm) ||
+        closesDefinition(content, unescaped, confirm)
+      ) {
+        return true
       }
     }
     lineStart = open
