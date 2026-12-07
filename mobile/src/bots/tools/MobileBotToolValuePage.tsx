@@ -80,6 +80,8 @@ export function MobileBotToolValuePage(props: {
             secureTextEntry={field.secret && !shown}
             keyboardType={field.url ? 'url' : undefined}
             maxLength={field.maxLength}
+            // Typing after Done would be dropped when the save lands and the page closes.
+            editable={!props.busy}
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="off"
