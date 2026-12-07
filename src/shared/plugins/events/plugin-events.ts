@@ -99,12 +99,14 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const workspaceStatusChangedPayloadSchema = z.object({
-  /** The id `workspace.list` gives this workspace. */
-  workspaceId: pluginWorkspaceIdSchema,
-  /** The workspace's current status, matching `workspace.list({ includeStatus: true })`. */
-  status: workspaceStatus
-})
+export const workspaceStatusChangedPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The id `workspace.list` gives this workspace. */
+    workspaceId: pluginWorkspaceIdSchema,
+    /** The workspace's current status, matching `workspace.list({ includeStatus: true })`. */
+    status: workspaceStatus
+  })
+)
 
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
