@@ -108,7 +108,7 @@ export function usePanZoomViewport({
     return {
       content,
       viewport,
-      fitScale: getPanZoomFitScale(content, viewport, fitPadding, upscale),
+      fitScale: getPanZoomFitScale(content, viewport, fitPadding, upscale, resolvedInsets),
       contain,
       insets: resolvedInsets
     }

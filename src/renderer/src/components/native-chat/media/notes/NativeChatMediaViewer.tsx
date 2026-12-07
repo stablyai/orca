@@ -192,7 +192,7 @@ function ViewerBody({
   const panZoom = usePanZoomViewport({
     content: loaded?.size ?? null,
     contain: true,
-    fitPadding: showNarrowSheet ? 16 : 64,
+    fitPadding: 20,
     insets: MEDIA_VIEWER_PAN_INSETS,
     actualSizeClickZoom: 2,
     zoomedDragPans: !annotating,
@@ -285,12 +285,14 @@ function ViewerBody({
     }
   })
 
+  const pictureBottom =
+    src && viewOffset && loaded ? viewOffset.y + loaded.size.height * scale : null
+
   return (
     <>
       <NativeChatMediaViewerTopBar
         title={title}
         noteCount={notes.length}
-        annotating={annotating}
         onClose={() => void close()}
       />
       <div
@@ -382,23 +384,23 @@ function ViewerBody({
             <div className="flex size-full items-center justify-center">{fallback}</div>
           ) : null}
         </div>
+        <NativeChatMediaViewerDock
+          title={title}
+          src={src}
+          panZoom={panZoom}
+          annotating={annotating}
+          canAnnotate={canAnnotate}
+          panelHidden={annotating && panelHidden}
+          noteCount={notes.length}
+          step={step}
+          annotateReason={annotateReason}
+          annotateHidden={phone}
+          aboveSheet={showNarrowSheet}
+          pictureBottom={pictureBottom}
+          onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
+          onShowNotes={() => setPanelHidden(false)}
+        />
       </div>
-      <NativeChatMediaViewerDock
-        title={title}
-        src={src}
-        panZoom={panZoom}
-        annotating={annotating}
-        canAnnotate={canAnnotate}
-        panelHidden={annotating && panelHidden}
-        noteCount={notes.length}
-        step={step}
-        annotateReason={annotateReason}
-        annotateHidden={phone}
-        aboveSheet={showNarrowSheet}
-        offsetForPanel={showWidePanel}
-        onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
-        onShowNotes={() => setPanelHidden(false)}
-      />
       {annotating && !panelHidden ? (
         <NativeChatMediaNotesHolder
           editor={editor}

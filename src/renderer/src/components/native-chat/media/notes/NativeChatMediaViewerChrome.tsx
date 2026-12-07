@@ -1,4 +1,13 @@
-import { ChevronLeft, ChevronRight, Copy, Download, MessageSquare, X } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  MessageSquare,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { cn } from '@/lib/class-names'
@@ -28,12 +37,10 @@ export type NativeChatMediaViewerStep = {
 export function NativeChatMediaViewerTopBar({
   title,
   noteCount,
-  annotating,
   onClose
 }: {
   title: string
   noteCount: number
-  annotating: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -59,12 +66,7 @@ export function NativeChatMediaViewerTopBar({
         {title}
       </div>
       <div className="flex-1" />
-      <span
-        className={cn(
-          'pointer-events-auto transition-opacity duration-200',
-          !annotating && 'can-hover:opacity-75 hover:opacity-100 focus-within:opacity-100'
-        )}
-      >
+      <span className="pointer-events-auto">
         <Button
           type="button"
           onClick={onClose}
@@ -94,7 +96,7 @@ export function NativeChatMediaViewerDock({
   annotateReason,
   annotateHidden,
   aboveSheet = false,
-  offsetForPanel = false,
+  pictureBottom = null,
   onAnnotate,
   onShowNotes
 }: {
@@ -108,10 +110,10 @@ export function NativeChatMediaViewerDock({
   step: NativeChatMediaViewerStep | null
   annotateReason: string | null
   annotateHidden: boolean
-  /** Narrow notes sheet covers the bottom; keep the dock reachable above it. */
+  /** Narrow notes sheet covers the bottom; keep a tighter 12px margin above it. */
   aboveSheet?: boolean
-  /** Wide notes panel sits on the right; keep the dock centered under the media stage. */
-  offsetForPanel?: boolean
+  /** Stage-relative Y coordinate of the rendered picture bottom, so short images keep the dock nearby. */
+  pictureBottom?: number | null
   onAnnotate: () => void
   onShowNotes: () => void
 }): React.JSX.Element {
@@ -168,21 +170,28 @@ export function NativeChatMediaViewerDock({
     ? t('components.native-chat.notes.done', 'Done')
     : t('components.native-chat.notes.annotate', 'Annotate')
 
+  const dockMargin = aboveSheet ? '0.75rem' : '1rem'
+  // Dock height is p-1 (0.5rem) + h-7 buttons (1.75rem) + 2px border = 2.25rem + 2px.
+  const dockStyle =
+    pictureBottom !== null
+      ? {
+          top: `min(calc(100% - ${dockMargin} - 2.25rem - 2px), ${Math.max(48, Math.round(pictureBottom + 16))}px)`
+        }
+      : undefined
+  const zoomClickZoomsIn = panZoom.isFitted || panZoom.cursor === 'zoom-in'
+
   return (
     <div
+      style={dockStyle}
       className={cn(
-        'pointer-events-none absolute z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center',
-        offsetForPanel ? 'left-[calc(50%-10.75rem)]' : 'left-1/2',
-        aboveSheet ? 'bottom-[calc(54%+0.75rem)]' : 'bottom-4'
+        'pointer-events-none absolute left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center',
+        pictureBottom === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
       <div
         role="group"
         aria-label={t('components.native-chat.notes.controls', 'Image controls')}
-        className={cn(
-          'pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md transition-opacity duration-200',
-          !annotating && 'can-hover:opacity-75 hover:opacity-100 focus-within:opacity-100'
-        )}
+        className="pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md"
       >
         {step && step.count > 1 ? (
           <>
@@ -201,7 +210,7 @@ export function NativeChatMediaViewerDock({
             >
               <ChevronLeft className="size-4" />
             </Button>
-            <span className="min-w-9 px-1 text-center text-xs whitespace-nowrap text-media-paper-muted tabular-nums">
+            <span className="min-w-9 px-1 text-center text-xs whitespace-nowrap text-media-paper-foreground/85 tabular-nums">
               {t('components.native-chat.notes.imageIndex', '{{index}} / {{total}}', {
                 index: step.index + 1,
                 total: step.count
@@ -232,6 +241,11 @@ export function NativeChatMediaViewerDock({
           title={zoomActionLabel}
           onClick={toggleZoom}
         >
+          {zoomClickZoomsIn ? (
+            <ZoomIn aria-hidden className="size-3.5" />
+          ) : (
+            <ZoomOut aria-hidden className="size-3.5" />
+          )}
           <span aria-live="polite" className="min-w-7 text-center tabular-nums">
             {zoomLabel}
           </span>
