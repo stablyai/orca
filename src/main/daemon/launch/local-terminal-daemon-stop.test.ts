@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  daemonRuntimeDirFor,
-  relayRuntimeDirFor
-} from '../endpoint/publication/daemon-runtime-dir'
+import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 const listLiveDaemonProtocols = vi.fn()

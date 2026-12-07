@@ -1,7 +1,4 @@
-import {
-  daemonRuntimeDirFor,
-  relayRuntimeDirFor
-} from '../endpoint/publication/daemon-runtime-dir'
+import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
 import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
 import {

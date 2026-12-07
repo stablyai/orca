@@ -445,6 +445,24 @@ describeUnix('lazy-relay-daemon-host', () => {
     expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
   })
 
+  it('still shuts down a launched relay daemon whose client never connected', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-noconn-'))
+    tempDirs.push(primaryDir)
+    const releaseAdoptionLease = vi.fn()
+    const shutdown = vi.fn(async () => {})
+
+    // No server listens at the endpoint, so the connect fails after the launcher returns.
+    const client = await ensureLazyRelayClient(primaryDir, () => async () => ({
+      releaseAdoptionLease,
+      shutdown
+    }))
+    expect(client).toBeNull()
+    expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
+
+    await shutdownLazyRelayClient({ killDaemon: true })
+    expect(shutdown).toHaveBeenCalledTimes(1)
+  })
+
   it('kills an unadopted relay daemon on cold shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })', async () => {
     const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-cold-'))
     tempDirs.push(primaryDir)

@@ -68,6 +68,25 @@ describe('commandLineMatchesDaemon', () => {
         '/tmp/daemon-v65.token'
       )
     ).toBe(true)
+    // Packaged macOS staged the binary under userData, whose path has a space and no `.app/`.
+    const macUserData = '/Users/alice/Library/Application Support/Orca'
+    const macStagedBin = `${macUserData}/rust-daemon-host/0123456789abcdef/orca-terminal-host`
+    const macSocket = `${macUserData}/daemon/daemon-v65.sock`
+    const macToken = `${macUserData}/daemon/daemon-v65.token`
+    expect(
+      commandLineMatchesDaemon(
+        `${macStagedBin} --socket ${macSocket} --token ${macToken} --pid-record ${macUserData}/daemon/daemon-v65.pid --launch-nonce n --entry-path ${macStagedBin} --app-version 1.0.0 --spawner-exec-path ${macStagedBin} --login-session-watch`,
+        macSocket,
+        macToken
+      )
+    ).toBe(true)
+    expect(
+      commandLineMatchesDaemon(
+        `/bin/sh rel dir/orca-terminal-host --socket ${macSocket} --token ${macToken} --entry-path ${macStagedBin}`,
+        macSocket,
+        macToken
+      )
+    ).toBe(false)
     expect(
       commandLineMatchesDaemon(
         `/app/bin/orca-terminal-host\0--socket\0/tmp/daemon-v65.sock\0--token\0/tmp/daemon-v65.token\0`,

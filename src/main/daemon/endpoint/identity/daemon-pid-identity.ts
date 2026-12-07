@@ -17,6 +17,14 @@ import {
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
 
+// Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
+// which tells one spaced executable path apart from a wrapper followed by a relative argument.
+function argvRepeatsExecutablePath(commandLine: string, candidate: string): boolean {
+  return ['--entry-path', '--spawner-exec-path'].some((flag) =>
+    commandLine.includes(`${flag} ${candidate}`)
+  )
+}
+
 function extractExecutableToken(commandLine: string): string {
   const trimmed = commandLine.trimStart()
   if (trimmed.length === 0) {
@@ -42,7 +50,11 @@ function extractExecutableToken(commandLine: string): string {
   if (trimmed.startsWith('/')) {
     const argIndex = trimmed.search(/\s+(?:-|\/)/)
     const candidate = (argIndex === -1 ? trimmed : trimmed.slice(0, argIndex)).trimEnd()
-    if (!/\s/.test(candidate) || candidate.includes('.app/')) {
+    if (
+      !/\s/.test(candidate) ||
+      candidate.includes('.app/') ||
+      argvRepeatsExecutablePath(trimmed, candidate)
+    ) {
       return candidate
     }
   }

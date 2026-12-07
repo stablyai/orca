@@ -127,11 +127,18 @@ async function runRestartDaemon(
         .killedRelayCount ?? 0
     if (expectedDaemonPid === undefined) {
       await shutdownLazyRelayClient()
+      // The terminal daemon is already stopped and the relay host is re-adopted on demand, so a relay
+      // that will not stop must not leave the restart without a terminal daemon.
       const relayCleanup = await cleanupDaemonForProtocol(
         relayRuntimeDirFor(runtimeDir),
         PROTOCOL_VERSION
-      )
-      killedRelayCount += relayCleanup.killedRelayCount ?? 0
+      ).catch((error: unknown) => {
+        console.warn(
+          `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
+        )
+        return null
+      })
+      killedRelayCount += relayCleanup?.killedRelayCount ?? 0
     }
 
     // Reuse the spawner captured by long-lived respawn closures.

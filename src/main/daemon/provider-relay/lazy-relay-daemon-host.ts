@@ -37,6 +37,10 @@ let legacyRetirement = createLegacyRetirementMonitor()
 
 export { relayRuntimeDirFor }
 
+function isLazyRelayPlatform(): boolean {
+  return process.platform === 'darwin' || process.platform === 'linux'
+}
+
 function dropClient(client: DaemonClient): void {
   legacyRetirement.forget(client)
   if (adoptedClients.get(client.protocolVersion) === client) {
@@ -144,7 +148,7 @@ async function killAdoptedRelayDaemon(
 export async function adoptExistingLazyRelayClients(
   primaryRuntimeDir: string | null
 ): Promise<DaemonClient[]> {
-  if (!primaryRuntimeDir || (process.platform !== 'darwin' && process.platform !== 'linux')) {
+  if (!primaryRuntimeDir || !isLazyRelayPlatform()) {
     return []
   }
   const relayRuntimeDir = relayRuntimeDirFor(primaryRuntimeDir)
@@ -206,7 +210,7 @@ export async function ensureLazyRelayClient(
       entryFileName: 'daemon-relay-entry.js'
     })
 ): Promise<DaemonClient | null> {
-  if (!primaryRuntimeDir || (process.platform !== 'darwin' && process.platform !== 'linux')) {
+  if (!primaryRuntimeDir || !isLazyRelayPlatform()) {
     return null
   }
   const relayRuntimeDir = relayRuntimeDirFor(primaryRuntimeDir)
@@ -250,9 +254,7 @@ export async function ensureLazyRelayClient(
         }
         return null
       }
-      if (!client && cachedHandle === handle) {
-        cachedHandle = null
-      }
+      // Keep the handle even when the connect failed: a kill-on-shutdown must still reach this daemon.
       return client
     } catch (error) {
       console.warn('[daemon] failed to launch lazy provider-relay daemon:', error)
@@ -278,9 +280,12 @@ export async function shutdownLazyRelayClient(options?: {
   lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const clients = [...adoptedClients.entries()]
   const handle = cachedHandle
+  // Platforms that never launch a relay daemon have no cold one to find; skip their endpoint probes.
   const runtimeDir =
     activeRuntimeDir ??
-    (options?.primaryRuntimeDir ? relayRuntimeDirFor(options.primaryRuntimeDir) : null)
+    (options?.primaryRuntimeDir && isLazyRelayPlatform()
+      ? relayRuntimeDirFor(options.primaryRuntimeDir)
+      : null)
   legacyRetirement.dispose()
   legacyRetirement = createLegacyRetirementMonitor()
   adoptedClients.clear()

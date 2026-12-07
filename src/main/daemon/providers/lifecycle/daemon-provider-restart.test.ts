@@ -66,10 +66,27 @@ describe('daemon restart', () => {
   })
 
   it('disconnects lazy relay clients and cleans up <runtimeDir>/relay on full restart', async () => {
-    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0, killedRelayCount: 1 })
+    cleanupDaemonForProtocol.mockResolvedValue({
+      cleaned: true,
+      killedCount: 0,
+      killedRelayCount: 1
+    })
     await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
     expect(shutdownLazyRelayClient).toHaveBeenCalledTimes(1)
     expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime', PROTOCOL_VERSION, undefined)
     expect(cleanupDaemonForProtocol).toHaveBeenCalledWith('/runtime/relay', PROTOCOL_VERSION)
+  })
+
+  it('still relaunches the terminal daemon when the relay daemon will not stop', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    cleanupDaemonForProtocol.mockImplementation(async (dir: string) => {
+      if (dir === '/runtime/relay') {
+        throw new Error('Timed out waiting for daemon self-shutdown')
+      }
+      return { cleaned: true, killedCount: 0 }
+    })
+    await expect(restartDaemon()).rejects.toThrow('stop after cleanup')
+    expect(ensureRunning).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
   })
 })
