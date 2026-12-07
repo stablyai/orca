@@ -24,9 +24,22 @@ const OS_TOOL_TIMEOUT_MS = 4_000
 
 // Answers both questions from cfprefsd instead of the Managed Preferences files, whose per-user
 // folder is drwx------ root:wheel on some MDM-enrolled Macs, so lstat/plutil fail with EACCES.
+// NSUserDefaults merges in values the user set under ~/Library/Preferences, so keep only keys
+// CFPreferencesAppValueIsForced reports as managed -- otherwise a user's own scalar reads as
+// policy, and their own `false` reads as absent, which lets a user relax a forced-off value.
 // "--" separates our arguments from osascript's own options.
 const JXA_MANAGED_VALUES_SCRIPT = `
 ObjC.import('Foundation')
+
+function convert(value) {
+  var unwrapped = ObjC.unwrap(value)
+  if (Array.isArray(unwrapped)) {
+    var items = []
+    for (var j = 0; j < value.count; j++) items.push(ObjC.unwrap(value.objectAtIndex(j)))
+    return items
+  }
+  return unwrapped
+}
 
 function run(argv) {
   var domain = argv[0]
@@ -35,15 +48,16 @@ function run(argv) {
   var values = {}
   for (var i = 0; i < keys.length; i++) {
     var key = keys[i]
+    var forced = false
+    try {
+      forced = $.CFPreferencesAppValueIsForced($(key), $(domain)) === true
+    } catch (e) {
+      forced = false
+    }
+    if (!forced) continue
     var value = store.objectForKey($(key))
     if (value === null || value === undefined) continue
-    var unwrapped = ObjC.unwrap(value)
-    if (Array.isArray(unwrapped)) {
-      var items = []
-      for (var j = 0; j < value.count; j++) items.push(ObjC.unwrap(value.objectAtIndex(j)))
-      unwrapped = items
-    }
-    values[key] = unwrapped
+    values[key] = convert(value)
   }
   return JSON.stringify(values)
 }
