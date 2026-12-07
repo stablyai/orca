@@ -4,7 +4,7 @@ import type {
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
@@ -90,6 +90,8 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     worktreeSelector: string,
     requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
       pushTarget?: GitPushTarget | null
+      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
+      handedOverBotOwner?: WorkspaceBotOwner
       lineage?: {
         parentWorktree?: string
         matchFolderWorkspaces?: boolean
@@ -105,14 +107,22 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     }
     const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
-    const { lineage, ...rest } = updates
+    const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =
-      lineage?.noParent === true && Object.values(rest).every((value) => value === undefined)
+      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
+      Object.values(rest).every((value) => value === undefined)
         ? this.resolveFolderWorkspaceSelector(worktreeSelector)
         : null
     if (folder) {
-      const folderKey = folderWorkspaceKey(folder.id)
-      this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+      if (lineage?.noParent === true) {
+        const folderKey = folderWorkspaceKey(folder.id)
+        this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+      }
+      if (handedOverBotOwner) {
+        this.store.updateFolderWorkspace?.(folder.id, {
+          botOwner: { ...handedOverBotOwner, how: 'handed-over' }
+        })
+      }
       this.invalidateResolvedWorktreeCache()
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)
