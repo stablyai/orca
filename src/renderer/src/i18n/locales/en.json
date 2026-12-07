@@ -15323,6 +15323,11 @@
           "checking": "Checking {{host}}…",
           "sealedElsewhereForgettable": "Saved by another Orca app on {{host}}, which this one cannot read. Change it in that app, or forget it here.",
           "unreadableKey": "Orca on {{host}} cannot read the saved key. Replace it or forget it.",
+          "checkingNoName": "Checking the remote server…",
+          "outdatedNoName": "Update Orca on the remote server to save this key there.",
+          "unreachableNoName": "Could not reach the remote server, so whether a key is saved there is unknown.",
+          "sealedElsewhereForgettableNoName": "Saved by another Orca app on the remote server, which this one cannot read. Change it in that app, or forget it here.",
+          "unreadableKeyNoName": "Orca on the remote server cannot read the saved key. Replace it or forget it.",
           "miniMaxApiKeyDescription": "Paste the API key from your MiniMax console → API keys. Stored on {{host}} and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
         },
         "useUsageHostSettings": {
@@ -16092,6 +16097,7 @@
           "balanceDescription": "Live prepaid balance for the linked DeepSeek API account.",
           "keyDescription": "Paste an API key from platform.deepseek.com. Stored locally, encrypted when the OS supports it, and sent only to api.deepseek.com for balance checks.",
           "keyOnHostDescription": "Paste an API key from platform.deepseek.com. Stored on {{host}} and sent from there only to api.deepseek.com for balance checks.",
+          "keyOnHostDescriptionNoName": "Paste an API key from platform.deepseek.com. Stored on the remote server and sent from there only to api.deepseek.com for balance checks.",
           "keySaved": "DeepSeek API key saved.",
           "keySaveFailed": "DeepSeek API key update failed."
         },

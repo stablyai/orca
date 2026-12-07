@@ -50,8 +50,13 @@ export function DeepSeekAccountsSection({
 
   const webClient = isWebClientLocation()
   const credentialEditable = !webClient && access === 'ready'
-  const accessNotice = usageCredentialAccessNotice(host, access, t)
-  const unreadableNotice = usageCredentialUnreadableNotice(host, status?.apiKeyUnreadable, t)
+  const accessNotice = usageCredentialAccessNotice(host, access, t, hostNamed)
+  const unreadableNotice = usageCredentialUnreadableNotice(
+    host,
+    status?.apiKeyUnreadable,
+    t,
+    hostNamed
+  )
   const keyEditable =
     credentialEditable && !usageCredentialSealedElsewhere(host, status?.apiKeyUnreadable)
   const detailsUnavailable = webClient || status?.detailsUnavailable === true
@@ -222,7 +227,7 @@ export function DeepSeekAccountsSection({
 
         <SearchableSetting
           title={t('auto.components.settings.DeepSeekAccountsSection.keyTitle', 'API key')}
-          description={deepseekKeyDescription(host, t)}
+          description={deepseekKeyDescription(host, t, hostNamed)}
           keywords={DEEPSEEK_ROW_SEARCH_KEYWORDS}
           className="space-y-2 py-3"
         >
