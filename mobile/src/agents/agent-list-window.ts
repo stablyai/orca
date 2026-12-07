@@ -20,8 +20,8 @@ export type AgentListWindowState = Readonly<{
   workersShown: Readonly<Record<string, number>>
   /** The grouped view's default-open groups, latched when the view opened. */
   openByDefault: ReadonlySet<string>
-  /** Whether a disclosure was toggled away from its default. */
-  toggled: (key: string) => boolean
+  /** The user's explicit choice; undefined for untouched disclosures. */
+  disclosure: (key: string) => boolean | undefined
 }>
 
 export type AgentListWindowItem =
@@ -38,8 +38,8 @@ export type AgentListWindowSection = Readonly<{
   data: readonly AgentListWindowItem[]
   /** Top-level rows still behind "Show more"; 0 while closed. */
   remaining: number
-  /** The disclosures a header tap flips: its own, and a choice left under the other default; none for search. */
-  toggleKeys: readonly string[]
+  /** Where a header tap records its explicit choice; absent for headers with nothing to fold. */
+  disclosureKey?: string
 }>
 
 export type AgentListWindow = Readonly<{
@@ -47,19 +47,10 @@ export type AgentListWindow = Readonly<{
   groupsRemaining: number
 }>
 
-/**
- * A header that starts open records its closing, one that starts closed its opening, under separate keys:
- * a group entering or leaving the latched three stays as the user left it instead of flipping.
- */
-export function agentSectionDisclosureKey(
-  groupBy: AgentListGroupBy,
-  sectionKey: string,
-  defaultOpen = false
-): string {
-  const closed = defaultOpen ? '-closed' : ''
+export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey: string): string {
   return sectionKey === 'idle'
-    ? `agents:idle${closed}:${groupBy}`
-    : `agents:section${closed}:${groupBy}:${sectionKey}`
+    ? `agents:idle:${groupBy}`
+    : `agents:section:${groupBy}:${sectionKey}`
 }
 
 export const agentWorkersDisclosureKey = (rowKey: string): string => `agents:workers:${rowKey}`
@@ -97,16 +88,16 @@ function windowSection(
   const { defaultOpen, first } = firstSlice(section, grouped, state.openByDefault)
   // Search, and an offline computer's empty section, have nothing to fold.
   const foldable = section.kind !== 'search' && section.rows.length > 0
-  const ownKey = agentSectionDisclosureKey(state.groupBy, section.key, defaultOpen)
-  // Left set when the default changed under a choice; a tap clears it so the latest choice stands alone.
-  const otherKey = agentSectionDisclosureKey(state.groupBy, section.key, !defaultOpen)
-  const open = !foldable || defaultOpen !== state.toggled(ownKey)
+  const disclosureKey = agentSectionDisclosureKey(state.groupBy, section.key)
+  const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, state.shown[section.key] ?? first) : 0
   const data: AgentListWindowItem[] = []
   for (const row of section.rows.slice(0, count)) {
     const workersOpen =
-      row.workers.length > 0 ? state.toggled(agentWorkersDisclosureKey(row.key)) : undefined
+      row.workers.length > 0
+        ? (state.disclosure(agentWorkersDisclosureKey(row.key)) ?? false)
+        : undefined
     data.push({ kind: 'row', key: row.key, row, workersOpen })
     if (!workersOpen) {
       continue
@@ -128,7 +119,7 @@ function windowSection(
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
     remaining: open ? total - count : 0,
-    toggleKeys: !foldable ? [] : state.toggled(otherKey) ? [ownKey, otherKey] : [ownKey]
+    disclosureKey: foldable ? disclosureKey : undefined
   }
 }
 
