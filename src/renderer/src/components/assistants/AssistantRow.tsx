@@ -1,0 +1,116 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
+import { useAppStore } from '@/store'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { WorktreeCardStatusPill } from '@/components/sidebar/workspace-card/slots/WorktreeCardSlot'
+import type {
+  AssistantChatRow,
+  AssistantRecord
+} from '../../../../shared/assistants/assistant-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { newAssistantChat, openAssistantChat, unpinAssistant } from './assistant-actions'
+
+const NEEDS_YOU = { kind: 'needs', count: 1 } as const
+
+/** One pinned agent: its name, whether it needs you, and its chats when unfolded. */
+export function AssistantRow({ assistant }: { assistant: AssistantRecord }): React.JSX.Element {
+  const t = useTranslate()
+  const workspaceId = folderWorkspaceKey(assistant.folderWorkspaceId)
+  const status = useAppStore((s) => selectWorktreeActivityStatus(s, workspaceId))
+  const tabCount = useAppStore((s) => s.tabsByWorktree[workspaceId]?.length ?? 0)
+  const [open, setOpen] = useState(false)
+  const [chats, setChats] = useState<AssistantChatRow[]>([])
+  const label = getAgentLabel(assistant.agent)
+
+  const reload = useCallback(() => {
+    void window.api.assistants
+      .chats({ id: assistant.id })
+      .then(setChats)
+      .catch(() => setChats([]))
+  }, [assistant.id])
+  // A new turn or tab changes the list, so it is read again only then and while unfolded.
+  useEffect(() => {
+    if (open) {
+      reload()
+    }
+  }, [open, reload, status, tabCount])
+
+  return (
+    <div data-assistant-row={assistant.id}>
+      <div className="group/assistant flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 hover:bg-worktree-sidebar-accent">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={t('assistants.toggleChats', 'Show {{name}} chats', { name: label })}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <ChevronRight
+            className={cn('size-3 shrink-0 text-muted-foreground', open && 'rotate-90')}
+          />
+          <AgentIcon agent={assistant.agent} size={14} />
+          <span className="truncate">{label}</span>
+        </button>
+        {status === 'permission' ? <WorktreeCardStatusPill signal={NEEDS_YOU} /> : null}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('assistants.newChat', 'New chat with {{name}}', { name: label })}
+          onClick={() => newAssistantChat(assistant)}
+        >
+          <Plus className="size-3.5" />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('assistants.actions', '{{name}} actions', { name: label })}
+            >
+              <MoreHorizontal className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void unpinAssistant(assistant)}>
+              {t('assistants.unpin', 'Remove from sidebar')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {open ? (
+        <div className="ml-6 flex flex-col">
+          {chats.length === 0 ? (
+            <span className="px-2 py-1 text-xs text-muted-foreground">
+              {t('assistants.noChats', 'No chats yet')}
+            </span>
+          ) : (
+            chats.map((chat) => (
+              <button
+                key={chat.sessionId}
+                type="button"
+                className={cn(
+                  'h-6 truncate rounded-md px-2 text-left text-xs hover:bg-worktree-sidebar-accent',
+                  !chat.open && 'text-muted-foreground'
+                )}
+                onClick={() => void openAssistantChat(assistant, chat.sessionId)}
+              >
+                {chat.title ?? chat.lastAsked ?? t('assistants.untitledChat', 'New chat')}
+              </button>
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
