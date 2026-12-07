@@ -4,10 +4,12 @@ import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../shared/agent-launch/catal
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
 
 describe('agent launcher order', () => {
-  it('lists every agent once, Antigravity right below Claude, in every launcher', () => {
-    expect(TUI_AGENT_AUTO_PICK_ORDER.slice(0, 3)).toEqual([
+  it('lists every agent once, Antigravity right below Codex, in every launcher', () => {
+    expect(TUI_AGENT_AUTO_PICK_ORDER.slice(0, 5)).toEqual([
       'claude',
       'claude-agent-teams',
+      'openclaude',
+      'codex',
       'antigravity'
     ])
     expect([...TUI_AGENT_AUTO_PICK_ORDER].sort()).toEqual([...ALL_TUI_AGENTS].sort())

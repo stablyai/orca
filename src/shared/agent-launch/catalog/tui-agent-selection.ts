@@ -24,9 +24,9 @@ export function installedAgentRefusal(
 export const TUI_AGENT_AUTO_PICK_ORDER = [
   'claude',
   'claude-agent-teams',
-  'antigravity',
   'openclaude',
   'codex',
+  'antigravity',
   'grok',
   'copilot',
   'opencode2',
