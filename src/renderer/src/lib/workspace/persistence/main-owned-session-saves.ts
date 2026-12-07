@@ -13,20 +13,26 @@ import {
   withoutLayoutSessionFields
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
+  viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import {
+  diffJsonValues,
+  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { PartitionSaveIndex, WORKSPACE_KEYED_FIELDS } from './partition-save-index'
-import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
-  applyKeyedEntriesToLayoutCopy,
-  verifyWindowViewRecordOracle
-} from './main-owned-keyed-view'
+  failRendererLayoutCacheOracle,
+  isRendererLayoutCacheOracleEnabled
+} from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
+import { PartitionSaveIndex } from './partition-save-index'
+import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
 function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
@@ -40,21 +46,6 @@ function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
 const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
 const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
 
-export function canKeyedEntriesWithMainOwnedView(
-  hostId: ExecutionHostId,
-  patch: WorkspaceSessionEntriesPatch
-): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !mainOwnsLayoutOf(hostId)) {
-    return true
-  }
-  if (!windowLayoutCopies.has(hostId) || Object.keys(patch.fields).length > 0) {
-    return false
-  }
-  return Object.keys(patch.entries).every(
-    (field) => !isLayoutSessionField(field) || WORKSPACE_KEYED_FIELDS.has(field)
-  )
-}
-
 function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
   let index = partitionSaveIndices.get(hostId)
   if (!index) {
@@ -62,6 +53,11 @@ function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
     partitionSaveIndices.set(hostId, index)
   }
   return index
+}
+
+/** Main treats `workspaces` as a key set, so the oracle compares it order-insensitively. */
+function withSortedWorkspaces(record: WindowViewRecord | undefined): WindowViewRecord | undefined {
+  return record ? { ...record, workspaces: [...record.workspaces].sort() } : undefined
 }
 
 /** A remount starts from whole fields again. */
@@ -201,37 +197,29 @@ export function entriesWithMainOwnedView(
       ? undefined
       : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
         windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
-  verifyWindowViewRecordOracle(
-    hostId,
-    [previous ?? {}, windowState],
-    windowState,
-    patch,
-    changed,
-    view
-  )
-  return view ? { patch: stripped, view } : { patch: stripped }
-}
-
-/** O(changed keys) entries view for keyed writes: updates only changed keys in the partition's copy. */
-export function keyedEntriesWithMainOwnedView(
-  hostId: ExecutionHostId,
-  patch: WorkspaceSessionEntriesPatch
-): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord } | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !mainOwnsLayoutOf(hostId)) {
-    return { patch }
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isRendererLayoutCacheOracleEnabled() &&
+    ownWorkspaceKeys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
+    const expectedView =
+      expectedWorkspaces?.size === 0
+        ? undefined
+        : windowViewRecordOf(
+            hostId,
+            windowState,
+            expectedWorkspaces && [...expectedWorkspaces],
+            changed
+          )
+    const diffs = diffJsonValues(
+      'windowViewRecord',
+      withSortedWorkspaces(view),
+      withSortedWorkspaces(expectedView)
+    )
+    if (diffs.length > 0) {
+      failRendererLayoutCacheOracle('renderer-window-view-record-parity', `host=${hostId}`, diffs)
+    }
   }
-  if (!canKeyedEntriesWithMainOwnedView(hostId, patch)) {
-    return null
-  }
-  if (Object.keys(patch.entries).length === 0) {
-    return { patch }
-  }
-  const view = applyKeyedEntriesToLayoutCopy(
-    hostId,
-    windowLayoutCopies.get(hostId)!,
-    partitionIndexFor(hostId),
-    patch
-  )
-  const stripped = withoutLayoutEntries(patch)
   return view ? { patch: stripped, view } : { patch: stripped }
 }

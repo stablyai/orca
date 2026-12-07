@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type {
   WorkspaceSessionPatch,
@@ -241,86 +240,4 @@ async function hostSliceReadsForInitialSave(patchEntriesSupported: boolean) {
 it('a client without entries patches builds no entries host set', async () => {
   expect(await hostSliceReadsForInitialSave(false)).toEqual({ hostReads: 1, writes: 1 })
   expect(await hostSliceReadsForInitialSave(true)).toEqual({ hostReads: 2, writes: 1 })
-})
-
-it('with 7 hydrated runtime partitions, a local title save uses the keyed path with 1 IPC and unchanged worktree refreshes send 0 IPCs', async () => {
-  vi.useFakeTimers()
-  const store = createTestStore()
-  const runtimeHosts = Array.from({ length: 7 }, (_, i) => toRuntimeExecutionHostId(`env-${i + 1}`))
-  const remoteRepos = runtimeHosts.map((hostId, i) => ({
-    ...TEST_REPO,
-    id: `rt-repo-${i}`,
-    path: `/rt-repo-${i}`,
-    executionHostId: hostId
-  }))
-  const worktrees = Array.from({ length: 20 }, (_, i) =>
-    makeWorktree({ id: `${TEST_REPO.id}::/wt-${i}`, repoId: TEST_REPO.id, path: `/wt-${i}` })
-  )
-  seedStore(store, {
-    repos: [TEST_REPO, ...remoteRepos],
-    worktreesByRepo: {
-      [TEST_REPO.id]: worktrees,
-      ...Object.fromEntries(
-        remoteRepos.map((repo) => [
-          repo.id,
-          [
-            makeWorktree({
-              id: `${repo.id}::/wt-0`,
-              repoId: repo.id,
-              path: '/wt-0',
-              hostId: repo.executionHostId
-            })
-          ]
-        ])
-      )
-    },
-    hydratedRuntimeSessionHostIds: runtimeHosts,
-    activeWorktreeId: worktrees[0]!.id
-  })
-  for (const [index, wt] of worktrees.entries()) {
-    store.getState().createTab(wt.id, undefined, undefined, { id: `tab-${index}` })
-  }
-  store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
-
-  const { api, sent } = countingSessionApi()
-  const splitSpy = vi.spyOn(hostSplit, 'splitWorkspaceSessionByHost')
-  const stop = subscribeWorkspaceSessionHostWrites({
-    store,
-    api,
-    acknowledged: new AcknowledgedWorkspaceSessionEntries(),
-    debounceMs: DEBOUNCE_MS
-  })
-  try {
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-    const initialWrites = sent.writes
-    expect(initialWrites).toBe(8)
-
-    splitSpy.mockClear()
-    store.getState().updateTabTitle('tab-0', 'Claude Code — Keyed 1')
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-    store.getState().updateTabTitle('tab-0', 'Codex — Keyed 2')
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-
-    // Each durable title change writes only the local partition via the keyed path (0 full host splits, 0 untouched runtime IPCs).
-    expect(splitSpy).not.toHaveBeenCalled()
-    expect(sent.writes - initialWrites).toBe(2)
-
-    // Unchanged worktree catalog refresh sends 0 IPCs across all 8 partitions.
-    const beforeRefresh = sent.writes
-    const currentWorktrees = store.getState().worktreesByRepo
-    store.setState({
-      worktreesByRepo: {
-        ...currentWorktrees,
-        [TEST_REPO.id]: [
-          ...currentWorktrees[TEST_REPO.id]!,
-          makeWorktree({ id: `${TEST_REPO.id}::/wt-new`, repoId: TEST_REPO.id, path: '/wt-new' })
-        ]
-      }
-    })
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-    expect(sent.writes - beforeRefresh).toBe(0)
-  } finally {
-    stop()
-    splitSpy.mockRestore()
-  }
 })

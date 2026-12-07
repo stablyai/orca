@@ -21,7 +21,7 @@ const SEAM_WORKSPACE_KEYED_FIELDS = [
 
 const SEAM_ROW_KEYED_FIELDS = ['terminalLayoutsByTabId'] as const
 
-export const WORKSPACE_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_WORKSPACE_KEYED_FIELDS)
+const WORKSPACE_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_WORKSPACE_KEYED_FIELDS)
 const ROW_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_ROW_KEYED_FIELDS)
 
 function ownEntry<T>(record: Record<string, T> | undefined, key: string): T | undefined {
@@ -210,23 +210,6 @@ export class PartitionSaveIndex {
       this.addWorkspaceRows(key, rows, copy.terminalLayoutsByTabId)
     }
     this.dirty = false
-  }
-
-  replaceWorkspaceRows(
-    key: string,
-    prevRows: readonly TerminalTab[] | undefined,
-    nextRows: readonly TerminalTab[] | undefined,
-    layouts: WorkspaceSessionPatch['terminalLayoutsByTabId']
-  ): void {
-    if (this.dirty) {
-      return
-    }
-    if (prevRows) {
-      this.removeWorkspaceRows(key, prevRows)
-    }
-    if (nextRows) {
-      this.addWorkspaceRows(key, nextRows, layouts)
-    }
   }
 
   /**
