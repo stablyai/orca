@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '../../../store/index'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
+import { NativeChatAutoCompactSetting } from './NativeChatAutoCompactSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -62,6 +63,7 @@ export function ChatBehaviorSetting({
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
+    entries.autoCompactThresholds,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -160,6 +162,20 @@ export function ChatBehaviorSetting({
             'components.settings.nativeChat.idleCompactionToggleLabel',
             'Toggle compacting idle Claude chats'
           )}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.autoCompactThresholds}
+        id={entries.autoCompactThresholds.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatAutoCompactSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          title={entries.autoCompactThresholds.title}
+          description={entries.autoCompactThresholds.description}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

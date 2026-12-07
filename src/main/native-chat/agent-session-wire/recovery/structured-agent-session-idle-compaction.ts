@@ -1,5 +1,5 @@
-// Compact a long idle chat before its prompt cache expires, as Claude Code does in a terminal:
-// one-hour caches only, from 200k tokens, at 90% of the cache's life.
+// Compact chats automatically: either immediately after a turn crosses a provider's configured
+// context-token threshold, or before Claude's 1h prompt cache expires while idle above 200k tokens.
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -7,6 +7,9 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import { contextUsageUsedTokens } from '../../../../shared/native-chat/settings/native-chat-auto-compact'
+import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { randomUUID } from 'node:crypto'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -16,6 +19,8 @@ import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/
 const ONE_HOUR_MS = 60 * 60_000
 // A timer that wakes late (after sleep) must still leave time to resume a stopped agent.
 const LATEST_START_BEFORE_EXPIRY_MS = 2 * 60_000
+// Brief settle window after turn completion so queued follow-ups or final usage flushes land first.
+const THRESHOLD_COMPACTION_DELAY_MS = 1_500
 const IDLE_COMPACTION_CALLER = { callerKey: 'trusted-local:idle-compaction' }
 
 /** The main thread's prompt cache as its last request left it; it lives from `requestedAt`. */
@@ -24,6 +29,8 @@ export type AgentSessionPromptCacheClock = {
   ttlMs: number
   contextTokens: number
 }
+
+export { contextUsageUsedTokens }
 
 export function idleCompactionDue(
   clock: AgentSessionPromptCacheClock | null
@@ -69,7 +76,13 @@ export function startStructuredAgentSessionIdleCompaction(
       : null
   }
 
-  const stillIdle = async (sessionId: string, turnId: string): Promise<boolean> => {
+  const readIdleState = async (
+    sessionId: string,
+    turnId: string
+  ): Promise<{
+    turnContextUsage: AgentSessionContextUsage | undefined
+    sessionContextUsage: AgentSessionContextUsage
+  } | null> => {
     const context = ctx()
     const { store, usageLimitAutoContinue } = context.deps
     const record = store.getRecord(sessionId)
@@ -81,7 +94,7 @@ export function startStructuredAgentSessionIdleCompaction(
         record.location.executionHostId
       ) === true
     ) {
-      return false
+      return null
     }
     // A resumed agent runs on the account selected now; another account can't read this cache.
     const launched = context.sessions.get(sessionId)?.child ? undefined : record.launchedAccount
@@ -91,27 +104,51 @@ export function startStructuredAgentSessionIdleCompaction(
       launchHome &&
       !agentSessionAccountHomesEqual(launchHome, launched.accountHome)
     ) {
-      return false
+      return null
     }
     const { journal } = await context.conversation(sessionId)
-    const [turn, pending, queued] = await Promise.all([
+    const [turn, pending, queued, sessionContextUsage] = await Promise.all([
       journal.reads.newestTurn(),
       journal.reads.pendingSubmissions(),
-      journal.queuedMessages.list()
+      journal.queuedMessages.list(),
+      journal.reads.contextUsage()
     ])
-    const used = turn?.contextUsage?.used
     if (
       turn?.turnId !== turnId ||
       turn.state !== 'completed' ||
       pending.length > 0 ||
-      queued.length > 0 ||
-      // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
-      (used?.kind === 'report' && used.autoCompactAtTokens === undefined)
+      queued.length > 0
     ) {
-      return false
+      return null
     }
     const work = retainedStructuredAgentSessionWork(context, sessionId)
-    return !structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+    if (structuredAgentSessionChildHasOpenWork(work, await work.currentWork())) {
+      return null
+    }
+    return { turnContextUsage: turn.contextUsage, sessionContextUsage }
+  }
+
+  const stillIdleForCache = async (sessionId: string, turnId: string): Promise<boolean> => {
+    const idle = await readIdleState(sessionId, turnId)
+    if (!idle) {
+      return false
+    }
+    const used = idle.turnContextUsage?.used
+    // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
+    return !(used?.kind === 'report' && used.autoCompactAtTokens === undefined)
+  }
+
+  const thresholdFor = (sessionId: string): number | null => {
+    if (disposed) {
+      return null
+    }
+    const context = ctx()
+    const record = context.deps.store.getRecord(sessionId)
+    if (!record || context.deps.agents.capabilities(record.provider)?.compact !== true) {
+      return null
+    }
+    const threshold = context.deps.idleCompaction?.thresholdTokens?.(record.provider) ?? null
+    return threshold !== null && Number.isFinite(threshold) && threshold > 0 ? threshold : null
   }
 
   const compact = async (sessionId: string): Promise<void> => {
@@ -142,7 +179,7 @@ export function startStructuredAgentSessionIdleCompaction(
     }
   }
 
-  const arm = (sessionId: string, turnId: string) => {
+  const armIdleCacheCompaction = (sessionId: string, turnId: string) => {
     const due = enabled()
       ? idleCompactionDue(ctx().deps.adapter.promptCacheClock?.(sessionId) ?? null)
       : null
@@ -155,7 +192,7 @@ export function startStructuredAgentSessionIdleCompaction(
       timers.delete(sessionId)
       try {
         // Ask again after the reads: the chat, the setting or the host may have moved meanwhile.
-        if (!wanted() || !(await stillIdle(sessionId, turnId)) || !wanted()) {
+        if (!wanted() || !(await stillIdleForCache(sessionId, turnId)) || !wanted()) {
           return
         }
         // Before sending: the compaction may start running before the send returns.
@@ -169,6 +206,61 @@ export function startStructuredAgentSessionIdleCompaction(
       }
     }
     const timer = setTimeout(() => void fire(), Math.max(0, due.dueAt - ctx().now()))
+    timer.unref?.()
+    timers.set(sessionId, timer)
+  }
+
+  const arm = (sessionId: string, turnId: string) => {
+    // Never trigger auto-compaction from a compaction command turn's own completion.
+    if (isStructuredAgentSessionCommandTurnId(turnId)) {
+      return
+    }
+    const initialThreshold = thresholdFor(sessionId)
+    if (initialThreshold === null) {
+      armIdleCacheCompaction(sessionId, turnId)
+      return
+    }
+    const armed = conversation(sessionId)
+    const wantedThreshold = () =>
+      conversation(sessionId) === armed ? thresholdFor(sessionId) : null
+    const delayMs = Math.max(
+      0,
+      ctx().deps.idleCompaction?.thresholdDelayMs ?? THRESHOLD_COMPACTION_DELAY_MS
+    )
+    const fire = async () => {
+      timers.delete(sessionId)
+      try {
+        if (wantedThreshold() === null) {
+          armIdleCacheCompaction(sessionId, turnId)
+          return
+        }
+        const idle = await readIdleState(sessionId, turnId)
+        if (!idle) {
+          return
+        }
+        const latestThreshold = wantedThreshold()
+        if (latestThreshold === null) {
+          armIdleCacheCompaction(sessionId, turnId)
+          return
+        }
+        const usedTokens =
+          idle.sessionContextUsage.used !== undefined
+            ? contextUsageUsedTokens(idle.sessionContextUsage)
+            : contextUsageUsedTokens(idle.turnContextUsage)
+        if (usedTokens === null || usedTokens < latestThreshold) {
+          armIdleCacheCompaction(sessionId, turnId)
+          return
+        }
+        if (!ctx().sessions.get(sessionId)?.child) {
+          releaseAfter.set(sessionId, 'sent')
+        }
+        await compact(sessionId)
+      } catch (error) {
+        releaseAfter.delete(sessionId)
+        warn('threshold auto-compaction was not sent', sessionId, error)
+      }
+    }
+    const timer = setTimeout(() => void fire(), delayMs)
     timer.unref?.()
     timers.set(sessionId, timer)
   }

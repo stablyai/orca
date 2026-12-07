@@ -8,6 +8,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
+import { NativeChatAutoCompactThresholdsSchema } from '../native-chat/settings/native-chat-auto-compact'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
@@ -162,6 +163,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatAutoCompactThresholds: NativeChatAutoCompactThresholdsSchema,
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: z.array(z.string()),
@@ -204,6 +206,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoContinueAfterUsageLimit: false,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatAutoCompactThresholds: {},
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
   agentDefaultSurface: 'terminal',
@@ -324,8 +327,7 @@ export function projectHostOwnedSettings(
   settings: Readonly<Record<string, unknown>>,
   withheld: readonly WithholdableHostOwnedSettingKey[] = []
 ): ReportedHostOwnedSettings {
-  const withheldKeys: ReadonlySet<string> = new Set(withheld)
-  const reported = HOST_OWNED_SETTING_KEYS.filter((key) => !withheldKeys.has(key))
+  const reported = HOST_OWNED_SETTING_KEYS.filter((key) => !withheld.some((item) => item === key))
   const automaticAccountSwitching = resolveHostOwnedSetting(settings, 'automaticAccountSwitching')
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key but the withheld ones is resolved to its schema type.
