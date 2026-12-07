@@ -24,6 +24,28 @@ This package is under implementation. Local session tools and context guidance
 are wired, but full recall integration and the complete behavioral specification
 are not yet delivered.
 
+## Existing installed Orca builds
+
+This plugin is not currently standalone: its sandboxed panel calls Knowledge
+services implemented in this worktree's host. Adding the development folder to
+an installed app does not install those services. The provisional engine floor
+above is a schema requirement, not evidence that a release contains the feature.
+
+The installed macOS Orca **1.4.294**, inspected on **December 7, 2026**, includes
+trusted Node workers, panel-to-worker requests and contributed MCP servers, but
+not `knowledge.context` or the `knowledge:read` / `knowledge:configure`
+capabilities. This package cannot run there as-is. Do not remove the capability
+requests or edit the installed app to get past that incompatibility.
+
+A standalone adapter could reuse those existing worker and MCP interfaces, but
+must have an explicit full-access approval and its own session-authority boundary.
+The existing `agent.launch.before` and `agent.prompt.before` hooks cover terminal
+launches and programmatic terminal prompts, not every native bot chat or a
+person's submitted prompt. They are not a replacement for the host-owned
+per-turn Knowledge audience. A bot-wide MCP registration alone must not grant
+every conversation access to private knowledge. An adapter with narrower access
+or sharing guarantees needs that limitation agreed before it is enabled.
+
 ## Quick start: local testing
 
 Use the development build from this worktree, not the installed production app:

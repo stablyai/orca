@@ -88,7 +88,7 @@ export async function refresh(): Promise<void> {
   try {
     if (!host.has('knowledge.context')) {
       throw new Error(
-        'This Orca build does not support Knowledge yet. Update Orca before connecting a folder.'
+        'This Orca build lacks Knowledge host support. Loading this panel alone cannot add it.'
       )
     }
     const result = await host.call('knowledge.context')
