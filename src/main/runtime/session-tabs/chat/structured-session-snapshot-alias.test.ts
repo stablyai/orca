@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -76,7 +77,11 @@ function publishRendererGraph(runtime: OrcaRuntimeService, worktree: string): vo
   })
 }
 
-function createRuntime(connectionId?: string): OrcaRuntimeService {
+function createRuntime(
+  connectionId?: string,
+  initialPersistedSelections: PersistedMobileClientTabSelections = {},
+  onPersistSelections?: (state: PersistedMobileClientTabSelections) => void
+): OrcaRuntimeService {
   const repo = {
     id: 'repo-1',
     path: `/v/${NFC_DIR}`,
@@ -85,10 +90,13 @@ function createRuntime(connectionId?: string): OrcaRuntimeService {
     addedAt: 0,
     ...(connectionId ? { connectionId } : {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup methods are read by session-tab snapshot alias routing.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup and mobile selection persistence methods are read by session-tab snapshot alias routing.
   const runtime = new OrcaRuntimeService({
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
-    getRepos: () => [repo]
+    getRepos: () => [repo],
+    getMobileClientTabSelections: () => initialPersistedSelections,
+    setMobileClientTabSelections: (next: PersistedMobileClientTabSelections) =>
+      onPersistSelections?.(next)
   } as never)
   runtime.attachWindow(1)
   return runtime
@@ -251,6 +259,80 @@ describe('structured session snapshot worktree alias unification', () => {
     const byNfd = await runtime.listMobileSessionTabs(`id:${NFD_WORKTREE}`)
     expect(byNfd.worktree).toBe(NFC_WORKTREE)
     expect(byNfd.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal'])
+  })
+
+  it('migrates phone tab selections across alias absorption instead of clearing them when retiring the alias', async () => {
+    let persisted: PersistedMobileClientTabSelections = {
+      'phone-canonical': {
+        [NFC_WORKTREE]: {
+          activeTabId: TERMINAL_TAB,
+          activeGroupId: null,
+          activeTabIdByGroupId: {}
+        }
+      }
+    }
+    const runtime = createRuntime(undefined, persisted, (next) => {
+      persisted = next
+    })
+    const secondSessionId = 'sess-claude-2'
+    const secondChatTabId = `agent-session:${secondSessionId}`
+
+    projectStructuredSessionTab(
+      runtime,
+      { workspaceId: NFD_WORKTREE, sessionId: SESSION_ID, agent: 'claude', activate: false },
+      () => {}
+    )
+    projectStructuredSessionTab(
+      runtime,
+      { workspaceId: NFD_WORKTREE, sessionId: secondSessionId, agent: 'claude', activate: false },
+      () => {}
+    )
+
+    // phone-alias explicitly selects the second chat tab while only the NFD alias exists.
+    await runtime.activateMobileSessionTab(`id:${NFD_WORKTREE}`, secondChatTabId, undefined, {
+      navigation: 'caller',
+      clientNavigationId: 'phone-alias',
+      person: 'owner'
+    })
+    // phone-canonical views the NFD alias without picking, while holding a persisted NFC pick.
+    await runtime.listMobileSessionTabs(`id:${NFD_WORKTREE}`, 'phone-canonical')
+
+    const phoneFrames: { worktree: string; activeTabId: string | null; removed?: boolean }[] = []
+    const unsub = runtime.onMobileSessionTabsChanged(
+      (frame) => {
+        phoneFrames.push({
+          worktree: frame.worktree,
+          activeTabId: frame.activeTabId,
+          ...('removed' in frame && frame.removed === true ? { removed: true } : {})
+        })
+      },
+      'phone-alias',
+      'mobile'
+    )
+    try {
+      publishRendererGraph(runtime, NFC_WORKTREE)
+      await vi.waitFor(() => {
+        expect(phoneFrames).toEqual([
+          { worktree: NFC_WORKTREE, activeTabId: secondChatTabId },
+          { worktree: NFD_WORKTREE, activeTabId: null, removed: true }
+        ])
+      })
+    } finally {
+      unsub()
+    }
+
+    const afterAlias = await runtime.listMobileSessionTabs(`id:${NFC_WORKTREE}`, 'phone-alias')
+    expect(afterAlias.activeTabId).toBe(secondChatTabId)
+
+    const afterCanonical = await runtime.listMobileSessionTabs(
+      `id:${NFC_WORKTREE}`,
+      'phone-canonical'
+    )
+    expect(afterCanonical.activeTabId).toBe(TERMINAL_TAB)
+
+    expect(persisted['phone-alias']?.[NFD_WORKTREE]).toBeUndefined()
+    expect(persisted['phone-alias']?.[NFC_WORKTREE]?.activeTabId).toBe(secondChatTabId)
+    expect(persisted['phone-canonical']?.[NFC_WORKTREE]?.activeTabId).toBe(TERMINAL_TAB)
   })
 
   it('never merges a local structured chat tab into an SSH workspace snapshot with an equivalent path', () => {
