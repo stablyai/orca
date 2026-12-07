@@ -35,7 +35,6 @@ export function useNotificationPaneNavigation({
     if (!request || applied.current === request || !paneKey) {
       return
     }
-    // A targeted pane navigation owns its target; clear generic route open before waiting for inventory.
     setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
     if (!terminalsLoaded) {
       return

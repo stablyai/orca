@@ -182,13 +182,10 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
   }
 
-  // Pin desktop mode across passive mobile resubscribes without downgrading an explicit mobile desktop pin (#28487).
   protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
     if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
       this.mobileDisplayModes.delete(ptyId)
-      return
-    }
-    if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+    } else if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
       this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
     }
   }

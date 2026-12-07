@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-
 const DESKTOP = { cols: 120, rows: 40 }
 const PHONE = { cols: 48, rows: 24 }
 function mk(ptyId: string, ms?: number | null) {

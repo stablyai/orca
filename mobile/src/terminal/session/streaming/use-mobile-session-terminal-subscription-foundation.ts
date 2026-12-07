@@ -33,14 +33,13 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   const [terminalResume] = useState(() => new TerminalResumeState())
   const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
   const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
-  // Armed only by a one-shot route open param so reclaimed-page remounts stay passive.
   const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)
   const consumedOpenIntentRef = useRef<typeof openIntentRequest>(null)
   const routeScopeRef = useRef(`${hostId}\0${worktreeId}`)
   useLayoutEffect(() => {
-    const nextScope = `${hostId}\0${worktreeId}`
-    if (routeScopeRef.current !== nextScope) {
-      routeScopeRef.current = nextScope
+    const next = `${hostId}\0${worktreeId}`
+    if (routeScopeRef.current !== next) {
+      routeScopeRef.current = next
       awaitingInitialRouteOpenRef.current = false
     }
     if (openIntentRequest && openIntentRequest !== consumedOpenIntentRef.current) {
@@ -58,10 +57,11 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     (handle: string, options?: streamSub.MobileTerminalUnsubscribeOptions) => {
       terminalUnsubsRef.current.get(handle)?.()
       terminalUnsubsRef.current.delete(handle)
-      const wasSubscribing = subscribingHandlesRef.current.delete(handle)
-      // Preserve pending explicit-open intent across lease handoff, in-flight setup, or pane replacement.
-      const wasLeaseOnly = leaseOnlyHandlesRef.current.delete(handle)
-      if (!wasLeaseOnly && !wasSubscribing && !options?.preserveExplicitOpen) {
+      const keep =
+        subscribingHandlesRef.current.delete(handle) ||
+        options?.preserveExplicitOpen ||
+        streamSub.hasPendingViewportClaim(explicitOpenHandlesRef.current, handle)
+      if (!leaseOnlyHandlesRef.current.delete(handle) && !keep) {
         explicitOpenHandlesRef.current.delete(handle)
       }
       terminalDiagnosticsRef.current.terminalUnsubscribed(handle)

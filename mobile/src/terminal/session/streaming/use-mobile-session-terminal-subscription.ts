@@ -49,7 +49,7 @@ export function useMobileSessionTerminalSubscription(
   } = scope
   const subscribeToTerminal = useCallback(
     (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
-      noteExplicitTerminalOpen(scope, handle, options)
+      noteExplicitTerminalOpen(scope, handle, options, subscribeToTerminal)
       const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
         getTerminalPaneViewport?.(handle) ?? scope
       const diagnostics = terminalDiagnosticsRef.current

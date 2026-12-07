@@ -41,12 +41,11 @@ export function useMobileSessionNativeChatDictation(
     resetLiveInputFocus
   } = scope
   const handleSelectTerminalView = useCallback((tabId: string) => {
-    const tab = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
-    const fallback = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
-    const handle =
-      tab?.type === 'terminal' && typeof tab.terminal === 'string' ? tab.terminal : fallback
-    if (handle) {
-      noteExplicitTerminalOpen(scope, handle, { intent: 'user' })
+    const t = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen(scope, h, { intent: 'user' })
     }
   }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
