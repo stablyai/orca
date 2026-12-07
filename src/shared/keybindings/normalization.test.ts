@@ -20,3 +20,24 @@ it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing comma
     })
   }
 })
+
+it.each([
+  ['Mod+{', 'Mod+Shift+BracketLeft'],
+  ['Mod+Shift+{', 'Mod+Shift+BracketLeft'],
+  ['Mod + Shift + {', 'Mod+Shift+BracketLeft'],
+  ['Mod+}', 'Mod+Shift+BracketRight'],
+  ['Ctrl+Alt+}', 'Ctrl+Alt+Shift+BracketRight'],
+  ['Mod+[', 'Mod+BracketLeft'],
+  ['Mod+]', 'Mod+BracketRight'],
+  ['Mod+Shift+[', 'Mod+Shift+BracketLeft'],
+  ['Mod+BracketLeft', 'Mod+BracketLeft']
+])('normalizes %s to %s', (binding, expected) => {
+  expect(normalizeKeybinding(binding)).toEqual({ ok: true, value: expected })
+})
+
+it('collapses { and Shift+{ into one binding in a list', () => {
+  expect(normalizeKeybindingArrayWithOptions(['Mod+{, Mod+Shift+{', 'Mod+['])).toEqual([
+    'Mod+Shift+BracketLeft',
+    'Mod+BracketLeft'
+  ])
+})
