@@ -28,6 +28,9 @@ import {
 } from './mobile-chat-attachment-read'
 import { recomputeOn } from '../../hooks/recompute-on'
 
+/** The reader's own wording when the host connection changes mid-read; it needs a locale. */
+const CONNECTION_CHANGED = 'Connection changed. Retry to reopen the attachment.'
+
 /** A document past this size is too heavy to parse on a phone, so it is not previewed. */
 const MARKDOWN_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024
 
@@ -105,9 +108,14 @@ export function MobileChatAttachmentMarkdownPreview({
               ? t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
               : error instanceof Error && error.message === TEXT_ATTACHMENT_HOST_UPDATE_ERROR
                 ? error.message
-                : error instanceof Error
-                  ? error.message
-                  : t('files.filePreviewScreen.loadFailed', 'Unable to load preview')
+                : error instanceof Error && error.message === CONNECTION_CHANGED
+                  ? t(
+                      'chat.textAttachmentPreview.connectionChanged',
+                      'Connection changed. Retry to reopen the attachment.'
+                    )
+                  : error instanceof Error
+                    ? error.message
+                    : t('files.filePreviewScreen.loadFailed', 'Unable to load preview')
         })
     )
     return () => {
