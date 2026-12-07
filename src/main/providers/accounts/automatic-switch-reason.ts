@@ -15,7 +15,6 @@ export type AutomaticAccountSwitchSkipReason =
   | 'all-paused'
   | 'not-signed-in'
   | 'history-cannot-move'
-  | 'no-saved-accounts'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
@@ -84,12 +83,6 @@ export function automaticAccountSwitchReasonText(
       return translate(
         'accounts.automaticSwitchReason.historyCannotMove',
         "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
-        { agent }
-      )
-    case 'no-saved-accounts':
-      return translate(
-        'accounts.automaticSwitchReason.noSavedAccounts',
-        '{{agent}} is out of usage. Add another account in Settings to switch automatically.',
         { agent }
       )
   }

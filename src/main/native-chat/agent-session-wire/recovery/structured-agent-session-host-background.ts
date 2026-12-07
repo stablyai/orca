@@ -21,17 +21,13 @@ import {
   sameAccountHome,
   usageLimitCutLaunch
 } from './structured-agent-session-usage-limit-relaunch'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import {
-  createAutomaticSwitchNoteWriter,
-  type UnsupportedSwitchCut
-} from '../structured-agent-session-orca-note'
+import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   beginAccountSwitch?: ReturnType<typeof beginAccountSwitch>
@@ -67,20 +63,7 @@ function beginAccountSwitch(
       return
     }
     const cuts = new Map<AutomaticSwitchProvider, AutomaticAccountSwitchCut[]>()
-    const unsupported: UnsupportedSwitchCut[] = []
     let acquireCommit: { provider: AutomaticSwitchProvider; signal: AbortSignal } | undefined
-    const isUnsupportedCurrent = ({ id, provider, cut }: UnsupportedSwitchCut, floor: number) => {
-      const live = store.getRecord(id)
-      return (
-        active() &&
-        cut.turnEndedAt > floor &&
-        live?.provider === provider &&
-        isUsageLimitChatOpen(store, id) &&
-        !cancelling(id, cut) &&
-        !cancelsCut(live.usageLimitContinueCancel, cut) &&
-        !auto.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
-      )
-    }
     const isCurrent = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = store.getRecord(id)
       return (
@@ -123,18 +106,6 @@ function beginAccountSwitch(
           record.location.executionHostId !== store.hostId ||
           record.location.wslDistro !== null
         ) {
-          return
-        }
-        if (!adapters.has(record.provider)) {
-          const now = context.now()
-          const entry = { id, provider: record.provider, cut: { ...cut, turnEndedAt } }
-          if (
-            turnEndedAt <= now &&
-            cutCooldownResetAt(entry.cut, now) > now &&
-            isUnsupportedCurrent(entry, Math.min(...after.values()))
-          ) {
-            unsupported.push(entry)
-          }
           return
         }
         const floor = after.get(record.provider)
@@ -241,11 +212,6 @@ function beginAccountSwitch(
               until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
             })
           }
-        }
-        if (unsupported.length && active()) {
-          await notes.writeUnsupported(unsupported, (e) =>
-            isUnsupportedCurrent(e, Math.min(...[...adapters.values()].map((a) => a.after())))
-          )
         }
       }
     }

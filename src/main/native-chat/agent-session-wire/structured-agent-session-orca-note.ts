@@ -5,12 +5,10 @@ import {
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
-import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticSwitchProvider
+  AutomaticAccountSwitchResult
 } from '../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
@@ -29,12 +27,6 @@ export async function writeStructuredAgentSessionOrcaNote(
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
-}
-
-export type UnsupportedSwitchCut = {
-  id: string
-  provider: AutomaticSwitchProvider
-  cut: HostUsageLimitCut & { turnEndedAt: number }
 }
 
 /** Writes one Orca switch notice per cut identity, revising in place only when text changes. */
@@ -117,20 +109,6 @@ export function createAutomaticSwitchNoteWriter(
         }
       }
       return ok
-    },
-    writeUnsupported: async (
-      entries: readonly UnsupportedSwitchCut[],
-      canWrite: (entry: UnsupportedSwitchCut) => boolean
-    ): Promise<void> => {
-      for (const { id, provider, cut } of entries) {
-        if (canWrite({ id, provider, cut })) {
-          const text = automaticAccountSwitchReasonText(
-            'no-saved-accounts',
-            formatAgentTypeLabel(provider)
-          )
-          await write(id, cut, text)
-        }
-      }
     }
   }
 }

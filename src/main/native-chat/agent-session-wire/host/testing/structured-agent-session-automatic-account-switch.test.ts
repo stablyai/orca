@@ -496,7 +496,7 @@ it('picks up a provider added only through automaticSwitchAdapters without core 
   }
 })
 
-it('writes one in-place Orca reason notice per skip reason, revises in place when state changes or a switch succeeds, and explains agents without saved accounts', async () => {
+it('writes one in-place Orca reason notice per skip reason, revises in place when state changes or a switch succeeds, and writes no note for agents without a switch adapter', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-reasons-'))
   let settings = getDefaultSettings(root)
   const makeAccount = (id: string) => ({
@@ -668,6 +668,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
       expect(await readNotices(journal)).toEqual([expected])
     }
 
+    // Agents without a switch adapter get no automatic-switch note (the usage-limit stop card stands alone).
     unsupportedRig = await createQueuedMessageTestRig({
       now: () => now,
       usageLimitAutoContinue: auto
@@ -685,9 +686,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     })
     await unsupportedRig.host.usageLimitContinue.tick()
     await unsupportedRig.host.usageLimitContinue.tick()
-    expect(await readNotices(otherJournal)).toEqual([
-      'Codex is out of usage. Add another account in Settings to switch automatically.'
-    ])
+    expect(await readNotices(otherJournal)).toEqual([])
 
     // Writer attempts remaining cuts after one write fails and revises all handled cuts on move.
     let failNext = true
