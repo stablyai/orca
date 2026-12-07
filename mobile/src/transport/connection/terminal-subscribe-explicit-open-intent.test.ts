@@ -22,7 +22,7 @@ function mk(state: ConnectionState = 'connected', sendOk = true, mode = 'ok') {
     const result = { type: 'subscribed', streamId }
     reg.handleResponse({ id: sent.at(-1)!.id, ok: true, streaming: true, result })
   }
-  const ok = { id: '0', ok: true, result: { updated: mode === 'ok', applied: false } }
+  const ok = { id: '0', ok: true as const, result: { updated: mode === 'ok', applied: false } }
   const client: RpcClient = {
     sendRequest: async (m, p) => (
       reqs.push([m, p]),
