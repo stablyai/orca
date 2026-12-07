@@ -125,7 +125,11 @@ export function buildMobileMarkdownHostPathRequest(
   if (isRuntimePathAbsolute(path) || isWindowsAbsolutePathLike(path) || /^~[\\/]/.test(path)) {
     return { requestPath: path, line, column }
   }
-  if (params.source === 'terminalArtifact' && params.absolutePath) {
+  if (
+    (params.source === 'terminalArtifact' || params.source === 'chatAttachment') &&
+    params.absolutePath
+  ) {
+    // Both carry the file's absolute path, so a bare target resolves beside it.
     const cwd = parentDirectoryOfAbsolutePath(params.absolutePath)
     return cwd ? { requestPath: path, cwd, line, column } : null
   }

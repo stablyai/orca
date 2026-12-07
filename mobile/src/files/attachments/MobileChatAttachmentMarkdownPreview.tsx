@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, ScrollView } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { ScrollView } from 'react-native'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
 import {
   attachmentBase64Ranges,
   AttachmentOverSizeLimitError
@@ -27,6 +27,9 @@ import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
 } from './mobile-chat-attachment-read'
 import { recomputeOn } from '../../hooks/recompute-on'
+
+/** A document past this size is too heavy to parse on a phone, so it is not previewed. */
+const MARKDOWN_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024
 
 type State =
   | { status: 'loading' }
@@ -55,19 +58,21 @@ export function MobileChatAttachmentMarkdownPreview({
       ),
     [client, connectedAt, generation, clientState]
   )
+  const insets = useSafeAreaInsets()
+  const { message: toast, showToast } = useTransientToast()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<State>({ status: 'loading' })
   useEffect(() => {
     const controller = new AbortController()
     setState({ status: 'loading' })
     void (async () => {
-      // Markdown preview needs the whole document; attachments are size-capped, so the read fits.
+      // Markdown preview needs the whole document, so it reads it in one pass under its own cap.
       const chunks: Uint8Array[] = []
       let size = 0
       for await (const range of attachmentBase64Ranges(
         (request) => read(request, controller.signal),
         path,
-        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        MARKDOWN_ATTACHMENT_MAX_BYTES
       )) {
         const bytes = decodeCanonicalBase64Bytes(range.base64)
         if (!bytes) {
@@ -82,7 +87,11 @@ export function MobileChatAttachmentMarkdownPreview({
         joined.set(bytes, at)
         at += bytes.length
       }
-      return new TextDecoder().decode(joined)
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(joined)
+      if (content.includes('\0')) {
+        throw new Error(t('chat.attachmentPreview.notText', 'This file is not text.'))
+      }
+      return content
     })().then(
       (content) => !controller.signal.aborted && setState({ status: 'ready', content }),
       (error: unknown) =>
@@ -96,7 +105,7 @@ export function MobileChatAttachmentMarkdownPreview({
                 ? error.message
                 : error instanceof Error
                   ? error.message
-                  : 'Unable to load preview'
+                  : t('files.filePreviewScreen.loadFailed', 'Unable to load preview')
         })
     )
     return () => {
@@ -114,7 +123,7 @@ export function MobileChatAttachmentMarkdownPreview({
     },
     pushPreviewRoute: router.push,
     onOpenFailed: (message) => {
-      Alert.alert(t('files.filePreviewScreen.openFailed', 'Unable to open file'), message)
+      showToast(message)
     }
   })
   const retry = () => setAttempt(attempt + 1)
@@ -159,6 +168,7 @@ export function MobileChatAttachmentMarkdownPreview({
           />
         </ScrollView>
       )}
+      <TransientToast message={toast} bottomInset={insets.bottom} />
     </SafeAreaView>
   )
 }

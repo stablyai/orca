@@ -57,7 +57,7 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   // React Native's Image draws no SVG, so its markup reads as text; an image whose size can't be
   // checked before decoding (AVIF) gets the no-preview state.
   // A Markdown attachment renders as prose with tappable file links, not as raw source text.
-  return kind === 'text' && /\.markdown?$/i.test(path) ? (
+  return kind === 'text' && /\.(md|mdx|markdown)$/i.test(path) ? (
     <MobileChatAttachmentMarkdownPreview params={params} />
   ) : kind === 'text' ||
     kind === 'csv' ||
