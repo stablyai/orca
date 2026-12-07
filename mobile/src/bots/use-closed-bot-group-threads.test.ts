@@ -4,7 +4,39 @@ import {
   closedBotGroupThreadsScope,
   parseClosedBotGroupThreads,
   serializeClosedBotGroupThreads
-} from './use-closed-bot-group-threads'
+} from './closed-bot-group-threads-codec'
+import {
+  createClosedBotGroupThreadsStore,
+  type ClosedBotGroupThreadsStorage
+} from './closed-bot-group-threads-store'
+
+function memoryStorage(initial: Record<string, string> = {}, deferReads = false) {
+  const data = new Map(Object.entries(initial))
+  const reads: Array<{
+    resolve: (v: string | null) => void
+    reject: (e: Error) => void
+  }> = []
+  let writes = 0
+  const storage: ClosedBotGroupThreadsStorage = {
+    getItem: (key) =>
+      deferReads
+        ? new Promise((resolve, reject) => {
+            reads.push({ resolve, reject })
+          })
+        : Promise.resolve(data.get(key) ?? null),
+    setItem: (key, value) => {
+      writes += 1
+      data.set(key, value)
+      return Promise.resolve()
+    },
+    removeItem: (key) => {
+      writes += 1
+      data.delete(key)
+      return Promise.resolve()
+    }
+  }
+  return { storage, data, reads, writeCount: () => writes }
+}
 
 describe('closed bot group threads codec', () => {
   it('round-trips local and relayed execution-host scopes without colliding', () => {
@@ -27,16 +59,28 @@ describe('closed bot group threads codec', () => {
     expect(parseClosedBotGroupThreads(null)).toEqual({})
   })
 
-  it('trims oldest IDs to stay within the storage cap and removes empty records', () => {
-    const encoded = serializeClosedBotGroupThreads(
+  it('trims other scopes before the active scope so a new closure survives the cap', () => {
+    const singleScope = serializeClosedBotGroupThreads(
       { local: ['thread-1', 'thread-2', 'thread-3', 'thread-4'] },
       'local',
       38
     )
-    expect(encoded).not.toBeNull()
-    expect(encoded!.length).toBeLessThanOrEqual(38)
-    expect(parseClosedBotGroupThreads(encoded)).toEqual({ local: ['thread-3', 'thread-4'] })
+    expect(singleScope).not.toBeNull()
+    expect(singleScope!.length).toBeLessThanOrEqual(38)
+    expect(parseClosedBotGroupThreads(singleScope)).toEqual({ local: ['thread-3', 'thread-4'] })
     expect(serializeClosedBotGroupThreads({ local: [] }, 'local')).toBeNull()
+
+    const crossScope = serializeClosedBotGroupThreads(
+      { 'runtime:other': ['old-1', 'old-2', 'old-3'], local: ['newest'] },
+      'local',
+      50
+    )
+    expect(crossScope).not.toBeNull()
+    expect(crossScope!.length).toBeLessThanOrEqual(50)
+    expect(parseClosedBotGroupThreads(crossScope)).toEqual({
+      'runtime:other': ['old-3'],
+      local: ['newest']
+    })
   })
 
   it('reconciles pre-load opens and closes onto the persisted record without clobbering', () => {
@@ -56,5 +100,61 @@ describe('closed bot group threads codec', () => {
         { scope: 'local', id: 't-99', closed: false }
       ])
     ).toBe(loaded)
+  })
+})
+
+describe('closed bot group threads shared store', () => {
+  it('persists pre-load closes after unmount on a successful read and skips writes on rejected reads', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:group-1'
+    const backing = memoryStorage({ [key]: JSON.stringify({ local: ['t-0'] }) }, true)
+    const store = createClosedBotGroupThreadsStore(backing.storage)
+
+    let notifications = 0
+    const unsubscribe = store.subscribe(key, () => {
+      notifications += 1
+    })
+    await Promise.resolve()
+    store.setClosed(key, 'local', 't-1', true)
+    unsubscribe()
+    const notificationsBeforeResolve = notifications
+
+    backing.reads.shift()!.resolve(backing.data.get(key) ?? null)
+    await store.whenIdle(key)
+    expect(notifications).toBe(notificationsBeforeResolve)
+    expect(parseClosedBotGroupThreads(backing.data.get(key) ?? null)).toEqual({
+      local: ['t-0', 't-1']
+    })
+
+    const failingKey = 'orca:closedBotGroupThreads:host-1:group-2'
+    const writesBeforeReject = backing.writeCount()
+    const unsubFailing = store.subscribe(failingKey, () => {})
+    await Promise.resolve()
+    store.setClosed(failingKey, 'local', 't-2', true)
+    unsubFailing()
+    backing.reads.shift()!.reject(new Error('storage unavailable'))
+    await store.whenIdle(failingKey)
+    expect(backing.writeCount()).toBe(writesBeforeReject)
+  })
+
+  it('shares state and serializes writes across mounted subscribers without losing closes', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:group-1'
+    const backing = memoryStorage()
+    const store = createClosedBotGroupThreadsStore(backing.storage)
+
+    const unsubFirst = store.subscribe(key, () => {})
+    const unsubSecond = store.subscribe(key, () => {})
+    await store.whenIdle(key)
+
+    store.setClosed(key, 'local', 't-b', true)
+    store.setClosed(key, 'local', 't-a', true)
+    await store.whenIdle(key)
+
+    expect(store.getSnapshot(key).record).toEqual({ local: ['t-b', 't-a'] })
+    expect(parseClosedBotGroupThreads(backing.data.get(key) ?? null)).toEqual({
+      local: ['t-b', 't-a']
+    })
+
+    unsubFirst()
+    unsubSecond()
   })
 })
