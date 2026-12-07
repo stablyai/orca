@@ -5,6 +5,7 @@ import {
 } from '../../../shared/keybindings/keyboard-layout-events'
 import {
   invalidateMacKeyboardLayoutSnapshot,
+  setMacKeyboardLayoutSnapshotInvalidationSubscribed,
   waitForMacKeyboardLayoutSnapshotIdle
 } from './macos-keyboard-layout-snapshot'
 
@@ -50,7 +51,9 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         void refreshAfterCurrentRead(nextGeneration)
       }
     )
+    setMacKeyboardLayoutSnapshotInvalidationSubscribed(true)
   } catch {
+    setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
     return () => undefined
   }
 
@@ -65,6 +68,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     } catch {
       // Native notification teardown is best-effort during process exit.
     }
+    setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
   }
   app.once('will-quit', dispose)
   return dispose

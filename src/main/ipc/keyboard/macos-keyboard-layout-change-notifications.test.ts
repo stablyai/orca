@@ -7,7 +7,8 @@ const {
   subscribeNotification,
   unsubscribeNotification,
   waitForSnapshotIdle,
-  invalidateSnapshot
+  invalidateSnapshot,
+  setInvalidationSubscribed
 } = vi.hoisted(() => ({
   appOnce: vi.fn(),
   appRemoveListener: vi.fn(),
@@ -15,7 +16,8 @@ const {
   subscribeNotification: vi.fn(),
   unsubscribeNotification: vi.fn(),
   waitForSnapshotIdle: vi.fn(),
-  invalidateSnapshot: vi.fn()
+  invalidateSnapshot: vi.fn(),
+  setInvalidationSubscribed: vi.fn()
 }))
 
 vi.mock('electron', () => ({
@@ -26,6 +28,7 @@ vi.mock('electron', () => ({
 
 vi.mock('./macos-keyboard-layout-snapshot', () => ({
   invalidateMacKeyboardLayoutSnapshot: invalidateSnapshot,
+  setMacKeyboardLayoutSnapshotInvalidationSubscribed: setInvalidationSubscribed,
   waitForMacKeyboardLayoutSnapshotIdle: waitForSnapshotIdle
 }))
 

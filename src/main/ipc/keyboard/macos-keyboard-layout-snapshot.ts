@@ -13,6 +13,7 @@ const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 let cachedHelperPath: Promise<string | null> | undefined
 let cachedSnapshot: KeyboardLayoutSnapshot | null = null
 let snapshotEpoch = 0
+let invalidationSubscribed = false
 let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
 
 function resolveHelperPath(): Promise<string | null> {
@@ -70,6 +71,14 @@ export function invalidateMacKeyboardLayoutSnapshot(): void {
   snapshotEpoch += 1
 }
 
+export function setMacKeyboardLayoutSnapshotInvalidationSubscribed(subscribed: boolean): void {
+  if (invalidationSubscribed === subscribed) {
+    return
+  }
+  invalidationSubscribed = subscribed
+  invalidateMacKeyboardLayoutSnapshot()
+}
+
 export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
   if (cachedSnapshot) {
     return Promise.resolve(cachedSnapshot)
@@ -82,7 +91,7 @@ export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot 
     .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
     .then((snapshot) => {
       // A read spanning an input-source change carries the old layout; never cache it.
-      if (snapshot !== null && epoch === snapshotEpoch) {
+      if (snapshot !== null && epoch === snapshotEpoch && invalidationSubscribed) {
         cachedSnapshot = snapshot
       }
       return snapshot

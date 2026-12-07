@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { execFileMock, existsSyncMock } = vi.hoisted(() => ({
+const { execFileMock, accessMock } = vi.hoisted(() => ({
   execFileMock: vi.fn(),
-  existsSyncMock: vi.fn()
+  accessMock: vi.fn()
 }))
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, execFile: execFileMock }
 })
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, existsSync: existsSyncMock }
+  return { ...actual, access: accessMock }
 })
 
 describe('readMacKeyboardLayoutSnapshot', () => {
@@ -29,9 +29,10 @@ describe('readMacKeyboardLayoutSnapshot', () => {
   beforeEach(async () => {
     vi.resetModules()
     execFileMock.mockReset()
-    existsSyncMock.mockReset().mockReturnValue(true)
+    accessMock.mockReset().mockResolvedValue(undefined)
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
     snapshotModule = await loadSnapshotModule()
+    snapshotModule.setMacKeyboardLayoutSnapshotInvalidationSubscribed(true)
   })
 
   afterEach(() => {
@@ -50,6 +51,18 @@ describe('readMacKeyboardLayoutSnapshot', () => {
     expect(execFileMock).toHaveBeenCalledTimes(1)
     expect(first?.inputSourceId).toBe('input.us')
     expect(second).toEqual(first)
+  })
+
+  it('does not cache snapshots while invalidation is unsubscribed', async () => {
+    snapshotModule.setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
+    execFileMock.mockImplementation(
+      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
+        callback(null, helperStdout('input.us'))
+    )
+
+    expect((await snapshotModule.readMacKeyboardLayoutSnapshot())?.inputSourceId).toBe('input.us')
+    expect((await snapshotModule.readMacKeyboardLayoutSnapshot())?.inputSourceId).toBe('input.us')
+    expect(execFileMock).toHaveBeenCalledTimes(2)
   })
 
   it('refetches through the helper after invalidation', async () => {
@@ -96,6 +109,7 @@ describe('readMacKeyboardLayoutSnapshot', () => {
     )
 
     const pending = snapshotModule.readMacKeyboardLayoutSnapshot()
+    await vi.waitFor(() => expect(execFileMock).toHaveBeenCalledTimes(1))
     snapshotModule.invalidateMacKeyboardLayoutSnapshot()
     finishHelper(null, helperStdout('input.stale'))
     await pending
