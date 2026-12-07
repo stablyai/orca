@@ -1,8 +1,12 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import {
+  dedupeWindowsDirectories,
+  windowsEnvSubdirectories
+} from '../acp/launch/acp-windows-install-directories'
 import { deliverDshInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
@@ -50,12 +54,25 @@ function dshInstallDirectories(input: {
     ]
   }
   if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA?.trim() || join(homePath, 'AppData', 'Local')
-    const programFiles = env.ProgramFiles?.trim() || 'C:\\Program Files'
-    return [
-      join(localAppData, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin'),
-      join(programFiles, 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
-    ]
+    const trimmedHome = homePath.trim()
+    const validHome = trimmedHome && win32.isAbsolute(trimmedHome) ? trimmedHome : null
+    const cliBin = ['DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin']
+    return dedupeWindowsDirectories([
+      ...windowsEnvSubdirectories(
+        env,
+        'LOCALAPPDATA',
+        validHome ? win32.join(validHome, 'AppData', 'Local') : null,
+        'Programs',
+        ...cliBin
+      ),
+      ...windowsEnvSubdirectories(env, 'ProgramFiles', 'C:\\Program Files', ...cliBin),
+      ...windowsEnvSubdirectories(
+        env,
+        'APPDATA',
+        validHome ? win32.join(validHome, 'AppData', 'Roaming') : null,
+        'npm'
+      )
+    ])
   }
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
