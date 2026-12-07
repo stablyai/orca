@@ -1,88 +1,26 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { useAppStore } from '@/store'
-import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { Bot } from '../../../../../shared/bot-types'
-import { at, builder, showSaved } from './bot-settings-view.test-fixture'
+import { at, builder } from './bot-settings-view.test-fixture'
+import {
+  settle,
+  updates,
+  agentWith,
+  dialogButton,
+  inheritedCodexModel,
+  closeMenu,
+  stepEffort,
+  switchToTerra,
+  field,
+  agentOnCodexListing,
+  rowNamed,
+  browseCodex,
+  pickCodexModel,
+  assertSwitchConfirm
+} from './bot-settings-agent-switch.test-fixture'
 
-const settle = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms))
-/** Claude and Codex detected on this computer, as New bot's fixtures seed them. */
-function seedAgents(): void {
-  const agents: TuiAgent[] = ['claude', 'codex']
-  setLocalRuntimeCapabilitiesForTests([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY])
-  useAppStore.setState({
-    detectedAgentIds: agents,
-    localDetectedAgentIdsByContext: { host: agents, 'host\u0000all-agents': agents },
-    ensureDetectedAgents: async () => agents,
-    isDetectingAgents: false
-  })
-  // Records what the switch saves; bots.update answers with the updated bot.
-  updates.length = 0
-  const call = window.api.runtime.call
-  Reflect.set(window.api, 'runtime', {
-    ...window.api.runtime,
-    call: async (args: {
-      method: string
-      params?: { agent?: TuiAgent; updates?: Partial<Bot> }
-    }) => {
-      if (
-        args.method === 'agentSession.modelCatalog' &&
-        args.params?.agent === 'codex' &&
-        codexListing
-      ) {
-        if (codexListing === 'failed') {
-          throw new Error('Listing failed')
-        }
-        return { ok: true, result: { origin: 'probe', models: [], fetchedAt: Date.now() } }
-      }
-      if (args.method !== 'bots.update') {
-        return call(args)
-      }
-      const saved = args.params?.updates
-      if (!saved) {
-        throw new Error('Fixture bot update is missing changes')
-      }
-      updates.push(saved)
-      showSaved?.(saved)
-      return { ok: true, result: { bot: { ...builder, ...saved } } }
-    }
-  })
-}
-const updates: Partial<Bot>[] = []
-/** Codex's listing as its host answers it: read with no models, or a failed read. */
-let codexListing: 'empty' | 'failed' | undefined
-/** The agent picker open on another agent's tab: its models show, nothing saved and no confirm. */
-async function browseCodex(frame: HTMLElement): Promise<void> {
-  await settle()
-  frame
-    .querySelector<HTMLButtonElement>('[data-agent-launch-picker-trigger]')
-    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-  await settle(800)
-  document.querySelector<HTMLElement>('[role="tab"][aria-label="Codex"]')?.click()
-  await settle(800)
-}
-/** Then a model of that agent: the switch confirm, naming the agent and model. */
-async function pickCodexModel(frame: HTMLElement): Promise<void> {
-  await browseCodex(frame)
-  document
-    .querySelectorAll<HTMLElement>(
-      '[data-agent-launch-picker] [cmdk-item]:not([data-disabled="true"])'
-    )[1]
-    ?.click()
-  await settle(800)
-}
-const agentWith = (width: number) =>
-  at('panel', 'agent', width, builder, () => withCodexListing(undefined)())
 export const agentBrowseOther = { ...agentWith(380), interact: browseCodex }
 export const agentBrowseOtherNarrow = { ...agentWith(260), interact: browseCodex }
 export const agentSwitchConfirm = { ...agentWith(380), interact: pickCodexModel }
 export const agentSwitchConfirmNarrow = { ...agentWith(260), interact: pickCodexModel }
-const dialogButton = (label: string) =>
-  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-    (button) => button.textContent?.trim() === label
-  )
 // Cancel leaves the bot as it was: nothing saved.
 export const agentSwitchCancel = {
   ...agentWith(380),
@@ -90,7 +28,7 @@ export const agentSwitchCancel = {
     await pickCodexModel(frame)
     dialogButton('Cancel')?.click()
     await settle(600)
-    if (updates.length) {
+    if (updates.length || document.querySelector('[role="dialog"]')) {
       throw new Error(`Cancel must save nothing: ${JSON.stringify(updates)}`)
     }
   }
@@ -126,14 +64,6 @@ export const agentSwitchEnter = {
   }
 }
 // A fresh pane, Enter alone: whatever the confirm names is exactly what Switch saves.
-const inheritedCodexModel = () => {
-  seedAgents()
-  useAppStore.setState((state) =>
-    state.settings
-      ? { settings: { ...state.settings, agentLaunchChoices: { codex: { model: 'gpt-5.5' } } } }
-      : {}
-  )
-}
 export const agentSwitchEnterFresh = {
   ...at('panel', 'agent', 380, builder, inheritedCodexModel),
   interact: async (frame: HTMLElement) => {
@@ -153,12 +83,6 @@ export const agentSwitchEnterFresh = {
     }
     console.log(`[agentSwitchEnterFresh] title="${title}" saved=${JSON.stringify(updates[0])}`)
   }
-}
-const closeMenu = async (): Promise<void> => {
-  document.activeElement?.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-  )
-  await settle(500)
 }
 // After Switch: the field reads the new agent and model, saved in one update.
 export const agentSwitchSaved = {
@@ -199,21 +123,6 @@ export const agentSameAgentPick = {
     }
   }
 }
-const stepEffort = async (steps: number): Promise<void> => {
-  const slider = document.querySelector<HTMLElement>('[data-agent-launch-picker] [role="slider"]')
-  slider?.focus()
-  for (let i = 0; i < steps; i += 1) {
-    slider?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    await settle(300)
-  }
-}
-const switchToTerra = async (frame: HTMLElement): Promise<void> => {
-  await pickCodexModel(frame)
-  dialogButton('Switch')?.click()
-  await settle(1200)
-}
-const field = (frame: HTMLElement) =>
-  frame.querySelector('[data-agent-launch-picker-trigger]')?.textContent ?? ''
 // Right after Switch: the picker stays open on the new agent, now the bot's own.
 export const agentAfterSwitch = {
   ...agentWith(380),
@@ -277,27 +186,19 @@ export const agentEffortCarried = {
   }
 }
 
-const codexSeed = getAgentSessionOptionLaunchCatalog('codex')
-const codexSeedModels = codexSeed?.models
-const withCodexListing = (listing: 'empty' | 'failed' | undefined) => () => {
-  codexListing = listing
-  // As an agent with no built-in models (OpenCode, say): only its host's listing names any.
-  Reflect.set(codexSeed ?? {}, 'models', listing ? [] : codexSeedModels)
-  seedAgents()
-}
-const agentOnCodexListing = (listing: 'empty' | 'failed') =>
-  at('panel', 'agent', 380, builder, withCodexListing(listing))
-const rowNamed = (label: string) =>
-  [...document.querySelectorAll<HTMLElement>('[data-agent-launch-picker] [role="menuitem"]')].find(
-    (row) => row.textContent?.includes(label)
-  )
 // Codex lists no models: its pane offers its defaults; effort set there shows on the pane.
 export const agentDefaultsWithEffort = {
   ...agentOnCodexListing('empty'),
   interact: async (frame: HTMLElement) => {
     await browseCodex(frame)
     await stepEffort(2)
-    if (!rowNamed('Use Codex defaults') || updates.length) {
+    const pane = document.querySelector('[data-agent-launch-picker]')
+    if (
+      !rowNamed('Use Codex defaults') ||
+      !pane?.textContent?.includes('Codex has no available models.') ||
+      !pane.textContent.includes('Low') ||
+      updates.length
+    ) {
       throw new Error(
         `Defaults row: ${Boolean(rowNamed('Use Codex defaults'))} ${JSON.stringify(updates)}`
       )
@@ -309,6 +210,7 @@ const pickDefaultsWithEffort = async (frame: HTMLElement): Promise<void> => {
   await agentDefaultsWithEffort.interact(frame)
   rowNamed('Use Codex defaults')?.click()
   await settle(800)
+  assertSwitchConfirm(false)
 }
 export const agentDefaultsEffortConfirm = {
   ...agentOnCodexListing('empty'),
@@ -338,7 +240,7 @@ export const agentDefaultsEffortSaved = {
       more.length ||
       saved?.agent !== 'codex' ||
       saved.launch?.model ||
-      !saved.launch?.options?.effort
+      saved.launch?.options?.effort !== 'low'
     ) {
       throw new Error(`Defaults must carry agent and effort, no model: ${JSON.stringify(updates)}`)
     }
@@ -351,7 +253,11 @@ export const agentDefaultsEffortCancel = {
     await pickDefaultsWithEffort(frame)
     dialogButton('Cancel')?.click()
     await settle(600)
-    if (updates.length || !field(frame).includes('Claude')) {
+    if (
+      updates.length ||
+      !field(frame).includes('Claude') ||
+      document.querySelector('[role="dialog"]')
+    ) {
       throw new Error(`Cancel must retain the original agent: ${JSON.stringify(updates)}`)
     }
   }
@@ -362,8 +268,64 @@ export const agentCatalogFailed = {
   interact: async (frame: HTMLElement) => {
     await browseCodex(frame)
     await settle(1500)
-    if (rowNamed('Use Codex defaults')) {
-      throw new Error('A failed read must not offer the defaults row')
+    const pane = document.querySelector('[data-agent-launch-picker]')
+    const retry = [...(pane?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === 'Retry'
+    )
+    if (
+      !pane?.textContent?.includes('Could not load Codex models.') ||
+      !retry ||
+      rowNamed('Use Codex defaults') ||
+      updates.length
+    ) {
+      throw new Error('A failed read must show its error and Retry without a defaults row or save')
+    }
+  }
+}
+const returnToEditedDefaults = async (frame: HTMLElement): Promise<void> => {
+  await agentDefaultsWithEffort.interact(frame)
+  for (const label of ['Claude', 'Codex']) {
+    const tab = document.querySelector<HTMLElement>(`[role="tab"][aria-label="${label}"]`)
+    if (!tab) {
+      throw new Error(`Missing ${label} tab`)
+    }
+    tab.click()
+    await settle(800)
+    if (tab.getAttribute('aria-selected') !== 'true') {
+      throw new Error(`Did not browse ${label}`)
+    }
+  }
+  if (
+    !document.querySelector('[data-agent-launch-picker]')?.textContent?.includes('Low') ||
+    !rowNamed('Use Codex defaults') ||
+    updates.length
+  ) {
+    throw new Error('Returning to the pane must retain Low effort without saving')
+  }
+}
+export const agentDefaultsEffortTabReturn = {
+  ...agentOnCodexListing('empty'),
+  interact: returnToEditedDefaults
+}
+export const agentDefaultsEffortTabReturnSaved = {
+  ...agentOnCodexListing('empty'),
+  interact: async (frame: HTMLElement) => {
+    await returnToEditedDefaults(frame)
+    rowNamed('Use Codex defaults')?.click()
+    await settle(800)
+    assertSwitchConfirm(false)
+    dialogButton('Switch')?.click()
+    await settle(1200)
+    const saved = updates[0]
+    if (
+      updates.length !== 1 ||
+      saved?.agent !== 'codex' ||
+      saved.launch?.model ||
+      saved.launch?.options?.effort !== 'low'
+    ) {
+      throw new Error(
+        `Tab return must save exactly the authored effort: ${JSON.stringify(updates)}`
+      )
     }
   }
 }

@@ -151,14 +151,23 @@ function stub(bot: Bot = builder): void {
 
 // What bots.update saved, shown back as the host would: the view re-renders with the saved bot.
 export let showSaved: ((saved: Partial<Bot>) => void) | undefined
-function View({ host, bot: initial }: { host: BotSettingsHost; bot: Bot }): React.JSX.Element {
+function View({
+  host,
+  bot: initial,
+  onDispose
+}: {
+  host: BotSettingsHost
+  bot: Bot
+  onDispose: () => void
+}): React.JSX.Element {
   const [bot, setBot] = useState(initial)
   useEffect(() => {
     showSaved = (saved) => setBot((current) => ({ ...current, ...saved }))
     return () => {
       showSaved = undefined
+      onDispose()
     }
-  }, [])
+  }, [onDispose])
   return (
     <ConfirmationDialogProvider>
       {host === 'panel' ? (
@@ -190,16 +199,23 @@ export function at(
   page: BotSettingsPage | null,
   width = 380,
   bot: Bot = builder,
-  more?: () => void
+  more?: () => void | (() => void)
 ) {
+  let dispose = () => {}
+  const onDispose = () => dispose()
   return defineFixture({
     width,
     store,
     setup: () => {
+      const api = { ...window.api }
       stub(bot)
-      more?.()
+      const cleanup = more?.()
+      dispose = () => {
+        cleanup?.()
+        Object.assign(window.api, api)
+      }
       setBotSettingsPlace(host, { botId: bot.id, page })
     },
-    render: () => <View host={host} bot={bot} />
+    render: () => <View host={host} bot={bot} onDispose={onDispose} />
   })
 }

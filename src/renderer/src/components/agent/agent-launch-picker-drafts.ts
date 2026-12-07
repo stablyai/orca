@@ -251,7 +251,7 @@ export function useAgentPickerSetup({
     (record || mode === 'launch')
       ? currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry))
       : undefined
-  const store = (draft: AgentPickerDraft) => {
+  const store = (draft: AgentPickerDraft, edited = false) => {
     if (!record) {
       record = acquire(draft)
     } else {
@@ -260,16 +260,18 @@ export function useAgentPickerSetup({
         writeLaunchSetupOptions(launchKey, draft, slot, record)
       }
     }
+    record.edited ||= edited
     publish()
   }
   const change = (draft: AgentPickerDraft) => {
     if (getDraft()) {
-      store(draft)
+      store(draft, true)
     }
   }
   return {
     ready: mode === 'launch' || !!record,
     draft: currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry)),
+    edited: Boolean(record?.edited),
     getDraft,
     change,
     activate: () => {
