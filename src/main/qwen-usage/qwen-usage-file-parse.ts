@@ -41,6 +41,24 @@ export async function parseQwenUsageFile(
       const accumulator = qwenUsageAggregation.createAccumulator()
       const ownedEventKeys = new Set(startOffset > 0 ? (input.previous?.ownedEventKeys ?? []) : [])
       const occurrencesByContentKey = new Map<string, number>()
+      if (startOffset > 0 && input.previous) {
+        for (const ownedKey of input.previous.ownedEventKeys) {
+          const separator = ownedKey.lastIndexOf('#')
+          if (separator <= 0) {
+            continue
+          }
+          const contentKey = ownedKey.slice(0, separator)
+          const occurrence = Number(ownedKey.slice(separator + 1))
+          if (!Number.isFinite(occurrence)) {
+            continue
+          }
+          const nextOccurrence = occurrence + 1
+          const seen = occurrencesByContentKey.get(contentKey) ?? 0
+          if (nextOccurrence > seen) {
+            occurrencesByContentKey.set(contentKey, nextOccurrence)
+          }
+        }
+      }
       const unresolvedSessionIds = new Set(
         startOffset > 0 ? (input.previous?.unresolvedSessionIds ?? []) : []
       )

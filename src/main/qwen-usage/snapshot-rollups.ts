@@ -58,7 +58,7 @@ export function buildQwenUsageSummary(
     if (cost !== null) {
       hasAnyBillableCost = true
       estimatedCostUsd += cost
-    } else if (row.model !== null) {
+    } else {
       hasUnpricedModels = true
     }
   }

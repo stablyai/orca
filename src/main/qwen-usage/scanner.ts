@@ -107,6 +107,12 @@ export async function scanQwenUsageFiles(
   const lostOwnerPath = previousProcessedFiles.some(
     (file) => !currentPaths.has(file.path) && file.ownedEventKeys.length > 0
   )
+  const anyShardContentChanged = files.some((file) => {
+    const previous = previousByPath.get(file.path)
+    return (
+      previous !== undefined && (previous.mtimeMs !== file.mtimeMs || previous.size !== file.size)
+    )
+  })
   const eventOwnerByKey = new Map<string, string>()
   const claimFor =
     (path: string) =>
@@ -132,7 +138,8 @@ export async function scanQwenUsageFiles(
     if (!previous) {
       return true
     }
-    const mustReclaimDeferred = lostOwnerPath && previous.hasDeferredClaims !== false
+    const mustReclaimDeferred =
+      previous.hasDeferredClaims !== false && (lostOwnerPath || anyShardContentChanged)
     if (mustReclaimDeferred) {
       return true
     }
@@ -167,17 +174,12 @@ export async function scanQwenUsageFiles(
     return true
   }
 
-  // Reserve retained totals before other shards can claim the same events.
+  // Reserve retained claims before other shards parse; released again on full reparse.
   for (const file of files) {
     const previous = previousByPath.get(file.path)
-    if (!previous) {
-      continue
-    }
-    if (isStatUnchanged(file) || needsParsing(file)) {
-      for (const eventKey of previous.ownedEventKeys) {
-        if (!eventOwnerByKey.has(eventKey)) {
-          eventOwnerByKey.set(eventKey, file.path)
-        }
+    for (const eventKey of previous?.ownedEventKeys ?? []) {
+      if (!eventOwnerByKey.has(eventKey)) {
+        eventOwnerByKey.set(eventKey, file.path)
       }
     }
   }
@@ -201,7 +203,7 @@ export async function scanQwenUsageFiles(
         (previous !== undefined &&
           (previous.mtimeMs < 0 ||
             previous.size < 0 ||
-            (lostOwnerPath && previous.hasDeferredClaims !== false)))
+            (previous.hasDeferredClaims !== false && (lostOwnerPath || anyShardContentChanged))))
       const previousForParse =
         attributionRefresh || !previous
           ? undefined

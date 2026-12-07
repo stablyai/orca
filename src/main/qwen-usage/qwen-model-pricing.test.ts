@@ -127,6 +127,28 @@ describe('qwen usage cost rollups', () => {
     expect(projects[0]?.estimatedCostUsd).toBeNull()
   })
 
+  it('sets hasUnpricedModels when priced usage is mixed with null-model rows', () => {
+    const daily = [
+      dailyRow({
+        model: 'qwen3-coder-flash',
+        inputTokens: 1_000_000,
+        outputTokens: 0,
+        totalTokens: 1_000_000
+      }),
+      dailyRow({
+        model: null,
+        inputTokens: 500_000,
+        outputTokens: 0,
+        totalTokens: 500_000,
+        projectKey: 'other',
+        projectLabel: 'other'
+      })
+    ]
+    const summary = buildQwenUsageSummary('all', 'all', daily, [emptySession()])
+    expect(summary.estimatedCostUsd).toBeCloseTo(0.3, 6)
+    expect(summary.hasUnpricedModels).toBe(true)
+  })
+
   it('sets hasUnpricedModels when an unknown model appears alongside priced usage', () => {
     const daily = [
       dailyRow({
