@@ -6,6 +6,7 @@ import {
   normalizeMcpAgentId,
   type McpServerConnection
 } from '../../shared/mcp-servers/mcp-servers'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { BotController } from '../bots/bot-controller'
 import { botHomeFolder } from '../bots/bot-home'
 import type { BotLookAroundStore } from '../bots/bot-look-around-store'
@@ -78,8 +79,12 @@ function callerTarget(
     if (!bot.hostMcpServers) {
       throw notForCaller(`${bot.name} doesn’t use this host’s MCP servers.`)
     }
-    // A bot's home isn't one of the user's workspaces: it follows `workspaces.later` and owns its relay grant.
-    return { workspace: { key: null }, relayOwner: bot.id, botFolder: botHomeFolder(bot) }
+    // The bot's home is a folder workspace the settings checklist offers, so its scoping counts.
+    return {
+      workspace: { key: folderWorkspaceKey(bot.folderWorkspaceId) },
+      relayOwner: bot.id,
+      botFolder: botHomeFolder(bot)
+    }
   }
   return {
     workspace: {

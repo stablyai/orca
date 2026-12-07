@@ -119,10 +119,35 @@ describe('the MCP servers a chat launches with', () => {
     expect((await launchBot(false)).tools.servers).toEqual([own])
 
     const opted = await launchBot(true)
-    // Bots follow `workspaces.later`, so repo-1-only postgres is excluded; its own notion wins.
+    // The bot's folder is named nowhere, so it follows `later`: repo-1-only postgres is excluded.
     expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
     expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
+  })
+
+  it('scopes the host list to the bot’s own folder, not only the later default', async () => {
+    const hostFolder = tempDir('mcp-host-list-')
+    const onlyBot = { name: 'only-bot', command: 'npx', args: ['only-bot-mcp'] }
+    const notBot = { name: 'not-bot', command: 'npx', args: ['not-bot-mcp'] }
+    await changeBotToolEntries(hostFolder, () => [
+      {
+        server: onlyBot,
+        extras: { id: 'id-only-bot', workspaces: { later: false, on: ['folder:h'], off: [] } }
+      },
+      {
+        server: notBot,
+        extras: { id: 'id-not-bot', workspaces: { later: true, on: [], off: ['folder:h'] } }
+      }
+    ])
+
+    const { tools } = await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: true },
+      session('claude', 'folder:h'),
+      tempDir('bot-home-'),
+      { relay, hostFolder }
+    )
+
+    expect(tools.servers.map((server) => server.name)).toEqual(['only-bot'])
   })
 
   it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {

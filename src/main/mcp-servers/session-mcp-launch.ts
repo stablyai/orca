@@ -107,12 +107,13 @@ export async function sessionMcpLaunchTools(
           }
         }
       : {}
+  // The chat's workspace scopes the list, a bot's home included; an unlisted folder follows later.
+  const workspace: HostWorkspace = { key: mcpServerWorkspaceKeyOf(record.location.workspaceId) }
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // A bot's home isn't one of the user's workspaces: it follows the "later" workspace default.
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, { key: null }, deps.hostFolder)
+      ? await hostServersFor(record.provider, workspace, deps.hostFolder)
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
@@ -136,8 +137,7 @@ export async function sessionMcpLaunchTools(
       launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
     }
   }
-  const key = mcpServerWorkspaceKeyOf(record.location.workspaceId)
-  const read = await hostServersFor(record.provider, { key }, deps.hostFolder)
+  const read = await hostServersFor(record.provider, workspace, deps.hostFolder)
   if (!read) {
     return { tools: SessionMcpTools.none, launched: null }
   }
