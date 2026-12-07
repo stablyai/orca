@@ -138,7 +138,7 @@ export async function finishBotToolSignIn(
   ) {
     throw new BotFailureError('toolSignInAddressWrong')
   }
-  const answer = await fetch(url, { redirect: 'manual' }).catch(() => null)
+  const answer = await fetch(url, { credentials: 'omit', redirect: 'manual' }).catch(() => null)
   if (!answer || answer.status >= 400) {
     throw new BotFailureError('toolSignInEnded')
   }

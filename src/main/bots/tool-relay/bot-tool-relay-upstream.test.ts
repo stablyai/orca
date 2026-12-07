@@ -9,7 +9,7 @@ import {
 } from '../../network/electron-default-proxy-session'
 import { setMainHttpClient } from '../../network/http-client'
 import { applyProxySettingsToSession } from '../../network/proxy-settings'
-import { fetchRelayUpstream } from './bot-tool-relay-upstream'
+import { fetchRelayUpstream, sendUpstream } from './bot-tool-relay-upstream'
 
 vi.mock('node:http', async (importOriginal) => {
   const actual = await importOriginal<typeof http>()
@@ -18,6 +18,7 @@ vi.mock('node:http', async (importOriginal) => {
 
 const servers: Server[] = []
 const sentToMainClient: string[] = []
+const sentInitsToMainClient: (RequestInit | undefined)[] = []
 // What Chromium's proxy policy answers for a loopback URL.
 let loopbackRoute = 'DIRECT'
 let proxySession: ProxySession
@@ -25,6 +26,7 @@ let proxyAnswer: () => Promise<string>
 
 beforeEach(() => {
   sentToMainClient.length = 0
+  sentInitsToMainClient.length = 0
   loopbackRoute = 'DIRECT'
   proxyAnswer = async () => loopbackRoute
   proxySession = {
@@ -32,8 +34,9 @@ beforeEach(() => {
     setProxy: async () => {}
   }
   setMainHttpClient({
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       sentToMainClient.push(url)
+      sentInitsToMainClient.push(init)
       return new Response(null, { status: 204 })
     },
     proxySession: () => null
@@ -251,5 +254,54 @@ describe('fetchRelayUpstream', () => {
     })
     await expect(call).rejects.toThrow()
     await expect.poll(() => closed).toBe(true)
+  })
+
+  it('omits ambient session cookies while preserving explicit Bearer headers on upstream calls', async () => {
+    await fetchRelayUpstream('https://mcp.example.com/app/mcp', {
+      method: 'POST',
+      headers: { authorization: 'Bearer tc-token', 'x-custom': '1' }
+    })
+    await fetchRelayUpstream('https://mcp.example.com/app/mcp', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { authorization: 'Bearer tc-token' }
+    })
+    expect(sentInitsToMainClient).toHaveLength(2)
+    for (const init of sentInitsToMainClient) {
+      expect(init?.credentials).toBe('omit')
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer tc-token')
+    }
+    expect(new Headers(sentInitsToMainClient[0]?.headers).get('x-custom')).toBe('1')
+
+    const seenInits: RequestInit[] = []
+    const req = {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: 'TCSESSIONID=ambient',
+        authorization: 'Bearer relay-token'
+      }
+    } as unknown as http.IncomingMessage
+    await sendUpstream(
+      async (_url, init) => {
+        seenInits.push(init)
+        return new Response('{}', { status: 200 })
+      },
+      req,
+      {
+        kind: 'ready',
+        url: 'https://mcp.example.com/app/mcp',
+        headers: { Authorization: 'Bearer upstream-token' },
+        session: 's1'
+      },
+      Buffer.from('{"jsonrpc":"2.0","id":1,"method":"initialize"}'),
+      new AbortController().signal
+    )
+    expect(seenInits).toHaveLength(1)
+    expect(seenInits[0]?.credentials).toBe('omit')
+    expect(seenInits[0]?.redirect).toBe('manual')
+    const forwardedHeaders = new Headers(seenInits[0]?.headers)
+    expect(forwardedHeaders.get('authorization')).toBe('Bearer upstream-token')
+    expect(forwardedHeaders.get('cookie')).toBeNull()
   })
 })
