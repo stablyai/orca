@@ -4,6 +4,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { BotItemAskState } from '../../../../../shared/bots/bot-item-question-answers'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
@@ -52,11 +53,11 @@ function NeedsYouCard({
   // An older note names no ask to read; a named one gets no tag until its read says where it stands.
   const state = item.questionId === undefined ? 'waiting' : read
   return (
-    <div data-bot-needs-you="" className="flex items-start gap-2 py-1">
+    <div data-bot-needs-you="" className="flex items-center gap-2 py-1">
       {state ? (
         <span
           className={cn(
-            'mt-0.5 shrink-0 rounded-full px-1.5 py-px text-xs font-medium',
+            'shrink-0 rounded-full px-1.5 py-px text-xs font-medium',
             state === 'waiting'
               ? 'bg-agent-question/[0.12] text-agent-question-text dark:text-agent-question'
               : 'bg-muted text-muted-foreground'
@@ -65,8 +66,11 @@ function NeedsYouCard({
           {askTagName(state, t)}
         </span>
       ) : null}
-      <p className="line-clamp-2 min-w-0 grow whitespace-pre-line text-sm text-chat-foreground-strong">
-        {item.question}
+      <p
+        title={item.question}
+        className="min-w-0 grow truncate text-sm text-chat-foreground-strong"
+      >
+        {botItemQuestionLine(item.question) || item.question}
       </p>
       <Button
         type="button"

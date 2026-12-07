@@ -248,7 +248,6 @@ yay -S stably-orca-bin
 - **WeChat:** Отсканируйте QR-код, чтобы присоединиться к группе сообщества Orca в WeChat.
 
   <img src="../assets/wechat-qr.jpg" alt="QR-код группы сообщества Orca в WeChat" width="160" />
-  <img src="../assets/wechat-qr-23.jpg" alt="WeChat Group 23 QR code" width="160" />
 
 - **Отзывы и идеи:** Мы быстро выпускаем обновления. Чего-то не хватает? [Предложите новую возможность](https://github.com/stablyai/orca/issues).
 - **Конфиденциальность:** В [документации о конфиденциальности и телеметрии](https://orca.dev/docs/telemetry) описано, какие анонимные данные об использовании собирает Orca и как отказаться от их сбора.

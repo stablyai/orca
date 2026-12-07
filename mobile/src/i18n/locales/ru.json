@@ -6702,6 +6702,8 @@
         "workingCount_few": "{{count}} в работе",
         "workingCount_many": "{{count}} в работе"
       },
+      "closeThread": "Закрыть ветку",
+      "closedThreads": "Закрытые ветки",
       "newThreadTab": "Новая ветка",
       "newThreadHint": "начинает заново",
       "newThread": "Новая ветка в {{name}}",

@@ -70,6 +70,7 @@ import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { getEffectiveHooks, loadHooks } from '../../workspace-hooks/hooks'
 import {
@@ -1542,6 +1543,7 @@ async function performLocalWorktreeCreate(
     worktreeWorkspaceKey(`${repo.id}::${worktreePath}`)
   )
 
+  let staleBaseWarning: string | undefined
   if (remoteTrackingRefresh) {
     await timing.time('refresh_base_ref', async () => {
       const result = await remoteTrackingRefresh.promise
@@ -1550,6 +1552,11 @@ async function performLocalWorktreeCreate(
           `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`
         )
       }
+      staleBaseWarning = staleRemoteTrackingBaseWarning(
+        result,
+        remoteTrackingRefresh.base,
+        checkoutExistingBranch
+      )
       if (
         !remoteTrackingRefresh.hadLocalBaseRef &&
         !(await runtime?.hasRemoteTrackingRef(
@@ -2032,7 +2039,12 @@ async function performLocalWorktreeCreate(
     repo.id,
     worktreeLineage?.parentWorktreeId
   )
-  const createWarning = [includeCopyWarning, addResult.upstreamWarning, stagedStartup.warning]
+  const createWarning = [
+    staleBaseWarning,
+    includeCopyWarning,
+    addResult.upstreamWarning,
+    stagedStartup.warning
+  ]
     .filter((warning): warning is string => Boolean(warning))
     .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
   return {
