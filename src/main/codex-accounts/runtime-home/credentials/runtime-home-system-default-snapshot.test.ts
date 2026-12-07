@@ -25,6 +25,21 @@ vi.mock('electron', () => ({
 }))
 beforeEach(() => installFakeAppEnvironment({ getPath: () => testState.userDataDir }))
 
+// The service starts the legacy history import without awaiting it; teardown waits so the import
+// cannot recreate the temp homes after they are removed.
+const historyImports = vi.hoisted((): Promise<void>[] => [])
+vi.mock(import('../legacy-host/legacy-history-migration'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    settleLegacyHistoryImport: (...args: Parameters<typeof actual.settleLegacyHistoryImport>) => {
+      const settled = actual.settleLegacyHistoryImport(...args)
+      historyImports.push(settled)
+      return settled
+    }
+  }
+})
+
 vi.mock(import('node:os'), async (importOriginal) => {
   const actual = await importOriginal()
   return {
@@ -44,7 +59,8 @@ describe('CodexRuntimeHomeService', () => {
     setupRuntimeHomeTest()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await Promise.all(historyImports.splice(0))
     teardownRuntimeHomeTest()
   })
 

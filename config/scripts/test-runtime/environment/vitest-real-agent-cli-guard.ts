@@ -61,12 +61,24 @@ function install(): GuardState | null {
     chmodSync(path, 0o755)
   }
   process.env.PATH = process.env.PATH ? `${dir}${delimiter}${process.env.PATH}` : dir
-  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
   return { dir, log }
 }
 
+// Why: Vitest stops workers with SIGTERM, which skips 'exit' listeners, so an exit-time cleanup
+// leaked one directory per worker. Tear down per file; the next file in a reused worker reinstalls.
+function uninstall(guard: GuardState): void {
+  const entries = (process.env.PATH ?? '').split(delimiter).filter((entry) => entry !== guard.dir)
+  if (entries.length > 0) {
+    process.env.PATH = entries.join(delimiter)
+  } else {
+    delete process.env.PATH
+  }
+  rmSync(guard.dir, { recursive: true, force: true })
+  globalThis.orcaRealAgentCliGuard = undefined
+}
+
 declare global {
-  // Install once per process; per-file installs would stack PATH entries.
+  // One install per file at a time; overlapping installs would stack PATH entries.
   var orcaRealAgentCliGuard: GuardState | null | undefined
 }
 if (globalThis.orcaRealAgentCliGuard === undefined) {
@@ -99,4 +111,12 @@ function failOnCalls(): void {
 }
 
 afterEach(failOnCalls)
-afterAll(failOnCalls)
+afterAll(() => {
+  try {
+    failOnCalls()
+  } finally {
+    if (state) {
+      uninstall(state)
+    }
+  }
+})

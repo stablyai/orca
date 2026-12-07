@@ -3,7 +3,6 @@
 // in that teammate's list as the viewer's own; the owner's tab list, picks and window stay as they were.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -70,7 +69,8 @@ async function otherViews(
   const devices = r.runtime.botShareDevices
   const server = new OrcaRuntimeRpcServer({
     runtime: r.runtime,
-    userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
+    // Under the rig's root so its per-test cleanup removes it.
+    userDataPath: mkdtempSync(join(root, 'teammate-peer-view-'))
   })
   server['loadPairingIdentity']()
   r.runtime.botShareDevices = devices
