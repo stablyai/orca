@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Archive, Check, MessageSquare, Plus, RefreshCw, Users, X } from 'lucide-react-native'
+import { Archive, Check, MessageSquare, Plus, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -31,15 +31,7 @@ export function MobileBotGroupRoomBar({
   createDisabled: boolean
   onNewThread: () => void
 }) {
-  const {
-    threadId,
-    closedThreads,
-    ready: closedThreadsReady,
-    loadFailed: closedThreadsLoadFailed,
-    retry: onRetryClosedThreads,
-    openRoom: onOpenRoom,
-    closeThread: onCloseThread
-  } = threads
+  const { threadId, closedThreads, openRoom: onOpenRoom, closeThread: onCloseThread } = threads
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -191,17 +183,11 @@ export function MobileBotGroupRoomBar({
                       ) : null}
                     </Pressable>
                     <Pressable
-                      style={({ pressed }) => [
-                        styles.closeButton,
-                        pressed && styles.cellPressed,
-                        !closedThreadsReady && styles.cellDisabled
-                      ]}
-                      disabled={!closedThreadsReady}
+                      style={({ pressed }) => [styles.closeButton, pressed && styles.cellPressed]}
                       accessibilityRole="button"
                       accessibilityLabel={t('session.tabsSheet.closeTab', 'Close {{title}}', {
                         title: room.label
                       })}
-                      accessibilityState={{ disabled: !closedThreadsReady }}
                       onPress={() => onCloseThread(roomThreadId)}
                     >
                       <X size={15} color={colors.textMuted} strokeWidth={2.2} />
@@ -210,25 +196,15 @@ export function MobileBotGroupRoomBar({
                 )
               })}
             </ListGroup>
-            {closedRooms.length > 0 || closedThreadsLoadFailed ? (
+            {closedRooms.length > 0 ? (
               <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.laterGroup}>
-                {closedThreadsLoadFailed ? (
-                  <ListRow
-                    title={t('common.retry', 'Retry')}
-                    subtitle={closedThreadsLabel}
-                    leading={<RefreshCw size={16} color={colors.textSecondary} />}
-                    onPress={onRetryClosedThreads}
-                  />
-                ) : null}
-                {closedRooms.length > 0 ? (
-                  <ListRow
-                    title={closedThreadsLabel}
-                    value={String(closedRooms.length)}
-                    leading={<Archive size={16} color={colors.textSecondary} />}
-                    navigates
-                    onPress={() => setListing('closed')}
-                  />
-                ) : null}
+                <ListRow
+                  title={closedThreadsLabel}
+                  value={String(closedRooms.length)}
+                  leading={<Archive size={16} color={colors.textSecondary} />}
+                  navigates
+                  onPress={() => setListing('closed')}
+                />
               </ListGroup>
             ) : null}
           </>

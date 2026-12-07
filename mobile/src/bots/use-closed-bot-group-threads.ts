@@ -8,9 +8,14 @@ import {
   closedBotGroupThreadsStorageKey,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from '../mobile-web-shell/page-storage/page-storage-keys'
-import { useSerializedStoredState } from '../storage/use-serialized-stored-state'
 
 export type ClosedBotGroupThreadsRecord = Record<string, string[]>
+
+export type PendingClosedThreadChange = {
+  scope: string
+  id: string
+  closed: boolean
+}
 
 export function closedBotGroupThreadsScope(executionHost?: ExecutionHostId): string {
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
@@ -40,11 +45,7 @@ export function parseClosedBotGroupThreads(raw: string | null): ClosedBotGroupTh
   } catch {
     return {}
   }
-  if (Array.isArray(parsed)) {
-    const ids = uniqueThreadIds(parsed)
-    return ids.length > 0 ? { [LOCAL_EXECUTION_HOST_ID]: ids } : {}
-  }
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return {}
   }
   const record: ClosedBotGroupThreadsRecord = {}
@@ -93,8 +94,45 @@ export function serializeClosedBotGroupThreads(
   return serialized.length > 0 && serialized.length <= maxChars ? serialized : null
 }
 
-function isUnsupportedHostAreaRead(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('this page may not read that key')
+export function applyClosedThreadChange(
+  record: ClosedBotGroupThreadsRecord,
+  scope: string,
+  id: string,
+  closed: boolean
+): ClosedBotGroupThreadsRecord {
+  const current = record[scope] ?? []
+  const alreadyClosed = current.includes(id)
+  if (closed === alreadyClosed) {
+    return record
+  }
+  const nextIds = closed ? [...current, id] : current.filter((item) => item !== id)
+  const next: ClosedBotGroupThreadsRecord = { ...record }
+  if (nextIds.length === 0) {
+    delete next[scope]
+  } else {
+    next[scope] = nextIds
+  }
+  return next
+}
+
+export function applyPendingClosedThreadChanges(
+  loaded: ClosedBotGroupThreadsRecord,
+  pending: readonly PendingClosedThreadChange[]
+): ClosedBotGroupThreadsRecord {
+  let next = loaded
+  for (const change of pending) {
+    next = applyClosedThreadChange(next, change.scope, change.id, change.closed)
+  }
+  return next
+}
+
+function writeClosedBotGroupThreads(
+  key: string,
+  record: ClosedBotGroupThreadsRecord,
+  scope: string
+): Promise<void> {
+  const serialized = serializeClosedBotGroupThreads(record, scope)
+  return serialized === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, serialized)
 }
 
 export async function clearClosedBotGroupThreads(
@@ -110,15 +148,22 @@ export async function clearClosedBotGroupThreads(
       return
     }
     delete record[scope]
-    const serialized = serializeClosedBotGroupThreads(record, scope)
-    if (serialized === null) {
-      await AsyncStorage.removeItem(key)
-    } else {
-      await AsyncStorage.setItem(key, serialized)
-    }
+    await writeClosedBotGroupThreads(key, record, scope)
   } catch {
     // Best-effort cleanup after deleting a group.
   }
+}
+
+type ClosedThreadsStoreState = {
+  key: string
+  loaded: boolean
+  memoryOnly: boolean
+  record: ClosedBotGroupThreadsRecord
+  pending: PendingClosedThreadChange[]
+}
+
+function emptyStoreState(key: string): ClosedThreadsStoreState {
+  return { key, loaded: false, memoryOnly: false, record: {}, pending: [] }
 }
 
 export function useClosedBotGroupThreads(
@@ -128,69 +173,87 @@ export function useClosedBotGroupThreads(
 ) {
   const key = closedBotGroupThreadsStorageKey(hostId, groupId)
   const scope = closedBotGroupThreadsScope(executionHost)
-  const load = useCallback(async (): Promise<ClosedBotGroupThreadsRecord | null> => {
-    try {
-      const raw = await AsyncStorage.getItem(key)
-      return parseClosedBotGroupThreads(raw)
-    } catch (error) {
-      // Older native shells refuse unknown host-area keys; keep closing working in memory.
-      if (isUnsupportedHostAreaRead(error)) {
-        return {}
-      }
-      return null
-    }
-  }, [key])
-  const save = useCallback(
-    (value: ClosedBotGroupThreadsRecord | null | undefined) => {
-      const serialized = value ? serializeClosedBotGroupThreads(value, scope) : null
-      return serialized === null
-        ? AsyncStorage.removeItem(key)
-        : AsyncStorage.setItem(key, serialized)
+  const [store, setStore] = useState<ClosedThreadsStoreState>(() => emptyStoreState(key))
+  const storeRef = useRef(store)
+  const scopeRef = useRef(scope)
+  scopeRef.current = scope
+  const writeChainRef = useRef<Promise<void>>(Promise.resolve())
+
+  const commitStore = useCallback((next: ClosedThreadsStoreState) => {
+    storeRef.current = next
+    setStore(next)
+  }, [])
+
+  const enqueueWrite = useCallback(
+    (writeKey: string, writeScope: string, nextRecord: ClosedBotGroupThreadsRecord) => {
+      writeChainRef.current = writeChainRef.current
+        .then(() => writeClosedBotGroupThreads(writeKey, nextRecord, writeScope))
+        .catch(() => {
+          // Keep the in-memory state if persistence is unavailable on this shell.
+        })
     },
-    [key, scope]
+    []
   )
-  const { value, setValue, persist, refresh } = useSerializedStoredState<
-    ClosedBotGroupThreadsRecord | null | undefined
-  >(undefined, load, save)
+
   useEffect(() => {
-    setValue(undefined)
-    refresh()
-  }, [refresh, setValue])
+    let cancelled = false
+    if (storeRef.current.key !== key) {
+      commitStore(emptyStoreState(key))
+    }
+    const finishLoad = (loadedRecord: ClosedBotGroupThreadsRecord, memoryOnly: boolean) => {
+      if (cancelled) {
+        return
+      }
+      const pending = storeRef.current.key === key ? storeRef.current.pending : []
+      const merged = applyPendingClosedThreadChanges(loadedRecord, pending)
+      commitStore({ key, loaded: true, memoryOnly, record: merged, pending: [] })
+      if (!memoryOnly && merged !== loadedRecord) {
+        enqueueWrite(key, scopeRef.current, merged)
+      }
+    }
+    void writeChainRef.current
+      .then(() => AsyncStorage.getItem(key))
+      .then(
+        (raw) => finishLoad(parseClosedBotGroupThreads(raw), false),
+        // Any rejected read falls back to an empty memory-only set so saves never overwrite storage.
+        () => finishLoad({}, true)
+      )
+    return () => {
+      cancelled = true
+    }
+  }, [commitStore, enqueueWrite, key])
+
   const setClosed = useCallback(
     (id: string, closed: boolean) => {
-      if (!value) {
+      const prev = storeRef.current.key === key ? storeRef.current : emptyStoreState(key)
+      const nextRecord = applyClosedThreadChange(prev.record, scope, id, closed)
+      if (!prev.loaded) {
+        commitStore({
+          ...prev,
+          record: nextRecord,
+          pending: [...prev.pending, { scope, id, closed }]
+        })
         return
       }
-      const current = value[scope] ?? []
-      const alreadyClosed = current.includes(id)
-      if (closed === alreadyClosed) {
+      if (nextRecord === prev.record) {
         return
       }
-      const nextIds = closed ? [...current, id] : current.filter((item) => item !== id)
-      const next: ClosedBotGroupThreadsRecord = { ...value }
-      if (nextIds.length === 0) {
-        delete next[scope]
-      } else {
-        next[scope] = nextIds
+      commitStore({ ...prev, record: nextRecord })
+      if (!prev.memoryOnly) {
+        enqueueWrite(key, scope, nextRecord)
       }
-      setValue(next)
-      persist(next)
     },
-    [persist, scope, setValue, value]
+    [commitStore, enqueueWrite, key, scope]
   )
-  const retry = useCallback(() => {
-    setValue(undefined)
-    refresh()
-  }, [refresh, setValue])
+
+  const activeStore = store.key === key ? store : emptyStoreState(key)
   const closedThreads = useMemo<ReadonlySet<string>>(
-    () => new Set(value?.[scope] ?? []),
-    [scope, value]
+    () => new Set(activeStore.record[scope] ?? []),
+    [activeStore.record, scope]
   )
   return {
     closedThreads,
-    ready: value !== null && value !== undefined,
-    loadFailed: value === null,
-    retry,
+    ready: activeStore.loaded,
     setClosed
   }
 }
@@ -198,9 +261,6 @@ export function useClosedBotGroupThreads(
 export type MobileBotGroupThreadsState = {
   threadId: string | undefined
   closedThreads: ReadonlySet<string>
-  ready: boolean
-  loadFailed: boolean
-  retry: () => void
   openRoom: (nextThreadId: string | undefined) => void
   closeThread: (id: string) => void
 }
@@ -213,21 +273,16 @@ export function useMobileBotGroupThreads(
   initialThreadId: string | undefined
 ): MobileBotGroupThreadsState {
   const [threadId, setThreadId] = useState<string | undefined>(initialThreadId)
-  const { closedThreads, ready, loadFailed, retry, setClosed } = useClosedBotGroupThreads(
+  const { closedThreads, ready, setClosed } = useClosedBotGroupThreads(
     hostId,
     groupId,
     executionHost
   )
-  const reopenedInitialRef = useRef(false)
   useEffect(() => {
-    if (reopenedInitialRef.current || !ready) {
-      return
+    if (ready && threadId && closedThreads.has(threadId)) {
+      setClosed(threadId, false)
     }
-    reopenedInitialRef.current = true
-    if (initialThreadId && threadId === initialThreadId && closedThreads.has(initialThreadId)) {
-      setClosed(initialThreadId, false)
-    }
-  }, [closedThreads, initialThreadId, ready, setClosed, threadId])
+  }, [closedThreads, ready, setClosed, threadId])
   const openRoom = useCallback(
     (nextThreadId: string | undefined) => {
       if (nextThreadId) {
@@ -239,10 +294,10 @@ export function useMobileBotGroupThreads(
   )
   const closeThread = useCallback(
     (id: string) => {
-      setClosed(id, true)
       setThreadId((current) => (current === id ? undefined : current))
+      setClosed(id, true)
     },
     [setClosed]
   )
-  return { threadId, closedThreads, ready, loadFailed, retry, openRoom, closeThread }
+  return { threadId, closedThreads, openRoom, closeThread }
 }

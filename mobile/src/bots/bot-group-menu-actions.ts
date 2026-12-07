@@ -58,7 +58,7 @@ export function botCreateMenuActions(input: {
 export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
-  closeThread?: { disabled: boolean; onPress: () => void }
+  closeThread?: () => void
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
@@ -78,8 +78,7 @@ export function botGroupMenuActions(input: {
           {
             label: t('bots.groups.closeThread', 'Close thread'),
             icon: X,
-            disabled: closeThread.disabled,
-            onPress: closeThread.onPress
+            onPress: closeThread
           }
         ]
       : []),

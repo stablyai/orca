@@ -344,9 +344,7 @@ export function MobileBotGroupRoom({
             disabled: !connected || startingThread,
             onPress: () => void startThread()
           },
-          closeThread: threads.threadId
-            ? { disabled: !threads.ready, onPress: () => threads.closeThread(threads.threadId!) }
-            : undefined,
+          closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
           onManageMembers: () => setMenu('members'),
           onDelete: group && connected ? () => setMenu('delete') : null
         })}
