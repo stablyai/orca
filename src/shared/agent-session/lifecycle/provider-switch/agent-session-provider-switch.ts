@@ -18,19 +18,6 @@ const MAX_OPTION_KEY_OR_VALUE = 512
 const MAX_OPTIONS_COUNT = 32
 const MAX_DIVIDER_ID_LENGTH = 256
 
-/** A harness switch requested while the current harness still owes work. Applied as soon as the
- *  running turn settles, before the next or queued turn starts. */
-export type AgentSessionPendingProviderSwitch = {
-  provider: StructuredAgentId
-  accountHome: AgentSessionAccountHome
-  options?: Record<string, string>
-  permissionMode?: string
-  fromProvider: StructuredAgentId
-  requestedAt: number
-  /** The claimed queued send this switch belongs to; dropped once that send is no longer owed. */
-  forSubmission?: string
-}
-
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
  *  budgeted conversation context into the new harness until accepted. */
 export type AgentSessionProviderHandoff = {
@@ -51,15 +38,6 @@ export type AgentSessionProviderHandoff = {
   contextRequired: true
 }
 
-/** Public wire summary of a pending harness switch; omits host accountHome paths. */
-export type AgentSessionPendingProviderSwitchSummary = {
-  agent: StructuredAgentId
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-}
-
 /** Structured metadata on an inline harness-switched status row in the journal and transcript. */
 export type AgentSessionHarnessSwitchRow = {
   fromAgent: StructuredAgentId
@@ -68,8 +46,6 @@ export type AgentSessionHarnessSwitchRow = {
 }
 
 export type AgentSessionProviderSwitchFields = {
-  /** Staged target harness while the current harness finishes a running turn. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitch
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
@@ -96,29 +72,6 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
         v.length > 0 &&
         v.length <= MAX_OPTION_KEY_OR_VALUE
     )
-  )
-}
-
-export function isAgentSessionPendingProviderSwitch(
-  pending: unknown
-): pending is AgentSessionPendingProviderSwitch {
-  if (!isProviderSwitchObject(pending)) {
-    return false
-  }
-  return (
-    isStructuredAgentId(pending.provider) &&
-    isAgentSessionAccountHome(pending.accountHome) &&
-    isStructuredAgentId(pending.fromProvider) &&
-    Number.isSafeInteger(pending.requestedAt) &&
-    (pending.options === undefined || isAgentSessionOptions(pending.options)) &&
-    (pending.permissionMode === undefined ||
-      (typeof pending.permissionMode === 'string' &&
-        pending.permissionMode.length > 0 &&
-        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
-    (pending.forSubmission === undefined ||
-      (typeof pending.forSubmission === 'string' &&
-        pending.forSubmission.length > 0 &&
-        pending.forSubmission.length <= MAX_OPTION_KEY_OR_VALUE))
   )
 }
 
@@ -182,48 +135,11 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
-export function pendingProviderSwitchSummary(
-  pending: AgentSessionPendingProviderSwitch | undefined
-): AgentSessionPendingProviderSwitchSummary | undefined {
-  if (!pending) {
-    return undefined
-  }
-  return {
-    agent: pending.provider,
-    ...(pending.options?.model ? { model: pending.options.model } : {}),
-    ...(pending.options?.effort ? { effort: pending.options.effort } : {}),
-    ...(pending.options?.fastMode ? { fastMode: pending.options.fastMode } : {}),
-    ...(pending.options?.serviceTier ? { serviceTier: pending.options.serviceTier } : {})
-  }
-}
-
-export function agentSessionPendingProviderSwitchEqual(
-  a: AgentSessionPendingProviderSwitchSummary | undefined,
-  b: AgentSessionPendingProviderSwitchSummary | undefined
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b) {
-    return false
-  }
-  return (
-    a.agent === b.agent &&
-    a.model === b.model &&
-    a.effort === b.effort &&
-    a.fastMode === b.fastMode &&
-    a.serviceTier === b.serviceTier
-  )
-}
-
 export function hasValidOptionalProviderSwitchFields(record: {
-  pendingProviderSwitch?: unknown
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
 }): boolean {
   return (
-    (record.pendingProviderSwitch === undefined ||
-      isAgentSessionPendingProviderSwitch(record.pendingProviderSwitch)) &&
     (record.providerHandoff === undefined ||
       isAgentSessionProviderHandoff(record.providerHandoff)) &&
     (record.providerSwitchedAtFence === undefined ||

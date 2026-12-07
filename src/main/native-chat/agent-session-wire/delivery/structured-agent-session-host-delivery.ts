@@ -136,8 +136,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
   const switchDeps = { ...input, startFlights, reconcileLeases, openConversation }
-  const { commitPendingProviderSwitch, clearProviderHandoff } =
-    createHostProviderSwitchHooks(switchDeps)
+  const { clearProviderHandoff } = createHostProviderSwitchHooks(switchDeps)
   const switchHooks = createHostSwitchHandoverHooks({
     ...switchDeps,
     wakeDelivery: (id) => void loop.wake(id)
@@ -155,8 +154,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingProviderSwitch(sessionId, { reconcile: true }),
     clearProviderHandoff,
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
@@ -245,10 +242,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)
-    const switched = await commitPendingProviderSwitch(sessionId, { reconcile: true })
     input.clientDelivery.publishRestored(sessionId)
     const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
-    if (!switched && submissions.some(isQueuedAgentJournalSubmission)) {
+    if (submissions.some(isQueuedAgentJournalSubmission)) {
       loop.wake(sessionId)
     }
   }
@@ -257,8 +253,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     serialize: input.serialize,
     deliveryOrder,
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingProviderSwitch(sessionId, { reconcile: true }),
     wakeLoop: (sessionId) => void loop.wake(sessionId)
   })
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
