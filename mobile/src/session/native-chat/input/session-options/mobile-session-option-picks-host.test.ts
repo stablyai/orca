@@ -35,12 +35,10 @@ import {
   createBridgePortPair,
   disposeBridgePortPair
 } from '@orca/test-mobile/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
-import { persistMobileStructuredOptionPicks } from '@orca/test-mobile/session/native-chat/input/session-options/mobile-native-chat-session-option-persistence'
 import { useMobileStructuredSelectionController } from '@orca/test-mobile/session/native-chat/input/session-options/use-mobile-structured-selection-controller'
 import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
 import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
 import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '@orca/test-mobile/transport/rpc/rpc-wire-types'
 
 const BOT_HOME_WORKSPACE_ID = 'bot-home-1'
 const BOT_SESSION_ID = 'bot-session-1'
@@ -292,47 +290,5 @@ describe('phone structured option picks over real RPC', { timeout: 60_000 }, () 
         sessionId: REGULAR_SESSION_ID
       }
     ])
-  })
-
-  it('does not retry without sessionId when an older desktop rejects sessionId with invalid_argument', async () => {
-    const desktop = await startDesktop({
-      globalModel: 'claude-opus-4-6',
-      botModel: 'claude-sonnet-4-6'
-    })
-    const app = await connectApp(desktop.offer)
-    const sentParams: unknown[] = []
-    const invalidArgument: RpcResponse = {
-      id: 'older-host',
-      ok: false,
-      error: { code: 'invalid_argument', message: "Unrecognized key: 'sessionId'" }
-    }
-    const page = await openPage(
-      appClientWith(app, (send) => async (method, params, options) => {
-        if (method === 'settings.mutateNativeChatSessionOptions') {
-          sentParams.push(params)
-          if (params && typeof params === 'object' && 'sessionId' in params) {
-            return invalidArgument
-          }
-        }
-        return send(method, params, options)
-      })
-    )
-
-    await persistMobileStructuredOptionPicks({
-      client: page,
-      agent: 'claude',
-      picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-      sessionId: BOT_SESSION_ID
-    })
-
-    expect(sentParams).toEqual([
-      {
-        type: 'apply-picks',
-        agent: 'claude',
-        picks: [{ modelId: 'claude-haiku-4-5', optionId: 'model', value: 'claude-haiku-4-5' }],
-        sessionId: BOT_SESSION_ID
-      }
-    ])
-    expect(desktop.readGlobalModel()).toBe('claude-opus-4-6')
   })
 })

@@ -9,7 +9,7 @@ export function writeMobileNativeChatSessionOptions(
   client: RpcClient,
   mutation: NativeChatSessionOptionSettingsMutation
 ): Promise<void> {
-  if (mutation.type !== 'apply-picks' || !mutation.sessionId) {
+  if (mutation.type !== 'apply-picks' || !mutation.sessionId?.trim()) {
     return Promise.resolve()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
@@ -27,14 +27,14 @@ export function persistMobileStructuredOptionPicks(args: {
   sessionId?: string | null
 }): Promise<void> {
   const { agent, client, picks, sessionId } = args
-  const normalizedSessionId = sessionId?.trim() || undefined
-  if (!client || picks.length === 0 || !normalizedSessionId) {
+  if (!client || picks.length === 0) {
     return Promise.resolve()
   }
+  const normalizedSessionId = sessionId?.trim() || undefined
   return writeMobileNativeChatSessionOptions(client, {
     type: 'apply-picks',
     agent,
     picks: [...picks],
-    sessionId: normalizedSessionId
+    ...(normalizedSessionId ? { sessionId: normalizedSessionId } : {})
   })
 }
