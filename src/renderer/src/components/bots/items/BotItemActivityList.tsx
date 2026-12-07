@@ -30,6 +30,7 @@ import {
 } from './BotItemActivityCard'
 import { BOT_ITEM_ACTOR, BOT_ITEM_EVENT_BODY, BotItemEventCard } from './BotItemEventCard'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import { botItemQuotedLine } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
 import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
@@ -295,8 +296,17 @@ export function BotItemActivityList({
                     (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
             )
           const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+          const quoted = intent
+            ? botItemQuotedLine(
+                intent.shape,
+                event,
+                intent.answers.flatMap((words, index) => (words ? [index] : []))
+              )
+            : undefined
           const replyRaw = intent
-            ? intent.shape.decisions[intent.answers.findLastIndex(Boolean)]?.question
+            ? quoted !== undefined
+              ? intent.shape.decisions[quoted]?.question
+              : undefined
             : ask?.kind === 'comment' && typeof ask.event.data.text === 'string'
               ? ask.event.data.text
               : undefined
@@ -314,7 +324,7 @@ export function BotItemActivityList({
                 ...(beside !== null ? { beside } : {}),
                 ...(replyTo ? { replyTo } : {})
               }}
-              onJump={jump}
+              onJump={ask ? jump : undefined}
               failed={
                 failed
                   ? {

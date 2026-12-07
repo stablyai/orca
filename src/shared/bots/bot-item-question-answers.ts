@@ -200,7 +200,7 @@ export function botItemQuestionPairing(
       answers[line] = event
       byOrder[line] = guessed
     }
-    const quoted = quotedLine(shape, event, lines)
+    const quoted = botItemQuotedLine(shape, event, lines)
     if (quoted !== undefined) {
       replies.set(event.id, { questionId: open.id, decision: shape.decisions[quoted]! })
     }
@@ -229,7 +229,7 @@ function skipsRest(open: OpenAsk, reply: BotItemEvent): boolean {
 
 /** The line a reply quotes: the one its image is on, else the last it answers (answers held for
  *  earlier lines post ahead of the one just given). */
-function quotedLine(
+export function botItemQuotedLine(
   shape: BotItemQuestionShape,
   reply: BotItemEvent,
   lines: readonly number[]
