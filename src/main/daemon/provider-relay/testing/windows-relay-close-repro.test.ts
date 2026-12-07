@@ -571,4 +571,63 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     expect(host.list([relayId]).relays).toEqual([])
     await host.dispose()
   })
+
+  it('never proves exit after pre-kill expansion fails before terminating the Windows job', async () => {
+    const { host, relayId } = await spawnRelay()
+    const inJobChild = { pid: 9_007, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
+    const breakawayGrandchild = {
+      pid: 9_008,
+      ppid: inJobChild.pid,
+      name: 'node.exe',
+      creationTimeMs: 1_005
+    }
+    osBoundary.taskkill = () => {
+      // Expansion read fails transiently, then later reads only see the orphaned breakaway grandchild.
+      osBoundary.processTable = [SELF, inJobChild, breakawayGrandchild]
+      osBoundary.tableUnreadable = true
+      return false
+    }
+    osBoundary.onTerminateJob = () => {
+      osBoundary.processTable = [SELF, breakawayGrandchild]
+      osBoundary.tableUnreadable = false
+    }
+
+    expect(await forceClose(host, relayId)).toBe(false)
+    expect(osBoundary.terminatedJobs).toBe(1)
+    // Subsequent retries still cannot recover the lost parent chain and must stay unproven.
+    expect(await host.close(relayId, undefined)).toBe(false)
+    expect(host.list([relayId]).relays[0]).toMatchObject({
+      treeCloseUnproven: true,
+      treeCloseRetryable: true
+    })
+    await host.dispose()
+  })
+
+  it('observes an exited root’s in-job child before terminating the job so its breakaway grandchild stays visible', async () => {
+    const { host, relayId } = await spawnRelay()
+    const inJobChild = { pid: 9_009, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
+    const breakawayGrandchild = {
+      pid: 9_010,
+      ppid: inJobChild.pid,
+      name: 'node.exe',
+      creationTimeMs: 1_005
+    }
+    osBoundary.taskkill = () => {
+      // ROOT already exited during taskkill; inJobChild stays in the job until terminateJob runs.
+      osBoundary.processTable = [SELF, inJobChild, breakawayGrandchild]
+      return false
+    }
+    osBoundary.onTerminateJob = () => {
+      osBoundary.processTable = [SELF, breakawayGrandchild]
+    }
+
+    expect(await forceClose(host, relayId)).toBe(false)
+    expect(osBoundary.terminated).toEqual([])
+    expect(osBoundary.terminatedJobs).toBe(1)
+
+    osBoundary.processTable = [SELF]
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(host.list([relayId]).relays).toEqual([])
+    await host.dispose()
+  })
 })
