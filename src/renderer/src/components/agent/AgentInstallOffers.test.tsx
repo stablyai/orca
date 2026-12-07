@@ -1,0 +1,258 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { ManagedRuntimeInstallObservation } from '@/runtime/hosts/installation/use-managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { Bot } from '../../../../shared/bot-types'
+import { AgentInstallOffers } from './AgentInstallOffers'
+import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import { BotNewChatMenuItems } from '../bots/BotNewChatMenuItems'
+
+const mockUseManagedRuntimeInstall =
+  vi.fn<(target: unknown, agent: string, shown: boolean) => ManagedRuntimeInstallObservation>()
+const mockInstallManagedRuntime = vi.fn<(...args: unknown[]) => Promise<void>>(async () => {})
+
+vi.mock('@/runtime/hosts/installation/use-managed-runtime-install', () => ({
+  useManagedRuntimeInstall: (target: unknown, agent: string, shown: boolean) =>
+    mockUseManagedRuntimeInstall(target, agent, shown)
+}))
+
+vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
+  installManagedRuntime: (...args: unknown[]) => mockInstallManagedRuntime(...args),
+  cancelManagedRuntimeInstall: vi.fn(async () => {}),
+  removeManagedRuntime: vi.fn(async () => {})
+}))
+
+vi.mock('../bots/use-bot-new-chat-launch', () => ({
+  useBotNewChatLaunch: () => ({
+    startSideChat: vi.fn(),
+    newHomeChat: vi.fn()
+  })
+}))
+
+const activeObservation = (agent: string): ManagedRuntimeInstallObservation => {
+  const state: ManagedRuntimeInstallState = {
+    agent,
+    revision: 1,
+    available: true,
+    version: '1.0.0',
+    downloadBytes: 12_000_000,
+    installedVersion: null,
+    installedCurrent: false,
+    canRemove: false,
+    source: null,
+    operation: null
+  }
+  return {
+    kind: 'active',
+    subject: { target: { kind: 'local' }, runtimeId: null, agent },
+    snapshot: { kind: 'known', state },
+    removable: false
+  }
+}
+
+beforeEach(() => {
+  mockUseManagedRuntimeInstall.mockReset()
+  mockInstallManagedRuntime.mockReset()
+  mockInstallManagedRuntime.mockResolvedValue(undefined)
+  mockUseManagedRuntimeInstall.mockReturnValue({ kind: 'inactive' })
+})
+
+afterEach(cleanup)
+
+it('offers one-click managed install for Claude and Codex without closing the menu, excluding disabled agents', async () => {
+  mockUseManagedRuntimeInstall.mockImplementation((_target, agent, shown) =>
+    shown ? activeObservation(agent) : { kind: 'inactive' }
+  )
+  const onOpenChange = vi.fn()
+  const onOpenSettings = vi.fn()
+  render(
+    <DropdownMenu open onOpenChange={onOpenChange} modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <AgentInstallOffers
+          disabledAgents={['codex']}
+          leadingChoices={[{ id: 'blank', label: 'Blank Terminal', onSelect: vi.fn() }]}
+          onOpenAgentSettings={onOpenSettings}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('Blank Terminal')).toBeTruthy()
+  expect(screen.getByText('Claude')).toBeTruthy()
+  expect(screen.queryByText('Codex')).toBeNull()
+  expect(screen.getByText('Agent settings…')).toBeTruthy()
+
+  const installBtn = screen.getByRole('button', { name: 'Install' })
+  await act(async () => {
+    fireEvent.click(installBtn)
+  })
+  expect(mockInstallManagedRuntime).toHaveBeenCalledTimes(1)
+  expect(onOpenChange).not.toHaveBeenCalledWith(false)
+})
+
+it('falls back to chat setup rows when managed runtime is inactive and omits dead rows on SSH/unsupported hosts', () => {
+  const runLaunch = vi.fn()
+  const { rerender } = render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <AgentInstallOffers
+          model={{
+            state: 'settled',
+            rows: [{ kind: 'chat', agent: 'claude', setup: true }],
+            detection: {
+              detectedIds: [],
+              isLoading: false,
+              detectionFailed: false,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              refresh: async () => []
+            }
+          }}
+          runLaunch={runLaunch}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('Claude')).toBeTruthy()
+  expect(screen.queryByText('Codex')).toBeNull()
+
+  rerender(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <AgentInstallOffers
+          hostTarget={null}
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: [],
+              isLoading: false,
+              detectionFailed: false,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              refresh: async () => []
+            }
+          }}
+          runLaunch={runLaunch}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('No agents detected')).toBeTruthy()
+  expect(screen.queryByText('Claude')).toBeNull()
+  expect(screen.queryByText('Codex')).toBeNull()
+})
+
+it('hides uninstalled rail tabs, falls back initial pane to first ready agent, and keeps Agent settings visible', async () => {
+  const makeEntry = (
+    agent: 'claude' | 'codex' | 'cline',
+    label: string,
+    row: AgentPickerEntry['rows'][number]
+  ): AgentPickerEntry => ({
+    agent,
+    label,
+    rows: [row],
+    surfaces: row.kind === 'chat-unavailable' ? [] : ['chat'],
+    defaultSurface: 'chat',
+    terminal: {},
+    structured: {},
+    catalog: { origin: 'probe', fetchedAt: 1, models: [] },
+    catalogRead: 'settled'
+  })
+  const entries = [
+    makeEntry('claude', 'Claude', {
+      kind: 'chat-unavailable',
+      agent: 'claude',
+      reason: 'not-installed'
+    }),
+    makeEntry('codex', 'Codex', { kind: 'chat', agent: 'codex' }),
+    makeEntry('cline', 'Cline', { kind: 'chat', agent: 'cline', setup: true })
+  ]
+  const onOpenAgentSettings = vi.fn()
+  render(
+    <TooltipProvider>
+      <DropdownMenu open modal={false}>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <AgentLaunchPickerDropdown
+            entries={entries}
+            agent="claude"
+            draftScope={{}}
+            onPaneChange={vi.fn()}
+            onPick={vi.fn()}
+            onClose={vi.fn()}
+            onOpenAgentSettings={onOpenAgentSettings}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+
+  const tabs = screen.getAllByRole('tab')
+  expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Codex'])
+  expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByText('Agent settings…')).toBeTruthy()
+
+  const input = document.querySelector<HTMLInputElement>('[cmdk-input]')!
+  await act(async () => {
+    fireEvent.change(input, { target: { value: 'Cline' } })
+  })
+  expect(screen.getByRole('option', { name: /Cline/ })).toBeTruthy()
+})
+
+it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offered agents are ready', () => {
+  mockUseManagedRuntimeInstall.mockImplementation((_target, agent, shown) =>
+    shown ? activeObservation(agent) : { kind: 'inactive' }
+  )
+  const bot: Bot = {
+    id: 'helper',
+    name: 'Helper',
+    hostId: 'local',
+    folder: 'helper',
+    folderWorkspaceId: 'fw-helper',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: 'helper-chat',
+    createdAt: 0,
+    updatedAt: 0
+  }
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <BotNewChatMenuItems
+          bot={bot}
+          offers={{
+            agents: [{ agent: 'claude', unavailable: 'not-installed' }],
+            workspaceTabs: 'all'
+          }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('New Home Chat')).toBeTruthy()
+  expect(screen.queryByText('Side chats with Helper')).toBeNull()
+  expect(screen.getByText('Claude')).toBeTruthy()
+  expect(screen.getByText('Codex')).toBeTruthy()
+})

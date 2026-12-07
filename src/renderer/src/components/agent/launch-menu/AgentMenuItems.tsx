@@ -1,6 +1,8 @@
 import { terminalPendingReason } from './new-tab-agent-menu-model'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SubscribedAgentLaunchPickerMenu } from '@/components/agent/AgentLaunchPickerMenu'
+import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
+import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import React from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -94,9 +96,11 @@ export function ProjectedAgentMenuItems({
     detection: { detectedIds, detectionFailed, needsServerUpdate }
   } = model
   const defaultAgent = 'defaultTuiAgent' in model ? model.defaultTuiAgent : desktopDefaultAgent
+  const detectionError = detectedIds === null && (detectionFailed || needsServerUpdate)
+  const zeroReady = !detectionError && isAgentMenuZeroReady(model)
   return (
     <>
-      {(detectedIds === null && (detectionFailed || needsServerUpdate)) || rows.length === 0 ? (
+      {detectionError || (!zeroReady && rows.length === 0) ? (
         <DropdownMenuItem variant="launch" disabled>
           <span className="font-normal text-muted-foreground">
             {needsServerUpdate
@@ -124,6 +128,8 @@ export function ProjectedAgentMenuItems({
           onSelectAgent={onSelectPickerAgent}
           hideSearch={hidePickerSearch}
         />
+      ) : zeroReady ? (
+        <AgentInstallOffers model={model} runLaunch={runLaunch} hideAgentSettings />
       ) : (
         rows.map((row, index) => {
           const { agent } = row

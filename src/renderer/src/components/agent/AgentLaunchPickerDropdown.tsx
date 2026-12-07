@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchSurfaceButtons } from './AgentLaunchSetupFooter'
+import { AgentLaunchOpenAs } from './AgentLaunchSetupFooter'
+import { AgentSettingsMenuItem } from './AgentSettingsMenuItem'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -17,14 +18,14 @@ import {
 import { AgentPickerChoiceRows, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
 import { useRetiredAgentPickerDrafts } from './AgentLaunchPickerMenu'
-import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { agentMenuRowReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
-  agentPickerButtonOrder,
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerDraftOwner,
@@ -70,6 +71,7 @@ type AgentLaunchPickerDropdownProps = {
   variant?: AgentPickerRailVariant
   /** A row under the setup. */
   footer?: ReactNode
+  onOpenAgentSettings?: () => void
 }
 
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
@@ -91,9 +93,16 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [switched, setSwitched] = useState(false)
   const [searching, setSearching] = useState(() => Boolean(props.initialQuery?.trim()))
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
+  const hasReady = entries.some((entry) => entry.rows.some(agentMenuRowReady))
+  const readyForInitial = (entry: AgentPickerEntry | undefined) =>
+    Boolean(entry && (!hasReady || entry.rows.some(agentMenuRowReady)))
+  const paneCandidate = entries.find((entry) => entry.agent === paneAgent)
+  const agentCandidate = entries.find((entry) => entry.agent === agent)
   const pane =
-    entries.find((entry) => entry.agent === paneAgent) ??
-    entries.find((entry) => entry.agent === agent) ??
+    (switched ? paneCandidate : undefined) ??
+    (readyForInitial(paneCandidate) ? paneCandidate : undefined) ??
+    (readyForInitial(agentCandidate) ? agentCandidate : undefined) ??
+    entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
   const showPane = (next: Agent) => {
@@ -121,8 +130,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
+  const listedEntries = listAgentPickerEntries(entries, '', pane.agent)
+  const railEntries = searching
+    ? entries.filter(
+        (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
+      )
+    : listedEntries
   const rail: AgentPickerAgentRailProps = {
-    entries,
+    entries: railEntries,
     pane: terminalPane ? null : pane.agent,
     blankTerminal,
     defaultAgent: props.defaultAgent,
@@ -208,6 +223,11 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         />
       )}
       {props.footer}
+      {props.onOpenAgentSettings ? (
+        <div className="shrink-0 border-t border-border p-1">
+          <AgentSettingsMenuItem onSelect={props.onOpenAgentSettings} />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -348,7 +368,7 @@ function AgentLaunchPickerPane({
         onPickAgent: pickAgent,
         choices,
         searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])],
-        onMatches: variant === 'switcher' ? onSearchMatches : undefined
+        onMatches: onSearchMatches
       }}
       onDraftChange={(draft, edit) => {
         // Same as chats clears the permission through a choice edit, so a changed one counts too.
@@ -375,57 +395,5 @@ function AgentLaunchPickerPane({
         />
       )}
     </AgentLaunchSetupPanel>
-  )
-}
-
-/** Open as chat or terminal: each takes the pane's setup and closes, like the launch buttons. */
-function AgentLaunchOpenAs({
-  entry,
-  disabled,
-  onChoose
-}: {
-  entry: AgentPickerEntry
-  disabled?: boolean
-  onChoose: (surface: AgentPickerSurface) => void
-}) {
-  const t = useTranslate()
-  const order = agentPickerButtonOrder(entry)
-  if (!order.length) {
-    return null
-  }
-  const unavailable = entry.rows.find((row) => row.kind === 'chat-unavailable')
-  // Why this place refuses a chat the agent has; a disabled button can't show it on hover.
-  const chatRefused =
-    !entry.surfaces.includes('chat') && unavailable?.kind === 'chat-unavailable'
-      ? chatUnavailableLabel(unavailable.reason, t)
-      : undefined
-  const reasons: Partial<Record<AgentPickerSurface, string>> = {
-    chat: entry.surfaces.includes('chat')
-      ? undefined
-      : (chatRefused ?? t('agentPicker.noChat', 'No chat for {{agent}}', { agent: entry.label })),
-    terminal: entry.surfaces.includes('terminal')
-      ? undefined
-      : t('agentPicker.noTerminal', 'No terminal for {{agent}}', { agent: entry.label })
-  }
-  // A surface the agent lacks stays as a disabled button that says why.
-  const missing = (['chat', 'terminal'] as const).filter((surface) => !order.includes(surface))
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center">
-        <AgentLaunchSurfaceButtons
-          entry={entry}
-          surfaces={[...missing, ...order]}
-          verb="open"
-          disabled={disabled}
-          unavailable={reasons}
-          primary={entry.defaultSurface}
-          onSelect={onChoose}
-        />
-        {entrySetupLabel(entry, t) ? (
-          <span className="ml-auto text-xs text-muted-foreground">{entrySetupLabel(entry, t)}</span>
-        ) : null}
-      </div>
-      {chatRefused ? <p className="text-xs text-muted-foreground">{chatRefused}</p> : null}
-    </div>
   )
 }

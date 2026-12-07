@@ -12,14 +12,14 @@ import {
   type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Terminal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger
+  DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { useAppStore } from '@/store'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,10 @@ import type { NewTabAgentMenuModel } from './launch-menu/new-tab-agent-menu-mode
 import { useAgentPickerDraftScope } from './AgentLaunchSetupButton'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
-import { AgentLaunchPickerTriggerLabel } from './AgentLaunchPickerTriggerLabel'
+import { AgentInstallOffers } from './AgentInstallOffers'
+import { AgentSettingsMenuItem } from './AgentSettingsMenuItem'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
 import { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
@@ -87,6 +90,7 @@ export const AgentLaunchPicker = memo(
     onSetDefault,
     launchDefaults,
     launchDefaultsContainer,
+    onOpenAgentSettings,
     onPick
   }: {
     model: NewTabAgentMenuModel
@@ -129,6 +133,7 @@ export const AgentLaunchPicker = memo(
     launchDefaults?: boolean
     /** Renders those fields here instead, e.g. full width under a narrow picker column. */
     launchDefaultsContainer?: HTMLElement | null
+    onOpenAgentSettings?: () => void
     onPick: (
       agent: AgentPickerEntry['agent'],
       draft?: AgentPickerDraft,
@@ -257,7 +262,18 @@ export const AgentLaunchPicker = memo(
     const shownLabel = triggerLabel ?? agentLabel
     const triggerName = shownLabel === selectLabel ? selectLabel : `${selectLabel}, ${shownLabel}`
     const close = useCallback(() => setOpen(false), [setOpen])
-    const tabbed = model.state === 'settled' && !setupDisabled
+    const openSettings = useCallback(() => {
+      close()
+      if (onOpenAgentSettings) {
+        onOpenAgentSettings()
+        return
+      }
+      const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
+      openSettingsTarget({ pane: 'agents', repoId: null })
+      openSettingsPage()
+    }, [close, onOpenAgentSettings])
+    const zeroReady = isAgentMenuZeroReady(model) && !initialQuery.trim()
+    const tabbed = model.state === 'settled' && !setupDisabled && !zeroReady
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
@@ -280,52 +296,23 @@ export const AgentLaunchPicker = memo(
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={trigger}
-              type="button"
-              data-agent-launch-picker-trigger="true"
-              // Why: the name carries the shown choice, as screen readers and voice control read it.
-              aria-label={inline ? undefined : triggerName}
-              variant="outline"
-              size={inline ? 'xs' : 'default'}
-              className={inline ? 'min-w-0 max-w-full' : 'w-full min-w-0'}
-              disabled={disabled || model.state !== 'settled'}
-              onKeyDown={(event) => {
-                if (open) {
-                  return
-                }
-                if (event.key === 'Enter' && onTriggerEnter) {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  onTriggerEnter()
-                  return
-                }
-                if (
-                  model.state === 'settled' &&
-                  !event.metaKey &&
-                  !event.ctrlKey &&
-                  !event.altKey &&
-                  event.key.length === 1 &&
-                  /\S/.test(event.key)
-                ) {
-                  event.preventDefault()
-                  setInitialQuery(event.key)
-                  setOpen(true)
-                }
-              }}
-            >
-              <AgentLaunchPickerTriggerLabel
-                icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
-                label={shownLabel}
-                detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
-                muted={Boolean(triggerIcon)}
-              />
-              <ChevronDown
-                className={inline ? 'size-3 opacity-60' : 'size-3.5 text-muted-foreground'}
-              />
-            </Button>
-          </DropdownMenuTrigger>
+          <AgentLaunchPickerTrigger
+            triggerRef={trigger}
+            inline={inline}
+            triggerName={triggerName}
+            disabled={disabled}
+            open={open}
+            settled={model.state === 'settled'}
+            icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
+            label={shownLabel}
+            detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
+            muted={Boolean(triggerIcon)}
+            onTriggerEnter={onTriggerEnter}
+            onTypeahead={(key) => {
+              setInitialQuery(key)
+              setOpen(true)
+            }}
+          />
           <DropdownMenuContent
             portalContainer={portalContainer}
             align={inline ? 'end' : 'start'}
@@ -356,7 +343,18 @@ export const AgentLaunchPicker = memo(
                 : 'min-w-64'
             }
           >
-            {tabbed ? (
+            {zeroReady ? (
+              <AgentInstallOffers
+                model={model}
+                entries={entries}
+                runLaunch={runLaunch}
+                leadingChoices={[
+                  ...(blankTerminal ? [closing(blankTerminal)] : []),
+                  ...(choices?.map(closing) ?? [])
+                ]}
+                onOpenAgentSettings={openSettings}
+              />
+            ) : tabbed ? (
               <AgentLaunchPickerDropdown
                 entries={entries}
                 agent={agent}
@@ -372,28 +370,33 @@ export const AgentLaunchPicker = memo(
                 onPaneChange={selectAgent}
                 onPick={pick}
                 onClose={close}
+                onOpenAgentSettings={openSettings}
                 choices={choices?.map(closing)}
                 blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
               />
             ) : model.state === 'settled' ? (
-              <AgentLaunchPickerMenu
-                draftScope={draftScope ?? ownDraftScope}
-                model={model}
-                entries={entries}
-                initialQuery={initialQuery}
-                searchInputRef={setSearchInput}
-                choices={choices}
-                onSelectBlankTerminal={onSelectBlankTerminal}
-                value={value}
-                draftForEntry={draftForEntry}
-                mode="select"
-                disabled={disabled}
-                setupDisabled
-                onSelectAgent={selectAgent}
-                defaultAgent={defaultAgent}
-                onSetDefault={onSetDefault}
-                runLaunch={runLaunch}
-              />
+              <>
+                <AgentLaunchPickerMenu
+                  draftScope={draftScope ?? ownDraftScope}
+                  model={model}
+                  entries={entries}
+                  initialQuery={initialQuery}
+                  searchInputRef={setSearchInput}
+                  choices={choices}
+                  onSelectBlankTerminal={onSelectBlankTerminal}
+                  value={value}
+                  draftForEntry={draftForEntry}
+                  mode="select"
+                  disabled={disabled}
+                  setupDisabled
+                  onSelectAgent={selectAgent}
+                  defaultAgent={defaultAgent}
+                  onSetDefault={onSetDefault}
+                  runLaunch={runLaunch}
+                />
+                <DropdownMenuSeparator />
+                <AgentSettingsMenuItem onSelect={openSettings} />
+              </>
             ) : (
               <DropdownMenuItem disabled>{selectLabel}</DropdownMenuItem>
             )}
