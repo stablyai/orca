@@ -24,7 +24,7 @@ import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { WindowMarkerLine } from '@/components/window-ownership/WindowMarkerBadge'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getWorkspaceMarkerWindowKey,
@@ -83,9 +83,7 @@ export function BotGroupRow({
         />
       }
       name={group.name}
-      windowBadge={
-        windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
-      }
+      windowBadge={null}
       windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
       hostId={group.hostId ?? LOCAL_EXECUTION_HOST_ID}
@@ -113,8 +111,14 @@ export function BotGroupRow({
           throw new Error(botErrorMessage(error))
         }
       }}
-      age={botRowLineAge(line, now, intlLocale)}
-      line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
+      age={windowMarkerKey ? null : botRowLineAge(line, now, intlLocale)}
+      line={
+        windowMarkerKey ? (
+          <WindowMarkerLine windowKey={windowMarkerKey} />
+        ) : (
+          <BotRowLineView line={line} unread={home.isUnread} now={now} />
+        )
+      }
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}
