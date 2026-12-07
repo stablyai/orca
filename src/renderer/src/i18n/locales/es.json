@@ -3416,8 +3416,7 @@
         "workspaceSection": "Espacio de trabajo",
         "noWorkspaceYet": "Ninguno todavía",
         "issueDescriptionLabel": "Descripción del issue",
-        "namedUserUpdatedIssue": "{{name}} actualizó el issue · {{time}}",
-        "someoneUpdatedIssue": "Alguien actualizó el issue · {{time}}"
+        "issueUpdated": "Actualizado {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Iniciar espacio de trabajo",

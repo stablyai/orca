@@ -3342,8 +3342,7 @@
         "workspaceSection": "工作区",
         "noWorkspaceYet": "暂无",
         "issueDescriptionLabel": "议题描述",
-        "namedUserUpdatedIssue": "{{name}} 更新了议题 · {{time}}",
-        "someoneUpdatedIssue": "有人更新了议题 · {{time}}"
+        "issueUpdated": "更新于 {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "启动工作区",
