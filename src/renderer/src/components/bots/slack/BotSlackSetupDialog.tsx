@@ -92,7 +92,7 @@ function BotSlackSetupFlow({
         }
       }}
       onBeforeOpen={(destination, opening, cancel) => {
-        if (destination === 'local' && !bot.hostId.startsWith('runtime:')) {
+        if (destination === 'local') {
           return tokenBrowser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}

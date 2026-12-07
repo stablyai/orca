@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
@@ -30,19 +31,20 @@ export function useBotHostLabel(hostId: ExecutionHostId): string | null {
  * The computer a bot runs on, by name; null only when that is this computer. A paired web window's
  * own bots run on its one server, so they take its name.
  */
+export function selectBotComputerLabel(state: AppState, hostId: ExecutionHostId): string | null {
+  if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return selectExecutionHostDisplayLabel(state, hostId)
+  }
+  if (!isPairedWebClientWindow()) {
+    return null
+  }
+  const server = state.runtimeEnvironments?.length === 1 ? state.runtimeEnvironments[0] : null
+  return server ? selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(server.id)) : null
+}
+
+/** {@link selectBotComputerLabel} for `hostId`. */
 export function useBotComputerLabel(hostId: ExecutionHostId): string | null {
-  return useAppStore((state) => {
-    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return selectExecutionHostDisplayLabel(state, hostId)
-    }
-    if (!isPairedWebClientWindow()) {
-      return null
-    }
-    const server = state.runtimeEnvironments?.length === 1 ? state.runtimeEnvironments[0] : null
-    return server
-      ? selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(server.id))
-      : null
-  })
+  return useAppStore((state) => selectBotComputerLabel(state, hostId))
 }
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()

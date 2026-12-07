@@ -37,7 +37,12 @@ export function rewriteRelayedPhoneRequest(
 // Servers expose client-placed tabs only with this capability; mobile scope still cannot host them.
 // The passthrough socket inflates compressed v2 frames before rewriting, so the server->desktop hop stays compressed.
 // Strip rpc.staged-reply.v1: MobileDesktopRelay does not route rpc.readStagedReply back to execution servers.
-export function relayedPhoneCapabilities(capabilities: readonly string[]): readonly string[] {
+// A relayed desktop/web client keeps exactly what it declares: the desktop app hosts client-placed
+// pages itself, and a browser tab cannot, so the relay never claims hosting on its behalf.
+export function relayedPhoneCapabilities(
+  capabilities: readonly string[],
+  addBrowserClientHost = true
+): readonly string[] {
   const withoutStagedReply = capabilities.filter(
     (capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
   )
@@ -46,7 +51,7 @@ export function relayedPhoneCapabilities(capabilities: readonly string[]): reado
     : withoutStagedReply.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
       ? withoutStagedReply
       : [...withoutStagedReply, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
-  return withCompression.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
+  return !addBrowserClientHost || withCompression.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
     ? withCompression
     : [...withCompression, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]
 }

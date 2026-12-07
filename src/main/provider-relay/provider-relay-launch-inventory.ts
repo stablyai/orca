@@ -14,7 +14,10 @@ export {
   providerRelayListedIdleStopped
 } from './provider-relay-instance-listing'
 export { providerRelayChatsIdleStoppedThisRun } from './provider-relay-listing-cleanup'
-export { lookupProviderRelayInstance } from './provider-relay-targeted-lookup'
+export {
+  invalidateProviderRelayLookup,
+  lookupProviderRelayInstance
+} from './provider-relay-targeted-lookup'
 import {
   providerRelayRunAskCurrent,
   providerRelayRunAskUnfenced,
@@ -22,6 +25,7 @@ import {
 } from './provider-relay-run-verdicts'
 export {
   beginProviderRelayRunAsk,
+  fenceOlderProviderRelayRunPlacements,
   forgetIdleProviderRelayRunVerdict,
   forgetProviderRelayRunVerdict,
   noteProviderRelayRunVerdict,
@@ -110,7 +114,8 @@ export async function placeKeptProviderRelay(
 /** Linux only (where identity probes read it back); elsewhere the start time proves identity. */
 export function keptProviderRelaySpawnToken(chatKey: string): string | null {
   const relay = listed.get(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? (spawnTokens.get(chatKey) ?? null)
     : null
 }
@@ -188,7 +193,8 @@ export function forgetKeptProviderRelay(chatKey: string, relay: KeptProviderRela
 /** The pid of the chat's attachable kept agent, until this app reattaches it. */
 export function keptRunningProviderRelayPid(chatKey: string): number | null {
   const relay = keptProviderRelay(chatKey)
-  return relay && keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+  return relay &&
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
     ? relay.info.pid
     : null
 }

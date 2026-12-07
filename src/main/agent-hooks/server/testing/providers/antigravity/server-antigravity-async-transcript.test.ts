@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../../agent-hook-server'
+import type { AgentHookRelayEnvelope } from '../../../../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { RelayAgentHookServer } from '../../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { buildBody, PANE, postHookEvent, recentTs } from '../../server.test-fixtures'
 
@@ -337,6 +338,206 @@ it('handles Antigravity hooks in RelayAgentHookServer without sync fs calls on t
   } finally {
     relay.stop()
   }
+})
+
+it('preserves Antigravity Stop reply preview on RelayAgentHookServer even when a newer row arrives immediately after Stop', async () => {
+  const forwarded: AgentHookRelayEnvelope[] = []
+  const relay = new RelayAgentHookServer({
+    endpointDir: join(root, 'relay-endpoint-immediate'),
+    forward: (event) => forwarded.push(event)
+  })
+  await relay.start({ publishEndpoint: false })
+  try {
+    const coords = relay.getCoordinates()
+    const postRelay = (hookEventName: string, payload: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${coords.port}/hook/antigravity`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': coords.token
+        },
+        body: JSON.stringify(buildBody(payload, { hookEventName, env: 'remote' }))
+      })
+
+    expect(
+      (
+        await postRelay('PreInvocation', {
+          conversationId: 'conv-relay-fast',
+          transcriptPath: rootTranscript
+        })
+      ).status
+    ).toBe(204)
+    expect(
+      (
+        await postRelay('Stop', {
+          conversationId: 'conv-relay-fast',
+          transcriptPath: rootTranscript,
+          fullyIdle: true,
+          terminationReason: 'NO_TOOL_CALL'
+        })
+      ).status
+    ).toBe(204)
+    // A newer turn arriving immediately must not have caused the already-forwarded Stop row to drop its reply preview.
+    expect(
+      (
+        await postRelay('PreInvocation', {
+          conversationId: 'conv-relay-fast',
+          lastUserInput: 'Next turn',
+          transcriptPath: rootTranscript
+        })
+      ).status
+    ).toBe(204)
+
+    const doneEvents = forwarded.filter((entry) => entry.payload?.state === 'done')
+    expect(doneEvents).toHaveLength(1)
+    expect(doneEvents[0]?.payload?.lastAssistantMessage).toBe('Done fixing hooks.')
+    expect(probe.syncCalls).toEqual([])
+  } finally {
+    relay.stop()
+  }
+})
+
+it('attaches late-flushed Antigravity Stop reply on RelayAgentHookServer even after a same-Stop restatement', async () => {
+  const lateTranscript = join(transcriptsDir, 'late_reply_transcript_full.jsonl')
+  writeFileSync(
+    lateTranscript,
+    `${JSON.stringify({
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      content: '<USER_REQUEST>Late flush prompt</USER_REQUEST>'
+    })}\n`
+  )
+  let resolveRootEvidence!: (verdict: 'root') => void
+  const rootEvidencePromise = new Promise<'root'>((resolve) => {
+    resolveRootEvidence = resolve
+  })
+  const forwarded: AgentHookRelayEnvelope[] = []
+  let armedReplyHold = false
+  const relay = new RelayAgentHookServer({
+    endpointDir: join(root, 'relay-endpoint-late'),
+    forward: (event) => {
+      forwarded.push(event)
+      if (
+        !armedReplyHold &&
+        event.payload.state === 'done' &&
+        !event.payload.lastAssistantMessage
+      ) {
+        armedReplyHold = true
+        // Pause antigravityReplyRead's first open deterministically until root evidence restates the row.
+        probe.holdNextAsyncOpen = true
+      }
+    },
+    readHookRootEvidence: () => rootEvidencePromise.then((verdict) => ({ verdict }))
+  })
+  await relay.start({ publishEndpoint: false })
+  try {
+    const coords = relay.getCoordinates()
+    const agentProcess = JSON.stringify({
+      pid: 4242,
+      platform: process.platform,
+      startTime: 'birth-4242'
+    })
+    const postRelay = (hookEventName: string, payload: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${coords.port}/hook/antigravity`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': coords.token
+        },
+        body: JSON.stringify(buildBody(payload, { hookEventName, env: 'remote', agentProcess }))
+      })
+
+    expect(
+      (
+        await postRelay('PreInvocation', {
+          conversationId: 'conv-relay-late',
+          transcriptPath: lateTranscript
+        })
+      ).status
+    ).toBe(204)
+    expect(
+      (
+        await postRelay('Stop', {
+          conversationId: 'conv-relay-late',
+          transcriptPath: lateTranscript,
+          fullyIdle: true,
+          terminationReason: 'NO_TOOL_CALL'
+        })
+      ).status
+    ).toBe(204)
+
+    // Wait for antigravityReplyRead's first open, then restate the cached Stop row and flush the reply before releasing it.
+    await vi.waitFor(() => expect(probe.heldOpens).toHaveLength(1))
+    const forwardedBeforeRestate = forwarded.length
+    resolveRootEvidence('root')
+    await vi.waitFor(() => expect(forwarded.length).toBeGreaterThan(forwardedBeforeRestate))
+    appendFileSync(
+      lateTranscript,
+      `${JSON.stringify({
+        type: 'assistant',
+        message: { role: 'assistant', content: [{ type: 'text', text: 'Flushed after restate.' }] }
+      })}\n`
+    )
+    probe.heldOpens.shift()!()
+
+    await vi.waitFor(() => {
+      const doneWithReply = forwarded.find(
+        (entry) =>
+          entry.payload?.state === 'done' &&
+          entry.payload.lastAssistantMessage === 'Flushed after restate.'
+      )
+      expect(doneWithReply).toBeDefined()
+      expect(doneWithReply?.turnEndDisposition).toBe('identified')
+    })
+    expect(probe.syncCalls).toEqual([])
+  } finally {
+    relay.stop()
+  }
+})
+
+it('drains queued per-pane Antigravity hooks without N*timeout growth when the first open hangs', async () => {
+  const { AntigravityHookTranscriptPrefetcher } =
+    await import('../../../../../../shared/agent-hook-listener/providers/antigravity/antigravity-hook-transcript-prefetch')
+  const { createHookListenerState } =
+    await import('../../../../../../shared/agent-hook-listener/listener-state')
+
+  const hungTranscript = join(transcriptsDir, 'hung_fifo_transcript_full.jsonl')
+  writeFileSync(
+    hungTranscript,
+    `${JSON.stringify({
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      content: '<USER_REQUEST>Hung FIFO</USER_REQUEST>'
+    })}\n`
+  )
+  probe.holdNextAsyncOpen = true
+  const state = createHookListenerState()
+  const prefetcher = new AntigravityHookTranscriptPrefetcher({ maxWaitMs: 60 })
+  const order: string[] = []
+  const runHook = async (name: string) => {
+    const scope = await prefetcher.prefetch(
+      state,
+      buildBody(
+        { conversationId: 'conv-fifo', transcriptPath: hungTranscript },
+        { hookEventName: name }
+      )
+    )
+    order.push(name)
+    scope.release()
+  }
+
+  const p1 = runHook('PreInvocation')
+  await vi.waitFor(() => expect(probe.heldOpens).toHaveLength(1))
+  const p2 = runHook('PreToolUse')
+  const p3 = runHook('PostToolUse')
+  const p4 = runHook('Stop')
+  await Promise.all([p1, p2, p3, p4])
+
+  // All 4 hooks drain in arrival order after the first timeout without opening hungTranscript again.
+  expect(order).toEqual(['PreInvocation', 'PreToolUse', 'PostToolUse', 'Stop'])
+  expect(probe.asyncOpens.filter((opened) => opened === hungTranscript)).toHaveLength(1)
 })
 
 it('replays spooled Antigravity hooks on AgentHookServer without sync fs calls on transcript_full.jsonl', async () => {

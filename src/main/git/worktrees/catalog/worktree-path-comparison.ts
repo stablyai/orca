@@ -1,12 +1,15 @@
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../../shared/file-access/cross-platform-path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../../../shared/file-access/wsl-paths'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { translateWslOutputPaths } from '../../command-runner/host-routing/wsl-path-translation'
 
 /** Path syntax determines case folding: preserve POSIX and WSL ext4 tails even on Windows to avoid merging checkouts. */
 export function canonicalWorktreePath(pathValue: string, platform = process.platform): string {
-  if (looksLikePosixAbsolutePath(pathValue)) {
+  if (isPosixAbsolutePath(pathValue)) {
     return canonicalPosixPath(pathValue, platform)
   }
   const wslKey = wslUncComparisonKey(pathValue)
@@ -84,10 +87,10 @@ function sharedComparisonPlatform(
   rightPath: string,
   platform: NodeJS.Platform
 ): NodeJS.Platform | null {
-  const leftIsPosix = looksLikePosixAbsolutePath(leftPath)
-  if (leftIsPosix || looksLikePosixAbsolutePath(rightPath)) {
+  const leftIsPosix = isPosixAbsolutePath(leftPath)
+  if (leftIsPosix || isPosixAbsolutePath(rightPath)) {
     // win32.resolve would attach a drive to POSIX paths and manufacture cross-filesystem equality.
-    return leftIsPosix && looksLikePosixAbsolutePath(rightPath) ? platform : null
+    return leftIsPosix && isPosixAbsolutePath(rightPath) ? platform : null
   }
   return platform === 'win32' ||
     isWindowsAbsolutePathLike(leftPath) ||
@@ -146,7 +149,7 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
   for (const worktree of worktrees) {
     const pathValue = worktree.path
     let match: number | undefined
-    if (looksLikePosixAbsolutePath(pathValue)) {
+    if (isPosixAbsolutePath(pathValue)) {
       const key = canonicalWorktreePath(pathValue, platform)
       match = posixKeys.get(key)
       if (match === undefined) {
@@ -176,11 +179,6 @@ export function dedupeWorktreesByPath<T extends { path: string }>(
 
 function looksLikeWindowsPath(pathValue: string): boolean {
   return isWindowsAbsolutePathLike(pathValue)
-}
-
-// One leading slash only: `//server/share` and WSL UNC aliases are Windows roots, not POSIX paths.
-export function looksLikePosixAbsolutePath(pathValue: string): boolean {
-  return pathValue.startsWith('/') && !pathValue.startsWith('//')
 }
 
 export function resolveRevParsePath(repoPath: string, value: string): string {
@@ -218,4 +216,9 @@ export function translateWorktreePath(
   const prefix = 'worktree '
   const translated = translateWslOutputPaths(`${prefix}${worktreePath}`, repoPath, options)
   return translated.startsWith(prefix) ? translated.slice(prefix.length) : worktreePath
+}
+
+/** A Windows drive path as Git lists it (`C:/…`); worktree ids use that spelling (#57602). */
+export function gitListingDrivePathSpelling(path: string): string {
+  return /^[A-Za-z]:\\/.test(path) ? path.replace(/\\/g, '/') : path
 }

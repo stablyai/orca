@@ -11,6 +11,7 @@ function ToolbarWithBanner({ count }: { count: number }): React.JSX.Element {
   return (
     <div>
       <BrowserChromeToolbar
+        closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
         controls={{
           canGoBack: true,
           canGoForward: false,

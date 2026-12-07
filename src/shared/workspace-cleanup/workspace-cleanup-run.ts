@@ -52,7 +52,7 @@ export type WorkspaceCleanupRunRow = WorkspaceCleanupWorkspaceRef &
     keptOnRecheck?: true
     /** The unmerged branch Git kept after the checkout was removed. */
     branchKept?: string
-    /** Estimated bytes reclaimed for a removed checkout, or the cached size for a kept checkout. */
+    /** Last measured checkout size; absent when Orca never measured it. */
     sizeBytes?: number
     /** Plain-words failure for 'failed' rows. */
     error?: string

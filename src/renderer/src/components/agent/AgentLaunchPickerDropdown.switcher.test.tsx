@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
+import { TooltipProvider } from '../ui/tooltip'
+
+afterEach(cleanup)
+
+const MODELS = { claude: ['Opus 5.5', 'Sonnet 5.5'], codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra'] }
+const entry = (
+  agent: 'claude' | 'codex' | 'opencode',
+  label: string,
+  extra?: Partial<AgentPickerEntry>
+): AgentPickerEntry => ({
+  agent,
+  label,
+  rows: [],
+  surfaces: ['chat'],
+  defaultSurface: 'chat',
+  terminal: {},
+  structured: {},
+  catalog: {
+    origin: 'probe',
+    fetchedAt: 1,
+    models:
+      agent === 'opencode'
+        ? [{ id: 'opencode-default', label: 'Default', isDefault: true, efforts: [] }]
+        : MODELS[agent].map((id) => ({
+            id,
+            label: id,
+            isDefault: false,
+            isLegacy: id === 'GPT-6.1 Terra',
+            efforts: []
+          }))
+  },
+  catalogRead: 'settled',
+  ...extra
+})
+
+const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
+
+function renderDropdown(props: { variant?: 'launch' | 'switcher'; entries?: AgentPickerEntry[] }) {
+  render(
+    <TooltipProvider>
+      <AgentLaunchPickerDropdown
+        entries={props.entries ?? ENTRIES}
+        agent="claude"
+        draftScope={{}}
+        variant={props.variant}
+        selectAgentOnTab={props.variant === 'switcher'}
+        onPaneChange={vi.fn()}
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+      />
+    </TooltipProvider>
+  )
+}
+
+it('keeps the launch picker identical to main when variant is omitted', async () => {
+  renderDropdown({})
+  expect(document.querySelector<HTMLElement>('[data-agent-launch-picker]')?.style.height).toContain(
+    'calc(17rem +'
+  )
+  const selected = screen.getByRole('tab', { name: 'Claude' })
+  expect(selected.className).toContain('w-full rounded-l-md rounded-r-none bg-muted/55')
+  expect(screen.getByRole('tab', { name: 'Codex' }).className).toContain(
+    'w-[42px] rounded-md text-muted-foreground'
+  )
+  const rail = selected.closest('[role="tablist"]')?.parentElement
+  const pane = rail?.nextElementSibling
+  expect(rail?.classList).toContain('w-12')
+  expect(pane?.className).toMatch(/rounded-lg.*bg-muted\/55|bg-muted\/55.*rounded-lg/)
+  expect(pane?.className).not.toContain('border-l')
+  const input = search()
+  expect(input.getAttribute('placeholder')).toBe('Search all agents & models…')
+  expect(input.closest('[data-cmdk-input-wrapper]')?.className).toContain('bg-muted/70')
+  const cmd = document.querySelector<HTMLElement>('[data-slot="command"]')
+  expect(cmd?.className).toContain('[&_[cmdk-group]]:p-1')
+  expect(cmd?.className).toContain('[&_[cmdk-item]]:h-8')
+  await act(async () => fireEvent.change(input, { target: { value: 'GPT' } }))
+  expect(rail?.classList).toContain('hidden')
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
+  expect(document.querySelector('[data-legacy-tag]')).toBeNull()
+})
+
+it('draws 30px rounded rail tiles centered in the 40px rail in switcher variant', () => {
+  renderDropdown({
+    variant: 'switcher',
+    entries: [...ENTRIES, entry('opencode', 'OpenCode', { surfaces: [] })]
+  })
+  const selected = screen.getByRole('tab', { name: 'Claude' })
+  const other = screen.getByRole('tab', { name: 'Codex' })
+  for (const tab of [selected, other]) {
+    expect(tab.className).toContain('size-[30px]')
+    expect(tab.className).toContain('rounded-[8px]')
+    expect(tab.className).toContain('mx-auto')
+    expect(tab.className).toContain('text-foreground')
+    expect(tab.className).not.toMatch(/text-muted-foreground|opacity-40|opacity-60/)
+  }
+  expect(selected.classList).toContain('bg-foreground/8')
+  expect(selected.className).not.toMatch(/w-full|rounded-r-none|rounded-l/)
+  const rail = selected.closest('[role="tablist"]')?.parentElement
+  expect(rail?.classList).toContain('w-10')
+  expect(rail?.nextElementSibling?.className).toContain('border-l')
+  expect(rail?.nextElementSibling?.className).not.toMatch(/bg-muted\/55|rounded-lg/)
+})
+
+it('uses 36px full-bleed rows in a 216px whole-row list and 38px footer in switcher variant', async () => {
+  renderDropdown({ variant: 'switcher' })
+  const cmd = document.querySelector<HTMLElement>('[data-slot="command"]')
+  expect(cmd?.className).toContain('[&_[cmdk-group]]:p-0')
+  expect(cmd?.className).toContain('[&_[cmdk-item]]:h-9')
+  expect(cmd?.className).toContain('[&_[cmdk-item]]:rounded-none')
+  const railRow = document.querySelector<HTMLElement>('[data-agent-launch-setup]')?.parentElement
+    ?.parentElement
+  expect(railRow?.style.height).toBe('216px')
+  const footer = document.querySelector<HTMLElement>(
+    '[data-agent-launch-picker] > [data-agent-launch-setup] > div:last-child'
+  )
+  expect(footer?.className).toMatch(/h-\[38px\].*border-t|border-t.*h-\[38px\]/)
+})
+
+it('renders the 38px full-width search bar, clear button, and Legacy badge in switcher variant', async () => {
+  renderDropdown({ variant: 'switcher' })
+  const input = search()
+  expect(input.getAttribute('placeholder')).toBe('Search all models and agents…')
+  expect(input.getAttribute('aria-label')).toBe('Search all models and agents…')
+  expect(input.className).toContain('text-[13px]')
+  const wrap = input.closest('[data-cmdk-input-wrapper]')
+  expect(wrap?.className).toMatch(/h-\[38px\].*border-b|border-b.*h-\[38px\]/)
+  expect(wrap?.querySelector('svg')?.getAttribute('class')).toMatch(
+    /size-3\.5.*opacity-50|opacity-50.*size-3\.5/
+  )
+  expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
+  await act(async () => fireEvent.change(input, { target: { value: 'GPT' } }))
+  const clear = screen.getByRole('button', { name: 'Clear search' })
+  expect(clear.classList).toContain('size-5')
+  expect(
+    screen.getByRole('option', { name: /GPT.*6\.1 Terra/ }).querySelector('[data-legacy-tag]')
+      ?.textContent
+  ).toBe('Legacy')
+  expect(
+    screen.getByRole('option', { name: /GPT.*6\.2-Sol/ }).querySelector('[data-legacy-tag]')
+  ).toBeNull()
+  await act(async () => fireEvent.click(clear))
+  expect(input.value).toBe('')
+})

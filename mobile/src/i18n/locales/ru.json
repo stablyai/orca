@@ -513,6 +513,10 @@
       "defaultTitle": "Визуализация",
       "openFullscreen": "Открыть «{{title}}» на весь экран",
       "retryHint": "Повторяет попытку загрузки",
+      "imageNotFound": "Изображение не найдено",
+      "imageNotAnImage": "Это не файл изображения",
+      "imageTooLarge": "Изображение слишком большое",
+      "imageUnavailable": "Изображение недоступно",
       "unavailable": "Визуализация недоступна"
     },
     "notice": {
@@ -525,6 +529,7 @@
       "safetyReview": "{{agent}} сообщил о предупреждении проверки безопасности. Подробнее.",
       "truncatedResponse": "Ответ поставщика обрезан (исходный размер: {{bytes}} байт).",
       "accountSwitch": "Текущий ответ завершится под учётной записью {{from}}. Для следующего сообщения будет использоваться {{to}}.",
+      "antigravityNativeAccountChanged": "Локальная учётная запись Antigravity изменилась. Перед запуском agy снова выберите учётную запись в разделе «Учётные записи».",
       "accountNotMoved": "Не удалось перенести этот чат в учётную запись {{to}}: {{reason}}",
       "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
       "signIn": "Войти",
@@ -534,7 +539,11 @@
       "autoReviewDenied": "Автоматическая проверка {{agent}} отклонила: {{action}}",
       "notSignedIn": "Вход в {{agent}} не выполнен.",
       "signInAccountHint": "Повторно входит в этот аккаунт на компьютере, где работает этот чат",
-      "signedInSendAgain": "Вход выполнен. Отправьте снова."
+      "signedInSendAgain": "Вход выполнен. Отправьте снова.",
+      "compactionTokens": "{{before}} → {{after}} токенов",
+      "compactionTokensBefore": "было {{before}} токенов",
+      "compactionTokensAfter": "сейчас {{after}} токенов",
+      "idleCompaction": "Контекст сжат в простое"
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -587,7 +596,8 @@
       "pausedState": "Приостановлено",
       "queuedState": "В очереди",
       "resume": "Продолжить",
-      "resumeSending": "Возобновить отправку сообщений из очереди"
+      "resumeSending": "Возобновить отправку сообщений из очереди",
+      "sendAll": "Отправить всё"
     },
     "offlineQueue": {
       "failed": "Не отправлено — нажмите «Отправить», чтобы повторить",
@@ -638,6 +648,7 @@
       "speed": "Скорость",
       "standard": "Стандартный",
       "thinking": "Обдумывание",
+      "noEffortLevels": "Нет доступных уровней усилия",
       "toggleOption": "Переключить {{value0}}",
       "ultra": "Предельный",
       "xhigh": "Очень высокий",
@@ -851,6 +862,7 @@
       "hoursMinutesSeconds": "{{hours}} ч {{minutes}} мин {{seconds}} с",
       "interruptedAfter": "Прервано через {{value0}}",
       "minutesSeconds": "{{minutes}} мин {{seconds}} с",
+      "waitingFor": "Ожидание ответа от {{agent}}…",
       "queueAfterStop": "Добавить сообщение в очередь для обработки после остановки",
       "responding": "Агент отвечает",
       "seconds_few": "{{count}} с",
@@ -863,7 +875,16 @@
       "toggleDetails": "Показать или скрыть подробности ответа",
       "workedFor": "Работал {{value0}}",
       "working": "Работает…",
-      "workingFor": "Работает {{value0}}"
+      "workingFor": "Работает {{value0}}",
+      "compacting": "Сжатие контекста…",
+      "rateLimitedRetryingInAttempts": "Превышен лимит запросов · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "Превышен лимит запросов · повтор через {{duration}}",
+      "rateLimitedRetryingAttempts": "Превышен лимит запросов · повтор ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "Превышен лимит запросов · повтор",
+      "serverBusyRetryingInAttempts": "Сервер занят · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "Сервер занят · повтор через {{duration}}",
+      "serverBusyRetryingAttempts": "Сервер занят · повтор ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "Сервер занят · повтор"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -886,6 +907,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",
+      "imageCountLimit": "В одном сообщении можно прикрепить до {{max}} изображений. Удалите другие изображения или разделите снимок экрана.",
       "disconnected": "Не удалось прикрепить (нет соединения)",
       "imageTooLarge": "Изображение слишком большое для прикрепления",
       "permissionDenied": "Нет доступа к фото"
@@ -905,7 +927,8 @@
       "textAttachment": "Текстовое вложение",
       "byteSize": "{{size}} байт",
       "saveUpdate": "Сохранение станет доступно после обновления приложения на телефоне.",
-      "fullCopySaveUpdate": "Полное копирование и сохранение этого вложения станут доступны после обновления приложения на телефоне."
+      "fullCopySaveUpdate": "Полное копирование и сохранение этого вложения станут доступны после обновления приложения на телефоне.",
+      "hostUpdateFeature": "Для текстовых вложений нужна более новая версия."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} не в сети · на {{time}}",
@@ -1575,6 +1598,7 @@
     "dictationSetupSheet": {
       "description": "Скачайте или выберите модель и включите диктовку на сопряжённом компьютере прямо здесь.",
       "download": "Скачать",
+      "hostUpdateFeature": "Для диктовки нужна более новая версия.",
       "downloadFailed": "Не удалось скачать",
       "downloadModel": "Скачать {{model}}",
       "enabled": "Диктовка включена",
@@ -1822,6 +1846,7 @@
       "openGitHubReleases": "Открыть GitHub Releases",
       "refreshRecoveryNote": "Если сообщение не исчезнет, удалите этот сервер и выполните сопряжение заново.",
       "refreshWorkspaceBody": "Версия рабочего пространства этого сервера в кэше старее той, которую ожидает сервер. Подключитесь к этому серверу заново, чтобы загрузить актуальную версию.",
+      "desktopUpdateFeature": "Этому телефону нужна более новая версия Orca на компьютере. Откройте там Orca и проверьте наличие обновлений.",
       "refreshWorkspaceTitle": "Обновите мобильное рабочее пространство",
       "updateMobileTitle": "Обновите Orca Mobile",
       "updateRecoveryNote": "Уже обновили? Вернитесь в раздел «Серверы» и обновите подключение. Если сообщение не исчезнет, удалите этот сервер и выполните сопряжение заново.",
@@ -2333,6 +2358,7 @@
     "setup": {
       "alreadyActive": "Диктовка уже используется на компьютере или другом телефоне. Обновите Orca на компьютере, чтобы диктовать с нескольких устройств одновременно.",
       "cloudModelNeedsKey": "Нужен ключ OpenAI",
+      "inUseNeedsUpdate": "Диктовка уже используется на другом устройстве. Чтобы диктовать с обоих, обновите Orca ({{update}}).",
       "deleteFailed": "Не удалось удалить модель",
       "desktopUpdateRequired": "Чтобы использовать настройки диктовки на телефоне, обновите Orca на сопряжённом компьютере.",
       "downloadFailed": "Не удалось начать загрузку",
@@ -2531,7 +2557,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "Вернуться к файлам",
-      "chooseWorkspaceFile": "Выберите файл в этом рабочем пространстве.",
       "discard": "Отменить изменения",
       "discardMessage": "Несохранённые изменения будут потеряны.",
       "discardMessageSaving": "Текущее сохранение может не завершиться. Несохранённые изменения будут потеряны.",
@@ -2798,6 +2823,11 @@
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
       "alreadyCurrent": "Установлена актуальная версия Orca",
+      "serverUpdateAnyway": "Всё равно обновить {{server}}?",
+      "updateAnyway": "Всё равно обновить",
+      "notNow": "Не сейчас",
+      "updateAnywayCounted": "На этом хосте работают терминалы. Во время обновления они продолжат работу, а их панели подключатся снова после перезапуска сервера Orca.",
+      "serverUpdatedTo": "{{server}} обновлён до {{version}}",
       "updateAnywayUncounted": "Orca не удалось подсчитать терминалы на этом хосте. Обновление будет выполнено, только если там не запущен демон терминалов. Все терминалы, которые запускает сам сервер Orca, будут завершены.",
       "updateComputerFirst": "Сначала обновите {{computer}}"
     },
@@ -4055,7 +4085,9 @@
     "useCloseActions": {
       "closeFailed": "Не удалось закрыть вкладку. Попробуйте ещё раз.",
       "closeFailedDesktopNotReady": "Не удалось закрыть вкладку. Orca на компьютере ещё загружается. Попробуйте ещё раз через минуту.",
-      "chatNameEmpty": "Название чата не может быть пустым"
+      "chatNameEmpty": "Название чата не может быть пустым",
+      "chatRenameChangedElsewhere": "Чат был переименован на другом устройстве.",
+      "chatRenameNotConfirmed": "Попробуйте снова."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Не удалось выполнить команду браузера",
@@ -4309,7 +4341,6 @@
       "deleteWord": "Удалить слово",
       "deleteLine": "Удалить до начала строки",
       "shortcuts": "Сочетания клавиш",
-      "functionKeys": "Функциональные клавиши",
       "add": "Добавить"
     },
     "terminalPaneView": {
@@ -4608,7 +4639,8 @@
       "model": "Модель",
       "runsOn": "Работает на {{name}}",
       "dictationOffFooter": "Говорите вместо ввода текста в чатах и терминалах.",
-      "swipeToDelete": "Смахните скачанную модель влево, чтобы удалить её."
+      "swipeToDelete": "Смахните скачанную модель влево, чтобы удалить её.",
+      "hostUpdateFeature": "Для настроек голоса нужна более новая версия."
     },
     "voiceTranscribeOn": {
       "heading": "Где распознавать",
@@ -5768,7 +5800,8 @@
       "trustFailed": "Не удалось добавить скрипт настройки в доверенные."
     },
     "worktreeCreateRetry": {
-      "createFailed": "Не удалось создать рабочее пространство"
+      "createFailed": "Не удалось создать рабочее пространство",
+      "hostBusy": "Сервер занят — повторите попытку чуть позже."
     },
     "filterSheet": {
       "issueSource": "Источник задач",
@@ -5923,7 +5956,8 @@
       "updateMessage": "Для этого экрана нужна более новая версия Orca на телефоне или на {{host}}.",
       "updateMessageNoHost": "Для этого экрана нужна более новая версия Orca.",
       "serverTitle": "Не удаётся подключиться к этому серверу",
-      "serverMessage": "Телефон не может подключиться к серверу этого рабочего пространства через {{host}}."
+      "serverMessage": "Телефон не может подключиться к серверу этого рабочего пространства через {{host}}.",
+      "updateFeature": "Для этого экрана нужна более новая версия."
     },
     "downloadProgress": {
       "megabytes": "{{received}} из {{total}} МБ"
@@ -6438,6 +6472,10 @@
           "grokBillingUsageMissing": "В ответе о расчётах Grok нет данных об использовании кредитов",
           "grokUsageUnauthorizedHttp": "Запрос использования Grok не авторизован (HTTP {{status}})",
           "grokUsageFailedHttp": "Запрос использования Grok не выполнен (HTTP {{status}})",
+          "geminiOauthDisabled": "OAuth Gemini CLI отключён в настройках",
+          "geminiCredentialsNotFound": "Учётные данные Gemini CLI не найдены",
+          "geminiProjectIdNotFound": "ID проекта Gemini не найден",
+          "tokenRefreshFailed": "Не удалось обновить токен",
           "codexNotSignedIn": "Вход в Codex не выполнен",
           "codexHomeUnavailable": "Домашняя папка Codex недоступна",
           "wslCodexHomeUnavailable": "Домашняя папка Codex в WSL недоступна для {{distro}}",
@@ -6456,6 +6494,9 @@
           "ptyUsageTimeout": "Тайм-аут PTY — панель /usage не отобразилась",
           "cliExitedBeforeUsage": "CLI завершился до отображения /usage",
           "cliExitedBeforeStatus": "CLI завершился до того, как стал доступен статус",
+          "quotaFetchFailed": "Не удалось получить квоту ({{status}})",
+          "geminiProjectIdLoadFailed": "Не удалось загрузить ID проекта Gemini (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "ID проекта Gemini не найден в ответе API",
           "minimaxUsageFetchFailed": "Не удалось получить данные об использовании MiniMax ({{status}})",
           "minimaxReturnedError": "MiniMax вернул ошибку",
           "minimaxInvalidUsageResponse": "Некорректный ответ об использовании MiniMax",
@@ -7255,7 +7296,6 @@
         "reply": "Ответить своими словами",
         "replyTo": "Ответить {{name}}…",
         "showLess": "Свернуть",
-        "fileOnComputer": "Откройте {{name}} на компьютере.",
         "hideReplyingTo": "Скрыть"
       },
       "view": {
@@ -9325,5 +9365,19 @@
     "hostUnavailable": "Этот компьютер недоступен",
     "cloneAccessFailed": "Репозиторий не найден или он закрытый. Войдите в {{service}} на {{host}} и повторите попытку.",
     "cloneFailedLine": "Не удалось клонировать {{name}}."
+  },
+  "queueBatch": {
+    "changed": "Очередь изменилась. Проверьте последние сообщения и повторите попытку.",
+    "command": "Слеш-команды из очереди нужно отправлять отдельно.",
+    "editing": "Завершите редактирование сообщения, прежде чем отправлять сообщения из очереди.",
+    "held": "В очереди есть отложенное сообщение. Его нужно отправить отдельно.",
+    "incomplete": "Чтобы отправить все сообщения, нужно загрузить всю очередь.",
+    "limits": "Сообщения в очереди превышают ограничения для одного сообщения.",
+    "prompt": "Ответьте на ожидающий запрос, прежде чем отправлять сообщения из очереди.",
+    "separate": "Одно из сообщений в очереди нужно доставить отдельно.",
+    "settings": "Для сообщений в очереди заданы разные настройки.",
+    "stopping": "Дождитесь остановки агента, прежде чем отправлять сообщения из очереди.",
+    "unavailable": "Дождитесь, пока чат будет готов, прежде чем отправлять сообщения из очереди.",
+    "working": "Дождитесь, пока агент закончит работу, прежде чем отправлять сообщения из очереди."
   }
 }

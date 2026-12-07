@@ -5,51 +5,39 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '../../../shared/settings/host-owned-settings'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { credential } from '../../antigravity/native-account-test-fixtures'
-import { antigravityOAuthGrant } from '../../antigravity/native-account-usage-schema'
-import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
 import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
+import {
+  ANTIGRAVITY_CREDENTIAL_CONFLICT,
+  markPublishedError
+} from '../../antigravity/native-file-credential-stage'
+import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
 import { AntigravityAccountService } from '../../antigravity/native-account-service'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault
 } from '../../antigravity/native-account-store'
-import { readStoredAntigravityQuotaEvidence } from '../../antigravity/antigravity-quota-evidence'
+import {
+  parseAntigravityUsageEnvelope,
+  projectAntigravityUsageLimits
+} from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
+import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   switchAntigravityAfterLimit,
   type HostAutomaticAccountSwitchRequest
 } from './automatic-antigravity-account-switch'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
-import { acpLaunchSpecForAccount } from '../../acp/launch/acp-launch-command'
-import { AcpScriptedAgent } from '../../acp/process/testing/acp-scripted-agent.test-support'
-import { FakeAcpChild } from '../../acp/process/testing/acp-scripted-connection.test-fixture'
-import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
-import { AcpStructuredSessionAdapter } from '../../acp/session/acp-structured-session-adapter'
-import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
-import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import {
-  HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
-import { readAgyConversationBackend } from '../../antigravity/agy-conversation-backend'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 const RESET = NOW + 60_000
-const MODEL = 'gemini-3.5-flash-high'
 const FENCE = 1
 const SOURCE = credential('a', 1)
 const DESTINATION = credential('b', 2)
 const THIRD = credential('c', 3)
 const TARGET = { runtime: 'host', wslDistro: null } as const
+
 const exchangeSupported =
   process.platform === 'linux' &&
   (await runProcess({ program: '/usr/bin/mv', args: ['--help'], timeoutMs: 2_000 })
@@ -58,9 +46,11 @@ const exchangeSupported =
         code === 0 && stdout.includes('--exchange') && stdout.includes('--no-copy')
     )
     .catch(() => false))
+
 let root: string
 
 beforeEach(async () => {
+  vi.stubEnv('ORCA_DISABLE_MACOS_LOGIN_SHELL', '1')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
   setAppEnvironment({
     getPath: () => root,
@@ -71,8 +61,8 @@ beforeEach(async () => {
     exit: () => {},
     getAppMetrics: () => []
   })
-  vi.stubEnv('SSH_CONNECTION', 'test-file-store')
 })
+
 afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
@@ -99,119 +89,99 @@ it.runIf(exchangeSupported)(
   }
 )
 
-function account(id: string, credentials: string, remainingFraction: number, updatedAt = NOW) {
-  const quota = { pool: 'gemini-weekly', remainingFraction, resetsAt: RESET } as const
-  const email = `${id}@example.invalid`
-  const reading: ProviderRateLimits = {
-    provider: 'antigravity',
-    status: 'ok',
-    error: null,
-    session: null,
-    weekly: null,
-    updatedAt,
-    usageMetadata: {
-      antigravityQuota: quota,
-      account: { id, email },
-      readingAccount: { ...TARGET, accountId: id }
-    }
-  }
+function storedAccount(
+  id: string,
+  credentials: string,
+  usage?: ReturnType<typeof projectAntigravityUsageLimits>
+) {
   return {
     id,
-    email,
+    email: `${id}@example.invalid`,
     subject: id,
     credentials,
     authMethod: 'consumer',
     createdAt: NOW,
-    updatedAt,
-    usage: [
-      {
-        target: TARGET,
-        rateLimits: reading,
-        quotaEvidence: {
-          ...quota,
-          accountId: id,
-          grant: antigravityOAuthGrant(parseAntigravityNativeCredential(credentials))!
-        }
-      }
-    ]
+    updatedAt: NOW,
+    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
   }
 }
 
-async function fixture(
+async function createAgyHarness(
   options: {
-    stale?: boolean
-    unknown?: boolean
-    failReadback?: boolean
-    locked?: boolean
-    exchangeUnavailable?: boolean
+    accounts?: ReturnType<typeof storedAccount>[]
+    selectedAccountId?: string
+    failWrite?: boolean
+    conflictAfterBeforeWrite?: boolean
+    keychainReadbackTimeout?: boolean
+    onVaultRead?: () => void
+    onSwitched?: () => void
   } = {}
 ) {
   const home = antigravityHostAccountHome(root)
   const directory = join(root, '.gemini', 'antigravity-cli')
   const path = join(directory, 'antigravity-oauth-token')
-  const source = account('a', SOURCE, 0)
-  const destination = account(
-    'b',
-    DESTINATION,
-    0.001,
-    options.stale ? NOW - STALE_THRESHOLD_MS - 1 : NOW
-  )
-  const third = account('c', THIRD, 0)
-  if (options.unknown) {
-    destination.usage.length = 0
-  }
+  await mkdir(directory, { recursive: true })
   let vault: AntigravityAccountVault = {
-    selectedAccountId: 'a',
-    accounts: [source, destination, third]
+    selectedAccountId: options.selectedAccountId ?? 'a',
+    accounts: options.accounts ?? [
+      storedAccount('a', SOURCE),
+      storedAccount('b', DESTINATION),
+      storedAccount('c', THIRD)
+    ]
   }
+  const activeCred =
+    vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE
+  await writeFile(path, activeCred, { mode: 0o600 })
   let settings = getDefaultSettings(root)
-  settings.experimentalAccountSwitching = true
-  let enabled = true
-  let current = true
-  let reading = source.usage[0].rateLimits
-  let nativeWritten = false
-  let preflights = 0
-  const moves: string[] = []
-  const unverified: (string | null)[] = []
+  settings.automaticAccountSwitching = true
   const store: AntigravityAccountStore = {
-    read: async () => structuredClone(vault),
+    read: async () => {
+      options.onVaultRead?.()
+      return structuredClone(vault)
+    },
     write: async (next) => {
       vault = structuredClone(next)
     }
   }
   const backend = createAntigravityFileCredentialBackend(path)
-  const reopen = () =>
-    new AntigravityAccountService(
-      store,
-      {
-        ...backend,
-        ...(options.exchangeUnavailable ? { automaticSelection: async () => false } : {}),
-        read: options.locked
-          ? async () => {
-              throw new Error('locked')
-            }
-          : backend.read,
-        write: async (contents, expected, beforeWrite) => {
-          await backend.write(contents, expected, beforeWrite)
-          nativeWritten = true
-          if (options.failReadback) {
-            throw new Error('native readback failed')
-          }
+  const service = new AntigravityAccountService(
+    store,
+    {
+      ...backend,
+      write: async (contents, expected, beforeWrite) => {
+        if (options.failWrite) {
+          throw new Error('credential write failed')
         }
-      },
-      () => NOW,
-      undefined,
-      undefined,
-      () => settings.experimentalAccountSwitching === true
-    )
-  let service = reopen()
-  const transcriptDir = (id: string) => join(directory, 'brain', id, '.system_generated', 'logs')
-  const cuts = ['one', 'two'].map((id, index) => {
+        if (options.conflictAfterBeforeWrite) {
+          beforeWrite?.()
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
+        if (options.keychainReadbackTimeout) {
+          await backend.write(contents, expected, beforeWrite)
+          throw markPublishedError(new AntigravityKeychainAccessError('readback timed out'))
+        }
+        await backend.write(contents, expected, beforeWrite)
+      }
+    },
+    () => NOW,
+    undefined,
+    undefined,
+    () => true
+  )
+  const makeCut = async (
+    id: string,
+    accountId: string,
+    model: string | undefined,
+    resetsAt: number | null = RESET
+  ) => {
+    const transcriptDir = join(directory, 'brain', id, '.system_generated', 'logs')
+    await mkdir(transcriptDir, { recursive: true })
+    await writeFile(join(transcriptDir, 'transcript.jsonl'), '{}\n')
     const record = agentSessionRecordFixture({
       sessionId: id,
       provider: 'antigravity',
       accountHome: home,
-      launchedAccount: { accountHome: home, accountId: 'a', fence: FENCE },
+      launchedAccount: { accountHome: home, accountId, fence: FENCE },
       providerHandleChain: [
         {
           linkId: id,
@@ -222,7 +192,11 @@ async function fixture(
             agent: 'antigravity',
             transport: 'acp',
             nativeId: id,
-            resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
+            resumeCursor: JSON.stringify({
+              v: 1,
+              auth: 'agy-login',
+              ...(model ? { model } : {})
+            })
           }
         }
       ]
@@ -231,497 +205,248 @@ async function fixture(
       id,
       record,
       home,
-      cut: { chain: 0, turnItemId: id, fence: FENCE, turnEndedAt: NOW - 2 + index, resetsAt: RESET }
-    }
-  })
-  for (const { id } of cuts) {
-    await mkdir(transcriptDir(id), { recursive: true })
-    await writeFile(join(transcriptDir(id), 'transcript.jsonl'), '{}\n')
-  }
-  await writeFile(path, SOURCE, { mode: 0o600 })
-  const historyPath = join(root, 'history.json')
-  const request: HostAutomaticAccountSwitchRequest = {
-    provider: 'antigravity',
-    hostId: cuts[0].record.location.executionHostId,
-    cuts,
-    isCurrent: () => current,
-    agyQuotaLaunch: () => ({ fence: FENCE, modelId: MODEL, hostCredential: true }),
-    commitAtCut: async (_, run) => run()
-  }
-  const runtime = {
-    requireStore: () => ({ getSettings: () => settings }),
-    getUsageRateLimits: () => null,
-    onAntigravityAccountSwitched: async ({
-      from,
-      to,
-      keepRunning
-    }: {
-      from: string | null
-      to: string | null
-      keepRunning?: true
-    }) => {
-      expect(keepRunning).toBe(true)
-      if (to === null) {
-        unverified.push(from)
-      } else {
-        moves.push(to)
+      cut: {
+        chain: 0,
+        turnItemId: id,
+        fence: FENCE,
+        turnEndedAt: NOW - 1,
+        ...(resetsAt !== null ? { resetsAt } : {})
       }
-      return {}
     }
   }
-  const tick = (duringFlush?: () => void, sweep = request) =>
-    switchAntigravityAfterLimit(sweep, {
-      settings: () => settings,
-      saveHistory: (antigravity) => {
-        settings = { ...settings, automaticAccountSwitchHistory: { antigravity } }
+  const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
+    switchAntigravityAfterLimit(
+      {
+        provider: 'antigravity',
+        hostId: cuts[0].record.location.executionHostId,
+        cuts,
+        isCurrent: () => true,
+        commitAtCut: async (_, run) => run()
       },
-      flushHistory: async () => {
-        await writeFile(historyPath, JSON.stringify(settings.automaticAccountSwitchHistory))
-        duringFlush?.()
-      },
-      runtime,
-      rateLimits: {
-        antigravityAutomaticReading: () => (enabled ? reading : null),
-        readAntigravityQuotaEvidence: async () => {
-          const id = reading.usageMetadata?.readingAccount?.accountId
-          return id
-            ? ((await service.runPromptFreeUsageOp((deps) =>
-                readStoredAntigravityQuotaEvidence(deps, id, reading, () => NOW)
-              )) ?? null)
-            : null
-        }
-      },
-      launchEnvironment: async () => {
-        preflights += 1
-        return { ...process.env, HOME: root, USERPROFILE: root }
-      },
-      now: () => NOW,
-      service
-    })
+      {
+        runtime: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime only reads getSettings.
+          requireStore: () => ({ getSettings: () => settings }) as never,
+          getUsageRateLimits: () => null,
+          onAntigravityAccountSwitched: async () => {
+            options.onSwitched?.()
+            return {}
+          }
+        },
+        settings: () => settings,
+        saveState: (patch) => {
+          settings = { ...settings, ...patch }
+        },
+        flushState: async () => {},
+        launchEnvironment: async () => ({ HOME: root }),
+        now: () => now,
+        service
+      }
+    )
+
   return {
-    tick,
-    preflights: () => preflights,
-    unverified,
+    makeCut,
+    runSwitch,
     settings: () => settings,
-    request,
-    moves,
-    disableExperiment: () => {
-      settings = { ...settings, experimentalAccountSwitching: false }
+    setPaused: (ids: string[]) => {
+      settings = { ...settings, pausedAccounts: { antigravity: ids } }
     },
-    consent: (acceptedAt: number | undefined) => {
-      settings = {
-        ...settings,
-        automaticAccountSwitching: acceptedAt === undefined ? undefined : { acceptedAt }
-      }
-    },
-    disableUsage: () => {
-      enabled = false
-    },
-    stop: () => {
-      current = false
-    },
-    manual: () => service.selectAccount('c'),
-    state: () => service.readSelection(),
-    verify: () => service.listAccounts(),
-    native: () => readFile(path, 'utf8'),
-    replaceNative: (contents: string) => writeFile(path, contents),
-    written: () => nativeWritten,
-    history: () => settings.automaticAccountSwitchHistory?.antigravity,
-    restart: async () => {
-      settings = {
-        ...settings,
-        automaticAccountSwitchHistory: JSON.parse(await readFile(historyPath, 'utf8'))
-      }
-      service = reopen()
-    },
-    exhaustDestination: () => {
-      const returned = account('a', SOURCE, 0.8)
-      const spent = account('b', DESTINATION, 0)
-      vault = { ...vault, accounts: [returned, spent, third] }
-      reading = spent.usage[0].rateLimits
-      cuts[0].record.launchedAccount = { accountHome: home, accountId: 'b', fence: FENCE }
-      cuts[0].cut.turnEndedAt = NOW
-    }
+    vault: () => vault,
+    tokenContents: () => readFile(path, 'utf8')
   }
 }
 
-it('does not prepare a hold or read quota evidence without atomic exchange support', async () => {
-  const rig = await fixture({ exchangeUnavailable: true })
-  rig.consent(NOW - 3)
-  expect(await rig.tick()).toBeUndefined()
-  expect(rig.preflights()).toBe(0)
-  expect(rig.history()).toBeUndefined()
-  expect(await rig.native()).toBe(SOURCE)
+it('switches on any model without usage evidence and scopes cooldowns per Antigravity quota group (gemini vs 3p vs all)', async () => {
+  // Two accounts [a, b]: Gemini cut on a -> switches to b and cools a:gemini.
+  // Then a 3p cut on b selects a (a:3p is NOT cooling), while a Gemini cut on b does NOT select a.
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+  })
+  const geminiCutOnA = await h.makeCut('chat-gemini-a', 'a', 'gemini-4-neon-high')
+  const first = await h.runSwitch([geminiCutOnA])
+  expect(first?.movedTo).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+
+  // A Gemini cut on b cannot bounce back to a while a:gemini is cooling down.
+  const geminiCutOnB = await h.makeCut('chat-gemini-b', 'b', 'gemini-pro-orchestrator-argon')
+  expect(await h.runSwitch([geminiCutOnB])).toBeUndefined()
+  expect(h.vault().selectedAccountId).toBe('b')
+
+  // A 3p (Claude) cut on b CAN select a because only a:gemini is cooling down.
+  const claudeCutOnB = await h.makeCut('chat-claude-b', 'b', 'claude-opus-5-5-high')
+  const second = await h.runSwitch([claudeCutOnB])
+  expect(second?.movedTo).toBe('a@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('a')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:gemini': RESET,
+    'b:3p': RESET
+  })
+
+  // An unknown-model cut on a (with no resetsAt) uses conservative fixed expiry and cools a:all,
+  // blocking both gemini and 3p on a; here b:3p is cooling so a:all cannot pick b for unknown model.
+  const unknownCutOnA = await h.makeCut('chat-unknown-a', 'a', undefined, null)
+  expect(await h.runSwitch([unknownCutOnA])).toBeUndefined()
 })
 
-it.runIf(exchangeSupported)(
-  'consumes simultaneous cuts once across restart and holds the displaced login until reset',
-  async () => {
-    const rig = await fixture()
-    await rig.tick()
-    rig.consent(0)
-    await rig.tick()
-    expect(await rig.native()).toBe(SOURCE)
-    rig.consent(NOW - 3)
-    rig.request.cuts[1].cut.resetsAt = RESET + 1
-    expect(await rig.tick()).toMatchObject({ id: 'one', movedTo: 'b@example.invalid' })
-    expect(await rig.native()).toBe(DESTINATION)
-    expect((await rig.state()).selectedAccountId).toBe('b')
-    expect(rig.history()).toEqual({
-      through: NOW - 1,
-      advances: [{ accountId: 'a', spentUntil: RESET + 1, exhaustedAt: NOW }]
-    })
+it('uses 5-hour fallback cooldown on missing resetsAt, skips expired no-refresh backups, accepts unexpired no-refresh backups, and records all spent groups on source', async () => {
+  const expiredNoRefresh = JSON.stringify({
+    access_token: 'expired-tok',
+    expiry: new Date(NOW - 60_000).toISOString(),
+    email: 'b@example.invalid'
+  })
+  const unexpiredNoRefresh = JSON.stringify({
+    access_token: 'valid-tok',
+    expiry: new Date(NOW + 300_000).toISOString(),
+    email: 'c@example.invalid'
+  })
+  const h = await createAgyHarness({
+    accounts: [
+      storedAccount('a', SOURCE),
+      storedAccount('b', expiredNoRefresh),
+      storedAccount('c', unexpiredNoRefresh)
+    ]
+  })
+  const unknownCut = await h.makeCut('chat-no-reset', 'a', undefined, null)
+  const claudeCut = await h.makeCut('chat-3p', 'a', 'claude-opus-5-5-high', RESET)
+  const moved = await h.runSwitch([unknownCut, claudeCut])
+  // Skips expired no-refresh b, picks unexpired no-refresh c, and records both a:all (5h fallback) and a:3p.
+  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({
+    'a:all': NOW - 1 + DEFAULT_ACCOUNT_COOLDOWN_MS,
+    'a:3p': RESET
+  })
+})
 
-    await rig.restart()
-    expect(await rig.tick()).toBeUndefined()
-    rig.exhaustDestination()
-    expect(await rig.tick()).toBeUndefined()
-    expect(rig.moves).toEqual(['b'])
-  }
-)
+it('skips vault reads for expired cuts and reads the vault once across 100 eligible cuts with no backup', async () => {
+  let reads = 0
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE)],
+    onVaultRead: () => {
+      reads += 1
+    }
+  })
+  const expiredCut = await h.makeCut('chat-expired', 'a', 'gemini-4-neon-high', NOW - 1)
+  expect(await h.runSwitch([expiredCut])).toBeUndefined()
+  expect(reads).toBe(0)
 
-it.runIf(exchangeSupported)(
-  'resumes the same conversation and model through the host after a verified automatic selection',
-  async () => {
-    const accounts = await fixture()
-    accounts.consent(NOW - 1_000)
-    const accountHome = accounts.request.cuts[0].home
-    const baseSpec = acpLaunchSpecFor('antigravity')!
-    const hostSpec = acpLaunchSpecForAccount(baseSpec, accountHome)
-    const current = () => accounts.moves.at(-1) ?? 'a'
-    const spec = {
-      ...hostSpec,
-      account: { ...hostSpec.account, prepare: undefined },
-      observeChildSessions: undefined,
-      launchGate: undefined,
-      launchAccount: {
-        ...hostSpec.launchAccount,
-        atLaunch: async () => current(),
-        current,
-        target: current
-      }
-    }
-    let host: StructuredAgentSessionHost | undefined
-    const agents: AcpScriptedAgent[] = []
-    const launchFor = async (handle?: AgentSessionProviderHandle | null) => {
-      const key = current()
-      return {
-        spec,
-        command: 'agy',
-        prefixArgs: [],
-        args: [],
-        cwd: root,
-        accountHome,
-        env: { HOME: root, USERPROFILE: root },
-        envToDelete: [],
-        fullAccess: false,
-        preparedAccount: { key, target: key },
-        resume: handle
-          ? {
-              sessionId: handle.nativeId,
-              key: handle.nativeId,
-              cursor: handle.resumeCursor,
-              mayBeUnsaved: async () => false,
-              lossKeys: []
-            }
-          : null
-      }
-    }
-    const adapter = new AcpStructuredSessionAdapter({
-      accountSwitchingEnabled: () => accounts.settings().experimentalAccountSwitching === true,
-      spec,
-      now: () => NOW,
-      resolveLaunch: ({ identity }) => launchFor(identity.providerHandle),
-      readLaunch: (identity) => launchFor(identity.providerHandle),
-      connect: (launch, options) => {
-        const agent = new AcpScriptedAgent()
-        const alternateModel = 'gemini-3.5-flash-low'
-        const first = agents.length === 0
-        let currentModel = first ? MODEL : alternateModel
-        agents.push(agent)
-        const mode = {
-          id: 'mode',
-          category: 'mode',
-          type: 'select',
-          name: 'Mode',
-          currentValue: 'default',
-          options: [{ value: 'default', name: 'Default' }]
-        }
-        const configOptions = () => [
-          mode,
+  const cuts = await Promise.all(
+    Array.from({ length: 100 }, (_, i) => h.makeCut(`chat-${i}`, 'a', 'gemini-4-neon-high'))
+  )
+  expect(await h.runSwitch(cuts)).toBeUndefined()
+  expect(reads).toBe(1)
+})
+
+it('keeps pendingAutomaticSelection and cooldowns when a post-write readback times out', async () => {
+  const onSwitched = vi.fn()
+  const h = await createAgyHarness({ keychainReadbackTimeout: true, onSwitched })
+  const cut = await h.makeCut('chat-readback-timeout', 'a', 'gemini-4-neon-high')
+  await expect(h.runSwitch([cut])).rejects.toThrow('readback timed out')
+  expect(onSwitched).toHaveBeenCalledTimes(1)
+  expect(h.vault().pendingAutomaticSelection).toBe('b')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'a:gemini': RESET })
+})
+
+it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-publish conflict after beforeWrite without emitting switched', async () => {
+  const onSwitched = vi.fn()
+  const h = await createAgyHarness({ conflictAfterBeforeWrite: true, onSwitched })
+  const cut = await h.makeCut('chat-conflict', 'a', 'gemini-4-neon-high')
+  await expect(h.runSwitch([cut])).rejects.toThrow(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+  expect(onSwitched).not.toHaveBeenCalled()
+  expect(h.vault().selectedAccountId).toBe('a')
+  expect(h.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(h.settings().accountCooldowns).toBeUndefined()
+  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+})
+
+it('uses real agy Gemini Models / 3p bucket ids (no disabled field) only as an optional fresh destination veto', async () => {
+  const realEnvelope = {
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
           {
-            id: 'model',
-            category: 'model',
-            type: 'select',
-            name: 'Model',
-            currentValue: currentModel,
-            options: (first ? [MODEL] : [MODEL, alternateModel]).map((value) => ({
-              value,
-              name: value
-            }))
+            name: 'Gemini Models',
+            buckets: [
+              {
+                id: 'gemini-weekly',
+                name: 'Weekly Limit Remaining',
+                window: 'weekly',
+                remaining_fraction: 0,
+                reset_time: new Date(RESET).toISOString()
+              },
+              {
+                id: 'gemini-5h',
+                name: 'Five Hour Limit Remaining',
+                window: '5h',
+                remaining_fraction: 0.5,
+                reset_time: new Date(RESET).toISOString()
+              }
+            ]
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [
+              {
+                id: '3p-weekly',
+                name: 'Weekly Limit Remaining',
+                window: 'weekly',
+                remaining_fraction: 1,
+                reset_time: '1970-01-01T00:00:00Z'
+              }
+            ]
           }
         ]
-        agent.on('initialize', (frame) =>
-          agent.reply(frame, {
-            protocolVersion: 1,
-            agentCapabilities: { sessionCapabilities: { resume: {} } }
-          })
-        )
-        agent.on('session/new', (frame) =>
-          agent.reply(frame, { sessionId: 'one', configOptions: configOptions() })
-        )
-        agent.on('session/resume', (frame) =>
-          agent.reply(frame, { configOptions: configOptions() })
-        )
-        agent.on('session/set_config_option', (frame) => {
-          if (
-            typeof frame.params === 'object' &&
-            frame.params !== null &&
-            'configId' in frame.params &&
-            frame.params.configId === 'model' &&
-            'value' in frame.params &&
-            typeof frame.params.value === 'string'
-          ) {
-            currentModel = frame.params.value
-          }
-          agent.reply(frame, { configOptions: configOptions() })
-        })
-        return new FakeAcpChild(launch, options, agent)
-      },
-      dataDirectory: root,
-      readProcessStartTime: async () => 1,
-      stopGraceMs: 1_000,
-      onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
-      onEvent: (event) => host?.handleAdapterEvent(event)
-    })
-    const agentsRegistry = new StructuredAgentRegistry([
-      { definition: acpStructuredAgentDefinition(baseSpec), adapter }
-    ])
-    const router = new StructuredAgentSessionAdapterRouter(agentsRegistry, () => adapter.closeAll())
-    const rig = await createQueuedMessageTestRig({
-      attach: {
-        agent: 'antigravity',
-        provider: 'antigravity',
-        accountHome,
-        providerHandle: undefined
-      },
-      now: () => NOW,
-      hostDeps: { agents: agentsRegistry, adapter: router },
-      usageLimitAutoContinue: {
-        isEnabled: () => false,
-        isAccountSwitchingEnabled: () => accounts.settings().experimentalAccountSwitching === true,
-        isWorkspaceAsleep: () => false,
-        subscribe: () => () => {},
-        automaticSwitchAfter: (provider) =>
-          automaticAccountSwitchAfter(accounts.settings(), provider),
-        switchAccountAfterLimit: (request) => accounts.tick(undefined, request)
       }
-    })
-    host = rig.host
-    try {
-      await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
-      expect(await rig.send('Reach quota.').result).toMatchObject({ ok: true })
-      await vi.waitFor(() =>
-        expect(agents[0]?.frames).toContainEqual(
-          expect.objectContaining({ method: 'session/prompt' })
-        )
-      )
-      const firstPrompt = agents[0].frames.find(({ method }) => method === 'session/prompt')!
-      agents[0].fail(firstPrompt, -32603, 'Internal error', {
-        details: 'Individual quota reached. Resets in 1m.'
-      })
-      const { journal } = await host.conversation(HOST_TEST_SESSION)
-      await vi.waitFor(async () =>
-        expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 0 })
-      )
-      await host.usageLimitContinue.tick()
-      expect(await accounts.native()).toBe(DESTINATION)
-      expect(accounts.moves).toEqual(['b'])
-      expect(await host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })).toMatchObject(
-        {
-          ok: true,
-          page: {
-            items: expect.arrayContaining([
-              expect.objectContaining({
-                body: expect.objectContaining({
-                  kind: 'status',
-                  text: 'Moved to b@example.invalid.'
-                })
-              })
-            ])
-          }
-        }
-      )
-      const next = rig.send('Continue here.', undefined, {
-        fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
-      })
-      expect(await next.result).toMatchObject({ ok: true })
-      await vi.waitFor(() =>
-        expect(agents[1]?.frames).toContainEqual(
-          expect.objectContaining({
-            method: 'session/resume',
-            params: expect.objectContaining({ sessionId: 'one' })
-          })
-        )
-      )
-      await vi.waitFor(() =>
-        expect(agents[1].frames).toContainEqual(
-          expect.objectContaining({
-            method: 'session/prompt',
-            params: expect.objectContaining({ sessionId: 'one' })
-          })
-        )
-      )
-      const promptIndex = agents[1].frames.findIndex(({ method }) => method === 'session/prompt')
-      expect(agents[1].frames.slice(0, promptIndex)).toContainEqual(
-        expect.objectContaining({
-          method: 'session/set_config_option',
-          params: expect.objectContaining({ configId: 'model', value: MODEL })
-        })
-      )
-      const resumed = rig.store.getRecord(HOST_TEST_SESSION)!
-      expect(resumed.launchedAccount?.accountId).toBe('b')
-      expect(
-        readAgyConversationBackend(resumed.providerHandleChain.at(-1)?.handle.resumeCursor)?.model
-      ).toBe(MODEL)
-      agents[1].reply(
-        agents[1].frames.find(({ method }) => method === 'session/prompt')!,
-        { stopReason: 'end_turn' }
-      )
-      await vi.waitFor(async () =>
-        expect(
-          await host?.history({
-            sessionId: HOST_TEST_SESSION,
-            direction: 'tail'
-          })
-        ).toMatchObject({
-          ok: true,
-          page: {
-            items: expect.arrayContaining([
-              expect.objectContaining({
-                body: expect.objectContaining({
-                  kind: 'turn',
-                  state: 'completed',
-                  userItemId: agentJournalSubmissionKey(next.id)
-                })
-              })
-            ])
-          }
-        })
-      )
-      await host.close(HOST_TEST_SESSION, 'evict')
-    } finally {
-      await router.closeAll()
-      await rig.dispose()
-      agents.forEach((agent) => agent.close())
     }
   }
-)
+  const parsed = parseAntigravityUsageEnvelope(realEnvelope)!
+  const bSpentGemini = projectAntigravityUsageLimits(parsed, NOW)
+  // b has fresh reading with gemini-weekly at 0 (vetoed for gemini) and 3p-weekly at 1 (eligible for 3p); c has no reading (unknown = eligible).
+  const h = await createAgyHarness({
+    accounts: [
+      storedAccount('a', SOURCE),
+      storedAccount('b', DESTINATION, bSpentGemini),
+      storedAccount('c', THIRD)
+    ]
+  })
+  const geminiCut = await h.makeCut('chat-gemini', 'a', 'gemini-4-carbon-high')
+  const moved = await h.runSwitch([geminiCut])
+  // Skips b (vetoed by fresh gemini-weekly=0) and selects unknown c!
+  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
+})
 
-it.runIf(exchangeSupported).each(['unknown', 'stale', 'locked'] as const)(
-  'declines a cut with %s evidence',
-  async (gap) => {
-    const rig = await fixture({ [gap]: true })
-    rig.consent(NOW - 3)
-    expect(await rig.tick()).toBeUndefined()
-    expect(rig.written()).toBe(false)
-    expect(await rig.native()).toBe(SOURCE)
-  }
-)
+it('rolls back persisted cooldown and handled cut when credential write fails', async () => {
+  const h = await createAgyHarness({ failWrite: true })
+  const cut = await h.makeCut('chat-fail', 'a', 'gemini-4-neon-high')
+  await expect(h.runSwitch([cut])).rejects.toThrow('credential write failed')
+  expect(h.vault().selectedAccountId).toBe('a')
+  expect(h.vault().pendingAutomaticSelection).toBeUndefined()
+  expect(h.settings().accountCooldowns).toBeUndefined()
+  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+})
 
-it.runIf(exchangeSupported).each([100, 1_000])(
-  'bounds repeated preflight on the same quota reading across %i affected chats',
-  async (count) => {
-    const rig = await fixture({ unknown: true })
-    rig.consent(NOW - 3)
-    rig.request.cuts = Array.from({ length: count }, (_, index) => ({
-      ...rig.request.cuts[0],
-      id: String(index)
-    }))
-    await rig.tick()
-    await rig.tick()
-    expect(rig.preflights()).toBe(1)
-    expect(await rig.native()).toBe(SOURCE)
-  }
-)
+it('skips paused Antigravity backups, switches away from a paused active account, stops when all backups are paused, and restores on resume', async () => {
+  const h = await createAgyHarness()
+  // Pausing b skips it and picks c, even when active a is also paused.
+  h.setPaused(['a', 'b'])
+  const cutA = await h.makeCut('chat-paused-a', 'a', 'gemini-4-neon-high')
+  const moved = await h.runSwitch([cutA])
+  expect(moved?.movedTo).toBe('c@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('c')
 
-it.runIf(exchangeSupported)(
-  'advances a later cut when the first conversation has no transcript',
-  async () => {
-    const rig = await fixture()
-    rig.consent(NOW - 3)
-    rig.request.cuts[0].record.providerHandleChain[0].handle.nativeId = 'not-on-disk'
-    expect(await rig.tick()).toBeUndefined()
-    expect(await rig.tick()).toMatchObject({ id: 'two' })
-    expect(rig.preflights()).toBe(2)
-  }
-)
+  // With both other accounts (a, b) paused, no backup is eligible.
+  const cutC = await h.makeCut('chat-paused-c', 'c', 'claude-opus-5-5-high')
+  expect(await h.runSwitch([cutC])).toBeUndefined()
+  expect(h.vault().selectedAccountId).toBe('c')
 
-it.runIf(exchangeSupported)(
-  'keeps pending verification tied to the grant saved before the native write',
-  async () => {
-    const rig = await fixture({ failReadback: true })
-    rig.consent(NOW - 3)
-    await expect(rig.tick()).rejects.toThrow('native readback failed')
-    await rig.replaceNative(credential('b', 4))
-    await rig.restart()
-    expect((await rig.verify()).selectedAccountId).toBe('a')
-    expect((await rig.verify()).selectedAccountId).toBe('a')
-  }
-)
-
-it.runIf(exchangeSupported).each(['stop', 'consent', 'usage', 'manual', 'experiment'] as const)(
-  'rechecks %s after flushing the hold, before publishing the login',
-  async (change) => {
-    const rig = await fixture()
-    rig.consent(NOW - 3)
-    let manual: ReturnType<typeof rig.manual> | undefined
-    expect(
-      await rig.tick(() => {
-        if (manual) {
-          return
-        }
-        switch (change) {
-          case 'stop':
-            rig.stop()
-            break
-          case 'consent':
-            rig.consent(undefined)
-            break
-          case 'usage':
-            rig.disableUsage()
-            break
-          case 'experiment':
-            rig.disableExperiment()
-            break
-          case 'manual':
-            manual = rig.manual()
-            break
-        }
-      })
-    ).toBeUndefined()
-    await manual
-    expect(await rig.native()).toBe(change === 'manual' ? THIRD : SOURCE)
-    expect(rig.moves).toEqual([])
-    expect(rig.history()).toBeUndefined()
-  }
-)
-
-it.runIf(exchangeSupported)(
-  'keeps the durable hold when the native write lands and readback fails',
-  async () => {
-    const rig = await fixture({ failReadback: true })
-    rig.consent(NOW - 3)
-    await expect(rig.tick()).rejects.toThrow('native readback failed')
-    expect(rig.unverified).toEqual(['a'])
-    expect(await rig.native()).toBe(DESTINATION)
-    expect((await rig.state()).selectedAccountId).toBe('a')
-    await rig.restart()
-    expect(rig.history()?.advances).toEqual([
-      { accountId: 'a', spentUntil: RESET, exhaustedAt: NOW }
-    ])
-    expect(await rig.tick()).toBeUndefined()
-    expect((await rig.verify()).selectedAccountId).toBe('b')
-    expect(rig.moves).toEqual([])
-  }
-)
+  // Resuming b makes it eligible again.
+  h.setPaused(['a'])
+  const resumed = await h.runSwitch([cutC])
+  expect(resumed?.movedTo).toBe('b@example.invalid')
+  expect(h.vault().selectedAccountId).toBe('b')
+})
