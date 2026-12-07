@@ -198,7 +198,7 @@ it('reads a row fresh when its index never answers, and stops asking for the res
   expect(hungStat.calls).toBe(1)
 })
 
-it('keeps a row across passes whose index never answers, and reuses it once it does', async () => {
+it('keeps a row that waits for budget while its index never answers, and reuses it once it does', async () => {
   const { repo, worktree } = createRepoWithWorktree()
   const refs: WorkspaceCleanupRefGitEvidence = {
     merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
@@ -223,13 +223,11 @@ it('keeps a row across passes whose index never answers, and reuses it once it d
   expect(parts.readLocal).toHaveBeenCalledTimes(1)
 
   hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
-  // Out of budget, the row waits unread; within it, the row is read fresh but cannot be keyed.
+  // Out of budget with unreadable keys, the row waits unread.
   expect(await runPass(0)).toBe('deferred')
-  expect(await runPass()).toEqual({ local, refs })
-  expect(parts.readLocal).toHaveBeenCalledTimes(2)
 
   hungStat.path = ''
   expect(await runPass()).toEqual({ local, refs })
-  expect(parts.readLocal).toHaveBeenCalledTimes(2)
-  expect(parts.readRefs).toHaveBeenCalledTimes(2)
+  expect(parts.readLocal).toHaveBeenCalledTimes(1)
+  expect(parts.readRefs).toHaveBeenCalledTimes(1)
 })

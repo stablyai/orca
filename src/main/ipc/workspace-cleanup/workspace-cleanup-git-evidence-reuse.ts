@@ -238,7 +238,7 @@ function repoEvidenceReuse(args: {
         if (!localUnchanged || !entry) {
           backlog.count += 1
           if (saved) {
-            // Old keys keep a changed row urgent next pass instead of rejoining the queue.
+            // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
             next.set(worktree.id, saved)
           }
           return 'deferred'
@@ -263,9 +263,6 @@ function repoEvidenceReuse(args: {
           local: compactLocalEvidence(local),
           refs
         })
-      } else if (saved) {
-        // Unread keys (a slow or hung stat) prove no change: let the next pass compare instead of re-reading.
-        next.set(worktree.id, saved)
       }
       return { local, refs }
     }
