@@ -5,6 +5,8 @@ import {
   clearAgentSessionUsageLimitContinue
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { structuredStatusSummariesEqual } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary-equality'
 import { earliestOtherCoolingDownAccountResetAt } from './usage-limit-account-usage'
 
 const NOW = 1_700_000_000_000
@@ -190,5 +192,20 @@ describe('clearAgentSessionUsageLimitContinue', () => {
       resetsAt: NOW + 120_000
     })
     expect(rearmedSwitched.usageLimitContinueCancel).toBeUndefined()
+  })
+})
+
+describe('structuredStatusSummariesEqual', () => {
+  it('detects switchResetAt changes so projected switch times reach the renderer', () => {
+    const base = {
+      sessionId: 's1',
+      usageLimitContinue: { turnItemId: 'turn-1', resetsAt: NOW + 3_600_000, state: 'scheduled' }
+    } as AgentSessionStatusSummary
+    const withSwitch = {
+      ...base,
+      usageLimitContinue: { ...base.usageLimitContinue!, switchResetAt: NOW + 1_200_000 }
+    } as AgentSessionStatusSummary
+    expect(structuredStatusSummariesEqual(base, withSwitch)).toBe(false)
+    expect(structuredStatusSummariesEqual(withSwitch, { ...withSwitch })).toBe(true)
   })
 })
