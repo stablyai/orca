@@ -200,8 +200,6 @@ export function BotUpNextSection({
   })
   // The panel closing, or another bot's, sends them at once.
   useEffect(() => settle, [settle])
-  // Rows that left under the lines (filtered, folded), or a host that is back, leave nothing to wait for.
-  useEffect(() => leave(null), [leave, hidden, open, offline])
   useEffect(() => {
     if (!lines || window.matchMedia('(hover: hover)').matches) {
       return

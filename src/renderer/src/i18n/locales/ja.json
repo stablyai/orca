@@ -29744,7 +29744,6 @@
       "lookedYesterday": "昨日 {{time}} に見回り済み",
       "lookNow": "今すぐ見回り",
       "start": "開始",
-      "dismiss": "提案を非表示",
       "hostOffline": "{{bot}} のコンピュータはオフラインです",
       "title": "提案",
       "lookNowRunning": "すでに見回り中です。",

@@ -30430,7 +30430,6 @@
       "lookedYesterday": "어제 {{time}}에 둘러봄",
       "lookNow": "지금 둘러보기",
       "start": "시작",
-      "dismiss": "닫기",
       "hostOffline": "{{bot}}의 컴퓨터가 오프라인입니다",
       "title": "제안",
       "lookNowRunning": "이미 둘러보는 중입니다.",

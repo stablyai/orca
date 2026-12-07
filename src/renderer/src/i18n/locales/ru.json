@@ -31833,7 +31833,6 @@
       "lookedYesterday": "Осмотрелся вчера {{time}}",
       "lookNow": "Осмотреться сейчас",
       "start": "Начать",
-      "dismiss": "Скрыть",
       "hostOffline": "Компьютер {{bot}} не в сети",
       "title": "Предложения",
       "lookNowRunning": "Уже осматривается.",

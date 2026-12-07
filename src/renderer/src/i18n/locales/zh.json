@@ -29546,7 +29546,6 @@
       "lookedYesterday": "巡视于昨天 {{time}}",
       "lookNow": "立即巡视",
       "start": "开始",
-      "dismiss": "忽略",
       "hostOffline": "{{bot}} 的电脑已离线",
       "title": "建议",
       "lookNowRunning": "已在巡视中",

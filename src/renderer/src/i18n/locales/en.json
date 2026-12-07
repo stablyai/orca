@@ -30429,7 +30429,6 @@
       "lookedYesterday": "Looked yesterday {{time}}",
       "lookNow": "Look now",
       "start": "Start",
-      "dismiss": "Dismiss",
       "hostOffline": "{{bot}}’s computer is offline",
       "title": "Suggestions",
       "lookNowRunning": "Already looking around.",
