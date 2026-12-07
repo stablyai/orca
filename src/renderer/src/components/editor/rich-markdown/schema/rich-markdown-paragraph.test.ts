@@ -1,0 +1,149 @@
+import { Editor } from '@tiptap/core'
+import { describe, expect, it } from 'vitest'
+import { commitRichMarkdownSerialization } from '../document/rich-markdown-serialization-commit'
+import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import { createRichMarkdownExtensions } from './rich-markdown-extensions'
+import { normalizeEmptyListItems } from './rich-markdown-normalize'
+
+function withEditor<T>(source: string, run: (editor: Editor) => T): T {
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({ codec }),
+    content: encodeRawMarkdownHtmlForRichEditor(source, codec),
+    contentType: 'markdown'
+  })
+  normalizeEmptyListItems(editor)
+  try {
+    return run(editor)
+  } finally {
+    editor.destroy()
+  }
+}
+
+function roundTrip(markdown: string): string {
+  return withEditor(markdown, (editor) => editor.getMarkdown())
+}
+
+function readDocJson(markdown: string) {
+  return withEditor(markdown, (editor) => editor.getJSON())
+}
+
+function secondParagraphStart(editor: Editor): number {
+  let seen = 0
+  let start = -1
+  editor.state.doc.descendants((node, offset) => {
+    if (start === -1 && node.isTextblock) {
+      if (seen === 1) {
+        start = offset + 1
+      }
+      seen += 1
+    }
+    return start === -1
+  })
+  return start
+}
+
+const ESCAPED_BLOCK_MARKERS = [
+  '\\- not a bullet here',
+  '\\- [not a link]',
+  '\\+ not a bullet here',
+  '\\-',
+  '\\+',
+  '\\# not a heading',
+  '\\## not a heading',
+  '\\#',
+  '1\\. not a list',
+  '1\\) not a list',
+  '12\\. not a list',
+  '1\\.',
+  '\\---',
+  '\\-- -',
+  '  \\- indented dash',
+  '\\---  \nnext',
+  'a  \n\\- b',
+  'a\n\\- b',
+  'a\n1\\. b',
+  'a\n\\-',
+  'a  \n\\===  \nb',
+  'a | b\n\\--- | ---',
+  'a\n\\| --- |'
+]
+
+describe('RichMarkdownParagraph block-marker escaping', () => {
+  it('preserves escaped block markers across round-trip and type-then-delete saves', () => {
+    for (const marker of ESCAPED_BLOCK_MARKERS) {
+      const source = `Intro\n\n${marker}\n`
+      const serialized = roundTrip(source)
+      expect(serialized, marker).toBe(`Intro\n\n${marker}`)
+      expect(readDocJson(serialized), marker).toEqual(readDocJson(source))
+
+      if (marker.startsWith(' ')) {
+        continue
+      }
+
+      withEditor(source, (editor) => {
+        const refs = {
+          originalSourceRef: { current: source },
+          baseCanonicalRef: { current: editor.getMarkdown() },
+          lastCommittedMarkdownRef: { current: source }
+        }
+        const start = secondParagraphStart(editor)
+        editor.view.dispatch(editor.state.tr.insertText('X', start))
+        expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown, marker).toContain(
+          'X'
+        )
+        editor.view.dispatch(editor.state.tr.delete(start, start + 1))
+        const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+        expect(saved, marker).toBe(source)
+        expect(readDocJson(saved), marker).toEqual(readDocJson(source))
+      })
+    }
+  })
+
+  it('preserves CRLF line endings when editing an escaped block marker paragraph', () => {
+    const source = 'Intro\r\n\r\n\\- not a bullet here\r\n'
+    withEditor(source, (editor) => {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      const start = secondParagraphStart(editor)
+      editor.view.dispatch(editor.state.tr.insertText('X', start))
+      commitRichMarkdownSerialization(editor, refs, roundTrip)
+      editor.view.dispatch(editor.state.tr.delete(start, start + 1))
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    })
+  })
+
+  it('keeps escapes inside lists and blockquotes without escaping multiline raw inline HTML', () => {
+    const nested = '- \\- x\n- 1\\. y\n\n> \\# z\n'
+    expect(roundTrip(nested)).toBe(nested.trimEnd())
+    expect(readDocJson(roundTrip(nested))).toEqual(readDocJson(nested))
+
+    const rawHtml = 'Hello <span title="a\n- b">world</span>\n\\- c'
+    expect(roundTrip(rawHtml)).toBe(rawHtml)
+    expect(readDocJson(roundTrip(rawHtml))).toEqual(readDocJson(rawHtml))
+  })
+
+  it('leaves genuine blocks, table cells, and non-marker prose unescaped', () => {
+    const unchanged: [string, string][] = [
+      ['- x', '- x'],
+      ['1. x', '1. x'],
+      ['- a\n  - b', '- a\n  - b'],
+      ['# x', '# x'],
+      ['---', '---'],
+      ['===', '==='],
+      ['a - b + c # d 1. e', 'a - b + c # d 1. e'],
+      ['-x and +y and #z', '-x and +y and #z'],
+      ['1.5 and 2)x and a---b', '1.5 and 2)x and a---b'],
+      ['a\n2. b\n+', 'a\n2. b\n+'],
+      ['| a |\n| --- |\n| - x |', '\n| a   |\n| --- |\n| - x |\n']
+    ]
+    for (const [source, expected] of unchanged) {
+      expect(roundTrip(source), source).toBe(expected)
+    }
+  })
+})
