@@ -20,7 +20,7 @@ class FakeRelaySocket extends EventEmitter {
   readyState = 1
   bufferedAmount = 0
   readonly _socket = new FakeTransportSocket()
-  readonly sent: Array<{ data: unknown; binary: boolean }> = []
+  readonly sent: { data: unknown; binary: boolean }[] = []
   readonly close = vi.fn((_code?: number, _reason?: string) => {
     this.readyState = 3
   })
