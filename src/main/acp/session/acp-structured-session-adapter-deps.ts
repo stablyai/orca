@@ -49,11 +49,15 @@ export type AcpStructuredSessionAdapterDeps = {
   }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
-  onTitleChanged?: (sessionId: string, name: string, options?: { explicitRename?: boolean }) => void
+  onTitleChanged?: (
+    sessionId: string,
+    name: string,
+    options?: { explicitRename?: boolean }
+  ) => Promise<void> | void
   /** Persisted last title per provider session so restarts ignore unchanged snapshots. */
   providerTitle?: {
     read: (sessionId: string, providerSessionId: string) => string | undefined
-    write: (sessionId: string, providerSessionId: string, title: string) => void
+    write: (sessionId: string, providerSessionId: string, title: string) => Promise<void> | void
   }
   /** `producer` is the reporting child's sink for durable changes. */
   onChildWorkEvidence?: (

@@ -38,48 +38,56 @@ export function acpConversationTitleSyncDeps(deps: {
   logger: StructuredAgentSessionLogger
 }) {
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
-  const applyRename = nameChatFromProviderRename({
-    source: deps.source,
-    naming: deps.naming,
-    logger
-  })
   return {
-    onTitleChanged: (
+    onTitleChanged: async (
       sessionId: string,
       name: string,
       options?: { explicitRename?: boolean }
-    ): void => {
+    ): Promise<void> => {
       if (options?.explicitRename) {
-        applyRename(sessionId, name)
+        try {
+          await deps.naming?.setUserName(sessionId, name, 'rename')
+        } catch (error: unknown) {
+          logger.warn(`saving the name from a ${deps.source} rename failed`, {
+            scope: 'conversation-name',
+            sessionId,
+            error
+          })
+          throw error
+        }
         return
       }
-      deps.naming?.setProviderName(sessionId, name).catch((error: unknown) => {
+      try {
+        await deps.naming?.setProviderName(sessionId, name)
+      } catch (error: unknown) {
         logger.warn(`saving the title from ${deps.source} failed`, {
           scope: 'conversation-name',
           sessionId,
           error
         })
-      })
+        throw error
+      }
     },
     providerTitle: {
       read: (sessionId: string, providerSessionId: string) => {
         const stored = deps.store.getRecord(sessionId)?.providerConversationTitle
         return stored?.providerSessionId === providerSessionId ? stored.title : undefined
       },
-      write: (sessionId: string, providerSessionId: string, title: string) => {
-        void deps.store
-          .updateRecord(sessionId, {
+      write: async (sessionId: string, providerSessionId: string, title: string): Promise<void> => {
+        try {
+          await deps.store.updateRecord(sessionId, {
             kind: 'provider-title',
             title: { providerSessionId, title },
             now: Date.now()
           })
-          .catch((error) => {
-            logger.warn('saving the provider conversation title failed', {
-              scope: 'conversation-name',
-              sessionId,
-              error
-            })
+        } catch (error) {
+          logger.warn('saving the provider conversation title failed', {
+            scope: 'conversation-name',
+            sessionId,
+            error
           })
+          throw error
+        }
       }
     }
   }

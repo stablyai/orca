@@ -86,6 +86,7 @@ export function commitAgentSessionProviderSwitch(
     options: _previousOptions,
     permissionMode: _previousPermissionMode,
     providerSwitchDivider: _previousDivider,
+    providerConversationTitle: _previousProviderTitle,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const cleanOptions =
@@ -122,9 +123,8 @@ export function commitAgentSessionProviderSwitch(
     afterFence: nextFence,
     clearedAt: commit.now
   }
-  const { providerConversationTitle: _clearedProviderTitle, ...freshKept } = kept
   return {
-    ...freshKept,
+    ...kept,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,

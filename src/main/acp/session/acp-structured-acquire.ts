@@ -30,11 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
-import {
-  AcpSessionTitleTracker,
-  observeAcpSessionTitle,
-  type PersistedAcpProviderTitle
-} from '../timeline/acp-session-title'
+import { AcpSessionTitleTracker, observeAcpSessionTitle } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -90,7 +86,6 @@ export async function acquireAcpStructuredSession(input: {
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
   const titleTracker = new AcpSessionTitleTracker()
-  let persistedTitle: PersistedAcpProviderTitle | null = null
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -139,18 +134,16 @@ export async function acquireAcpStructuredSession(input: {
           slot.observeChildUpdate(event.notification.update, isReplay)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
-            persistedTitle = observeAcpSessionTitle({
+            observeAcpSessionTitle({
               tracker: titleTracker,
               sessionId,
               providerSessionId,
               update: event.notification.update,
               live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
               resumed: session?.resumed === true,
-              requestedRenameTitle:
-                session?.turns?.requestedRenameTitle(options.readCommands()) ?? null,
+              requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
-              onTitleChanged: deps.onTitleChanged,
-              persisted: persistedTitle
+              onTitleChanged: deps.onTitleChanged
             })
           }
         }

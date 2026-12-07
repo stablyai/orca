@@ -3,30 +3,33 @@ import {
   AcpSessionTitleTracker,
   acpPromptRequestedRenameTitle,
   observeAcpSessionTitle,
+  type AcpRequestedRename,
   type PersistedAcpProviderTitle
 } from './acp-session-title'
 
 type TitleEvent = { title: string; explicitRename: boolean }
 
-function harness(initialStored: PersistedAcpProviderTitle | null = null) {
+function harness(
+  initialStored: PersistedAcpProviderTitle | null = null,
+  onTitleWrite?: (title: string, explicitRename: boolean) => Promise<void> | void
+) {
   let stored = initialStored
-  let persisted: PersistedAcpProviderTitle | null = null
   let writes = 0
   const events: TitleEvent[] = []
   const tracker = new AcpSessionTitleTracker()
   const push = (
     providerSessionId: string,
     update: Parameters<typeof observeAcpSessionTitle>[0]['update'],
-    opts: { live?: boolean; resumed?: boolean; requestedRenameTitle?: string | null } = {}
+    opts: { live?: boolean; resumed?: boolean; requestedRename?: AcpRequestedRename | null } = {}
   ) => {
-    persisted = observeAcpSessionTitle({
+    observeAcpSessionTitle({
       tracker,
       sessionId: 'chat-1',
       providerSessionId,
       update,
       live: opts.live ?? true,
       resumed: opts.resumed ?? false,
-      requestedRenameTitle: opts.requestedRenameTitle ?? null,
+      requestedRename: opts.requestedRename ?? null,
       providerTitle: {
         read: (_id, psid) => (stored?.providerSessionId === psid ? stored.title : undefined),
         write: (_id, psid, title) => {
@@ -35,9 +38,10 @@ function harness(initialStored: PersistedAcpProviderTitle | null = null) {
         }
       },
       onTitleChanged: (_id, title, options) => {
-        events.push({ title, explicitRename: options?.explicitRename === true })
-      },
-      persisted
+        const explicitRename = options?.explicitRename === true
+        events.push({ title, explicitRename })
+        return onTitleWrite?.(title, explicitRename)
+      }
     })
   }
   return { push, events, stored: () => stored, writes: () => writes }
@@ -60,22 +64,21 @@ describe('acp-session-title invariants', () => {
     h.push(
       'p1',
       { sessionUpdate: 'session_info_update', title: 'First Auto' },
-      { requestedRenameTitle: 'Requested Title' }
+      { requestedRename: { requestId: 'r1', title: 'Requested Title' } }
+    )
+    const unadvertised = acpPromptRequestedRenameTitle(
+      [{ type: 'text', text: '/name Requested Title' }],
+      [{ name: 'rename' }]
     )
     h.push(
       'p1',
       { sessionUpdate: 'session_info_update', title: 'First Auto' },
-      {
-        requestedRenameTitle: acpPromptRequestedRenameTitle(
-          [{ type: 'text', text: '/name Requested Title' }],
-          [{ name: 'rename' }]
-        )
-      }
+      { requestedRename: unadvertised ? { requestId: 'r2', title: unadvertised } : null }
     )
     expect(h.events).toEqual([{ title: 'First Auto', explicitRename: false }])
   })
 
-  it('parses /rename (and advertised /name) and accepts changed or matching titles as explicit renames', () => {
+  it('consumes explicit-rename acknowledgment once per request and keeps unrelated titles on the provider path', () => {
     expect(acpPromptRequestedRenameTitle([{ type: 'text', text: '/rename  My\nTitle  ' }])).toBe(
       'My Title'
     )
@@ -88,21 +91,109 @@ describe('acp-session-title invariants', () => {
 
     const h = harness()
     h.push('p1', { sessionUpdate: 'session_info_update', title: 'Baseline' }, { live: false })
-    // Genuinely changed title during /rename succeeds as an explicit rename.
+
+    // Unrelated changed title during /rename goes through the provider path and leaves the rename unconsumed.
     h.push(
       'p1',
-      { sessionUpdate: 'session_info_update', title: 'Provider Renamed' },
-      { requestedRenameTitle: 'Explicit Title' }
+      { sessionUpdate: 'session_info_update', title: 'Async Auto Title' },
+      { requestedRename: { requestId: 'req-1', title: 'Explicit Title' } }
     )
-    // Explicitly renaming back to the current provider baseline succeeds when it matches the request.
+    // Matching title consumes req-1 once; repeated snapshots during the same request are suppressed.
     h.push(
       'p1',
-      { sessionUpdate: 'session_info_update', title: 'Provider Renamed' },
-      { requestedRenameTitle: 'Provider Renamed' }
+      { sessionUpdate: 'session_info_update', title: 'Explicit Title' },
+      { requestedRename: { requestId: 'req-1', title: 'Explicit Title' } }
+    )
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Explicit Title' },
+      { requestedRename: { requestId: 'req-1', title: 'Explicit Title' } }
+    )
+    // A separate later /rename to the same title is honored once, then suppressed again.
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Explicit Title' },
+      { requestedRename: { requestId: 'req-2', title: 'Explicit Title' } }
+    )
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Explicit Title' },
+      { requestedRename: { requestId: 'req-2', title: 'Explicit Title' } }
     )
     expect(h.events).toEqual([
-      { title: 'Provider Renamed', explicitRename: true },
-      { title: 'Provider Renamed', explicitRename: true }
+      { title: 'Async Auto Title', explicitRename: false },
+      { title: 'Explicit Title', explicitRename: true },
+      { title: 'Explicit Title', explicitRename: true }
+    ])
+  })
+
+  it('retains recovery on rejected name writes without advancing confirmed or persisted baselines', async () => {
+    let shouldFail = true
+    const h = harness({ providerSessionId: 'p1', title: 'Saved Title' }, async () => {
+      if (shouldFail) {
+        throw new Error('store busy')
+      }
+    })
+
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Transient Title' },
+      { resumed: true }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.events).toEqual([{ title: 'Transient Title', explicitRename: false }])
+    expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Saved Title' })
+    expect(h.writes()).toBe(0)
+
+    // Restarting after the failed write sees the old persisted baseline and retries.
+    const afterRestart = harness(h.stored())
+    afterRestart.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Transient Title' },
+      { resumed: true }
+    )
+    expect(afterRestart.events).toEqual([{ title: 'Transient Title', explicitRename: false }])
+
+    // Same-process retry on an identical snapshot succeeds once the write stops failing.
+    shouldFail = false
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Transient Title' },
+      { resumed: true }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.events).toEqual([
+      { title: 'Transient Title', explicitRename: false },
+      { title: 'Transient Title', explicitRename: false }
+    ])
+    expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Transient Title' })
+
+    // Rejected explicit rename retains explicitRename: true even after the /rename turn ends.
+    shouldFail = true
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Transient Title' },
+      { requestedRename: { requestId: 'req-fail', title: 'Transient Title' } }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    shouldFail = false
+    h.push('p1', { sessionUpdate: 'session_info_update', title: 'Transient Title' })
+    await Promise.resolve()
+    await Promise.resolve()
+    // Once the retry succeeds, the rename request is consumed and duplicate snapshots stay silent.
+    h.push(
+      'p1',
+      { sessionUpdate: 'session_info_update', title: 'Transient Title' },
+      { requestedRename: { requestId: 'req-fail', title: 'Transient Title' } }
+    )
+    expect(h.events).toEqual([
+      { title: 'Transient Title', explicitRename: false },
+      { title: 'Transient Title', explicitRename: false },
+      { title: 'Transient Title', explicitRename: true },
+      { title: 'Transient Title', explicitRename: true }
     ])
   })
 
@@ -131,13 +222,13 @@ describe('acp-session-title invariants', () => {
     h3.push(
       'p1',
       { sessionUpdate: 'session_info_update', title: 'Stale Title' },
-      { resumed: true, requestedRenameTitle: 'Direct Rename' }
+      { resumed: true, requestedRename: { requestId: 'r3', title: 'Direct Rename' } }
     )
     expect(h3.events).toEqual([])
     h3.push(
       'p1',
       { sessionUpdate: 'session_info_update', title: 'Direct Rename' },
-      { resumed: true, requestedRenameTitle: 'Direct Rename' }
+      { resumed: true, requestedRename: { requestId: 'r3', title: 'Direct Rename' } }
     )
     expect(h3.events).toEqual([{ title: 'Direct Rename', explicitRename: true }])
 
@@ -145,7 +236,7 @@ describe('acp-session-title invariants', () => {
     h4.push(
       'p1',
       { sessionUpdate: 'session_info_update', title: 'Direct Rename' },
-      { resumed: true, requestedRenameTitle: 'Direct Rename' }
+      { resumed: true, requestedRename: { requestId: 'r4', title: 'Direct Rename' } }
     )
     expect(h4.events).toEqual([{ title: 'Direct Rename', explicitRename: true }])
   })
