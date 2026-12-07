@@ -87,7 +87,9 @@ export function useBotPreviewFacts(
             : mark === 'p'
               ? 'attention'
               : botPreviewSignal({ ...facts, attention })
-        return { ...facts, bot, home, attention, sortSignal }
+        // Needs you items or a paired server's ask, read apart from the status-driven attention above.
+        const ownerAsked = mark === 'a' || mark === 'p'
+        return { ...facts, bot, home, attention, sortSignal, ownerAsked, down: mark === 'd' }
       }),
     [rows, homeWorkersByHostIdentity, hostMarks]
   )
