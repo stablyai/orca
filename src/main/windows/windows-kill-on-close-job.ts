@@ -8,8 +8,11 @@ import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
  *  whose handle then closes) ends all of them. */
 export class WindowsKillOnCloseJob {
   private ended = false
+  private terminated = false
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
+  /** The last spawn's root joined the job suspended, before it could start any child. */
+  assignedBeforeRun = false
 
   private constructor(
     private readonly api: WindowsJobObjectApi,
@@ -31,11 +34,14 @@ export class WindowsKillOnCloseJob {
 
   /** Assigns the root before it runs, or the moment it exists, before it can start children. */
   readonly spawn: ProviderProcessSpawner = (spec) => {
+    this.unassigned = false
+    this.assignedBeforeRun = false
     const started = this.outsideCallerJob
       ? spawnSuspendedChildInJob(this.api, this.job, spec)
       : null
     if (started) {
       this.unassigned = !started.assigned
+      this.assignedBeforeRun = started.assigned
       return started.child
     }
     const child = spawnProcess(spec)
@@ -69,15 +75,16 @@ export class WindowsKillOnCloseJob {
   }
 
   /** Ends every process still in the job, orphans included, and closes it. */
-  terminate(): void {
+  terminate(): boolean {
     if (this.ended) {
-      return
+      return this.terminated
     }
     this.ended = true
     try {
-      this.api.terminateJob(this.job)
+      this.terminated = this.api.terminateJob(this.job) === true
     } catch {
       // Already closed.
     }
+    return this.terminated
   }
 }

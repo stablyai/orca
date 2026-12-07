@@ -1,6 +1,7 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
+import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
 import {
   AGENT_ACCOUNT_NOT_MOVED_COPY,
   AGENT_ACCOUNT_SWITCH_COPY
@@ -268,11 +269,17 @@ export function MobileNativeChatNoticeRow({
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {t(
-            'chat.notice.modelFallback',
-            Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-            Fallback.claudeModelFallbackLabels(look)
-          )}
+          {look.provider === 'codex'
+            ? t(
+                'chat.notice.codexModelRerouted',
+                CodexReroute.CODEX_MODEL_REROUTE_COPY,
+                CodexReroute.codexModelRerouteLabels(look)
+              )
+            : t(
+                'chat.notice.modelFallback',
+                Fallback.CLAUDE_MODEL_FALLBACK_COPY,
+                Fallback.claudeModelFallbackLabels(look)
+              )}
         </Text>
       )
     case 'plan':
