@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { agentTabActionId } from '../../../../../shared/keybindings/definitions'
 import { getUnavailableKeybindingActionIds } from '../../../../../shared/keybindings/keybinding-feature-gates'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import {
+  agentPickerSurfaceReady,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { agentMenuShortcutLabels } from './agent-menu-shortcut-labels'
 
 describe('agentMenuShortcutLabels', () => {
@@ -18,5 +22,20 @@ describe('agentMenuShortcutLabels', () => {
     expect(
       agentMenuShortcutLabels('wt-1', keybindings, 'darwin', false, unavailable).get('claude')
     ).toBeTruthy()
+  })
+})
+
+describe('agentPickerSurfaceReady', () => {
+  // Its chat installs the agent first, while its CLI is ready; a launch chord only belongs beside the ready one.
+  const entry = {
+    rows: [
+      { kind: 'chat', agent: 'claude', setup: true },
+      { kind: 'cli', agent: 'claude' }
+    ] satisfies NewTabAgentMenuRow[]
+  }
+
+  it('hides the chord beside a setup chat and keeps it beside the ready CLI', () => {
+    expect(agentPickerSurfaceReady(entry, 'chat')).toBe(false)
+    expect(agentPickerSurfaceReady(entry, 'terminal')).toBe(true)
   })
 })
