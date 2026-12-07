@@ -54,6 +54,35 @@ export type VisibleWorktreeOptions = {
   botListedWorktreeIdentities?: ReadonlySet<string>
 }
 
+function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {
+  const normalized = worktreePath.replaceAll('\\', '/').replace(/\/+$/, '')
+  const canonical = /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
+  return `${hostId ?? 'local'}::${canonical}`
+}
+
+function withoutCompanionTaskFolderWorktrees(rows: readonly Worktree[]): readonly Worktree[] {
+  const companionKeys = new Set<string>()
+  for (const row of rows) {
+    if (!row.taskFolderMembers || row.taskFolderMembers.length <= 1) {
+      continue
+    }
+    const anchorKey = normalizeWorktreePathKey(row.hostId, row.path)
+    for (const member of row.taskFolderMembers) {
+      if (!member.checkoutPath) {
+        continue
+      }
+      const memberKey = normalizeWorktreePathKey(row.hostId, member.checkoutPath)
+      if (memberKey !== anchorKey) {
+        companionKeys.add(memberKey)
+      }
+    }
+  }
+  if (companionKeys.size === 0) {
+    return rows
+  }
+  return rows.filter((row) => !companionKeys.has(normalizeWorktreePathKey(row.hostId, row.path)))
+}
+
 export function computeVisibleWorktrees(
   worktreesByRepo: Record<string, Worktree[]>,
   sortedKeys: readonly string[],
@@ -64,9 +93,11 @@ export function computeVisibleWorktrees(
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
   return selectVisibleSidebarWorktrees({
-    rows: withoutBotListedWorktrees(
-      getIndexedAllWorktrees(worktreesByRepo),
-      opts.botListedWorktreeIdentities
+    rows: withoutCompanionTaskFolderWorktrees(
+      withoutBotListedWorktrees(
+        getIndexedAllWorktrees(worktreesByRepo),
+        opts.botListedWorktreeIdentities
+      )
     ),
     ancestorByIdentity: getLineageAncestorIndex(worktreesByRepo),
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),

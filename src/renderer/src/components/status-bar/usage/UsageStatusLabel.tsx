@@ -1,5 +1,6 @@
 import React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { UsageNoteInfo } from './UsageNoteInfo'
 import { useMenuRowKeyboardHighlight } from './use-menu-row-keyboard-highlight'
 
@@ -13,23 +14,32 @@ const isTruncated = (label: HTMLElement): boolean => label.scrollWidth > label.c
  */
 export function UsageStatusLabel({
   label,
-  note
+  note,
+  className
 }: {
   label: string
   note?: string | null
+  /** Extra classes for the label text (e.g. the refresh pulse). */
+  className?: string
 }): React.JSX.Element {
   if (note) {
     return (
       <>
-        <span className={LABEL_CLASS}>{label}</span>
+        <span className={cn(LABEL_CLASS, className)}>{label}</span>
         <UsageNoteInfo note={note} />
       </>
     )
   }
-  return <TruncatedLabel label={label} />
+  return <TruncatedLabel label={label} className={className} />
 }
 
-function TruncatedLabel({ label }: { label: string }): React.JSX.Element {
+function TruncatedLabel({
+  label,
+  className
+}: {
+  label: string
+  className?: string
+}): React.JSX.Element {
   const labelRef = React.useRef<HTMLSpanElement>(null)
   const [hoverOpen, setHoverOpen] = React.useState(false)
   const keyboard = useMenuRowKeyboardHighlight(labelRef, isTruncated, label)
@@ -43,7 +53,7 @@ function TruncatedLabel({ label }: { label: string }): React.JSX.Element {
     >
       {/* Why no describedby: the label is row text; linking it to the aria-hidden tooltip adds nothing. */}
       <TooltipTrigger asChild aria-describedby={undefined}>
-        <span ref={labelRef} className={LABEL_CLASS}>
+        <span ref={labelRef} className={cn(LABEL_CLASS, className)}>
           {label}
         </span>
       </TooltipTrigger>

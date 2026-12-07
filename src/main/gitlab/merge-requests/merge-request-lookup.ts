@@ -2,9 +2,8 @@ import { getReviewBranchSource } from '../../github/client/lookup/tracked-upstre
 import { createGitLabBranchDiscovery } from './branch-review-discovery'
 import { resolveReviewSourceProject } from './branch-review-source'
 import { forgetReviewProjectIdentity } from './review-project-identity'
-import { mergedMRContainsHead, forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
-import { readCurrentReviewHead } from '../../source-control/review-current-head'
-import { shouldHideMergedImplicitReview } from '../../source-control/branch-review-selection'
+import { forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
+import { isStaleCompletedImplicitMR } from './completed-mr-visibility'
 import {
   getRemoteHeadBranchName,
   getRepoDefaultBranchName,
@@ -204,49 +203,30 @@ export async function getMergeRequestForBranch(
         ) {
           throw new Error('GitLab merge request identity changed during lookup')
         }
-        if (info.state === 'merged') {
-          const currentHead =
-            options.currentHeadOid?.trim() ||
-            (await readCurrentReviewHead(repoPath, connectionId, localGitOptions))
-          if (shouldHideMergedImplicitReview(info.state, linkedMRIid, info.headSha, currentHead)) {
-            if (!currentHead) {
-              return null
-            }
-            const targetProjectId = raw.target_project_id ?? raw.project_id
-            if (
-              !Number.isSafeInteger(targetProjectId) ||
-              !targetProjectId ||
-              targetProjectId <= 0
-            ) {
-              throw new Error('Invalid GitLab target project identity')
-            }
-            if (
-              (await mergedMRContainsHead({
-                repoPath,
-                project: projectRef,
-                targetProjectId,
-                iid: info.number,
-                headOid: currentHead,
-                revisionHeadSha: info.headSha,
-                baseRefName: info.baseRefName,
-                diffRefs: raw.diff_refs,
-                connectionId,
-                localGitOptions,
-                userRefresh: options.userRefresh
-              })) !== 'contained'
-            ) {
-              return null
-            }
-          }
-        }
+        // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
+        // runs before the stale check, which costs glab reads while holding an admission slot.
         if (
-          !(await shouldHideNonOpenReviewOnDefaultBranch({
+          await shouldHideNonOpenReviewOnDefaultBranch({
             state: info.state,
             reviewNumber: info.number,
             branchName,
             repoPath,
             connectionId,
             localGitOptions
+          })
+        ) {
+          return null
+        }
+        if (
+          !(await isStaleCompletedImplicitMR({
+            repoPath,
+            project: projectRef,
+            info,
+            raw,
+            currentHeadOid: options.currentHeadOid,
+            connectionId,
+            localGitOptions,
+            userRefresh: options.userRefresh
           }))
         ) {
           return info

@@ -108,12 +108,12 @@ export async function handleRelayHookRequest(
       source === 'antigravity'
         ? await options.providerNormalization.antigravityTranscriptPrefetcher.prefetch(
             options.state,
-            hookBody
+            hookBody,
+            { includeStopReply: true }
           )
         : undefined
     let admittedOpenCodeTuiOwner = false
     let event: AgentHookEventPayload | null = null
-    let skippedAntigravityStopTranscript = false
     try {
       if (!options.isCurrent()) {
         res.writeHead(204)
@@ -130,15 +130,12 @@ export async function handleRelayHookRequest(
             return admission
           }
         })
-      if (source === 'antigravity') {
-        const result = withPrefetchedAntigravityTranscriptReads(antigravityPrefetch?.reads, () =>
-          withStopTranscriptReadsSkipped(normalize)
-        )
-        event = result.value
-        skippedAntigravityStopTranscript = result.skipped.length > 0
-      } else {
-        event = normalize()
-      }
+      event =
+        source === 'antigravity'
+          ? withPrefetchedAntigravityTranscriptReads(antigravityPrefetch?.reads, () =>
+              withStopTranscriptReadsSkipped(normalize)
+            ).value
+          : normalize()
     } finally {
       antigravityPrefetch?.release()
     }
@@ -156,7 +153,8 @@ export async function handleRelayHookRequest(
         if (admittedOpenCodeTuiOwner) {
           bindOpenCodeTuiSession(options.state, source, hookBody, event.providerSession?.id)
         }
-        if (!skippedAntigravityStopTranscript) {
+        // Antigravity Stop reply retries run asynchronously via stopTranscriptReads, never sync normalizeHookPayload.
+        if (source !== 'antigravity') {
           options.retryScheduler.scheduleAssistantMessageRetry(
             source,
             hookBody,

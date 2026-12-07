@@ -1,17 +1,15 @@
 import React from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import {
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
+import { needsUsageRefresh } from './usage-row-actions'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
@@ -21,7 +19,7 @@ import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/dis
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { providerPrimaryMaxUsed, shortUsageLabel, usedSections } from './usage-headline-sections'
+import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
@@ -30,6 +28,7 @@ import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
 import { UsageStatusLabel } from './UsageStatusLabel'
+import { UsageModeSegments } from './UsageModeSegments'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -40,7 +39,10 @@ export function UsageRow({
   showSignInAction,
   now,
   mode = 'verbose',
-  noteId
+  noteId,
+  onRefresh,
+  isRefreshing = false,
+  action
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
@@ -49,6 +51,9 @@ export function UsageRow({
   showSignInAction: boolean
   now: number
   mode?: StatusBarUsageMode
+  onRefresh?: () => void
+  isRefreshing?: boolean
+  action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -65,6 +70,7 @@ export function UsageRow({
         bucketNames: p.buckets?.length ? new Set(p.buckets.map((bucket) => bucket.name)) : undefined
       }
     : undefined
+  const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -74,20 +80,34 @@ export function UsageRow({
         </span>
         <span
           className={cn(
-            'shrink truncate text-[13px] font-medium text-foreground',
+            'flex shrink items-center gap-0.5 text-[13px] font-medium text-foreground',
             // Why: a fixed minimum would leave a gap before the reset that follows a short name.
             showDetails ? 'min-w-0' : 'min-w-14'
           )}
         >
-          {name}
-          {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+          <span className="truncate">
+            {name}
+            {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
+          </span>
+          {onRefresh ? (
+            <UsageRefreshButton
+              providerName={name}
+              isRefreshing={isRefreshing}
+              onRefresh={onRefresh}
+              stopRowEvents
+            />
+          ) : null}
         </span>
         {!hasUsage ? (
           <>
-            {/* Why one line: a long host would grow the row. The full text is one hover or key away:
-                the note (label or icon) when the row has one, else a tooltip on a cut-off label. */}
+            {/* Why one line: a long host would grow the row. The note's info icon carries the full
+                text when the row has one; otherwise a cut-off label shows it in its own tooltip. */}
             {state.statusLabel ? (
-              <UsageStatusLabel label={state.statusLabel} note={state.note} />
+              <UsageStatusLabel
+                label={state.statusLabel}
+                note={state.note}
+                className={pulseClass}
+              />
             ) : state.note ? (
               <UsageNoteInfo note={state.note} />
             ) : null}
@@ -96,20 +116,47 @@ export function UsageRow({
                 {state.note}
               </span>
             ) : null}
+            {p.provider === 'antigravity' ? (
+              <span
+                data-usage-placeholder=""
+                className={cn(
+                  'ml-auto w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
+                  pulseClass
+                )}
+              >
+                --
+              </span>
+            ) : null}
             {showSignInAction ? (
-              <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
+              <span
+                className={cn(
+                  'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
+                  p.provider !== 'antigravity' && 'ml-auto'
+                )}
+              >
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
               </span>
             ) : null}
           </>
         ) : showDetails ? (
-          soonestReset ? (
-            <span data-usage-reset className="shrink-0 text-[11px] text-muted-foreground">
-              {soonestReset}
-            </span>
-          ) : null
+          <>
+            {soonestReset ? (
+              <span
+                data-usage-reset
+                className={cn('shrink-0 text-[11px] text-muted-foreground', pulseClass)}
+              >
+                {soonestReset}
+              </span>
+            ) : null}
+            {action ? <span className="ml-auto shrink-0">{action}</span> : null}
+          </>
         ) : (
-          <UsageRosterRowSummary p={p} display={display} now={now} />
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {action}
+            <span className={pulseClass}>
+              <UsageRosterRowSummary p={p} display={display} now={now} />
+            </span>
+          </span>
         )}
       </div>
       {state.detail ? (
@@ -118,7 +165,7 @@ export function UsageRow({
         </span>
       ) : null}
       {showDetails && sections.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
+        <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             return (
@@ -133,113 +180,11 @@ export function UsageRow({
           })}
         </div>
       ) : showDetails && p.prepaidBalance ? (
-        <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        <div className={pulseClass}>
+          <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
       ) : null}
     </div>
-  )
-}
-
-/** Detailed/Compact as menu radio items, so the menu's arrow keys reach them and Enter or Space picks one. */
-function UsageModeSegments({
-  value,
-  onChange
-}: {
-  value: StatusBarUsageMode
-  onChange: (mode: StatusBarUsageMode) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const options: { value: StatusBarUsageMode; label: string; tooltip: string }[] = [
-    {
-      value: 'verbose',
-      label: t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed'),
-      tooltip: t(
-        'auto.components.status.bar.UsageRosterPanel.detailedTooltip',
-        'Full usage with bars, labels, and percentages'
-      )
-    },
-    {
-      value: 'compact',
-      label: t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact'),
-      tooltip: t(
-        'auto.components.status.bar.UsageRosterPanel.compactTooltip',
-        'Condensed usage: one summary per provider'
-      )
-    }
-  ]
-  return (
-    <div className="flex w-full items-center rounded-md border border-border bg-background/50 p-0.5">
-      <DropdownMenuRadioGroup
-        value={value}
-        onValueChange={(next) => {
-          const mode = options.find((option) => option.value === next)?.value
-          if (mode) {
-            onChange(mode)
-          }
-        }}
-        aria-label={t(
-          'auto.components.status.bar.UsageRosterPanel.footerDetailAria',
-          'Usage footer detail'
-        )}
-        className="flex w-full items-center"
-      >
-        {options.map((option) => (
-          <UsageModeSegment key={option.value} {...option} />
-        ))}
-      </DropdownMenuRadioGroup>
-    </div>
-  )
-}
-
-/** Hover-only tooltip: the labels speak for themselves, and a focus tooltip covers the next row. */
-function UsageModeSegment({
-  value,
-  label,
-  tooltip
-}: {
-  value: StatusBarUsageMode
-  label: string
-  tooltip: string
-}): React.JSX.Element {
-  // Set by a pointer move on the segment; cleared by leaving it or by focus a move did not cause.
-  const pointerOpenRef = React.useRef(false)
-  const movingRef = React.useRef(false)
-  const [open, setOpen] = React.useState(false)
-  return (
-    // Why controlled: Radix also opens on focus, even with a pointer parked on the segment; only an
-    // open that a pointer move on this segment started may show it. A hover focuses the menu item
-    // inside that same move, so only focus outside a move (keyboard) revokes it.
-    <Tooltip open={open} onOpenChange={(next) => setOpen(next && pointerOpenRef.current)}>
-      <TooltipTrigger
-        asChild
-        onFocus={() => {
-          if (!movingRef.current) {
-            pointerOpenRef.current = false
-          }
-        }}
-        onPointerMove={() => {
-          pointerOpenRef.current = true
-          movingRef.current = true
-          queueMicrotask(() => {
-            movingRef.current = false
-          })
-        }}
-        onPointerLeave={() => {
-          pointerOpenRef.current = false
-        }}
-      >
-        <DropdownMenuRadioItem
-          variant="segment"
-          value={value}
-          // Why: keep the menu open so the new density shows right away.
-          onSelect={(event) => event.preventDefault()}
-        >
-          {label}
-        </DropdownMenuRadioItem>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
   )
 }
 
@@ -274,6 +219,8 @@ export function UsageRosterPanel({
   onStatusBarUsageModeChange,
   isRefreshing,
   onRefresh,
+  isProviderRefreshing,
+  onRefreshProvider,
   onOpenProvider,
   onSignIn,
   canSignIn,
@@ -288,6 +235,8 @@ export function UsageRosterPanel({
   onStatusBarUsageModeChange: (mode: StatusBarUsageMode) => void
   isRefreshing: boolean
   onRefresh: () => void
+  isProviderRefreshing?: (provider: ProviderId) => boolean
+  onRefreshProvider?: (provider: ProviderId) => void
   onOpenProvider: (provider: ProviderId) => void
   onSignIn: (provider: ProviderId) => void
   canSignIn: (provider: ProviderId) => boolean
@@ -295,7 +244,11 @@ export function UsageRosterPanel({
   actionsAvailable?: boolean
   onUsageDetails: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
-  renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
+  renderRow?: (
+    p: ProviderRateLimits,
+    row: React.ReactNode,
+    renderRowWithAction: (action: React.ReactNode) => React.ReactNode
+  ) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
@@ -308,11 +261,17 @@ export function UsageRosterPanel({
     )
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const maxUsedByProvider = new Map(
-    providers.map((provider) => [provider, providerPrimaryMaxUsed(provider, t)])
-  )
-  const sorted = [...providers].sort(
-    (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
+  const sorted = sortUsageRosterProviders(providers)
+
+  const refreshContext = React.useMemo(
+    () =>
+      actionsAvailable && onRefreshProvider
+        ? {
+            onRefreshProvider,
+            isProviderRefreshing: isProviderRefreshing ?? (() => false)
+          }
+        : null,
+    [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
   return (
@@ -350,7 +309,13 @@ export function UsageRosterPanel({
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
-        const rowNode = (
+        const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
+        const showRowRefresh =
+          actionsAvailable &&
+          !showSignInAction &&
+          Boolean(onRefreshProvider) &&
+          needsUsageRefresh(p, now)
+        const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             noteId={noteId}
             p={p}
@@ -359,8 +324,12 @@ export function UsageRosterPanel({
             showSignInAction={showSignInAction}
             now={now}
             mode={statusBarUsageMode}
+            onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
+            isRefreshing={providerRefreshing}
+            action={action}
           />
         )
+        const rowNode = buildRow()
         if (showSignInAction) {
           return (
             <DropdownMenuItem
@@ -372,9 +341,13 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         }
-        const custom = actionsAvailable ? renderRow?.(p, rowNode) : null
+        const custom = actionsAvailable ? renderRow?.(p, rowNode, buildRow) : null
         if (custom) {
-          return <React.Fragment key={p.provider}>{custom}</React.Fragment>
+          return (
+            <UsageProviderRefreshContext.Provider key={p.provider} value={refreshContext}>
+              {custom}
+            </UsageProviderRefreshContext.Provider>
+          )
         }
         return (
           <DropdownMenuItem
