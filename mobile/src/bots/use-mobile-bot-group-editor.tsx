@@ -17,7 +17,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
+import {
+  botCreateMenuActions,
+  botGroupMenuActions,
+  canCreateBotGroup
+} from './bot-group-menu-actions'
 import { groupReorder } from './bot-group-operations'
 import { botGroupRouteHref } from './bot-group-room-host'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
@@ -137,9 +141,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           groups={[
             botCreateMenuActions({
               t,
-              botCount: newMenu.botCount,
               onNewBot: newMenu.newBot,
-              onNewGroup: () => edit('new', LOCAL_EXECUTION_HOST_ID),
+              onNewGroup: canCreateBotGroup({ takesGroups: supported, botCount: newMenu.botCount })
+                ? () => edit('new', LOCAL_EXECUTION_HOST_ID)
+                : null,
               onReorder: canReorder ? () => setReordering(true) : null
             })
           ]}
@@ -223,7 +228,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     supported,
     // With New bot the only choice, + opens it straight away instead of a one-row menu.
     chooseNew: (next, botCount, anchor) =>
-      supported && (botCount >= 2 || canReorder)
+      canCreateBotGroup({ takesGroups: supported, botCount }) || (supported && canReorder)
         ? setNewMenu({ visible: true, newBot: next, botCount, anchor })
         : next(),
     showActions: (group, on) =>

@@ -517,6 +517,7 @@
       "autoReviewDenied": "Automatische Prüfung durch {{agent}}: abgelehnt – {{action}}",
       "truncatedResponse": "Anbieterantwort gekürzt (ursprüngliche Größe: {{bytes}} Bytes).",
       "accountSwitch": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
+      "antigravityNativeAccountChanged": "Das native Antigravity-Konto hat sich geändert. Wähle das Konto unter „Konten“ erneut aus, bevor du agy startest.",
       "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
       "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
       "signIn": "Anmelden",
@@ -585,7 +586,8 @@
       "pausedState": "Pausiert",
       "queuedState": "In der Warteschlange",
       "resume": "Fortsetzen",
-      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen"
+      "resumeSending": "Senden der Nachrichten in der Warteschlange fortsetzen",
+      "sendAll": "Alle senden"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -651,6 +653,7 @@
       "speed": "Geschwindigkeit",
       "standard": "Standard",
       "thinking": "Nachdenken",
+      "noEffortLevels": "Keine Stufen für den Denkaufwand",
       "toggleOption": "{{value0}} umschalten",
       "ultra": "Ultra",
       "xhigh": "Sehr hoch",
@@ -798,6 +801,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Nach {{value0}} unterbrochen",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "Warten auf {{agent}}…",
       "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
       "responding": "Der Agent antwortet",
       "seconds_one": "{{count}} s",
@@ -840,6 +844,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Anhängen fehlgeschlagen",
+      "imageCountLimit": "Pro Nachricht sind bis zu {{max}} Bilder möglich. Entferne andere Bilder oder teile den Screenshot auf.",
       "disconnected": "Anhängen fehlgeschlagen (nicht verbunden)",
       "imageTooLarge": "Bild zum Anhängen zu groß",
       "permissionDenied": "Zugriff auf Fotos verweigert"
@@ -859,7 +864,8 @@
       "textAttachment": "Textanhang",
       "byteSize": "{{size}} Byte",
       "saveUpdate": "Speichern wird mit einem Smartphone-Update verfügbar sein.",
-      "fullCopySaveUpdate": "„Vollständig kopieren“ und Speichern werden für diesen Anhang mit einem Smartphone-Update verfügbar sein."
+      "fullCopySaveUpdate": "„Vollständig kopieren“ und Speichern werden für diesen Anhang mit einem Smartphone-Update verfügbar sein.",
+      "hostUpdateFeature": "Textanhänge erfordern eine neuere Version."
     },
     "agentMessage": {
       "open": "{{name}} öffnen",
@@ -1504,6 +1510,7 @@
     "dictationSetupSheet": {
       "description": "Ein Modell herunterladen oder auswählen und das Diktat auf dem gekoppelten Computer aktivieren – alles von hier aus.",
       "download": "Herunterladen",
+      "hostUpdateFeature": "Das Diktat erfordert eine neuere Version.",
       "downloadFailed": "Download fehlgeschlagen",
       "downloadModel": "{{model}} herunterladen",
       "enabled": "Diktat aktiviert",
@@ -1739,6 +1746,7 @@
       "openGitHubReleases": "GitHub Releases öffnen",
       "refreshRecoveryNote": "Wenn diese Meldung weiterhin erscheint, diesen Host entfernen und erneut koppeln.",
       "refreshWorkspaceBody": "Der für diesen Host zwischengespeicherte Arbeitsbereich ist älter als vom Host erwartet. Erneut mit diesem Host verbinden, um die aktuelle Version herunterzuladen.",
+      "desktopUpdateFeature": "Dieses Smartphone benötigt eine neuere Orca-Version auf dem Computer. Orca dort öffnen und nach Updates suchen.",
       "refreshWorkspaceTitle": "Mobilen Arbeitsbereich aktualisieren",
       "updateMobileTitle": "Orca Mobile aktualisieren",
       "updateRecoveryNote": "Bereits aktualisiert? Zu „Hosts“ zurückkehren und die Verbindung erneuern. Wenn diese Meldung weiterhin erscheint, diesen Host entfernen und erneut koppeln.",
@@ -2234,6 +2242,7 @@
     "setup": {
       "alreadyActive": "Auf dem Computer oder einem anderen Smartphone wird bereits diktiert. Orca auf dem Computer aktualisieren, um auf mehreren Geräten gleichzeitig zu diktieren.",
       "cloudModelNeedsKey": "OpenAI-Schlüssel erforderlich",
+      "inUseNeedsUpdate": "Auf einem anderen Gerät wird bereits diktiert. Zum Diktieren auf beiden Geräten Orca aktualisieren ({{update}}).",
       "deleteFailed": "Modell konnte nicht gelöscht werden",
       "desktopUpdateRequired": "Die gekoppelte Orca-Desktop-App aktualisieren, um die Spracheingabeeinstellungen auf dem Smartphone zu nutzen.",
       "downloadFailed": "Download konnte nicht gestartet werden",
@@ -2678,6 +2687,12 @@
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
       "alreadyCurrent": "Orca ist aktuell",
+      "serverUpdateAnyway": "{{server}} trotzdem aktualisieren?",
+      "updateAnyway": "Trotzdem aktualisieren",
+      "notNow": "Jetzt nicht",
+      "updateAnywayUncounted": "Orca konnte die Terminals auf diesem Host nicht zählen. Das Update wird nur ausgeführt, wenn dort kein Terminal-Daemon läuft, und alle Terminals, die Orcas Server selbst ausführt, werden beendet.",
+      "updateAnywayCounted": "Auf diesem Host laufen Terminals. Sie laufen während des Updates weiter, und ihre Bereiche verbinden sich erneut, wenn der Orca-Server neu startet.",
+      "serverUpdatedTo": "{{server}} auf {{version}} aktualisiert",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren"
     },
     "updateNotice": {
@@ -4394,6 +4409,7 @@
       "runsOn": "Läuft auf {{name}}",
       "dictationOffFooter": "In Chats und Terminals sprechen statt tippen.",
       "swipeToDelete": "Ein heruntergeladenes Modell zum Löschen nach links wischen.",
+      "hostUpdateFeature": "Die Einstellungen für die Spracheingabe erfordern eine neuere Version.",
       "title": "Spracheingabe",
       "toggleMode": "Umschalten",
       "updateFailed": "Aktualisierung fehlgeschlagen"
@@ -5633,7 +5649,8 @@
       "updateMessage": "Diese Ansicht erfordert eine neuere Orca-Version auf dem Smartphone oder auf {{host}}.",
       "updateMessageNoHost": "Diese Ansicht erfordert eine neuere Orca-Version.",
       "serverTitle": "Server nicht erreichbar",
-      "serverMessage": "Das Smartphone kann den Server dieses Arbeitsbereichs über {{host}} nicht erreichen."
+      "serverMessage": "Das Smartphone kann den Server dieses Arbeitsbereichs über {{host}} nicht erreichen.",
+      "updateFeature": "Diese Ansicht erfordert eine neuere Version."
     },
     "iosTooOld": {
       "update": "Orca benötigt iOS {{version}} oder neuer. Unter Einstellungen > Allgemein > Softwareupdate aktualisieren.",
@@ -8549,5 +8566,19 @@
     "hostUnavailable": "Dieser Computer ist nicht erreichbar",
     "cloneAccessFailed": "Repository nicht gefunden oder privat. Melde dich auf {{host}} bei {{service}} an und versuche es erneut.",
     "cloneFailedLine": "{{name}} konnte nicht geklont werden."
+  },
+  "queueBatch": {
+    "changed": "Die Warteschlange hat sich geändert. Prüfe die aktuellen Nachrichten und versuche es erneut.",
+    "command": "Slash-Befehle in der Warteschlange müssen einzeln gesendet werden.",
+    "editing": "Schließe die Bearbeitung der Nachricht in der Warteschlange ab, bevor du die Warteschlange sendest.",
+    "held": "Eine Nachricht in der Warteschlange wurde zurückgehalten und muss einzeln gesendet werden.",
+    "incomplete": "Die gesamte Warteschlange muss geladen sein, um alle Nachrichten zu senden.",
+    "limits": "Die Nachrichten in der Warteschlange überschreiten die Grenzen für eine einzelne Nachricht.",
+    "prompt": "Beantworte die offene Anfrage, bevor du die Warteschlange sendest.",
+    "separate": "Eine Nachricht in der Warteschlange muss separat zugestellt werden.",
+    "settings": "Die Nachrichten in der Warteschlange verwenden unterschiedliche Einstellungen.",
+    "stopping": "Warte, bis der Agent gestoppt ist, bevor du die Warteschlange sendest.",
+    "unavailable": "Warte, bis die Unterhaltung bereit ist, bevor du die Warteschlange sendest.",
+    "working": "Warte, bis der Agent fertig ist, bevor du die Warteschlange sendest."
   }
 }

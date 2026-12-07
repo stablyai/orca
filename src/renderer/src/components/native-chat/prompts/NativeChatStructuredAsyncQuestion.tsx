@@ -69,7 +69,7 @@ export function NativeChatStructuredAsyncQuestion({
     KEPT_PROMPT_VIEWS
   )
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
-  const { prompt, dismiss, ownerKey, answerPending } = useNativeChatAsyncQuestions({
+  const { prompt, dismiss, ownerKey, answerPending, heldSteers } = useNativeChatAsyncQuestions({
     paneKey,
     sourceKey,
     sourceScope,
@@ -79,9 +79,14 @@ export function NativeChatStructuredAsyncQuestion({
     queuedTexts,
     skip
   })
+  // A held steer is its queue card: withdrawn before its handoff, it gives its answer back.
+  const answerCards = useMemo(
+    () => (heldSteers.length > 0 ? [...(queuedCards ?? []), ...heldSteers] : queuedCards),
+    [queuedCards, heldSteers]
+  )
   const givenBack = useNativeChatAnswerGivenBack([operation, setOperation], {
     submissions,
-    queuedCards,
+    queuedCards: answerCards,
     working
   })
   if (!prompt) {

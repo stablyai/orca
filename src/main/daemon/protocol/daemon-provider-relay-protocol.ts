@@ -12,12 +12,20 @@ export const RELAY_FLOW_MAX_IN_FLIGHT_BYTES = 512 * 1024
 export const RELAY_FLOW_RECORD_OVERHEAD_BYTES = 64
 export const RELAY_ATTACHMENT_ID_MAX_CHARS = 128
 
+/** A usable `relayAttach` ID: what both piece tagging and flow control accept. */
+export function isRelayAttachmentId(value: unknown): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= RELAY_ATTACHMENT_ID_MAX_CHARS
+  )
+}
+
 export type ProviderRelayCapability =
   | 'providerRelay'
   | 'providerRelayKeep'
   | 'providerRelayAcks'
   | 'toolRelayFront'
   | 'providerRelayFlowControl'
+  | 'providerRelayTypedDialogs'
 
 /**
  * The hello capabilities a relaying daemon of each protocol advertises. An app adopts any running
@@ -31,7 +39,14 @@ export const PROVIDER_RELAY_CAPABILITIES_BY_PROTOCOL: Readonly<
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
   65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
-  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  71: [
+    'providerRelay',
+    'providerRelayKeep',
+    'providerRelayAcks',
+    'toolRelayFront',
+    'providerRelayTypedDialogs'
+  ]
 }
 
 /** What a relaying daemon of this protocol advertises: its newest row at or below it. */
@@ -64,6 +79,11 @@ export type ProviderRelaySpawnSpec = {
    */
   appVersion?: string
   entryPath?: string
+  /**
+   * The chat runs one agent at a time: the daemon answers `refused: 'chat-running'` while another
+   * relay of the chat is still running or starting. Older daemons ignore it and spawn as before.
+   */
+  exclusive?: true
 }
 
 export type ProviderRelayRequest =
@@ -91,9 +111,17 @@ export type ProviderRelayRequest =
         policy?: ProviderRelayDetachPolicy
         /** Send the kept lines (`relayKept`): the app's first reattach is the one that reads them. */
         kept?: true
-        /** Opaque per-attach lease ID (v68+, `providerRelayFlowControl`); absent on legacy attaches. */
+        /**
+         * Opaque per-attach ID (at most RELAY_ATTACHMENT_ID_MAX_CHARS). A daemon that honors it stamps
+         * it on every event of this attach (line pieces, `relayAckWanted`, `relayExit`) and echoes it
+         * in the result, so the client can drop a superseded attach's events. On its own it never
+         * turns on flow control. Absent on legacy attaches; a malformed one is refused.
+         */
         attachmentId?: string
-        /** Initial delivery byte credit for this attachment (clamped to the window ceiling). */
+        /**
+         * Opts this attach in to flow control (`providerRelayFlowControl`): initial delivery byte
+         * credit, clamped to the window ceiling. Requires `attachmentId`.
+         */
         initialCreditBytes?: number
       }
     }
@@ -192,7 +220,8 @@ export type ProviderRelaySpawnResult =
       releaseUsersRecorded?: true
     }
   | { spawnError: { code: string; message: string } }
-  | { refused: 'stale-bundle' | 'unavailable' }
+  /** `chat-running` answers only an `exclusive` spawn: nothing was started, and nothing may be. */
+  | { refused: 'stale-bundle' | 'unavailable' | 'chat-running' }
 
 /**
  * How the daemon may end a detached agent nobody is using: the app's own native-chat idle stop,
@@ -259,6 +288,8 @@ export type ProviderRelayKeepSpec = {
   replies?: Record<string, unknown>
   /** The app's own note on this launch (opaque, short), handed back on each attach. */
   note?: string
+  /** Key kept answers, requests, lines and outstanding requests per ACP sessionId. */
+  perSession?: true
 }
 
 /** A kept line's seq and the name it was kept under (`a:<method>`, `q:<method>` or `l:<marker>`). */
@@ -269,6 +300,7 @@ export type ProviderRelayKeptLine = { seq: number; name: string }
 export type ProviderRelayOutstandingRequest = {
   id: number | string
   method: string
+  sessionId?: string
   answered?: true
   /** Every agent line since the request is in this attach's replay. */
   replayedWhole?: true
@@ -330,6 +362,12 @@ export type ProviderRelayAttachResult = {
   savedThrough?: number
   /** The keep spec's `note`, from the app that spawned this agent. */
   launchNote?: string
+  /**
+   * The request's `attachmentId`, echoed when this daemon stamps it on every line piece of this
+   * attach (`payload.attachmentId`), so a client can drop a superseded attach's stray pieces.
+   * Absent from older daemons, whose pieces carry no ID.
+   */
+  attachmentId?: string
 }
 
 export type ProviderRelayInfo = {

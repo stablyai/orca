@@ -34,6 +34,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'claude-profile-setup-worker-entry.js',
   'claude-conversation-fork-worker-entry.js',
   'usage-scan-worker-entry.js',
+  'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
   'computer-sidecar.js',

@@ -37,7 +37,7 @@ type AddRepoHostSelectorProps = {
   onAddWslHost?: () => void
   /** Serve-only: why "Add WSL distro" is missing from the add-host menu. */
   wslHostsPausedNote?: string
-  /** Opens Experimental → WSL distros as hosts, for a WSL host listed while that is off. */
+  /** Opens Remote Orca servers → WSL distros as hosts, for a WSL host listed while that is off. */
   onOpenWslHostsSetting?: () => void
 }
 
@@ -227,8 +227,8 @@ export function AddRepoHostSelector({
                       {onAddWslHost ? (
                         <FilePathCursorTooltip
                           path={t(
-                            'auto.components.sidebar.AddRepoHostSelector.addWslHostDetail',
-                            'Run an Orca server inside a WSL 2 distro. Experimental.'
+                            'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
+                            'Run an Orca server inside a WSL 2 distro.'
                           )}
                         >
                           <button

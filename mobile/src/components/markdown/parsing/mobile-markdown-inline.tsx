@@ -10,7 +10,7 @@ import {
 import { routeMarkdownHref } from '../links/markdown-href-routing'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
-import { plainText } from './mobile-markdown-plain-text'
+import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 
 export type MarkdownInlineContext = {
@@ -161,7 +161,7 @@ function renderPhrasing(
       const only = node.children.length === 1 ? node.children[0] : undefined
       return only?.type === 'inlineCode'
         ? renderInlineCode(key, only.value, ctx, outer, () => openMarkdownHref(node.url, ctx))
-        : renderLink(key, plainText(node), node.url, ctx, outer)
+        : renderLink(key, inlineLabel(node), node.url, ctx, outer)
     }
     case 'htmlSpan': {
       const tagStyle =
@@ -196,7 +196,7 @@ function renderPhrasing(
         />
       )
     case 'image':
-      return renderLink(key, node.alt || 'image', node.url, ctx, outer)
+      return renderLink(key, inlineLabel(node), node.url, ctx, outer)
     case 'footnoteReference':
       return (
         // GitHub's raised note number.
@@ -210,7 +210,7 @@ function renderPhrasing(
             ctx.tone.link
           ]}
         >
-          {node.label ?? node.identifier}
+          {inlineLabel(node)}
         </MarkdownText>
       )
     case 'mention':
@@ -224,7 +224,7 @@ function renderPhrasing(
     // markdown-it resolves references itself, so these only carry their text.
     case 'linkReference':
     case 'imageReference':
-      return <Fragment key={key}>{plainText(node)}</Fragment>
+      return <Fragment key={key}>{inlineLabel(node)}</Fragment>
   }
 }
 

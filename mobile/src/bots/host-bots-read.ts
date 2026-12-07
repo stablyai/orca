@@ -3,6 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/exec
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
+  BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SESSION_LINKS_RUNTIME_CAPABILITY,
   BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY,
@@ -44,6 +45,8 @@ export type HostBotsRead =
       enabled: boolean
       /** The host is new enough to take bots.create from a phone. */
       takesCreate: boolean
+      /** The host makes group rooms; not kept, so only a live read offers New group. */
+      takesGroups?: true
       sessionItemLinks?: true
       /** The host makes bots from template packages; older ones take only the five seed-only templates. */
       takesTemplates: boolean
@@ -124,6 +127,9 @@ export async function readHostBots(
         ? { sessionItemLinks: true as const }
         : {}),
       takesCreate: capabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY),
+      ...(capabilities.includes(BOTS_GROUPS_RUNTIME_CAPABILITY)
+        ? { takesGroups: true as const }
+        : {}),
       takesTemplates: capabilities.includes(BOTS_TEMPLATES_RUNTIME_CAPABILITY),
       ...(capabilities.includes(BOTS_SIDEBAR_PIN_RUNTIME_CAPABILITY)
         ? { takesPin: true as const }

@@ -1,4 +1,5 @@
 /** What the WSL host service drives (the C3 holder, C5 connections and C6 liveness, or an e2e fake), and its dependencies. */
+import type { WslStoppedDistroRecheck } from './wsl-stopped-distro-recheck'
 import type {
   WslHostServerStop,
   WslHostStatus
@@ -17,6 +18,11 @@ export type WslHostReachability = 'available' | 'unreachable' | 'stopped' | 'una
 /** The WSL side the service drives: C3 holder, C5 connections, C6 liveness (or an e2e fake). */
 export type WslHostConnector = {
   listDistros(): Promise<WslHostDistroCandidate[]>
+  /**
+   * User-initiated Add only: boots a stopped distro under the holder's boot deadline and holds it,
+   * so the Add's in-distro reads run warm. Undone by releaseHolder.
+   */
+  startForAdd(distro: string): Promise<void>
   /** Runs in the distro, so it boots a stopped one: only after the user chose to. */
   readOrcadPublicKey(distro: string): Promise<string | null>
   /** User-initiated; may boot the distro. An intent retries or forces a skipped update. */
@@ -60,4 +66,6 @@ export type WslHostServiceDependencies = {
   readRunningDistros?: () => Promise<WslRunningDistrosRead>
   /** Test seam: the distro's registration GUID (reg.exe, not wsl.exe); null when unreadable. */
   readDistroId?: (distro: string) => Promise<string | null>
+  /** Test seam: the throttled fresh running-list read a user's call takes after a cached stop. */
+  recheckStoppedDistros?: WslStoppedDistroRecheck
 }
