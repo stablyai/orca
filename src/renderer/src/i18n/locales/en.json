@@ -26921,7 +26921,7 @@
   "accounts": {
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
-      "allCoolingDown": "All your {{agent}} accounts are out of usage. Orca will switch when one resets.",
+      "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one."

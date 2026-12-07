@@ -643,7 +643,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
           await writeLogin('next', true)
           settings = { ...settings, accountCooldowns: { claude: { next: RESET } } }
         },
-        'All your Claude accounts are out of usage. Orca will switch when one resets.'
+        'All saved Claude accounts are out of usage. This chat will continue once one resets.'
       ],
       [
         () => {
@@ -743,7 +743,7 @@ it('writes one in-place Orca reason notice per skip reason, revises in place whe
     )
     expect(wroteAll).toBe(false)
     expect(await readNotices(journal)).toContain(
-      'All your Claude accounts are out of usage. Orca will switch when one resets.'
+      'All saved Claude accounts are out of usage. This chat will continue once one resets.'
     )
     failNext = true
     await writer.writeResult(

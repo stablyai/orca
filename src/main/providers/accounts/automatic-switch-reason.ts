@@ -64,7 +64,7 @@ export function automaticAccountSwitchReasonText(
     case 'all-cooling-down':
       return translate(
         'accounts.automaticSwitchReason.allCoolingDown',
-        'All your {{agent}} accounts are out of usage. Orca will switch when one resets.',
+        'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
         { agent }
       )
     case 'all-paused':
