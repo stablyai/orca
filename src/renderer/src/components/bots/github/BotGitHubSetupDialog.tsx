@@ -89,8 +89,7 @@ function BotGitHubSetupFlow({
     }
   })
   const connect = signIn.connect
-  const githubAwait = useGitHubAwait(bot.hostId)
-  const awaiting = githubAwait === 'checking'
+  const awaiting = useGitHubAwait(bot.hostId) === 'checking'
   const [saving, setSaving] = useState(false)
   // A bot already on GitHub is done, unless a fresh sign-in needs its identity shown first.
   const on = record.turnedOn || (bot.github !== null && connect.status === 'idle')
@@ -178,7 +177,9 @@ function BotGitHubSetupFlow({
         onCancel={closeGitHubInstall}
         onSignedIn={() => refreshBotGitHub(bot.hostId)}
         // A trip to GitHub still followed keeps its Minimize; otherwise Cancel is the way out.
-        corner={record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined}
+        corner={
+          record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined
+        }
       />
     )
   }
@@ -380,10 +381,9 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
-  const connect = useConnectorConnect(bot.hostId, 'github')
-  const pending = record.waiting || connect.status === 'waiting'
+  const connecting = useConnectorConnect(bot.hostId, 'github').status === 'waiting'
   // Keep the setup available only while GitHub still has a trip in progress.
-  const dismiss = pending ? minimizeGitHubInstall : closeGitHubInstall
+  const dismiss = record.waiting || connecting ? minimizeGitHubInstall : closeGitHubInstall
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
     : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
