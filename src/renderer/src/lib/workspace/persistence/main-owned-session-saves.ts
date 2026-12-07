@@ -21,11 +21,10 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { PartitionSaveIndex } from './partition-save-index'
+import { PartitionSaveIndex, WORKSPACE_KEYED_FIELDS } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   applyKeyedEntriesToLayoutCopy,
-  KEYED_WORKSPACE_LAYOUT_FIELDS,
   verifyWindowViewRecordOracle
 } from './main-owned-keyed-view'
 
@@ -52,7 +51,7 @@ export function canKeyedEntriesWithMainOwnedView(
     return false
   }
   return Object.keys(patch.entries).every(
-    (field) => !isLayoutSessionField(field) || KEYED_WORKSPACE_LAYOUT_FIELDS.has(field)
+    (field) => !isLayoutSessionField(field) || WORKSPACE_KEYED_FIELDS.has(field)
   )
 }
 

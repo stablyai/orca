@@ -25,18 +25,10 @@ import {
 import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 import type { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
+import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
 
 // Mutable layout maps owned by this module so consecutive keyed writes update changed keys in O(1).
 const ownedLayoutRecords = new WeakSet<Record<string, unknown>>()
-
-export const KEYED_WORKSPACE_LAYOUT_FIELDS = new Set<string>([
-  'tabsByWorktree',
-  'unifiedTabs',
-  'tabGroups',
-  'tabGroupLayouts',
-  'openFilesByWorktree',
-  'browserTabsByWorktree'
-])
 
 function setOwnEntry(record: Record<string, unknown>, key: string, value: unknown): void {
   if (key === '__proto__') {
@@ -133,14 +125,15 @@ export function applyKeyedEntriesToLayoutCopy(
     if (copyFields[field] !== record) {
       Reflect.set(copy, field, record)
     }
+    const isTerminalRowsField = field === TERMINAL_TITLE_SCOPE
     for (const [key, value] of Object.entries(diff.set)) {
       workspaces.add(key)
       const prevRows =
-        field === 'tabsByWorktree' && copy.tabsByWorktree && Object.hasOwn(copy.tabsByWorktree, key)
+        isTerminalRowsField && copy.tabsByWorktree && Object.hasOwn(copy.tabsByWorktree, key)
           ? copy.tabsByWorktree[key]
           : undefined
       setOwnEntry(record, key, value)
-      if (field === 'tabsByWorktree') {
+      if (isTerminalRowsField) {
         const nextRows =
           copy.tabsByWorktree && Object.hasOwn(copy.tabsByWorktree, key)
             ? copy.tabsByWorktree[key]
@@ -151,11 +144,11 @@ export function applyKeyedEntriesToLayoutCopy(
     for (const key of diff.remove) {
       workspaces.add(key)
       const prevRows =
-        field === 'tabsByWorktree' && copy.tabsByWorktree && Object.hasOwn(copy.tabsByWorktree, key)
+        isTerminalRowsField && copy.tabsByWorktree && Object.hasOwn(copy.tabsByWorktree, key)
           ? copy.tabsByWorktree[key]
           : undefined
       delete record[key]
-      if (field === 'tabsByWorktree') {
+      if (isTerminalRowsField) {
         index.replaceWorkspaceRows(key, prevRows, undefined, copy.terminalLayoutsByTabId)
       }
     }

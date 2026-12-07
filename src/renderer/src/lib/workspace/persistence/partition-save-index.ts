@@ -21,7 +21,7 @@ const SEAM_WORKSPACE_KEYED_FIELDS = [
 
 const SEAM_ROW_KEYED_FIELDS = ['terminalLayoutsByTabId'] as const
 
-const WORKSPACE_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_WORKSPACE_KEYED_FIELDS)
+export const WORKSPACE_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_WORKSPACE_KEYED_FIELDS)
 const ROW_KEYED_FIELDS = /* @__PURE__ */ new Set<string>(SEAM_ROW_KEYED_FIELDS)
 
 function ownEntry<T>(record: Record<string, T> | undefined, key: string): T | undefined {
