@@ -442,6 +442,31 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     })
   })
 
+  it('drops its daemon inventory as soon as its caller stops', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    const realRequest = current.client.request.bind(current.client)
+    const inventory = Promise.withResolvers<AbortSignal | undefined>()
+    vi.spyOn(current.client, 'request').mockImplementation((type, payload, timeout, signal) => {
+      if (type !== 'listSessions') {
+        return realRequest(type, payload, timeout, signal)
+      }
+      // A daemon that never answers: only the request's own signal ends it.
+      inventory.resolve(signal)
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      })
+    })
+    const stop = new AbortController()
+    const census = collectOrcadTerminalCensus(0, stop.signal)
+    const inventorySignal = await inventory.promise
+
+    stop.abort(new Error('This server is stopping.'))
+
+    expect(inventorySignal?.aborted).toBe(true)
+    await expect(census).rejects.toThrow(/stopping/)
+  })
+
   it('does not count a relay-capable owner whose hello lost its identity', async () => {
     const current = await (await daemon()).start()
     replaceDaemonProvider(current.adapter)
