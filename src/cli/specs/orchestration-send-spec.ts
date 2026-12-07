@@ -1,5 +1,5 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { ORCHESTRATION_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import type { CommandSpec } from '../discovery/command-spec'
 import { ORCHESTRATION_SEND_FLAGS } from './orchestration-send-flags'
 
@@ -12,8 +12,7 @@ export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
   identityFlagRoles: { from: 'caller' },
   repeatableFlags: ['file'],
   notes: [
-    `${AGENT_STATUS_RULE} A worker's is task-update --note; a bot's is its item (orca bot item comment). Between a worker and its coordinator, every send wakes the other, status included.`,
-    'Valid --type values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question.',
+    ORCHESTRATION_STATUS_RULE,
     'To answer a worker question, use orchestration reply --id <msg_id> --body <text> with the same Orca CLI executable.',
     'Group addresses (@all, @idle, @codex, ...) reach the live Dispatches of your own Run; a sender in no Run must use run:<id> or dispatch:<id>. @worktree:<id> names one workspace.',
     'Run groups exclude their owning coordinator; send to run:<id> to raise something with yours. Nested coordinators receive group mail in their child Run mailbox; @worktree:<id> includes workspace coordinators. On Windows PowerShell, quote group addresses such as --to "@all" or --to "@worktree:<id>".',
