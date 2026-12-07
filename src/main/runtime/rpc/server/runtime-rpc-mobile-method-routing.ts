@@ -3,6 +3,7 @@ import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-ses
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
+import { MOBILE_AI_REVIEW_RPC_METHODS } from './runtime-rpc-mobile-ai-review-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
 import { MOBILE_PROJECT_RPC_METHODS } from './runtime-rpc-mobile-project-methods'
@@ -221,6 +222,7 @@ export const EXECUTION_HOST_METHODS = [
   'hostedReview.createStacked',
   'hostedReview.forBranch',
   'hostedReview.getCreationEligibility',
+  ...MOBILE_AI_REVIEW_RPC_METHODS,
   'linear.resolveCurrentIssue',
   'markdown.readTab',
   'markdown.saveTab',

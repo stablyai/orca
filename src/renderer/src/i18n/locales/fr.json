@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "Impossible d’ouvrir un terminal pour {{value0}}. Vérifiez la connexion de l’espace de travail et les paramètres de l’agent, puis réessayez.",
     "terminalPromptFailed": "Orca a ouvert un terminal pour {{value0}}, mais n’a pas pu lui transmettre votre prompt. Envoyez le prompt dans ce terminal."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "Arrêter la revue",
+      "rerun": "Relancer",
+      "run": "Lancer la revue"
+    },
+    "button": {
+      "idle": "Relire avec l’IA",
+      "running": "Relecture…"
+    },
+    "errors": {
+      "hostTooOld": "Mettez à jour Orca sur l’hôte de cet espace de travail pour relire avec l’IA."
+    },
+    "notification": {
+      "body": "Constats : {{total}}",
+      "bodyWithFailures": "Constats : {{total}}. Relecteurs en échec : {{failed}}",
+      "title": "Revue IA terminée"
+    },
+    "popover": {
+      "reviewers": "Relecteurs",
+      "title": "Relire avec l’IA"
+    },
+    "range": {
+      "branch": "Branche vs {{baseRef}}",
+      "branchUnavailable": "Branche (pas de base de comparaison)",
+      "uncommitted": "Modifications non validées"
+    },
+    "run": {
+      "done": "Revue terminée",
+      "interrupted": "Revue interrompue ; les constats déjà écrits restent",
+      "running": "Revue en cours"
+    },
+    "settings": {
+      "add": "Ajouter",
+      "commandLabel": "Commande",
+      "customHint": "Une commande lancée dans l’espace de travail, sur son propre hôte. {prompt} marque l’argument du prompt ; sans lui, le prompt passe par stdin.",
+      "customLabel": "Relecteurs personnalisés",
+      "description": "Prompt et relecteurs par commande pour les revues IA des modifications d’un espace de travail.",
+      "namePlaceholder": "Nom",
+      "promptHint": "Laissez vide pour la valeur par défaut. Les relecteurs doivent répondre avec la liste JSON de constats demandée par défaut. Variables :",
+      "promptLabel": "Prompt de revue",
+      "removeReviewer": "Retirer {{label}}",
+      "title": "Relire avec l’IA",
+      "keywordReview": "revue",
+      "keywordReviewer": "relecteur",
+      "keywordPrompt": "prompt",
+      "keywordFindings": "constats"
+    },
+    "severity": {
+      "blocker": "Bloquant",
+      "nit": "Détail",
+      "note": "Note",
+      "shouldFix": "À corriger"
+    },
+    "state": {
+      "canceled": "Annulé",
+      "done": "Terminé",
+      "failed": "Échec",
+      "queued": "En attente",
+      "running": "Relecture…"
+    },
+    "status": {
+      "findings": "Constats : {{total}}",
+      "generalNote": "Sa réponse n’était pas une liste de constats ; conservée comme une note générale."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, aussi {{others}}"
+    },
+    "toast": {
+      "finished": "Revue IA terminée. Constats : {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "app": {
     "saving": {
       "delayedTitle": "Le stockage du profil prend plus de temps que d’habitude",

@@ -204,12 +204,21 @@ export function MobileSourceControlPanel({
     includeDetails: activeTab === 'pr'
   })
   // Changes: the git actions that apply, then Refresh, then Force push and Abort last and red.
-  const { groups: changesMenuGroups, abortConfirm } = useMobileSourceControlChangesMenu({
+  const {
+    groups: changesMenuGroups,
+    abortConfirm,
+    aiReviewSheet
+  } = useMobileSourceControlChangesMenu({
     gitMenu,
     busyAction,
     conflictOperation: state.status?.conflictOperation,
     onRefresh,
-    abortConflictOperation: state.abortConflictOperation
+    abortConflictOperation: state.abortConflictOperation,
+    aiReview: {
+      client,
+      worktreeId,
+      branchBaseRef: branchCompareResult?.summary.baseRef ?? null
+    }
   })
   const hostConnection = useHostConnectionInputs(hostId)
   const { prTab, prMenuGroups, branchCompare } = useMobileSourceControlPrTab({
@@ -394,6 +403,7 @@ export function MobileSourceControlPanel({
       />
       <MobileSourceControlModals state={state} />
       {abortConfirm}
+      {aiReviewSheet}
       <MobilePrTabSheets tab={prTab} />
     </View>
   )

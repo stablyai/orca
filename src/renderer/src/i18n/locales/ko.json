@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "{{value0}}의 터미널을 열 수 없습니다. 워크스페이스 연결과 에이전트 설정을 확인한 후 다시 시도하세요.",
     "terminalPromptFailed": "Orca가 {{value0}}의 터미널을 열었지만 프롬프트를 전달하지 못했습니다. 해당 터미널에서 프롬프트를 보내세요."
   },
+  "aiReview": {
+    "action": {
+      "cancel": "리뷰 중지",
+      "rerun": "다시 실행",
+      "run": "리뷰 실행"
+    },
+    "button": {
+      "idle": "AI로 리뷰",
+      "running": "리뷰 중…"
+    },
+    "errors": {
+      "hostTooOld": "AI로 리뷰하려면 이 워크스페이스가 실행되는 호스트의 Orca를 업데이트하세요."
+    },
+    "notification": {
+      "body": "발견 사항: {{total}}",
+      "bodyWithFailures": "발견 사항: {{total}}. 실패한 리뷰어: {{failed}}",
+      "title": "AI 리뷰 완료"
+    },
+    "popover": {
+      "reviewers": "리뷰어",
+      "title": "AI로 리뷰"
+    },
+    "range": {
+      "branch": "브랜치 vs {{baseRef}}",
+      "branchUnavailable": "브랜치(비교 기준 없음)",
+      "uncommitted": "커밋하지 않은 변경"
+    },
+    "run": {
+      "done": "리뷰 완료",
+      "interrupted": "리뷰가 중단되었습니다. 이미 기록된 발견 사항은 남습니다",
+      "running": "리뷰 진행 중"
+    },
+    "settings": {
+      "add": "추가",
+      "commandLabel": "명령",
+      "customHint": "워크스페이스의 호스트에서 실행되는 명령입니다. {prompt}는 프롬프트 인수 위치이며, 없으면 프롬프트가 stdin으로 전달됩니다.",
+      "customLabel": "사용자 지정 리뷰어",
+      "description": "워크스페이스 변경에 대한 AI 리뷰의 프롬프트와 사용자 지정 명령 리뷰어입니다.",
+      "namePlaceholder": "이름",
+      "promptHint": "비워 두면 기본값을 사용합니다. 리뷰어는 기본값이 요구하는 JSON 발견 사항 목록으로 답해야 합니다. 자리표시자:",
+      "promptLabel": "리뷰 프롬프트",
+      "removeReviewer": "{{label}} 제거",
+      "title": "AI로 리뷰",
+      "keywordReview": "리뷰",
+      "keywordReviewer": "리뷰어",
+      "keywordPrompt": "프롬프트",
+      "keywordFindings": "발견 사항"
+    },
+    "severity": {
+      "blocker": "차단",
+      "nit": "사소함",
+      "note": "참고",
+      "shouldFix": "수정 권장"
+    },
+    "state": {
+      "canceled": "취소됨",
+      "done": "완료",
+      "failed": "실패",
+      "queued": "대기 중",
+      "running": "리뷰 중…"
+    },
+    "status": {
+      "findings": "발견 사항: {{total}}",
+      "generalNote": "답변이 발견 사항 목록이 아니어서 하나의 일반 메모로 남겼습니다."
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}, 그리고 {{others}}"
+    },
+    "toast": {
+      "finished": "AI 리뷰 완료. 발견 사항: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
+    }
+  },
   "app": {
     "saving": {
       "delayedTitle": "프로필 저장소 작업에 평소보다 오래 걸리고 있습니다",

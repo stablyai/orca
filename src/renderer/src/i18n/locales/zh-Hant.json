@@ -14,6 +14,79 @@
     "terminalPreparationFailed": "無法為 {{value0}} 開啟終端機。請檢查工作區連線與代理程式設定，然後再試一次。",
     "terminalPromptFailed": "Orca 已為 {{value0}} 開啟終端機，但無法傳遞你的提示。請在該終端機中傳送提示。"
   },
+  "aiReview": {
+    "action": {
+      "cancel": "停止審查",
+      "rerun": "再次執行",
+      "run": "執行審查"
+    },
+    "button": {
+      "idle": "用 AI 審查",
+      "running": "審查中…"
+    },
+    "errors": {
+      "hostTooOld": "請更新此工作區所在主機上的 Orca，才能用 AI 審查。"
+    },
+    "notification": {
+      "body": "發現：{{total}}",
+      "bodyWithFailures": "發現：{{total}}。失敗的審查者：{{failed}}",
+      "title": "AI 審查已完成"
+    },
+    "popover": {
+      "reviewers": "審查者",
+      "title": "用 AI 審查"
+    },
+    "range": {
+      "branch": "分支對比 {{baseRef}}",
+      "branchUnavailable": "分支（沒有比較基準）",
+      "uncommitted": "未提交的變更"
+    },
+    "run": {
+      "done": "審查已完成",
+      "interrupted": "審查已中斷；已寫入的發現會保留",
+      "running": "審查進行中"
+    },
+    "settings": {
+      "add": "新增",
+      "commandLabel": "命令",
+      "customHint": "在工作區所在主機上執行的命令。{prompt} 標記提示詞參數；沒有它時提示詞透過 stdin 傳入。",
+      "customLabel": "自訂審查者",
+      "description": "用於工作區變更 AI 審查的提示詞和自訂命令審查者。",
+      "namePlaceholder": "名稱",
+      "promptHint": "留空使用預設值。審查者必須依預設值要求回傳 JSON 發現清單。預留位置：",
+      "promptLabel": "審查提示詞",
+      "removeReviewer": "移除 {{label}}",
+      "title": "用 AI 審查",
+      "keywordReview": "審查",
+      "keywordReviewer": "審查者",
+      "keywordPrompt": "提示詞",
+      "keywordFindings": "發現"
+    },
+    "severity": {
+      "blocker": "阻擋",
+      "nit": "小問題",
+      "note": "備註",
+      "shouldFix": "應修正"
+    },
+    "state": {
+      "canceled": "已取消",
+      "done": "完成",
+      "failed": "失敗",
+      "queued": "等待中",
+      "running": "審查中…"
+    },
+    "status": {
+      "findings": "發現：{{total}}",
+      "generalNote": "其回覆不是發現清單；已保留為一則整體備註。"
+    },
+    "tag": {
+      "reviewersWithOthers": "{{reviewer}}，以及 {{others}}"
+    },
+    "toast": {
+      "finished": "AI 審查已完成。發現：{{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
+    }
+  },
   "csv": {
     "detectingDelimiter": "正在偵測分隔符號…",
     "indexProgress": "正在為 CSV 建立索引… {{percent}}%",

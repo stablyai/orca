@@ -5166,6 +5166,29 @@
       "unstageAll": "Quitar todo del stage",
       "onThisBranch": "En esta rama {{count}}",
       "versusBase": "vs. {{base}}"
+    },
+    "aiReview": {
+      "branch": "Rama frente a {{baseRef}}",
+      "failed": "Revisar con IA no está disponible. Actualiza Orca en el host de este espacio de trabajo.",
+      "findingCount": "Hallazgos: {{total}}",
+      "findings": "Hallazgos",
+      "interrupted": "Revisión interrumpida",
+      "reviewers": "Revisores",
+      "run": "Ejecutar revisión",
+      "runAgain": "Ejecutar de nuevo",
+      "severityBlocker": "Bloqueante",
+      "severityNit": "Detalle menor",
+      "severityNote": "Nota",
+      "severityShouldFix": "Debería corregirse",
+      "stateCanceled": "Cancelado",
+      "stateDone": "Listo",
+      "stateFailed": "Falló",
+      "stateQueued": "En espera",
+      "stateRunning": "Revisando…",
+      "status": "Estado",
+      "stop": "Detener revisión",
+      "title": "Revisar con IA",
+      "uncommitted": "Sin confirmar"
     }
   },
   "tasks": {

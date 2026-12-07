@@ -32,6 +32,8 @@
 3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
 8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+1 src/main/ai-review/ai-review-reviewers.ts # why: listing reviewers reuses agent detection (detectAgentCommandsOnHost), like preflight; once per popover open
+1 src/main/ai-review/ai-review-runner.ts # why: prepareLocalCommitMessageAgentEnv, the same account-env prep commit-message generation uses; once per reviewer launch
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts

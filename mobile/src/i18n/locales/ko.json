@@ -5018,6 +5018,29 @@
       "unstageAll": "모두 언스테이징",
       "onThisBranch": "이 브랜치의 변경 사항 {{count}}",
       "versusBase": "{{base}} 대비"
+    },
+    "aiReview": {
+      "branch": "브랜치 vs {{baseRef}}",
+      "failed": "AI 리뷰를 사용할 수 없습니다. 이 워크스페이스가 실행되는 호스트의 Orca를 업데이트하세요.",
+      "findingCount": "발견 사항: {{total}}",
+      "findings": "발견 사항",
+      "interrupted": "리뷰가 중단됨",
+      "reviewers": "리뷰어",
+      "run": "리뷰 실행",
+      "runAgain": "다시 실행",
+      "severityBlocker": "차단",
+      "severityNit": "사소함",
+      "severityNote": "참고",
+      "severityShouldFix": "수정 권장",
+      "stateCanceled": "취소됨",
+      "stateDone": "완료",
+      "stateFailed": "실패",
+      "stateQueued": "대기 중",
+      "stateRunning": "리뷰 중…",
+      "status": "상태",
+      "stop": "리뷰 중지",
+      "title": "AI로 리뷰",
+      "uncommitted": "커밋 전"
     }
   },
   "tasks": {
