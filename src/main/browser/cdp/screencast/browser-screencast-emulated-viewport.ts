@@ -13,14 +13,14 @@ import type {
 } from './browser-screencast-stream-types'
 import {
   MAX_REEMULATE_APPLY_ATTEMPTS,
-  VIEWPORT_APPLY_BUDGET_MS
+  VIEWPORT_APPLY_BUDGET_MS,
+  type BrowserScreencastReemulateSource
 } from './browser-screencast-reemulate-scheduler'
 
 export type BrowserScreencastApplyMetricsOptions = {
   maxAttempts?: number
   deadlineAt?: number
   isCancelled?: () => boolean
-  isAborted?: () => boolean
   invalidate?: () => void
   throwIfUnconfirmed?: boolean
 }
@@ -62,7 +62,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   options: BrowserScreencastOptions
   deviceMetrics: BrowserScreencastDeviceMetrics
   onViewport: (viewport: BrowserScreencastViewport) => void
-  reemulate: () => Promise<void>
+  reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
 }): BrowserScreencastEmulatedViewport {
   const { options, deviceMetrics } = deps
   // Preserve the client request so the viewport can grow back after the guest view limit shrinks it.
@@ -92,10 +92,15 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     return changed
   }
 
+  const restoreRollbackViewport = (): void => {
+    requestedViewport = { ...rollbackViewport }
+    // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
+    Object.assign(options, clampScreencastViewportToGuestView(rollbackViewport, guestViewSize))
+  }
+
   const rollbackPendingRequest = (): void => {
     requestVersion += 1
-    requestedViewport = { ...rollbackViewport }
-    Object.assign(options, rollbackViewport)
+    restoreRollbackViewport()
     appliedEmulationGeneration = Math.max(appliedEmulationGeneration, emulationGeneration)
   }
 
@@ -129,16 +134,13 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
         })
         if (applied) {
-          if (opts?.isAborted?.()) {
+          if (opts?.isCancelled?.() || version !== requestVersion) {
             return false
           }
           rollbackViewport = target
           if (!viewportsEqual(appliedViewport, target)) {
             appliedViewport = target
             deps.onViewport(target)
-          }
-          if (opts?.isCancelled?.() || version !== requestVersion) {
-            return false
           }
           return true
         }
@@ -154,8 +156,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     } catch (error) {
       // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
       if (version === requestVersion) {
-        requestedViewport = { ...rollbackViewport }
-        Object.assign(options, rollbackViewport)
+        restoreRollbackViewport()
       }
       throw error
     } finally {
@@ -178,7 +179,6 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
         deadlineAt: Date.now() + VIEWPORT_APPLY_BUDGET_MS,
         isCancelled,
-        isAborted: isCancelled,
         throwIfUnconfirmed: true
       }),
     isApplied: (candidate) =>
@@ -192,7 +192,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
         guestViewSize = size
         if (applyEffectiveViewport()) {
           requestVersion += 1
-          void deps.reemulate().catch(() => {})
+          void deps.reemulate('clamp').catch(() => {})
         }
       }
       // Reject old-layout crops until queued viewport metrics have landed.

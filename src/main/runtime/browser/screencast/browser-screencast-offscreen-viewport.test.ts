@@ -687,4 +687,123 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
       vi.useRealTimers()
     }
   })
+
+  it('carries viewer deadline across guest-view clamp retries and keeps the guest-view limit on timeout rollback (STA-21967)', async () => {
+    vi.useFakeTimers()
+    try {
+      let stalledFirstMetrics: ReturnType<typeof createDeferred<unknown>> | null = null
+      let stalledClampMetrics: ReturnType<typeof createDeferred<unknown>> | null = null
+      let gatePhase: 'none' | 'first' | 'clamp' = 'none'
+      const {
+        page,
+        session,
+        commands,
+        emitted,
+        sentFrames,
+        emitDebuggerMessage,
+        sendUpdateViewport
+      } = await setupPageWithBinaryControl({
+        isOffscreen: false,
+        onSendCommand: (method) => {
+          if (method === 'Emulation.setDeviceMetricsOverride') {
+            if (gatePhase === 'first') {
+              gatePhase = 'clamp'
+              stalledFirstMetrics = createDeferred<unknown>()
+              return stalledFirstMetrics.promise
+            }
+            if (gatePhase === 'clamp') {
+              gatePhase = 'none'
+              stalledClampMetrics = createDeferred<unknown>()
+              return stalledClampMetrics.promise
+            }
+          }
+          return undefined
+        }
+      })
+
+      // Request 95 asks for 1200x800 mobile=true while the embedder webview later shrinks to 640x480 at t=7.5s.
+      const metricsBefore = commands.filter(
+        (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+      ).length
+      gatePhase = 'first'
+      sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, mobile: true, requestId: 95 })
+      await vi.advanceTimersByTimeAsync(7_500)
+      expect(stalledFirstMetrics).not.toBeNull()
+
+      // Live frame reports 640x480 guest view: clamp supersedes request 95's in-flight apply while inheriting its t=8s deadline.
+      emitDebuggerMessage('Page.screencastFrame', {
+        data: createJpegBase64(640, 480),
+        sessionId: 401,
+        metadata: { deviceWidth: 640, deviceHeight: 480, pageScaleFactor: 1, offsetTop: 0 }
+      })
+
+      // At t=7.8s, the first apply finishes superseded and chains onto the clamp retry, which stalls past t=8s.
+      await vi.advanceTimersByTimeAsync(300)
+      stalledFirstMetrics!.resolve({})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(stalledClampMetrics).not.toBeNull()
+
+      // At t=8s, the inherited deadline expires: request 95 fails closed and cancels the clamp retry before it can apply at t=9s.
+      await vi.advanceTimersByTimeAsync(200)
+      expect(emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 95 })
+      )
+
+      // Even when the stalled clamp CDP call resolves at t=9s, mobile=true must not confirm and rollback must keep the 640x480 guest limit.
+      await vi.advanceTimersByTimeAsync(1_000)
+      stalledClampMetrics!.resolve({})
+      await vi.advanceTimersByTimeAsync(300)
+      expect(emitted.some((event) => event.type === 'viewportUpdated')).toBe(false)
+
+      session.emitCleanFrame(96)
+      await vi.advanceTimersByTimeAsync(0)
+      const cleanFrame = sentFrames
+        .map((bytes) => decodeBrowserScreencastFrame(bytes))
+        .find((frame) => frame?.metadata.cleanMark === 96)
+      expect(cleanFrame?.metadata).toMatchObject({
+        deviceWidth: 640,
+        deviceHeight: 480,
+        cleanMark: 96
+      })
+      const postTimeoutMetrics = commands
+        .filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride')
+        .slice(metricsBefore)
+      expect(postTimeoutMetrics.at(-1)?.params).toMatchObject({
+        width: 640,
+        height: 480,
+        mobile: false
+      })
+
+      // Positive path: a clamp retry finishing within the viewer's original 8s budget still confirms viewportUpdated.
+      gatePhase = 'first'
+      stalledFirstMetrics = null
+      stalledClampMetrics = null
+      sendUpdateViewport({ viewportWidth: 1200, viewportHeight: 800, mobile: true, requestId: 97 })
+      await vi.advanceTimersByTimeAsync(1_000)
+      emitDebuggerMessage('Page.screencastFrame', {
+        data: createJpegBase64(600, 450),
+        sessionId: 402,
+        metadata: { deviceWidth: 600, deviceHeight: 450, pageScaleFactor: 1, offsetTop: 0 }
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      stalledFirstMetrics!.resolve({})
+      await vi.advanceTimersByTimeAsync(0)
+      stalledClampMetrics!.resolve({})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(emitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1200,
+        viewportHeight: 800,
+        deviceScaleFactor: 1,
+        mobile: true,
+        requestId: 97
+      })
+
+      leaveScreencastPage(page, 'sub-desktop', session)
+      await vi.advanceTimersByTimeAsync(0)
+      await session.done
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

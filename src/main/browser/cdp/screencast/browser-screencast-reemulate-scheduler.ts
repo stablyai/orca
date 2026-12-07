@@ -4,8 +4,10 @@ export const MAX_REEMULATE_APPLY_ATTEMPTS = 3
 // Fits offscreen capture settle pre-wait + bounded viewport-apply retries inside the 10s viewer confirm timeout.
 export const VIEWPORT_APPLY_BUDGET_MS = 8_000
 
+export type BrowserScreencastReemulateSource = 'viewer' | 'clamp'
+
 export type BrowserScreencastReemulateScheduler = {
-  reemulate: () => Promise<void>
+  reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
   getResizeAbortSignal: () => AbortSignal
   dispose: () => void
 }
@@ -20,32 +22,63 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     maxAttempts: number
     deadlineAt: number
     isCancelled: () => boolean
-    isAborted: () => boolean
     invalidate: () => void
     throwIfUnconfirmed: boolean
   }) => Promise<boolean>
   getActiveLanes: () => BrowserScreencastLaneController[]
 }): BrowserScreencastReemulateScheduler {
   let queuedReemulate: Promise<void> | null = null
+  let queuedDeadlineAt = 0
   let resizeCaptureAbort = new AbortController()
   let epoch = 0
+  let viewerGeneration = 0
+  let activeViewerRequest: {
+    generation: number
+    deadlineAt: number
+    promise: Promise<void>
+  } | null = null
   const activeBatchDisposers = new Set<() => void>()
   const resetResizeCaptureAbort = (): void => {
     if (resizeCaptureAbort.signal.aborted) {
       resizeCaptureAbort = new AbortController()
     }
   }
-  const reemulate = (): Promise<void> => {
+  const reemulate = (source: BrowserScreencastReemulateSource = 'viewer'): Promise<void> => {
     if (deps.isInactive()) {
       return Promise.resolve()
+    }
+    const now = Date.now()
+    if (
+      source === 'clamp' &&
+      !queuedReemulate &&
+      activeViewerRequest?.generation === viewerGeneration &&
+      activeViewerRequest.deadlineAt <= now
+    ) {
+      return activeViewerRequest.promise
+    }
+    if (source === 'viewer') {
+      viewerGeneration += 1
     }
     epoch += 1
     // Keep captures aborted until this resize applies metrics so snapshots queued ahead of it drain immediately.
     resizeCaptureAbort.abort()
     if (queuedReemulate) {
+      if (source === 'viewer') {
+        activeViewerRequest = {
+          generation: viewerGeneration,
+          deadlineAt: queuedDeadlineAt,
+          promise: queuedReemulate
+        }
+      }
       return queuedReemulate
     }
-    const batchDeadlineAt = Date.now() + VIEWPORT_APPLY_BUDGET_MS
+    // Carry an unsettled viewer request's deadline across guest-view clamp retries so a clamp cannot outlive a rejected request.
+    const inheritingViewerDeadline =
+      source === 'clamp' && activeViewerRequest?.generation === viewerGeneration
+    const batchDeadlineAt = inheritingViewerDeadline
+      ? activeViewerRequest!.deadlineAt
+      : now + VIEWPORT_APPLY_BUDGET_MS
+    const budgetMs = Math.max(0, batchDeadlineAt - now)
     let resolveMetrics!: () => void
     let rejectMetrics!: (error: unknown) => void
     const metricsApplied = new Promise<void>((resolve, reject) => {
@@ -55,6 +88,14 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     // Avoid unhandled rejection when fire-and-forget callers (e.g. guest view clamp) trigger reemulate.
     metricsApplied.catch(() => {})
     queuedReemulate = metricsApplied
+    queuedDeadlineAt = batchDeadlineAt
+    if (source === 'viewer') {
+      activeViewerRequest = {
+        generation: viewerGeneration,
+        deadlineAt: batchDeadlineAt,
+        promise: metricsApplied
+      }
+    }
     let settled = false
     let timedOut = false
     let started = false
@@ -67,6 +108,9 @@ export function createBrowserScreencastReemulateScheduler(deps: {
         budgetTimer = null
       }
       activeBatchDisposers.delete(disposeBatch)
+      if (activeViewerRequest?.promise === metricsApplied) {
+        activeViewerRequest = null
+      }
     }
     const settleResolve = (): void => {
       if (settled) {
@@ -117,7 +161,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
           lane.scheduleNavigationFrameCapture()
         }
       }
-    }, VIEWPORT_APPLY_BUDGET_MS)
+    }, budgetMs)
     void deps.enqueue(async () => {
       if (queuedReemulate === metricsApplied) {
         queuedReemulate = null
@@ -137,7 +181,6 @@ export function createBrowserScreencastReemulateScheduler(deps: {
           maxAttempts: MAX_REEMULATE_APPLY_ATTEMPTS,
           deadlineAt: batchDeadlineAt,
           isCancelled: () => deps.isInactive() || timedOut || runEpoch !== epoch,
-          isAborted: () => deps.isInactive() || timedOut,
           invalidate: deps.invalidateDeviceMetrics,
           throwIfUnconfirmed: true
         })
@@ -198,6 +241,7 @@ export function createBrowserScreencastReemulateScheduler(deps: {
       disposeBatch()
     }
     activeBatchDisposers.clear()
+    activeViewerRequest = null
   }
   return {
     reemulate,

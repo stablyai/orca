@@ -84,7 +84,7 @@ export async function startBrowserScreencast(
         lane.setViewport(next)
       }
     },
-    reemulate: () => reemulateScheduler.reemulate()
+    reemulate: (source) => reemulateScheduler.reemulate(source)
   })
   let pendingCapture: Promise<unknown> = Promise.resolve()
   const runExclusiveCapture = <T>(capture: () => Promise<T>): Promise<T> => {
@@ -286,7 +286,7 @@ export async function startBrowserScreencast(
         return Promise.resolve()
       }
       viewport.request(requested)
-      return reemulateScheduler.reemulate()
+      return reemulateScheduler.reemulate('viewer')
     },
     isViewportApplied: viewport.isApplied,
     emitCleanFrame: (cleanMark) => {
