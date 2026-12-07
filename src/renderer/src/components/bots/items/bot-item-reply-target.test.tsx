@@ -585,4 +585,18 @@ describe('a view with no comment box (the pinned question)', () => {
       view(uid, { item: needsYou(A), events: [A] }, true).result.current.waitingLine?.eventId
     ).toBe(A.id)
   })
+
+  it('keeps a restored answer on its line, bound after its words moved to the box', () => {
+    const uid = 'boxless-restore'
+    const pair = { item: needsYou(PAIR), events: [PAIR] }
+    const pinned = view(uid, pair, false)
+    // A held answer's order: its words go to the box, then the step binds its line.
+    act(() => {
+      type(uid)
+      startBotItemReplyDraft(botItemReplyTargetDrafts, botItemCommentDraftScope(bot, uid))
+      pinned.result.current.steps!.bind(1)
+    })
+    pinned.unmount()
+    expect(view(uid, pair, true).result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
+  })
 })

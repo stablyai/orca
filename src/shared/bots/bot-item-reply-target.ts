@@ -235,8 +235,12 @@ export function createBotItemReplyTargetHook(
           null)
     // Read fresh, so a second change in the same event keeps the first.
     const update = (change: (kept: Kept) => Partial<Kept>): void => {
+      const stored = parseKept(store.read(key))
       // Unpruned: a line this event just bound (its pick just cleared) is not in this render's `open`.
-      const fresh = settleKept(parseKept(store.read(key)), boxEmpty, true, boxEmpty, asked, false)
+      // With no box, this render saw no draft start or end, so the stored one stands.
+      const fresh = hasBox
+        ? settleKept(stored, boxEmpty, true, boxEmpty, asked, false)
+        : (stored ?? { bound: null, wasEmpty: true, hidden: null })
       store.write(key, serializeKept({ ...fresh, ...change(fresh) }))
     }
     const line = lineOf(current)
