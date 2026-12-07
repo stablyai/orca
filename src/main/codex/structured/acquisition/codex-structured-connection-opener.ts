@@ -111,9 +111,10 @@ export function codexConnectionOpener(
     return undefined
   }
   const canShare = (): boolean => ineligibleReason() === undefined
-  const pooled = wantsShared && canShare()
+  const initialIneligible = ineligibleReason()
+  const pooled = wantsShared && initialIneligible === undefined
   if (!pooledRun && !pooled) {
-    return own(ineligibleReason())
+    return own(initialIneligible)
   }
   const systemDefaultHomeSelected = deps.systemDefaultHomeSelected
   // Only a sharing chat's fresh server may refuse a missing ~/.codex, and only while this start and
@@ -140,7 +141,7 @@ export function codexConnectionOpener(
       // No daemon to ask: the setting alone picks the path, and the last run's proof runs once in it.
       if (!pooled) {
         sharedOpeners.delete(open)
-        return own(ineligibleReason())(connectionLaunch, handlers)
+        return own(ineligibleReason() ?? initialIneligible)(connectionLaunch, handlers)
       }
       await refuseUnprovenUnroutedRun(sessionId)
       return viaPool(connectionLaunch, handlers)
@@ -152,7 +153,10 @@ export function codexConnectionOpener(
       : await ownRunMayBeKept(sessionId)
     if (ownNext) {
       sharedOpeners.delete(open)
-      return own(pooledRun ? ineligibleReason() : 'own_run_kept')(connectionLaunch, handlers)
+      return own(pooledRun ? (ineligibleReason() ?? initialIneligible) : 'own_run_kept')(
+        connectionLaunch,
+        handlers
+      )
     }
     return viaPool(connectionLaunch, handlers)
   }

@@ -43,6 +43,7 @@ export async function startCodexSharedServer(
   connect: typeof spawnCodexAppServerConnection,
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
+  let initialized = false
   const connection = await connect(server.spec.launch, {
     onNotification: (method, params) => {
       if (server.unanswered.hasThreadWatches) {
@@ -87,6 +88,7 @@ export async function startCodexSharedServer(
     },
     onExit: (error, exit) => {
       if (
+        initialized &&
         exit?.expected !== true &&
         !server.exited &&
         !providerRelayQuitting() &&
@@ -109,6 +111,7 @@ export async function startCodexSharedServer(
   }
   try {
     await initializeCodexAppServerConnection(connection, INITIALIZE_TIMEOUT_MS)
+    initialized = true
   } catch (error) {
     // A server that never initialized serves nobody; the next chat gets a fresh one.
     server.draining = true

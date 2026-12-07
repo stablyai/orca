@@ -47,15 +47,35 @@ describe('shared Codex server isolation and telemetry', () => {
     const problems: CodexSharedServerProblemReason[] = []
     setCodexSharedServerProblemTelemetry((reason) => problems.push(reason))
 
-    // 1. Unexpected crash reports crashed; planned idle stop does not.
+    // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
     const { servers, pool } = fakeCodex()
     const conn = await pool.open(launch(), chat().handlers, { sessionId: 'c1', skillRoots: [] })
     servers[0]!.crash()
     expect(problems).toEqual(['crashed'])
     expect(conn.closed).toBe(true)
 
-    // 2. Hang watch retirement reports hang_retired, not crashed.
+    const earlyExitPool = withKnownVersion(
+      new CodexSharedServerPool(async (_l, h) => {
+        h?.onExit?.(new Error('ENOENT'), { expected: false })
+        throw new Error('ENOENT')
+      })
+    )
+    await expect(
+      earlyExitPool.open(launch(), chat().handlers, { sessionId: 'c1b', skillRoots: [] })
+    ).rejects.toThrow('ENOENT')
+    expect(problems).toEqual(['crashed'])
+
     vi.useFakeTimers()
+    const planned = fakeCodex()
+    const connPlanned = await planned.pool.open(launch(), chat().handlers, {
+      sessionId: 'c1c',
+      skillRoots: []
+    })
+    await connPlanned.close()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(problems).toEqual(['crashed'])
+
+    // 2. Hang watch retirement reports hang_retired, not crashed.
     const hung = fakeCodex()
     const connHung = await hung.pool.open(launch(), chat().handlers, {
       sessionId: 'c2',
