@@ -62,4 +62,27 @@ describe('a worktree whose HEAD is on a ref outside refs/heads', () => {
       await git(['rev-parse', 'HEAD'], repoPath)
     )
   })
+
+  it('still treats a local branch spelled like that ref as a branch', async () => {
+    // Git stores a branch named refs/custom/head as refs/heads/refs/custom/head.
+    const branchPath = join(scratchDir, 'same-spelling-branch')
+    await git(['branch', 'refs/custom/head'], repoPath)
+    await git(['worktree', 'add', '-q', branchPath, 'refs/custom/head'], repoPath)
+    const listed = (await listWorktreesStrict(repoPath)).find(
+      (worktree) => worktree.path === branchPath
+    )
+    expect(listed?.branch).toBe('refs/heads/refs/custom/head')
+
+    const result = await removeWorktree(repoPath, branchPath, true)
+
+    expect(result.preservedBranch).toBeUndefined()
+    expect(existsSync(branchPath)).toBe(false)
+    // The merged branch is cleaned up as usual; the non-branch ref is untouched.
+    expect(
+      await git(['for-each-ref', '--format=%(refname)', 'refs/heads/refs/custom/head'], repoPath)
+    ).toBe('')
+    expect(await git(['rev-parse', '--verify', 'refs/custom/head'], repoPath)).toBe(
+      await git(['rev-parse', 'HEAD'], repoPath)
+    )
+  })
 })
