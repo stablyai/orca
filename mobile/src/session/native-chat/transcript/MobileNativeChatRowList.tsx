@@ -4,7 +4,10 @@ import type { LegacyComposedGesture } from 'react-native-gesture-handler'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
-import { MobileNativeChatPromptCardStateContext } from './messages/mobile-native-chat-prompt-card-state'
+import {
+  MobileNativeChatPromptCardStateContext,
+  type MobileNativeChatPromptCardState
+} from './messages/mobile-native-chat-prompt-card-state'
 import {
   mobileNativeChatRowAnchor,
   type MobileNativeChatTailFollow
@@ -33,7 +36,7 @@ type Props = Pick<
   hasHeader: boolean
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
-  promptCardState: 'shown' | 'folded' | null
+  promptCardState: MobileNativeChatPromptCardState | null
 }
 
 export function MobileNativeChatRowList(props: Props): ReactElement {
