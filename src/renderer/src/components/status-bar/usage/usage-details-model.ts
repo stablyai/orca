@@ -1,0 +1,277 @@
+import type { Translate } from '@/i18n/use-translate'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import {
+  computeAccountWindowPool,
+  isReadingStale,
+  type AccountPoolMember,
+  type AccountWindowPool
+} from '../../../../../shared/agent-usage/display/weekly-account-pool'
+import {
+  estimateWindowRunOut,
+  type UsageRunOutEstimate
+} from '../../../../../shared/agent-usage/display/usage-run-out'
+import { formatPlanLabel } from './usage-roster-formatting'
+import { getUsageRosterRowState, isConfirmedSignedOut } from './usage-roster-row-state'
+import { usedSections } from './usage-headline-sections'
+import { isClaudeAccountNotChecked } from './../accounts/AccountUsageGauge'
+import { validResetAt } from './usage-reset-caption'
+
+const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000
+
+export type UsageDetailsAccountWindow = {
+  label: string
+  usedPercent: number
+  windowMinutes: number
+  resetsAt: number | null
+}
+
+export type UsageDetailsAccountRow = {
+  id: string
+  label: string
+  sub: string | null
+  active: boolean
+  status: 'ok' | 'loading' | 'failed' | 'signedOut' | 'notChecked'
+  errorMessage?: string | null
+  updatedAt: number
+  stale: boolean
+  windows: UsageDetailsAccountWindow[]
+}
+
+export type UsageDetailsWindowPool = {
+  label: string
+  windowMinutes: number
+  pool: AccountWindowPool | null
+  estimate: UsageRunOutEstimate
+  totalAccounts: number
+}
+
+export type UsageDetailsAgentSection = {
+  provider: ProviderRateLimits['provider']
+  name: string
+  balanceLabel: string | null
+  accounts: UsageDetailsAccountRow[]
+  pools: UsageDetailsWindowPool[]
+  anyLoading: boolean
+  tightestRemaining: number
+  oldestUpdatedAt: number | null
+}
+
+/** Build one account row from a provider reading and its status flags. */
+export function buildAccountRowFromLimits(options: {
+  id: string
+  label: string
+  sub: string | null
+  active: boolean
+  limits: ProviderRateLimits | null
+  isFetching: boolean
+  signedOut?: boolean
+  notChecked?: boolean
+  now: number
+  t?: Translate
+}): UsageDetailsAccountRow {
+  const { id, label, sub, active, limits, isFetching, now, t } = options
+  const sections = limits ? usedSections(limits, t) : []
+  const windows: UsageDetailsAccountWindow[] = sections.map((section) => ({
+    label: section.label,
+    usedPercent: section.window.usedPercent,
+    windowMinutes: section.window.windowMinutes,
+    resetsAt: validResetAt(section.window.resetsAt)
+  }))
+  const updatedAt = limits?.updatedAt ?? 0
+  const stale = isReadingStale(updatedAt, now)
+
+  if (options.signedOut) {
+    return { id, label, sub, active, status: 'signedOut', updatedAt, stale: false, windows: [] }
+  }
+  if (isFetching && windows.length === 0) {
+    return { id, label, sub, active, status: 'loading', updatedAt, stale: false, windows: [] }
+  }
+  if (windows.length > 0) {
+    return { id, label, sub, active, status: 'ok', updatedAt, stale, windows }
+  }
+  if (options.notChecked || (limits?.provider === 'claude' && isClaudeAccountNotChecked(limits))) {
+    return { id, label, sub, active, status: 'notChecked', updatedAt, stale: false, windows: [] }
+  }
+  if (limits && isConfirmedSignedOut(limits)) {
+    return { id, label, sub, active, status: 'signedOut', updatedAt, stale: false, windows: [] }
+  }
+  if (limits?.status === 'error') {
+    return {
+      id,
+      label,
+      sub,
+      active,
+      status: 'failed',
+      errorMessage: limits.error || getUsageRosterRowState(limits, false, t).statusLabel,
+      updatedAt,
+      stale: false,
+      windows: []
+    }
+  }
+  return {
+    id,
+    label,
+    sub,
+    active,
+    status: isFetching ? 'loading' : 'notChecked',
+    updatedAt,
+    stale: false,
+    windows: []
+  }
+}
+
+/** Build a single-account section for providers without a multi-account roster. */
+export function buildSingleProviderAccountRow(
+  provider: ProviderRateLimits,
+  now: number,
+  t?: Translate
+): UsageDetailsAccountRow {
+  const email = provider.usageMetadata?.account?.email ?? ''
+  const plan = formatPlanLabel(provider.planType, provider.provider)
+  return buildAccountRowFromLimits({
+    id: provider.provider,
+    label: email,
+    sub: plan,
+    active: true,
+    limits: provider,
+    isFetching: provider.status === 'fetching',
+    now,
+    t
+  })
+}
+
+/** Pool windows across an agent's accounts (in row order, active first) and compute run-out. */
+export function buildUsageDetailsSection(
+  provider: ProviderRateLimits,
+  accounts: readonly UsageDetailsAccountRow[],
+  display: UsagePercentageDisplay,
+  now: number
+): UsageDetailsAgentSection {
+  const name = getProviderDisplayName(provider.provider)
+  const balanceEntry = provider.prepaidBalance?.entries[0] ?? null
+  const balanceLabel =
+    balanceEntry && usedSections(provider).length === 0
+      ? formatPrepaidBalanceEntry(balanceEntry)
+      : null
+
+  if (balanceLabel) {
+    return {
+      provider: provider.provider,
+      name,
+      balanceLabel,
+      accounts: [],
+      pools: [],
+      anyLoading: false,
+      tightestRemaining: 1001,
+      oldestUpdatedAt: provider.updatedAt > 0 ? provider.updatedAt : null
+    }
+  }
+
+  const orderedAccounts = [
+    ...accounts.filter((account) => account.active),
+    ...accounts.filter((account) => !account.active)
+  ]
+  const anyLoading = orderedAccounts.some((account) => account.status === 'loading')
+
+  const windowOrder: string[] = []
+  const byLabel = new Map<string, { windowMinutes: number; members: AccountPoolMember[] }>()
+  for (const account of orderedAccounts) {
+    if (account.status !== 'ok') {
+      continue
+    }
+    for (const win of account.windows) {
+      let bucket = byLabel.get(win.label)
+      if (!bucket) {
+        bucket = { windowMinutes: win.windowMinutes, members: [] }
+        byLabel.set(win.label, bucket)
+        windowOrder.push(win.label)
+      }
+      bucket.members.push({
+        id: account.id,
+        usedPercent: win.usedPercent,
+        windowMinutes: win.windowMinutes,
+        resetsAt: win.resetsAt,
+        updatedAt: account.updatedAt,
+        stale: account.stale
+      })
+    }
+  }
+
+  const totalAccounts = orderedAccounts.length
+  const pools: UsageDetailsWindowPool[] = windowOrder.map((label) => {
+    const entry = byLabel.get(label)!
+    const pool = computeAccountWindowPool(entry.members, display, now)
+    const estimate = estimateWindowRunOut({
+      memberCount: pool?.count ?? 0,
+      pooledUsedPercent: pool?.pooledUsedPercent ?? 0,
+      windowMinutes: entry.windowMinutes,
+      meanElapsedShare: pool?.meanElapsedShare ?? null,
+      soonestResetAt: pool?.soonestResetAt ?? null,
+      meanResetRemainingMs: pool?.meanResetRemainingMs ?? null,
+      now
+    })
+    return { label, windowMinutes: entry.windowMinutes, pool, estimate, totalAccounts }
+  })
+
+  let oldestUpdatedAt: number | null = null
+  for (const account of orderedAccounts) {
+    if (account.status === 'ok' && account.updatedAt > 0) {
+      oldestUpdatedAt =
+        oldestUpdatedAt === null ? account.updatedAt : Math.min(oldestUpdatedAt, account.updatedAt)
+    }
+  }
+
+  const measuredPools = pools.filter((p) => p.pool !== null)
+  const tightestRemaining =
+    measuredPools.length > 0
+      ? Math.min(...measuredPools.map((p) => p.pool!.pooledRemainingPercent))
+      : 1000
+
+  return {
+    provider: provider.provider,
+    name,
+    balanceLabel: null,
+    accounts: orderedAccounts,
+    pools,
+    anyLoading,
+    tightestRemaining,
+    oldestUpdatedAt
+  }
+}
+
+export function sortUsageDetailsSections(
+  sections: readonly UsageDetailsAgentSection[]
+): UsageDetailsAgentSection[] {
+  return [...sections].sort((a, b) => a.tightestRemaining - b.tightestRemaining)
+}
+
+/** Compact local timestamp for run-out and reset lines ("4:05 PM", "Wed 1 PM", "Dec 18"). */
+export function formatRunOutTimestamp(
+  timestampMs: number,
+  now: number,
+  intlLocale: string
+): string {
+  const target = new Date(timestampMs)
+  const current = new Date(now)
+  const sameDay =
+    target.getFullYear() === current.getFullYear() &&
+    target.getMonth() === current.getMonth() &&
+    target.getDate() === current.getDate()
+
+  const time = new Intl.DateTimeFormat(intlLocale, {
+    hour: 'numeric',
+    ...(target.getMinutes() !== 0 ? { minute: '2-digit' } : {})
+  }).format(target)
+
+  if (sameDay) {
+    return time
+  }
+  if (timestampMs - now < SIX_DAYS_MS) {
+    const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'short' }).format(target)
+    return `${weekday} ${time}`
+  }
+  return new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(target)
+}

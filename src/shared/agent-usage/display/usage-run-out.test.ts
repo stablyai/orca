@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { estimateWindowRunOut } from './usage-run-out'
+
+const NOW = new Date(2026, 11, 7, 13, 30).getTime()
+const MIN = 60_000
+
+describe('estimateWindowRunOut', () => {
+  it('returns none when there are no readings', () => {
+    expect(
+      estimateWindowRunOut({
+        memberCount: 0,
+        pooledUsedPercent: 0,
+        windowMinutes: 10_080,
+        meanElapsedShare: null,
+        soonestResetAt: null,
+        meanResetRemainingMs: null,
+        now: NOW
+      })
+    ).toEqual({ kind: 'none' })
+  })
+
+  it('returns limit when remaining is at or below 0.5%', () => {
+    const resetsAt = NOW + 155 * MIN
+    expect(
+      estimateWindowRunOut({
+        memberCount: 1,
+        pooledUsedPercent: 100,
+        windowMinutes: 300,
+        meanElapsedShare: 0.48,
+        soonestResetAt: resetsAt,
+        meanResetRemainingMs: 155 * MIN,
+        now: NOW
+      })
+    ).toEqual({ kind: 'limit', resetsAt })
+  })
+
+  it('returns early under 10% elapsed or under 1% used', () => {
+    expect(
+      estimateWindowRunOut({
+        memberCount: 1,
+        pooledUsedPercent: 5,
+        windowMinutes: 300,
+        meanElapsedShare: 0.05,
+        soonestResetAt: NOW + 285 * MIN,
+        meanResetRemainingMs: 285 * MIN,
+        now: NOW
+      })
+    ).toEqual({ kind: 'early' })
+
+    expect(
+      estimateWindowRunOut({
+        memberCount: 1,
+        pooledUsedPercent: 0.5,
+        windowMinutes: 10_080,
+        meanElapsedShare: 0.5,
+        soonestResetAt: NOW + 5040 * MIN,
+        meanResetRemainingMs: 5040 * MIN,
+        now: NOW
+      })
+    ).toEqual({ kind: 'early' })
+  })
+
+  it('returns lasts when pace is slower than even pace', () => {
+    expect(
+      estimateWindowRunOut({
+        memberCount: 2,
+        pooledUsedPercent: 22,
+        windowMinutes: 10_080,
+        meanElapsedShare: 0.3,
+        soonestResetAt: NOW + 5430 * MIN,
+        meanResetRemainingMs: 7020 * MIN,
+        now: NOW
+      })
+    ).toEqual({ kind: 'lasts' })
+  })
+
+  it('estimates run-out time rounded to 60m over 24h and 15m under 24h', () => {
+    const overDay = estimateWindowRunOut({
+      memberCount: 4,
+      pooledUsedPercent: 69.75,
+      windowMinutes: 10_080,
+      meanElapsedShare: 0.65,
+      soonestResetAt: NOW + 3479 * MIN,
+      meanResetRemainingMs: 3520 * MIN,
+      now: NOW
+    })
+    expect(overDay.kind).toBe('out')
+    if (overDay.kind === 'out') {
+      expect(overDay.at % (60 * MIN)).toBe(0)
+      expect(overDay.at).toBeGreaterThan(NOW)
+      expect(overDay.at).toBeLessThan(NOW + 3520 * MIN)
+    }
+
+    const underDay = estimateWindowRunOut({
+      memberCount: 1,
+      pooledUsedPercent: 60,
+      windowMinutes: 300,
+      meanElapsedShare: 0.4,
+      soonestResetAt: NOW + 180 * MIN,
+      meanResetRemainingMs: 180 * MIN,
+      now: NOW
+    })
+    expect(underDay.kind).toBe('out')
+    if (underDay.kind === 'out') {
+      expect(underDay.at % (15 * MIN)).toBe(0)
+      expect(underDay.at).toBeGreaterThan(NOW)
+      expect(underDay.at).toBeLessThan(NOW + 180 * MIN)
+    }
+  })
+})
