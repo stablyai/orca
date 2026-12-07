@@ -37,39 +37,41 @@ export function MobileNativeChatPromptSuggestionGhost({
     <View
       pointerEvents="box-none"
       style={styles.overlay}
-      onLayout={
-        collapsed || !onMeasureHeight
-          ? undefined
-          : (event) => onMeasureHeight(Math.ceil(event.nativeEvent.layout.height))
-      }
       testID="native-chat-prompt-suggestion-ghost"
     >
-      <Animated.View
+      {/* Keep layout observation attached from mount (RNW skips late onLayout) and measure unclipped height. */}
+      <View
         pointerEvents="box-none"
-        style={[styles.row, collapsed ? styles.rowCollapsed : styles.rowExpanded, textStyle]}
+        style={styles.intrinsic}
+        onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
       >
-        <View pointerEvents="none" aria-hidden style={styles.textWrap}>
-          <Text
-            numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
-            ellipsizeMode="tail"
-            style={styles.text}
-          >
-            {suggestion}
-          </Text>
-        </View>
-        <Animated.View style={[styles.hint, !collapsed && styles.hintExpanded, hintStyle]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
-            hitSlop={8}
-            onPress={onAccept}
-            style={({ pressed }) => [styles.hintButton, pressed && styles.hintPressed]}
-            testID="native-chat-prompt-suggestion-accept"
-          >
-            <ChevronsRight size={14} color={colors.textMuted} strokeWidth={2} />
-          </Pressable>
+        <Animated.View
+          pointerEvents="box-none"
+          style={[styles.row, collapsed ? styles.rowCollapsed : styles.rowExpanded, textStyle]}
+        >
+          <View pointerEvents="none" aria-hidden style={styles.textWrap}>
+            <Text
+              numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
+              ellipsizeMode="tail"
+              style={styles.text}
+            >
+              {suggestion}
+            </Text>
+          </View>
+          <Animated.View style={[styles.hint, !collapsed && styles.hintExpanded, hintStyle]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
+              hitSlop={8}
+              onPress={onAccept}
+              style={({ pressed }) => [styles.hintButton, pressed && styles.hintPressed]}
+              testID="native-chat-prompt-suggestion-accept"
+            >
+              <ChevronsRight size={14} color={colors.textMuted} strokeWidth={2} />
+            </Pressable>
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
+      </View>
     </View>
   )
 }
@@ -80,7 +82,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     top: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     overflow: 'hidden'
+  },
+  intrinsic: {
+    flexShrink: 0
   },
   row: {
     flexDirection: 'row',

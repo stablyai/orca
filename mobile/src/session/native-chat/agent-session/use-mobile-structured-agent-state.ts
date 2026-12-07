@@ -20,6 +20,7 @@ import {
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
+  createPromptSuggestionGate,
   hostSubscribeCapabilities,
   liveStructuredPromptSuggestion,
   type PromptSuggestionNegotiation
@@ -154,11 +155,17 @@ export function useMobileStructuredAgentState(
       holderId
     })
     let ended = false
+    const promptSuggestionGate = createPromptSuggestionGate(
+      { sessionKey, client },
+      () => ended,
+      setPromptSuggestionsFor
+    )
     const capabilities = hostSubscribeCapabilities(client)
     const read = startStructuredAgentSessionLiveRead({
       applyRequests: apply,
       applyEvent: (event, options) => {
         apply({ type: 'event', event, ...options })
+        promptSuggestionGate.onEvent(event)
         if (event.type !== 'end' && event.commandsChanged) {
           commandsChanged.current?.()
         }
@@ -174,7 +181,7 @@ export function useMobileStructuredAgentState(
         )
       },
       getCursor: () => stateRef.current.cursor,
-      onContactLost: () => {},
+      onContactLost: promptSuggestionGate.onContactLost,
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
         callAgentSession(client, 'agentSession.currentRequests', request),
@@ -183,15 +190,7 @@ export function useMobileStructuredAgentState(
         client,
         held,
         () => ended,
-        (params) => {
-          if (!ended) {
-            setPromptSuggestionsFor(
-              params.capabilities?.promptSuggestions === 1 && sessionKey !== null
-                ? { sessionKey, client }
-                : null
-            )
-          }
-        }
+        promptSuggestionGate.onOpen
       ),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
       textAppend: capabilities.then((caps) => caps.textAppend),

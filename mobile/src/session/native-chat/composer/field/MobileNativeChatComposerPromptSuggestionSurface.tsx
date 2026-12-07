@@ -43,27 +43,18 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     !dictationPreview
       ? rawPromptSuggestion
       : undefined
-  const [measuredGhost, setMeasuredGhost] = useState<{ suggestion: string; height: number } | null>(
-    null
-  )
-  const ghostHeight =
-    !collapsed && promptSuggestion && measuredGhost?.suggestion === promptSuggestion
-      ? measuredGhost.height
-      : undefined
+  const [measuredHeight, setMeasuredHeight] = useState<number | undefined>(undefined)
+  const showsGhost = promptSuggestion !== undefined
+  if (!showsGhost && measuredHeight !== undefined) {
+    setMeasuredHeight(undefined)
+  }
+  const ghostHeight = !collapsed && showsGhost ? measuredHeight : undefined
 
-  const onMeasureHeight = useCallback(
-    (height: number) => {
-      if (!promptSuggestion) {
-        return
-      }
-      setMeasuredGhost((current) =>
-        current?.suggestion === promptSuggestion && current.height === height
-          ? current
-          : { suggestion: promptSuggestion, height }
-      )
-    },
-    [promptSuggestion]
-  )
+  const onMeasureHeight = useCallback((height: number) => {
+    if (height > 0) {
+      setMeasuredHeight((current) => (current === height ? current : height))
+    }
+  }, [])
 
   const acceptCurrent = useCallback(() => {
     if (promptSuggestion) {
@@ -76,7 +67,6 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     onAccept: onAcceptSuggestion
   })
 
-  const showsGhost = promptSuggestion !== undefined
   const showsPillPlaceholder = collapsed && !dictationPreview && !showsGhost
 
   return (
@@ -118,7 +108,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
               textStyle={swipe.textStyle}
               hintStyle={swipe.hintStyle}
               onAccept={acceptCurrent}
-              onMeasureHeight={collapsed ? undefined : onMeasureHeight}
+              onMeasureHeight={onMeasureHeight}
             />
           ) : null}
           {showsPillPlaceholder ? <PillPlaceholder text={fieldPlaceholder} /> : null}

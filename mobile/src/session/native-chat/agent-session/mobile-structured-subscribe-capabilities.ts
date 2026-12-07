@@ -7,7 +7,10 @@ import {
   type AgentSessionTextAppendCapabilities,
   agentSessionTextAppendRequest
 } from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
-import type { AgentSessionPromptSuggestion } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPromptSuggestion,
+  AgentSessionSubscribeEvent
+} from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
@@ -57,6 +60,46 @@ export type PromptSuggestionNegotiation = {
   sessionKey: string
   client: RpcClient
 } | null
+
+// Keeps cached suggestions hidden on reattach until this subscription delivers an explicit value (including null).
+export function createPromptSuggestionGate(
+  target: { sessionKey: string | null; client: RpcClient },
+  isEnded: () => boolean,
+  onChange: (
+    next:
+      | PromptSuggestionNegotiation
+      | ((current: PromptSuggestionNegotiation) => PromptSuggestionNegotiation)
+  ) => void
+) {
+  let negotiated = false
+  const reset = (nextNegotiated: boolean) => {
+    if (!isEnded()) {
+      negotiated = nextNegotiated
+      onChange(null)
+    }
+  }
+  return {
+    onOpen: (params: { capabilities?: { promptSuggestions?: 1 } }) =>
+      reset(params.capabilities?.promptSuggestions === 1),
+    onContactLost: () => reset(false),
+    onEvent: (event: AgentSessionSubscribeEvent) => {
+      if (
+        !isEnded() &&
+        negotiated &&
+        target.sessionKey !== null &&
+        event.type === 'batch' &&
+        event.promptSuggestion !== undefined
+      ) {
+        const { sessionKey, client } = target
+        onChange((current) =>
+          current?.sessionKey === sessionKey && current.client === client
+            ? current
+            : { sessionKey, client }
+        )
+      }
+    }
+  }
+}
 
 export function liveStructuredPromptSuggestion(
   state: StructuredAgentSessionState,
