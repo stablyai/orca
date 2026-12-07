@@ -45,12 +45,15 @@ const rawClaimResponseSchema = lazyZodSchema(() =>
   })
 )
 
-const OUTCOMES: Record<string, ClaudeRateLimitResetOutcome> = {
+const DIRECT_OUTCOMES = {
   reset: 'reset',
   already_used: 'alreadyUsed',
   not_limited: 'notLimited',
   cooldown: 'cooldown',
-  ineligible: 'ineligible',
+  ineligible: 'ineligible'
+} as const satisfies Record<string, ClaudeRateLimitResetOutcome>
+
+const UNAVAILABLE_REASONS: Record<string, ClaudeRateLimitResetOutcome> = {
   not_next_grant: 'notNext',
   expired: 'expired',
   paused: 'unavailable',
@@ -84,7 +87,9 @@ function mapClaimResponseOutcome(raw: unknown): ClaudeRateLimitResetOutcome {
     return 'unconfirmed'
   }
   const { result, reason } = parsed.data
-  return result !== 'unavailable' ? OUTCOMES[result] : (reason && OUTCOMES[reason]) || 'unconfirmed'
+  return result !== 'unavailable'
+    ? DIRECT_OUTCOMES[result]
+    : (reason && UNAVAILABLE_REASONS[reason]) || 'unconfirmed'
 }
 
 export async function claimClaudeResetGrant(args: {
@@ -178,34 +183,30 @@ export async function executeClaudeResetGrant(args: {
   ) {
     throw new Error('Invalid Claude reset request.')
   }
-  const finish = async (outcome: ClaudeRateLimitResetOutcome) => ({
-    outcome,
-    state: await args.getState()
-  })
   if (args.isStale()) {
-    return finish('staleOffer')
+    return { outcome: 'staleOffer' }
   }
   const auth = await args.resolveAuthPreparation()
   if (args.isStale()) {
-    return finish('staleOffer')
+    return { outcome: 'staleOffer' }
   }
   if (!auth || auth.runtime === 'wsl' || auth.usageError) {
-    return finish('authError')
+    return { outcome: 'authError' }
   }
   const staleOffer = () =>
     args.isStale() || !isOfferValid(args.getCurrentReading(), args.grantId, auth)
   if (staleOffer()) {
-    return finish('staleOffer')
+    return { outcome: 'staleOffer' }
   }
   const [credentials, organizationUuid] = await Promise.all([
     readClaudeOAuthCredentials(resolveClaudeOAuthCredentialReadOptions(auth)),
     resolveClaudeOrganizationUuid(auth)
   ])
   if (staleOffer()) {
-    return finish('staleOffer')
+    return { outcome: 'staleOffer' }
   }
   if (!credentials.token || !organizationUuid) {
-    return finish('authError')
+    return { outcome: 'authError' }
   }
   const outcome = await claimClaudeResetGrant({
     token: credentials.token,
@@ -216,8 +217,11 @@ export async function executeClaudeResetGrant(args: {
     shouldAbortBeforeSend: staleOffer,
     account: { configDir: auth.configDir, networkProxySettings: args.getNetworkProxySettings() }
   })
-  if (outcome !== 'rateLimited' && outcome !== 'staleOffer' && !args.isStopped()) {
+  if (outcome === 'staleOffer' || args.isStopped()) {
+    return { outcome }
+  }
+  if (outcome !== 'rateLimited') {
     await args.refreshClaude().catch(() => {})
   }
-  return finish(outcome)
+  return { outcome, state: await args.getState() }
 }

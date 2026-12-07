@@ -144,6 +144,22 @@ describe('parseClaudeResetGrants', () => {
       availableCount: 6,
       nextExpiresAt: Date.parse(EARLY)
     })
+
+    // Deduplicates clears/exhausted and caps parsed grants at 64.
+    const dupes = Array.from({ length: 100 }, () => 'five_hour')
+    const manyGrants = Array.from({ length: 80 }, (_, idx) => ({
+      id: `g_${idx}`,
+      resets_left: 1,
+      usable_now: true,
+      clears: dupes
+    }))
+    const bounded = parseClaudeResetGrants(
+      { eligible: true, exhausted: dupes, grants: manyGrants },
+      NOW
+    )
+    expect(bounded?.grants).toHaveLength(64)
+    expect(bounded?.exhausted).toEqual(['five_hour'])
+    expect(bounded?.grants[0]?.clears).toEqual(['five_hour'])
   })
 })
 
@@ -290,14 +306,18 @@ describe('fetchActiveClaudeRateLimits grant read gating and 429 backoff', () => 
     expect(requests[1].headers['x-app']).toBeUndefined()
     expect(active.claudeResetGrants?.grants.map((g) => g.id)).toEqual(['g_session'])
 
-    // 429 on grant discovery records Retry-After backoff while keeping main usage ok.
+    // 429 on grant discovery records Retry-After backoff while keeping main usage ok, even past 64 scopes.
     requests.length = 0
     grantStatus = 429
-    const first429 = await fetchActiveClaudeRateLimits({ authPreparation: auth })
-    const second429 = await fetchActiveClaudeRateLimits({ authPreparation: auth })
-    expect(first429.status).toBe('ok')
-    expect(second429.status).toBe('ok')
-    expect(requests.filter((r) => r.url.includes('cedar_ember=1'))).toHaveLength(1)
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (let i = 0; i < 65; i += 1) {
+        const res = await fetchActiveClaudeRateLimits({
+          authPreparation: { ...auth, configDir: `${tempDir}/scope-${i}` }
+        })
+        expect(res.status).toBe('ok')
+      }
+    }
+    expect(requests.filter((r) => r.url.includes('cedar_ember=1'))).toHaveLength(65)
   })
 })
 
@@ -495,16 +515,16 @@ describe('RateLimitService.useClaudeResetGrant lifetime, offer validity, and liv
     await service.refreshClaudeForTarget({ runtime: 'host', wslDistro: null }, true)
     expect((await service.getState()).claude?.claudeResetGrants?.grants[0]?.id).toBe('g_live')
 
-    // Wrong accountId rejected via O(1) resolver before HTTP.
-    expect(
-      (
-        await service.useClaudeResetGrant({
-          accountId: 'acct-other',
-          grantId: 'g_live',
-          requestId: 'req-1'
-        })
-      ).outcome
-    ).toBe('staleOffer')
+    // Wrong accountId rejected in O(1) with zero roster/state scans and zero HTTP.
+    const rosterSpy = vi.fn(() => [])
+    service.setInactiveClaudeAccountsResolver(rosterSpy)
+    const rejected = await service.useClaudeResetGrant({
+      accountId: 'acct-other',
+      grantId: 'g_live',
+      requestId: 'req-1'
+    })
+    expect(rejected).toEqual({ outcome: 'staleOffer' })
+    expect(rosterSpy).not.toHaveBeenCalled()
     expect(counts().postCount).toBe(0)
 
     // Account switch during async proxy preparation aborts before transport dispatch.

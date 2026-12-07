@@ -190,7 +190,7 @@ export type CodexRateLimitResetResult = {
 
 export type ClaudeRateLimitResetResult = {
   outcome: ClaudeRateLimitResetOutcome
-  state: RateLimitState
+  state?: RateLimitState
 }
 
 export type RateLimitRuntimeTarget = {

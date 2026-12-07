@@ -34,8 +34,14 @@ export function registerRateLimitHandlers(
     const request = UseClaudeResetGrantParams.parse(rawRequest)
     return rateLimits.useClaudeResetGrant({
       ...request,
-      readSelectedAccountId: () =>
-        getSelectedClaudeAccountIdForTarget(getSettings(), { runtime: 'host' })
+      readSelectedAccountId: () => {
+        const settings = getSettings()
+        return (
+          settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+          settings.activeClaudeManagedAccountId ??
+          null
+        )
+      }
     })
   })
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>

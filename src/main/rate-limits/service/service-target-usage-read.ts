@@ -46,15 +46,12 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     readSelectedAccountId?: () => string | null
   }): Promise<ClaudeRateLimitResetResult> {
     if (this.publicationStopped || this.claudeResetInFlight) {
-      return {
-        outcome: this.publicationStopped ? 'staleOffer' : 'failed',
-        state: await this.getState()
-      }
+      return { outcome: this.publicationStopped ? 'staleOffer' : 'failed' }
     }
     const readSelectedAccountId =
       options.readSelectedAccountId ?? this.selectedHostClaudeAccountIdResolver
     if (!readSelectedAccountId) {
-      return { outcome: 'staleOffer', state: await this.getState() }
+      return { outcome: 'staleOffer' }
     }
     const generation = this.claudeFetchGeneration
     const controller = this.beginFetchCycle()

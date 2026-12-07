@@ -14,60 +14,60 @@ import { parseUsageRetryAfterMs } from '../usage-retry-after'
 const CLAUDE_RESET_GRANTS_URL =
   'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
 const MAX_PARSED_GRANTS = 64
+const MAX_LIMIT_ENTRIES = 32
 const DEFAULT_GRANT_429_BACKOFF_MS = 60_000
 const MAX_BACKOFF_SCOPES = 64
 const grantRetryUntilByScope = new Map<string, number>()
+let overflowGrantRetryUntil = 0
 
 export function clearClaudeResetGrantBackoffForTests(): void {
   grantRetryUntilByScope.clear()
+  overflowGrantRetryUntil = 0
 }
 
 function recordGrantRetryBackoff(scopeKey: string, retryAfterMs: number, now: number): void {
-  if (grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
-    for (const [k, until] of grantRetryUntilByScope) {
-      if (until <= now) {
+  const until = now + retryAfterMs
+  if (!grantRetryUntilByScope.has(scopeKey) && grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
+    for (const [k, existingUntil] of grantRetryUntilByScope) {
+      if (existingUntil <= now) {
         grantRetryUntilByScope.delete(k)
       }
     }
-    const oldest =
-      grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES
-        ? grantRetryUntilByScope.keys().next().value
-        : undefined
-    if (oldest !== undefined) {
-      grantRetryUntilByScope.delete(oldest)
+    // Never evict an unexpired cooldown; hold overflow scopes under a shared ceiling until expiry.
+    if (grantRetryUntilByScope.size >= MAX_BACKOFF_SCOPES) {
+      overflowGrantRetryUntil = Math.max(overflowGrantRetryUntil, until)
+      return
     }
   }
-  grantRetryUntilByScope.set(scopeKey, now + retryAfterMs)
+  grantRetryUntilByScope.set(scopeKey, until)
 }
 
 const KNOWN_LIMIT_TYPES: ReadonlySet<string> = new Set(CLAUDE_RESET_LIMIT_TYPES)
-const isKnownLimitType = (v: unknown): v is ClaudeResetLimitType =>
-  typeof v === 'string' && KNOWN_LIMIT_TYPES.has(v)
 
-const limitListSchema = lazyZodSchema(() =>
-  z
-    .array(z.unknown())
-    .catch([])
-    .transform((items) => items.filter(isKnownLimitType))
-)
+function parseLimitList(raw: unknown): ClaudeResetLimitType[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const seen = new Set<ClaudeResetLimitType>()
+  const limit = Math.min(raw.length, MAX_LIMIT_ENTRIES)
+  for (let i = 0; i < limit; i += 1) {
+    const value = raw[i]
+    if (typeof value === 'string' && KNOWN_LIMIT_TYPES.has(value)) {
+      seen.add(value as ClaudeResetLimitType)
+    }
+  }
+  return [...seen]
+}
+
 const rawGrantSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX),
     resets_left: z.number().int().min(0),
     ends_at: z.string().nullable().optional().catch(null),
-    clears: limitListSchema,
     paused: z.boolean().catch(false),
     usable_now: z.boolean().catch(false),
     type: z.enum(['session', 'weekly', 'full']).optional().catch(undefined),
     gives_back_weekly: z.boolean().catch(false)
-  })
-)
-const rawGrantsBlockSchema = lazyZodSchema(() =>
-  z.object({
-    eligible: z.boolean(),
-    exhausted: limitListSchema.optional(),
-    grants: z.array(z.unknown()).optional().catch(undefined),
-    next_grant_id: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX).nullable().optional().catch(null)
   })
 )
 
@@ -91,12 +91,18 @@ export function parseClaudeResetGrants(
   raw: unknown,
   now = Date.now()
 ): ClaudeResetGrantsState | null {
-  const block = raw ? rawGrantsBlockSchema.safeParse(raw) : null
-  if (!block?.success || !block.data.eligible) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null
   }
+  const obj = raw as Record<string, unknown>
+  if (obj.eligible !== true) {
+    return null
+  }
+  const rawGrants = Array.isArray(obj.grants) ? obj.grants : []
   const grants: ClaudeResetGrant[] = []
-  for (const item of (block.data.grants ?? []).slice(0, MAX_PARSED_GRANTS)) {
+  const count = Math.min(rawGrants.length, MAX_PARSED_GRANTS)
+  for (let i = 0; i < count; i += 1) {
+    const item = rawGrants[i]
     const parsed = rawGrantSchema.safeParse(item)
     if (!parsed.success) {
       continue
@@ -107,22 +113,31 @@ export function parseClaudeResetGrants(
     if (!g.usable_now || g.paused || g.resets_left <= 0 || (endsAt !== null && endsAt <= now)) {
       continue
     }
+    const clears =
+      item && typeof item === 'object' && 'clears' in item ? parseLimitList(item.clears) : []
     grants.push({
       id: g.id,
-      kind: deriveGrantKind(g),
+      kind: deriveGrantKind({ ...g, clears }),
       resetsLeft: g.resets_left,
       endsAt,
-      clears: g.clears
+      clears
     })
   }
   if (grants.length === 0) {
     return null
   }
+  const rawNextId = typeof obj.next_grant_id === 'string' ? obj.next_grant_id : null
   const nextGrantId =
-    block.data.next_grant_id && grants.some((g) => g.id === block.data.next_grant_id)
-      ? block.data.next_grant_id
+    rawNextId &&
+    CLAUDE_RESET_GRANT_ID_REGEX.test(rawNextId) &&
+    grants.some((g) => g.id === rawNextId)
+      ? rawNextId
       : null
-  return { grants, exhausted: block.data.exhausted ?? [], ...(nextGrantId ? { nextGrantId } : {}) }
+  return {
+    grants,
+    exhausted: parseLimitList(obj.exhausted),
+    ...(nextGrantId ? { nextGrantId } : {})
+  }
 }
 
 export async function fetchClaudeResetGrants(
@@ -134,9 +149,13 @@ export async function fetchClaudeResetGrants(
     return null
   }
   const scopeKey = account?.configDir || 'default'
+  const now = Date.now()
+  if (overflowGrantRetryUntil > now && !grantRetryUntilByScope.has(scopeKey)) {
+    return null
+  }
   const retryUntil = grantRetryUntilByScope.get(scopeKey)
   if (retryUntil !== undefined) {
-    if (retryUntil > Date.now()) {
+    if (retryUntil > now) {
       return null
     }
     grantRetryUntilByScope.delete(scopeKey)
