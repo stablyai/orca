@@ -6271,6 +6271,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "剩餘額度低於 1% 時自動暫停",
     "link": {
       "updateOrca": "更新 Orca",
       "openRequestFailed": "無法開啟請求",

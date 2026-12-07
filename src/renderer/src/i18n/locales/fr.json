@@ -28672,6 +28672,7 @@
     "openDiff": "Ouvrir le diff"
   },
   "bots": {
+    "quotaPauseLabel": "Mettre en pause quand il reste moins de 1 % du quota",
     "deepLink": {
       "missing": "Cette conversation n'est pas ouverte sur cet ordinateur.",
       "unreachable": "Impossible de joindre {{hosts}}. Le bot s’y trouve peut-être ; rouvrez le lien une fois la connexion rétablie.",

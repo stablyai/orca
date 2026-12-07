@@ -6448,6 +6448,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "Pausar quando restar menos de 1% da cota",
     "link": {
       "updateOrca": "Atualize o Orca",
       "openRequestFailed": "Não foi possível abrir o pedido",

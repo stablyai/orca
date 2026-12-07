@@ -28047,6 +28047,7 @@
     "terminalUnverifiable": "Orca, WSL dağıtımı {{distro}} öğesinin çalışıp çalışmadığını denetleyemediği için bu terminali başlatmadı. Dağıtımı başlatıp yeniden deneyin."
   },
   "bots": {
+    "quotaPauseLabel": "Kalan kota %1’in altına düştüğünde duraklat",
     "activity": {
       "title": "Etkinlik",
       "completed": "Tamamlandı",

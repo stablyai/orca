@@ -8,7 +8,7 @@ import { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { RuntimeAccountController } from '../runtime/agent-session/environment/runtime-account-controller'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { watchBotQuota } from './bot-quota-pause'
-import { botQuotaBelowThreshold } from './bot-quota-reading'
+import { lowBotQuotaWindows } from './bot-quota-reading'
 
 const now = Date.UTC(2026, 0, 1)
 
@@ -32,8 +32,8 @@ class HostRates extends RateLimitService {
     return this.usagePublication.hasListeners
   }
 
-  publish(home: string, used: number): void {
-    const reading = usage(used)
+  publish(home: string, used: number, status: ProviderRateLimits['status'] = 'ok'): void {
+    const reading = { ...usage(used), status }
     this.rememberUsageReadingAccount('codex', { runtime: 'host' }, home, 'host')
     this.state.codex = reading
     this.publishAccountUsage({
@@ -57,19 +57,20 @@ afterEach(async () => {
 it('requires a fresh window below 1% that applies to the model', () => {
   const reading = usage(99)
   const low = { ...reading.session!, usedPercent: 99.5 }
-  expect(botQuotaBelowThreshold(reading, undefined)).toBe(false)
+  expect(lowBotQuotaWindows(reading, undefined)).toEqual([])
+  expect(lowBotQuotaWindows(reading, undefined, ['weekly'])).toBeUndefined()
   for (const window of ['session', 'weekly', 'monthly']) {
-    expect(botQuotaBelowThreshold({ ...reading, [window]: low }, undefined)).toBe(true)
+    expect(lowBotQuotaWindows({ ...reading, [window]: low }, undefined)).toEqual([window])
   }
   const claude = { ...reading, provider: 'claude', fableWeekly: low } as const
-  expect(botQuotaBelowThreshold(claude, 'claude-fable-5')).toBe(true)
-  expect(botQuotaBelowThreshold(claude, 'claude-opus-5')).toBe(false)
+  expect(lowBotQuotaWindows(claude, 'claude-fable-5')).toEqual(['fableWeekly'])
+  expect(lowBotQuotaWindows(claude, 'claude-opus-5')).toEqual([])
   for (const invalid of [
     { ...usage(100), status: 'error' } as const,
     { ...usage(100), updatedAt: now - 3600000 },
     { ...reading, session: { ...low, resetsAt: now } }
   ]) {
-    expect(botQuotaBelowThreshold(invalid, undefined)).toBe(false)
+    expect(lowBotQuotaWindows(invalid, undefined)).toBeUndefined()
   }
 })
 
@@ -106,6 +107,25 @@ it('pauses only for the bot account, releases its final subscription and stays p
       [bot.id, true],
       [other.id, false]
     ])
+    await runtime.bots.update(bot.id, { paused: false })
+    const observed = async (used: number, status: ProviderRateLimits['status'] = 'ok') => {
+      const before = lookup.mock.calls.length
+      rates.publish(testState.dir, used, status)
+      await vi.waitFor(() => expect(lookup.mock.settledResults[before]?.type).toBe('fulfilled'))
+      return (await runtime.bots.update(bot.id, () => null)).paused
+    }
+    expect(await observed(100)).toBe(false)
+    expect(await observed(0, 'error')).toBe(false)
+    expect(await observed(100)).toBe(false)
+    expect(await observed(99)).toBe(false)
+    expect(await observed(100)).toBe(true)
+
+    await runtime.bots.update(bot.id, { paused: false, quotaPauseEnabled: false })
+    expect(rates.subscribed).toBe(false)
+    expect((await runtime.bots.update(bot.id, () => null)).quotaPauseEnabled).toBe(false)
+    await runtime.bots.update(bot.id, { quotaPauseEnabled: true })
+    await vi.waitFor(() => expect(rates.subscribed).toBe(false))
+    expect(runtime.bots.list().find((b) => b.id === bot.id)?.paused).toBe(true)
     rates.publish(testState.dir, 0)
     await runtime.bots.update(other.id, { agent: 'codex' })
     expect(rates.subscribed).toBe(true)

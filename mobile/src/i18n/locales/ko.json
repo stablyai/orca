@@ -6286,6 +6286,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "남은 할당량이 1% 미만이면 일시 중지",
     "search": {
       "pausedMatches_one": "일치하는 일시 중지된 봇 {{count}}개",
       "pausedMatches_other": "일치하는 일시 중지된 봇 {{count}}개",

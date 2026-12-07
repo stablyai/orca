@@ -6277,6 +6277,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "残りの利用枠が 1% 未満で一時停止",
     "link": {
       "updateOrca": "Orca を更新",
       "openRequestFailed": "リクエストを開けませんでした",

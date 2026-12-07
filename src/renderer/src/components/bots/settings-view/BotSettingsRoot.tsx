@@ -1,7 +1,6 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
-  Activity,
   BookOpen,
   Bot as BotIcon,
   Brain,
@@ -18,7 +17,6 @@ import {
   Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
@@ -58,16 +56,17 @@ import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
-import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { BotPauseSettings } from './BotPauseSettings'
+import {
+  BotSettingsSwitch,
+  SettingsControlsOffContext,
+  SettingsInsetGroup,
+  SettingsInsetRow
+} from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JSX.Element {
-  // Extend the pointer target into the row padding around the compact track.
-  return <Switch {...props} size="compact" className="after:absolute after:-inset-2" />
-}
 
 function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
   const state = useBotConnectorState(bot)
@@ -371,17 +370,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
-        <SettingsInsetRow
-          icon={<Activity />}
-          title={t('settings.bots.active', 'Active')}
-          end={
-            <BotSettingsSwitch
-              checked={!bot.paused}
-              aria-label={t('settings.bots.active', 'Active')}
-              onCheckedChange={() => void update({ paused: !bot.paused })}
-            />
-          }
-        />
+        <BotPauseSettings bot={bot} update={update} />
       </SettingsInsetGroup>
       <BotProjectBindingGroup bot={bot} update={update} />
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}

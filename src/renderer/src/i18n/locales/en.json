@@ -29277,6 +29277,7 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "quotaPauseLabel": "Pause below 1% remaining quota",
     "connectorBrowser": {
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",

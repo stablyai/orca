@@ -6174,6 +6174,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "剩余额度低于 1% 时自动暂停",
     "link": {
       "updateOrca": "更新 Orca",
       "openRequestFailed": "无法打开请求",

@@ -27870,6 +27870,7 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "quotaPauseLabel": "剩余额度低于 1% 时自动暂停",
     "connectorBrowser": {
       "openIn": "打开方式…",
       "regularBrowser": "此电脑的默认浏览器",

@@ -6533,6 +6533,7 @@
     }
   },
   "bots": {
+    "quotaPauseLabel": "Приостанавливать, когда остаётся меньше 1 % квоты",
     "section": {
       "title": "Боты",
       "summary": "{{title}}, ботов: {{total}}, ждут вас: {{attention}}, непрочитанных: {{unread}}, работают: {{working}}",

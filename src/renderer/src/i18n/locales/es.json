@@ -28687,6 +28687,7 @@
     "openDiff": "Abrir diff"
   },
   "bots": {
+    "quotaPauseLabel": "Pausar cuando quede menos del 1 % de la cuota",
     "deepLink": {
       "missing": "Esa conversación no está abierta en este equipo.",
       "unreachable": "No se pudo conectar con {{hosts}}. Puede que el bot esté ahí. Vuelve a abrir el enlace cuando se restablezca la conexión.",
