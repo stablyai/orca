@@ -12,6 +12,7 @@ import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/nativ
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
+import { NativeChatUserForkAction } from '../actions/NativeChatUserForkAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
@@ -48,7 +49,8 @@ function UserMessageMeta({
   sending,
   replyable,
   rewind,
-  endsRow
+  endsRow,
+  forkItemId
 }: {
   markdown: string
   messageId: string
@@ -59,6 +61,8 @@ function UserMessageMeta({
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
   /** Nothing draws under it, so where hover reveals it, it lies in the gap below and takes no height. */
   endsRow: boolean
+  /** Your message's journal item, so Fork can copy the chat up to just before it. */
+  forkItemId?: string
 }): React.JSX.Element | null {
   if (!markdown && timestamp === null && !rewind) {
     return null
@@ -84,6 +88,9 @@ function UserMessageMeta({
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
       {rewind && !sending ? (
         <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
+      ) : null}
+      {forkItemId && !sending ? (
+        <NativeChatUserForkAction itemId={forkItemId} text={markdown} />
       ) : null}
     </div>
   )
@@ -235,6 +242,7 @@ export function NativeChatUserMessageRow({
             deliveryNotice?.text === undefined &&
             !deliveryNotice?.detail
           }
+          {...(message.source === 'transcript' ? { forkItemId: message.id } : {})}
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}
