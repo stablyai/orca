@@ -362,7 +362,7 @@ it('accepts a new group topic after one capacity slot is released', async () => 
   }
 })
 
-it('does not add a receipt reaction after its group sender is removed in flight', async () => {
+it('does not start a turn for a group message whose sender was removed in flight', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-reaction-rule-'))
   const file = join(dir, 'inbox.sqlite')
   const inbox = new FeishuInbox(file)
@@ -380,13 +380,11 @@ it('does not add a receipt reaction after its group sender is removed in flight'
 
     inbox.updateRules(added.account, [], { chatIds: ['oc_group'], senders: [] })
     const [current] = inbox.bindings('scope')
+    const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
     const addReaction = vi.fn(async () => 'reaction_1')
     await expect(
       deliverFeishuInboxRow(
-        runtimeFor(
-          () => null,
-          async () => ({ initial: { outcome: 'accepted' as const } })
-        ),
+        runtimeFor(() => null, start),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test only reads the reaction seam.
         { addReaction } as unknown as FeishuTransport,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
@@ -397,8 +395,124 @@ it('does not add a receipt reaction after its group sender is removed in flight'
         new AbortController().signal,
         () => true
       )
-    ).resolves.toBe('accepted')
+    ).resolves.toBe('ignored')
+    expect(start).not.toHaveBeenCalled()
     expect(addReaction).not.toHaveBeenCalled()
+    expect(inbox.next(added.account)).toBeUndefined()
+
+    const reader = new Database(file)
+    try {
+      expect(
+        reader
+          .prepare(
+            'SELECT reply_done,body IS NULL AS bodyCleared,group_body IS NULL AS groupBodyCleared FROM inbox WHERE mid=?'
+          )
+          .get('om_group')
+      ).toEqual({ reply_done: 1, bodyCleared: 1, groupBodyCleared: 1 })
+      expect(reader.prepare('SELECT COUNT(*) AS count FROM group_topics').get()?.count).toBe(0)
+    } finally {
+      reader.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+const dmMessage = {
+  chat_type: 'p2p',
+  message_type: 'text',
+  sender_id: 'ou_friend',
+  chat_id: 'oc_friend',
+  message_id: 'om_dm',
+  event_id: 'dm',
+  create_time: '1800000000001',
+  content: 'hello from a member'
+} as const
+
+it('does not start a turn for a member DM blocked in flight', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-dm-rule-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend']
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [initial] = inbox.bindings('scope')
+    expect(inbox.accept(initial, dmMessage)).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_dm')
+
+    inbox.updateRules(added.account, [], undefined)
+    const [current] = inbox.bindings('scope')
+    const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(() => null, start),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the denied path never touches the transport.
+        {} as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        current,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('ignored')
+    expect(start).not.toHaveBeenCalled()
+    expect(inbox.next(added.account)).toBeUndefined()
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('still starts a turn for the owner DM after the allowlist changes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-owner-dm-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend']
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [initial] = inbox.bindings('scope')
+    expect(
+      inbox.accept(initial, {
+        ...dmMessage,
+        sender_id: 'ou_owner',
+        chat_id: 'oc_private',
+        message_id: 'om_owner',
+        event_id: 'owner'
+      })
+    ).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_owner')
+
+    inbox.updateRules(added.account, [], undefined)
+    const [current] = inbox.bindings('scope')
+    const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(() => null, start),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: acknowledgement only needs a reaction seam.
+        { addReaction: vi.fn(async () => 'reaction_1') } as unknown as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        current,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('accepted')
+    expect(start).toHaveBeenCalledOnce()
   } finally {
     inbox.close()
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })

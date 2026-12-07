@@ -61,6 +61,13 @@ export async function deliverFeishuInboxRow(
         binding.group.senders.includes(group.sender)
       )
     : dm?.sender === owner || Boolean(dm && binding.dmAllowlist.includes(dm.sender))
+  // Why: access rules can change while a message waits in the inbox, so re-check before starting a turn.
+  if (!senderStillAllowed) {
+    await releaseTopic()
+    await inbox.finishReply(binding.account, row.mid, false)
+    await inbox.admitted(binding.account, row.mid)
+    return 'ignored'
+  }
   // A member's receipt must reply in the member's DM, not in the owner's.
   const ackBinding = group ? binding : { ...binding, chat: dm?.chatId ?? chat }
   const started = await seam
