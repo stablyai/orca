@@ -102,6 +102,9 @@ export function createCodexAppServerRecordDispatcher(input: {
           : `[codex-app-server] reply with no waiting request (id ${message.id})`,
         ...(typeof error === 'string' ? [error] : [])
       )
+      if ('result' in message || 'error' in message) {
+        input.handlers.onLateReply?.(message.id)
+      }
       return
     }
     pending.delete(message.id)

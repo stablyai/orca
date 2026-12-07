@@ -22,6 +22,7 @@ import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { stopSharedServerLeaseWriter } from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
+import { retiringUnansweredCodexServers } from './codex-shared-server-unanswered-watch'
 
 const RELEASE_REQUEST_TIMEOUT_MS = 5_000
 const settled = (): void => {}
@@ -64,7 +65,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    const watchedOpener = retiringUnansweredCodexServers(retiringHungCodexServers(opener))
+    this.ready = startCodexSharedServer(this, watchedOpener, relayed)
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
