@@ -79,7 +79,7 @@ it('keeps the switch when its first launch fails, shows why, and recovers by Ret
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 })
 
-it('never makes Stop wait on a pick resolving its account, and a late account stages nothing', async () => {
+it('never makes Stop wait on a pick resolving its account off-lane, and a late account stages nothing', async () => {
   let release: (home: typeof codexHome) => void = () => {}
   const resolving = new Promise<typeof codexHome>((resolve) => (release = resolve))
   const resolveSwitchAccountHome = vi.fn(() => resolving)
@@ -93,19 +93,18 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   const picked = current.send('On Codex', 'queue-if-active', {
     targetSelection: { agent: 'codex' }
   })
-  expect(await picked.result).toMatchObject({ ok: true })
-  await current.settleAccepted(running, 'running')
   await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
 
-  // Stop answers while the account is still being read, and later sends no longer wait on it.
+  // Stop answers while the account is still resolving off-lane, and later sends do not wait on it.
   expect(await current.stop()).toMatchObject({ ok: true })
   const before = current.dispatch.mock.calls.length
   const next = current.send('Still on Claude', undefined, { targetSelection: { agent: 'claude' } })
   expect(await next.result).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   release(codexHome)
-  await Promise.resolve()
+  expect(await picked.result).toMatchObject({ ok: true })
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(running).toBeDefined()
 })
 
 it('returns a pick whose account fails and never reports its send as admitted', async () => {

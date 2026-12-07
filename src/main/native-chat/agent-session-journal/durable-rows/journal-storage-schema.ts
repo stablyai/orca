@@ -160,7 +160,8 @@ const block = lazyZodSchema(() =>
         .object({
           fromAgent: z.string(),
           toAgent: z.string(),
-          toModel: z.string().optional()
+          toModel: text,
+          anchorSequence: count
         })
         .optional(),
       compaction: z
@@ -285,18 +286,23 @@ export const storedItem = lazyZodSchema(() =>
   AgentJournalRenderItemSchema.extend({ body: storedItemBody })
 )
 
+export const storedTargetSelection = lazyZodSchema(() => {
+  const kind = z.literal('opencode').optional()
+  const locator = z.object({ kind: text, managedProfileId: text }).optional()
+  return z.object({
+    agent: z.string(),
+    options: z.record(z.string(), z.string()).optional(),
+    permissionMode: text,
+    accountHome: z.object({ variable: text, path: text, kind, locator }).optional()
+  })
+})
+
 export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
     origin: z.enum(['client', 'host']).optional(),
-    targetSelection: z
-      .object({
-        agent: z.string(),
-        options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
-      })
-      .optional()
+    targetSelection: storedTargetSelection.optional()
   })
 )
 

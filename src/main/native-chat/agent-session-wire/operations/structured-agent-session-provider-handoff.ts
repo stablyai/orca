@@ -5,7 +5,10 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
   type AgentSessionProviderHandoff
@@ -58,6 +61,9 @@ export function buildProviderSwitchHandoff(args: {
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
   dividerItemId: string | undefined
+  dividerToModel?: string
+  dividerEpoch?: string
+  dividerAnchorSequence?: number
   switchBoundaryOperationId: string
   now: number
 }): AgentSessionProviderHandoff {
@@ -80,6 +86,11 @@ export function buildProviderSwitchHandoff(args: {
     toProvider: targetProvider,
     switchedAt: now,
     ...(dividerItemId ? { dividerItemId } : {}),
+    ...(dividerItemId && args.dividerToModel ? { dividerToModel: args.dividerToModel } : {}),
+    ...(dividerItemId && args.dividerEpoch ? { dividerEpoch: args.dividerEpoch } : {}),
+    ...(dividerItemId && args.dividerAnchorSequence !== undefined
+      ? { dividerAnchorSequence: args.dividerAnchorSequence }
+      : {}),
     ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
@@ -184,9 +195,17 @@ export async function appendHarnessSwitchDivider(
     fromProvider: StructuredAgentId
     toProvider: StructuredAgentId
     toModel?: string
+    anchorSequence?: number
     fence: number
   }
-): Promise<void> {
+): Promise<boolean> {
+  if (
+    await journal.reads.itemBody(
+      agentJournalItemKey({ provider: 'orca', clientMessageId: args.dividerItemId })
+    )
+  ) {
+    return false
+  }
   await journal.appendItem(
     { provider: 'orca', clientMessageId: args.dividerItemId },
     {
@@ -196,11 +215,13 @@ export async function appendHarnessSwitchDivider(
       harnessSwitch: {
         fromAgent: args.fromProvider,
         toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
+        ...(args.toModel ? { toModel: args.toModel } : {}),
+        ...(args.anchorSequence !== undefined ? { anchorSequence: args.anchorSequence } : {})
       }
     },
     { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
+  return true
 }
 
 export async function hasConversationHistorySinceClear(

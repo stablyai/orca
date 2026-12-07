@@ -14,7 +14,10 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { sendTellingAdmitted } from './structured-agent-session-message-admitted'
+import {
+  resolveSwitchAccountForSend,
+  sendTellingAdmitted
+} from './structured-agent-session-message-admitted'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
@@ -61,7 +64,7 @@ import { confirmIdleStructuredAgentSessionOption } from '../options/structured-a
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
-export function sendStructuredAgentSessionTurn(
+export async function sendStructuredAgentSessionTurn(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: {
@@ -84,6 +87,7 @@ export function sendStructuredAgentSessionTurn(
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
+  const home = await resolveSwitchAccountForSend(context.deps, caller.callerKey, params, plan)
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
     runStructuredAgentSessionMutation(
       context,
@@ -109,7 +113,7 @@ export function sendStructuredAgentSessionTurn(
           }
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
-              admitStructuredAgentSessionSend(context, ctx, params)
+              admitStructuredAgentSessionSend(context, ctx, params, false, home)
             )
             if (sent.ok) {
               await params.admitted?.()

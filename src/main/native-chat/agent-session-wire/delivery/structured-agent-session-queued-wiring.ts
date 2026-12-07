@@ -106,9 +106,6 @@ export function wireStructuredAgentSessionQueuedMessages(
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
-    onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
-    isProviderSwitchReleased: () =>
-      context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */

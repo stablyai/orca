@@ -16,7 +16,6 @@ import { AgentSessionJournalError } from '../../agent-session-journal/writing/jo
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -35,9 +34,6 @@ export type QueuedMessageDrainDeps = {
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
-  onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
-  /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
-  isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
 }
 
@@ -78,22 +74,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
           error
         })
       })
-  }
-
-  private admitted(
-    sessionId: string,
-    claimed: { clientMessageId: string; body: AgentJournalMessageItem; steer: boolean }
-  ): void {
-    const record = this.deps.getRecord(sessionId)
-    if (record) {
-      this.deps.onMessageAdmitted?.({
-        sessionId,
-        workspaceId: record.location.workspaceId,
-        clientMessageId: claimed.clientMessageId,
-        body: claimed.body,
-        joinsRunningTurn: claimed.steer
-      })
-    }
   }
 
   private async step(sessionId: string): Promise<void> {
@@ -153,14 +133,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
-      const switchesAgent = Boolean(
-        this.deps.isProviderSwitchReleased?.() &&
-        result.targetSelection &&
-        result.targetSelection.agent !== this.deps.getRecord(sessionId)?.provider
-      )
-      if (!switchesAgent) {
-        this.admitted(sessionId, result)
-      }
       this.deps.wakeDelivery(sessionId)
     } else if (result.kind === 'failed') {
       throw restoreJournalSqlFailure(result.failure)

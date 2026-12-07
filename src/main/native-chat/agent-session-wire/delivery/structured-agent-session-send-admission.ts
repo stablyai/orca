@@ -1,5 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   USER_MESSAGE_SOURCE,
@@ -49,6 +50,7 @@ export type StructuredSendAdmissionParams = {
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
+  | 'targetSelection'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
@@ -73,19 +75,22 @@ export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
   ctx: SendContext,
   params: StructuredSendAdmissionParams,
-  queueOnly?: false
+  queueOnly?: false,
+  resolvedTargetAccountHome?: AgentSessionAccountHome
 ): Promise<TurnOutcome<AgentSessionSendResult>>
 export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
   ctx: SendContext,
   params: StructuredSendAdmissionParams,
-  queueOnly: true
+  queueOnly: true,
+  resolvedTargetAccountHome?: AgentSessionAccountHome
 ): Promise<TurnOutcome<AgentSessionSendResult> | null>
 export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
   ctx: SendContext,
   params: StructuredSendAdmissionParams,
-  queueOnly = false
+  queueOnly = false,
+  resolvedTargetAccountHome?: AgentSessionAccountHome
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let targetSelection = params.targetSelection
@@ -128,12 +133,24 @@ export async function admitStructuredAgentSessionSend(
   )
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
-  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+  if (targetSelection) {
+    const accountHome =
+      targetSelection.accountHome ??
+      (record && targetSelection.agent === record.provider
+        ? record.accountHome
+        : resolvedTargetAccountHome)
+    const filteredOptions =
+      targetSelection.options || targetSelection.agent !== record?.provider
+        ? (filterSupportedSwitchOptions(
+            ctx.agents,
+            targetSelection.agent,
+            targetSelection.options
+          ) ?? {})
+        : undefined
     targetSelection = {
       ...targetSelection,
-      options:
-        filterSupportedSwitchOptions(ctx.agents, targetSelection.agent, targetSelection.options) ??
-        {}
+      ...(filteredOptions !== undefined ? { options: filteredOptions } : {}),
+      ...(accountHome ? { accountHome } : {})
     }
   }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.

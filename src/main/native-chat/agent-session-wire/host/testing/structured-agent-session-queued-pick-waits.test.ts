@@ -51,12 +51,14 @@ it('leaves a pick unclaimed while its chat owes work, then switches once the wor
 })
 
 it('keeps a claimed pick on the card a restart returns its send to', async () => {
-  const resolveSwitchAccountHome = vi.fn(() => new Promise<typeof codexHome>(() => {}))
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
-    hostDeps: { isProviderSwitchReleased: () => true, resolveSwitchAccountHome }
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome
+    }
   })
   const current = rig
   const running = await current.workingSend()
@@ -64,9 +66,11 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
     targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
   })
   expect(await picked.result).toMatchObject({ ok: true })
+  const deliveryLoop = current.host.collaboratorsForTests().conversationDelivery.loop
+  const woke = vi.spyOn(deliveryLoop, 'wake').mockImplementation(() => Promise.resolve())
   await current.settleAccepted(running, 'running')
-  // Claimed, its account still resolving, when the host dies.
-  await eventually(() => expect(resolveSwitchAccountHome).toHaveBeenCalled())
+  // Claimed, waiting for delivery to commit the switch when the host dies.
+  await eventually(() => expect(woke).toHaveBeenCalled())
   await current.crashRestartHostFromDisk()
 
   await eventually(async () => {
@@ -76,7 +80,11 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
     const journal = current.host.collaboratorsForTests().sessions.get(SESSION)?.journal
     expect(id && (await journal?.queuedMessages.get(id))).toMatchObject({
       state: 'waiting',
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+      targetSelection: {
+        agent: 'codex',
+        options: { model: 'gpt-6.2-sol' },
+        accountHome: codexHome
+      }
     })
   })
 })

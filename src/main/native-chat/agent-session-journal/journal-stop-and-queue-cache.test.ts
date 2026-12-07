@@ -199,15 +199,15 @@ async function runScriptedSession(mode: 'cached' | 'uncached'): Promise<RunResul
     mailJoinsTurn: true
   })
 
+  let wokeCount = 0
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     getRecord: (id) => store.getRecord(id),
     sessions,
     serialize,
     conversationFence: () => fence,
     captureSelection,
-    wakeDelivery: () => {},
-    onMessageAdmitted: (message) => {
-      claimedBodies.push(message.body)
+    wakeDelivery: () => {
+      wokeCount += 1
     },
     logger
   })
@@ -224,8 +224,19 @@ async function runScriptedSession(mode: 'cached' | 'uncached'): Promise<RunResul
       }
       return
     }
+    const before = wokeCount
     drain.schedule(SESSION_ID)
     await serializeTail
+    if (wokeCount > before) {
+      const pending = await journal.reads.pendingSubmissions()
+      const newest = pending.at(-1)
+      const body = newest
+        ? await journal.reads.itemBody(`orca:${newest.clientMessageId}`)
+        : undefined
+      if (body?.kind === 'message') {
+        claimedBodies.push(body)
+      }
+    }
   }
 
   const verifyCachesAgainstFreshSql = async () => {

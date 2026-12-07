@@ -24,9 +24,14 @@ export type AgentSessionProviderHandoff = {
   fromProvider: StructuredAgentId
   toProvider: StructuredAgentId
   switchedAt: number
-  /** Deterministic clientMessageId of the inline divider written for this switch, reused if the
-   *  user switches again before sending so no duplicate dividers pile up. */
+  /** Deterministic clientMessageId of the inline divider for this unaccepted switch, reused if the
+   *  user switches again before acceptance so no duplicate dividers pile up. */
   dividerItemId?: string
+  dividerToModel?: string
+  /** Public journal context epoch where this unaccepted switch occurred. */
+  dividerEpoch?: string
+  /** Last journal sequence before the switched submission so the divider renders right above it. */
+  dividerAnchorSequence?: number
   /** Original provider's handle chain held until the target accepts a turn, so switching back
    *  before sending restores the native session without losing context or colliding. */
   previousHandleChain?: PersistedAgentSessionProviderHandleLink[]
@@ -43,6 +48,8 @@ export type AgentSessionHarnessSwitchRow = {
   fromAgent: StructuredAgentId
   toAgent: StructuredAgentId
   toModel?: string
+  /** Last journal sequence before the switched submission so permanent rows render above it. */
+  anchorSequence?: number
 }
 
 export type AgentSessionProviderSwitchFields = {
@@ -122,6 +129,18 @@ export function isAgentSessionProviderHandoff(
       (typeof handoff.dividerItemId === 'string' &&
         handoff.dividerItemId.length > 0 &&
         handoff.dividerItemId.length <= MAX_DIVIDER_ID_LENGTH)) &&
+    (handoff.dividerToModel === undefined ||
+      (typeof handoff.dividerToModel === 'string' &&
+        handoff.dividerToModel.length > 0 &&
+        handoff.dividerToModel.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    (handoff.dividerEpoch === undefined ||
+      (typeof handoff.dividerEpoch === 'string' &&
+        handoff.dividerEpoch.length > 0 &&
+        handoff.dividerEpoch.length <= MAX_DIVIDER_ID_LENGTH)) &&
+    (handoff.dividerAnchorSequence === undefined ||
+      (typeof handoff.dividerAnchorSequence === 'number' &&
+        Number.isSafeInteger(handoff.dividerAnchorSequence) &&
+        handoff.dividerAnchorSequence >= 0)) &&
     (handoff.previousHandleChain === undefined ||
       decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain) !== null) &&
     (handoff.previousContextBoundary === undefined ||
@@ -159,6 +178,10 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
     (row.toModel === undefined ||
       (typeof row.toModel === 'string' &&
         row.toModel.length > 0 &&
-        row.toModel.length <= MAX_OPTION_KEY_OR_VALUE))
+        row.toModel.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    (row.anchorSequence === undefined ||
+      (typeof row.anchorSequence === 'number' &&
+        Number.isSafeInteger(row.anchorSequence) &&
+        row.anchorSequence >= 0))
   )
 }

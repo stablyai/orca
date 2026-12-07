@@ -36,8 +36,25 @@ const createEnvelope = () => ({
 })
 const provenance = { ownerFence: value, executionOwner: value, echoOf: value }
 const legacyOptions = lazyZodSchema(() => z.record(z.string(), z.unknown()).optional())
+const accountHome = lazyZodSchema(() =>
+  z.union([
+    z.object({ variable: value, path: value }),
+    z.object({
+      kind: z.literal('opencode'),
+      locator: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('managed'), managedProfileId: value }),
+        z.object({ kind: z.literal('unmanaged') })
+      ])
+    })
+  ])
+)
 const targetSelection = lazyZodSchema(() =>
-  z.object({ agent: value, options: legacyOptions, permissionMode: value })
+  z.object({
+    agent: value,
+    options: legacyOptions,
+    permissionMode: value,
+    accountHome: accountHome.optional()
+  })
 )
 
 const createItemMutation = () => ({

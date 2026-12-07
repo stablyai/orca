@@ -10,6 +10,10 @@ import { heldQueuedImageHistoryPolicy } from './agent-session-queued-image-reade
 import { CLIENT_HISTORY_READER } from './agent-session-item-wire-form'
 import type { JournalDomainHistoryWork } from '../../../agent-session-journal/journal-domain-history-page'
 import type { JournalSqlWorkResult } from '../../../agent-session-journal/journal-work-read'
+import {
+  projectProviderSwitchDividers,
+  readJournalPendingSwitchHandoff
+} from '../../operations/structured-agent-session-switch-dividers'
 
 export type AgentSessionHistoryScope = 'every-agent' | 'own-agent'
 
@@ -75,7 +79,8 @@ export async function readAgentSessionHistoryFrame(
           journal,
           frame.result.page,
           reader,
-          request.direction === 'after' && frame.result.ok
+          request.direction === 'after' && frame.result.ok,
+          request.direction === 'before' && frame.result.ok ? request.cursor?.sequence : undefined
         )
       }
     }
@@ -135,9 +140,12 @@ async function projectPage(
   journal: SqlAgentSessionJournal,
   page: AgentSessionHistoryPage,
   reader: HistoryReader,
-  forward: boolean
+  forward: boolean,
+  beforeSequence?: number
 ): Promise<AgentSessionHistoryPage> {
-  if (!reader.snapshot) {
+  const pendingHandoff = forward ? undefined : readJournalPendingSwitchHandoff(journal)
+  const projectPending = pendingHandoff !== undefined && (!page.hasOlder || page.items.length > 0)
+  if (!reader.snapshot && !projectPending) {
     return page
   }
   const snapshot: AgentJournalSnapshot = {
@@ -149,7 +157,13 @@ async function projectPage(
   const touched = forward
     ? new Set([...page.items.map((item) => item.itemId), ...page.removedItemIds])
     : undefined
-  const projected = await reader.snapshot(journal, snapshot, touched)
+  const base = reader.snapshot ? await reader.snapshot(journal, snapshot, touched) : snapshot
+  const projected = projectPending
+    ? projectProviderSwitchDividers(base, pendingHandoff, {
+        minSequence: page.hasOlder ? page.items[0]!.sequence : 0,
+        maxSequenceExclusive: beforeSequence ?? Number.POSITIVE_INFINITY
+      })
+    : base
   return {
     ...page,
     items: projected.items.map((item) => reader.form(item).item),

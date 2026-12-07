@@ -47,6 +47,7 @@ it('claims nothing when the chat closes while its owed work is being read', asyn
   const running = await rig.workingSend()
   const picked = rig.send('On Codex', 'queue-if-active', { targetSelection: { agent: 'codex' } })
   expect(await picked.result).toMatchObject({ ok: true, value: { queued: {} } })
+  resolveSwitchAccountHome.mockClear()
   await rig.settleAccepted(running, 'running')
   await eventually(() => expect(owes.asked).toBeGreaterThan(0))
   const closing = rig.dispose()

@@ -377,6 +377,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
   /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */
   accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
+  /** Announces a claimed queued card once it is handed to the provider child. */
+  onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<
