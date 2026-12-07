@@ -13,18 +13,17 @@ import {
   peerMailLoopWants,
   peerMailPullSend
 } from './peer-mail-listening-pull'
-import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
+import { importPulledRunLinkItem } from '../remote-owned/run-link-item-pull-import'
 import {
   dueRemoteResendsNow,
   getRemoteRunLink,
-  noteRemoteRunLinkError,
-  remoteServerPin
+  noteRemoteRunLinkError
 } from '../../db/remote-owned/remote-run-links'
 import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
+import * as replayFence from '../remote-owned/remote-owned-replay-fence'
 import { retryRemoteAskNotices } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
-import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
@@ -211,6 +210,7 @@ export class PeerMailRelay {
     await asksLoop.refreshPairedServerAsks(this.runtime, loop, server, this.transport())
     this.resendOwed(environmentId, loop)
     const { holdBack, waitMs } = loop.held.forPull(Date.now(), PULL_WAIT_MS)
+    const pull = replayFence.openPullFence(environmentId)
     const response = await this.runtime
       .callOrchestrationWorkerServer(
         environmentId,
@@ -263,7 +263,12 @@ export class PeerMailRelay {
       try {
         const stored = (await asksLoop.importAsk(this.runtime, loop.db, loop.asks, item))
           ? undefined
-          : await this.importItem(loop.db, environmentId, item)
+          : await this.importItem(loop.db, environmentId, item, pull)
+        // A replay overlapped it: left pending there, it comes again in order.
+        if (stored === replayFence.FENCED) {
+          heldBack.add(item.conversationId)
+          continue
+        }
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
           this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
@@ -282,8 +287,9 @@ export class PeerMailRelay {
         Math.max(through.get(item.conversationId) ?? 0, item.sequence)
       )
     }
+    replayFence.dropFencedAcknowledgments(pull, through)
     if (through.size > 0) {
-      await this.runtime.callOrchestrationWorkerServer(
+      const sent = this.runtime.callOrchestrationWorkerServer(
         environmentId,
         'orchestration.peerMailAck',
         {
@@ -294,6 +300,8 @@ export class PeerMailRelay {
         },
         15_000
       )
+      // Tracked in the same turn as the fence check, so a replay starting later waits for it.
+      await replayFence.trackRemoteAcknowledgment(environmentId, sent)
     }
     const [failure] = stuck.values()
     if (failure !== undefined) {
@@ -327,15 +335,11 @@ export class PeerMailRelay {
   private async importItem(
     db: OrchestrationDb,
     environmentId: string,
-    item: z.infer<typeof PulledPeerMail>['items'][number]
-  ): Promise<{ to: string; type: MessageRow['type'] } | undefined> {
+    item: z.infer<typeof PulledPeerMail>['items'][number],
+    pull: replayFence.PullFence
+  ): Promise<{ to: string; type: MessageRow['type'] } | typeof replayFence.FENCED | undefined> {
     if (getRemoteRunLink(db, item.conversationId)) {
-      const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
-      return importRemoteOwnedItem(db, remoteServerPin(server), item, {
-        name: server.name,
-        notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
-        deletedChat: deletedCoordinatorChat
-      })
+      return importPulledRunLinkItem(this.runtime, db, item, pull)
     }
     const stored = storePulledPeerReply(this.runtime, db, environmentId, item)
     return stored ? { to: stored.to_handle, type: stored.type } : undefined

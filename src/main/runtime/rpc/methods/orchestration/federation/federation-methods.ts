@@ -3,6 +3,7 @@ import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestrat
 import { ORCHESTRATION_FEDERATION_RELAY_METHODS } from '../../../../orchestration/legacy-remote/federation-relay'
 import { ORCHESTRATION_PEER_MAIL_METHODS } from './peer-mail-methods'
 import { ORCHESTRATION_PEER_MAIL_RETURN_METHOD } from './peer-mail-return-method'
+import { ORCHESTRATION_PEER_MAIL_REPLAY_METHOD } from './peer-mail-replay-method'
 import { ORCHESTRATION_PEER_RUN_METHODS } from './peer-run-methods'
 
 export const ORCHESTRATION_FEDERATION_METHODS = [
@@ -11,5 +12,6 @@ export const ORCHESTRATION_FEDERATION_METHODS = [
   ...ORCHESTRATION_FEDERATION_CONTROL_METHODS,
   ...ORCHESTRATION_PEER_MAIL_METHODS,
   ORCHESTRATION_PEER_MAIL_RETURN_METHOD,
+  ORCHESTRATION_PEER_MAIL_REPLAY_METHOD,
   ...ORCHESTRATION_PEER_RUN_METHODS
 ]
