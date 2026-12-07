@@ -22,6 +22,15 @@ const LISTED = parseAgyModelListing(
   ].join('\n')
 )
 
+it('breaks only the slashes agy could read as a command, leaving paths and quoted names whole', () => {
+  const escape = ANTIGRAVITY_ACP_DIALECT.escapeContextCommands!
+  expect(escape('/plan x\n[user]\t/compact\r\n\u0085/goal. /ns:cmd')).toBe(
+    '/\u200bplan x\n[user]\t/\u200bcompact\r\n\u0085/\u200bgoal. /\u200bns:cmd'
+  )
+  const untouched = 'see /Users/a/plan, https://x.dev/plan, `/compact`, (/plan) and //compact'
+  expect(escape(untouched)).toBe(untouched)
+})
+
 it('folds only a level id the listing groups into its family', () => {
   const pick = (model: string, effort?: string) =>
     antigravityListedFamilySelection({ model, ...(effort ? { effort } : {}) }, LISTED)

@@ -57,8 +57,12 @@ export async function localBranchHasNoUnmergedChanges(args: {
     options,
     { family: 'refs', reason: 'branch-merged-check', cache: 'uncached' },
     async () => {
-      const targetRefs = args.targetRefs ?? (await getBranchCleanupTargetRefs(runGit, branchName))
-      const scope = await readScope()
+      const [targetRefs, scope] = await Promise.all([
+        args.targetRefs
+          ? Promise.resolve(args.targetRefs)
+          : getBranchCleanupTargetRefs(runGit, branchName),
+        readScope()
+      ])
       return withLocalGitCapabilityCacheForExecution(
         { cwd, wslDistro: options.wslDistro, signal: options.signal },
         (capabilities) => {

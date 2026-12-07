@@ -26,11 +26,32 @@ export function setAgentSessionRecordConversationName(
  *  still bears as `name`, handing it back to automatic naming. */
 export type AgentSessionUserNameWrite = 'rename' | 'legacy-alias' | 'release'
 
+export type AgentSessionUserNameExpectation = {
+  expectedName?: string | null
+  expectedNameSource?: 'user' | null
+}
+
+export type SetAgentSessionUserName = (
+  sessionId: string,
+  name: string,
+  write: AgentSessionUserNameWrite,
+  onApplied?: (record: AgentSessionRecord) => void,
+  expectation?: AgentSessionUserNameExpectation
+) => Promise<{ name: string | null; applied: boolean } | null>
+
+export type SetAgentSessionStoreUserName = (
+  sessionId: string,
+  name: string,
+  write: AgentSessionUserNameWrite,
+  expectation?: AgentSessionUserNameExpectation
+) => Promise<{ record: AgentSessionRecord; applied: boolean }>
+
 export function setAgentSessionRecordUserName(
   record: AgentSessionRecord,
   name: string,
   write: AgentSessionUserNameWrite,
-  now: number
+  now: number,
+  expectation?: AgentSessionUserNameExpectation
 ): { record: AgentSessionRecord; applied: boolean } {
   const normalized = normalizeAgentSessionConversationName(name)
   if (write === 'release') {
@@ -45,6 +66,15 @@ export function setAgentSessionRecordUserName(
   }
   if (record.conversationName === normalized && record.conversationNameSource === 'user') {
     return { record, applied: true }
+  }
+  if (
+    record.conversationNameSource === 'user' &&
+    ((expectation?.expectedName !== undefined &&
+      (record.conversationName ?? null) !== expectation.expectedName) ||
+      (expectation?.expectedNameSource !== undefined &&
+        record.conversationNameSource !== expectation.expectedNameSource))
+  ) {
+    return { record, applied: false }
   }
   return {
     record: {
@@ -75,11 +105,12 @@ export async function setAgentSessionRecordUserNameThrough(
     apply: (record: AgentSessionRecord) => AgentSessionRecord
   ) => Promise<AgentSessionRecord>,
   name: string,
-  write: AgentSessionUserNameWrite
+  write: AgentSessionUserNameWrite,
+  expectation?: AgentSessionUserNameExpectation
 ): Promise<{ record: AgentSessionRecord; applied: boolean }> {
   let applied = false
   const record = await mutate((current) => {
-    const result = setAgentSessionRecordUserName(current, name, write, Date.now())
+    const result = setAgentSessionRecordUserName(current, name, write, Date.now(), expectation)
     applied = result.applied
     return result.record
   })
