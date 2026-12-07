@@ -136,6 +136,8 @@ export type AgentSessionAttachmentUploadTarget = {
   expectedEnvironmentRuntimeId: string
   /** True only when the host advertises `agent-session.attachment-pipelined-upload.v1`. */
   pipelinedChunks?: boolean
+  /** True only when the host advertises `agent-session.attachment-upload-stream.v1`. */
+  streamedUpload?: boolean
 }
 
 /** Item composers keep the same upload target as their pending files when the bot changes chats. */
