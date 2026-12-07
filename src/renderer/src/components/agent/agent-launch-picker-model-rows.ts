@@ -3,11 +3,13 @@ import { agentPickerModels } from '../../../../shared/agent-launch/picker/agent-
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 
-/** Browsing another agent, its pane has no model row to pick: installed, catalog read, none listed. */
+/** Browsing another agent, its pane has no model row to pick: installed, catalog read, none listed.
+ *  A failed read isn't one: its pane offers a retry instead. */
 export function agentPickerLacksModelRows(entry: AgentPickerEntry): boolean {
   return (
     entry.surfaces.length > 0 &&
     entry.catalogRead !== 'pending' &&
+    entry.catalogRead !== 'failed' &&
     !agentPickerModels(entry, entry.defaultSurface).some((model) => !model.hidden)
   )
 }

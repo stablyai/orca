@@ -266,6 +266,8 @@ function AgentLaunchPickerPane({
   // Another agent, only browsed: a pick goes to the form, which may still decline it, so the pane
   // keeps no unsaved choice and checks no row.
   const browsing = Boolean(browseAgentTabs) && !current
+  // The owner changed this browsed pane (e.g. its effort), so its defaults row takes that along.
+  const [browsedEdit, setBrowsedEdit] = useState(false)
   /** Takes the pane's setup (or `from`) into the form; `surface` when the user named where it opens. */
   const commit = (close: boolean, surface?: AgentPickerSurface, from?: AgentPickerDraft) => {
     const draft = from ?? setup.getDraft()
@@ -316,6 +318,11 @@ function AgentLaunchPickerPane({
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
+    // As the rail does: another agent is only shown, so the owner picks one of its models.
+    if (browseAgentTabs && picked.agent !== agent) {
+      onShowAgent(picked.agent)
+      return
+    }
     const held = value?.agent === picked.agent ? value : undefined
     if (held) {
       onPick(picked.agent, held, picked)
@@ -340,8 +347,15 @@ function AgentLaunchPickerPane({
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
   const defaultsChoice = browsing
     ? agentDefaultsChoice(entry, t, () => {
-        onPick(entry.agent)
-        onClose()
+        const draft = browsedEdit ? setup.getDraft() : undefined
+        if (draft) {
+          // The pane's edits on the agent's own model: no model is named or saved.
+          const { model: _model, ...choices } = draft.choices
+          commit(true, entry.defaultSurface, { ...draft, choices })
+        } else {
+          onPick(entry.agent)
+          onClose()
+        }
       })
     : undefined
   return (
@@ -376,6 +390,9 @@ function AgentLaunchPickerPane({
           permissionPicked.current = true
         }
         setup.change(draft)
+        if (browsing && !browsedEdit) {
+          setBrowsedEdit(true)
+        }
         // Effort, speed and a kept permission apply at once to the agent in use; another agent's wait.
         if (current && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
           commit(false)

@@ -30724,7 +30724,7 @@
     },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "titleWithModel": "{{name}}, {{agent}} · {{model}} ile değiştirilsin mi?",
+      "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "body": "Ana sohbet baştan başlar. Bellek korunur.",
       "switch": "Değiştir"
     },
