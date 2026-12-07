@@ -194,7 +194,7 @@ index 18c275ccbe583f48ccb5c5f66cd26d0bd8621e39..2dc0ef346d3ce07b3d0b5f03fd72c4f5
      if (diff !== 0) {
        this._latestYDisp = newRow;
 diff --git a/src/browser/input/CompositionHelper.ts b/src/browser/input/CompositionHelper.ts
-index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea82902aa576c2 100644
+index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..d3fcbf1c3f0500db5693bbe031fc601a03fa1936 100644
 --- a/src/browser/input/CompositionHelper.ts
 +++ b/src/browser/input/CompositionHelper.ts
 @@ -1,17 +1,92 @@
@@ -1229,7 +1229,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea8290
          this._dataAlreadySent = diff;
  
          if (newValue.length > oldValue.length) {
-@@ -236,6 +1015,399 @@ export class CompositionHelper {
+@@ -236,6 +1015,398 @@ export class CompositionHelper {
      }, 0);
    }
  
@@ -1509,7 +1509,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea8290
 +  }
 +
 +  /**
-+   * Padding only bounds a field when it ends at a different fill or a vertical box divider.
++   * Padding only bounds a field when it ends at a vertical box divider.
 +   * Ordinary spaces inside editable text must keep the full insertion preview.
 +   */
 +  private _getTailEnd(line: IBufferLine, start: number, end: number): number {
@@ -1532,8 +1532,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea8290
 +        x++;
 +        continue;
 +      }
-+      if (runStart >= 0 && x - runStart > columns &&
-+          (blankFill(cell) !== fill || /^[│┃║]$/.test(cell.getChars()))) {
++      if (runStart >= 0 && x - runStart > columns && /^[│┃║┆┇┊┋╎╏]$/.test(cell.getChars())) {
 +        return Math.min(runStart, end);
 +      }
 +      if (x >= end) {
@@ -1629,7 +1628,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea8290
    /**
     * Positions the composition view on top of the cursor and the textarea just below it (so the
     * IME helper dialog is positioned correctly).
-@@ -243,10 +1415,26 @@ export class CompositionHelper {
+@@ -243,10 +1414,26 @@ export class CompositionHelper {
     *   necessary as the IME events across browsers are not consistently triggered.
     */
    public updateCompositionElements(dontRecurse?: boolean): void {
@@ -1657,7 +1656,7 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..ad0f8af181838151f33a5c232aea8290
      if (this._bufferService.buffer.isCursorInViewport) {
        const cursorX = Math.min(this._bufferService.buffer.x, this._bufferService.cols - 1);
  
-@@ -254,31 +1442,244 @@ export class CompositionHelper {
+@@ -254,31 +1441,244 @@ export class CompositionHelper {
        const cursorTop = this._bufferService.buffer.y * this._renderService.dimensions.css.cell.height;
        const cursorLeft = cursorX * this._renderService.dimensions.css.cell.width;
  
