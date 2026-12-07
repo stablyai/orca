@@ -202,13 +202,6 @@ export function noteAnnounced(db: OrchestrationDb, asks: PairedServerAsks, seenA
 /** The pairings this server's rows are kept under that are no longer paired: removed while this
  *  computer couldn't settle them (offline, by the CLI, or on an older build). Their rows are retired,
  *  never carried to the pairing the server answers under now, so a re-pair starts off. */
-export async function pairedEnvironments(
-  transport: OrchestrationEnvironmentTransport | null
-): Promise<ReadonlySet<string> | null> {
-  const listed = await transport?.list?.().catch(() => undefined)
-  return listed ? new Set(listed.map((entry) => entry.environmentId)) : null
-}
-
 export async function removedServerRoutes(
   db: OrchestrationDb,
   asks: PairedServerAsks,

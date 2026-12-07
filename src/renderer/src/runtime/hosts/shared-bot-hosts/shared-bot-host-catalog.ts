@@ -167,12 +167,6 @@ export function isSharedBotHost(hostId: ExecutionHostId): boolean {
   return sharedBotHostOf(hostId) !== null
 }
 
-/** The host running a shared agent, by its id; null for an agent not shared with this account. */
-export function sharedBotHostIdOf(botId: string): ExecutionHostId | null {
-  const shared = visibleViews.find((view) => view.botId === botId)
-  return shared ? toRuntimeExecutionHostId(shared.environmentId) : null
-}
-
 /** A folder row as the store or a session write holds it. */
 export type AgentHomeRow = {
   id: string

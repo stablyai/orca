@@ -19,7 +19,6 @@ import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orche
 import type { Bot } from '../../../../../shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import {
-  pairedEnvironments,
   removedServerRoutes,
   knownServerAsksSupport,
   noteAnnounced,
@@ -51,6 +50,13 @@ function activeOf(runtime: OrcaRuntimeService): Map<string, PairedServerAsks> {
   const active = activeByRuntime.get(runtime) ?? new Map<string, PairedServerAsks>()
   activeByRuntime.set(runtime, active)
   return active
+}
+
+async function pairedEnvironments(
+  transport: OrchestrationEnvironmentTransport | null
+): Promise<ReadonlySet<string> | null> {
+  const listed = await transport?.list?.().catch(() => undefined)
+  return listed ? new Set(listed.map((entry) => entry.environmentId)) : null
 }
 
 /** The part of a pull loop that names it to a server that sends this computer asks. */
@@ -122,12 +128,8 @@ export async function refreshPairedServerAsks(
  *  owner every removal ends in. Loaded lazily: the removal module reads this loop's state. */
 async function retireRemovedServerRoutes(
   runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  asks: PairedServerAsks,
-  paired: ReadonlySet<string>,
-  transport: OrchestrationEnvironmentTransport | null
+  removed: readonly string[]
 ): Promise<void> {
-  const removed = await removedServerRoutes(db, asks, paired, transport)
   if (removed.length === 0) {
     return
   }
@@ -146,7 +148,7 @@ async function beginPairedServerAsks(
   activeOf(runtime).set(asks.environmentId, asks)
   const paired = await pairedEnvironments(transport)
   if (paired) {
-    await retireRemovedServerRoutes(runtime, db, asks, paired, transport)
+    await retireRemovedServerRoutes(runtime, await removedServerRoutes(db, asks, paired, transport))
   }
   if (!watchedDatabases.has(db.db)) {
     watchedDatabases.add(db.db)
@@ -252,7 +254,10 @@ export async function announcePairedServers(
       continue
     }
     if (paired) {
-      await retireRemovedServerRoutes(runtime, db, asks, paired, transport)
+      await retireRemovedServerRoutes(
+        runtime,
+        await removedServerRoutes(db, asks, paired, transport)
+      )
     }
     const forceOnce = owesAnnouncement(db, asks)
     if (forceOnce || listensForPairedServerAsks(runtime)) {

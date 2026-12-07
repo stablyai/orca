@@ -30,7 +30,6 @@ import {
   readKnownSharedBotHosts,
   readSharedBotHosts,
   sharedBotHostFor,
-  sharedBotHostIdOf,
   sharedBotHostsAnswered
 } from './shared-bot-host-catalog'
 
@@ -266,7 +265,6 @@ describe('display-only hide when a shared agent host is also paired', () => {
 
     // Display, listing, mirroring and Home routing omit the hidden share so Mac shows 1 paired row.
     expect(readSharedBotHosts()).toEqual([])
-    expect(sharedBotHostIdOf(SHARE_VIEW.botId)).toBeNull()
     expect(agentHomeHostId(HOME_WORKTREE_ID, { botId: SHARE_VIEW.botId })).toBeNull()
     const listingWhilePaired = computeBotHostListing(
       {

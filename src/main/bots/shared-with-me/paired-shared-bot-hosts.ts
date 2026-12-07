@@ -11,7 +11,6 @@ export type PairedSharedBotHostsDeps = SharedBotHostsDeps & {
   pairedHostKeys?: () => ReadonlySet<string>
   /** Settles once `pairedHostKeys` was first read, before any share is listed. */
   pairedHostKeysReady?: () => Promise<void>
-  onStart?: () => void
   onStop?: () => void
 }
 
@@ -27,11 +26,6 @@ export class PairedSharedBotHosts extends SharedBotHosts {
       super.ready(),
       this.paired.pairedHostKeysReady?.().catch(() => {})
     ]).then(() => {}))
-  }
-
-  override start(before?: Promise<unknown>): void {
-    this.paired.onStart?.()
-    super.start(before)
   }
 
   override stop(): void {

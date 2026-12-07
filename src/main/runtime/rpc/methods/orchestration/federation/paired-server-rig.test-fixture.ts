@@ -118,7 +118,7 @@ export function usePairedServerRig() {
       homePeerFingerprint: state.pairing
     }),
     list: async () => [{ environmentId: 'env_s', name: 'Build Box' }],
-    hasEnvironment: () => !state.removed,
+    hasEnvironment: (environmentId) => environmentId === 'env_s' && !state.removed,
     onEnvironmentVerified: (listener) => {
       verified.add(listener)
       return () => verified.delete(listener)

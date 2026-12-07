@@ -43,14 +43,14 @@ import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
 } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { notifyRuntimeEnvironmentCatalogChanged } from '../../ipc/runtime-environments/catalog/runtime-environment-catalog-broadcast'
+import { publishRuntimeEnvironmentCatalogChanged } from '../../ipc/runtime-environments/catalog/runtime-environment-catalog-broadcast'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { setPairedServerAccess } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
 import {
-  getPairedServerAccess,
-  setPairedServerAccess
-} from '../../runtime/orchestration/db/federation/paired-server-asks-store'
-import { announcePairedServers } from '../../runtime/orchestration/federation/paired-server-asks/paired-server-asks-loop'
+  removedServerRoutes,
+  type PairedServerAsks
+} from '../../runtime/orchestration/federation/paired-server-asks/paired-server-asks-pull'
 import { peerMailPairing } from '../../runtime/orchestration/federation/peer-mail/peer-mail-delivery'
 import { PeerMailRelay } from '../../runtime/orchestration/federation/peer-mail/peer-mail-relay'
 import { recordPeerQuestionOut } from '../../runtime/orchestration/federation/peer-mail/peer-questions-out'
@@ -472,7 +472,7 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
       // Pairing removed: Mac brings the share and invite back live right away; phone list is unchanged.
       phoneChanged.mockClear()
       await removeEnvironment(dir, paired.id)
-      notifyRuntimeEnvironmentCatalogChanged()
+      publishRuntimeEnvironmentCatalogChanged()
 
       await vi.waitFor(() => {
         expect(
@@ -518,7 +518,7 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
       phoneChanged.mockClear()
 
       const paired = await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
-      notifyRuntimeEnvironmentCatalogChanged()
+      publishRuntimeEnvironmentCatalogChanged()
 
       await vi.waitFor(() => {
         expect(
@@ -567,7 +567,7 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
     })
     const hosts = startSharedHosts(dir, () => [accepted.mine])
     try {
-      notifyRuntimeEnvironmentCatalogChanged()
+      publishRuntimeEnvironmentCatalogChanged()
       const listed = await listViaIpc()
       expect(listed).toMatchObject({
         sharing: true,
@@ -649,16 +649,27 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
 
       // Pair the same host: share becomes hidden and leaves transport.list(), yet remains present.
       const paired = await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
-      notifyRuntimeEnvironmentCatalogChanged()
+      publishRuntimeEnvironmentCatalogChanged()
       await vi.waitFor(() => {
         expect(hosts.state().hosts.find((host) => host.shareId === 'share-fed')?.hidden).toBe(true)
       })
-      expect((await transport.list!()).map((entry) => entry.environmentId)).toEqual([paired.id])
+      const listedIds = (await transport.list!()).map((entry) => entry.environmentId)
+      expect(listedIds).toEqual([paired.id])
       expect(await transport.hasEnvironment!(shareEnvId)).toBe(true)
+
+      // Route-retire guard keeps the hidden share's route when absent from transport.list().
+      const shareAsks: PairedServerAsks = {
+        environmentId: shareEnvId,
+        serverName: 'Release Manager',
+        serverKey: resolvedBefore.peerFingerprint,
+        pairing: peerMailPairing(resolvedBefore),
+        wire: { session: 'session-1', installationId: 'inst-local', name: 'Local Mac' }
+      }
+      expect(await removedServerRoutes(db, shareAsks, new Set(listedIds), transport)).toEqual([])
 
       let pullCalls = 0
       const notified: string[] = []
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PeerMailRelay and announcePairedServers read only these runtime methods.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PeerMailRelay reads only these runtime methods.
       const runtime = {
         getRuntimeId: () => 'rt-local',
         readMachineName: () => 'Local Mac',
@@ -684,13 +695,6 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
         }
       } as unknown as OrcaRuntimeService
 
-      // Announcing the hidden share runs retireRemovedServerRoutes; hidden share route must survive.
-      await announcePairedServers(runtime, transport, () => {}, shareEnvId)
-      expect(getPairedServerAccess(db, resolvedBefore.peerFingerprint)).toEqual({
-        state: 'allowed',
-        environmentId: shareEnvId
-      })
-
       // A failing pull on the hidden share must not falsely settle the pending peer question.
       relay = new PeerMailRelay(runtime, () => transport)
       relay.ensure(shareEnvId)
@@ -704,10 +708,13 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
       expect(db.getAllMessagesForHandle('term_asker')).toEqual([])
       expect(notified).toEqual([])
 
-      // Real share revocation flips hasEnvironment to false, so a failed pull settles the question.
+      // Real share revocation flips hasEnvironment to false, retires the route, and settles the question.
       mine = []
       await hosts.refresh()
       expect(await transport.hasEnvironment!(shareEnvId)).toBe(false)
+      expect(await removedServerRoutes(db, shareAsks, new Set(listedIds), transport)).toEqual([
+        shareEnvId
+      ])
       relay.ensure(shareEnvId)
       await vi.waitFor(() => {
         const settled = db.db

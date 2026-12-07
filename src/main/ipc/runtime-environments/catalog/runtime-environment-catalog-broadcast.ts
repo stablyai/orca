@@ -10,7 +10,7 @@ export function onRuntimeEnvironmentCatalogChanged(listener: () => void): () => 
   }
 }
 
-export function notifyRuntimeEnvironmentCatalogChanged(): void {
+export function publishRuntimeEnvironmentCatalogChanged(): void {
   for (const listener of catalogChangedListeners) {
     try {
       listener()
@@ -18,10 +18,6 @@ export function notifyRuntimeEnvironmentCatalogChanged(): void {
       console.warn('[runtime-environments] Catalog change listener failed:', error)
     }
   }
-}
-
-export function publishRuntimeEnvironmentCatalogChanged(): void {
-  notifyRuntimeEnvironmentCatalogChanged()
   for (const window of BrowserWindow.getAllWindows()) {
     if (window.isDestroyed()) {
       continue
