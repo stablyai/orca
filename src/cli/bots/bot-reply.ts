@@ -162,8 +162,8 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
     const generated = getOptionalStringFlagAllowingEmpty(flags, 'file-stdin')
     if (generated !== undefined) {
       if (
-        ['text', 'text-file', 'note', 'file', 'choice', 'react', 'leave-thread'].some((k) =>
-          flags.has(k)
+        ['text', 'text-file', 'note', 'file', 'choice', 'react', 'leave-thread', 'card-file'].some(
+          (k) => flags.has(k)
         )
       ) {
         throw new RuntimeClientError('invalid_argument', 'Send --file-stdin on its own.')
