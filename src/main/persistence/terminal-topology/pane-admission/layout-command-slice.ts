@@ -35,8 +35,9 @@ function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
     case 'setPaneGrid':
     case 'closePane':
     case 'setChatPane':
-    case 'releasePaneTerminal':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId ?? undefined] }
+    case 'releasePaneTerminal':
+      return { workspace, tabIds: [command.tabId], leafIds: [command.leafId] }
     case 'startPane':
     case 'restartPane': {
       const parsed = parsePaneKey(command.paneKey)

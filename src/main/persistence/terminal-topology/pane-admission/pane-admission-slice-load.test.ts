@@ -29,7 +29,15 @@ import {
   withdrawPaneFromSession,
   type TerminalPaneAdmission
 } from './terminal-pane-admission'
-import { addTerminal, fleet, key, leaf } from './pane-admission-slice.test-fixture'
+import {
+  editorOpen,
+  fleet,
+  key,
+  leaf,
+  sleptRecord,
+  withPair,
+  withSleptPane
+} from './pane-admission-slice.test-fixture'
 
 const mode = vi.hoisted(
   (): {
@@ -84,10 +92,16 @@ type Run = () =>
   | ReturnType<typeof withdrawPaneFromSession>
   | ReturnType<typeof applyCommandToSession>
 
+type CommandRun = () => ReturnType<typeof applyCommandToSession>
+
 const apply =
-  (session: WorkspaceSessionState, command: LayoutCommand): Run =>
+  (
+    session: WorkspaceSessionState,
+    command: LayoutCommand,
+    live?: Parameters<typeof applyCommandToSession>[4]
+  ): CommandRun =>
   () =>
-    applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command, {})
+    applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, command, {}, live)
 
 const admit =
   (session: WorkspaceSessionState, admission: TerminalPaneAdmission): Run =>
@@ -172,37 +186,12 @@ const CASES: [string, (session: WorkspaceSessionState) => Run][] = [
   ]
 ]
 
-/** Two tabs in one group of workspace 30, added once per session. */
-function withPair(session: WorkspaceSessionState): WorkspaceSessionState {
-  if (!session.tabGroups![key(30)]) {
-    addTerminal(session, key(30), 'p1', [leaf(301)], { groupId: 'pair' })
-    addTerminal(session, key(30), 'p2', [leaf(302)], { groupId: 'pair' })
-    session.tabGroups![key(30)] = [
-      { id: 'pair', worktreeId: key(30), activeTabId: 'p1', tabOrder: ['p1', 'p2'] }
-    ]
-  }
-  return session
-}
-
 /** Commands main applies on a sliced load (main-owned layouts only). */
-const editorOpen = (
-  workspace: string,
-  filePath: string,
-  extra: Partial<CommandOf<'openEditorTab'>> = {}
-): CommandOf<'openEditorTab'> => ({
-  type: 'openEditorTab',
-  workspace,
-  fileId: filePath,
-  contentType: 'editor',
-  file: {
-    filePath,
-    relativePath: filePath.split('/').pop()!,
-    language: 'typescript'
-  },
-  ...extra
-})
-
-const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
+const COMMAND_CASES: [
+  string,
+  (session: WorkspaceSessionState) => CommandRun,
+  ((result: ReturnType<typeof applyCommandToSession>) => void)?
+][] = [
   [
     'a pane grid',
     (s) =>
@@ -357,66 +346,94 @@ const COMMAND_CASES: [string, (session: WorkspaceSessionState) => Run][] = [
       })
   ],
   [
-    'a pane start',
+    'a bound pane start',
     (s) =>
-      apply(s, {
-        type: 'startPane',
-        workspace: key(3),
-        paneKey: `t3:${leaf(3)}`
+      apply(
+        s,
+        { type: 'startPane', workspace: key(27), paneKey: `tC:${leaf(271)}` },
+        { retiresBinding: () => true }
+      ),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects).toMatchObject({
+        stopPtyIds: ['pty-27'],
+        startPaneKeys: [`tC:${leaf(271)}`]
       })
+    }
   ],
   [
-    'a pane restart',
-    (s) =>
-      apply(s, {
-        type: 'restartPane',
-        workspace: key(3),
-        paneKey: `t3:${leaf(3)}`
+    'a bound pane restart',
+    (s) => apply(s, { type: 'restartPane', workspace: key(27), paneKey: `tC:${leaf(271)}` }),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects).toMatchObject({
+        stopPtyIds: ['pty-27'],
+        startPaneKeys: [`tC:${leaf(271)}`]
       })
+    }
   ],
   [
-    'a pane sleep',
+    'a pane sleep (recordOnly)',
     (s) =>
       apply(s, {
         type: 'sleep',
         workspace: key(3),
         paneKeys: [`t3:${leaf(3)}`],
-        records: [
-          {
-            paneKey: `t3:${leaf(3)}`,
-            tabId: 't3',
-            worktreeId: key(3),
-            agent: 'claude',
-            providerSession: { key: 'session_id', id: 's-3' },
-            prompt: 'hi',
-            state: 'done',
-            capturedAt: 1000,
-            updatedAt: 1000
-          }
-        ],
+        records: [sleptRecord(key(3), 't3', leaf(3))],
         recordOnly: true
-      })
+      }),
+    (r) => expect(r.session).not.toBeNull()
   ],
   [
-    'a pane wake',
+    'a whole-workspace sleep',
     (s) =>
       apply(s, {
+        type: 'sleep',
+        workspace: key(27),
+        records: [sleptRecord(key(27), 'tC', leaf(271))]
+      }),
+    (r) => {
+      expect(r.session).not.toBeNull()
+      expect(r.effects?.stopPtyIds).toEqual(['pty-27'])
+    }
+  ],
+  [
+    'a pane wake (recordOnly)',
+    (s) =>
+      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
         type: 'wake',
         workspace: key(3),
         paneKeys: [`t3:${leaf(3)}`],
         recordOnly: true
-      })
+      }),
+    (r) => expect(r.session).not.toBeNull()
   ],
   [
-    'a pane terminal release',
+    'a pane wake (non-recordOnly)',
+    (s) =>
+      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
+        type: 'wake',
+        workspace: key(3),
+        paneKeys: [`t3:${leaf(3)}`]
+      }),
+    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
+  ],
+  [
+    'a whole-workspace wake',
+    (s) => apply(withSleptPane(s, key(3), 't3', leaf(3)), { type: 'wake', workspace: key(3) }),
+    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
+  ],
+  [
+    'a bound pane terminal release',
     (s) =>
       apply(s, {
         type: 'releasePaneTerminal',
-        workspace: key(3),
-        tabId: 't3',
-        leafId: leaf(3),
-        ptyId: 'pty-3'
-      })
+        workspace: key(27),
+        tabId: 'tC',
+        leafId: leaf(271),
+        ptyId: 'pty-27'
+      }),
+    (r) => expect(r.session).not.toBeNull()
   ],
   [
     'tab props',
@@ -623,7 +640,7 @@ describe('main-owned layout commands', () => {
     vi.useRealTimers()
   })
 
-  it.each(COMMAND_CASES)('slices %s with the whole load’s result', (_case, runOf) => {
+  it.each(COMMAND_CASES)('slices %s with the whole load’s result', (_case, runOf, assert) => {
     mode.main = true
     const session = fleet()
     mode.slice = false
@@ -640,6 +657,7 @@ describe('main-owned layout commands', () => {
     expect(sliced.session).toEqual(whole.session)
     expect(sliced.effects).toEqual(whole.effects)
     expect(sliced.views).toEqual(whole.views)
+    assert?.(sliced)
   })
 })
 
