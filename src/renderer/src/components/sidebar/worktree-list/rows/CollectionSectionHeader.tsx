@@ -16,7 +16,6 @@ import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-t
 import { COLLECTION_GROUP_META } from '../../worktree-list-collections'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
-import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import {
   getProjectGroupHeaderPaddingLeft,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
@@ -136,9 +135,9 @@ export function renderCollectionSectionHeaderRow(args: {
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
-                  className={REPO_HEADER_ACTION_BUTTON_CLASS}
+                  className="size-5"
                   data-repo-header-action=""
                   aria-label={translate(
                     'auto.components.sidebar.WorktreeList.collectionActionsLabel',

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '../testing/app-store-test-fixture'
 import { makeWorktree } from '../slices/worktrees/worktree.test-fixture'
+import { createCollection } from '../../../../shared/collections'
 
 const collectionsDelete = vi.fn()
 const uiSet = vi.fn()
@@ -23,9 +24,9 @@ describe('collection mutations', () => {
     })
     store.setState({
       collections: [
-        { id: 'collection-1', name: 'One' },
-        { id: 'collection-2', name: 'Two' }
-      ] as never,
+        { ...createCollection({ name: 'One', order: 0 }), id: 'collection-1' },
+        { ...createCollection({ name: 'Two', order: 1 }), id: 'collection-2' }
+      ],
       worktreesByRepo: { 'repo-1': [worktree] },
       collapsedGroups: new Set([
         'collection:collection-1',

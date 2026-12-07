@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { PersistedState } from '../shared/orca-profiles/persisted-state-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../shared/execution-host/execution-host'
 import {
   hostWorktreeTarget,
@@ -11,7 +10,7 @@ import {
 import {
   createStore,
   makeRepo,
-  readDataFile as readDataFileUntyped,
+  readDataFile,
   testState,
   writeDataFile
 } from './persistence/persistence-test-harness'
@@ -20,10 +19,6 @@ import { mergeWorktree } from './ipc/worktrees/metadata/worktree-metadata-merge'
 
 function localTarget(id: string): HostWorktreeTarget {
   return hostWorktreeTarget({ id, hostId: LOCAL_EXECUTION_HOST_ID })
-}
-
-function readDataFile(): PersistedState {
-  return readDataFileUntyped() as PersistedState
 }
 
 describe('Store collections', () => {

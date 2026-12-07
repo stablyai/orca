@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAppStore } from '@/store'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { assignCollectionMembership } from '../../../../shared/collections'
 import type { Collection } from '../../../../shared/collection-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -59,7 +60,7 @@ export function AddCollectionDialog({
 }: AddCollectionDialogProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const createCollection = useAppStore((s) => s.createCollection)
   const createWorktree = useAppStore((s) => s.createWorktree)
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)

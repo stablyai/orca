@@ -4,6 +4,7 @@ import type { Collection } from '../../../../shared/collection-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { defaultScopeHost } from '../../runtime/hosts/selection/default-creation-host'
 import type { RepoSlice } from '../repos/repo-state'
+import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 
 export function createCollectionMutationActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -82,7 +83,7 @@ export function createCollectionMutationActions(
           const collectionGroupPrefix = `collection:${collectionId}`
           const state = get()
           const nextWorktreesByRepo = Object.fromEntries(
-            Object.entries(state.worktreesByRepo).map(([repoId, worktrees]) => [
+            Object.entries(selectWorktreesByRepo(state)).map(([repoId, worktrees]) => [
               repoId,
               worktrees.some((worktree) => worktree.collectionIds?.includes(collectionId))
                 ? worktrees.map((worktree) =>

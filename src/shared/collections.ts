@@ -28,13 +28,15 @@ export function normalizeCollections(value: unknown): Collection[] {
   if (!Array.isArray(value)) {
     return []
   }
+  // Why: Array.isArray narrows to any[]; unknown keeps every field behind its typeof check.
+  const candidates: readonly unknown[] = value
   const collections: Collection[] = []
   const seen = new Set<string>()
-  for (const candidate of value) {
+  for (const candidate of candidates) {
     if (!candidate || typeof candidate !== 'object') {
       continue
     }
-    const raw = candidate as Partial<Collection>
+    const raw: Partial<Record<keyof Collection, unknown>> = candidate
     if (typeof raw.id !== 'string' || raw.id.length === 0 || seen.has(raw.id)) {
       continue
     }
