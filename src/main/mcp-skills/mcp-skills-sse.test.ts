@@ -21,7 +21,11 @@ describe('sseAnswer', () => {
   it.each([
     ['LF', ['data: ', JSON.stringify(answer), '\n\n']],
     ['CR only', [`data: ${JSON.stringify(answer)}\r\r`]],
-    ['CRLF split across chunks', [`data: ${JSON.stringify(answer)}\r`, '\n\r', '\n']]
+    ['CRLF split across chunks', [`data: ${JSON.stringify(answer)}\r`, '\n\r', '\n']],
+    [
+      'a lone LF chunk after CR, then a blank line',
+      [`data: ${JSON.stringify(answer)}\r`, '\n', '\n']
+    ]
   ])('returns the matching answer from a stream that stays open (%s)', async (_label, chunks) => {
     expect(await sseAnswer(openStream(chunks), 3, 1024)).toEqual(answer)
   })

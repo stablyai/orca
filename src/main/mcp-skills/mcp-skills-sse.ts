@@ -36,6 +36,7 @@ export async function sseAnswer(
     }
     if (skipLf && text.startsWith('\n')) {
       text = text.slice(1)
+      skipLf = false
     }
     if (text) {
       skipLf = text.endsWith('\r')
