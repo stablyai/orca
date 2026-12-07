@@ -23,12 +23,19 @@ export function FooterPixelKelp() {
     }
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const loop = {
+    const loop: {
+      width: number
+      height: number
+      inView: boolean
+      rafId: number
+      lastTime: number | null
+      elapsed: number
+    } = {
       width: 0,
       height: 0,
       inView: false,
       rafId: 0,
-      lastTime: null as number | null,
+      lastTime: null,
       elapsed: 0
     }
 

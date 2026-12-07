@@ -15,6 +15,13 @@ type ChromeFooterLink = {
   external?: boolean
 }
 
+type ChromeFooterColumn = {
+  title: string
+  links: readonly ChromeFooterLink[]
+}
+
+const footerColumns: readonly ChromeFooterColumn[] = siteChrome.footer.columns
+
 export function DocsFooter() {
   return (
     <footer className="relative overflow-hidden border-t border-white/[0.06] bg-background">
@@ -33,11 +40,11 @@ export function DocsFooter() {
             </p>
           </div>
 
-          {siteChrome.footer.columns.map((column) => (
+          {footerColumns.map((column) => (
             <div key={column.title}>
               <h4 className="text-[13px] font-medium text-white">{column.title}</h4>
               <ul className="mt-4 space-y-3">
-                {(column.links as ChromeFooterLink[]).map((link) => {
+                {column.links.map((link) => {
                   const isInternalDocs = link.path === '/docs'
                   const href = link.href ?? `${SITE_ORIGIN}${link.path ?? ''}`
                   return (
