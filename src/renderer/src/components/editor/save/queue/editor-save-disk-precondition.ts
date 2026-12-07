@@ -46,7 +46,8 @@ export function isCodeViewTab(state: AppState, file: OpenFile): boolean {
   }
   const target = {
     language: getEditorViewLanguage(file.filePath, detectLanguage(file.filePath)),
-    mode: file.mode
+    mode: file.mode,
+    conflict: file.conflict
   }
   const views = getMarkdownViewModes(target)
   const stored = state.markdownViewMode?.[file.id]

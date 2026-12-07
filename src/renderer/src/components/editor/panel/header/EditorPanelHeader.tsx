@@ -135,7 +135,8 @@ export function EditorPanelHeader({
   const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
-  const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
+  const canSetMarkdownDefaultView =
+    isMarkdown && activeFile.mode === 'edit' && availableEditorToggleModes.includes('rich')
   const editorViewToggle = (
     <EditorViewToggle
       value={effectiveToggleValue}

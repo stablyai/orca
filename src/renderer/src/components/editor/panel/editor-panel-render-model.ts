@@ -110,14 +110,16 @@ export function getEditorPanelRenderModel({
     matchingWorktreeEntry,
     matchingBranchEntry
   )
-  const markdownViewModes = getMarkdownViewModes({
+  const markdownTarget = {
     language: viewerLanguage,
     mode: activeFile.mode,
-    diffSource: activeFile.diffSource
-  })
+    diffSource: activeFile.diffSource,
+    conflict: activeFile.conflict
+  }
+  const markdownViewModes = getMarkdownViewModes(markdownTarget)
   const hasViewModeToggle = markdownViewModes.length > 0
   const defaultMarkdownViewMode = getDefaultMarkdownViewMode(
-    { language: viewerLanguage, mode: activeFile.mode, diffSource: activeFile.diffSource },
+    markdownTarget,
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
@@ -127,11 +129,7 @@ export function getEditorPanelRenderModel({
     markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
-  const editorToggleModes = getEditorToggleModes({
-    language: viewerLanguage,
-    mode: activeFile.mode,
-    diffSource: activeFile.diffSource
-  })
+  const editorToggleModes = getEditorToggleModes(markdownTarget)
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
@@ -265,10 +263,6 @@ export function getEditorPanelRenderModel({
       viewerLanguage === 'markdown' &&
       activeCustomEditor === null &&
       (hasViewModeToggle || activeFile.mode === 'markdown-preview'),
-    canShowMarkdownPreview: canOpenMarkdownPreview({
-      language: viewerLanguage,
-      mode: activeFile.mode,
-      diffSource: activeFile.diffSource
-    })
+    canShowMarkdownPreview: canOpenMarkdownPreview(markdownTarget)
   }
 }
