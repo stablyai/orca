@@ -6,6 +6,7 @@ import '../../components/agent/icons/agent-icon-glyphs'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import '../../components/agent/icons/agent-favicon-assets'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
+import { customAcpAgentName } from '../../../../shared/agent-launch/catalog/custom-acp-agent-name'
 
 export type AgentCatalogEntry = {
   id: TuiAgent
@@ -21,7 +22,24 @@ export type AgentCatalogEntry = {
   homepageUrl: string
 }
 
-export const getAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
+const getLocalizedAgentCatalog = createLocalizedCatalog(buildAgentCatalogEntries)
+let named: { base: AgentCatalogEntry[]; name: string; entries: AgentCatalogEntry[] } | null = null
+
+/** The catalog, with the Custom ACP agent under its current name; stable until either changes. */
+export function getAgentCatalog(): AgentCatalogEntry[] {
+  const base = getLocalizedAgentCatalog()
+  const name = customAcpAgentName()
+  if (!name) {
+    return base
+  }
+  if (named?.base !== base || named.name !== name) {
+    const entries = base.map((entry) =>
+      entry.id === 'custom-acp' ? { ...entry, label: name } : entry
+    )
+    named = { base, name, entries }
+  }
+  return named.entries
+}
 
 // Why: tests and a few legacy call sites still import a catalog snapshot.
 export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()

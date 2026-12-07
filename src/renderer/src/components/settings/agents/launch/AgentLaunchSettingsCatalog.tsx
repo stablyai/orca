@@ -41,7 +41,10 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isChatOnlyTuiAgent,
+  isTuiAgentEnabled
+} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   readChatProgram,
@@ -59,6 +62,7 @@ import { AgentDetectionCatalog } from '@/components/settings/agents/launch/Agent
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from '@/components/agent/launch-settings/codex-session-source-home-control'
+import { CustomAcpAgentNameInput } from './CustomAcpAgentNameInput'
 import { buildAgentOpensAs } from '@/lib/agent-session/launch/native-chat-provider-choice'
 import {
   AgentChatRuntimeArea,
@@ -215,9 +219,10 @@ export function AgentLaunchSettingsCatalog({
     agent: (typeof catalog)[number],
     isDetected: boolean
   ): AgentCatalogRowProps => ({
-    cliUpdate: isDetected ? (
-      <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
-    ) : undefined,
+    cliUpdate:
+      isDetected && !isChatOnlyTuiAgent(agent.id) ? (
+        <AgentCliUpdateButton detectionTarget={detectionTarget} agent={agent.id} />
+      ) : undefined,
     agentId: agent.id,
     label: agent.label,
     homepageUrl: agent.homepageUrl,
@@ -294,13 +299,21 @@ export function AgentLaunchSettingsCatalog({
     sessionSourceHome:
       local && isDetected && agent.id === 'codex'
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
-        : undefined
+        : undefined,
+    nameControl:
+      local && agent.id === 'custom-acp' ? (
+        <CustomAcpAgentNameInput settings={local.settings} updateSettings={local.updateSettings} />
+      ) : undefined
   })
   const rowProps = (
     agent: (typeof catalog)[number],
     listedInstalled: boolean
   ): AgentCatalogRowProps => {
-    const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
+    // A chat-only agent has no CLI to detect; once its program runs, it edits like a detected one.
+    const isDetected =
+      listedInstalled &&
+      (detectedIds?.has(agent.id) === true ||
+        (isChatOnlyTuiAgent(agent.id) && chatOnly.has(agent.id)))
     return {
       ...cliRowProps(agent, isDetected),
       opensAs: local

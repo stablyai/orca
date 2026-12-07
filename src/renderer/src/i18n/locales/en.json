@@ -1497,6 +1497,7 @@
       "chatUnavailableOnWindows": "{{value0}} Chat isn't available on Windows yet, so {{value0}} opens in a terminal on this host. Chats on a macOS or Linux host still work.",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "chatCommandTerminalOnly": "The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.",
+      "customAcpName": "Name",
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
@@ -3492,7 +3493,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "custom_acp_label": "Custom ACP agent"
         },
         "skill": {
           "cli": {

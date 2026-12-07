@@ -32,6 +32,7 @@ import { setTrustedBrowserRendererWebContentsId } from '../browser/browser-rende
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
+import { installCustomAcpAgentNameSync } from '../../custom-acp/custom-acp-agent-name-sync'
 import {
   registerLazySkillDeleteIpcHandlers,
   registerLazySkillsHandlers
@@ -130,6 +131,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
+    app.once('will-quit', installCustomAcpAgentNameSync(store))
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {

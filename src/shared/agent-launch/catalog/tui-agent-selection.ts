@@ -1,6 +1,6 @@
 import type { TuiAgent } from './tui-agent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
-import { isTuiAgent } from './tui-agent-config'
+import { isTuiAgent, TUI_AGENT_CONFIG } from './tui-agent-config'
 
 export function installedAgentRefusal(
   agent: TuiAgent,
@@ -68,7 +68,8 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'devin',
   'openclaw',
   'codebuddy',
-  'jcode'
+  'jcode',
+  'custom-acp'
 ] as const satisfies readonly TuiAgent[]
 
 // Fresh installs show Agent Teams; the migration separately preserves legacy hidden defaults.
@@ -153,4 +154,8 @@ export function filterEnabledTuiAgents<T extends TuiAgent>(
 ): T[] {
   const disabledSet = new Set(normalizeDisabledTuiAgents(disabled))
   return [...agents].filter((agent) => !disabledSet.has(agent))
+}
+
+export function isChatOnlyTuiAgent(agent: unknown): boolean {
+  return isTuiAgent(agent) && TUI_AGENT_CONFIG[agent].chatOnly === true
 }

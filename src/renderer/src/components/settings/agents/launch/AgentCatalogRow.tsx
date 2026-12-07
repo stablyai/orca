@@ -58,6 +58,8 @@ export type AgentCatalogRowProps = {
   onSaveArgs: (value: string) => void | Promise<void>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
+  /** Shown first in a detected agent's details, e.g. the Custom ACP agent's name. */
+  nameControl?: React.ReactNode
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
@@ -99,6 +101,7 @@ export function AgentCatalogRow({
   onSaveArgs,
   onSaveEnv,
   sessionSourceHome,
+  nameControl,
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
@@ -317,6 +320,7 @@ export function AgentCatalogRow({
           )}
           {isDetected && (
             <div>
+              {nameControl && <div className="mb-2">{nameControl}</div>}
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
                 defaultCmd={defaultCmd}
