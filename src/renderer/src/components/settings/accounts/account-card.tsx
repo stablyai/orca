@@ -42,6 +42,7 @@ export function AccountCard({
   orderHandle,
   tags,
   active = false,
+  paused = false,
   attention,
   detail,
   tooltip,
@@ -54,6 +55,7 @@ export function AccountCard({
   /** Tags before Active, such as the account's runtime. */
   tags?: React.ReactNode
   active?: boolean
+  paused?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
   /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
@@ -66,7 +68,14 @@ export function AccountCard({
   const body = (
     <>
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span
+          className={cn(
+            'truncate text-sm font-medium',
+            paused && 'text-muted-foreground opacity-75'
+          )}
+        >
+          {title}
+        </span>
         {tags}
         {active ? (
           <AccountCardTag tone="active">
@@ -82,7 +91,8 @@ export function AccountCard({
         <div
           className={cn(
             'flex min-w-0 items-center gap-1.5 text-2xs max-sm:flex-wrap',
-            attention ? 'text-destructive' : 'text-muted-foreground'
+            attention ? 'text-destructive' : 'text-muted-foreground',
+            paused && !attention && 'opacity-75'
           )}
         >
           {detail}

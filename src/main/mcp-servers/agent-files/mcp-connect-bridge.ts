@@ -45,7 +45,7 @@ export async function bridgeMcpServer(
   return 0
 }
 
-async function serveNoTools(version: string): Promise<void> {
+export async function serveNoTools(version: string): Promise<void> {
   const stdio = new StdioServerTransport()
   answerWithNoTools(stdio, version)
   const ended = waitForShutdown()

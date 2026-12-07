@@ -41,12 +41,14 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     setTerminalError,
     tabId,
     toggleExpandPane,
-    worktreeId
+    worktreeId,
+    renamePrefillRef
   } = controller
   const { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle } =
     usePaneTitleRenameActions({
       renamingPaneId,
       renameSubmittedRef,
+      renamePrefillRef,
       renameValue,
       paneTitlesRef,
       removePaneTitle,

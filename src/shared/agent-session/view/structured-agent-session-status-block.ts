@@ -11,7 +11,7 @@ import { automationResultNoteOf } from '../../bots/bot-automation-result-note'
 import { botMemoryUpdatedNoteOf } from '../../bots/bot-memory-updated-note'
 import { botContextNoteOf } from '../../bots/bot-context-note'
 import { tidyUpNoteOf } from '../../bots/bot-tidy-up'
-import { lookAroundOffNoteOf } from '../../bots/bot-look-around-off-note'
+import { lookAroundOffNoteOf, tidyUpOffNoteOf } from '../../bots/bot-look-around-off-note'
 import { connectorOfferOf } from '../../bots/bot-connector-offer'
 import { botCreateOfferOf } from '../../bots/bot-proposal'
 import { botImportDoneOf, botImportPlanOf } from '../../bots/bot-import-cards'
@@ -38,6 +38,7 @@ export function structuredAgentSessionStatusBlock(
   const botMemoryUpdated = botMemoryUpdatedNoteOf(body)
   const tidyUp = tidyUpNoteOf(body)
   const lookAroundOff = lookAroundOffNoteOf(body)
+  const tidyUpOff = tidyUpOffNoteOf(body)
   const connectorOffer = connectorOfferOf(body)
   const botCreateOffer = botCreateOfferOf(body)
   const botImportPlan = botImportPlanOf(body)
@@ -67,11 +68,13 @@ export function structuredAgentSessionStatusBlock(
     ...(body.tone !== undefined ? { tone: body.tone } : modelFallback ? { tone: 'notice' } : {}),
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
+    ...(body.liveRetryShown === true ? { liveRetryShown: true as const } : {}),
     ...(automationResult ? { automationResult } : {}),
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
     ...(tidyUp ? { tidyUp } : {}),
     ...(lookAroundOff ? { lookAroundOff } : {}),
+    ...(tidyUpOff ? { tidyUpOff } : {}),
     ...(connectorOffer ? { connectorOffer } : {}),
     ...(botCreateOffer ? { botCreateOffer } : {}),
     ...(botImportPlan ? { botImportPlan } : {}),
@@ -95,6 +98,15 @@ export function structuredAgentSessionStatusBlock(
             fromAgent: body.harnessSwitch.fromAgent,
             toAgent: body.harnessSwitch.toAgent,
             ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
+          }
+        }
+      : {}),
+    ...(body.compaction && presentation === 'compaction'
+      ? {
+          compaction: {
+            ...(body.compaction.tokensBefore ? { tokensBefore: body.compaction.tokensBefore } : {}),
+            ...(body.compaction.tokensAfter ? { tokensAfter: body.compaction.tokensAfter } : {}),
+            ...(body.compaction.idle ? { idle: true as const } : {})
           }
         }
       : {}),

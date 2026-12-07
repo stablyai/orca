@@ -7,7 +7,6 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   NativeChatFindHit,
   NativeChatFindResult
@@ -18,7 +17,11 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
+import {
+  NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
+  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
+} from './native-chat-find-query'
+import type { NativeChatFind } from './use-native-chat-find'
 import {
   useNativeChatFindMatches,
   type NativeChatFindMatches
@@ -28,7 +31,7 @@ import {
   nativeChatFindDrawnRange,
   nativeChatFindEntryOf,
   nativeChatFindHostIndexAt,
-  nativeChatFindIsSettled,
+  nativeChatFindSettledKey,
   type NativeChatHostFind
 } from './native-chat-host-find'
 
@@ -36,19 +39,6 @@ import {
 const QUERY_DELAY_MS = 100
 const REFRESH_DELAY_MS = 300
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
-
-/** Changes only when a stored message settles: streaming words never ask the host again. */
-function settledKey(items: readonly AgentJournalRenderItem[]): string {
-  let count = 0
-  let last = ''
-  for (const item of items) {
-    if (nativeChatFindIsSettled(item)) {
-      count++
-      last = `${item.itemId}:${item.revision}`
-    }
-  }
-  return `${count}:${last}`
-}
 
 /** Only a host without the method falls back for good; any other failure tries again later. */
 const isUnsupported = (error: unknown): boolean =>
@@ -74,8 +64,10 @@ export function useNativeChatHostFind({
   ...drawnArgs
 }: Parameters<typeof useNativeChatFindMatches>[0] & {
   host: NativeChatHostFind | null
-  revealRow: (messageId: string) => void
-}): Pick<NativeChatFindMatches, 'matchCount' | 'activeIndex' | 'step'> & {
+} & Pick<NativeChatFind, 'revealRow'>): Pick<
+  NativeChatFindMatches,
+  'matchCount' | 'activeIndex' | 'step'
+> & {
   incomplete: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
@@ -102,7 +94,7 @@ export function useNativeChatHostFind({
   const items = host?.items
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
   const liveItems = host?.liveItems
-  const settled = useMemo(() => (liveItems ? settledKey(liveItems) : ''), [liveItems])
+  const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
 
   const dropLanding = (): void => {
     landingRef.current?.open?.abort()
@@ -139,8 +131,16 @@ export function useNativeChatHostFind({
       return
     }
     if (itemOf.has(landing.itemId)) {
+      if (rootRef.current?.querySelector(`[${NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE}="false"]`)) {
+        return
+      }
       landing.step = 'revealing'
-      revealRow(landing.itemId)
+      revealRow(landing.itemId, () => {
+        if (landingRef.current === landing) {
+          // Keep the host position so Next can move past an unavailable row.
+          dropLanding()
+        }
+      })
     } else if (host.liveItems.some((item) => item.itemId === landing.itemId)) {
       host.returnToLive()
     } else if (landing.step === 'start') {
@@ -158,6 +158,9 @@ export function useNativeChatHostFind({
   const drawnMatchesRef = useRef<readonly Range[]>([])
   const allMatchesRef = useRef<readonly Range[]>([])
   const onSearched = (matches: readonly Range[], allMatches: readonly Range[]): void => {
+    if (!host) {
+      return
+    }
     const column = rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
     const next = column ? nativeChatFindDrawnRange(column, itemOf) : undefined
     setRange((current) =>

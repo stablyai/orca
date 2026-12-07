@@ -9,13 +9,14 @@ import { join } from 'node:path'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { listWorktreesSharedStrict as listWorktreesStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import {
   getErrorCode,
   normalizeLocalBranchRef
 } from '../../git/worktrees/worktree-operation-options'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
+import type { CheckoutRegistrationAfterTrash } from './worktree-registration-after-trash'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import { listWorktreesStrict as listUncachedWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
@@ -92,7 +93,7 @@ export async function registeredRemovalCheckout(
   },
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo | undefined> {
-  return (await listWorktreesStrict(record.repoPath, options)).find((worktree) =>
+  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
     areWorktreePathsEqual(worktree.path, record.worktreePath)
   )
 }
@@ -105,21 +106,6 @@ export async function isCheckoutRegistered(
   options: GitWorktreeExecOptions = {}
 ): Promise<boolean> {
   return !!(await registeredRemovalCheckout(record, options))
-}
-
-/** Fail-closed registration check: a Git inspection error is treated as unknown (occupied), never absent. */
-export async function isCheckoutRegisteredOrUnknown(
-  record: {
-    repoPath: string
-    worktreePath: string
-  },
-  options: GitWorktreeExecOptions = {}
-): Promise<boolean> {
-  try {
-    return await isCheckoutRegistered(record, options)
-  } catch {
-    return true
-  }
 }
 
 export function isRecordedCheckout(
@@ -263,13 +249,19 @@ export async function retryFailedRemovalUnlessRegistered(
   return true
 }
 
-/** Package a local removal outcome, suppressing preservedBranch and `removed` when a replacement checkout occupies the path. */
+/** Package a local removal outcome; a path Git lists, or one it could not rule out, keeps records and suppresses preservedBranch and `removed`. */
 export function worktreeRemovalOutcome(
   result: RemoveWorktreeResult | undefined,
-  skipPurge: boolean
+  registration: CheckoutRegistrationAfterTrash
 ): { result: RemoveWorktreeResult; notifyRemoved: boolean } {
+  if (registration === 'absent') {
+    return { result: result ?? {}, notifyRemoved: true }
+  }
   return {
-    result: skipPurge ? { replacementCheckoutAtPath: true } : (result ?? {}),
-    notifyRemoved: !skipPurge
+    result:
+      registration === 'unknown'
+        ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
+        : { replacementCheckoutAtPath: true },
+    notifyRemoved: false
   }
 }

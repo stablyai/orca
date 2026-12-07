@@ -34,9 +34,10 @@ export class StructuredAgentSessionUsageLimitContinue {
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
   private running = false
-  private tickAgain = false
+  private rerun = false
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
+  private readonly cancelling = new Set<string>()
   private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
   private shown = new Set<string>()
@@ -201,20 +202,28 @@ export class StructuredAgentSessionUsageLimitContinue {
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)
 
-  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
-    this.deps.serialize(input.sessionId, async () => {
-      const cut = await this.cold.read(input.sessionId, true)
-      if (!cut || identity(cut) !== identity(input)) {
-        return
-      }
-      const { sessionId, turnItemId, resetsAt } = input
-      await this.deps.host.store.cancelUsageLimitContinue(sessionId, { turnItemId, resetsAt })
-      this.deps.publish(sessionId)
-    })
+  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
+    const key = JSON.stringify([input.sessionId, identity(input)])
+    this.cancelling.add(key)
+    return this.deps
+      .serialize(input.sessionId, async () => {
+        const cut = await this.cold.read(input.sessionId, true)
+        if (!cut || identity(cut) !== identity(input)) {
+          return
+        }
+        const { sessionId, turnItemId, resetsAt } = input
+        await this.deps.host.store.cancelUsageLimitContinue(sessionId, { turnItemId, resetsAt })
+        this.deps.publish(sessionId)
+      })
+      .finally(() => this.cancelling.delete(key))
+  }
 
   tick = async (): Promise<void> => {
-    if (this.running || this.disposed) {
-      this.tickAgain ||= !this.disposed
+    if (this.disposed) {
+      return
+    }
+    if (this.running) {
+      this.rerun = true
       return
     }
     // Off, nothing is sent, but an account switch still moves when Continue applies.
@@ -224,7 +233,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.retainShown(visible)
       await this.cold.readUnread(visible)
       this.holds.beginPass(this.deps.now())
-      const automatic = this.deps.beginAccountSwitch?.(() => !this.disposed)
+      const automatic = this.deps.beginAccountSwitch?.(
+        () => !this.disposed,
+        (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)]))
+      )
       const due: { id: string; cut: Cut; at: number }[] = []
       for (const id of visible) {
         if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
@@ -280,8 +292,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       })
     } finally {
       this.running = false
-      if (this.tickAgain && !this.disposed) {
-        this.tickAgain = false
+      if (this.rerun && !this.disposed) {
+        this.rerun = false
         void this.tick()
       }
     }

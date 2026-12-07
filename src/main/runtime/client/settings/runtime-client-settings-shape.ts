@@ -1,7 +1,10 @@
 // What a paired client reads and may write of this host's settings.
 
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { HostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import type {
+  HostOwnedSettings,
+  ReportedHostOwnedSettings
+} from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -47,9 +50,7 @@ export type RuntimeClientSettings = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
-  | 'artifactSharingEnabled'
   | 'worktreeVisibilityDefaults'
-  | 'agentSkillSharingEnabled'
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatQueueFollowUps'
@@ -76,7 +77,7 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
-} & HostOwnedSettings
+} & ReportedHostOwnedSettings
 
 export type HostTerminalThemeSettingKey =
   | 'terminalThemeDark'
@@ -129,7 +130,6 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'agentStatusHooksEnabled'
   | 'claudeSubagentNavigationEnabled'
   | 'botsEnabled'
-  | 'artifactSharingEnabled'
   | 'defaultTuiAgent'
   | 'disabledTuiAgents'
   | 'agentDefaultArgs'

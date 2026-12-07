@@ -100,6 +100,7 @@ function renderHeader(args: {
         vItem,
         isActiveStickyHeader: false,
         hasStickyHost: false,
+        stickyPush: null,
         hasHeaderTopSpacing: false,
         collapsibleHeaderKeys:
           args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),
@@ -132,8 +133,10 @@ describe('renderWorktreeSectionHeaderRow', () => {
 
     const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
     expect(affordance).not.toBeNull()
-    expect(affordance?.getAttribute('class')).toContain('group-hover:bg-accent/70')
+    expect(affordance?.getAttribute('class')).toContain('group-hover:bg-accent/50')
     expect(affordance?.getAttribute('class')).toContain('group-hover:text-foreground')
+    // Collapsed keeps the chevron visible at rest so folded content stays discoverable.
+    expect(affordance?.getAttribute('class')).not.toContain('can-hover:opacity-0')
     expect(affordance?.previousElementSibling?.textContent).toBe('Pinned')
 
     const svg = affordance?.querySelector('svg')
@@ -172,6 +175,9 @@ describe('renderWorktreeSectionHeaderRow', () => {
 
     const affordance = container.querySelector('[data-repo-header-collapse-affordance]')
     expect(affordance?.querySelector('svg')?.getAttribute('class')).not.toContain('-rotate-90')
+    // Expanded hides the chevron until the row is hovered or focused.
+    expect(affordance?.getAttribute('class')).toContain('can-hover:opacity-0')
+    expect(affordance?.getAttribute('class')).toContain('can-hover:group-hover:opacity-100')
 
     fireEvent.click(headerButton!)
     fireEvent.keyDown(headerButton!, { key: 'Enter' })

@@ -1,3 +1,4 @@
+import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
@@ -169,8 +170,13 @@ export type PtyApi = PtyPaneAttachApi & {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot. */
-  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean) => void
+  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainGraphics?: boolean,
+    retainTail?: boolean
+  ) => void
   /** Ref-counted raw-byte consumers suppress the hidden-delivery gate. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void
   /** Main uses the composed appearance for hidden-PTY OSC/DSR color replies. */
@@ -226,25 +232,7 @@ export type PtyApi = PtyPaneAttachApi & {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ) => Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    /** Bounds post-restore duplicates; equals seq when the pending delivery queue is empty. */
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    /** Authoritative normal buffer paired with an alternate-screen frame. */
-    scrollbackAnsi?: string
-    /** Write the incomplete escape after post-replay resets, just before live chunks. */
-    pendingEscapeTailAnsi?: string
-    /** Effective flags at seq; absent means unknown, never zero. */
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ) => Promise<PtyMainBufferSnapshot | null>
   getRendererDeliveryDebugSnapshot: () => Promise<{
     pendingPtyCount: number
     pendingChars: number

@@ -37,6 +37,7 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import {
   loadHostDescriptor,
   publishHostDescriptor
@@ -111,18 +112,14 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     if (this.enableWebSocket) {
       // Flush deferred lastSeen before replacement registry reads disk.
       this.deviceRegistry?.flushPendingLastSeen()
-      const pairingIdentity = this.initializePairingIdentity()
-      if (!pairingIdentity.ok) {
-        this.deviceRegistry = null
-        this.e2eeKeypair = null
-        this.pairingInitializationFailure = pairingIdentity.failure
-      } else {
-        this.deviceRegistry = pairingIdentity.deviceRegistry
-        this.deviceRegistry.setOnPairedDevicesChanged(() => this.announcePairedDevicesChanged())
+      const pairingIdentity = this.loadPairingIdentity()
+      if (pairingIdentity.ok) {
         // Servers that came into contact before the phone list was readable are checked now.
         this.queueRelayPhonesChanged()
-        this.e2eeKeypair = pairingIdentity.e2eeKeypair
-        this.pairingInitializationFailure = null
+        // A connector that said hello before this (orca serve) says it again, now with hostKey.
+        this.runtime.notifyBotShareHostKeyReady()
+        // Phone credential removals a quit left queued go to Orca Cloud again.
+        void this.phoneCredentialOutbox.drain()
         this.hostDescriptor = await loadHostDescriptor(this.userDataPath)
         publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
         try {
@@ -178,7 +175,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     this.watchMetadataOwnership()
   }
 
-  // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants must never trigger reconnect exposure (STA-2370).
+  // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.
   protected resolveInitialWebSocketBindHost(): string {
     if (this.pinnedBindHost) {
       return this.pinnedBindHost
@@ -189,7 +186,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const hasConnectedNetworkDevice =
       this.deviceRegistry
         ?.listDevices()
-        .some((device) => device.lastSeenAt > 0 && device.pairingReach !== 'this-computer') ?? false
+        .some((device) => device.lastSeenAt > 0 && device.pairingReach === 'network') ?? false
     return hasConnectedNetworkDevice ? WS_BIND_HOST_ALL_INTERFACES : WS_BIND_HOST_LOOPBACK
   }
 
@@ -251,6 +248,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const connectionLog = this.startClientConnectionLog()
     const mobileSocketWiring = new MobileSocketWiring({
       deviceRegistry,
+      ...(this.botShareDevices ? { botShareDevices: this.botShareDevices } : {}),
       e2eeKeypair,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackSocketRequest(socket, plaintext, reply, () =>
@@ -294,8 +292,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
           void placeUnshownLiveTerminalsBestEffort(this.runtime)
         }
-        // Update capabilities once per socket; only phones send their own later update.
-        if (socket.device.scope === 'runtime') {
+        // Update capabilities once per socket; only phones send their own later update. A
+        // teammate's window never changes how this host raises its own unread flags.
+        if (socket.device.scope === 'runtime' && !socket.device.botShare) {
           this.noteRemoteRuntimeClientReady(socket)
           this.runtime.sidebarFacts?.noteRuntimeClient(
             socket.connectionId,
@@ -308,16 +307,22 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
           return
         }
         this.abortWebSocketDispatches(socket.ws)
+        this.stagedReplies.dropSocket(socket.ws)
         this.mobileDesktopRelay?.closePhoneConnection(socket.connectionId)
+        this.binaryChannels.closeSocket(socket.connectionId)
         // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.
         this.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
         // Optional: runtime stand-ins without staged saves must still close cleanly.
         void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
         this.declaredDesktopClients.forget(socket.connectionId)
+        forgetPeerViewPicks(this.runtime, socket.device)
         connectionLog.record('disconnected', socket)
         if (!hasOtherConnections) {
-          this.runtime.onClientDisconnected(socket.device.clientId)
+          this.runtime.onClientDisconnected(socket.device.deviceId)
+          if (socket.device.clientId !== socket.device.deviceId) {
+            this.runtime.onClientDisconnected(socket.device.clientId)
+          }
         }
       },
       // Relay handles authorization upstream; only direct failures prompt local re-pairing.

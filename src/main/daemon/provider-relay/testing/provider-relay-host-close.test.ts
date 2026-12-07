@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
@@ -17,6 +17,7 @@ import {
 import { installProviderRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
+import type { ProviderRelayDirectory } from '../provider-relay-directory'
 
 const tempDirs: string[] = []
 
@@ -439,5 +440,157 @@ describe('ProviderRelayHost.close', () => {
     expect(state.treeCloseUnproven).toBe(false)
     expect(state.proveTreeExited({ root: 'exited', tree: 'unverifiable' })).toBe(false)
     expect(state.treeCloseUnproven).toBe(true)
+  })
+
+  it.each([
+    { held: 'its owner never proved the group gone', groupVerdict: 'unverifiable', lost: true },
+    { held: 'a snapshot is still held for the next reap', groupVerdict: 'exited', lost: false }
+  ] as const)(
+    'keeps an unverifiable tree close unproven while $held',
+    async ({ groupVerdict, lost }) => {
+      const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+      Object.assign(managed.child, { groupVerdict })
+      const state = new ProviderRelayCloseState()
+      const result = await state.close(true, managed, {
+        capture: async () => {},
+        reap: async () => 'unverifiable',
+        treeVerdict: 'unverifiable',
+        treeUnobservable: lost
+      })
+      expect(state.treeCloseUnproven).toBe(true)
+      expect(state.canRemove(true, result)).toBe(false)
+    }
+  )
+
+  it.each(['closed admission', 'missed readiness'])(
+    'keeps an unproven tree indexed after %s',
+    async (reason) => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-retire-race-'))
+      tempDirs.push(dir)
+
+      let accepting = true
+      let resolveReady = (): void => {}
+      const ready = new Promise<void>((resolve) => {
+        resolveReady = resolve
+      })
+      let markSpawnStarted = (): void => {}
+      const spawnStarted = new Promise<void>((resolve) => {
+        markSpawnStarted = resolve
+      })
+      const closeResults: ProviderProcessCloseResult[] = [
+        { root: 'exited', tree: 'unverifiable' },
+        { root: 'exited', tree: 'exited' }
+      ]
+      const host = new ProviderRelayHost({
+        runtimeDir: dir,
+        appVersion: '1.0.0',
+        entryPath: null,
+        daemonInstance: 'reserved-start',
+        platform: 'linux',
+        acceptsWork: () => accepting,
+        onLiveCountChanged: () => {},
+        log: () => {},
+        prepareDirectory: async () => ({
+          directory: dir,
+          spawn: () => {
+            const proc = fakeManagedProcess(
+              () => closeResults.shift() ?? { root: 'exited', tree: 'exited' }
+            )
+            proc.child.ready = ready
+            markSpawnStarted()
+            return proc
+          },
+          reaper: () => ({
+            capture: async () => {},
+            reap: async () => 'exited',
+            treeVerdict: 'exited',
+            forcedReapAttempted: false
+          })
+        })
+      })
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const spawning = host.spawn(
+        {
+          command: '/usr/bin/agy',
+          args: ['acp'],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec',
+          spawnFence: { instance: 'reserved-start', deadlineAtMs: Date.now() + 30_000 }
+        },
+        'acp-shared:antigravity:attempt-retire-race',
+        undefined,
+        'acp-shared:antigravity'
+      )
+      const rejected = expect(spawning).rejects.toThrow(
+        'Provider relay started but its exit is unproven'
+      )
+      try {
+        await spawnStarted
+        if (reason === 'closed admission') {
+          accepting = false
+          resolveReady()
+        } else {
+          await vi.advanceTimersByTimeAsync(15_000)
+        }
+        await rejected
+      } finally {
+        vi.useRealTimers()
+      }
+      // Unproven close must keep the relay indexed and counted as outstanding.
+      const listed = host.list().relays
+      expect(listed).toHaveLength(1)
+      expect(keptProviderRelayOutstanding(listed[0])).toBe(true)
+      expect(host.sessionCounts().outstandingRelays).toBe(1)
+
+      // Once a subsequent close proves exit, the relay is removed.
+      await expect(host.close(listed[0].relayId, undefined)).resolves.toBe(true)
+      expect(host.list().relays).toHaveLength(0)
+      await host.dispose()
+    }
+  )
+
+  it('refuses a delayed reservation after its own inventory fenced the deadline, even if the clock went back', async () => {
+    const preparing = Promise.withResolvers<ProviderRelayDirectory>()
+    const host = new ProviderRelayHost({
+      runtimeDir: '/unused',
+      appVersion: '1.0.0',
+      entryPath: null,
+      daemonInstance: 'reserved-start',
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: () => preparing.promise
+    })
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    const spawn = vi.fn(() => {
+      throw new Error('fenced spawn was admitted')
+    })
+    try {
+      const pending = host.spawn(
+        {
+          command: '/usr/bin/agy',
+          args: ['acp'],
+          cwd: '/unused',
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec',
+          spawnFence: { instance: 'reserved-start', deadlineAtMs: now + 100 }
+        },
+        'reserved-chat'
+      )
+      clock.mockReturnValue(now + 100)
+      expect(host.list(undefined, undefined, true).spawnFencedThroughMs).toBe(now + 100)
+      clock.mockReturnValue(now)
+      // The expired call must stop before constructing a process or a reaper.
+      preparing.resolve({ directory: '/unused', spawn, reaper: spawn })
+      await expect(pending).resolves.toEqual({ refused: 'unavailable' })
+      expect(host.list().relays).toEqual([])
+    } finally {
+      clock.mockRestore()
+      await host.dispose()
+    }
   })
 })

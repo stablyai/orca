@@ -30,7 +30,7 @@ export type WorkerWorktreeCreationTarget = {
 export async function resolveWorkerWorktreeCreationTarget(args: {
   runtime: Pick<OrcaRuntimeService, 'showManagedWorktree'>
   requestedWorktree: string
-  repo: string | undefined
+  repo?: string
   callerWorktreeId: string
   crossStoreParent?: CrossStoreParentRef
 }): Promise<WorkerWorktreeCreationTarget> {
@@ -116,6 +116,8 @@ export async function resolveWorkerWorktreeName(
   return { name: generated, nameWasGenerated: true }
 }
 
+const SESSION_ADDRESS = 'orca_session_id:'
+
 export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -138,6 +140,8 @@ export async function createWorkerWorktree(args: {
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
   launchPreferences?: AgentLaunchPreferences
+  startupPrompt?: string
+  onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
 }): Promise<{
   worktree: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>
@@ -175,6 +179,8 @@ export async function createWorkerWorktree(args: {
           startupAgent: args.agent,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
+          ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
+          ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
         }
       : {}),
@@ -191,6 +197,10 @@ export async function createWorkerWorktree(args: {
             : {}),
           noParent: requestedWorktree === 'new-top-level',
           callerTerminalHandle: params.from,
+          // A chat caller has no terminal; its session places the create among bots.
+          ...(params.from.startsWith(SESSION_ADDRESS)
+            ? { callerAgentSessionId: params.from.slice(SESSION_ADDRESS.length) }
+            : {}),
           orchestrationContext: args.orchestrationContext
         }
   })

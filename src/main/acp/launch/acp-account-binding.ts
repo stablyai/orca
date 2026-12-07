@@ -17,6 +17,8 @@ export type AcpAccountBinding = {
   resolve(input: {
     launchEnv: NodeJS.ProcessEnv
     stateDirectory: string
+    /** The agent's configured Arguments, for an agent whose flags select its home. */
+    launchArgs?: () => readonly string[]
   }): Promise<AgentSessionAccountHome>
   /** Throws if the pinned account belongs to another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
@@ -25,7 +27,8 @@ export type AcpAccountBinding = {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
-    purpose?: 'chat' | 'listing'
+    purpose?: 'chat' | 'listing',
+    envToDelete?: readonly string[]
   ): Promise<AcpPreparedAccount | void>
 }
 

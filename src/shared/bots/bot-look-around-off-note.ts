@@ -1,8 +1,9 @@
-// The Home Chat line left when failed looks turn Look around off; older clients paint its `text`.
+// The Home Chat lines left when failed looks or tidy-ups turn themselves off; older clients paint their `text`.
 import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../agent-session/journal/agent-session-journal-types'
+import { readBotFailure, type BotFailure } from './bot-failure-copy'
 
 export const LOOK_AROUND_OFF_NOTE_PRESENTATION = 'look-around-off'
 
@@ -50,4 +51,43 @@ export function readLookAroundOffNote(value: unknown): LookAroundOffNote | null 
     note.count > 0
     ? { botId: note.botId, count: note.count }
     : null
+}
+
+/** Failed tidy-ups turned Tidy-up off; its own key, so clients that know only `lookAroundOff` paint `text`. */
+export type TidyUpOffNote = LookAroundOffNote & { error: string; failure?: BotFailure }
+
+export const TIDY_UP_OFF_NOTE_COPY = {
+  turnedOffOne: 'Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}',
+  turnedOffOther: 'Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}'
+} as const
+
+export function tidyUpOffNoteBody(
+  note: TidyUpOffNote
+): AgentJournalPlainStatusItem & { tidyUpOff: TidyUpOffNote } {
+  const copy =
+    note.count === 1 ? TIDY_UP_OFF_NOTE_COPY.turnedOffOne : TIDY_UP_OFF_NOTE_COPY.turnedOffOther
+  return {
+    kind: 'status',
+    text: copy.replace('{{count}}', String(note.count)).replace('{{error}}', () => note.error),
+    presentation: LOOK_AROUND_OFF_NOTE_PRESENTATION,
+    tidyUpOff: note
+  }
+}
+
+/** The note on a journal item, or null when it carries none. */
+export function tidyUpOffNoteOf(body: AgentJournalItemBody): TidyUpOffNote | null {
+  return 'tidyUpOff' in body ? readTidyUpOffNote(body.tidyUpOff) : null
+}
+
+function readTidyUpOffNote(value: unknown): TidyUpOffNote | null {
+  const note = readLookAroundOffNote(value)
+  if (!note || typeof value !== 'object' || value === null) {
+    return null
+  }
+  const fields: Record<string, unknown> = { ...value }
+  if (typeof fields.error !== 'string') {
+    return null
+  }
+  const failure = readBotFailure(fields.failure)
+  return { ...note, error: fields.error, ...(failure ? { failure } : {}) }
 }
