@@ -1,3 +1,4 @@
+import type { BotSidebarFolder } from '../../../../../shared/bots/bot-sidebar-folders'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -71,6 +72,15 @@ export type UISlicePreferences = {
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
   setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void
+  botSidebarFolders: BotSidebarFolder[]
+  createBotSidebarFolder: (name: string) => void
+  updateBotSidebarFolder: (
+    folderId: string,
+    patch: Partial<Pick<BotSidebarFolder, 'name' | 'collapsed'>>
+  ) => void
+  deleteBotSidebarFolder: (folderId: string) => void
+  /** A null folder leaves the bot unfiled. */
+  moveBotToSidebarFolder: (botKey: string, folderId: string | null) => void
   botChatFolds: Record<string, BotChatFold>
   /** A chat's manual fold, shared by Activity and the sidebar; undefined while it folds by default. */
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined

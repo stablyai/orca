@@ -1,18 +1,11 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { callBotRpc } from '@/lib/bot-hosts'
-import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import {
-  ROOT_PROJECT_GROUP_HEADER_BUCKET,
-  type ProjectGroupHeaderDragItem
-} from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
-import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -22,7 +15,6 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
-import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
@@ -30,10 +22,14 @@ import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bo
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
+import { BotSidebarFolderHeader } from './BotSidebarFolderHeader'
+import { BotSidebarFolderNameDialog } from './BotSidebarFolderNameDialog'
+import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
+import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
+import type { BotSidebarFolder } from '../../../../shared/bots/bot-sidebar-folders'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
-import { botErrorMessage } from './bot-presentation'
 
 import {
   LazyBotGroupMembersDialog,
@@ -54,6 +50,10 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+
+const savedOrderOf = (
+  entry: ReturnType<typeof getHostKeyedBotSidebarEntries>[number]
+): number | undefined => (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
@@ -88,6 +88,7 @@ export function SidebarBotsSection({
   }
   const [importOpen, setImportOpen] = useState(false)
   const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
+  const [namingFolder, setNamingFolder] = useState<BotSidebarFolder | 'new' | null>(null)
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
@@ -166,54 +167,15 @@ export function SidebarBotsSection({
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
   const preview = summarizeBotPreview(facts)
-  // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
-  )
-  const dragItemById = useMemo(
-    () =>
-      new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
-          }
-        ])
-      ),
-    [entries]
-  )
-  const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
-        return
-      }
-      const saved =
-        entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
-          : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
-    },
-    [entries]
-  )
-  const drag = useFloatingProjectGroupHeaderDrag({
-    sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
-    projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: commitOrder,
-    getScrollContainer: () => listRef.current
-  })
+  // The folder rows must know a reveal's target before the reveal hook below reads the list.
+  const [revealKey, setRevealKey] = useState<string>()
+  const folderRows = useBotSidebarFolderRows(entries, savedOrderOf, pendingRenameKey ?? revealKey)
+  const drag = useBotSidebarReorder(entries, folderRows, listRef)
   const listShown = !collapsed && entries.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
+  if (reveal.request?.target.entryKey !== revealKey) {
+    setRevealKey(reveal.request?.target.entryKey)
+  }
   const handleRenameFromPreview = useCallback(
     (entryKey: string) => {
       setPendingRenameKey(entryKey)
@@ -298,6 +260,8 @@ export function SidebarBotsSection({
                 onNewBot={openNewBot}
                 onImport={() => setImportOpen(true)}
                 onNewGroup={() => setEditingGroup('new')}
+                canCreateFolder={hasEntries}
+                onNewFolder={() => setNamingFolder('new')}
               />
             </>
           )
@@ -341,13 +305,24 @@ export function SidebarBotsSection({
             ) : collapsed ? null : (
               <>
                 <BotSidebarVirtualRows
-                  entries={entries}
+                  entries={folderRows.rows}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
-                  renderEntry={(entry, index) => {
+                  renderEntry={(row) => {
+                    if (row.kind === 'folder') {
+                      return (
+                        <BotSidebarFolderHeader
+                          folder={row.folder}
+                          count={row.count}
+                          onRename={() => setNamingFolder(row.folder)}
+                        />
+                      )
+                    }
+                    const { entry } = row
                     const entryDrag: BotSidebarEntryDrag | undefined = draggable
                       ? {
-                          index,
+                          index: row.indexInFolder,
+                          bucket: folderRows.bucketOf(row.folderId),
                           dragging: drag.state.draggingGroupId === entry.id,
                           settling: drag.state.draggingGroupId !== null,
                           offset: drag.state.previewOffsetsById?.get(entry.id) ?? 0,
@@ -400,6 +375,9 @@ export function SidebarBotsSection({
       ) : null}
       {importOpen ? (
         <LazyImportBotDialog open={importOpen} onOpenChange={setImportOpen} onCreated={onOpenBot} />
+      ) : null}
+      {namingFolder ? (
+        <BotSidebarFolderNameDialog folder={namingFolder} onClose={() => setNamingFolder(null)} />
       ) : null}
       {editingGroup ? (
         <LazyBotGroupMembersDialog

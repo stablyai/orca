@@ -31,6 +31,7 @@ import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
+import { BotSidebarFolderMenuItems } from './BotSidebarFolderMenuItems'
 import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
@@ -174,14 +175,18 @@ export function BotRow({
           />
         )}
         menuItems={
-          shared ? null : (
-            <BotRowMenuItems
-              bot={bot}
-              home={home}
-              offline={offline}
-              onShare={sharingOffered ? () => setSharing('people') : undefined}
-            />
-          )
+          <>
+            {/* Folders are this client's own, so a teammate's agent files like any other. */}
+            <BotSidebarFolderMenuItems bot={bot} />
+            {shared ? null : (
+              <BotRowMenuItems
+                bot={bot}
+                home={home}
+                offline={offline}
+                onShare={sharingOffered ? () => setSharing('people') : undefined}
+              />
+            )}
+          </>
         }
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
       />

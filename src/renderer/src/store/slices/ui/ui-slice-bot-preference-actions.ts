@@ -4,12 +4,14 @@ import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
+import { createUiBotFolderActions } from './ui-slice-bot-folder-actions'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
+    ...createUiBotFolderActions(set, get),
     hideBotCreatedWorkspaces: true,
     setHideBotCreatedWorkspaces: (v) => {
       set({ hideBotCreatedWorkspaces: v })

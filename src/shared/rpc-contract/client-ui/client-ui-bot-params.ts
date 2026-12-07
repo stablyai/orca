@@ -13,6 +13,18 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
   })
 )
 
+/** `botSidebarFolders` in ui.set: the Bots section's folders. */
+export const BotSidebarFoldersParam = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      collapsed: z.boolean(),
+      botKeys: z.array(z.string())
+    })
+  )
+)
+
 /** `botItemActivityMarks` in ui.set: Activity's per-item marks, in each bot's event-id space. */
 export const BotItemActivityMarksParam = lazyZodSchema(() =>
   z.record(

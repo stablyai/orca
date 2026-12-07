@@ -1,3 +1,4 @@
+import type { BotSidebarFolder } from '../bots/bot-sidebar-folders'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
@@ -120,6 +121,8 @@ export type PersistedUIState = {
   botSidebarView?: BotSidebarView
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds
+  /** The Bots section's folders, this client's own. Absent means none. */
+  botSidebarFolders?: BotSidebarFolder[]
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
