@@ -86,8 +86,9 @@ export async function drainFeishuOutbox(
         return
       }
     }
-    const text = fill.prose || outcomeSentence(fill.outcome, 'Orca', fill.toolsRan)
-    const chunks = chunkText(stripAnsi(text))
+    const prose = stripAnsi(fill.prose ?? '')
+    const text = prose.trim() ? prose : outcomeSentence(fill.outcome, 'Orca', fill.toolsRan)
+    const chunks = chunkText(text)
     for (const [index, chunk] of chunks.entries()) {
       await reply(
         group ? { type: 'text', content: { text: chunk } } : finalFeishuMessage(chunk),
@@ -101,7 +102,13 @@ export async function drainFeishuOutbox(
     const state = await inbox.replyState(b.account, mid)
     if (state && !state.done) {
       let review = state.review
-      if (!review && fill.answerDeliveryId === mid && fill.outcome !== 'quiet') {
+      // Silent rows settle without a post: a deliberate quiet, an answer shared with an earlier turn, or a
+      // delivery a person's Stop already covered.
+      const silent =
+        fill.outcome === 'quiet' ||
+        fill.outcome === 'unattributed' ||
+        fill.outcome === 'stop_covered'
+      if (!review && fill.answerDeliveryId === mid && !silent) {
         try {
           await post(mid, fill, state.firstPost, chat, group)
         } catch (error) {

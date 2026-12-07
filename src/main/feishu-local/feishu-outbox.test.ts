@@ -573,3 +573,55 @@ it('keeps an owed reply when its Feishu route is not available yet', async () =>
   expect(api.reply).not.toHaveBeenCalled()
   expect(owed).toHaveLength(1)
 })
+
+it.each(['quiet', 'unattributed', 'stop_covered'] as const)(
+  'settles a %s row without posting its prose',
+  async (outcome) => {
+    await admit('om_silent')
+    owed[0].fill = {
+      outcome,
+      answerDeliveryId: 'om_silent',
+      filledAt: 1,
+      prose: 'This must not be posted.'
+    }
+    await acknowledgeFeishuMessage(
+      reactionApi,
+      inbox,
+      binding,
+      'om_silent',
+      AbortSignal.timeout(1_000),
+      () => true
+    )
+
+    await drain(undefined, binding, reactionApi)
+
+    expect(reactionApi.reply).not.toHaveBeenCalled()
+    expect(reactionApi.removeReaction).toHaveBeenCalledWith('om_silent', 'reaction_1')
+    expect(owed).toEqual([])
+    expect(await inbox.replyState(binding.account, 'om_silent')).toMatchObject({ done: true })
+  }
+)
+
+it('falls back to the outcome sentence when prose is only escapes and whitespace', async () => {
+  await admit('om_blank_prose')
+  owed[0].fill = {
+    outcome: 'answered',
+    answerDeliveryId: 'om_blank_prose',
+    filledAt: 1,
+    prose: '\u001b[31m  \u001b[0m\u0000\u0008'
+  }
+
+  await drain()
+
+  expect(api.reply).toHaveBeenCalledOnce()
+  expect(api.reply.mock.calls[0][2]).toEqual({
+    type: 'post',
+    content: {
+      zh_cn: {
+        title: '',
+        content: [[{ tag: 'md', text: 'Done on Orca, without a written answer.' }]]
+      }
+    }
+  })
+  expect(await inbox.replyState(binding.account, 'om_blank_prose')).toMatchObject({ done: true })
+})
