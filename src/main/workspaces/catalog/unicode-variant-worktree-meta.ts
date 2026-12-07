@@ -9,6 +9,7 @@ import {
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTargetForRepo,
+  readAllWorktreeMetaForHost,
   readAllWorktreeMetaForRepo,
   type HostQualifiedWorktreeMetaStore
 } from '../../persistence/host-qualified-worktree-meta'
@@ -36,7 +37,8 @@ type AdoptionProgress = {
   // Repos with nothing adoptable left during full listings; later full listings skip them.
   checkedRepoIds: Set<string>
   pendingSepByRepo: Map<string, Set<string>>
-  // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Only shrinks as targets settle.
+  // Pre-existing non-ASCII stored metadata IDs per repo, keyed by identity key. Indexed once per store.
+  nonAsciiMetaIndexed: boolean
   pendingNonAsciiMetaByRepo: Map<string, Map<string, string[]>>
   // Stale ids the store refused to move, so refusals cannot starve later batches.
   refusedIds: Set<string>
@@ -55,6 +57,7 @@ function adoptionProgress(store: AdoptStore): AdoptionProgress {
     progress = {
       checkedRepoIds: new Set(),
       pendingSepByRepo: new Map(),
+      nonAsciiMetaIndexed: false,
       pendingNonAsciiMetaByRepo: new Map(),
       refusedIds: new Set(),
       turn: null
@@ -79,21 +82,32 @@ function pendingNonAsciiMetaForRepo(
   progress: AdoptionProgress,
   store: AdoptStore,
   repo: Repo
-): Map<string, string[]> {
-  let pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
-  if (!pending) {
-    pending = new Map()
-    for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
-      if (!isAscii(id)) {
-        const key = worktreeIdentityKey(id)
-        const ids = pending.get(key) ?? []
+): Map<string, string[]> | undefined {
+  if (!progress.nonAsciiMetaIndexed) {
+    progress.nonAsciiMetaIndexed = true
+    for (const id of Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))) {
+      if (isAscii(id)) {
+        continue
+      }
+      const repoId = splitWorktreeId(id)?.repoId
+      if (!repoId) {
+        continue
+      }
+      let byKey = progress.pendingNonAsciiMetaByRepo.get(repoId)
+      if (!byKey) {
+        byKey = new Map()
+        progress.pendingNonAsciiMetaByRepo.set(repoId, byKey)
+      }
+      const key = worktreeIdentityKey(id)
+      const ids = byKey.get(key)
+      if (ids) {
         ids.push(id)
-        pending.set(key, ids)
+      } else {
+        byKey.set(key, [id])
       }
     }
-    progress.pendingNonAsciiMetaByRepo.set(repo.id, pending)
   }
-  return pending
+  return progress.pendingNonAsciiMetaByRepo.get(repo.id)
 }
 
 function adoptOneTargetUnicodeVariantWorktreeMeta(
@@ -106,7 +120,7 @@ function adoptOneTargetUnicodeVariantWorktreeMeta(
     return false
   }
   const pending = pendingNonAsciiMetaForRepo(progress, store, repo)
-  if (pending.size === 0) {
+  if (!pending || pending.size === 0) {
     return false
   }
   const listedIdByKey = new Map<string, string | null>()
@@ -215,7 +229,7 @@ function adoptUnicodeSpellings(
   if (options.oneTarget) {
     return adoptOneTargetUnicodeVariantWorktreeMeta(store, repo, gitWorktrees, progress)
   }
-  if (progress.checkedRepoIds.has(repo.id)) {
+  if (progress.checkedRepoIds.has(repo.id) || gitWorktrees.length === 0) {
     return false
   }
   // An ASCII path has no other Unicode spelling.
@@ -229,27 +243,34 @@ function adoptUnicodeSpellings(
   if (start > turn.deadline) {
     return false
   }
+  const pending = pendingNonAsciiMetaForRepo(progress, store, repo)
+  if (!pending || pending.size === 0) {
+    progress.checkedRepoIds.add(repo.id)
+    return false
+  }
   // Identity key -> listed id; null when Git lists two spellings of one path.
   const listedIdByKey = new Map<string, string | null>()
   for (const row of gitWorktrees) {
-    const listedId = composeWorktreeId(repo.id, row.path)
-    const key = worktreeIdentityKey(listedId)
-    listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
-  }
-  // Listed id -> the one stale id spelled differently; null when several are.
-  const staleIdByListedId = new Map<string, string | null>()
-  for (const id of Object.keys(readAllWorktreeMetaForRepo(store, repo))) {
-    const listedId = listedIdByKey.get(worktreeIdentityKey(id))
-    if (listedId && listedId !== id) {
-      staleIdByListedId.set(listedId, staleIdByListedId.has(listedId) ? null : id)
+    if (!isAscii(row.path)) {
+      const listedId = composeWorktreeId(repo.id, row.path)
+      const key = worktreeIdentityKey(listedId)
+      listedIdByKey.set(key, listedIdByKey.has(key) ? null : listedId)
     }
   }
-  const pending = progress.pendingNonAsciiMetaByRepo.get(repo.id)
   let adopted = false
-  for (const [listedId, staleId] of staleIdByListedId) {
-    if (!staleId || progress.refusedIds.has(staleId)) {
+  for (const [key, listedId] of listedIdByKey) {
+    if (!listedId) {
       continue
     }
+    const storedIds = pending.get(key)
+    if (!storedIds) {
+      continue
+    }
+    const staleIds = storedIds.filter((id) => id !== listedId)
+    if (staleIds.length !== 1 || progress.refusedIds.has(staleIds[0])) {
+      continue
+    }
+    const staleId = staleIds[0]
     const attemptStart = performance.now()
     // Always attempt one per turn so a slow move still progresses; otherwise stop before the next overruns.
     if (turn.attempted && attemptStart + turn.slowestMs > turn.deadline) {
@@ -258,7 +279,7 @@ function adoptUnicodeSpellings(
     turn.attempted = true
     if (store.adoptWorktreeIdentity(hostWorktreeTargetForRepo(staleId, repo), listedId)) {
       adopted = true
-      pending?.delete(worktreeIdentityKey(listedId))
+      pending.delete(key)
     } else {
       progress.refusedIds.add(staleId)
     }
