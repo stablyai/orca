@@ -328,18 +328,31 @@ describe('RewindCheckpointService', () => {
     await service.drainDeletingCheckpoints()
     await service.deleteSessionCheckpoints('sess-ng')
 
-    // Only rows that may own a ref are kept; ref-less `missing` rows are still removed.
-    expect(await listSession('sess-ng')).toEqual(
-      nonGitRows.filter((row) => row.status !== 'missing')
+    // Rows that may own a ref are kept, marked `deleting` once; ref-less `missing` rows go.
+    const keptRows = await listSession('sess-ng')
+    expect(keptRows).toEqual(
+      nonGitRows
+        .filter((row) => row.status !== 'missing')
+        .map((row) =>
+          row.status === 'error' ? { ...row, status: 'deleting', capturedAt: now } : row
+        )
     )
     expect(warnings).toEqual([])
     expect(await hasGitCheckpointRef({ cwd: repo }, realRef)).toBe(false)
     expect(await listSession('sess-real')).toEqual([])
 
-    // Cleanup resumes once the folder is a repository again.
+    // Later passes neither run Git nor rewrite the kept rows.
+    now += 60_000
+    await service.drainDeletingCheckpoints()
+    await service.deleteSessionCheckpoints('sess-ng')
+    expect(await listSession('sess-ng')).toEqual(keptRows)
+    expect(warnings).toEqual([])
+
+    // Once the folder is a repository, the drain alone finishes the cleanup.
     await git(folder, ['init', '-b', 'main'])
     now += 11 * 60_000
-    await service.deleteSessionCheckpoints('sess-ng')
+    await service.drainDeletingCheckpoints()
+    await service.drainDeletingCheckpoints()
     expect(await listSession('sess-ng')).toEqual([])
   })
 

@@ -82,16 +82,26 @@ export class RewindCheckpointCleaner {
     this.noRepository.set(key, { cwd, wslDistro, until: this.now() + NO_REPOSITORY_RECHECK_MS })
   }
 
-  /** `missing` rows were captured without a repo and never own a ref, so they need no Git cleanup. */
-  private async deleteReflessRows(
+  /** Without a repo, delete ref-less `missing` rows and mark the rest `deleting` once so a later drain retries them. */
+  private async retainWithoutRepository(
     sessionId: string,
     itemIds: readonly string[],
     rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>
   ): Promise<void> {
-    const refless = itemIds.filter((itemId) => rowsByItemId.get(itemId)?.status === 'missing')
+    const statusOf = (itemId: string) => rowsByItemId.get(itemId)?.status
+    const refless = itemIds.filter((itemId) => statusOf(itemId) === 'missing')
+    const unmarked = itemIds.filter((itemId) => {
+      const status = statusOf(itemId)
+      return status !== undefined && status !== 'missing' && status !== 'deleting'
+    })
     if (refless.length > 0) {
       await this.storage
         .write({ kind: 'delete-exact', sessionId, itemIds: refless })
+        .catch(() => {})
+    }
+    if (unmarked.length > 0) {
+      await this.storage
+        .write({ kind: 'mark-deleting', sessionId, itemIds: unmarked, capturedAt: this.now() })
         .catch(() => {})
     }
   }
@@ -191,7 +201,7 @@ export class RewindCheckpointCleaner {
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
       const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
       if ((this.noRepository.get(wsKey)?.until ?? 0) > this.now()) {
-        await this.deleteReflessRows(sessionId, group.itemIds, rowsByItemId)
+        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId)
         continue
       }
       if (this.isBackedOff(wsKey)) {
@@ -273,7 +283,7 @@ export class RewindCheckpointCleaner {
       }
       if (noRepository) {
         this.noteNoRepository(wsKey, group.cwd, group.wslDistro)
-        await this.deleteReflessRows(sessionId, group.itemIds, rowsByItemId)
+        await this.retainWithoutRepository(sessionId, group.itemIds, rowsByItemId)
         continue
       }
       if (cleaned) {

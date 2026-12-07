@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   checkpointWslDistro,
@@ -126,10 +126,14 @@ function isAbsentPathError(error: unknown): boolean {
 export async function isOutsideLocalGitRepository(
   target: Pick<CheckpointGitTarget, 'cwd' | 'wslDistro'>
 ): Promise<boolean> {
-  if (checkpointWslDistro(target.cwd, target.wslDistro) || !(await pathExists(target.cwd))) {
+  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
     return false
   }
-  let current = path.resolve(target.cwd)
+  // Git discovers from the physical directory, so walk the real path's parents, not a symlink's.
+  let current = await realpath(target.cwd).catch(() => null)
+  if (current === null) {
+    return false
+  }
   for (let depth = 0; depth < 64; depth++) {
     try {
       await stat(path.join(current, '.git'))
