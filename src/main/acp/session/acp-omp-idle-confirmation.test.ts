@@ -320,15 +320,15 @@ describe('OMP idle confirmation and relay open work', () => {
 
     for (const untracked of [
       {},
-      { openWork: { subagent: [] } },
-      { openWork: { task: [['t1']], subagent: [] }, openWorkUntracked: true }
+      { openWork: { subagent: [] }, openWorkTracked: true },
+      { openWork: { task: [['t1']], subagent: [] } }
     ]) {
       const session = ompStub(untracked)
       expect(await acpChildConfirmIdle(session)).toBe('unknown')
       expect(await acpChildKeptLaunchOutgrown(session, true, async () => false)).toBe(false)
       expect(acpChildRelayOpenWork(session)).toBeNull()
     }
-    const clean = ompStub({ openWork: { task: [], subagent: [] } })
+    const clean = ompStub({ openWork: { task: [], subagent: [] }, openWorkTracked: true })
     expect(acpChildConfirmIdle(clean)).toBeUndefined()
     expect(await acpChildKeptLaunchOutgrown(clean, true, async () => false)).toBe(true)
     expect(acpChildRelayOpenWork(clean)).toEqual({ task: [], subagent: [] })

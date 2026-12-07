@@ -267,7 +267,7 @@ export class AcpKeptSession {
   /** True when the daemon did not carry a tracked open-work snapshot from the prior detach. */
   get openWorkUntracked(): boolean {
     const result = this.child.attachResult
-    return !result?.openWork || result.openWorkUntracked === true || !('task' in result.openWork)
+    return !result?.openWork || result.openWorkTracked !== true || !('task' in result.openWork)
   }
 
   /** Lets the held output through once the chat can route it. */

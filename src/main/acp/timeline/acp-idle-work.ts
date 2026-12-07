@@ -4,8 +4,15 @@ import type { AcpIdleWorkChange } from '../acp-dialects/acp-dialect'
 // Tracks dialect-reported background work with open order so wait snapshots only clear prior keys.
 export class AcpIdleWork {
   private seq = 0
+  private evictedMinStart: number | null = null
   private readonly open = new BoundedMap<string, number>({ maxEntries: 512 })
-  private readonly callStartedAt = new BoundedMap<string, number>({ maxEntries: 256 })
+  private readonly callStartedAt = new BoundedMap<string, number>({
+    maxEntries: 256,
+    onEvict: (startedAt) => {
+      this.evictedMinStart =
+        this.evictedMinStart === null ? startedAt : Math.min(this.evictedMinStart, startedAt)
+    }
+  })
 
   get size(): number {
     return this.open.size
@@ -14,17 +21,23 @@ export class AcpIdleWork {
   clear(): void {
     this.open.clear()
     this.callStartedAt.clear()
+    this.evictedMinStart = null
     this.seq = 0
   }
 
-  observeCall(toolCallId: string): void {
-    if (!this.callStartedAt.has(toolCallId)) {
-      this.callStartedAt.set(toolCallId, this.seq)
+  apply(
+    toolCallId: string,
+    change: AcpIdleWorkChange | undefined,
+    terminal: boolean,
+    started = false
+  ): void {
+    let cutoff = this.callStartedAt.peek(toolCallId)
+    if (cutoff === undefined) {
+      cutoff = started ? this.seq : (this.evictedMinStart ?? this.seq)
+      if (!terminal) {
+        this.callStartedAt.set(toolCallId, cutoff)
+      }
     }
-  }
-
-  apply(toolCallId: string, change: AcpIdleWorkChange | undefined, terminal: boolean): void {
-    const cutoff = this.callStartedAt.get(toolCallId) ?? this.seq
     if (change) {
       if (change.clearPrefixes?.length) {
         for (const [key, openedAt] of this.open.entries()) {

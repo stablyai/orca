@@ -192,11 +192,11 @@ export function acpSessionUpdate(
         if (!dialect.toolIdleWork) {
           return
         }
-        context.idleWork.observeCall(update.toolCallId)
         context.idleWork.apply(
           update.toolCallId,
           dialect.toolIdleWork(update, call),
-          update.status === 'completed' || update.status === 'failed'
+          update.status === 'completed' || update.status === 'failed',
+          update.sessionUpdate === 'tool_call'
         )
       }
       const backgrounded = tools.backgroundTask(update, dialect, at)

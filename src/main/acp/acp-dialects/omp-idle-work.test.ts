@@ -145,10 +145,10 @@ describe('AcpIdleWork', () => {
       id: string,
       details: Record<string, unknown> | undefined,
       options?: { input?: unknown; name?: string; status?: ToolCallUpdate['status'] },
-      terminal = true
+      terminal = true,
+      started = false
     ) => {
-      tracker.observeCall(id)
-      tracker.apply(id, run(id, details, options), terminal)
+      tracker.apply(id, run(id, details, options), terminal, started)
     }
 
     record('bash-old', { async: { state: 'running', jobId: 'job-old', type: 'bash' } })
@@ -157,8 +157,7 @@ describe('AcpIdleWork', () => {
     expect(tracker.size).toBe(3)
 
     // Wait starts while `job-old`, `call-old`, and `ag-1` are open.
-    tracker.observeCall('wait-1')
-    tracker.apply('wait-1', undefined, false)
+    tracker.apply('wait-1', undefined, false, true)
 
     // Progress on `job-old` during the wait must not refresh its open sequence.
     record(
@@ -175,12 +174,25 @@ describe('AcpIdleWork', () => {
     expect(tracker.size).toBe(2)
 
     // A later `wait` with `agents: []` clears both `job-new` and `ag-1`.
-    record('wait-2', { op: 'wait', jobs: [], agents: [] }, { input: {} })
+    record('wait-2', { op: 'wait', jobs: [], agents: [] }, { input: {} }, true, true)
+    expect(tracker.size).toBe(0)
+
+    // Evicting a silent wait from `callStartedAt` must not let its completion clear later jobs.
+    tracker.clear()
+    record('bash-pre', { async: { state: 'running', jobId: 'job-pre', type: 'bash' } })
+    tracker.apply('wait-evicted', undefined, false, true)
+    for (let i = 0; i < 256; i++) {
+      tracker.apply(`pending-${i}`, undefined, false, true)
+    }
+    record('bash-post', { async: { state: 'running', jobId: 'job-post', type: 'bash' } })
+    record('wait-evicted', { op: 'wait', jobs: [] }, { input: {} })
+    expect(tracker.size).toBe(1)
+    record('wait-fresh', { op: 'wait', jobs: [] }, { input: {} }, true, true)
     expect(tracker.size).toBe(0)
 
     // Sticky `agent-registry` survives even a full `wait` with `agents: []`.
     record('task-1', { results: [{ id: 'a1' }] }, { name: 'task' })
-    record('wait-3', { op: 'wait', jobs: [], agents: [] }, { input: {} })
+    record('wait-3', { op: 'wait', jobs: [], agents: [] }, { input: {} }, true, true)
     expect(tracker.size).toBe(1)
   })
 })
