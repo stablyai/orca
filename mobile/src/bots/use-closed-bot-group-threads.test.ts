@@ -12,10 +12,10 @@ import {
 
 function memoryStorage(initial: Record<string, string> = {}, deferReads = false) {
   const data = new Map(Object.entries(initial))
-  const reads: Array<{
+  const reads: {
     resolve: (v: string | null) => void
     reject: (e: Error) => void
-  }> = []
+  }[] = []
   let writes = 0
   const storage: ClosedBotGroupThreadsStorage = {
     getItem: (key) =>
@@ -134,6 +134,30 @@ describe('closed bot group threads shared store', () => {
     backing.reads.shift()!.reject(new Error('storage unavailable'))
     await store.whenIdle(failingKey)
     expect(backing.writeCount()).toBe(writesBeforeReject)
+    const unsubReopened = store.subscribe(failingKey, () => {})
+    expect(store.getSnapshot(failingKey).record).toEqual({ local: ['t-2'] })
+    store.setClosed(failingKey, 'local', 't-3', true)
+    await store.whenIdle(failingKey)
+    expect(backing.writeCount()).toBe(writesBeforeReject)
+    unsubReopened()
+  })
+
+  it('preserves a pre-load close that follows an initial-route open and reopens otherwise', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:group-3'
+    const backing = memoryStorage({ [key]: JSON.stringify({ local: ['t-1', 't-2'] }) }, true)
+    const store = createClosedBotGroupThreadsStore(backing.storage)
+
+    const unsub = store.subscribe(key, () => {})
+    await Promise.resolve()
+    store.setClosed(key, 'local', 't-1', false)
+    store.setClosed(key, 'local', 't-1', true)
+    store.setClosed(key, 'local', 't-2', false)
+    backing.reads.shift()!.resolve(backing.data.get(key) ?? null)
+    await store.whenIdle(key)
+
+    expect(store.getSnapshot(key).record).toEqual({ local: ['t-1'] })
+    expect(parseClosedBotGroupThreads(backing.data.get(key) ?? null)).toEqual({ local: ['t-1'] })
+    unsub()
   })
 
   it('shares state and serializes writes across mounted subscribers without losing closes', async () => {

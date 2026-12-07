@@ -34,7 +34,6 @@ export function useClosedBotGroupThreads(
   )
   return {
     closedThreads,
-    ready: snapshot.loaded,
     setClosed
   }
 }
@@ -54,22 +53,18 @@ export function useMobileBotGroupThreads(
   initialThreadId: string | undefined
 ): MobileBotGroupThreadsState {
   const [threadId, setThreadId] = useState<string | undefined>(initialThreadId)
-  const { closedThreads, ready, setClosed } = useClosedBotGroupThreads(
-    hostId,
-    groupId,
-    executionHost
-  )
+  const { closedThreads, setClosed } = useClosedBotGroupThreads(hostId, groupId, executionHost)
   const reopenKey = `${closedBotGroupThreadsStorageKey(hostId, groupId)}\0${closedBotGroupThreadsScope(executionHost)}`
   const reopenedScopeRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!ready || reopenedScopeRef.current === reopenKey) {
+    if (reopenedScopeRef.current === reopenKey) {
       return
     }
     reopenedScopeRef.current = reopenKey
-    if (initialThreadId && threadId === initialThreadId && closedThreads.has(initialThreadId)) {
+    if (initialThreadId && threadId === initialThreadId) {
       setClosed(initialThreadId, false)
     }
-  }, [closedThreads, initialThreadId, ready, reopenKey, setClosed, threadId])
+  }, [initialThreadId, reopenKey, setClosed, threadId])
   const openRoom = useCallback(
     (nextThreadId: string | undefined) => {
       if (nextThreadId) {

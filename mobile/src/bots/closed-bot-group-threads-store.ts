@@ -83,7 +83,8 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
       entry.listeners.size === 0 &&
       entry.loadPromise === null &&
       entry.inFlightOps === 0 &&
-      entry.pending.length === 0
+      entry.pending.length === 0 &&
+      !(entry.snapshot.memoryOnly && Object.keys(entry.snapshot.record).length > 0)
     ) {
       entries.delete(entry.key)
     }
