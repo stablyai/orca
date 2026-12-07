@@ -39,8 +39,7 @@ export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerS
   }
 }
 
-export type McpLaunchWorkspace = { key: string | null; fallbackKey?: string | null }
-export type LaunchWorkspace = McpLaunchWorkspace | 'any'
+type LaunchWorkspace = { key: string | null } | 'any'
 
 function isOnForLaunch(
   extras: Record<string, unknown>,
@@ -52,8 +51,7 @@ function isOnForLaunch(
   return (
     !settings.agentsOff.includes(normalized) &&
     !settings.agentsOff.includes(agent) &&
-    (workspace === 'any' ||
-      isMcpServerOnInWorkspace(settings.workspaces, workspace.key, workspace.fallbackKey ?? null))
+    (workspace === 'any' || isMcpServerOnInWorkspace(settings.workspaces, workspace.key))
   )
 }
 
@@ -79,10 +77,7 @@ export function mcpHostListAtEpoch(folder: string, epoch: number): Promise<BotTo
   return read.snapshot
 }
 
-/**
- * The servers a new session of `agent` gets: those on for the agent and on in the workspace with
- * `key` (null for none). A bot's session (`'any'`) takes them whichever workspaces they're on in.
- */
+/** Servers `agent` gets in `workspace` (`'any'` skips workspace scoping, e.g. health-check probes). */
 export async function mcpServersForLaunch(
   agent: string,
   workspace: LaunchWorkspace,

@@ -15,7 +15,6 @@ import { botToolRelay, type BotToolRelay } from '../bots/tool-relay/bot-tool-rel
 import {
   mcpHostListAtEpoch,
   mcpServersWithDigestsForLaunch,
-  type LaunchWorkspace,
   type McpHostListRead
 } from './mcp-host-list-launch'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -28,17 +27,7 @@ onMcpHostListSignInChanged(() => advanceBotToolsEpoch(mcpHostListFolder()))
 
 /** `sessionId`: a chat's, whose agent may keep its tools across a restart (absent: a check's). */
 type LaunchRecord = { sessionId?: string; provider: string; location: { workspaceId: string } }
-type HostWorkspace = LaunchWorkspace
-
-function sameHostWorkspace(a: HostWorkspace, b: HostWorkspace): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a === 'any' || b === 'any') {
-    return false
-  }
-  return a.key === b.key && (a.fallbackKey ?? null) === (b.fallbackKey ?? null)
-}
+type HostWorkspace = { key: string | null }
 
 /** What a launch read of the host list: the server set this session resolved, and how to read it again. */
 export type HostLaunchedTools = {
@@ -104,8 +93,6 @@ export async function sessionMcpLaunchTools(
     spawnToken?: string
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
     isHostMcpEnabled?: () => boolean
-    /** Optional bound Project primary repo key so project-scoped host MCP servers apply to the bot. */
-    projectWorkspaceKey?: string | null
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -120,14 +107,10 @@ export async function sessionMcpLaunchTools(
           }
         }
       : {}
-  const sessionKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
+  const workspace: HostWorkspace = { key: mcpServerWorkspaceKeyOf(record.location.workspaceId) }
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
     const own = await readBotLaunchServers(launchDirectory)
-    // Bot chats scope by the bot's own home folder first, falling back to its bound project's primary repo.
-    const workspace: HostWorkspace = deps.projectWorkspaceKey
-      ? { key: sessionKey, fallbackKey: deps.projectWorkspaceKey }
-      : { key: sessionKey }
     const read = bot.hostMcpServers
       ? await hostServersFor(record.provider, workspace, deps.hostFolder)
       : undefined
@@ -153,7 +136,7 @@ export async function sessionMcpLaunchTools(
       launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
     }
   }
-  const read = await hostServersFor(record.provider, { key: sessionKey }, deps.hostFolder)
+  const read = await hostServersFor(record.provider, workspace, deps.hostFolder)
   if (!read) {
     return { tools: SessionMcpTools.none, launched: null }
   }
@@ -193,8 +176,7 @@ export function sessionLaunchToolsOutdated(launched: SessionLaunchedTools): bool
  */
 export async function sessionLaunchToolsChanged(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined,
-  currentWorkspace?: HostWorkspace
+  delivered: ReadonlySet<string> | 'ignored' | undefined
 ): Promise<boolean> {
   if (
     launched.bot &&
@@ -206,14 +188,12 @@ export async function sessionLaunchToolsChanged(
   if (!host) {
     return false
   }
-  const targetWorkspace: HostWorkspace = currentWorkspace ?? host.workspace
-  const workspaceChanged = !sameHostWorkspace(targetWorkspace, host.workspace)
   const epoch = botToolsEpoch(host.folder)
-  if ((!workspaceChanged && epoch === host.epoch) || delivered === 'ignored') {
+  if (epoch === host.epoch || delivered === 'ignored') {
     host.epoch = epoch
     return false
   }
-  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
+  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
   if (!now) {
     // The list can't be read now: the next turn compares again, so a change isn't lost.
     return false
@@ -225,7 +205,6 @@ export async function sessionLaunchToolsChanged(
   }
   // Not this session's: nothing to act on.
   host.epoch = epoch
-  host.workspace = targetWorkspace
   return false
 }
 
@@ -245,21 +224,18 @@ const comparedAt = new WeakMap<
  */
 export function sessionHostMcpChanges(
   launched: SessionLaunchedTools,
-  delivered: ReadonlySet<string> | 'ignored' | undefined,
-  currentWorkspace?: HostWorkspace
+  delivered: ReadonlySet<string> | 'ignored' | undefined
 ): Promise<HostChanges> {
   const host = launched.host
   if (!host || delivered === 'ignored') {
     return Promise.resolve(NO_CHANGES)
   }
-  const targetWorkspace: HostWorkspace = currentWorkspace ?? host.workspace
-  const workspaceChanged = !sameHostWorkspace(targetWorkspace, host.workspace)
   const epoch = botToolsEpoch(host.folder)
-  if (!workspaceChanged && epoch === host.epoch) {
+  if (epoch === host.epoch) {
     return Promise.resolve(NO_CHANGES)
   }
   const seen = comparedAt.get(host)
-  if (!workspaceChanged && seen?.epoch === epoch) {
+  if (seen?.epoch === epoch) {
     return seen.changes
   }
   // Not knowing what it got, count every server it launched with as its own.
@@ -267,25 +243,22 @@ export function sessionHostMcpChanges(
   if (got.size === 0) {
     return Promise.resolve(NO_CHANGES)
   }
-  const changes = compareHostServers(host, targetWorkspace, got).then((compared) => {
+  const changes = compareHostServers(host, got).then((compared) => {
     // A list that can't be read now is compared again on the next poll.
     if (compared === null) {
       comparedAt.delete(host)
     }
     return compared ?? NO_CHANGES
   })
-  if (!workspaceChanged) {
-    comparedAt.set(host, { epoch, changes })
-  }
+  comparedAt.set(host, { epoch, changes })
   return changes
 }
 
 async function compareHostServers(
   host: HostLaunchedTools,
-  targetWorkspace: HostWorkspace,
   got: ReadonlySet<string>
 ): Promise<HostChanges | null> {
-  const now = await hostServersFor(host.agent, targetWorkspace, host.folder, mcpHostListAtEpoch)
+  const now = await hostServersFor(host.agent, host.workspace, host.folder, mcpHostListAtEpoch)
   if (!now) {
     return null
   }

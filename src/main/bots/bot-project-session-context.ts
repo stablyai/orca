@@ -5,10 +5,8 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
-import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
+import type { Project } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { McpLaunchWorkspace } from '../mcp-servers/mcp-host-list-launch'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
@@ -56,57 +54,6 @@ function collectProjectLocalRepos(
     }
   }
   return repos
-}
-
-/** Primary local repo ID of a bot's bound Project (used for project-scoped MCP server lookup). */
-export function getBotPrimaryProjectRepoId(
-  bot: Pick<Bot, 'projectId'>,
-  store: BotProjectRuntimeEnvStore | undefined
-): string | null {
-  const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
-  }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
-}
-
-/**
- * Shared resolver for a bot's host-list MCP workspace scope: its own home folder first,
- * falling back to its bound project's primary repo.
- */
-export function resolveBotMcpWorkspace(
-  bot: Pick<Bot, 'folderWorkspaceId' | 'projectId'> | null | undefined,
-  store: BotProjectRuntimeEnvStore | undefined
-): McpLaunchWorkspace {
-  if (!bot) {
-    return { key: null }
-  }
-  const key = bot.folderWorkspaceId ? folderWorkspaceKey(bot.folderWorkspaceId) : null
-  const fallbackKey = getBotPrimaryProjectRepoId(bot, store)
-  return fallbackKey ? { key, fallbackKey } : { key }
-}
-
-/** Shared resolver for runtime callers (`orca mcp connect`, MCP tray metadata). */
-export function resolveBotMcpWorkspaceFromRuntime(
-  bot: Pick<Bot, 'folderWorkspaceId' | 'projectId'> | null | undefined,
-  runtime: {
-    listRepos?: () => readonly Repo[]
-    listProjects?: () => readonly Project[]
-    listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
-  }
-): McpLaunchWorkspace {
-  if (!bot) {
-    return { key: null }
-  }
-  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
-    return resolveBotMcpWorkspace(bot, undefined)
-  }
-  const repos = runtime.listRepos()
-  return resolveBotMcpWorkspace(bot, {
-    getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
-    getProjects: () => [...(runtime.listProjects?.() ?? [])],
-    getProjectHostSetups: () => [...(runtime.listVisibleProjectHostSetups?.() ?? [])]
-  })
 }
 
 function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: string }): boolean {

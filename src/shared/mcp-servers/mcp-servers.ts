@@ -193,30 +193,16 @@ export function mcpServerWorkspaceKeyOf(workspaceId: string): string | null {
   return id.startsWith('folder:') ? id : getRepoIdFromWorktreeId(id)
 }
 
-/**
- * Whether a server is on for `key` (or `fallbackKey` when `key` isn't explicitly named);
- * anything named nowhere follows `later`.
- */
+/** Whether a server is on in the workspace with this key; one named nowhere follows `later`. */
 export function isMcpServerOnInWorkspace(
   workspaces: McpServerWorkspaces,
-  key: string | null,
-  fallbackKey: string | null = null
+  key: string | null
 ): boolean {
-  if (key !== null) {
-    if (workspaces.on.includes(key)) {
-      return true
-    }
-    if (workspaces.off.includes(key)) {
-      return false
-    }
+  if (key !== null && workspaces.on.includes(key)) {
+    return true
   }
-  if (fallbackKey !== null && fallbackKey !== key) {
-    if (workspaces.on.includes(fallbackKey)) {
-      return true
-    }
-    if (workspaces.off.includes(fallbackKey)) {
-      return false
-    }
+  if (key !== null && workspaces.off.includes(key)) {
+    return false
   }
   return workspaces.later
 }

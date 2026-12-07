@@ -217,9 +217,7 @@ export function MobileBotToolsPage(props: {
               client={props.client}
               botId={props.bot.id}
               agent={props.bot.agent}
-              workspaceKey={
-                props.bot.folderWorkspaceId ? folderWorkspaceKey(props.bot.folderWorkspaceId) : null
-              }
+              workspaceKey={folderWorkspaceKey(props.bot.folderWorkspaceId)}
               enabled={hostMcp}
               online={props.online}
               onChanged={() => page.reread()}
