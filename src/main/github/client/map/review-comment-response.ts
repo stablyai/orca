@@ -11,6 +11,7 @@ export async function mapReviewCommentResponse(
     html_url?: string
     path?: string
     line?: number | null
+    side?: string | null
   },
   body: string,
   path?: string,
@@ -31,6 +32,7 @@ export async function mapReviewCommentResponse(
     path: data.path ?? path,
     line: data.line ?? line,
     startLine,
+    ...(data.side === 'LEFT' || data.side === 'RIGHT' ? { diffSide: data.side } : {}),
     threadId
   }
 }

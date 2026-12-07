@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { acknowledgePRCommentsAfterAiLaunch } from './pr-comments-ai-launch-ack'
+import {
+  acknowledgePRCommentsAfterAiLaunch,
+  attachPRReviewReplyParent
+} from './pr-comments-ai-launch-ack'
 
 function comment(overrides: Partial<PRComment>): PRComment {
   return {
@@ -16,7 +19,12 @@ function comment(overrides: Partial<PRComment>): PRComment {
 }
 
 function thread(threadId: string, isResolved: boolean): PRCommentGroup {
-  return { kind: 'thread', threadId, root: comment({ threadId, isResolved }), replies: [] }
+  return {
+    kind: 'thread',
+    threadId,
+    root: comment({ threadId, isResolved }),
+    replies: []
+  }
 }
 
 describe('acknowledgePRCommentsAfterAiLaunch', () => {
@@ -30,11 +38,15 @@ describe('acknowledgePRCommentsAfterAiLaunch', () => {
         thread('already-resolved', true),
         {
           kind: 'standalone',
-          comment: comment({ url: 'https://github.com/o/r/pull/1#pullrequestreview-9' })
+          comment: comment({
+            url: 'https://github.com/o/r/pull/1#pullrequestreview-9'
+          })
         },
         {
           kind: 'standalone',
-          comment: comment({ url: 'https://github.com/o/r/pull/1#issuecomment-7' })
+          comment: comment({
+            url: 'https://github.com/o/r/pull/1#issuecomment-7'
+          })
         }
       ],
       resolveThread: async (threadId) => {
@@ -45,5 +57,31 @@ describe('acknowledgePRCommentsAfterAiLaunch', () => {
 
     expect(resolved.sort()).toEqual(['open-fails', 'open-ok'])
     expect(counts).toEqual({ resolved: 1, skipped: 3, failed: 1 })
+  })
+})
+
+describe('attachPRReviewReplyParent', () => {
+  it('gives a posted reply the parent line and the side that line counts', () => {
+    const parent = comment({
+      id: 1,
+      threadId: 'T',
+      path: 'a.ts',
+      line: 10,
+      diffSide: 'LEFT'
+    })
+    const reply = comment({ id: 2 })
+
+    expect(attachPRReviewReplyParent(reply, parent)).toMatchObject({
+      threadId: 'T',
+      path: 'a.ts',
+      line: 10,
+      diffSide: 'LEFT'
+    })
+    expect(
+      attachPRReviewReplyParent({ ...reply, line: 11, diffSide: 'RIGHT' }, parent)
+    ).toMatchObject({
+      line: 11,
+      diffSide: 'RIGHT'
+    })
   })
 })

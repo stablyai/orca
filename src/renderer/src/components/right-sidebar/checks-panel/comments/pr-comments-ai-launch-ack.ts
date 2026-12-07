@@ -32,7 +32,10 @@ export function canPostPRReviewThreadReply(
 /** Restore parent metadata omitted by REST so the sidebar immediately groups replies under their thread. */
 export function attachPRReviewReplyParent(
   reply: PRComment,
-  parent: Pick<PRComment, 'threadId' | 'path' | 'line' | 'isResolved' | 'isOutdated' | 'startLine'>
+  parent: Pick<
+    PRComment,
+    'threadId' | 'path' | 'line' | 'isResolved' | 'isOutdated' | 'startLine' | 'diffSide'
+  >
 ): PRComment {
   return {
     ...reply,
@@ -40,6 +43,7 @@ export function attachPRReviewReplyParent(
     path: reply.path ?? parent.path,
     line: reply.line ?? parent.line,
     startLine: reply.startLine ?? parent.startLine,
+    diffSide: reply.diffSide ?? parent.diffSide,
     isResolved: reply.isResolved ?? parent.isResolved,
     isOutdated: reply.isOutdated ?? parent.isOutdated
   }

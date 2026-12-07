@@ -32,8 +32,9 @@ describe('buildPRCommentsResolutionPrompt', () => {
       ]
     })
 
-    const payload: { selectedCommentGroups: { root: { id: number; diffSide?: string } }[] } =
-      JSON.parse(prompt.slice(prompt.indexOf('{'), prompt.lastIndexOf('}') + 1))
+    const payload: {
+      selectedCommentGroups: { root: { id: number; diffSide?: string } }[]
+    } = JSON.parse(prompt.slice(prompt.indexOf('{'), prompt.lastIndexOf('}') + 1))
     expect(payload.selectedCommentGroups.map(({ root }) => [root.id, root.diffSide])).toEqual([
       [1, 'LEFT'],
       [2, undefined]
