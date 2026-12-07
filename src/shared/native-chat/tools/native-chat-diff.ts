@@ -49,7 +49,7 @@ export function isFileHeaderPair(lines: readonly string[], index: number): boole
   return (lines[index] ?? '').startsWith('--- ') && (lines[index + 1] ?? '').startsWith('+++ ')
 }
 
-/** Locates the file headers and rules that are structure rather than content. */
+/** Locates the file headers, rules and no-newline notes that are structure rather than content. */
 function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<number>): DiffStructure {
   const metaIndices = new Set<number>()
   let isStructuredDiff = false
@@ -69,6 +69,11 @@ function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<numbe
     if (FILE_SECTION_START.test(line)) {
       inHunk = false
       isStructuredDiff ||= line.startsWith('diff --git ')
+      continue
+    }
+    // Git's `\ No newline at end of file` note; requiring the space keeps prose like `\Users\me` as text.
+    if (inHunk && line.startsWith('\\ ')) {
+      metaIndices.add(index)
       continue
     }
     // Only marker lines can be a header or a rule; skip context and prose early.

@@ -65,6 +65,8 @@ export type WorktreeCatalogRequirement = {
   maxAgeMs: number
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
+  /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */
+  failureMaxAgeMs?: number
   verifier?: WorktreeCatalogVerifier
   /** Trailing flights this read follows when mutations overtake it; callers with their own rescan loop keep 1. */
   overtakenFlights?: number

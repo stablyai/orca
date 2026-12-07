@@ -2,20 +2,26 @@ import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
-const uniqueTerminalTabsByIdBySource = new WeakMap<
+type UniqueTerminalTabIndex = {
+  byId: ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }>
+  /** Each tab's position in workspace/tab inventory order. */
+  order: ReadonlyMap<string, number>
+}
+
+const uniqueTerminalTabIndexBySource = new WeakMap<
   AppState['tabsByWorktree'],
-  ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }>
+  UniqueTerminalTabIndex
 >()
 
-/** Non-ambiguous terminal tabs by id so parked-PTY publication avoids scanning every workspace. */
-export function indexUniqueTerminalTabsById(
+function uniqueTerminalTabIndex(
   tabsByWorktree: AppState['tabsByWorktree']
-): ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }> {
-  const cached = uniqueTerminalTabsByIdBySource.get(tabsByWorktree)
+): UniqueTerminalTabIndex {
+  const cached = uniqueTerminalTabIndexBySource.get(tabsByWorktree)
   if (cached) {
     return cached
   }
   const byId = new Map<string, { worktreeId: string; tab: TerminalTab }>()
+  const order = new Map<string, number>()
   const duplicates = new Set<string>()
   // A viewed person's tabs are theirs: never this window's parked candidates.
   for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
@@ -29,10 +35,19 @@ export function indexUniqueTerminalTabsById(
         continue
       }
       byId.set(tab.id, { worktreeId, tab })
+      order.set(tab.id, order.size)
     }
   }
-  uniqueTerminalTabsByIdBySource.set(tabsByWorktree, byId)
-  return byId
+  const index = { byId, order }
+  uniqueTerminalTabIndexBySource.set(tabsByWorktree, index)
+  return index
+}
+
+/** Non-ambiguous terminal tabs by id so parked-PTY publication avoids scanning every workspace. */
+export function indexUniqueTerminalTabsById(
+  tabsByWorktree: AppState['tabsByWorktree']
+): ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }> {
+  return uniqueTerminalTabIndex(tabsByWorktree).byId
 }
 
 type PtyIdsByLeafId = NonNullable<
@@ -145,7 +160,7 @@ export function collectLiveUnmountedTerminalTabs(
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): { worktreeId: string; tab: TerminalTab }[] {
   const tabIdsByPtyId = indexTerminalTabIdsByPtyId(state.terminalLayoutsByTabId)
-  const uniqueTabsById = indexUniqueTerminalTabsById(state.tabsByWorktree)
+  const { byId: uniqueTabsById, order } = uniqueTerminalTabIndex(state.tabsByWorktree)
   const seenTabIds = new Set<string>()
   const matches: { worktreeId: string; tab: TerminalTab }[] = []
   const addForPtyId = (ptyId: string): void => {
@@ -166,5 +181,7 @@ export function collectLiveUnmountedTerminalTabs(
   for (const ptyId of eagerPtyIds) {
     addForPtyId(ptyId)
   }
-  return matches
+  // Why: publish in workspace/tab order, not watcher/eager-buffer encounter order, so an order-only
+  // shift never rebuilds main's synced tabs or moves the winner among duplicate PTY aliases.
+  return matches.sort((a, b) => order.get(a.tab.id)! - order.get(b.tab.id)!)
 }

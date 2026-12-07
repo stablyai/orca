@@ -488,7 +488,10 @@
       "triedList": "嘗試列出",
       "triedRead": "嘗試讀取",
       "triedSearch": "嘗試搜尋",
-      "triedSearchWeb": "嘗試搜尋網頁"
+      "triedSearchWeb": "嘗試搜尋網頁",
+      "task": "任務",
+      "scheduling": "正在排程",
+      "scheduled": "已排程"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重試載入完整訊息",
@@ -517,6 +520,7 @@
       "autoReviewDenied": "{{agent}} 的自動審查拒絕了：{{action}}",
       "truncatedResponse": "供應商回應已截斷（原始大小：{{bytes}} 位元組）。",
       "accountSwitch": "正在使用 {{from}} 完成此回合。你的下一則訊息將使用 {{to}}。",
+      "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「帳戶」重新選擇帳戶，再啟動 agy。",
       "accountNotMoved": "無法將此聊天移到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
       "signIn": "登入",
@@ -652,6 +656,7 @@
       "speed": "速度",
       "standard": "標準",
       "thinking": "思考",
+      "noEffortLevels": "沒有可用的推理強度選項",
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "xhigh": "極高",
@@ -795,6 +800,7 @@
       "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒",
       "interruptedAfter": "{{value0}} 後中斷",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+      "waitingFor": "正在等待 {{agent}}…",
       "queueAfterStop": "將訊息加入佇列，在停止後執行",
       "responding": "代理程式正在回覆",
       "seconds_one": "{{count}} 秒",
@@ -837,6 +843,7 @@
     },
     "useImageUpload": {
       "attachFailed": "附加失敗",
+      "imageCountLimit": "每則訊息最多可附加 {{max}} 張圖片。請移除其他圖片或分割螢幕截圖。",
       "disconnected": "附加失敗（連線已中斷）",
       "imageTooLarge": "圖片太大，無法附加",
       "permissionDenied": "照片存取權限遭拒"
@@ -856,7 +863,8 @@
       "textAttachment": "文字附件",
       "byteSize": "{{size}} 位元組",
       "saveUpdate": "儲存功能將在手機更新中提供。",
-      "fullCopySaveUpdate": "完整複製和儲存此附件的功能將在手機更新中提供。"
+      "fullCopySaveUpdate": "完整複製和儲存此附件的功能將在手機更新中提供。",
+      "hostUpdateFeature": "文字附件需要較新的版本。"
     },
     "agentMessage": {
       "open": "開啟 {{name}}",
@@ -1501,6 +1509,7 @@
     "dictationSetupSheet": {
       "description": "可直接在此下載或選擇模型，並在已配對的電腦上啟用聽寫。",
       "download": "下載",
+      "hostUpdateFeature": "語音聽寫需要較新的版本。",
       "downloadFailed": "下載失敗",
       "downloadModel": "下載 {{model}}",
       "enabled": "啟用聽寫",
@@ -1736,6 +1745,7 @@
       "openGitHubReleases": "開啟 GitHub Releases",
       "refreshRecoveryNote": "如果仍顯示此訊息，請移除此主機並重新配對。",
       "refreshWorkspaceBody": "此主機的工作區快取版本低於主機要求的版本。請重新連線至此主機，以下載目前版本。",
+      "desktopUpdateFeature": "若要在此手機上使用，那台電腦上需要有較新版本的 Orca。請在電腦上開啟 Orca 並檢查更新。",
       "refreshWorkspaceTitle": "重新整理行動版工作區",
       "updateMobileTitle": "更新 Orca Mobile",
       "updateRecoveryNote": "已經更新了嗎？請返回「主機」並重新整理連線。如果仍顯示此訊息，請移除此主機並重新配對。",
@@ -2230,6 +2240,7 @@
     "setup": {
       "alreadyActive": "電腦或另一支手機正在使用聽寫功能。請更新電腦上的 Orca，以便在多台裝置上同時聽寫。",
       "cloudModelNeedsKey": "需要 OpenAI 金鑰",
+      "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
       "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
       "downloadFailed": "無法開始下載",
@@ -2669,6 +2680,12 @@
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
       "alreadyCurrent": "Orca 已是最新版本",
+      "serverUpdateAnyway": "仍要更新 {{server}} 嗎？",
+      "updateAnyway": "仍要更新",
+      "notNow": "暫時不要",
+      "updateAnywayUncounted": "Orca 無法計算此主機上的終端機數量。只有在該處沒有執行終端機常駐程式時才會進行更新，且由 Orca 伺服器自行執行的終端機都會結束。",
+      "updateAnywayCounted": "此主機上有終端機正在執行。更新期間會持續執行，Orca 伺服器重新啟動後，終端機窗格會重新連線。",
+      "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
       "updateComputerFirst": "請先更新 {{computer}}"
     },
     "updateNotice": {
@@ -3466,7 +3483,6 @@
       "compactionFailed": "壓縮失敗。",
       "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
       "compactionUnconfirmed": "未確認壓縮是否完成。",
-      "conversationOpenElsewhere": "Codex 尚未關閉此對話。請稍後重試，或關閉其他 Codex 終端機。",
       "conversationOpenInTerminal": "{{agent}} 已在另一個終端機中執行此對話。請在該處結束 {{agent}} 或關閉該終端機，以便在此繼續。",
       "couldNotRestart": "{{agent}} 無法重新啟動。",
       "couldNotStart": "{{agent}} 無法啟動。",
@@ -3827,7 +3843,9 @@
     "useCloseActions": {
       "closeFailed": "無法關閉分頁。請再試一次。",
       "closeFailedDesktopNotReady": "無法關閉分頁。電腦上的 Orca 仍在載入中，請稍後再試。",
-      "chatNameEmpty": "聊天名稱不可空白"
+      "chatNameEmpty": "聊天名稱不可空白",
+      "chatRenameChangedElsewhere": "此聊天已在其他位置重新命名。",
+      "chatRenameNotConfirmed": "請重試。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -4380,6 +4398,7 @@
       "runsOn": "在 {{name}} 上執行",
       "dictationOffFooter": "在聊天和終端機中以說話代替打字。",
       "swipeToDelete": "向左滑動已下載的模型即可刪除。",
+      "hostUpdateFeature": "語音設定需要較新的版本。",
       "title": "語音",
       "toggleMode": "切換",
       "updateFailed": "無法更新"
@@ -5619,7 +5638,8 @@
       "updateMessage": "此畫面需要在手機或 {{host}} 上使用較新版本的 Orca。",
       "updateMessageNoHost": "此畫面需要較新版本的 Orca。",
       "serverTitle": "無法連線至此伺服器",
-      "serverMessage": "你的手機無法透過 {{host}} 連線至此工作區的伺服器。"
+      "serverMessage": "你的手機無法透過 {{host}} 連線至此工作區的伺服器。",
+      "updateFeature": "此畫面需要較新的版本。"
     },
     "iosTooOld": {
       "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
@@ -7047,6 +7067,7 @@
       "resultsToThread": "結果傳送到事件所在的討論串",
       "resultsNowhere": "結果不傳送",
       "resultsToPlace": "結果傳送到 {{place}}",
+      "startsAutomation": "「{{automation}}」· {{results}}",
       "checks": {
         "key": "URL 或標頭中的金鑰",
         "generated": "{{sender}} 簽名，使用其簽名金鑰",
@@ -8518,5 +8539,20 @@
     "stopping": "請等代理程式停止後，再傳送佇列中的訊息。",
     "unavailable": "請等對話準備就緒後，再傳送佇列中的訊息。",
     "working": "請等代理程式完成後，再傳送佇列中的訊息。"
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode 標籤",
+        "zeroWidth": "零寬度字元",
+        "direction": "文字方向控制字元",
+        "variationSelector": "多餘的變體選擇器",
+        "control": "控制字元",
+        "other": "其他不可見字元"
+      },
+      "removedOne": "已移除 1 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "removedMany": "已移除 {{count}} 個隱藏字元（{{kinds}}）。隱藏字元可能夾帶你看不見的指示。",
+      "listSeparator": "、"
+    }
   }
 }

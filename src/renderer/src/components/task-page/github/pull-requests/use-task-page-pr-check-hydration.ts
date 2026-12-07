@@ -32,7 +32,35 @@ import { PR_CHECKS_EAGER_PREFETCH_LIMIT } from '../../task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { sameOptionalGitHubOwnerRepo } from './task-page-github-review-model'
 import { recomputeOn } from '@/lib/recompute-on'
-import { getPRChecksCacheTtl } from '@/store/github/cache/cache-identity'
+import { useAppStore } from '@/store/index'
+import {
+  getPRChecksCacheTtl,
+  prChecksCacheSuffix,
+  sourceScopedRepoCacheKey
+} from '@/store/github/cache/cache-identity'
+
+function readCachedPRChecksObservedAt(
+  repoPath: string,
+  repoId: string,
+  item: Pick<GitHubWorkItem, 'number' | 'headSha' | 'prRepo'>,
+  sourceContext: ReturnType<typeof getTaskPageRepoSourceContext>
+): number | undefined {
+  const { checksCache } = useAppStore.getState()
+  // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
+  const key = (sha?: string) =>
+    sourceScopedRepoCacheKey(
+      repoPath,
+      repoId,
+      prChecksCacheSuffix(item.number, item.prRepo, sha),
+      undefined,
+      undefined,
+      undefined,
+      sourceContext,
+      true
+    )
+  const cached = checksCache[key(item.headSha)] ?? (item.headSha ? checksCache[key()] : undefined)
+  return cached && (!item.headSha || cached.headSha === item.headSha) ? cached.fetchedAt : undefined
+}
 
 function hasChecks(
   row: Partial<GitHubWorkItem>,
@@ -197,7 +225,8 @@ export function useTaskPagePRCheckHydration(
                 item.prRepo ?? null,
                 {
                   repoId: repo.id,
-                  sourceContext
+                  sourceContext,
+                  throwOnError: true
                 }
               )
         void read
@@ -236,7 +265,10 @@ export function useTaskPagePRCheckHydration(
             // Keep only patches the row will skip on, so a reapply cannot repeat every render.
             if (hasChecks(patch, contract)) {
               entry.patch = patch
-              entry.observedAt = Date.now()
+              const cachedObservedAt = Array.isArray(result)
+                ? readCachedPRChecksObservedAt(repo.path, repo.id, item, sourceContext)
+                : undefined
+              entry.observedAt = cachedObservedAt ?? Date.now()
               // An empty detail list gets the demand path's shorter TTL; checks may start late.
               entry.ttlMs = getPRChecksCacheTtl(
                 Array.isArray(result) ? { data: result, fetchedAt: entry.observedAt } : undefined
