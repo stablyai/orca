@@ -27,6 +27,7 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import { recordAgentSurfaceLaunch } from './agent-surface-memory'
 import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
 
 function agentSurfaceStorageKey(row: NewTabAgentMenuRow): string | undefined {
@@ -264,16 +265,7 @@ export function useTabBarCreateMenuController({
       if (!rememberAgentSurface || !key || !draft || entry?.surfaces.length !== 2) {
         return accepted
       }
-      const { surface } = draft
-      const remember = (launched: boolean): boolean => {
-        if (launched) {
-          try {
-            window.localStorage.setItem(key, surface)
-          } catch {}
-        }
-        return launched
-      }
-      return accepted instanceof Promise ? accepted.then(remember) : remember(accepted)
+      return recordAgentSurfaceLaunch(key, draft.surface, accepted)
     },
     [rememberAgentSurface, runLaunch]
   )
