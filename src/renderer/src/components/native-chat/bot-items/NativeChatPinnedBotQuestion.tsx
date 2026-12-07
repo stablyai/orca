@@ -3,7 +3,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { BotItemNotSentRow } from '@/components/bots/items/BotItemNotSentRow'
 import { BotItemQuestionLines } from '@/components/bots/items/BotItemQuestionLines'
-import { botItemCommentDraftScope } from '@/components/bots/items/bot-item-comment-draft'
+import {
+  botItemCommentDraftScope,
+  botItemReplyTargetDrafts
+} from '@/components/bots/items/bot-item-comment-draft'
 import {
   botItemHeldAnswersScope,
   returnBotItemHeldAnswer
@@ -22,6 +25,7 @@ import {
   botItemQuestionPairing,
   botItemWaitingAsk
 } from '../../../../../shared/bots/bot-item-question-answers'
+import { startBotItemReplyDraft } from '../../../../../shared/bots/bot-item-reply-target'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 import { NativeChatNeedsYouTag } from './NativeChatBotNeedsYouCard'
 
@@ -51,7 +55,8 @@ export function NativeChatPinnedBotQuestion({
     view.events,
     send,
     pending.shown,
-    view.eventsRead
+    view.eventsRead,
+    false
   )
   const open = (): void => openBotItem(bot, item.uid)
   // As the item view's own box does for these, with the words appended: its draft isn't in view here.
@@ -60,9 +65,12 @@ export function NativeChatPinnedBotQuestion({
     bind()
     const mark = plain ? replyMark.hide : replyMark.show
     mark()
-    const saved = answer
-      ? returnBotItemHeldAnswer(botItemCommentDraftScope(bot, item.uid), answer)
-      : true
+    const scope = botItemCommentDraftScope(bot, item.uid)
+    let saved = true
+    if (answer) {
+      saved = returnBotItemHeldAnswer(scope, answer)
+      startBotItemReplyDraft(botItemReplyTargetDrafts, scope)
+    }
     open()
     return saved
   }

@@ -27,7 +27,7 @@ export function NativeChatPinnedBotQuestions({
 }): React.JSX.Element | null {
   const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
   return pinned && bot ? (
-    // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads or writes.
+    // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads.
     <Activity mode={down ? 'hidden' : 'visible'}>
       <PinnedQuestions bot={bot} sessionId={sessionId} />
     </Activity>
@@ -76,8 +76,8 @@ function PinnedQuestions({
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
         {items.map((entry) =>
           entry === item || visited.includes(askKey(entry)) ? (
-            // Once shown it stays, so stepping away keeps what was checked or typed. Its effects stop
-            // while hidden: a stale card must not write the reply target its item's other views share.
+            // Once shown it stays, so stepping away keeps what was checked or typed; its effects, and so
+            // its reads, stop while hidden.
             <Activity key={askKey(entry)} mode={entry === item ? 'visible' : 'hidden'}>
               <NativeChatPinnedBotQuestion
                 bot={bot}

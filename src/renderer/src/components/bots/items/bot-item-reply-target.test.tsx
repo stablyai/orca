@@ -14,9 +14,14 @@ import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-d
 import {
   botItemReplyTargetKey,
   putBackBotItemReplyTarget,
-  sessionBotItemReplyTargets
+  sessionBotItemReplyTargets,
+  startBotItemReplyDraft
 } from '../../../../../shared/bots/bot-item-reply-target'
-import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
+import {
+  botItemCommentDraftScope,
+  botItemReplyTargetDrafts,
+  returnBotItemCommentDraft
+} from './bot-item-comment-draft'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
 afterEach(cleanup)
@@ -549,4 +554,35 @@ it("editing a picked line's answer keeps that line named", () => {
     updateNativeChatComposerDraft(botItemCommentDraftScope(bot, uid), { text: 'Yes ' }, 'immediate')
   })
   expect(hook.result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
+})
+
+describe('a view with no comment box (the pinned question)', () => {
+  const view = (uid: string, { item, events }: View, hasBox: boolean) =>
+    renderHook(() =>
+      useBotItemQuestionSteps(bot, { ...item, uid }, events, () => {}, [], true, hasBox)
+    )
+  const type = (uid: string): void =>
+    updateNativeChatComposerDraft(botItemCommentDraftScope(bot, uid), { text: 'w' }, 'immediate')
+
+  it('never moves the target of a draft in the box, however old its own read', () => {
+    const uid = 'boxless-stale'
+    const box = view(uid, { item: needsYou(B), events: [A, B] }, true)
+    act(() => type(uid))
+    view(uid, { item: needsYou(A), events: [A] }, false)
+    expect(box.result.current.waitingLine?.eventId).toBe(B.id)
+  })
+
+  it('keeps the words it moves to the box on its question, for a box opened after', () => {
+    const uid = 'boxless-moves'
+    const pinned = view(uid, { item: needsYou(A), events: [A] }, false)
+    act(() => {
+      pinned.result.current.answerWaiting()
+      type(uid)
+      startBotItemReplyDraft(botItemReplyTargetDrafts, botItemCommentDraftScope(bot, uid))
+    })
+    pinned.unmount()
+    expect(
+      view(uid, { item: needsYou(A), events: [A] }, true).result.current.waitingLine?.eventId
+    ).toBe(A.id)
+  })
 })
