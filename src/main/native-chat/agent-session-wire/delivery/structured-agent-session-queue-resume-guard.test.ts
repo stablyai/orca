@@ -56,7 +56,9 @@ it('holds when the limit is in force or the cut moved during the reads', async (
   expect(free.held === false && free.stillValid()).toBe(false)
 })
 
-function holds(settledAfterAttribute: boolean) {
+type Verdict = { unknownReset?: boolean; awaitingRoom?: boolean; resetsAt?: number }
+
+function holds(settledAfterAttribute: boolean, verdict: Verdict = {}) {
   let attributed = false
   let binding = { witness: 'account', launchFence: 1, runtimeFence: 1 }
   return {
@@ -72,10 +74,10 @@ function holds(settledAfterAttribute: boolean) {
     },
     withSwitchReset: <T>(_id: string, read: T) => read,
     verdict: (_id: string, limited: { resetsAt: number }) => ({
-      resetsAt: limited.resetsAt,
-      unknownReset: false,
+      resetsAt: verdict.resetsAt ?? limited.resetsAt,
+      unknownReset: verdict.unknownReset ?? false,
       awaitingReading: false,
-      awaitingRoom: false,
+      awaitingRoom: verdict.awaitingRoom ?? false,
       releasedByRoom: false
     })
   }
@@ -92,6 +94,16 @@ it('holds on unsettled attribution, but never on a genuinely unknown reset', asy
   expect(await decide(holds(true), cut(NOW + 1))).toBe(true)
   // The boundary is the reset itself, as Continue's.
   expect(await decide(holds(true), cut(NOW))).toBe(false)
+})
+
+it('holds on a known reset ahead despite an unknown account reading, and until a moved account has room', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake holds ignore the host.
+  const host = {} as Parameters<typeof usageLimitResumeDecision>[1]
+  const decide = async (verdict: Verdict, read: HostUsageLimitCut) =>
+    (await usageLimitResumeDecision(holds(true, verdict), host, 's', read, () => NOW)).held
+  expect(await decide({ unknownReset: true }, cut(NOW + 60_000))).toBe(true)
+  expect(await decide({ unknownReset: true }, cut(NOW - 1))).toBe(false)
+  expect(await decide({ awaitingRoom: true, resetsAt: NOW - 1 }, cut(NOW - 1))).toBe(true)
 })
 
 it("checks the decision's own account binding at the write boundary, not a later valid one", async () => {

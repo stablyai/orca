@@ -20,9 +20,10 @@ const HELD: UsageLimitResumeDecision = { held: true }
 const NO_LIMIT: UsageLimitResumeDecision = { held: false, stillValid: () => true }
 
 /** Held while the chat's account is unsettled after attribution (run first when the sweep has not
- *  attributed the chat, or its account, runtime or launch moved since), or while the cut's Continue
- *  time (its reset, or the time an account move frees it) is known and ahead. A genuinely unknown
- *  reset with a settled account holds nothing. The boundary is the reset itself, as Continue's. */
+ *  attributed the chat, or its account, runtime or launch moved since), while the cut's Continue
+ *  time (its reset, or the time an account move frees it) is known and ahead, or while a moved
+ *  account has yet to show room. A genuinely unknown reset with a settled account holds nothing.
+ *  The boundary is the reset itself, as Continue's. */
 export async function usageLimitResumeDecision(
   holds: Holds,
   host: AttributionHost,
@@ -48,7 +49,9 @@ export async function usageLimitResumeDecision(
   }
   const at = now()
   const hold = holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, at)
-  return !hold.unknownReset && at < hold.resetsAt ? HELD : { held: false, stillValid }
+  // A known reset still ahead holds even when the account's own reading named none, and a moved
+  // account holds until it shows room, as Continue waits for both.
+  return hold.awaitingRoom || at < hold.resetsAt ? HELD : { held: false, stillValid }
 }
 
 export function usageLimitResumeAuthority(

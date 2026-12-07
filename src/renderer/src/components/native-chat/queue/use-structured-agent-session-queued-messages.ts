@@ -3,7 +3,7 @@ import { queuedMessagesClearOutcome } from './native-chat-queue-clear-outcome'
 import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-session-queued-reorder'
 // Host owns durable queued drafts; this pane routes card/header actions and holds only open-edit typing.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -134,8 +134,9 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     capturePresentation
   )
   // Clear takes only what the tray holds: agent mail the transcript draws stays, with its own Delete.
+  // Updated in the commit, so a click that lands before passive effects never reads a stale tray.
   const shownRef = useRef({ cards, editing: editingMessageId !== undefined })
-  useEffect(() => {
+  useLayoutEffect(() => {
     shownRef.current = { cards, editing: editingMessageId !== undefined }
   }, [cards, editingMessageId])
 

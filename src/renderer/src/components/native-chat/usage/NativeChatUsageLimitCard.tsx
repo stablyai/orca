@@ -97,7 +97,12 @@ export function NativeChatUsageLimitCard({
   // When Continue applies: the provider's reset, or earlier once the chat moved accounts.
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
   // The pane's shared transition when the chat provides it, so card and controls flip together.
-  const sharedReady = view.usageLimitContinueReady
+  // Leaving, the card keeps the phase it had: the resolved cut no longer feeds the shared one.
+  const [leftReady, setLeftReady] = useState(view.usageLimitContinueReady)
+  if (!closing && leftReady !== view.usageLimitContinueReady) {
+    setLeftReady(view.usageLimitContinueReady)
+  }
+  const sharedReady = closing ? leftReady : view.usageLimitContinueReady
   const ownPassed = useUsageLimitContinueClock(sharedReady === undefined ? manualAt : undefined)
   const passed = sharedReady ?? ownPassed
   // Continue can apply before the provider's reset (an account switch); only the reset itself
