@@ -42,6 +42,7 @@ import { makeTestBot } from './bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
 const HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
+const TEAMMATE_HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000005')
 const SIDE = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
 const AUTO_CHAT = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
 const GROUP_MEMBER = testOrcaSessionId('bot-group-member-00000004')
@@ -326,6 +327,7 @@ beforeEach(() => {
 
   const records = [
     record(HOME, 'Home'),
+    record(TEAMMATE_HOME, 'Teammate Home'),
     record(SIDE, 'Slack thread: deploy check'),
     record(AUTO_CHAT, 'Nightly audit'),
     record(GROUP_MEMBER, 'Engineering room')
@@ -636,13 +638,12 @@ it('skips usage-limit continues, worker chats, Home Chat, background/automation 
   usageLimitContinue = undefined
 })
 
-it('falls back to owner Home when a teammate share is revoked before the teammate Home lock runs', async () => {
+it('falls back to owner Home when a teammate share is revoked before or during the teammate Home lock', async () => {
   db.recordBotConversationActsFor(SIDE, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: 'acct-tm', role: 'member', workspaceId: null }
     ]
   })
-  const itemId = writeTurn(SIDE, 'turn-revoked-share', 'completed', 'failure')
   const withShare = makeTestBot({
     id: 'bot-1',
     name: 'Bot',
@@ -656,7 +657,8 @@ it('falls back to owner Home when a teammate share is revoked before the teammat
         accountId: 'acct-tm',
         email: 'tm@example.com',
         addedAt: 1,
-        acceptedAt: 1
+        acceptedAt: 1,
+        homeSessionId: TEAMMATE_HOME
       }
     ]
   })
@@ -668,17 +670,25 @@ it('falls back to owner Home when a teammate share is revoked before the teammat
     chatSessionId: HOME,
     shares: []
   })
-  let listCalls = 0
-  // First 3 list() calls see the active share (botOfSession, alertBotSideChatFailure entry, latestBot);
-  // call 4 inside withChat sees the revoked share -> bot_not_shared -> fallback to owner Home.
-  const rt = runtime({
-    botList: () => {
-      listCalls += 1
-      return [listCalls <= 3 ? withShare : withoutShare]
-    }
-  })
-
-  await settleBotRequestFailure(rt, failedTurn(SIDE, itemId))
-  expect(homeMail()).toHaveLength(1)
-  expect(homeMail()[0]!.to_handle).toBe(`orca_session_id:${HOME}`)
+  // Revoked before withChat opens teammate Home (call 4) and revoked during in-lock awaits (call 5).
+  for (const [turnId, revokeAfter] of [
+    ['turn-revoked-before-lock', 3],
+    ['turn-revoked-in-lock', 4]
+  ] as const) {
+    let listCalls = 0
+    const itemId = writeTurn(SIDE, turnId, 'completed', 'failure')
+    const rt = runtime({
+      botList: () => {
+        listCalls += 1
+        return [listCalls <= revokeAfter ? withShare : withoutShare]
+      }
+    })
+    await settleBotRequestFailure(rt, failedTurn(SIDE, itemId))
+  }
+  expect(homeMail()).toHaveLength(2)
+  expect(
+    db.db
+      .prepare('SELECT COUNT(*) AS count FROM messages WHERE to_handle = ?')
+      .get(`orca_session_id:${TEAMMATE_HOME}`)?.count
+  ).toBe(0)
 })

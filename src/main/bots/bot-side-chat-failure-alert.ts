@@ -10,7 +10,7 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../shared/bots/bot-home-of'
+import { botHomeOfSession, botHomeOpenable } from '../../shared/bots/bot-home-of'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { AgentSessionJournalError } from '../native-chat/agent-session-journal/writing/journal-write-guards'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -214,35 +214,28 @@ export async function alertBotSideChatFailure(
     return
   }
   const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id)
-  if (!currentBot) {
-    return
-  }
   const store = readAgentSessionRecordStore()
   const rootOf = createChatOrcaSessionIdResolver(store)
   const root = createCanonicalOrcaSessionResolver(store)(failure.sessionId)
-  if (botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null) {
-    return
-  }
   const record = store?.getRecord(failure.sessionId) ?? null
-  if (record && clearedInto(record) !== null) {
-    return
-  }
   if (
+    !currentBot ||
+    botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null ||
+    (record && clearedInto(record) !== null) ||
     isBotBackgroundRun(runtime.lookAround, record ?? { sessionId: failure.sessionId }) ||
     (root !== failure.sessionId && isBotBackgroundRun(runtime.lookAround, { sessionId: root }))
   ) {
     return
   }
   const db = runtime.getOrchestrationDb()
-  if (chatWorkerDispatches(failure.sessionId, db).length > 0) {
-    return
-  }
   const id = sideChatFailureAlertId(root, failure)
-  if (inFlightAlerts.has(id) || db.getMessageById(id)) {
-    return
-  }
   const host = getStructuredAgentSessionHost()
-  if (!host) {
+  if (
+    !host ||
+    chatWorkerDispatches(failure.sessionId, db).length > 0 ||
+    inFlightAlerts.has(id) ||
+    db.getMessageById(id)
+  ) {
     return
   }
   inFlightAlerts.add(id)
@@ -254,7 +247,10 @@ export async function alertBotSideChatFailure(
     if (!latestBot) {
       return
     }
-    const sendInHome = async (home: string): Promise<string | null> => {
+    const sendInHome = async (
+      target: ReturnType<typeof botHomeOfChat>,
+      home: string
+    ): Promise<string | null> => {
       if (
         (await host.readUsageLimitContinue(failure.sessionId))?.state === 'scheduled' ||
         !(await isEligibleLatestFailure(runtime, host, failure))
@@ -264,6 +260,9 @@ export async function alertBotSideChatFailure(
       const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
       if (!liveBot) {
         return null
+      }
+      if (!botHomeOpenable(liveBot, target)) {
+        throw new Error('bot_not_shared')
       }
       const homeSessionId = botChatTakingMailNow(runtime, liveBot, home)?.sessionId ?? home
       if (
@@ -294,7 +293,7 @@ export async function alertBotSideChatFailure(
     // Hold the Home lock through freshness recheck and insert so a Home reset cannot retire it mid-flight.
     const runInHome = async (target: ReturnType<typeof botHomeOfChat>): Promise<string | null> => {
       try {
-        return await chats.withChat(currentBot.id, target, sendInHome)
+        return await chats.withChat(currentBot.id, target, (home) => sendInHome(target, home))
       } catch (error) {
         if (error instanceof Error && error.message === 'bot_not_found') {
           return null
