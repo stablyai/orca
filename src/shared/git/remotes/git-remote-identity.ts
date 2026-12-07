@@ -1,3 +1,4 @@
+import { isAzureDevOpsOrganizationName } from './azure-devops-organization-name'
 import { isUnresolvedSshHostAlias } from './git-remote-host-alias'
 
 export type GitRemoteIdentity = {
@@ -58,6 +59,34 @@ function normalizeRemoteHost(host: string): string {
   return host.trim().toLowerCase()
 }
 
+/** Azure SSH clone URLs use a different host and a v3 path than the HTTPS remote of the same repo. */
+function canonicalAzureSshRemoteKey(host: string, path: string): string | null {
+  if (host !== 'ssh.dev.azure.com' && host !== 'vs-ssh.visualstudio.com') {
+    return null
+  }
+  const parts = path.split('/')
+  if (parts.length !== 4 || parts[0]?.toLowerCase() !== 'v3') {
+    return null
+  }
+  const organization = parts[1]
+  const project = parts[2]
+  const repository = parts[3]
+  if (!organization || !project || !repository) {
+    return null
+  }
+  if (host === 'ssh.dev.azure.com') {
+    return `dev.azure.com/${organization}/${project}/_git/${repository}`
+  }
+  if (!isAzureDevOpsOrganizationName(organization)) {
+    return null
+  }
+  return `${organization.toLowerCase()}.visualstudio.com/${project}/_git/${repository}`
+}
+
+function canonicalRemoteKey(host: string, path: string): string {
+  return canonicalAzureSshRemoteKey(host, path) ?? `${host}/${path}`
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
@@ -75,14 +104,14 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
   if (scpMatch) {
     const host = normalizeRemoteHost(scpMatch[2] ?? '')
     const path = normalizeRemotePath(scpMatch[3] ?? '')
-    return host && path ? `${host}/${path}` : null
+    return host && path ? canonicalRemoteKey(host, path) : null
   }
 
   try {
     const parsed = new URL(trimmed)
     const host = normalizeRemoteHost(parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
-    return host && path ? `${host}/${path}` : null
+    return host && path ? canonicalRemoteKey(host, path) : null
   } catch {
     return null
   }

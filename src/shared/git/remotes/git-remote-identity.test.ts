@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { deriveGitRemoteIdentity, normalizeGitRemoteUrl } from './git-remote-identity'
+
+const azureHttpsKey = 'dev.azure.com/myorg/Proj/_git/Repo'
+const visualStudioHttpsKey = 'myorg.visualstudio.com/Proj/_git/Repo'
+
+describe('normalizeGitRemoteUrl', () => {
+  it('maps Azure DevOps SSH and HTTPS clone URLs of one repo onto the HTTPS key', () => {
+    expect(normalizeGitRemoteUrl('https://myorg@dev.azure.com/myorg/Proj/_git/Repo')).toBe(
+      azureHttpsKey
+    )
+    expect(normalizeGitRemoteUrl('git@ssh.dev.azure.com:v3/myorg/Proj/Repo')).toBe(azureHttpsKey)
+    expect(normalizeGitRemoteUrl('ssh://git@ssh.dev.azure.com/v3/myorg/Proj/Repo')).toBe(
+      azureHttpsKey
+    )
+    expect(normalizeGitRemoteUrl('git@ssh.dev.azure.com:v3/myorg/Proj/Repo.git')).toBe(
+      azureHttpsKey
+    )
+  })
+
+  it("maps vs-ssh.visualstudio.com onto that org's HTTPS key", () => {
+    expect(normalizeGitRemoteUrl('git@vs-ssh.visualstudio.com:v3/myorg/Proj/Repo')).toBe(
+      visualStudioHttpsKey
+    )
+    expect(normalizeGitRemoteUrl('https://myorg.visualstudio.com/Proj/_git/Repo')).toBe(
+      visualStudioHttpsKey
+    )
+  })
+
+  it('leaves a non-v3 Azure SSH path, a GitHub remote, and a Windows drive path as they are', () => {
+    expect(normalizeGitRemoteUrl('git@ssh.dev.azure.com:v3/myorg/Proj/Repo/extra')).toBe(
+      'ssh.dev.azure.com/v3/myorg/Proj/Repo/extra'
+    )
+    expect(normalizeGitRemoteUrl('git@vs-ssh.visualstudio.com:v3/-bad/Proj/Repo')).toBe(
+      'vs-ssh.visualstudio.com/v3/-bad/Proj/Repo'
+    )
+    expect(normalizeGitRemoteUrl('git@github.com:org/repo.git')).toBe('github.com/org/repo')
+    expect(normalizeGitRemoteUrl('https://github.com/org/repo.git')).toBe('github.com/org/repo')
+    expect(normalizeGitRemoteUrl('C:\\repo')).toBeNull()
+  })
+})
+
+describe('deriveGitRemoteIdentity', () => {
+  it('records the Azure HTTPS key for an SSH origin fetch line', () => {
+    expect(
+      deriveGitRemoteIdentity('origin\tgit@ssh.dev.azure.com:v3/myorg/Proj/Repo (fetch)\n')
+    ).toEqual({
+      canonicalKey: azureHttpsKey,
+      remoteName: 'origin',
+      remoteUrl: 'git@ssh.dev.azure.com:v3/myorg/Proj/Repo'
+    })
+  })
+})
