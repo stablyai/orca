@@ -23,7 +23,7 @@ const MIN_LIST_SIZE_FOR_BATCH_MERGE = 64
 const EMPTY_ARCHIVED_SET: ReadonlySet<string> = new Set()
 
 export type IncrementalStampSortState = {
-  readonly worktreesByRepo: WorktreesByRepo
+  readonly rowsByRepo: WorktreesByRepo
   readonly sortBy: SortBy
   readonly repoMap: RepoDisplayNameMap
   readonly sortedWorktrees: Worktree[]
@@ -96,7 +96,7 @@ function fullStampSort(
   }
   sortedWorktrees.sort(buildStampSortComparator(sortBy, repoMap))
   return {
-    worktreesByRepo,
+    rowsByRepo: worktreesByRepo,
     sortBy,
     repoMap,
     sortedWorktrees,
@@ -193,13 +193,13 @@ export function advanceIncrementalStampSort(
     return fullStampSort(worktreesByRepo, sortBy, repoMap)
   }
 
-  if (prev.worktreesByRepo === worktreesByRepo) {
+  if (prev.rowsByRepo === worktreesByRepo) {
     return prev.repoMap === repoMap ? prev : { ...prev, repoMap }
   }
 
   const delta = collectSortDelta(prev, worktreesByRepo)
   if (delta.kind === 'no-change') {
-    return { ...prev, worktreesByRepo, repoMap, repoKeyCount: delta.nextRepoKeyCount }
+    return { ...prev, rowsByRepo: worktreesByRepo, repoMap, repoKeyCount: delta.nextRepoKeyCount }
   }
   if (delta.kind === 'fallback') {
     return fullStampSort(worktreesByRepo, sortBy, repoMap)
@@ -215,7 +215,7 @@ export function advanceIncrementalStampSort(
   if (totalLiveChanges === 0) {
     return {
       ...prev,
-      worktreesByRepo,
+      rowsByRepo: worktreesByRepo,
       repoMap,
       archivedIdentities: nextArchivedIdentities,
       repoKeyCount: delta.nextRepoKeyCount
@@ -234,7 +234,7 @@ export function advanceIncrementalStampSort(
     }
     return {
       ...prev,
-      worktreesByRepo,
+      rowsByRepo: worktreesByRepo,
       repoMap,
       sortedWorktrees: relocated.sortedWorktrees,
       sortedIds: relocated.sortedIds,
@@ -266,7 +266,7 @@ export function advanceIncrementalStampSort(
   if (toInsert.length === 0) {
     return {
       ...prev,
-      worktreesByRepo,
+      rowsByRepo: worktreesByRepo,
       repoMap,
       sortedWorktrees: baseWorktrees,
       sortedIds: baseIds,
@@ -306,7 +306,7 @@ export function advanceIncrementalStampSort(
   }
   return {
     ...prev,
-    worktreesByRepo,
+    rowsByRepo: worktreesByRepo,
     repoMap,
     sortedWorktrees: nextSortedWorktrees,
     sortedIds: nextSortedIds,

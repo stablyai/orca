@@ -176,23 +176,13 @@ describe('advanceIncrementalStampSort', () => {
       ['r1', { ...r1, badgeColor: '#fff' }],
       ['r2', r2]
     ])
-    const byRepo1 = advanceIncrementalStampSort(
-      byRepo0,
-      byRepo0.worktreesByRepo,
-      'repo',
-      sameNamesMap
-    )
+    const byRepo1 = advanceIncrementalStampSort(byRepo0, byRepo0.rowsByRepo, 'repo', sameNamesMap)
     expect(byRepo1.sortedIds).toBe(byRepo0.sortedIds)
     const renamedMap = new Map([
       ['r1', { ...r1, displayName: 'ZzTop' }],
       ['r2', r2]
     ])
-    const byRepo2 = advanceIncrementalStampSort(
-      byRepo1,
-      byRepo1.worktreesByRepo,
-      'repo',
-      renamedMap
-    )
+    const byRepo2 = advanceIncrementalStampSort(byRepo1, byRepo1.rowsByRepo, 'repo', renamedMap)
     expect(byRepo2.sortedIds).toEqual(['local|w2', 'local|shared'])
   })
 

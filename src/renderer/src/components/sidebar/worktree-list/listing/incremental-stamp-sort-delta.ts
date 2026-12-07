@@ -191,7 +191,7 @@ function indexRepoBuckets(
 
 export function collectSortDelta(
   prev: {
-    readonly worktreesByRepo: WorktreesByRepo
+    readonly rowsByRepo: WorktreesByRepo
     readonly sortBy: SortBy
     readonly sortedIds: readonly string[]
     readonly archivedIdentities: ReadonlySet<string>
@@ -199,7 +199,7 @@ export function collectSortDelta(
   },
   nextByRepo: WorktreesByRepo
 ): SortDeltaResult {
-  const prevByRepo = prev.worktreesByRepo
+  const prevByRepo = prev.rowsByRepo
   const changedRepoIds: string[] = []
   let nextRepoKeyCount = 0
   let matchedPrevKeys = 0

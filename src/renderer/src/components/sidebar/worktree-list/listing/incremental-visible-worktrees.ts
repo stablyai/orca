@@ -10,7 +10,7 @@ import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
-  readonly worktreesByRepo: Record<string, Worktree[]>
+  readonly rowsByRepo: Record<string, Worktree[]>
   readonly sortedIds: readonly string[]
   readonly options: VisibleWorktreeOptions
   readonly hiddenVmCheckouts: PendingVmCheckoutIndex
@@ -218,7 +218,7 @@ function fullComputeVisibleWorktrees(
     hiddenVmCheckouts
   )
   return {
-    worktreesByRepo,
+    rowsByRepo: worktreesByRepo,
     sortedIds,
     options,
     hiddenVmCheckouts,
@@ -268,7 +268,7 @@ export function advanceIncrementalVisibleWorktrees(
   const checkBranchAndHead =
     options.hideDefaultBranchWorkspace || options.hideDetachedHeadWorkspaces
   const replacements = collectVisibilitySafeReplacements(
-    prev.worktreesByRepo,
+    prev.rowsByRepo,
     prev.repoKeyCount,
     worktreesByRepo,
     checkBranchAndHead
@@ -280,7 +280,7 @@ export function advanceIncrementalVisibleWorktrees(
   if (prev.sortedIds === sortedIds) {
     return {
       ...prev,
-      worktreesByRepo,
+      rowsByRepo: worktreesByRepo,
       sortedIds,
       options,
       hiddenVmCheckouts,
@@ -300,7 +300,7 @@ export function advanceIncrementalVisibleWorktrees(
     if (visibleWorktrees !== null) {
       return {
         ...prev,
-        worktreesByRepo,
+        rowsByRepo: worktreesByRepo,
         sortedIds,
         options,
         hiddenVmCheckouts,
