@@ -90,7 +90,7 @@ export const POINT_CONT_OPERATIONS = [
     boundary: { beforeFence: 10, excludeSubmission: 'msg-sub-2', checkHistoryOnly: true }
   }),
   pt('continuation-context', {
-    boundary: { beforeFence: 10, excludeSubmission: 'msg-sub-2', checkConsumedAfterSequence: 5 }
+    boundary: { beforeFence: 10, excludeSubmission: 'msg-sub-2', checkConsumedAtOrAfterFence: 9 }
   }),
   pt('continuation-excerpts', {
     epoch: 'epoch-a',

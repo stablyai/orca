@@ -34,7 +34,6 @@ const JSON_PREFIX_BYTES: usize = 1 + EXCERPT_EDGE_CHARS * 6;
 const MAX_STORED_OUTPUT_EXCERPT_BLOB_BYTES: usize = 2 * 1024 * 1024;
 const MAX_STORED_OUTPUT_EXCERPT_TOTAL_BLOB_BYTES: usize = 2 * 1024 * 1024;
 const HISTORY_CHECK_FALLBACK_SCAN_LIMIT: i64 = 64;
-const CONSUMED_CHECK_LIMIT: i64 = 16;
 
 const TEXT_WHITESPACE: &str = "\t\n\x0b\x0c\r \u{00a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
 
@@ -528,7 +527,7 @@ fn read_continuation_context(
             }
         }));
     }
-    if let Some(check_seq) = boundary.and_then(|b| b["checkConsumedAfterSequence"].as_i64()) {
+    if let Some(min_fence) = boundary.and_then(|b| b["checkConsumedAtOrAfterFence"].as_i64()) {
         let b = boundary.unwrap();
         let before_fence = req_i64(b, "beforeFence")?;
         let exclude_sub = req_str(b, "excludeSubmission")?;
@@ -536,7 +535,7 @@ fn read_continuation_context(
             conn,
             session,
             epoch,
-            check_seq,
+            min_fence,
             before_fence,
             &submission_key(exclude_sub),
         )?;
@@ -712,66 +711,68 @@ fn has_conversation_history_since_clear(
     Ok(false)
 }
 
-fn is_prompt_command_text(body: &Value) -> bool {
-    if body["kind"].as_str() != Some("message") || body["role"].as_str() != Some("user") {
-        return false;
-    }
-    let Some(blocks) = body["blocks"].as_array() else {
-        return false;
-    };
-    let text: String = blocks
-        .iter()
-        .filter(|b| b["type"].as_str() == Some("text"))
-        .filter_map(|b| b["text"].as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let trimmed = text.trim();
-    matches!(trimmed, "/stop" | "/clear" | "/compact") || trimmed.starts_with("/compact ")
+fn is_prompt_command(body: &Value) -> bool {
+    body.get("command").is_some()
+        || body.get("sentAs").is_some()
+        || body["blocks"]
+            .as_array()
+            .and_then(|blocks| {
+                blocks
+                    .iter()
+                    .filter(|block| block["type"] == "text")
+                    .filter_map(|block| block["text"].as_str())
+                    .find(|text| !text.is_empty())
+            })
+            .is_some_and(|text| text.starts_with('/'))
 }
 
 fn has_accepted_ordinary_submission_after(
     conn: &Connection,
     session: &str,
     epoch: &str,
-    min_sequence: i64,
+    min_fence: i64,
     before_fence: i64,
     exclude_item_id: &str,
 ) -> Result<bool, ReadError> {
     let mut stmt = conn.prepare_cached(
-        "SELECT item_id, admission_body_json FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
+        "SELECT item_id FROM journal_submission_attempts INDEXED BY journal_submission_acceptance
          WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
-           AND accepted_sequence IS NOT NULL AND accepted_sequence>? AND dispatch_fence<? AND item_id<>?
-         ORDER BY accepted_sequence DESC LIMIT ?",
+           AND accepted_sequence IS NOT NULL AND item_id<>?
+           AND COALESCE(handover_fence, dispatch_fence)>=?
+           AND COALESCE(handover_fence, dispatch_fence)<?
+         ORDER BY accepted_sequence DESC",
     )?;
     let mut rows = stmt.query(params![
         session,
         epoch,
-        min_sequence,
-        before_fence,
         exclude_item_id,
-        CONSUMED_CHECK_LIMIT
+        min_fence,
+        before_fence
     ])?;
+    let mut attempt_stmt = conn.prepare_cached(
+        "SELECT admission_body_json FROM journal_submission_attempts
+         WHERE session_id=? AND epoch=? AND item_id=? AND current=1 LIMIT 1",
+    )?;
     let mut body_stmt = conn.prepare_cached(
         "SELECT json_extract(payload_json, '$.body') FROM journal_items
          WHERE session_id=? AND epoch=? AND item_id=? LIMIT 1",
     )?;
     while let Some(row) = rows.next()? {
         let item_id = row.get::<_, String>(0)?;
-        let raw_body: Option<String> = match row.get::<_, Option<String>>(1)? {
-            Some(s) => Some(s),
+        let current: Option<String> = attempt_stmt
+            .query_row(params![session, epoch, item_id], |r| r.get(0))
+            .optional()?
+            .flatten();
+        let raw_body = match current {
+            Some(body) => Some(body),
             None => body_stmt
-                .query_row(params![session, epoch, item_id], |r| {
-                    r.get::<_, Option<String>>(0)
-                })
+                .query_row(params![session, epoch, item_id], |r| r.get(0))
                 .optional()?
                 .flatten(),
         };
         if let Some(raw) = raw_body {
             if let Ok(body) = serde_json::from_str::<Value>(&raw) {
-                if body["kind"].as_str() == Some("message")
-                    && body.get("command").is_none()
-                    && !is_prompt_command_text(&body)
-                {
+                if body["kind"].as_str() == Some("message") && !is_prompt_command(&body) {
                     return Ok(true);
                 }
             }
