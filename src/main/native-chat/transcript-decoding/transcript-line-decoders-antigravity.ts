@@ -7,13 +7,9 @@ import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 /** One agy transcript step as chat history: the person's request or the model's reply text.
  *  Tool steps, system notices and checkpoints stay in agy's own conversation, which the chat
  *  resumes, so only the conversation's words are shown. */
-export function decodeAntigravityTranscriptLine(
-  line: string
+export function decodeAntigravityTranscriptRecord(
+  record: Record<string, unknown>
 ): { recordId: string; message: NativeChatMessage } | null {
-  const record = parseJsonObject(line)
-  if (!record) {
-    return null
-  }
   // Some agy builds write the step index as a string.
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
@@ -58,4 +54,11 @@ export function decodeAntigravityTranscriptLine(
     }
   }
   return null
+}
+
+export function decodeAntigravityTranscriptLine(
+  line: string
+): { recordId: string; message: NativeChatMessage } | null {
+  const record = parseJsonObject(line)
+  return record ? decodeAntigravityTranscriptRecord(record) : null
 }

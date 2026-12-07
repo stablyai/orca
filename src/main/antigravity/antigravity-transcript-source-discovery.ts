@@ -1,5 +1,6 @@
 // Discovers and validates agy transcript sources (monolithic and chunked) with hard bounds.
 
+import type { Stats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
@@ -73,6 +74,12 @@ async function listChunkNames(
   return names.sort(compareAntigravityChunkFileNames)
 }
 
+export function formatAntigravityFileStamp(
+  info: Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs' | 'ino'>
+): string {
+  return `${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`
+}
+
 async function computeFilesStamp(
   files: readonly string[],
   signal: AbortSignal
@@ -83,7 +90,7 @@ async function computeFilesStamp(
     if (!info?.isFile()) {
       return null
     }
-    parts.push(`${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`)
+    parts.push(formatAntigravityFileStamp(info))
   }
   return parts.join('|')
 }
