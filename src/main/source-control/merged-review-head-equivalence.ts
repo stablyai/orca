@@ -101,7 +101,8 @@ export async function mergedReviewHeadIsEquivalent(args: {
   }
 }
 
-const TRUE_CONFIG_VALUE = /^(?:true|yes|on|1)$/i
+// Plain false spellings only; anything else (2, a bare key, 00, a typo) counts as enabled.
+const FALSE_CONFIG_VALUE = /^(?:false|no|off|0|)$/i
 
 /**
  * merge-tree runs configured merge drivers (arbitrary commands that can read the working tree) and,
@@ -115,11 +116,15 @@ async function mergeTreeRunsOnlyBuiltInMerges(
     return stdout.split('\0').every((entry) => {
       const newline = entry.indexOf('\n')
       const key = (newline === -1 ? entry : entry.slice(0, newline)).toLowerCase()
-      const value = newline === -1 ? 'true' : entry.slice(newline + 1)
+      const value = newline === -1 ? null : entry.slice(newline + 1)
       if (key === 'merge.renormalize') {
-        return !TRUE_CONFIG_VALUE.test(value.trim())
+        return value !== null && FALSE_CONFIG_VALUE.test(value)
       }
-      return !(key.startsWith('merge.') && key.endsWith('.driver'))
+      // Any driver entry, whatever its value, can name a command.
+      if (key.startsWith('merge.') && key.endsWith('.driver')) {
+        return false
+      }
+      return true
     })
   } catch {
     return false

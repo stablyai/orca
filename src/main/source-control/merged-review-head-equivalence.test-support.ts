@@ -66,3 +66,19 @@ export async function configureWorkingTreeMergeDriver(
   await writeFile(join(repo.root, '.git', 'info', 'attributes'), '* merge=worktree-copy\n')
   repo.git(['config', 'merge.worktree-copy.driver', `cat '${source}' > %A`])
 }
+
+/** merge.renormalize set to the given value, with a clean filter that ignores its input. */
+export async function configureRenormalizingCleanFilter(
+  repo: ReviewFixtureRepo,
+  content: string,
+  renormalize: string
+): Promise<void> {
+  const source = join(repo.root, 'filter-source.txt')
+  await writeFile(source, content)
+  await writeFile(
+    join(repo.root, '.git', 'info', 'attributes'),
+    'feature.txt filter=worktree-copy\n'
+  )
+  repo.git(['config', 'filter.worktree-copy.clean', `cat '${source}'`])
+  repo.git(['config', 'merge.renormalize', renormalize])
+}

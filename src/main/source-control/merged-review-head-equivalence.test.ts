@@ -6,6 +6,7 @@ import * as gitRunner from '../git/command-runner/git-exec-file'
 import { getLocalGitCapabilityCache } from '../git/command-runner/host-routing/git-capability-state'
 import { mergedReviewHeadIsEquivalent } from './merged-review-head-equivalence'
 import {
+  configureRenormalizingCleanFilter,
   configureWorkingTreeMergeDriver,
   createReviewFixtureRepo,
   squashMergedReviewOnNewerBase,
@@ -90,6 +91,20 @@ describe('mergedReviewHeadIsEquivalent', () => {
 
     await expect(isEquivalent(head, reviewHead)).resolves.toBe(false)
   })
+
+  it.each(['2', 'true'])(
+    'never lets a renormalizing clean filter fake the local tree (merge.renormalize=%j)',
+    async (renormalize) => {
+      const { head, reviewHead } = await squashMergedReviewOnNewerBase(
+        repo,
+        { 'feature.txt': 'unpublished\n' },
+        { 'feature.txt': 'main\n' }
+      )
+      await configureRenormalizingCleanFilter(repo, 'unpublished\n', renormalize)
+
+      await expect(isEquivalent(head, reviewHead)).resolves.toBe(false)
+    }
+  )
 
   it('still proves an exact rebase without merge-tree when a merge driver is configured', async () => {
     const { head, reviewHead } = await squashMergedReviewOnNewerBase(repo, {
