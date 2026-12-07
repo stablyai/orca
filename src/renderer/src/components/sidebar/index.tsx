@@ -28,6 +28,7 @@ import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-w
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -51,6 +52,8 @@ import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-lis
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
+
+const BotDashboardSidebarHost = lazyWithRetry(() => import('../bots/dashboard/BotDashboardDrawer'))
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -84,6 +87,7 @@ function Sidebar({
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  const botDashboardDrawerOpen = useAppStoreKey('botDashboardDrawerOpen')
   const agentReadFilter = useAppStoreKey('agentsReadFilter')
   const agentGroupBy = useAppStoreKey('agentsGroupBy')
   const [agentQuery, setAgentQuery] = React.useState('')
@@ -122,15 +126,16 @@ function Sidebar({
 
   const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
 
-  const drawerCoversSeam =
-    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
-
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const sections = useSidebarSectionLayout({
     settings,
     popoutWindow: setScoped,
     showingAgents: sidebarBody === 'agents'
   })
+  const drawerCoversSeam =
+    workspaceBoardRenderedOpen ||
+    (showAgentDashboard && agentDashboardDrawerOpen) ||
+    (sections.bots.shown && botDashboardDrawerOpen)
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -380,6 +385,17 @@ function Sidebar({
           leftSidebarStyle={leftSidebarStyle}
           statusBarVisible={statusBarVisible}
         />
+      ) : null}
+      {sections.bots.shown ? (
+        <React.Suspense fallback={null}>
+          <BotDashboardSidebarHost
+            sidebarOpen={sidebarOpen}
+            workspaceBoardOpen={workspaceBoardOpen}
+            closeWorkspaceBoard={closeWorkspaceBoard}
+            leftSidebarStyle={leftSidebarStyle}
+            statusBarVisible={statusBarVisible}
+          />
+        </React.Suspense>
       ) : null}
     </TooltipProvider>
   )
