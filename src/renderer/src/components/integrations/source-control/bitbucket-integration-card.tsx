@@ -17,7 +17,8 @@ import {
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import {
   usePreflightCardStatuses,
-  type PreflightCardStatuses
+  type PreflightCardStatuses,
+  type ReviewProviderCardProps
 } from './source-control-preflight-card-status'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { BitbucketCredentialsDialog } from './bitbucket-credentials-dialog'
@@ -38,12 +39,11 @@ const API_TOKEN_DOCS_URL = 'https://support.atlassian.com/bitbucket-cloud/docs/u
 const DEFAULT_API_BASE_URL = 'https://api.bitbucket.org/2.0'
 
 export function BitbucketIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
-  const card = usePreflightCardStatuses('bitbucket', hostScope)
-  if (hostScope && (!card.usesStore || hostScope.explicitlyPicked)) {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
+  const card = usePreflightCardStatuses('bitbucket', pickedPreflight)
+  if (hostScope?.target.kind === 'environment') {
     return <PickedBitbucketIntegrationCard card={card} hostScope={hostScope} />
   }
   const target = card.host?.target ?? null
@@ -186,7 +186,7 @@ function BitbucketHostIntegrationCard({
     ),
     hostScope
   )
-  const { statuses, unavailable, refresh } = card
+  const { statuses, unavailable, refresh, refreshAfterWrite = refresh } = card
   const status =
     unavailable || unreachableNote
       ? 'unavailable'
@@ -247,7 +247,7 @@ function BitbucketHostIntegrationCard({
       if (mountedRef.current) {
         setDisconnecting(false)
         if (connect) {
-          refresh()
+          refreshAfterWrite()
         } else {
           reloadCardState()
         }
@@ -318,6 +318,7 @@ function BitbucketHostIntegrationCard({
               )}
               scope={accountScope}
               className={accountScopeRowClass}
+              followsHostPicker={hostScope !== undefined}
             />
           ) : null}
           {connected ? (
@@ -354,7 +355,7 @@ function BitbucketHostIntegrationCard({
             </div>
           ) : null}
           {disconnectError ? <p className="text-xs text-destructive">{disconnectError}</p> : null}
-          {connectionLoadFailed ? (
+          {connectionLoadFailed && !writeBlockedNote ? (
             <p role="alert" className="text-xs text-destructive">
               {connectionLoadError}
             </p>
@@ -404,7 +405,7 @@ function BitbucketHostIntegrationCard({
           environmentManaged={envManaged}
           target={target}
           connect={connect}
-          onConnected={connect ? refresh : reloadCardState}
+          onConnected={connect ? refreshAfterWrite : reloadCardState}
         />
       ) : null}
     </IntegrationCardShell>

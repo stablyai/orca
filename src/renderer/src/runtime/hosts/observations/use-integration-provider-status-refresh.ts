@@ -7,12 +7,13 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
-import { useStorePreflightForHost } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 
-export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScope): void {
-  const usesStorePreflight = useStorePreflightForHost(hostScope)
+export function useIntegrationProviderStatusRefresh(
+  hostScope?: SettingsHostScope,
+  usesStorePreflight = true
+): void {
   const settings = useAppStore((s) => s.settings)
   const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
   const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)

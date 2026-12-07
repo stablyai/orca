@@ -15,6 +15,7 @@ import type { HostIntegrationAdapter } from '../task-trackers/use-host-integrati
 
 const failedResult = (error: string) => ({ ok: false as const, error })
 const unusedWrite = async () => failedResult('Operation not supported')
+const PREFLIGHT_TIMEOUT_MS = 15_000
 
 export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   PreflightStatus | null,
@@ -23,10 +24,16 @@ export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   never,
   never
 > = {
+  refreshOnReconnect: true,
   notConnected: null,
   readStatus: async (target, signal, fresh = false) =>
     target.kind === 'environment'
-      ? callRuntimeRpc<PreflightStatus>(target, 'preflight.check', { force: fresh }, { signal })
+      ? callRuntimeRpc<PreflightStatus>(
+          target,
+          'preflight.check',
+          { force: fresh },
+          { signal, timeoutMs: PREFLIGHT_TIMEOUT_MS }
+        )
       : window.api.preflight.check({ force: fresh }),
   connect: unusedWrite,
   test: unusedWrite,
@@ -52,10 +59,11 @@ export const BITBUCKET_ADAPTER: HostIntegrationAdapter<
   void
 > = {
   integration: 'bitbucket',
+  refreshOnReconnect: true,
   notConnected: null,
-  readStatus: async (target) => {
+  readStatus: async (target, signal) => {
     try {
-      return await bitbucketCredentialStatus(target)
+      return await bitbucketCredentialStatus(target, signal)
     } catch (error) {
       if (error instanceof BitbucketCredentialsHostOutdatedError) {
         return error

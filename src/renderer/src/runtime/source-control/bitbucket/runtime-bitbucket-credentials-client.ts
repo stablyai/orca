@@ -32,13 +32,15 @@ async function callHost<TResult>(
   method: string,
   params: unknown,
   timeoutMs: number,
-  pin?: IntegrationHostWritePin
+  options?: Partial<IntegrationHostWritePin> & { signal?: AbortSignal }
 ): Promise<TResult> {
   // Why never local on refusal: the credential belongs to the server whose preflight reads it.
   if (
     !(await runtimeEnvironmentSupportsCapability(
       environmentId,
-      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+      undefined,
+      options?.signal
     ))
   ) {
     throw new BitbucketCredentialsHostOutdatedError()
@@ -46,7 +48,7 @@ async function callHost<TResult>(
   try {
     return await callRuntimeRpc<TResult>({ kind: 'environment', environmentId }, method, params, {
       timeoutMs,
-      ...pin
+      ...options
     })
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
@@ -57,10 +59,11 @@ async function callHost<TResult>(
 }
 
 export function bitbucketCredentialStatus(
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  signal?: AbortSignal
 ): Promise<BitbucketConnectionStatus> {
   return target.kind === 'environment'
-    ? callHost(target.environmentId, 'bitbucket.status', undefined, STATUS_TIMEOUT_MS)
+    ? callHost(target.environmentId, 'bitbucket.status', undefined, STATUS_TIMEOUT_MS, { signal })
     : window.api.bitbucket.status()
 }
 

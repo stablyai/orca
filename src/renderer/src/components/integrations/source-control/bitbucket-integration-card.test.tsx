@@ -1,14 +1,6 @@
 // @vitest-environment happy-dom
 
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor
-} from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -17,12 +9,17 @@ import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-prefli
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import { IntegrationsPane } from '../../settings/integrations/IntegrationsPane'
 import { BitbucketIntegrationCard } from './bitbucket-integration-card'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 
 const { call } = vi.hoisted(() => ({
   call: vi.fn<
-    (target: unknown, method: string, params?: unknown, options?: unknown) => Promise<unknown>
+    (
+      target: unknown,
+      method: string,
+      params?: unknown,
+      options?: { signal?: AbortSignal }
+    ) => Promise<unknown>
   >()
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: call }))
@@ -33,8 +30,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
 const environmentId = 'review-host'
 const scope: SettingsHostScope = {
   target: { kind: 'environment', environmentId },
-  available: true,
-  explicitlyPicked: true
+  available: true
 }
 
 function seedStore(usePairedHost: boolean): void {
@@ -69,13 +65,55 @@ afterEach(() => {
   call.mockReset()
 })
 
-it('does not use the store answer while the picked host is unreachable', async () => {
+it('shares one picked-host preflight and retries the pane without showing store data', async () => {
   seedStore(false)
-  call.mockRejectedValue(new Error('offline'))
-  const { result } = renderHook(() => usePreflightCardStatuses('gh', scope))
-  await waitFor(() => expect(result.current.unavailable).toBe(true))
-  expect(result.current.host?.target).toEqual(scope.target)
-  expect(result.current.statuses.ghStatus).toBe('checking')
+  let reachable = false
+  call.mockImplementation(async (_, method) => {
+    if (method === 'preflight.check') {
+      if (!reachable) {
+        throw new Error('offline')
+      }
+      return {
+        git: { installed: true },
+        gh: { installed: false, authenticated: false },
+        glab: { installed: true, authenticated: true },
+        bitbucket: { configured: true, authenticated: true, account: 'picked-account' }
+      }
+    }
+    if (method === 'settings.get') {
+      return { settings: { hostSettingWrites: ['bitbucket'] } }
+    }
+    return { configured: false, connected: false, source: 'none' }
+  })
+  const { unmount } = render(
+    <TooltipProvider>
+      <IntegrationsPane hostScope={scope} />
+    </TooltipProvider>
+  )
+  const providerRead = () => call.mock.calls.filter(([, method]) => method === 'preflight.check')
+  await waitFor(() =>
+    expect(screen.getAllByText(/Couldn't read review provider status/)).toHaveLength(5)
+  )
+  expect(screen.queryByText(/store-account/)).toBeNull()
+  expect(providerRead()).toEqual([
+    [
+      scope.target,
+      'preflight.check',
+      { force: false },
+      { signal: expect.any(AbortSignal), timeoutMs: 15_000 }
+    ]
+  ])
+
+  reachable = true
+  const gitHub = document.getElementById('integrations-github')!
+  fireEvent.click(within(gitHub).getByRole('button', { name: 'Re-check' }))
+  await screen.findByText('picked-account · Pull requests and build statuses')
+  expect(screen.queryByText(/Couldn't read review provider status/)).toBeNull()
+  expect(providerRead()).toHaveLength(2)
+  expect(providerRead()[1]?.[2]).toEqual({ force: true })
+  const signal = providerRead()[1]?.[3]?.signal
+  unmount()
+  expect(signal?.aborted).toBe(true)
 })
 
 it('uses same-host store preflight status while gating Bitbucket writes on the picked pairing', async () => {

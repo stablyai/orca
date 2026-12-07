@@ -11,7 +11,10 @@ import {
   useIntegrationSubordinateRowClass
 } from '../presentation/integration-card-presentation'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
 import { usePreflightHostScope } from './preflight-host-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
@@ -81,6 +84,7 @@ function ProviderAccountScopeDetails({
         )}
         scope={accountScope}
         className={subordinateRowClass}
+        followsHostPicker={hostScope !== undefined}
       />
       {children}
     </IntegrationCardDetails>
@@ -88,14 +92,13 @@ function ProviderAccountScopeDetails({
 }
 
 export function GitHubIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
   const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
     'gh',
-    hostScope
+    pickedPreflight
   )
   const status = unavailable ? 'unavailable' : statuses.ghStatus
   const connected = status === 'connected'
@@ -212,14 +215,13 @@ export function GitHubIntegrationCard({
 }
 
 export function GitLabIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
   const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
     'glab',
-    hostScope
+    pickedPreflight
   )
   const status = unavailable ? 'unavailable' : statuses.glabStatus
   const connected = status === 'connected'

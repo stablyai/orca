@@ -5,7 +5,10 @@ import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
@@ -36,19 +39,19 @@ function TokenProviderScope({ hostScope }: { hostScope: SettingsHostScope }): Re
       )}
       scope={getIntegrationHostScope(hostScope.target, serverName, t)}
       className={className}
+      followsHostPicker
     />
   )
 }
 
 export function AzureDevOpsIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
   const { statuses, unavailable, unreachableNote, refresh } = usePreflightCardStatuses(
     'azureDevOps',
-    hostScope
+    pickedPreflight
   )
   const status = unavailable ? 'unavailable' : statuses.azureDevOpsStatus
   const configured = status === 'configured'
@@ -182,17 +185,17 @@ export function AzureDevOpsIntegrationCard({
 }
 
 export function GiteaIntegrationCard({
-  hostScope
-}: {
-  hostScope?: SettingsHostScope
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, unreachableNote, usesStore, refresh } = usePreflightCardStatuses(
+  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
     'gitea',
-    hostScope
+    pickedPreflight
   )
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
+  const ownsServerUrl = host?.target.kind === 'local'
 
   return (
     <IntegrationCardShell
@@ -233,10 +236,10 @@ export function GiteaIntegrationCard({
         t
       )}
     >
-      {configured && (hostScope || usesStore) ? (
+      {configured && (hostScope || ownsServerUrl) ? (
         <IntegrationCardDetails>
           {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
-          {usesStore ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          {ownsServerUrl ? <GiteaServerUrlForm onSaved={refresh} /> : null}
         </IntegrationCardDetails>
       ) : null}
       {status !== 'checking' && !configured ? (
@@ -253,7 +256,7 @@ export function GiteaIntegrationCard({
               <Trans
                 i18n={i18n}
                 defaults={
-                  !usesStore
+                  !ownsServerUrl
                     ? t(
                         'settings.integrations.gitea.configureOnHostMessage',
                         'Public repositories are detected from their git remote. For private repositories, set <tokenEnv>{{tokenEnv}}</tokenEnv> and <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> on the selected host.',
@@ -281,7 +284,9 @@ export function GiteaIntegrationCard({
               )
             )}
           </p>
-          {usesStore && status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          {ownsServerUrl && status !== 'unavailable' ? (
+            <GiteaServerUrlForm onSaved={refresh} />
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
@@ -56,36 +57,39 @@ export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses
   unavailable: boolean
   unreachableNote?: string | null
-  usesStore: boolean
   /** The host the shown status came from; null until a current answer exists. */
   host: PreflightStatusHost | null
   refresh: () => void
+  refreshAfterWrite?: () => void
 }
 
-export function usePreflightCardStatuses(
-  provider: PreflightRefreshProvider,
+export type ReviewProviderCardProps = {
   hostScope?: SettingsHostScope
-): PreflightCardStatuses {
+  pickedPreflight?: PreflightCardStatuses
+}
+
+export function usePickedPreflightCardStatuses(
+  hostScope?: SettingsHostScope
+): PreflightCardStatuses | undefined {
   const usesStore = useStorePreflightForHost(hostScope)
-  const store = useStorePreflightCardStatuses(provider)
   const picked = useHostIntegrationConnection(
     usesStore ? NO_PICKED_HOST : (hostScope ?? NO_PICKED_HOST),
     PREFLIGHT_ADAPTER
   )
   if (usesStore || !hostScope) {
-    return store
+    return undefined
   }
   return {
     statuses: getPreflightIntegrationStatuses(picked.status, new Set()),
     unavailable: picked.unreachableNote !== null,
     unreachableNote: picked.unreachableNote,
-    usesStore: false,
     host: { target: hostScope.target, followsWorkspace: false },
-    refresh: picked.recheck
+    refresh: () => picked.recheck(),
+    refreshAfterWrite: () => picked.recheck({ supersedePending: true })
   }
 }
 
-export function useStorePreflightForHost(hostScope?: SettingsHostScope): boolean {
+function useStorePreflightForHost(hostScope?: SettingsHostScope): boolean {
   return useAppStore(
     (s) =>
       !hostScope ||
@@ -97,19 +101,41 @@ export function useStorePreflightForHost(hostScope?: SettingsHostScope): boolean
   )
 }
 
-function useStorePreflightCardStatuses(provider: PreflightRefreshProvider): PreflightCardStatuses {
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const preflightStatusError = useAppStore((s) => s.preflightStatusError)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const preflightStatusHost = useAppStore((s) => s.preflightStatusHost)
-  const expectedPreflightContextKey = useAppStore((s) =>
-    localPreflightContextKey(getLocalPreflightContext(s))
+export function usePreflightCardStatuses(
+  provider: PreflightRefreshProvider,
+  pickedPreflight?: PreflightCardStatuses
+): PreflightCardStatuses {
+  const store = useAppStore(
+    useShallow((s) =>
+      pickedPreflight
+        ? null
+        : {
+            preflightStatus: s.preflightStatus,
+            preflightStatusChecked: s.preflightStatusChecked,
+            preflightStatusContextKey: s.preflightStatusContextKey,
+            preflightStatusError: s.preflightStatusError,
+            preflightStatusLoading: s.preflightStatusLoading,
+            refreshPreflightStatus: s.refreshPreflightStatus,
+            preflightStatusHost: s.preflightStatusHost,
+            expectedPreflightContextKey: localPreflightContextKey(getLocalPreflightContext(s))
+          }
+    )
   )
   const mountedRef = useMountedRef()
   const [refreshing, setRefreshing] = useState(false)
+  if (pickedPreflight) {
+    return pickedPreflight
+  }
+  const {
+    preflightStatus,
+    preflightStatusChecked,
+    preflightStatusContextKey,
+    preflightStatusError,
+    preflightStatusLoading,
+    refreshPreflightStatus,
+    preflightStatusHost,
+    expectedPreflightContextKey
+  } = store!
   const refreshingProviders: ReadonlySet<PreflightRefreshProvider> = refreshing
     ? new Set<PreflightRefreshProvider>([provider])
     : new Set<PreflightRefreshProvider>()
@@ -136,7 +162,6 @@ function useStorePreflightCardStatuses(provider: PreflightRefreshProvider): Pref
   return {
     statuses: getPreflightIntegrationStatuses(statusInput, refreshingProviders),
     unavailable,
-    usesStore: true,
     // Why not cleared while loading: a same-host Re-check must not remount the card mid-edit.
     host: preflightStatusChecked && preflightCurrent ? preflightStatusHost : null,
     refresh
