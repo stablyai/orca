@@ -1,8 +1,26 @@
 import { createServer, type Server, type Socket } from 'node:net'
-import type { DaemonServerLifecycleOptions } from './daemon-server-lifecycle-options'
+import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
+import type { DaemonFileLog } from '../observability/daemon-file-log'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 type PendingShutdownReply = { start: () => void }
+
+type DaemonServerLifecycleOptions = {
+  protocolVersion: number
+  initialAdoptionTimeoutMs: number
+  clock: {
+    setTimeout(callback: () => void, delayMs: number): unknown
+    clearTimeout(handle: unknown): void
+    now(): number
+  }
+  endpoint: DaemonEndpointLifecycle
+  log: DaemonFileLog
+  isIdle: () => boolean
+  disposeResources: () => Promise<void>
+  onIdleShutdown: () => void
+  onRpcShutdown: () => void
+  onShutdownRequested: () => void
+}
 
 export class DaemonServerLifecycle {
   private static readonly SHUTDOWN_REPLY_FLUSH_TIMEOUT_MS = 1_000
@@ -20,17 +38,6 @@ export class DaemonServerLifecycle {
 
   isAcceptingWork(): boolean {
     return this.state === 'running'
-  }
-
-  async settleResourceDisposals(resources: Promise<unknown>[]): Promise<void> {
-    const disposed = await Promise.allSettled(resources)
-    const failure = disposed.find((result) => result.status === 'rejected')
-    if (failure) {
-      const error: unknown = failure.reason
-      this.options.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
   }
 
   async start(handleConnection: (socket: Socket) => void): Promise<void> {
