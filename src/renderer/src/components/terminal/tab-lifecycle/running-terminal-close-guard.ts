@@ -118,6 +118,9 @@ export function guardRunningTerminalClose(params: {
       copyKind,
       ...(worktreeId ? { worktreeId } : {}),
       ...(canSleepInstead ? { canSleepInstead } : {}),
+      ...(copyKind === 'agent' && worktreeId !== undefined
+        ? { checkSleepOffer: () => checkSleepOffer(worktreeId, terminalTabId) }
+        : {}),
       onConfirm: onClose,
       onCancel
     })
@@ -127,6 +130,10 @@ export function guardRunningTerminalClose(params: {
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
     if (decided || checkingSleep) {
+      return
+    }
+    if (useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+      closeNow()
       return
     }
     const copyKind = resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds)
@@ -155,7 +162,7 @@ export function guardRunningTerminalClose(params: {
         const latest = useAppStore.getState()
         // The tab's terminals ended while the check ran: nothing is left to ask about, so finish
         // the close as a close with no running work would.
-        if (collectTabPtyIds(latest, terminalTabId).length === 0) {
+        if (collectTabPtyIds(latest, terminalTabId).every((id) => id === consentedPtyId)) {
           closeNow()
           return
         }

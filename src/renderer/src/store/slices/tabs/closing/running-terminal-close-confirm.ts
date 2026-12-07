@@ -10,6 +10,8 @@ export type RunningTerminalCloseConfirmRequest = {
   worktreeId?: string
   /** Sleeping this workspace keeps the busy agents resumable, so it is offered instead. */
   canSleepInstead?: boolean
+  /** Queued offers must be checked again when this request becomes visible. */
+  checkSleepOffer?: () => Promise<boolean>
   onConfirm: () => void
   onCancel?: () => void
 }
@@ -21,6 +23,7 @@ export type RunningTerminalCloseConfirmState = {
   /** Opting out accepts visible and queued requests; no disabled confirmation may remain waiting. */
   confirmAllRunningTerminalCloses: () => void
   dismissRunningTerminalClose: () => boolean
+  recheckRunningTerminalCloseSleepOffer: () => void
 }
 
 /** Merge duplicate tab requests so both initiating surfaces receive callbacks. */
@@ -51,12 +54,23 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
   const INTER_REQUEST_ACTION_GUARD_MS = 350
   let nextRequestActionAllowedAt = 0
 
-  /** Reveals the next queued request, and reports whether one took the visible slot. */
-  const advanceRequest = (): boolean => {
-    const next = queuedRequests.shift() ?? null
-    set({ runningTerminalCloseConfirm: next })
+  const showRequest = (next: RunningTerminalCloseConfirmRequest | null): boolean => {
+    const visible = next?.checkSleepOffer ? { ...next, canSleepInstead: false } : next
+    set({ runningTerminalCloseConfirm: visible })
+    if (visible?.checkSleepOffer) {
+      void Promise.resolve()
+        .then(() => visible.checkSleepOffer!())
+        .catch(() => false)
+        .then((canSleepInstead) => {
+          if (get().runningTerminalCloseConfirm === visible) {
+            set({ runningTerminalCloseConfirm: { ...visible, canSleepInstead } })
+          }
+        })
+    }
     return next !== null
   }
+
+  const advanceRequest = (): boolean => showRequest(queuedRequests.shift() ?? null)
 
   const guardNextAction = (revealedNextRequest: boolean): void => {
     nextRequestActionAllowedAt = revealedNextRequest
@@ -66,6 +80,9 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
 
   return {
     runningTerminalCloseConfirm: null,
+    recheckRunningTerminalCloseSleepOffer: () => {
+      showRequest(get().runningTerminalCloseConfirm)
+    },
 
     requestRunningTerminalCloseConfirm: (request) => {
       const visible = get().runningTerminalCloseConfirm
@@ -105,6 +122,7 @@ export const useRunningTerminalCloseConfirmStore = create<RunningTerminalCloseCo
       }
       const pending = [get().runningTerminalCloseConfirm, ...queuedRequests.splice(0)]
       set({ runningTerminalCloseConfirm: null })
+      nextRequestActionAllowedAt = 0
       // No guard to arm: the queue is empty, so there is no next prompt to mis-click.
       for (const request of pending) {
         request?.onConfirm()

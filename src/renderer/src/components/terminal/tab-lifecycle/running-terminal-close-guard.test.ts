@@ -80,6 +80,50 @@ afterEach(() => {
 })
 
 describe('guardRunningTerminalClose', () => {
+  it('does not ask again about the remaining consented PTY after the sleep check', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    running.stall.workspace = true
+    let closed = false
+    guardRunningTerminalClose({
+      terminalTabId: 'tab-agent',
+      worktreeId: WORKSPACE,
+      consentedPtyId: 'pty-consented',
+      onClose: () => {
+        closed = true
+      }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    useAppStore.setState({
+      ptyIdsByTabId: { 'tab-agent': ['pty-consented'], 'tab-dev': ['pty-dev'] }
+    })
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()).toBeNull()
+    expect(closed).toBe(true)
+  })
+
+  it('honors opt-out chosen during the probe even when the tab cannot sleep', async () => {
+    seedWorkspace()
+    running.ptyIds.add('pty-dev')
+    let closed = false
+    guardRunningTerminalClose({
+      terminalTabId: 'tab-dev',
+      worktreeId: WORKSPACE,
+      onClose: () => {
+        closed = true
+      }
+    })
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/synthetic'),
+        skipCloseTerminalWithRunningProcessConfirm: true
+      }
+    })
+    await vi.runAllTimersAsync()
+    expect(shownPrompt()).toBeNull()
+    expect(closed).toBe(true)
+  })
+
   it('offers sleeping the workspace only while no other tab runs work sleep would lose', async () => {
     seedWorkspace()
     running.ptyIds.add('pty-agent')

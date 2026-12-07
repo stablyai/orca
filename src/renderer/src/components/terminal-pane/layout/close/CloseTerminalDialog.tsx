@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +23,7 @@ export default function CloseTerminalDialog({
   subjectKey,
   workspaceName,
   onSleepInstead,
+  sleepPending = false,
   onCancel,
   onConfirm
 }: {
@@ -31,6 +33,7 @@ export default function CloseTerminalDialog({
   workspaceName?: string
   /** Offered only where sleeping keeps the agent's session resumable. */
   onSleepInstead?: () => void
+  sleepPending?: boolean
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
@@ -87,6 +90,7 @@ export default function CloseTerminalDialog({
               : undefined
           }
           checkboxId={checkboxId}
+          sleepPending={sleepPending}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
           onCancel={cancel}
@@ -105,6 +109,7 @@ function CloseTerminalDialogBody({
   copyKind,
   workspaceName,
   onSleepInstead,
+  sleepPending,
   checkboxId,
   dontAskAgain,
   setDontAskAgain,
@@ -114,6 +119,7 @@ function CloseTerminalDialogBody({
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
   onSleepInstead?: () => void
+  sleepPending: boolean
   checkboxId: string
   dontAskAgain: boolean
   setDontAskAgain: (value: boolean) => void
@@ -121,6 +127,15 @@ function CloseTerminalDialogBody({
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [showSleepSpinner, setShowSleepSpinner] = useState(false)
+  useEffect(() => {
+    if (!sleepPending) {
+      setShowSleepSpinner(false)
+      return
+    }
+    const timer = setTimeout(() => setShowSleepSpinner(true), 200)
+    return () => clearTimeout(timer)
+  }, [sleepPending])
   const isAgent = copyKind !== 'command'
   const title =
     copyKind === 'chat-agent'
@@ -172,11 +187,27 @@ function CloseTerminalDialogBody({
       <DialogFooter
         start={
           onSleepInstead ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onSleepInstead}>
-              {t(
-                'components.terminal.pane.CloseTerminalDialog.sleepWorkspaceInstead',
-                'Sleep workspace'
-              )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={sleepPending}
+              aria-busy={sleepPending}
+              onClick={onSleepInstead}
+            >
+              <span className="relative">
+                <span className={showSleepSpinner ? 'opacity-0' : undefined}>
+                  {t(
+                    'components.terminal.pane.CloseTerminalDialog.sleepWorkspaceInstead',
+                    'Sleep workspace'
+                  )}
+                </span>
+                {showSleepSpinner ? (
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <LoadingSpinner className="size-4" />
+                  </span>
+                ) : null}
+              </span>
             </Button>
           ) : (
             optOut
