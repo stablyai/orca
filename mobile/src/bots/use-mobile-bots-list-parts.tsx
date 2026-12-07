@@ -11,6 +11,7 @@ import {
   MobileBotsSectionHeader,
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
+import { botGroupOpenToggleKeys } from '../../../src/shared/sidebar-list/sections/group-keys'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
@@ -33,7 +34,12 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
 export function useMobileBotsListParts(controller: HostScreenController) {
   const groupEditor = useMobileBotGroupEditor(controller)
-  const { newBot, hostId } = controller
+  const { newBot, hostId, collapsedGroups, settings } = controller
+  // One group is open at a time, on the phone and the computer alike: opening one folds the other.
+  const toggleGroupOpen = (groupKey: string) =>
+    botGroupOpenToggleKeys(collapsedGroups, groupKey).forEach((key) =>
+      settings.toggleCollapsed(key)
+    )
   /** The Bots header for its section; null for every other section. */
   const header = (
     section: Section,
@@ -101,14 +107,17 @@ export function useMobileBotsListParts(controller: HostScreenController) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
     }
     const groupFacts = view.botGroupFacts
+    const fold = view.botGroupFold
     return groupFacts ? (
       <MobileBotGroupRow
         item={item}
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
+        fold={fold}
         onPress={() => groupEditor.open(groupFacts.group)}
         onLongPress={() => groupEditor.showActions(groupFacts.group)}
+        onToggle={fold ? () => toggleGroupOpen(fold.key) : undefined}
       />
     ) : null
   }

@@ -6947,7 +6947,9 @@
       "remoteShortened": "Kısaltıldı. Yanıtın tamamı {{computer}} üzerinde.",
       "needsLocalBot": "Bu grubun bu bilgisayarda en az bir botu olmalı.",
       "remoteOnComputer": "Başka bilgisayarlardaki botları eklemek veya kaldırmak için {{host}} üzerinde Orca’yı açın.",
-      "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor."
+      "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor.",
+      "showMembers": "{{name}} için botları göster",
+      "hideMembers": "{{name}} için botları gizle"
     },
     "templates": {
       "title": "Bot şablonları",

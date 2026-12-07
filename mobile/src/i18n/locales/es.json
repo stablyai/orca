@@ -6615,7 +6615,9 @@
       "starting": "Iniciando…",
       "peerReadReplyFrom": "{{reader}} leyó la respuesta de {{peer}}",
       "stopValue": "Detener {{value0}}",
-      "peerNeedsNewerOrca": "Para añadir sus bots a un grupo se necesita una versión más reciente."
+      "peerNeedsNewerOrca": "Para añadir sus bots a un grupo se necesita una versión más reciente.",
+      "showMembers": "Mostrar los bots de {{name}}",
+      "hideMembers": "Ocultar los bots de {{name}}"
     },
     "templates": {
       "title": "Plantillas de bots",

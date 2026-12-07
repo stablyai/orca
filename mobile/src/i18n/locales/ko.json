@@ -6938,7 +6938,9 @@
       "starting": "시작 중…",
       "peerReadReplyFrom": "{{reader}}이(가) {{peer}}의 답장을 읽음",
       "stopValue": "{{value0}} 중지",
-      "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다."
+      "peerNeedsNewerOrca": "해당 봇을 그룹에 추가하려면 더 최신 버전이 필요합니다.",
+      "showMembers": "{{name}}의 봇 표시",
+      "hideMembers": "{{name}}의 봇 숨기기"
     },
     "templates": {
       "title": "봇 템플릿",

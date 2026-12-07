@@ -6,7 +6,10 @@ import {
 import type { Translate } from '../i18n/mobile-i18n'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import {
+  botGroupMemberEntryKeys,
+  botSidebarEntryKey
+} from '../../../src/shared/bots/bot-sidebar-entry-key'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import {
   botFoldLiveStatus,
@@ -19,11 +22,8 @@ import {
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
-import type {
-  Section,
-  WorkspaceListItem,
-  Worktree
-} from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { DrawnBotEntry } from './host-bot-drawn-entry'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
@@ -66,18 +66,6 @@ export type HostBotSectionInputs = {
   chatFolds: Readonly<Record<string, BotChatFold>>
   chatSteps: Readonly<Record<string, number>>
   t: Translate
-}
-
-/** One bot or group of one host, drawn, before the one list arranges them. */
-export type DrawnBotEntry = {
-  entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
-    | { kind: 'group'; group: { name: string } }
-  items: WorkspaceListItem[]
-  preview?: NonNullable<Section['botPreview']>[number]
-  activity: BotSidebarEntryActivity
-  /** Its agents or any workspace it lists are working or asking now, so a capped list keeps it. */
-  live: boolean
 }
 
 /** A host's name and down word by id, for worker lines on another computer than their bot's. */
@@ -184,7 +172,8 @@ export function drawHostBotEntries(
       if (!query || matchBotSearchText(entry.group.name, inputs.search)) {
         const dot = groupRow.view.botGroupFacts?.dot
         drawn.push({
-          entry,
+          key: botSidebarEntryKey({ hostId, id: entry.group.id }),
+          entry: { ...entry, memberKeys: botGroupMemberEntryKeys(entry.group) },
           items: [groupRow],
           // A group's dot comes from its members' sessions, which its home row's status misses.
           live: dot === 'working' || dot === 'permission',
@@ -316,6 +305,7 @@ export function drawHostBotEntries(
     // As on the desktop: nothing live, asking or unread (a down host shows none), and not open.
     const idle = botPreviewSignal(preview) === null && !botFacts.line.itemsNeedingYou
     drawn.push({
+      key: botSidebarEntryKey({ hostId, id: bot.id }),
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.

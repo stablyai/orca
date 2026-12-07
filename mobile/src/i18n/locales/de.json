@@ -6447,7 +6447,9 @@
       "starting": "Wird gestartet…",
       "peerReadReplyFrom": "{{reader}} hat die Antwort von {{peer}} gelesen",
       "stopValue": "{{value0}} stoppen",
-      "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig."
+      "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
+      "showMembers": "Bots von {{name}} anzeigen",
+      "hideMembers": "Bots von {{name}} ausblenden"
     },
     "templates": {
       "title": "Bot-Vorlagen",

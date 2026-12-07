@@ -6432,7 +6432,9 @@
       "starting": "正在啟動…",
       "peerReadReplyFrom": "{{reader}} 已讀取 {{peer}} 的回覆",
       "stopValue": "停止 {{value0}}",
-      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。"
+      "peerNeedsNewerOrca": "將其機器人加入群組需要更新的版本。",
+      "showMembers": "顯示 {{name}} 的 bot",
+      "hideMembers": "隱藏 {{name}} 的 bot"
     },
     "templates": {
       "title": "機器人範本",

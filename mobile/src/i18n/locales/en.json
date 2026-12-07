@@ -6029,7 +6029,9 @@
       "starting": "Starting…",
       "peerReadReplyFrom": "{{reader}} read the reply from {{peer}}",
       "stopValue": "Stop {{value0}}",
-      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version."
+      "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
+      "showMembers": "Show {{name}}’s bots",
+      "hideMembers": "Hide {{name}}’s bots"
     },
     "templates": {
       "title": "Bot templates",

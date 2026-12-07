@@ -1,6 +1,6 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { visibleWithOverflow } from '../../../src/shared/list-overflow'
-import type { DrawnBotEntry } from './host-bot-entries'
+import type { DrawnBotEntry } from './host-bot-drawn-entry'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 /** How many bots or groups the phone's Bots list shows before "Show more", so workspaces start on screen one. */

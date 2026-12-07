@@ -6406,7 +6406,9 @@
       "membersHere": "{{names}} 都在这里",
       "starting": "正在启动…",
       "peerReadReplyFrom": "{{reader}} 已读取 {{peer}} 的回复",
-      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。"
+      "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
+      "showMembers": "显示 {{name}} 的 bot",
+      "hideMembers": "隐藏 {{name}} 的 bot"
     },
     "templates": {
       "title": "Bot 模板",

@@ -6684,7 +6684,9 @@
       "membersHere_few": "{{names}} здесь.",
       "membersHere_many": "{{names}} здесь.",
       "membersHere_other": "{{names}} здесь.",
-      "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия."
+      "peerNeedsNewerOrca": "Чтобы добавить его ботов в группу, нужна более новая версия.",
+      "showMembers": "Показать ботов {{name}}",
+      "hideMembers": "Скрыть ботов {{name}}"
     },
     "templates": {
       "title": "Шаблоны ботов",

@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import {
   BOT_GROUP_OPEN_KEY_PREFIX,
+  findOpenBotGroupId,
   getBotGroupOpenKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
 import {
@@ -21,13 +22,7 @@ export function selectOpenBotGroupId(state: {
   // Every fold change replaces the set, so one scan per change serves every store read.
   if (state.collapsedGroups !== readFolds) {
     readFolds = state.collapsedGroups
-    readOpenId = null
-    for (const key of state.collapsedGroups) {
-      if (key.startsWith(BOT_GROUP_OPEN_KEY_PREFIX)) {
-        readOpenId = key.slice(BOT_GROUP_OPEN_KEY_PREFIX.length)
-        break
-      }
-    }
+    readOpenId = findOpenBotGroupId(state.collapsedGroups)
   }
   return readOpenId
 }

@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import {
   splitBotSearchText,
   type BotSearchRange
@@ -27,6 +26,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotRowFold } from './MobileBotRowFold'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 import {
   MobileBotNeedsYouCount,
@@ -56,8 +56,6 @@ export function MobileBotHomeRow({
   onLongPress?: () => void
   onToggle?: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const now = useSharedNow(30_000)
@@ -98,7 +96,6 @@ export function MobileBotHomeRow({
   const placeSource =
     !down && !limitText && line?.kind === 'activity' ? (line.place?.source ?? null) : null
   const count = view.lineageChildCount ?? 0
-  const Chevron = view.lineageCollapsed ? ChevronRight : ChevronDown
   return (
     <MobileBotRowView
       avatar={
@@ -129,6 +126,7 @@ export function MobileBotHomeRow({
       active={item.isActive}
       dimmed={view.dimmed}
       divider={view.botDivider === true}
+      nested={view.botGroupMember === true}
       disabled={isReadOnly}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -142,13 +140,9 @@ export function MobileBotHomeRow({
           {/* Its live chats list under it unfolded, so only a folded bot, or one whose chats this host
               can't list, keeps a chevron; a down host's bot is its row alone. */}
           {!down && (view.lineageCollapsed || (!bot.listsChats && count > 0)) && onToggle ? (
-            <Pressable
-              onPress={(event) => {
-                event.stopPropagation()
-                onToggle()
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={
+            <MobileBotRowFold
+              open={!view.lineageCollapsed}
+              label={
                 view.lineageCollapsed
                   ? t('bots.workspaces.show', 'Show {{name}}’s workspaces', {
                       name: item.displayName
@@ -157,19 +151,11 @@ export function MobileBotHomeRow({
                       name: item.displayName
                     })
               }
-              accessibilityState={{ expanded: !view.lineageCollapsed }}
-              aria-expanded={!view.lineageCollapsed}
-              style={styles.fold}
-            >
-              {view.lineageCollapsed ? (
-                // The status of its most urgent live workspace, then how many it has in all.
-                <>
-                  {bot.foldLive ? <AgentSpinner status={bot.foldLive} /> : null}
-                  {count > 0 ? <Text style={styles.count}>{count}</Text> : null}
-                </>
-              ) : null}
-              <Chevron size={14} color={colors.textMuted} />
-            </Pressable>
+              count={count}
+              // The status of its most urgent live workspace, then how many it has in all.
+              leading={bot.foldLive ? <AgentSpinner status={bot.foldLive} /> : null}
+              onToggle={onToggle}
+            />
           ) : null}
         </>
       }
@@ -183,15 +169,20 @@ export function MobileBotGroupRow({
   facts,
   isReadOnly,
   divider = false,
+  fold,
   onPress,
-  onLongPress
+  onLongPress,
+  onToggle
 }: {
   item: Worktree
   facts: MobileBotGroupRowFacts
   isReadOnly: boolean
   divider?: boolean
+  /** Set when its members list under it: whether it is the open group, and how many. */
+  fold?: { open: boolean; count: number }
   onPress: () => void
   onLongPress?: () => void
+  onToggle?: () => void
 }) {
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
@@ -224,6 +215,20 @@ export function MobileBotGroupRow({
             }
           : undefined
       }
+      titleTrailing={
+        fold && onToggle ? (
+          <MobileBotRowFold
+            open={fold.open}
+            label={
+              fold.open
+                ? t('bots.groups.hideMembers', 'Hide {{name}}’s bots', { name: item.displayName })
+                : t('bots.groups.showMembers', 'Show {{name}}’s bots', { name: item.displayName })
+            }
+            count={fold.count}
+            onToggle={onToggle}
+          />
+        ) : null
+      }
     />
   )
 }
@@ -241,6 +246,7 @@ export function MobileBotRowView({
   active = false,
   dimmed = false,
   divider = false,
+  nested = false,
   disabled = false,
   onPress,
   onLongPress,
@@ -262,6 +268,8 @@ export function MobileBotRowView({
   /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a
    *  bot's chats and lines under it have none. */
   divider?: boolean
+  /** A member under its open group, one step in. */
+  nested?: boolean
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
@@ -287,6 +295,7 @@ export function MobileBotRowView({
         <MotionView
           style={[
             styles.row,
+            nested && styles.nested,
             pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
         >
@@ -368,6 +377,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     minHeight: 64
   },
+  nested: { paddingLeft: spacing.lg + spacing.md },
   avatar: { position: 'relative', flexShrink: 0 },
   divider: {
     position: 'absolute',
@@ -384,16 +394,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   unread: { fontWeight: '600' },
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
-  fold: {
-    minWidth: 44,
-    minHeight: 44,
-    marginVertical: -12,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    alignItems: 'center',
-    justifyContent: 'flex-end'
-  },
-  count: { ...type.meta, color: colors.textMuted },
   activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
   preview: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
   previewDimmed: { color: colors.textMuted },
