@@ -38,11 +38,12 @@ export function describeQuoteStrippedJsonFlag(flagName: string, raw: string): st
     return null
   }
   // Shape alone cannot prove PowerShell was involved; other shells can receive the same invalid input.
+  // A bare variable still crosses the 5.1 native argv boundary, and cmd.exe strips the same quotes.
   return (
     `--${flagName} is not valid JSON: its quotes are missing.\n` +
-    'If you ran this from Windows PowerShell 5.1, it strips inner quotes when building a native ' +
-    'command line, so a correct value can still arrive damaged.\n' +
-    `Pass it through a variable instead: $v = '<json>'; orca ... --${flagName} $v — or run the ` +
-    'command from cmd.exe, Git Bash, or PowerShell 7+.'
+    'If you ran this from Windows PowerShell 5.1, it strips inner quotes from a literal and from a ' +
+    'variable when it builds a native command line. cmd.exe strips those quotes too.\n' +
+    `From PowerShell 5.1, escape each inner quote as \\" when the JSON has no spaces: orca ... --${flagName} '{\\"a\\":1}'. When the value contains spaces, stop parsing with --%: orca ... --% --${flagName} "{\\"a\\": \\"x y\\"}".\n` +
+    'PowerShell 7.3+ and Git Bash keep a single-quoted JSON value. Do not use \\" there; PowerShell 7.3+ would keep the backslash.'
   )
 }
