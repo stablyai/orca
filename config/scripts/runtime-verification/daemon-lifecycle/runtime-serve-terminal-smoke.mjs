@@ -372,7 +372,36 @@ async function main() {
         throw new Error('The server did not launch the packaged Rust terminal host')
       }
       process.kill(host.pid, 0)
-      log('packaged Rust terminal host is running')
+      const parentNonce = randomBytes(8).toString('hex')
+      const ownershipProbe = join(userDataDir, 'terminal-host-owner.cjs')
+      writeFileSync(
+        ownershipProbe,
+        String.raw`
+const { execFileSync } = require('node:child_process')
+const rows = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n')
+const parents = new Map(rows.map((row) => row.trim().split(/\s+/).map(Number)))
+let pid = process.ppid
+while (pid > 1 && pid !== ${host.pid}) {
+  pid = parents.get(pid)
+}
+if (pid === ${host.pid}) {
+  console.log(${JSON.stringify(`ORCA_PARENT_${parentNonce}`)})
+}
+`
+      )
+      orca(pairingCode, [
+        'terminal',
+        'send',
+        '--terminal',
+        terminal.handle,
+        '--text',
+        `"${process.execPath}" "${ownershipProbe}"`,
+        '--enter'
+      ])
+      if (!(await waitForNonce(pairingCode, terminal.handle, `ORCA_PARENT_${parentNonce}`))) {
+        throw new Error('The packaged Rust terminal host did not start the terminal shell')
+      }
+      log('packaged Rust terminal host owns the terminal shell')
     }
     if (launch.env.ORCA_USER_DATA && process.platform !== 'win32') {
       const cliNonce = randomBytes(8).toString('hex')
