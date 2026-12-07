@@ -1626,7 +1626,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수가 설정되어 있습니다. 사용 중인 Gitea 호스트에만 Orca가 토큰을 보내도록 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요).",
-        "configureServerUrlMessage": "공개 저장소는 Git 원격 저장소를 기준으로 감지됩니다. 비공개 저장소의 경우 <tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수를 설정하고 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요)."
+        "configureServerUrlMessage": "공개 저장소는 Git 원격 저장소를 기준으로 감지됩니다. 비공개 저장소의 경우 <tokenEnv>{{tokenEnv}}</tokenEnv> 환경 변수를 설정하고 아래에 Gitea 서버 URL을 입력하세요(또는 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 환경 변수를 설정하세요).",
+        "invalidServerUrl": "유효한 http:// 또는 https:// Gitea 서버 URL을 입력하세요.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 서버 URL",
+        "saveServerUrl": "저장",
+        "saveFailed": "Gitea 서버 URL을 저장하지 못했습니다.",
+        "envOverrideNotice": "이 환경에 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>이(가) 설정되어 있으며 설정에 저장된 URL보다 우선 적용됩니다.",
+        "remoteHostUnsupported": "Gitea 서버 URL을 구성하려면 이 호스트의 Orca를 업데이트하거나 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>을(를) 설정하세요.",
+        "loadFailed": "이 호스트에 저장된 Gitea 서버 URL을 불러올 수 없습니다.",
+        "retryLoad": "다시 시도"
       }
     }
   },
@@ -9542,44 +9551,20 @@
           "ee5a290616": "폴더로 열렸습니다. 이 워크스페이스에서는 Git 기능을 사용할 수 없습니다.",
           "323debba71": "유형:",
           "499a437335": "표시 정보",
-          "hostSetupStateReady": "준비됨",
-          "hostSetupStateNotSetUp": "설정되지 않음",
-          "hostSetupStateSettingUp": "설정 중",
-          "hostSetupStateError": "오류",
-          "hostSetupStateUnsupported": "지원되지 않음",
-          "removeSetup": "제거",
           "hostSetupBlockedVersion": "Orca 서버 버전이 호환되지 않습니다.",
           "hostSetupMissingCapability": "프로젝트를 설정하려면 이 호스트의 Orca를 업데이트하세요.",
-          "hostSetupConnectionRequired": "프로젝트를 가져오거나 복제하기 전에 이 호스트에 연결하세요.",
           "setupExistingFolderPathPlaceholder": "/path/to/project/on/host",
           "cloneUrlPlaceholder": "저장소 URL",
           "cloneDestinationPlaceholder": "/destination/on/host",
           "setupKindGit": "Git 저장소",
           "setupKindFolder": "폴더",
           "settingUpHost": "가져오는 중...",
-          "addingProject": "추가 중...",
-          "setupHost": "프로젝트 추가",
           "cloningHost": "복제 중...",
           "cloneHost": "복제",
-          "creatingPendingSetup": "추가 중...",
           "hostSetupCheckingCapability": "호스트 기능 확인 중",
-          "addProjectHost": "프로젝트를 호스트에 추가",
-          "addProjectHostHelp": "이 프로젝트를 추가로 사용할 위치를 선택하세요.",
-          "closeHostSetup": "닫기",
-          "setupHostLabel": "호스트",
-          "browseFolder": "폴더 찾아보기",
-          "browseFolderHelp": "이 호스트의 기존 체크아웃 또는 폴더를 사용합니다.",
-          "otherWaysToAdd": "다른 추가 방법",
           "cloneFromUrl": "URL에서 복제",
-          "cloneFromUrlHelp": "이 저장소를 선택한 호스트에 복제합니다.",
-          "addPlannedHost": "호스트 자리표시자 추가",
-          "addPlannedHostHelp": "이 호스트를 기억해 두고 나중에 프로젝트 추가를 완료합니다.",
           "existingFolder": "기존 폴더",
-          "addPlannedHostToHost": "{{host}} 추가",
-          "addPlannedHostConfirm": "이 프로젝트를 이 호스트에서 사용할 예정이라는 사실만 기록합니다. 폴더 추가나 복제는 나중에 할 수 있습니다.",
           "projectRuntimeDescription": "이 프로젝트를 Windows에서 실행할지 WSL에서 실행할지 선택합니다.",
-          "hostStateDisconnected": "연결 끊김",
-          "hostStateUnknown": "알 수 없음",
           "nestedHostLabel": "{{value0}} ({{value1}} 경유)",
           "externalWorktrees": "외부 워크트리",
           "externalWorktreesDescription": "이 프로젝트에서 Orca 외부 워크트리를 표시할지 재정의합니다.",
@@ -9588,7 +9573,6 @@
           "hide": "숨기기",
           "externalWorktreesGlobal": "전역 기본값: {{value0}}",
           "useGlobal": "전역 설정 사용",
-          "hostStateWorkspaceWindowClosed": "워크스페이스 창이 닫혔습니다.",
           "07deadaa00": "표시 이름",
           "41ccd99b57": "프로젝트 런타임",
           "38df44846b": "기본 워크트리 기준 참조",
@@ -14555,6 +14539,9 @@
           "shownPluginCount_one": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "shownPluginCount_other": "이 플러그인을 포함해 일치하는 플러그인 {{count}}개 표시 중",
           "samePublisher": "{{value0}}(으)로 등록된 다른 플러그인"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca는 {{host}}의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다."
         }
       },
       "right": {
@@ -26412,17 +26399,7 @@
       "addEmoji": "이모지 추가",
       "addEmojiTooltip": "이모지 추가 (또는 : 입력)",
       "noEmojiFound": "이모지를 찾을 수 없습니다",
-      "labels": "라벨: {{labels}}",
-      "peek": {
-        "closed": "닫힘",
-        "open": "열림",
-        "merged": "병합됨",
-        "draft": "초안",
-        "failing": "실패",
-        "running": "실행 중",
-        "cancelled": "취소됨",
-        "passing": "통과"
-      }
+      "labels": "라벨: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "워크스페이스 링크를 변경하려면 원격 런타임을 업데이트하세요",
@@ -28544,13 +28521,11 @@
         "many": "현재 {{bots}}이(가) GitHub에서 응답하고 있습니다. @{{login}}(으)로 다시 로그인할 때까지 모두 중지됩니다."
       },
       "pill": {
-        "on": "<name/> · GitHub 연결됨",
         "saved": "GitHub에서 변경 사항을 저장했습니다",
         "addedRepositories_other": "저장소 {{count}}개를 추가했습니다",
         "added": "{{names}}을(를) 추가했습니다",
         "adding": "GitHub에 <name/> 추가 중",
         "stop": "GitHub에 {{name}} 추가 중지",
-        "review": "리뷰",
         "expand": "확장",
         "stopTip": "중지"
       },
@@ -30109,8 +30084,6 @@
         "note": "한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요. Orca Cloud가 승인을 {{host}}에 전달합니다.",
         "noteUntilHere": "{{time}}까지 한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요.",
         "noteHere": "한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요.",
-        "openOn": "{{host}}에서 Slack 열기",
-        "otherDevice": "다른 기기에서 승인",
         "linkLabel": "Slack 승인 링크",
         "copied": "복사됨"
       }
@@ -31101,7 +31074,12 @@
       "youAndOthers_one": "나 외 {{count}}명",
       "youAndOthers_other": "나 외 {{count}}명",
       "shareAction": "공유",
-      "sharingOn": "켜짐"
+      "sharingOn": "켜짐",
+      "project": "프로젝트",
+      "boundProject": "연결된 프로젝트",
+      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
+      "standaloneBot": "연결 안 함",
+      "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다."
     },
     "failures": {
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",

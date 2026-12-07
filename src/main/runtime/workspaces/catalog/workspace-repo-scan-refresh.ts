@@ -4,6 +4,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import {
   adaptiveWorktreeScanTtlMs,
   MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS,
+  MAX_RUNTIME_SCAN_FAILURE_REUSE_MS,
   resolveWorktreeScanCacheTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
@@ -83,6 +84,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
         kind: 'runtime',
         maxAgeMs: ttlMs,
         reusesFailure: true,
+        failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
         overtakenFlights: SUPERSEDED_SCAN_RESCANS + 1,
         ...(verifier ? { verifier } : {}),

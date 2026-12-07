@@ -1,15 +1,20 @@
-// The standalone server's updater: one host-owned controller admits check and download
+// The standalone server's updater: one host-owned controller admits check, download and install
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
+import process from 'node:process'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
-import type {
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
+import {
+  assertExpectedRemoteUpdateVersion,
+  type RemoteServerUpdateInstallOptions,
+  type RemoteServerUpdateInstallResult,
+  type RemoteServerUpdaterSnapshot,
+  type RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
+import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   resolveOrcadReleaseTarget,
@@ -20,6 +25,7 @@ import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
   readInitialOrcadUpdateStatus,
+  writePendingOrcadActivationIntent,
   type OrcadRemoteUpdaterSetupOptions
 } from './orcad-remote-updater-eligibility'
 import {
@@ -28,9 +34,11 @@ import {
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
 import { createOwnedSlotCollector, probeOrcadSlotComplete } from './orcad-staged-slots'
+import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 
 // P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
 const ADVERTISES_CAPABILITY = false
+const INSTALL_SHUTDOWN_DELAY_MS = 150
 const SUPPORT: RemoteServerUpdateSupport = {
   installMode: 'supervised-headless-serve',
   automatic: true,
@@ -42,9 +50,23 @@ export type OrcadRemoteUpdaterController = {
   getSnapshot: (runtimeId: string) => RemoteServerUpdaterSnapshot
   check: (runtimeId: string, options?: UpdateCheckOptions) => RemoteServerUpdaterSnapshot
   download: (runtimeId: string) => RemoteServerUpdaterSnapshot
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => Promise<RemoteServerUpdateInstallResult>
   close: () => Promise<void>
 }
-type Operation = { kind: 'checking' | 'downloading'; settled: Promise<void> }
+type Operation = { kind: 'checking' | 'downloading' | 'installing'; settled: Promise<void> }
+
+function requireUpdatePin(version: string | undefined): string {
+  const pin = version?.trim()
+  if (!pin) {
+    throw new Error(
+      'This server update must come from a desktop that holds the team update policy.'
+    )
+  }
+  return pin
+}
 
 export async function createOrcadRemoteUpdaterController(
   options: OrcadRemoteUpdaterSetupOptions
@@ -54,6 +76,7 @@ export async function createOrcadRemoteUpdaterController(
   const resolveRelease = options.resolveRelease ?? resolveOrcadReleaseTarget
   const stageRelease = options.stageRelease ?? stageAndPreflightOrcadRelease
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
+  const writeIntent = options.writeIntent ?? writePendingOrcadActivationIntent
   const host = getRemoteHostPlatform(arch === 'arm64' ? 'linux-arm64' : 'linux-x64')
   const lifetime = new AbortController()
   const { signal } = lifetime
@@ -65,6 +88,7 @@ export async function createOrcadRemoteUpdaterController(
   /** With the release it was downloaded and verified from. */
   let stagedCandidate: (StagedOrcadCandidate & { release: OrcadReleaseTarget }) | null = null
   let operation: Operation | null = null
+  let intentAccepted = false
 
   // Memory only: status is polled, and a poll must cost no file or network read.
   const getSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
@@ -86,7 +110,8 @@ export async function createOrcadRemoteUpdaterController(
   /** Runs in the caller's tick, so two requests cannot both be admitted. */
   const own = (kind: Operation['kind'], work: Promise<unknown>): void => {
     const clear = (): void => {
-      if (operation === admitted) {
+      // An accepted install owns the host until it exits.
+      if (operation === admitted && !intentAccepted) {
         operation = null
       }
     }
@@ -103,11 +128,11 @@ export async function createOrcadRemoteUpdaterController(
     }
   }
 
-  const runCheck = async (checkOptions?: UpdateCheckOptions): Promise<void> => {
+  const runCheck = async (targetTag: string): Promise<void> => {
     try {
       await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
       await assertStoreWritable()
-      const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
+      const resolved = await resolveRelease({ arch, targetTag, signal })
       signal.throwIfAborted()
       if (
         !resolved.available ||
@@ -177,15 +202,63 @@ export async function createOrcadRemoteUpdaterController(
     }
   }
 
+  /** Resolves once the intent is durable; terminal admission then stays closed until this process exits. */
+  const runInstall = async (
+    candidate: StagedOrcadCandidate,
+    fromVersion: string
+  ): Promise<void> => {
+    let admission: { release: () => void } | null = null
+    try {
+      await assertStoreWritable()
+      if (!(await isSlotComplete(candidate.remoteDir))) {
+        stagedCandidate = null
+        throw new Error('Staged update slot is incomplete. Download the update again.')
+      }
+      admission = await closeOrcadTerminalAdmissionForRestart({
+        targetVersion: candidate.appVersion,
+        candidateDaemonProtocol: candidate.daemonProtocol,
+        userDataPath,
+        signal,
+        collectTerminalCensus: options.collectTerminalCensus,
+        listDaemonGenerations: options.listDaemonGenerations
+      })
+      signal.throwIfAborted()
+      status = { state: 'downloaded', version: candidate.appVersion, installing: true }
+      await writeIntent(
+        userDataPath,
+        {
+          schemaVersion: 1,
+          candidateVersion: candidate.fullVersion,
+          candidateAppVersion: candidate.appVersion,
+          buildHash: candidate.buildHash,
+          fromVersion,
+          requestedAt: new Date().toISOString(),
+          incumbentPid: process.pid
+        },
+        signal
+      )
+      intentAccepted = true
+    } catch (error) {
+      admission?.release()
+      status = {
+        state: 'error',
+        failurePhase: 'install',
+        version: candidate.appVersion,
+        message: errorMessage(error),
+        retryable: true
+      }
+      throw error
+    }
+  }
+
   return {
     getSnapshot,
     check: (runtimeId, checkOptions) => {
+      const targetTag = requireUpdatePin(checkOptions?.targetTag)
       assertIdle()
       status = { state: 'checking', userInitiated: true }
-      own('checking', runCheck(checkOptions))
-      const targetTag = checkOptions?.targetTag?.trim()
-      const snapshot = getSnapshot(runtimeId)
-      return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
+      own('checking', runCheck(targetTag))
+      return { ...getSnapshot(runtimeId), pinnedVersion: normalizeTagToVersion(targetTag) }
     },
     download: (runtimeId) => {
       assertIdle()
@@ -200,9 +273,44 @@ export async function createOrcadRemoteUpdaterController(
       own('downloading', runDownload(release))
       return getSnapshot(runtimeId)
     },
+    install: async (runtimeId, installOptions) => {
+      const expectedVersion = requireUpdatePin(installOptions?.expectedVersion)
+      assertIdle()
+      const candidate = stagedCandidate
+      if (
+        !candidate ||
+        (status.state !== 'downloaded' &&
+          !(status.state === 'error' && status.failurePhase === 'install'))
+      ) {
+        throw new Error('remote_update_not_downloaded')
+      }
+      // Same tick as admission: nothing can swap the staged build between the check and the claim.
+      assertExpectedRemoteUpdateVersion(expectedVersion, status.version, candidate.appVersion)
+      const fromVersion = getAppVersion()
+      const installing = runInstall(candidate, fromVersion)
+      own('installing', installing)
+      await installing
+      const timer = setTimeout(
+        () => options.getShutdownTrigger()?.('remote update'),
+        options.shutdownDelayMs ?? INSTALL_SHUTDOWN_DELAY_MS
+      )
+      timer.unref?.()
+      return { accepted: true, fromVersion, targetVersion: candidate.appVersion, runtimeId }
+    },
     close: async () => {
       lifetime.abort(new Error('This server is stopping.'))
       await Promise.all([operation?.settled, collector.settled()])
     }
   }
+}
+
+/** Startup entry: the caller has already passed the cheap launch gate and the install classification. */
+export async function configureOrcadRemoteUpdater(
+  options: OrcadRemoteUpdaterSetupOptions
+): Promise<void> {
+  configureRemoteServerUpdater(
+    await createOrcadRemoteUpdaterController(options),
+    SUPPORT.installMode,
+    ADVERTISES_CAPABILITY
+  )
 }

@@ -149,9 +149,15 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
 
 export function GiteaIntegrationCard(): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('gitea')
+  const { statuses, unavailable, host, refresh } = usePreflightCardStatuses('gitea')
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
+  const target = host?.target ?? null
+  const hostKey = !target
+    ? 'pending'
+    : target.kind === 'environment'
+      ? `environment:${target.environmentId}`
+      : 'local'
 
   return (
     <IntegrationCardShell
@@ -194,7 +200,12 @@ export function GiteaIntegrationCard(): React.JSX.Element {
     >
       {status !== 'checking' && configured ? (
         <IntegrationCardDetails>
-          <GiteaServerUrlForm onSaved={refresh} />
+          <GiteaServerUrlForm
+            key={hostKey}
+            target={target}
+            envOverrideActive={statuses.giteaBaseUrlFromEnv}
+            onSaved={refresh}
+          />
         </IntegrationCardDetails>
       ) : null}
       {status !== 'checking' && !configured ? (
@@ -231,7 +242,14 @@ export function GiteaIntegrationCard(): React.JSX.Element {
               )
             )}
           </p>
-          {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          {status !== 'unavailable' ? (
+            <GiteaServerUrlForm
+              key={hostKey}
+              target={target}
+              envOverrideActive={statuses.giteaBaseUrlFromEnv}
+              onSaved={refresh}
+            />
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

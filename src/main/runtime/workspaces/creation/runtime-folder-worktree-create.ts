@@ -126,6 +126,7 @@ export async function createRuntimeFolderWorktree(args: {
         ? { automationProvenance: request.automationProvenance }
         : {}),
       ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
+      ...(request.botOwner ? { botOwner: request.botOwner } : {}),
       creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
       ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
       ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),

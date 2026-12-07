@@ -138,8 +138,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
           .sessions.get(SESSION)!
           .journal.queuedMessages.get(messageId)
       ).toMatchObject({
-        state: 'waiting',
-        holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+        state: 'returned',
         targetSelection: { agent: 'codex' }
       })
     )
@@ -383,23 +382,25 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   })
 
-  it('steers through the running agent and ignores its target selection', async () => {
+  it('queues a steer targeting another agent and switches once the running turn ends', async () => {
     const current = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
-      hostDeps: { isProviderSwitchReleased: () => true }
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
     })
     rig = current
 
     const runningId = await current.workingSend()
-    const steered = current.send('Steer Claude', undefined, { targetSelection: { agent: 'codex' } })
-    expect(await steered.result).toMatchObject({ ok: true })
-    // This rig's agent cannot steer, so the message waits for the running turn, without its target.
+    const steered = current.send('Steer Codex', undefined, { targetSelection: { agent: 'codex' } })
+    expect(await steered.result).toMatchObject({ ok: true, value: { queued: {} } })
     await eventually(async () => expect(await current.drafts()).toHaveLength(1))
     await current.settleAccepted(runningId, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(await listHarnessSwitchDividers(current)).toEqual([])
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
   })
 
   it('preserves the new handoff when an already-accepted pre-switch receipt repeats', async () => {

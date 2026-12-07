@@ -1,7 +1,23 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { Row } from '../row-types'
+import {
+  ALL_EXECUTION_HOSTS_SCOPE,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
+import type { Row, WorktreeGroupBy } from '../row-types'
 import type { HostSectionRow } from './host-section-rows'
 import { PINNED_GROUP_KEY, isProjectGroupHeaderKey } from '../sections/group-keys'
+
+/** Lane collapse is per host under Group by Host or any explicit host filter. */
+export function usesHostScopedCollapse(view: {
+  groupBy: WorktreeGroupBy
+  workspaceHostScope: string
+  visibleWorkspaceHostIds: readonly string[] | null
+}): boolean {
+  return (
+    view.groupBy === 'host' ||
+    view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
+    view.visibleWorkspaceHostIds !== null
+  )
+}
 
 export function isHostLaneSectionKey(key: string): boolean {
   return (
