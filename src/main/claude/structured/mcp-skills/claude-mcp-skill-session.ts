@@ -49,6 +49,30 @@ export async function refreshClaudeMcpSkills(
   }
 }
 
+/** A server turned off must stop offering its skills before the next send can read one. */
+export function refreshSkillsAfterMcp(
+  session: ClaudeSession | undefined
+): <T extends { status: string }>(result: T) => Promise<T> {
+  return async (result) => {
+    if (result.status === 'ok') {
+      await refreshClaudeMcpSkills(session)
+    }
+    return result
+  }
+}
+
+function skillNoLongerOffered(name: string, server: string): ClaudeDispatchContentError {
+  return new ClaudeDispatchContentError(
+    `MCP skill ${name} is no longer offered`,
+    agentSessionFailureFact('commandUnavailable', {
+      detail: providerDiagnostic(
+        `${server} doesn’t offer /${name} right now. Type / to see its skills.`,
+        'person'
+      )
+    })
+  )
+}
+
 /**
  * The message content with a leading `/<server>:<skill>` replaced by that skill's verified SKILL.md
  * and the user's request; unchanged when the prompt names no MCP skill this chat offers.
@@ -71,15 +95,7 @@ export async function withClaudeMcpSkill(
       ? session.mcpSkills?.formerServerOf(invocation.name, session.commands.commands)
       : undefined
   if (invocation && formerServer) {
-    throw new ClaudeDispatchContentError(
-      `MCP skill ${invocation.name} is no longer offered`,
-      agentSessionFailureFact('commandUnavailable', {
-        detail: providerDiagnostic(
-          `${formerServer} doesn’t offer /${invocation.name} right now. Type / to see its skills.`,
-          'person'
-        )
-      })
-    )
+    throw skillNoLongerOffered(invocation.name, formerServer)
   }
   if (!invocation || !offer) {
     return [...content]
@@ -101,6 +117,10 @@ export async function withClaudeMcpSkill(
         )
       })
     )
+  }
+  // A refresh during the read may have withdrawn the skill; offers are compared by name.
+  if (!session.mcpSkills?.offerFor(invocation.name, session.commands.commands)) {
+    throw skillNoLongerOffered(invocation.name, offer.server.name)
   }
   return [
     ...content.slice(0, -1),

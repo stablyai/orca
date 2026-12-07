@@ -29,6 +29,18 @@ function skillScopePriority(item: Extract<NativeChatPickerItem, { kind: 'skill' 
   return sourceKind === undefined ? UNLOCATED_SCOPE_PRIORITY : SCOPE_PRIORITY[sourceKind]
 }
 
+// A row that only says why it can't be picked ranks after selectable ones, before any limit.
+export function compareRankedPickerEntries(
+  a: { item: NativeChatPickerItem; rank: number | null; stableOrder: number },
+  b: { item: NativeChatPickerItem; rank: number | null; stableOrder: number }
+): number {
+  const unavailable = (item: NativeChatPickerItem): number =>
+    item.kind === 'skill' && item.unavailableReason ? 1 : 0
+  return (
+    unavailable(a.item) - unavailable(b.item) || a.rank! - b.rank! || a.stableOrder - b.stableOrder
+  )
+}
+
 export function comparePickerSkills(
   a: Extract<NativeChatPickerItem, { kind: 'skill' }>,
   b: Extract<NativeChatPickerItem, { kind: 'skill' }>

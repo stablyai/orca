@@ -50,12 +50,12 @@ function boundedText(value: unknown, maxLength: number): string | null {
     : null
 }
 
-/** A URI is shown to the model on its own line, so it may not hold whitespace or control text. */
+/** A URI is shown to the model inside a markup block, so it may not hold whitespace, control text or `<`/`>`. */
 function uriOf(value: unknown): string | null {
   return typeof value === 'string' &&
     value.length > 0 &&
     value.length <= MAX_URI_LENGTH &&
-    !/[\s\p{Cc}\p{Cf}]/u.test(value)
+    !/[\s\p{Cc}\p{Cf}<>]/u.test(value)
     ? value
     : null
 }

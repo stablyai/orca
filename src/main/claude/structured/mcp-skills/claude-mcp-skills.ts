@@ -66,8 +66,8 @@ export class ClaudeMcpSkills {
   private refreshing: Promise<boolean> | null = null
   /** The last settings read that answered; until one does, nothing is offered. */
   private allowed: boolean | undefined
-  /** Servers this chat offered skills or a notice for, so a stale `/<server>:<skill>` is refused. */
-  private readonly offeringServers = new Set<string>()
+  /** Skills this chat offered, so one that later disappears is refused instead of sent as text. */
+  private readonly offeredNames = new Set<string>()
 
   /** Claude's catalog with the MCP rows after it; the same array until either changes. */
   withRows(base: AgentSessionSlashCommand[] | undefined): AgentSessionSlashCommand[] | undefined {
@@ -87,15 +87,15 @@ export class ClaudeMcpSkills {
     return base?.some((command) => command.name === name) ? undefined : this.offers.get(name)
   }
 
-  /** The MCP server a `/<server>:<skill>` token names when this chat offered that server's skills
-   *  and doesn't now; undefined for any other token, or one Claude lists itself. */
+  /** The MCP server of a `/<server>:<skill>` token this chat offered and doesn't now; undefined
+   *  for a name it never offered, or one Claude lists itself. */
   formerServerOf(
     name: string,
     base: readonly AgentSessionSlashCommand[] | undefined
   ): string | undefined {
     const server = name.slice(0, name.indexOf(':'))
     return this.offers.has(name) ||
-      !this.offeringServers.has(server) ||
+      !this.offeredNames.has(name) ||
       base?.some((command) => command.name === name)
       ? undefined
       : server
@@ -153,8 +153,8 @@ export class ClaudeMcpSkills {
           row.unavailableReason !== this.rows[index]?.unavailableReason
       )
     this.offers = offers
-    for (const row of rows) {
-      this.offeringServers.add(row.name.slice(0, row.name.indexOf(':')))
+    for (const name of offers.keys()) {
+      this.offeredNames.add(name)
     }
     if (changed) {
       this.rows = rows

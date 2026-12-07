@@ -305,7 +305,7 @@ export function MobileNativeChatComposer({
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
                 onKeyboardSubmit={() => {
-                  const first = menu.rows[0]
+                  const first = menu.submitRow
                   if (first) {
                     menu.pick(first)
                   } else if (editSession || value.trim() !== '' || attachmentCount > 0) {

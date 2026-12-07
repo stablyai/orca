@@ -193,7 +193,11 @@ export async function openStdioSkillsConnection(
   }
 }
 
-async function boundedText(response: Response): Promise<string> {
+/** The body up to its end, or for a stream up to the first text `answered` accepts. */
+async function boundedText(
+  response: Response,
+  answered?: (text: string) => boolean
+): Promise<string> {
   const reader = response.body?.getReader()
   if (!reader) {
     return ''
@@ -211,6 +215,10 @@ async function boundedText(response: Response): Promise<string> {
       throw new Error('The server’s answer is too large.')
     }
     chunks.push(value)
+    if (answered && answered(Buffer.concat(chunks).toString('utf8'))) {
+      await reader.cancel()
+      break
+    }
   }
   return Buffer.concat(chunks).toString('utf8')
 }
@@ -267,10 +275,12 @@ export function httpSkillsConnection(
         await response.body?.cancel()
         throw new McpSkillsUnauthorizedError()
       }
-      const text = await boundedText(response)
-      const message = response.headers.get('content-type')?.includes('text/event-stream')
-        ? sseResponseFor(id, text)
-        : parsedMessage(text)
+      const streamed = response.headers.get('content-type')?.includes('text/event-stream')
+      const text = await boundedText(
+        response,
+        streamed ? (body) => sseResponseFor(id, body) !== null : undefined
+      )
+      const message = streamed ? sseResponseFor(id, text) : parsedMessage(text)
       if (!message) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`)
       }

@@ -5,6 +5,7 @@ import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import {
   compareDiscoveredSkills,
+  compareRankedPickerEntries,
   comparePickerSkills,
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
@@ -252,7 +253,7 @@ function rankItems<T extends NativeChatPickerItem>(
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, query, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
-    .sort((a, b) => a.rank! - b.rank! || a.stableOrder - b.stableOrder)
+    .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
 }
 
