@@ -4,7 +4,14 @@ import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/executi
 
 export type RuntimeWorktreeScanResult =
   | { ok: true; worktrees: GitWorktreeInfo[] }
-  | { ok: false; worktrees: GitWorktreeInfo[]; trueEmpty?: boolean; error?: unknown }
+  | {
+      ok: false
+      worktrees: GitWorktreeInfo[]
+      trueEmpty?: boolean
+      error?: unknown
+      /** `worktrees` already are this repo's stored rows, so a fallback need not read them again. */
+      storedRows?: true
+    }
 
 /**
  * Runtime readers never treat an empty catalog as success; `trueEmpty` tells the shared owner it was confirmed.

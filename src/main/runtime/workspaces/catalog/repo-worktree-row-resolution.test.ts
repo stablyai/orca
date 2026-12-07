@@ -12,6 +12,7 @@ import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
+import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 
 const repo: Repo = {
   id: 'repo-orca',
@@ -136,6 +137,51 @@ describe('scanRepoWorktreeRows transient failure fallback', () => {
     expect((await resolveScopedWorktreeIdRow(deps, `${repo.id}::/work/orca`))?.path).toBe(
       '/work/orca'
     )
+  })
+})
+
+describe('scanRepoWorktreeRows while a checkout is being created', () => {
+  const rows = [
+    checkout('/work/orca', 'refs/heads/main', true),
+    checkout('/work/orca/wt-new', 'refs/heads/feat-new')
+  ]
+
+  it.each([
+    [
+      'last-good rows of a failed scan',
+      { scanRepo: async () => ({ ok: false as const, worktrees: rows }) }
+    ],
+    [
+      'cached rows a failed scan falls back to',
+      {
+        scanRepo: async () => ({ ok: false as const, worktrees: [] }),
+        getCachedSuccessfulScan: () => ({ ok: true as const, worktrees: rows })
+      }
+    ]
+  ])('hides it from the %s', async (_, options) => {
+    const release = await holdInFlightWorktreeCreate(repo.id, '/work/orca/wt-new')
+    try {
+      const { deps } = createHarness(options)
+      const scan = await scanRepoWorktreeRows(deps, repo, new Map())
+      expect(scan.worktrees.map((w) => w.path)).toEqual(['/work/orca'])
+      expect(await resolveScopedWorktreeIdRow(deps, `${repo.id}::/work/orca/wt-new`)).toBeNull()
+    } finally {
+      release()
+    }
+  })
+})
+
+describe('scanRepoWorktreeRows with no rows to fall back to', () => {
+  it('does not read stored rows again when the failed scan already returned them', async () => {
+    const { deps } = createHarness({
+      scanRepo: async () => ({ ok: false, worktrees: [], storedRows: true })
+    })
+    const reads = vi.spyOn(deps.store, 'getAllWorktreeMetaForHost')
+
+    const scan = await scanRepoWorktreeRows(deps, repo, new Map(), 1)
+
+    expect(scan.worktrees).toEqual([])
+    expect(reads).not.toHaveBeenCalled()
   })
 })
 
