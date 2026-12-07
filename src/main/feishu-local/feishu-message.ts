@@ -47,7 +47,7 @@ const groupEvent = lazyZodSchema(() =>
         .regex(/^omt_[a-zA-Z0-9_-]{1,120}$/)
         .nullish(),
       mentions: z.array(
-        z.object({ key: z.string(), id: z.object({ open_id: z.string().nullish() }) })
+        z.object({ key: z.string(), id: z.object({ open_id: z.string().nullish() }).nullish() })
       )
     })
   })
@@ -125,7 +125,7 @@ export function readFeishuGroupMessage(
   }
   const keys = new Set(
     mentions
-      .filter((entry) => entry.id.open_id === botOpenId && /^@_user_\d+$/.test(entry.key))
+      .filter((entry) => entry.id?.open_id === botOpenId && /^@_user_\d+$/.test(entry.key))
       .map((entry) => entry.key)
   )
   const prompt = messageText(content)
@@ -161,7 +161,7 @@ export function readFeishuGroupRefusal(
   }
   const sender = data.sender.sender_id.open_id
   const mentioned = data.message.mentions.some(
-    (entry) => entry.id.open_id === botOpenId && /^@_user_\d+$/.test(entry.key)
+    (entry) => entry.id?.open_id === botOpenId && /^@_user_\d+$/.test(entry.key)
   )
   const prompt = messageText(data.message.content)
   if (!mentioned || !prompt) {
