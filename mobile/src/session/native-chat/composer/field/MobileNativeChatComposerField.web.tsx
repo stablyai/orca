@@ -1,5 +1,5 @@
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   StyleSheet,
   TextInput,
@@ -75,6 +75,18 @@ export function MobileNativeChatComposerField({
     field.addEventListener('paste', listener)
     return () => field.removeEventListener('paste', listener)
   }, [input])
+  const hasSuggestion = onAcceptSuggestion !== undefined
+  // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
+  useLayoutEffect(() => {
+    const field: unknown = input.current
+    if (!(field instanceof HTMLElement)) {
+      return
+    }
+    field.style.touchAction = hasSuggestion ? 'pan-y' : ''
+    return () => {
+      field.style.touchAction = ''
+    }
+  }, [hasSuggestion, input])
   const shown = dictationPreview
     ? `${dictationPreview.before}${dictationPreview.text}${dictationPreview.after}`
     : value || placeholder || ''

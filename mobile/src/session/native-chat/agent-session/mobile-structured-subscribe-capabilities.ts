@@ -8,6 +8,8 @@ import {
   agentSessionTextAppendRequest
 } from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
 import type { AgentSessionPromptSuggestion } from '../../../../../src/shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
 import {
   readRuntimeStatusProbe,
@@ -21,8 +23,7 @@ export type HostSubscribeCapabilities = {
   promptSuggestions: boolean
 }
 
-// Read alongside the hold, so the stream's first open knows which capabilities to ask for: this
-// connection's probe, else the status the shell proved (direct hosts only), else the connection's status read.
+// Read alongside the hold so the first subscribe open knows which capabilities the host accepts.
 export async function hostSubscribeCapabilities(
   client: RpcClient
 ): Promise<HostSubscribeCapabilities> {
@@ -52,11 +53,39 @@ export async function hostSubscribeCapabilities(
   }
 }
 
-/** Returns the session's next-message suggestion only while live, idle, and unqueued. */
+export type PromptSuggestionNegotiation = {
+  sessionKey: string
+  client: RpcClient
+} | null
+
 export function liveStructuredPromptSuggestion(
-  suggestion: AgentSessionPromptSuggestion | null | undefined,
-  eligible: boolean
+  state: StructuredAgentSessionState,
+  savedAt: number | null,
+  queuedCount: number,
+  negotiatedFor: PromptSuggestionNegotiation,
+  current: {
+    enabled: boolean
+    connected: boolean
+    showsPromptSuggestions: boolean
+    sessionKey: string | null
+    client: RpcClient | null
+  }
 ): string | null {
+  const negotiated =
+    current.enabled &&
+    current.connected &&
+    current.showsPromptSuggestions &&
+    current.client !== null &&
+    negotiatedFor?.sessionKey === current.sessionKey &&
+    negotiatedFor?.client === current.client
+  const eligible =
+    state.status === 'ready' &&
+    savedAt === null &&
+    negotiated &&
+    !mobileStructuredAgentSessionWorking(state) &&
+    state.nextQueuedMessageId == null &&
+    queuedCount === 0
+  const suggestion: AgentSessionPromptSuggestion | null | undefined = state.promptSuggestion
   const text = eligible ? suggestion?.text : undefined
   return text && text.trim() !== '' ? text : null
 }

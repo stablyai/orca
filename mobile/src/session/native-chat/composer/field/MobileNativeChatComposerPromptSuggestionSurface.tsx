@@ -21,24 +21,28 @@ type Props = Omit<
 > & {
   collapsed: boolean
   fieldPlaceholder: string
-  promptSuggestion: string | undefined
+  promptSuggestion: string | null | undefined
   onAcceptSuggestion: (suggestion: string) => void
 }
 
-/**
- * Owns the composer field alongside its inline ghost prompt suggestion and left-to-right swipe
- * gesture. Keeps one stable tree so suggestions arriving or clearing never remount the TextInput.
- */
+// Keeps one stable tree so suggestions arriving or clearing never remount the TextInput.
 export function MobileNativeChatComposerPromptSuggestionSurface({
   collapsed,
   fieldPlaceholder,
-  promptSuggestion,
+  promptSuggestion: rawPromptSuggestion,
   onAcceptSuggestion,
   dictationPreview,
   ...fieldProps
 }: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const promptSuggestion =
+    rawPromptSuggestion &&
+    rawPromptSuggestion.trim() !== '' &&
+    fieldProps.value === '' &&
+    !dictationPreview
+      ? rawPromptSuggestion
+      : undefined
   const [measuredGhost, setMeasuredGhost] = useState<{ suggestion: string; height: number } | null>(
     null
   )
@@ -61,18 +65,15 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     [promptSuggestion]
   )
 
-  const accept = useCallback(() => {
+  const acceptCurrent = useCallback(() => {
     if (promptSuggestion) {
       onAcceptSuggestion(promptSuggestion)
     }
   }, [onAcceptSuggestion, promptSuggestion])
 
   const swipe = useMobileNativeChatPromptSuggestionSwipe({
-    enabled: promptSuggestion !== undefined,
-    collapsed,
     suggestion: promptSuggestion,
-    onAccept: accept,
-    onCommitRelease: () => fieldProps.ref?.current?.focus()
+    onAccept: onAcceptSuggestion
   })
 
   const showsGhost = promptSuggestion !== undefined
@@ -93,32 +94,13 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
             // The pill or ghost overlay draws its own prompt; an empty field sizes to its placeholder.
             placeholder={collapsed || showsGhost ? undefined : fieldPlaceholder}
             minHeight={ghostHeight}
-            onAcceptSuggestion={showsGhost ? accept : undefined}
+            onAcceptSuggestion={showsGhost ? acceptCurrent : undefined}
             accessibilityLabel={
               showsGhost ? promptSuggestion : collapsed ? fieldPlaceholder : undefined
             }
             accessibilityHint={
               showsGhost
                 ? t('chat.composer.promptSuggestionHint', 'Swipe right to accept suggestion')
-                : undefined
-            }
-            accessibilityActions={
-              showsGhost
-                ? [
-                    {
-                      name: 'acceptSuggestion',
-                      label: t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')
-                    }
-                  ]
-                : undefined
-            }
-            onAccessibilityAction={
-              showsGhost
-                ? (event) => {
-                    if (event.nativeEvent.actionName === 'acceptSuggestion') {
-                      accept()
-                    }
-                  }
                 : undefined
             }
             placeholderTextColor={colors.textMuted}
@@ -135,6 +117,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
               collapsed={collapsed}
               textStyle={swipe.textStyle}
               hintStyle={swipe.hintStyle}
+              onAccept={acceptCurrent}
               onMeasureHeight={collapsed ? undefined : onMeasureHeight}
             />
           ) : null}

@@ -12,6 +12,7 @@ import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-
 import { triggerEdgeBump } from '../../../../platform/haptics/haptics'
 import {
   SUGGESTION_SWIPE_ACTIVATE_X,
+  SUGGESTION_SWIPE_COMMIT_DISTANCE,
   SUGGESTION_SWIPE_EDGE_GUARD_X,
   SUGGESTION_SWIPE_FAIL_LEFT_X,
   SUGGESTION_SWIPE_FAIL_Y,
@@ -25,28 +26,31 @@ const REST_TEXT_OPACITY = 0.9
 const REST_HINT_OPACITY = 0.55
 
 export function useMobileNativeChatPromptSuggestionSwipe(input: {
-  enabled: boolean
-  collapsed: boolean
   suggestion: string | undefined
-  onAccept: () => void
-  /** Runs on touch release after a mid-drag commit so iOS WebViews open the keyboard in touchend. */
-  onCommitRelease?: () => void
+  onAccept: (suggestion: string) => void
 }) {
-  const { enabled, collapsed, suggestion, onAccept, onCommitRelease } = input
+  const { suggestion, onAccept } = input
+  const enabled = suggestion !== undefined
   const reducedMotion = useReduceMotion()
   const dragX = useSharedValue(0)
   const onAcceptRef = useRef(onAccept)
-  const onCommitReleaseRef = useRef(onCommitRelease)
-  const committedRef = useRef(false)
+  const suggestionRef = useRef(suggestion)
+  const capturedSuggestionRef = useRef<string | undefined>(undefined)
+  const crossedCommitRef = useRef(false)
   const startedAtEdgeRef = useRef(false)
   useLayoutEffect(() => {
     onAcceptRef.current = onAccept
-    onCommitReleaseRef.current = onCommitRelease
-  }, [onAccept, onCommitRelease])
+    suggestionRef.current = suggestion
+  }, [onAccept, suggestion])
   useEffect(() => {
-    cancelAnimation(dragX)
-    dragX.value = 0
-    committedRef.current = false
+    if (!enabled) {
+      capturedSuggestionRef.current = undefined
+      crossedCommitRef.current = false
+    }
+    if (!capturedSuggestionRef.current) {
+      cancelAnimation(dragX)
+      dragX.value = 0
+    }
   }, [dragX, enabled, suggestion])
 
   const gesture = useMemo(() => {
@@ -55,14 +59,7 @@ export function useMobileNativeChatPromptSuggestionSwipe(input: {
         ? 0
         : withSpring(0, { ...SETTLE_SPRING, reduceMotion: ReduceMotion.Never })
     }
-    const commit = () => {
-      committedRef.current = true
-      cancelAnimation(dragX)
-      dragX.value = 0
-      triggerEdgeBump()
-      onAcceptRef.current()
-    }
-    const pan = Gesture.Pan()
+    return Gesture.Pan()
       .runOnJS(true)
       .enabled(enabled)
       .activeOffsetX(SUGGESTION_SWIPE_ACTIVATE_X)
@@ -70,54 +67,57 @@ export function useMobileNativeChatPromptSuggestionSwipe(input: {
       .failOffsetY([-SUGGESTION_SWIPE_FAIL_Y, SUGGESTION_SWIPE_FAIL_Y])
       .onBegin((event) => {
         startedAtEdgeRef.current = event.absoluteX < SUGGESTION_SWIPE_EDGE_GUARD_X
-        committedRef.current = false
+        // Snapshot the text the user touched so a concurrent host update cannot swap it mid-swipe.
+        capturedSuggestionRef.current = suggestionRef.current
+        crossedCommitRef.current = false
       })
       .onStart(() => {
         cancelAnimation(dragX)
       })
       .onUpdate((event) => {
-        if (committedRef.current || startedAtEdgeRef.current) {
+        if (!capturedSuggestionRef.current || startedAtEdgeRef.current) {
           return
         }
         dragX.value = Math.max(0, event.translationX)
-        if (
-          shouldCommitPromptSuggestionSwipe({
-            translationX: event.translationX,
-            velocityX: event.velocityX,
-            phase: 'update',
-            startedAtEdge: startedAtEdgeRef.current
-          })
-        ) {
-          commit()
+        const crossed = event.translationX >= SUGGESTION_SWIPE_COMMIT_DISTANCE
+        if (crossed && !crossedCommitRef.current) {
+          triggerEdgeBump()
         }
+        crossedCommitRef.current = crossed
       })
       .onEnd((event, success) => {
-        if (committedRef.current) {
-          onCommitReleaseRef.current?.()
-          return
-        }
+        const captured = capturedSuggestionRef.current
+        capturedSuggestionRef.current = undefined
         if (
+          captured &&
           shouldCommitPromptSuggestionSwipe({
             translationX: event.translationX,
             velocityX: event.velocityX,
-            phase: 'end',
             success,
             startedAtEdge: startedAtEdgeRef.current
           })
         ) {
-          commit()
+          if (!crossedCommitRef.current) {
+            triggerEdgeBump()
+          }
+          crossedCommitRef.current = false
+          cancelAnimation(dragX)
+          dragX.value = 0
+          // Insert and focus on release so iOS WKWebView treats focus() as user-activated.
+          onAcceptRef.current(captured)
           return
         }
+        crossedCommitRef.current = false
         settleBack()
       })
       .onFinalize(() => {
-        if (!committedRef.current && dragX.value !== 0) {
+        capturedSuggestionRef.current = undefined
+        crossedCommitRef.current = false
+        if (dragX.value !== 0) {
           settleBack()
         }
       })
-    // Collapsed pill is centered in a 56pt bar; vertical hitSlop catches thumb swipes near its edges.
-    return collapsed ? pan.hitSlop({ top: 10, bottom: 10 }) : pan
-  }, [collapsed, dragX, enabled, reducedMotion])
+  }, [dragX, enabled, reducedMotion])
 
   // Web has no worklet plugin; mapper hooks need explicit dependency lists.
   const textStyle = useAnimatedStyle(() => {
