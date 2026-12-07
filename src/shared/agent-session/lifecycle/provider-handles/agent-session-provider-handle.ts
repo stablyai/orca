@@ -251,7 +251,7 @@ function appendNewLink(
   if (chain.length < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
     return [...chain, link]
   }
-  const elided = withoutOldestRepeatedResume(chain)
+  const elided = withoutOldestRepeatedResume(chain, link)
   if (!elided) {
     // Only identity changes remain; dropping one would erase fork or replacement provenance.
     throw new Error('agent_session_provider_handle_chain_overflow')
@@ -263,11 +263,12 @@ function appendNewLink(
  *  next start. A resume followed by a resume of the same conversation is named by no later link
  *  and adds no identity, so the oldest such link makes room. Null when none can go. */
 function withoutOldestRepeatedResume(
-  chain: AgentSessionProviderHandleChain
+  chain: AgentSessionProviderHandleChain,
+  incoming: AgentSessionProviderHandleLink
 ): AgentSessionProviderHandleLink[] | null {
-  for (let index = 1; index < chain.length - 1; index += 1) {
+  for (let index = 1; index < chain.length; index += 1) {
     const before = chain[index - 1]!
-    const after = chain[index + 1]!
+    const after = index + 1 < chain.length ? chain[index + 1]! : incoming
     if (
       chain[index]!.origin === 'resumed' &&
       after.origin === 'resumed' &&

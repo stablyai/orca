@@ -136,7 +136,7 @@ async function decide(
         hasAttachedProviderRelayId(info.chatKey, info.relayId)
       const heldByOther =
         providerRelayAttachedByOther(info, locallyBound) &&
-        keptProviderRelayAttachable(info, reportsOutputEnded)
+        keptProviderRelayAttachable(info, reportsOutputEnded, placement.daemon.instance)
       if (ask !== null) {
         if (usable && !heldByOther) {
           await placeKeptProviderRelay(
