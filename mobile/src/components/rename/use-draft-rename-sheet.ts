@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClockFading, CloudOff } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -94,6 +94,13 @@ export function useDraftRenameSheet({
       mountedRef.current = false
     }
   }, [])
+  const activeTokenRef = useRef<object | null>(null)
+  useLayoutEffect(() => {
+    activeTokenRef.current = null
+    return () => {
+      activeTokenRef.current = null
+    }
+  }, [draftKey])
 
   async function submit(name: string) {
     if (!draftKey) {
@@ -101,6 +108,7 @@ export function useDraftRenameSheet({
     }
     const key = draftKey
     const token = {}
+    activeTokenRef.current = token
     setAttempt({ token, error: null, phase: 'pending' })
     triggerSelection()
     try {
@@ -117,11 +125,19 @@ export function useDraftRenameSheet({
       if (sent(readHostMutationDraft(key))) {
         setHostMutationDraft(key, null)
       }
+      if (activeTokenRef.current === token) {
+        activeTokenRef.current = null
+      }
       setAttempt((latest) => (latest?.token === token ? null : latest))
       if (mountedRef.current) {
         onRenamed?.()
       }
     } catch (failure) {
+      // A late reply after unmount, close, target change, or a newer attempt must neither buzz nor mark failed.
+      if (activeTokenRef.current !== token) {
+        return
+      }
+      activeTokenRef.current = null
       // Offline before it was sent: the offline notice says why, and the text waits.
       const failed = isHostNotConnectedError(failure)
         ? null
@@ -135,7 +151,6 @@ export function useDraftRenameSheet({
       if (failed) {
         triggerError()
       }
-      // A late reply must not mark a newer attempt or opening as failed.
       setAttempt((latest) =>
         latest?.token === token ? (failed ? { token, error: failed, phase: 'idle' } : null) : latest
       )

@@ -4,7 +4,6 @@ import {
   resolveLocalWindowsTerminalRuntimeOptions,
   type LocalWindowsTerminalRuntimeOptions
 } from '../../../shared/shell/launch/local-windows-terminal-runtime'
-import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { resolveCachedWindowsTerminalShell } from '../../pty/shell-startup/git-bash'
 import { resolveManagedSshHostLoginShell } from '../../pty/shell-startup/managed-ssh-host-login-shell'
 
@@ -19,7 +18,7 @@ export function resolveLocalPtyOptions(
   requestedShellOverride: string | undefined,
   /** Replaces a `wsl.exe` setting on a Windows-host runtime; absent is `powershell.exe`. */
   fallbackHostShell?: string,
-  options: { gitBashAvailable?: boolean } = {}
+  options: { deferGitBashFallback?: boolean } = {}
 ): LocalWindowsTerminalRuntimeOptions {
   if (process.platform !== 'win32') {
     return {
@@ -34,10 +33,9 @@ export function resolveLocalPtyOptions(
     fallbackHostShell,
     sshLoginShell: resolveManagedSshHostLoginShell()
   })
-  const shellOverride =
-    options.gitBashAvailable !== undefined
-      ? (resolveAvailableWindowsTerminalShell(resolved.shellOverride, options.gitBashAvailable) ??
-        resolved.shellOverride)
-      : resolveCachedWindowsTerminalShell(resolved.shellOverride)
+  if (options.deferGitBashFallback) {
+    return resolved
+  }
+  const shellOverride = resolveCachedWindowsTerminalShell(resolved.shellOverride)
   return shellOverride === resolved.shellOverride ? resolved : { ...resolved, shellOverride }
 }

@@ -20617,7 +20617,6 @@
         "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
         "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
         "launchPreparationFailed": "Orca가 이 채팅을 실행하는 컴퓨터에서 {{agent}} 시작을 준비하지 못했습니다.",
-        "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
         "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
         "chooseClaudeAccount": "Claude 계정 설정에서 선택하거나 추가하세요.",
         "chooseClaudeAccountThenRunCommand": "Claude 계정 설정에서 선택하거나 추가한 다음 /{{command}}을(를) 다시 실행하세요.",
@@ -22570,9 +22569,7 @@
         "stepBlocked": "이미지를 넘기려면 메모를 닫거나 지우세요",
         "title": "메모",
         "undo": "실행 취소",
-        "zoom": "확대/축소",
         "zoomIn": "확대",
-        "zoomOut": "축소",
         "annotateTooLarge": "이 이미지는 너무 커서 메모를 그릴 수 없습니다(3,300만 화소 초과).",
         "imageNotReady": "이미지가 아직 준비되지 않았습니다.",
         "closeNoMessageBox": "메시지 입력란이 없습니다.",
@@ -26556,6 +26553,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "아직 업데이트 없음"
+    },
     "installOnQuit": {
       "title": "업데이트 설치 준비 완료",
       "summary": "Orca를 종료하세요. 설치가 끝나면 다시 여세요.",
@@ -30067,8 +30067,6 @@
         "note": "한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요. Orca Cloud가 승인을 {{host}}에 전달합니다.",
         "noteUntilHere": "{{time}}까지 한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요.",
         "noteHere": "한 번만 사용할 수 있습니다. 그곳에서 내 계정으로 Slack에 로그인하세요.",
-        "openOn": "{{host}}에서 Slack 열기",
-        "otherDevice": "다른 기기에서 승인",
         "linkLabel": "Slack 승인 링크",
         "copied": "복사됨"
       }
@@ -31059,7 +31057,12 @@
       "youAndOthers_one": "나 외 {{count}}명",
       "youAndOthers_other": "나 외 {{count}}명",
       "shareAction": "공유",
-      "sharingOn": "켜짐"
+      "sharingOn": "켜짐",
+      "project": "프로젝트",
+      "boundProject": "연결된 프로젝트",
+      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
+      "standaloneBot": "연결 안 함",
+      "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다."
     },
     "failures": {
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",
