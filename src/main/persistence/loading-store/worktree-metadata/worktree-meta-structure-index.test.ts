@@ -3,9 +3,15 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
 import {
   getIndexedFolderWorkspaceInstanceIds,
+  invalidateWorktreeIdentityAliasesIndex,
   invalidateWorktreeMetaStructureIndex,
+  trackIndexedWorktreeIdentityAliasesRecord,
   trackIndexedWorktreeMetaRecord
 } from './worktree-meta-structure-index'
+import { getAllWorktreeMetaForHost } from './worktree-host-meta-projection'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { collectPersistedSessionWorktreeOwners } from '../../restoring-sessions/session-worktree-ownership'
+import { selectLocalWorktreeSessionOwnersForRepo } from '../../tracking-repos/missing-local-worktree-session-pruning'
 import { buildRuntimeWorktreePsSummaries } from '../../../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { createRuntimeWorktreePsSummaryLookup } from '../../../runtime/workspaces/process-listing/runtime-worktree-summary-paths'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -145,5 +151,115 @@ describe('worktree-meta-structure-index and catalog fast paths', () => {
     expect(buildPathIndex).not.toHaveBeenCalled()
     lookup('r1::/tmp/missing', 'local')
     expect(buildPathIndex).toHaveBeenCalledTimes(1)
+  })
+
+  it('matches unindexed getAllWorktreeMetaForHost across hosts, repo filters, exact repo keys, and alias invalidation', () => {
+    const localMeta: WorktreeMeta = { ...baseMeta, displayName: 'local-wt', hostId: 'local' }
+    const remoteMeta: WorktreeMeta = { ...baseMeta, displayName: 'remote-wt', hostId: 'ssh:box-1' }
+    const exactRepoMeta: WorktreeMeta = { ...baseMeta, displayName: 'exact-repo', hostId: 'local' }
+    const makeState = () => ({
+      worktreeMeta: {
+        'repo-a::/tmp/a': localMeta,
+        'repo-a': exactRepoMeta,
+        'repo-b::/tmp/b': localMeta,
+        'repo-a::/remote/a': remoteMeta
+      } as Record<string, WorktreeMeta>,
+      worktreeMetaByIdentity: {
+        'id-local': localMeta,
+        'id-remote': remoteMeta,
+        'id-remote-2': { ...remoteMeta, displayName: 'remote-wt-2' }
+      } as Record<string, WorktreeMeta>,
+      worktreeIdentityAliases: {
+        'local|repo-a::/tmp/a': ['id-local'],
+        'ssh:box-1|repo-a::/remote/a': ['id-remote'],
+        'ssh:box-1|repo-b::/remote/b': ['id-remote-2']
+      } as Record<string, string[]>
+    })
+
+    const untracked = makeState()
+    const tracked = makeState()
+    trackIndexedWorktreeMetaRecord(tracked.worktreeMeta)
+    trackIndexedWorktreeIdentityAliasesRecord(tracked.worktreeIdentityAliases)
+
+    for (const host of ['local', 'ssh:box-1'] as const) {
+      for (const repoId of [undefined, 'repo-a', 'repo-b', 'repo-missing']) {
+        expect(getAllWorktreeMetaForHost({ state: tracked }, host, repoId)).toEqual(
+          getAllWorktreeMetaForHost({ state: untracked }, host, repoId)
+        )
+      }
+    }
+
+    // Mutate both worktreeMeta and worktreeIdentityAliases and invalidate indexes.
+    const addedRemote: WorktreeMeta = { ...remoteMeta, displayName: 'added-remote' }
+    for (const s of [untracked, tracked]) {
+      s.worktreeMeta['repo-a::/tmp/new'] = localMeta
+      s.worktreeMetaByIdentity['id-added'] = addedRemote
+      s.worktreeIdentityAliases['ssh:box-1|repo-a::/remote/added'] = ['id-added']
+    }
+    invalidateWorktreeMetaStructureIndex(tracked.worktreeMeta)
+    invalidateWorktreeIdentityAliasesIndex(tracked.worktreeIdentityAliases)
+
+    expect(getAllWorktreeMetaForHost({ state: tracked }, 'local', 'repo-a')).toEqual(
+      getAllWorktreeMetaForHost({ state: untracked }, 'local', 'repo-a')
+    )
+    expect(getAllWorktreeMetaForHost({ state: tracked }, 'ssh:box-1', 'repo-a')).toEqual(
+      getAllWorktreeMetaForHost({ state: untracked }, 'ssh:box-1', 'repo-a')
+    )
+    expect(getAllWorktreeMetaForHost({ state: tracked }, 'ssh:box-1', 'repo-a')).toHaveProperty(
+      'repo-a::/remote/added'
+    )
+  })
+
+  it('indexes session worktree owners across platforms and repos identically to direct field scans', () => {
+    const localSession = {
+      ...getDefaultWorkspaceSession(),
+      activeWorktreeId: 'repo-1::/Users/Dev/\u30a2\u30d7\u30ea',
+      tabsByWorktree: {
+        'ssh:box-1|repo-1::/remote/ignored-tabs': []
+      },
+      unifiedTabs: {
+        'worktree:repo-2::/tmp/wt-b': []
+      },
+      lastVisitedAtByWorktreeId: {
+        'local|repo-1::/Users/Dev/WtC': 123,
+        'ssh:box-1|repo-1::/remote/recency': 456
+      }
+    }
+    const remoteSession = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        'repo-3::C:\\Work\\Proj': []
+      }
+    }
+    const state = {
+      workspaceSession: localSession,
+      workspaceSessionsByHostId: { 'ssh:box-1': remoteSession }
+    }
+
+    expect(
+      [
+        ...collectPersistedSessionWorktreeOwners(
+          state,
+          new Set([
+            'repo-1::/Users/Dev/\u30a2\u30d5\u309a\u30ea',
+            'repo-2::/tmp/wt-b',
+            'repo-1::/tmp/missing'
+          ]),
+          'darwin'
+        )
+      ].sort()
+    ).toEqual(['repo-1::/Users/Dev/\u30a2\u30d5\u309a\u30ea', 'repo-2::/tmp/wt-b'])
+
+    expect([
+      ...collectPersistedSessionWorktreeOwners(state, new Set(['repo-3::c:/work/proj']), 'win32')
+    ]).toEqual(['repo-3::c:/work/proj'])
+
+    expect(
+      selectLocalWorktreeSessionOwnersForRepo(localSession, 'repo-1', 'darwin').sort()
+    ).toEqual(['repo-1::/Users/Dev/WtC', 'repo-1::/remote/recency'])
+    expect(selectLocalWorktreeSessionOwnersForRepo(localSession, 'repo-2', 'darwin')).toEqual([
+      'repo-2::/tmp/wt-b'
+    ])
+    expect(selectLocalWorktreeSessionOwnersForRepo(localSession, 'repo-none', 'darwin')).toEqual([])
   })
 })
