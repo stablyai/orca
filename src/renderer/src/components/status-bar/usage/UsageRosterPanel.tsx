@@ -261,21 +261,12 @@ export function UsageRosterPanel({
     (max, provider) => (provider.updatedAt > max ? provider.updatedAt : max),
     0
   )
-  // Why: prepaid-only rosters have no reset countdowns, so tick once a minute while open to advance "Updated X ago".
-  const [updatedAgeTick, setUpdatedAgeTick] = React.useState(0)
-  React.useEffect(() => {
-    if (isRefreshing || latestUpdatedAt <= 0) {
-      return
-    }
-    const timer = window.setInterval(() => setUpdatedAgeTick((tick) => tick + 1), 60_000)
-    return () => window.clearInterval(timer)
-  }, [isRefreshing, latestUpdatedAt])
-  // Why: formatTimeAgo reads Date.now(); recomputeOn ties React Compiler's cache to the clock ticks.
+  // Why: formatTimeAgo reads Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
   const updatedLabel = isRefreshing
     ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
     : latestUpdatedAt > 0
       ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
-          time: recomputeOn([now, updatedAgeTick], () => formatTimeAgo(latestUpdatedAt, t))
+          time: recomputeOn([now], () => formatTimeAgo(latestUpdatedAt, t))
         })
       : null
 
