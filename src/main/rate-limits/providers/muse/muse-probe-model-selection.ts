@@ -27,8 +27,21 @@ function readNonEmptyString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+const DECIMAL_COST_RE = /^(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i
+
 function readFiniteNonNegative(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? value : null
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!DECIMAL_COST_RE.test(trimmed)) {
+      return null
+    }
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
+  }
+  return null
 }
 
 function isDisallowedModel(

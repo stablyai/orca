@@ -1,6 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
-import { DEFAULT_MUSE_QUOTA_PROBE_SETTINGS } from '../agent-usage/rate-limits/muse-quota-probe-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
@@ -274,7 +273,6 @@ export function buildDefaultSettings(args: {
     zcodePlanSite: 'zai',
     geminiCliOAuthEnabled: false,
     claudeOAuthUsageEnabled: true,
-    museQuotaProbe: { ...DEFAULT_MUSE_QUOTA_PROBE_SETTINGS },
     agentCmdOverrides: {},
     // Arguments hold only the user's own text; the permission flag comes from the choice below.
     agentDefaultArgs: {},

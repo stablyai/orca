@@ -7,6 +7,7 @@ import { readMuseVersionFile, type MuseInstall } from './muse-install-layout'
 import { acquireMuseProbeClaimLock } from './muse-probe-claim-lock'
 import {
   applyMuseProbeFallback,
+  classifyMuseReadOnlyState,
   detectUnauthorizedMuseProbeEnv,
   evaluateMuseProbeEligibility,
   readMuseProbeAccountRecord,
@@ -35,33 +36,23 @@ export function coordinateMuseQuotaProbe(options: {
   const { accountKey, stateDir, install, cwd, env, signal, now, probeSettings, allowProbe } =
     options
 
+  // Scope fallback quota strictly to the active Muse account so account switches never leak prior quota.
+  const previousReading =
+    options.previousReading?.usageMetadata?.accountKey === accountKey
+      ? options.previousReading
+      : null
+
+  // Return definitive passive readings unchanged even if another process holds the probe claim.
+  const readOnlyState = classifyMuseReadOnlyState(options.readOnly, now(), probeSettings)
+  if (readOnlyState === 'fresh' || readOnlyState === 'non-recoverable') {
+    return Promise.resolve(options.readOnly)
+  }
+
   const authorized = probeSettings.enabled || allowProbe
   if (!authorized) {
-    const decision = evaluateMuseProbeEligibility({
-      readOnly: options.readOnly,
-      settings: probeSettings,
-      allowProbe: false,
-      env,
-      record: {
-        inFlightUntilMs: null,
-        lastProbeStartedAtMs: null,
-        lastProbeCompletedAtMs: null,
-        lastProbeSucceededAtMs: null,
-        consecutiveFailures: 0,
-        lastFailureAtMs: null,
-        lastError: null
-      },
-      now: now()
-    })
-    if (
-      !decision.allow &&
-      (decision.reason === 'non-recoverable-failure' || decision.reason === 'reading-fresh')
-    ) {
-      return Promise.resolve(options.readOnly)
-    }
     return Promise.resolve(
       applyMuseProbeFallback({
-        previousReading: options.previousReading,
+        previousReading,
         readOnly: options.readOnly,
         accountKey,
         markStale: true
@@ -74,7 +65,7 @@ export function coordinateMuseQuotaProbe(options: {
   if (envRejection) {
     return Promise.resolve(
       applyMuseProbeFallback({
-        previousReading: options.previousReading,
+        previousReading,
         readOnly: options.readOnly,
         probeError: envRejection,
         accountKey,
@@ -98,7 +89,7 @@ export function coordinateMuseQuotaProbe(options: {
     )
     if (!claim.acquired) {
       return applyMuseProbeFallback({
-        previousReading: options.previousReading,
+        previousReading,
         readOnly: options.readOnly,
         probeError: 'Another Muse quota probe is already in progress for this account.',
         retryAtMs: claim.retryAtMs,
@@ -122,7 +113,7 @@ export function coordinateMuseQuotaProbe(options: {
           return options.readOnly
         }
         return applyMuseProbeFallback({
-          previousReading: options.previousReading,
+          previousReading,
           readOnly: options.readOnly,
           probeError: decision.detail ?? null,
           retryAtMs: decision.retryAtMs,
@@ -132,11 +123,32 @@ export function coordinateMuseQuotaProbe(options: {
       }
 
       const startedAt = now()
+      if (!(await claim.renew(startedAt, MUSE_PROBE_TIMEOUT_MS))) {
+        return applyMuseProbeFallback({
+          previousReading,
+          readOnly: options.readOnly,
+          probeError: 'Another Muse quota probe is already in progress for this account.',
+          accountKey,
+          markStale: true
+        })
+      }
+
       await writeMuseProbeAccountRecord(stateDir, accountKey, {
         ...record,
         inFlightUntilMs: startedAt + MUSE_PROBE_TIMEOUT_MS,
         lastProbeStartedAtMs: startedAt
       })
+
+      // Re-verify claim ownership right before launching the turn in case this coordinator stalled.
+      if (!(await claim.isOwned())) {
+        return applyMuseProbeFallback({
+          previousReading,
+          readOnly: options.readOnly,
+          probeError: 'Another Muse quota probe is already in progress for this account.',
+          accountKey,
+          markStale: true
+        })
+      }
 
       const runProbe = options.runServeProbe ?? runMuseServeQuotaProbe
       let probeResult: ProviderRateLimits = await runProbe({
@@ -181,10 +193,18 @@ export function coordinateMuseQuotaProbe(options: {
         }
       }
 
-      // If MSP completed without pushing usage directly, verify with zero-cost `muse usage --json`.
-      if (probeResult.status !== 'ok' && !signal?.aborted) {
+      const probeReturnedFresh =
+        probeResult.status === 'ok' &&
+        !isMuseQuotaReadingStale(probeResult, now(), probeSettings.inactivityThresholdMinutes)
+
+      // If MSP failed, omitted usage, or returned a stale observation, verify with zero-cost `muse usage --json`.
+      if (!probeReturnedFresh && !signal?.aborted) {
         const verified = await options.verifyReadOnly().catch(() => null)
-        if (verified?.status === 'ok') {
+        if (
+          verified?.status === 'ok' &&
+          (!isMuseQuotaReadingStale(verified, now(), probeSettings.inactivityThresholdMinutes) ||
+            probeResult.status !== 'ok')
+        ) {
           probeResult = {
             ...verified,
             usageMetadata: {
@@ -201,16 +221,19 @@ export function coordinateMuseQuotaProbe(options: {
       const isFreshObservation =
         probeResult.status === 'ok' &&
         !isMuseQuotaReadingStale(probeResult, completedAt, probeSettings.inactivityThresholdMinutes)
+      const stillOwnsClaim = await claim.isOwned()
       if (isFreshObservation) {
-        await writeMuseProbeAccountRecord(stateDir, accountKey, {
-          inFlightUntilMs: null,
-          lastProbeStartedAtMs: startedAt,
-          lastProbeCompletedAtMs: completedAt,
-          lastProbeSucceededAtMs: completedAt,
-          consecutiveFailures: 0,
-          lastFailureAtMs: record.lastFailureAtMs,
-          lastError: null
-        })
+        if (stillOwnsClaim) {
+          await writeMuseProbeAccountRecord(stateDir, accountKey, {
+            inFlightUntilMs: null,
+            lastProbeStartedAtMs: startedAt,
+            lastProbeCompletedAtMs: completedAt,
+            lastProbeSucceededAtMs: completedAt,
+            consecutiveFailures: 0,
+            lastFailureAtMs: record.lastFailureAtMs,
+            lastError: null
+          })
+        }
         return {
           ...probeResult,
           usageMetadata: {
@@ -227,18 +250,20 @@ export function coordinateMuseQuotaProbe(options: {
           ? 'Muse quota probe did not refresh the stale observation.'
           : (probeResult.error ?? 'Muse quota refresh probe failed.')
 
-      await writeMuseProbeAccountRecord(stateDir, accountKey, {
-        inFlightUntilMs: null,
-        lastProbeStartedAtMs: startedAt,
-        lastProbeCompletedAtMs: completedAt,
-        lastProbeSucceededAtMs: record.lastProbeSucceededAtMs,
-        consecutiveFailures: record.consecutiveFailures + 1,
-        lastFailureAtMs: completedAt,
-        lastError: failureError
-      })
+      if (stillOwnsClaim) {
+        await writeMuseProbeAccountRecord(stateDir, accountKey, {
+          inFlightUntilMs: null,
+          lastProbeStartedAtMs: startedAt,
+          lastProbeCompletedAtMs: completedAt,
+          lastProbeSucceededAtMs: record.lastProbeSucceededAtMs,
+          consecutiveFailures: record.consecutiveFailures + 1,
+          lastFailureAtMs: completedAt,
+          lastError: failureError
+        })
+      }
 
       return applyMuseProbeFallback({
-        previousReading: options.previousReading,
+        previousReading,
         readOnly: options.readOnly,
         probeError: failureError,
         accountKey,

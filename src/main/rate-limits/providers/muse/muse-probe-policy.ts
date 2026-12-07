@@ -80,7 +80,7 @@ export function deriveMuseAccountKey(options: {
   return createHash('sha256').update(seed).digest('hex').slice(0, 16)
 }
 
-function isRecoverableReadOnlyResult(
+export function classifyMuseReadOnlyState(
   readOnly: ProviderRateLimits,
   now: number,
   settings: MuseQuotaProbeSettings
@@ -107,7 +107,7 @@ export function evaluateMuseProbeEligibility(options: {
   now: number
 }): MuseProbeDecision {
   const settings = normalizeMuseQuotaProbeSettings(options.settings)
-  const state = isRecoverableReadOnlyResult(options.readOnly, options.now, settings)
+  const state = classifyMuseReadOnlyState(options.readOnly, options.now, settings)
   if (state === 'fresh') {
     return { allow: false, reason: 'reading-fresh' }
   }

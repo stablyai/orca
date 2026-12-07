@@ -43,13 +43,12 @@ const readRemoteProbeSetting = (
   settings: HostSettingsReply
 ): { value: MuseQuotaProbeSettings; writable: boolean } | undefined => {
   const value = readHostOwnedSetting(settings, 'museQuotaProbe')
-  if (!value) {
-    return undefined
-  }
-  return {
-    value: normalizeMuseQuotaProbeSettings(value),
-    writable: hostAcceptsSettingWrite(settings, 'museQuotaProbe')
-  }
+  return value
+    ? {
+        value: normalizeMuseQuotaProbeSettings(value),
+        writable: hostAcceptsSettingWrite(settings, 'museQuotaProbe')
+      }
+    : undefined
 }
 
 type NumericField = Exclude<keyof MuseQuotaProbeSettings, 'enabled'>
@@ -89,16 +88,18 @@ export function MuseAccountsSection({
   settings,
   updateSettingsOrThrow,
   scopeEnvironmentId,
-  museRateLimits,
+  museRateLimits: museRateLimitsProp,
   onRemoteRefreshed
 }: {
   settings: GlobalSettings
   updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   scopeEnvironmentId: string | null
-  museRateLimits: ProviderRateLimits | null
+  museRateLimits?: ProviderRateLimits | null
   onRemoteRefreshed?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const storeMuseRateLimits = useAppStore((s) => s.rateLimits.muse)
+  const museRateLimits = museRateLimitsProp === undefined ? storeMuseRateLimits : museRateLimitsProp
   const refreshMuseRateLimits = useAppStore((s) => s.refreshMuseRateLimits)
   const [refreshMode, setRefreshMode] = useState<'passive' | 'probe' | null>(null)
   const saveFailedMessage = t(

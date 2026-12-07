@@ -15,9 +15,13 @@ export type MuseProbeChild = {
   }
   stdout: { on(event: 'data', listener: (chunk: Buffer) => void): unknown }
   on(event: 'error', listener: (error: Error) => void): unknown
+  on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
   on(event: 'close', listener: (code: number | null) => void): unknown
   kill(signal?: NodeJS.Signals): unknown
 }
+
+const DEFAULT_SIGTERM_GRACE_MS = 2_000
+const DEFAULT_SIGKILL_GRACE_MS = 1_000
 
 export function museProbeFailure(
   status: 'unavailable' | 'error',
@@ -63,19 +67,29 @@ export type MuseMspConnection = {
 
 /**
  * Manages the JSON-RPC stdio lifecycle for one ephemeral `muse serve` child process.
- * Guards against post-settlement writes (`ERR_STREAM_WRITE_AFTER_END`) and child stdin pipe errors.
+ * Guards against post-settlement writes (`ERR_STREAM_WRITE_AFTER_END`), child stdin pipe errors,
+ * and waits for child termination (`SIGTERM` -> `SIGKILL` fallback) before resolving.
  */
 export function createMuseMspConnection(options: {
   child: MuseProbeChild
   signal?: AbortSignal
   timeoutMs: number
+  sigtermGraceMs?: number
+  sigkillGraceMs?: number
   now: () => number
   onNotification: (method: string, params: unknown) => void
   onSettled?: () => void
   resolve: (value: ProviderRateLimits) => void
 }): MuseMspConnection {
   const { child, signal, timeoutMs, now, onNotification, onSettled, resolve } = options
+  const sigtermGraceMs = options.sigtermGraceMs ?? DEFAULT_SIGTERM_GRACE_MS
+  const sigkillGraceMs = options.sigkillGraceMs ?? DEFAULT_SIGKILL_GRACE_MS
   let settled = false
+  let resolved = false
+  let childExited = false
+  let pendingResult: ProviderRateLimits | null = null
+  let sigtermTimer: ReturnType<typeof setTimeout> | null = null
+  let sigkillTimer: ReturnType<typeof setTimeout> | null = null
   let buffer = ''
   let nextId = 1
   const pending = new Map<
@@ -85,11 +99,39 @@ export function createMuseMspConnection(options: {
   let activeWaitTimer: ReturnType<typeof setTimeout> | null = null
   let resolveActiveWait: (() => void) | null = null
 
+  const clearShutdownTimers = (): void => {
+    if (sigtermTimer !== null) {
+      clearTimeout(sigtermTimer)
+      sigtermTimer = null
+    }
+    if (sigkillTimer !== null) {
+      clearTimeout(sigkillTimer)
+      sigkillTimer = null
+    }
+  }
+
+  const settleResolution = (): void => {
+    if (resolved || pendingResult === null) {
+      return
+    }
+    resolved = true
+    clearShutdownTimers()
+    resolve(pendingResult)
+  }
+
+  const markChildExited = (): void => {
+    childExited = true
+    if (settled) {
+      settleResolution()
+    }
+  }
+
   const finish = (value: ProviderRateLimits): void => {
     if (settled) {
       return
     }
     settled = true
+    pendingResult = value
     clearTimeout(timer)
     if (activeWaitTimer !== null) {
       clearTimeout(activeWaitTimer)
@@ -109,8 +151,42 @@ export function createMuseMspConnection(options: {
     } catch {
       // stdin may already be closed
     }
-    child.kill('SIGTERM')
-    resolve(value)
+    if (childExited) {
+      settleResolution()
+      return
+    }
+    try {
+      child.kill('SIGTERM')
+    } catch {
+      markChildExited()
+      return
+    }
+    if (childExited) {
+      settleResolution()
+      return
+    }
+    // Wait for child exit (with SIGKILL fallback) so timed-out probes never outlive the account claim.
+    sigtermTimer = setTimeout(() => {
+      sigtermTimer = null
+      if (childExited) {
+        settleResolution()
+        return
+      }
+      try {
+        child.kill('SIGKILL')
+      } catch {
+        markChildExited()
+        return
+      }
+      if (childExited) {
+        settleResolution()
+        return
+      }
+      sigkillTimer = setTimeout(() => {
+        sigkillTimer = null
+        settleResolution()
+      }, sigkillGraceMs)
+    }, sigtermGraceMs)
   }
 
   const onAbort = (): void =>
@@ -163,7 +239,8 @@ export function createMuseMspConnection(options: {
     }
   })
 
-  child.on('error', (error) =>
+  child.on('error', (error) => {
+    markChildExited()
     finish(
       museProbeFailure(
         'unavailable',
@@ -172,12 +249,19 @@ export function createMuseMspConnection(options: {
         now()
       )
     )
-  )
-  child.on('close', () =>
+  })
+  child.on('exit', () => {
+    markChildExited()
     finish(
       museProbeFailure('error', 'server', 'Muse exited before reporting refreshed usage.', now())
     )
-  )
+  })
+  child.on('close', () => {
+    markChildExited()
+    finish(
+      museProbeFailure('error', 'server', 'Muse exited before reporting refreshed usage.', now())
+    )
+  })
 
   if (signal?.aborted) {
     onAbort()

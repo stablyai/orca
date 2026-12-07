@@ -73,7 +73,6 @@ export function AccountsPane({
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
-  const museRateLimits = useAppStore((s) => s.rateLimits.muse)
   const deepSeekRateLimits = useAppStore((s) => s.rateLimits.deepseek)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   const fetchSettings = useAppStore((s) => s.fetchSettings)
@@ -369,7 +368,6 @@ export function AccountsPane({
     ...renderAccountsUsageSections({
       searchQuery,
       accountOwnerKey,
-      isRemoteAccountScope,
       readsOwnerGrokCursor: readsOwnerLocalAccounts,
       remoteCliUsage:
         !readsOwnerLocalAccounts && scopeEnvironmentId
@@ -387,11 +385,9 @@ export function AccountsPane({
       usageHostSettings,
       settings,
       updateSettingsOrThrow,
-      scopeEnvironmentId,
-      miniMaxRateLimits,
       ownerUsage,
-      museRateLimits,
       onRemoteMuseRefreshed: reloadRoster,
+      miniMaxRateLimits,
       deepSeekRateLimits: isRemoteAccountScope
         ? (remoteRateLimits?.deepseek ?? null)
         : deepSeekRateLimits,
