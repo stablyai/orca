@@ -1,4 +1,6 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
+import { botHomes } from '../../../../shared/bots/bot-home-of'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type {
   RetainedChatHistoryPreview,
@@ -20,6 +22,7 @@ import {
 // The byte budget still stops the pass as soon as the selected history covers the excess.
 const MAX_DELETIONS_PER_PASS = 128
 const MEBIBYTE = 1024 * 1024
+const MAX_RECLAIM_HEADROOM_BYTES = 64 * MEBIBYTE
 
 type RetentionPass = {
   runtime: OrcaRuntimeService
@@ -51,6 +54,15 @@ function clearLineageIds(records: readonly AgentSessionRecord[]): Set<string> {
     }
   }
   return lineage
+}
+
+function botHomeSessionIds(store: RuntimeStore): Set<string> {
+  const bots = store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []
+  return new Set(
+    bots.flatMap((bot) =>
+      botHomes(bot).map(({ sessionId }) => parseOrcaSessionAddress(sessionId) ?? sessionId)
+    )
+  )
 }
 
 export async function previewRetainedChatHistory(
@@ -86,6 +98,7 @@ export async function previewRetainedChatHistory(
   const allRecords = records()
   const byId = new Map(allRecords.map((record) => [record.sessionId, record]))
   const lineage = clearLineageIds(allRecords)
+  const homeSessionIds = botHomeSessionIds(pass.store)
   const now = Date.now()
   const cutoff = now - WORKSPACE_CLEANUP_RULE_GRACE_MS
   const candidates = usage.chats.flatMap(({ sessionId, lastActivityAt }) => {
@@ -94,6 +107,7 @@ export async function previewRetainedChatHistory(
       !record ||
       record.lastTurn?.state === 'open' ||
       lineage.has(sessionId) ||
+      homeSessionIds.has(sessionId) ||
       host.hasSession(sessionId) ||
       host.isSessionTabVisible(sessionId) ||
       host.deps.store.isSessionInBackground(sessionId) ||
@@ -113,7 +127,9 @@ export async function previewRetainedChatHistory(
       left.lastActivityAt - right.lastActivityAt || left.sessionId.localeCompare(right.sessionId)
   )
   const workspaceCustody = new Map<string, boolean>()
-  let excess = usage.usedBytes - pass.limitBytes
+  // Once over the cap, leave room for new writes until the next hourly pass.
+  const headroom = Math.min(Math.floor(pass.limitBytes / 100), MAX_RECLAIM_HEADROOM_BYTES)
+  let excess = usage.usedBytes - pass.limitBytes + headroom
   for (const { sessionId, lastActivityAt, worktree } of candidates) {
     if (pass.signal?.aborted || excess <= 0 || preview.chats.length >= MAX_DELETIONS_PER_PASS) {
       break
@@ -174,6 +190,7 @@ export async function sweepRetainedChatHistory(
         }
         return (
           (await canRetireWorkspaceHistory({ ...pass, records, worktree })) &&
+          !botHomeSessionIds(pass.store).has(row.sessionId) &&
           !host.isSessionTabVisible(row.sessionId)
         )
       },

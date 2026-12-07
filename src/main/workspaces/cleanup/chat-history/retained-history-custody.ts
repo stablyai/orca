@@ -29,9 +29,6 @@ export function isIdleRetainedWorktree(row: RuntimeWorktreePsSummary): boolean {
   return (
     summaryHostId(row) === LOCAL_EXECUTION_HOST_ID &&
     row.workspaceKind !== 'folder-workspace' &&
-    !row.isMainWorktree &&
-    !row.isPinned &&
-    !row.botHome &&
     !row.removing &&
     !row.removalRecorded &&
     !row.hasAttachedPty &&
@@ -55,6 +52,7 @@ export async function canRetireWorkspaceHistory(args: {
   const repos = listWorkspaceCleanupOwnedRepos(store)
   if (
     signal?.aborted ||
+    (worktree.botHome && !store.getBots && !store.getBotsIncludingPending) ||
     !repos.has(worktree.repoId) ||
     !(await stat(worktree.path).then(
       (value) => value.isDirectory(),

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
+import type { Bot } from '../../../../shared/bot-types'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -35,8 +36,8 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
         repoId: 'repo',
         path,
         branch: name,
-        isMainWorktree: false,
-        isPinned: false,
+        isMainWorktree: name === 'idle',
+        isPinned: name === 'idle',
         hasAttachedPty: false,
         agents: [],
         liveTerminalCount: name === 'worker' ? 1 : 0
@@ -47,6 +48,7 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
     const records = [
       { sessionId: 'item-chat', worktree: worktrees[0] },
       { sessionId: 'worker-chat', worktree: worktrees[1] },
+      { sessionId: 'retained-home', worktree: worktrees[2] },
       ...idleIds.map((sessionId) => ({ sessionId, worktree: worktrees[2] })),
       { sessionId: 'item-owner-tab', worktree: worktrees[0] }
     ].map(({ sessionId, worktree }, index) =>
@@ -103,7 +105,9 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
     const runtimeStore = partialRuntimeStore({
       getRepos: () => [
         { id: 'repo', path: root, displayName: 'repo', badgeColor: 'blue', addedAt: 0 }
-      ]
+      ],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention only reads the bot Home pointers.
+      getBots: () => [{ chatSessionId: 'retained-home' } as Bot]
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime API narrowed to its inventory and item stores.
     const runtime = {
@@ -117,7 +121,7 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
 
     expect(await recordStore.retainedHistoryUsage(limitBytes)).toMatchObject({
       reclaimPending: false,
-      chats: expect.arrayContaining([{ sessionId: idleIds[0], lastActivityAt: old + 2 }])
+      chats: expect.arrayContaining([{ sessionId: idleIds[0], lastActivityAt: old + 3 }])
     })
 
     expect((await previewRetainedChatHistory(pass))?.chats.map((chat) => chat.sessionId)).toEqual(
@@ -133,13 +137,13 @@ it('reclaims history from the oldest eligible chat, keeping the workspaces of wo
         .listRecords()
         .map((record) => record.sessionId)
         .sort()
-    ).toEqual(['item-chat', 'item-owner-tab', idleIds[9], 'worker-chat'])
+    ).toEqual(['item-chat', 'item-owner-tab', 'retained-home', idleIds[9], 'worker-chat'])
     journal.requestSweep()
     await expect
       .poll(async () => (await recordStore.retainedHistoryUsage(limitBytes)).usedBytes, {
         timeout: 15_000
       })
-      .toBeLessThanOrEqual(limitBytes)
+      .toBeLessThanOrEqual(limitBytes - Math.floor(limitBytes / 100))
   } finally {
     setStructuredAgentSessionHost(null)
     items.dispose()
