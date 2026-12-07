@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
+import { defaultOrcadAppVersion } from '../updates/orcad-remote-updater-eligibility'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
@@ -44,7 +45,8 @@ export async function startOrcadPluginHost(input: {
 }): Promise<PluginService> {
   const { runtime, store, agentHookServer, userDataPath, registerCleanup } = input
   const app = getAppEnvironment()
-  const hostVersion = pluginHostVersion(app.getVersion())
+  // The shipped app's version, as desktop checks it; app.getVersion() is the server slot's.
+  const hostVersion = pluginHostVersion(defaultOrcadAppVersion())
   const pluginsDataDir = getPluginsDataDir(userDataPath)
   const pluginSystemEnabled = (): boolean => store.getSettings().pluginSystemEnabled === true
   const host: PluginMarketplaceServicesHost = {
@@ -125,12 +127,12 @@ export async function startOrcadPluginHost(input: {
   const delegate = bindPluginRuntime(service, runtime, agentHookServer)
   bindPluginRpcServices(store, service, ensureMarketplaceServices)
   const forwardAgentStatus = createPluginAgentStatusForwarder(delegate, service)
-  const stopAgentStatus = agentHookServer.subscribeEnrichedStatus((enriched) => {
-    const payload = projectPluginAgentStatusChangedPayload(enriched, store)
-    if (payload) {
-      forwardAgentStatus(payload, enriched.terminalHandle)
-    }
-  })
+  const stopAgentStatus = agentHookServer.subscribeEnrichedStatus((enriched) =>
+    forwardAgentStatus(
+      () => projectPluginAgentStatusChangedPayload(enriched, store),
+      enriched.terminalHandle
+    )
+  )
   const stopWorkspaceContext = watchPluginWorkspaceContext({
     delegate,
     events: service,

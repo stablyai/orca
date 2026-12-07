@@ -37,6 +37,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
+  'plugin-host-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',

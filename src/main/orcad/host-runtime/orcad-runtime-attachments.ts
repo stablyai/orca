@@ -72,6 +72,10 @@ export async function attachOrcadRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
+  // The caller registers PTYs next: no launch may start before plugin discovery settles.
+  const { startOrcadPluginHost } = await import('./orcad-plugin-host')
+  const { agentHookServer } = await import('../../agent-hooks/server/agent-hook-server')
+  await startOrcadPluginHost({ runtime, store, agentHookServer, userDataPath, registerCleanup })
   return relay
 }
 
