@@ -6,6 +6,12 @@ import { closeRelayWebSocket } from './relay-websocket-close.js'
 
 type QueuedFrame = { data: RawData; binary: boolean; bytes: number }
 
+// Minimum sustained drain floor while backpressured (512 kbps) to allow large single frames while evicting trickle links.
+const SPLICE_MIN_DRAIN_BYTES_PER_SEC = 64 * 1024
+const SPLICE_MIN_PROGRESS_BYTES = Math.ceil(
+  (SPLICE_MIN_DRAIN_BYTES_PER_SEC * RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs) / 1000
+)
+
 export class ProcessQueuedByteBudget {
   private queued = 0
 
@@ -88,7 +94,8 @@ export function wireSplice(input: {
     let queuedFrames = 0
     let queuedBytes = 0
     let wedgedSince: number | null = null
-    let minBufferedSinceProgress: number | null = null
+    let windowStartBuffered = 0
+    let windowSentBytes = 0
     let drainPending = false
     let flushTimer: NodeJS.Timeout | null = null
     const targetSocket = transport(target)
@@ -120,7 +127,8 @@ export function wireSplice(input: {
       queueHead = 0
       queue.length = 0
       wedgedSince = null
-      minBufferedSinceProgress = null
+      windowStartBuffered = 0
+      windowSentBytes = 0
       transport(source)?.resume()
     })
 
@@ -131,7 +139,6 @@ export function wireSplice(input: {
         close(undefined, undefined, 'peer-gone')
         return
       }
-      let forwardedAny = false
       while (
         queuedFrames > 0 &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceLowWaterBytes
@@ -142,7 +149,7 @@ export function wireSplice(input: {
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
-        forwardedAny = true
+        windowSentBytes += frame.bytes
       }
       if (queueHead >= 64 && queueHead * 2 >= queue.length) {
         queue.splice(0, queueHead)
@@ -152,29 +159,32 @@ export function wireSplice(input: {
         queueHead = 0
         queue.length = 0
         wedgedSince = null
-        minBufferedSinceProgress = null
+        windowStartBuffered = 0
+        windowSentBytes = 0
         transport(source)?.resume()
         return
       }
       const now = Date.now()
       const currentBuffered = target.bufferedAmount
-      // Reset the wedge clock on real forward progress (forwarded frames or a new low-water
-      // bufferedAmount); ignore flat or upward bumps so stalled links still evict on time.
-      if (forwardedAny) {
-        wedgedSince = now
-        minBufferedSinceProgress = currentBuffered
-      } else if (minBufferedSinceProgress === null) {
-        minBufferedSinceProgress = currentBuffered
-      } else if (currentBuffered < minBufferedSinceProgress) {
-        wedgedSince = now
-        minBufferedSinceProgress = currentBuffered
-      }
+      const elapsedMs = now - wedgedSince!
+      const drainedBytes = windowStartBuffered + windowSentBytes - currentBuffered
+      // Reset the wedge window only once real drain meets the minimum rate floor.
       if (
-        wedgedSince !== null &&
-        now - wedgedSince >= RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs
+        drainedBytes >= SPLICE_MIN_PROGRESS_BYTES &&
+        drainedBytes * 1000 >= elapsedMs * SPLICE_MIN_DRAIN_BYTES_PER_SEC
       ) {
-        close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
-        return
+        wedgedSince = now
+        windowStartBuffered = currentBuffered
+        windowSentBytes = 0
+      } else {
+        const deadlineMs = Math.max(
+          RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs,
+          Math.ceil(((windowStartBuffered + windowSentBytes) * 1000) / SPLICE_MIN_DRAIN_BYTES_PER_SEC)
+        )
+        if (elapsedMs >= deadlineMs) {
+          close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
+          return
+        }
       }
       if (targetSocket?.once && !drainPending) {
         drainPending = true
@@ -233,7 +243,8 @@ export function wireSplice(input: {
       input.onForwardedBytes?.(bytes)
       if (wedgedSince === null) {
         wedgedSince = Date.now()
-        minBufferedSinceProgress = target.bufferedAmount
+        windowStartBuffered = target.bufferedAmount
+        windowSentBytes = 0
       }
       transport(source)?.pause()
       if (queuedFrames === 1) {

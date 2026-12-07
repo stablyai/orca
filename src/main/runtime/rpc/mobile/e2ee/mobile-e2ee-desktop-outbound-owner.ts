@@ -13,10 +13,13 @@ import {
   createDesktopMobileE2EEV2OutboundQueue,
   desktopMobileE2EEV2OutboundItemBytes,
   desktopMobileE2EEV2PlaintextAdmissionBytes,
-  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
-import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import {
+  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  type DesktopMobileE2EEV2Session
+} from './mobile-e2ee-v2-desktop-session'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
   type MobileE2EEOutboundMemoryBudget,
@@ -26,9 +29,8 @@ import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 import type { RuntimeClientCapabilities } from '../../callers/runtime-client-capabilities'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 
-// Liveness probes, auth control frames, and interactive user actions jump ahead of parked bulk responses.
-const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
-  'control',
+// Liveness probes, auth control frames, and interactive chat/terminal input jump ahead of parked bulk responses.
+const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
   'status.get',
   'agentSession.send',
   'agentSession.cancel',
@@ -45,27 +47,25 @@ const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
   'agentSession.hold',
   'agentSession.release',
   'agentSession.liveTextShown',
-  'agentSession.sendRecorded',
-  'agentSession.unsubscribe',
-  'nativeChat.unsubscribe',
-  'orchestration.approvalAnswer',
-  'pairedServerAsks.decide',
   'terminal.send',
   'terminal.ackOutput',
   'terminal.updateViewport',
-  'terminal.focus',
-  'terminal.unsubscribe',
-  'worktree.activate'
+  'terminal.focus'
+] as const satisfies readonly RpcMethodName[]
+
+const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
+  'control',
+  ...HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS
 ])
 
-export function isHighPriorityMobileE2EEMethod(method: string): boolean {
+function isHighPriorityMobileE2EEMethod(method: string): boolean {
   return HIGH_PRIORITY_MOBILE_E2EE_METHODS.has(method)
 }
 
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
   private readonly socketMemory: MobileE2EEOutboundSocketMemory | null
-  // Why: one queue for text and binary, so a binary frame can neither overtake parked text nor drop silently.
+  // Why: one queue per protocol for text and binary so same-lane frames stay ordered and never drop silently.
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
   // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.

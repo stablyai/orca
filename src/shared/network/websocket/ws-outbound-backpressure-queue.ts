@@ -192,11 +192,10 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       if (bufferedAmount() > softCapBytes) {
         break
       }
-      const next = lanes.peekNext()
-      if (!next || !(options.canSend?.(next.bytes, true) ?? true)) {
+      const entry = lanes.popNextIf((next) => options.canSend?.(next.bytes, true) ?? true)
+      if (!entry) {
         break
       }
-      const entry = lanes.popNext()!
       const frame = entry.frame!
       releaseEntry(entry)
       if (!sendFrame(frame)) {

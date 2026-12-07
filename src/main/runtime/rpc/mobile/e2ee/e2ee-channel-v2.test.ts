@@ -16,13 +16,8 @@ import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
-import {
-  desktopMobileE2EEV2OutboundItemBytes,
-  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
-  MOBILE_E2EE_V2_SOFT_CAP_BYTES
-} from './mobile-e2ee-v2-desktop-outbound'
+import { desktopMobileE2EEV2OutboundItemBytes } from './mobile-e2ee-v2-desktop-outbound'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -317,7 +312,7 @@ describe('E2EEChannel v2', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
     authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = MOBILE_E2EE_V2_SOFT_CAP_BYTES + 1
+    ctx.ws.bufferedAmount = 512 * 1024 + 1
     ctx.channel.onMessage((request, textReply) => {
       textReply(`reply:${readRequestMethod(request)}`)
     })
@@ -353,7 +348,7 @@ describe('E2EEChannel v2', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
     authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = MOBILE_E2EE_V2_SOFT_CAP_BYTES + 1
+    ctx.ws.bufferedAmount = 512 * 1024 + 1
     ctx.channel.onMessage((request, textReply) => {
       textReply(`reply:${readRequestMethod(request)}`)
     })
@@ -377,16 +372,12 @@ describe('E2EEChannel v2', () => {
   })
 
   it('bounds sealed binary frames to the 8 MiB Relay wire limit including the 82-byte v2 envelope', () => {
-    const maxFittingPlaintext = new Uint8Array(
-      REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES
-    )
-    const oversizeWithEnvelope = new Uint8Array(
-      REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES + 1
-    )
+    const maxFittingPlaintext = new Uint8Array(8_388_608 - 82)
+    const oversizeWithEnvelope = new Uint8Array(8_388_608 - 82 + 1)
 
     expect(
       desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: maxFittingPlaintext })
-    ).toBe(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES)
+    ).toBe(8_388_608)
     expect(
       desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: oversizeWithEnvelope })
     ).toBe(Number.POSITIVE_INFINITY)
@@ -414,7 +405,7 @@ describe('E2EEChannel v2', () => {
     const accepted: RpcBinarySendResult[] = []
     ctx.channel.onMessage((_request, _textReply, binaryReply) => {
       accepted.push(
-        binaryReply(new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES), {
+        binaryReply(new Uint8Array(8_388_608), {
           compressible: true
         })
       )

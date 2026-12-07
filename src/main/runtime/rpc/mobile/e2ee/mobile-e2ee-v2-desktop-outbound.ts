@@ -21,7 +21,6 @@ import type {
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
 
-export { MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES }
 // Cap per-socket TCP send bufferbloat so probes and interactive replies aren't stranded behind multi-MB bulk bursts on mobile/DERP links.
 export const MOBILE_E2EE_V2_SOFT_CAP_BYTES = 512 * 1024
 

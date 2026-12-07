@@ -42,7 +42,7 @@ describe('wireSplice slow-link progress vs wedged eviction', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('keeps an actively draining slow link open past spliceWedgedTimeoutMs while bufferedAmount drops or frames forward', () => {
+  it('keeps a slow link open while one large frame holds bufferedAmount flat past spliceWedgedTimeoutMs and drops in one step', () => {
     const client = new FakeRelaySocket()
     const host = new FakeRelaySocket()
     const closed: SpliceCloseInfo[] = []
@@ -57,44 +57,58 @@ describe('wireSplice slow-link progress vs wedged eviction', () => {
     })
 
     try {
-      client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 8192
+      // One 2 MiB frame in flight keeps ws bufferedAmount completely flat until the whole write completes.
+      client.bufferedAmount = 2 * 1024 * 1024
       host.emit('message', Buffer.alloc(1024, 1), true)
       host.emit('message', Buffer.alloc(1024, 2), true)
-      host.emit('message', Buffer.alloc(1024, 3), true)
       expect(client.sent).toHaveLength(0)
 
-      // Drain steadily for 14s (> 10s spliceWedgedTimeoutMs) without yet hitting lowWater.
-      for (let step = 0; step < 7; step++) {
-        vi.advanceTimersByTime(2_000)
-        client.bufferedAmount -= 1024
-        vi.advanceTimersByTime(50)
-      }
-      expect(closed).toEqual([])
-      expect(client.close).not.toHaveBeenCalled()
-
-      // Drop below lowWater once so one frame forwards, then jump bufferedAmount back up; clock resets.
-      const originalSend = client.send.bind(client)
-      client.send = (data, options) => {
-        originalSend(data, options)
-        client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
-      }
-      client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceLowWaterBytes
-      vi.advanceTimersByTime(50)
-      expect(client.sent).toHaveLength(1)
-
-      // Advance 6s without dropping bufferedAmount yet: still under timeout since the forward reset it.
-      vi.advanceTimersByTime(6_000)
+      // 15s (> 10s spliceWedgedTimeoutMs) with flat bufferedAmount still fits the 64 KiB/s (32s) deadline.
+      vi.advanceTimersByTime(15_000)
       expect(closed).toEqual([])
 
-      // Now clear the wire and verify all remaining frames flush cleanly.
-      client.send = originalSend
+      // Large write completes in one step; queued frames forward cleanly.
       client.bufferedAmount = 0
       vi.advanceTimersByTime(50)
-      expect(client.sent).toHaveLength(3)
+      expect(client.sent).toHaveLength(2)
       expect(closed).toEqual([])
     } finally {
       stop()
     }
+  })
+
+  it('evicts a trickle reader below the minimum drain floor so it cannot hold relay queue budget indefinitely', () => {
+    const client = new FakeRelaySocket()
+    const host = new FakeRelaySocket()
+    const closed: SpliceCloseInfo[] = []
+    const budget = new ProcessQueuedByteBudget()
+
+    wireSplice({
+      client: asWebSocket(client),
+      host: asWebSocket(host),
+      budget,
+      onClose: () => {},
+      onClosed: (info) => closed.push(info)
+    })
+
+    client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
+    host.emit('message', Buffer.alloc(64 * 1024, 1), true)
+    expect(client.sent).toHaveLength(0)
+
+    // Complete 13 KiB every 2s (~6.5 KiB/s, well below the 64 KiB/s floor) over 10s.
+    for (let step = 0; step < 5; step++) {
+      vi.advanceTimersByTime(2_000)
+      client.bufferedAmount -= 13 * 1024
+      vi.advanceTimersByTime(25)
+    }
+
+    expect(closed).toEqual([
+      {
+        code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
+        reason: 'wedged relay link',
+        trigger: 'wedged'
+      }
+    ])
   })
 
   it('evicts a stalled link after spliceWedgedTimeoutMs even if bufferedAmount jitters upward without new drain progress', () => {
@@ -116,7 +130,7 @@ describe('wireSplice slow-link progress vs wedged eviction', () => {
     host.emit('message', Buffer.alloc(1024, 1), true)
     expect(client.sent).toHaveLength(0)
 
-    // Upward bump (e.g., control frame) returning to stalledLevel must not reset wedgedSince.
+    // Upward bump (e.g., control frame) returning to stalledLevel must not reset the wedge window.
     vi.advanceTimersByTime(4_000)
     client.bufferedAmount = stalledLevel + 128
     vi.advanceTimersByTime(50)

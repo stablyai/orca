@@ -20,8 +20,9 @@ export type WsOutboundPriorityLanes<TFrame> = {
   highCount: () => number
   storageSlots: () => number
   push: (entry: WsOutboundLaneEntry<TFrame>) => void
-  peekNext: () => WsOutboundLaneEntry<TFrame> | null
-  popNext: () => WsOutboundLaneEntry<TFrame> | null
+  popNextIf: (
+    predicate: (entry: WsOutboundLaneEntry<TFrame>) => boolean
+  ) => WsOutboundLaneEntry<TFrame> | null
   removeCanceled: (entry: WsOutboundLaneEntry<TFrame>) => void
   dropAll: () => void
   resetAll: () => void
@@ -56,12 +57,16 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
   }
 
   const activeLane = (): LaneState<TFrame> | null => {
-    for (const lane of [high, normal]) {
-      if (lane.count > 0) {
-        advanceHead(lane)
-        if (lane.head < lane.entries.length) {
-          return lane
-        }
+    if (high.count > 0) {
+      advanceHead(high)
+      if (high.head < high.entries.length) {
+        return high
+      }
+    }
+    if (normal.count > 0) {
+      advanceHead(normal)
+      if (normal.head < normal.entries.length) {
+        return normal
       }
     }
     return null
@@ -87,17 +92,16 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
       lane.entries.push(entry)
       lane.count += 1
     },
-    peekNext(): WsOutboundLaneEntry<TFrame> | null {
-      const lane = activeLane()
-      return lane ? (lane.entries[lane.head] ?? null) : null
-    },
-    popNext(): WsOutboundLaneEntry<TFrame> | null {
+    popNextIf(predicate): WsOutboundLaneEntry<TFrame> | null {
       const lane = activeLane()
       if (!lane) {
         return null
       }
-      const entry = lane.entries[lane.head++]!
-      lane.entries[lane.head - 1] = undefined
+      const entry = lane.entries[lane.head]
+      if (!entry || !predicate(entry)) {
+        return null
+      }
+      lane.entries[lane.head++] = undefined
       lane.count -= 1
       compactLane(lane)
       return entry
