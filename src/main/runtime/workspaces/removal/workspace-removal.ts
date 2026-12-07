@@ -129,9 +129,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
-          archive: { runHooks, allowFailedArchiveHook },
-          beforeCallerStop: options.beforeCallerStop
+          requested: { ...options, runHooks, allowFailedArchiveHook }
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
@@ -194,6 +192,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             force,
             allowUnverifiedPtyStop,
             requireMissingCheckout: options.requireMissingCheckout,
+            workspaceProcesses: options,
             route,
             localOptions: localWorktreeGitOptions,
             store,
@@ -219,7 +218,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           deleteBranch,
           force,
           isArchive: Boolean(options.archive),
-          requireMissingCheckout: options.requireMissingCheckout,
+          requested: options,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
           stopPtys: options.requireMissingCheckout
@@ -258,6 +257,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           runHooks,
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
+          workspaceProcesses: options,
           deleteBranch,
           verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch,
           isArchive: Boolean(options.archive),

@@ -7,6 +7,10 @@ import {
   resolveWorktreeOperationRouteForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import {
+  consentToStop,
+  type WorkspaceProcessIdentity
+} from '../../../../../../shared/worktree/removal/workspace-processes-refusal'
 import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
@@ -37,11 +41,17 @@ export function runWorktreeDeleteWithToast(
   const removeWorktree = useAppStore.getState().removeWorktree
 
   const removeOptions = {
+    // This flow can show the refusal, so it asks the host to check before deleting anything.
+    checkWorkspaceProcesses: true,
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
     ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {}),
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
     ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
   }
+  // Later toasts in this chain keep the user's earlier choices instead of undoing them.
+  let lastForce = options.force === true
+  let checksWorkspaceProcesses = true
+  let waivesFailedArchiveHook = false
   const showFailureToast = (
     error: string,
     state: ReturnType<typeof getDeleteStateForWorktreeHost>
@@ -65,6 +75,16 @@ export function runWorktreeDeleteWithToast(
       // Waive archive-hook failure only after explicit refusal review; force alone does not imply consent.
       onDeleteAnyway: () =>
         retryFromToast({ force: options.force === true, allowFailedArchiveHook: true }),
+      workspaceProcesses: state?.workspaceProcesses,
+      workspaceProcessesNested: state?.workspaceProcessesNested,
+      // Consent names the listed, proven processes only; anything else is refused again.
+      onStopProcessesAndDelete: () =>
+        retryFromToast({
+          force: lastForce,
+          stopWorkspaceProcesses: consentToStop(state?.workspaceProcesses ?? [])
+        }),
+      onIgnoreProcessesAndDelete: () =>
+        retryFromToast({ force: lastForce, checkWorkspaceProcesses: false }),
       // The explicit Force Delete retry may waive an unverified PTY-stop proof.
       onForceDelete: () =>
         retryFromToast({
@@ -89,6 +109,8 @@ export function runWorktreeDeleteWithToast(
     force: boolean
     allowUnverifiedPtyStop?: boolean
     allowFailedArchiveHook?: boolean
+    checkWorkspaceProcesses?: boolean
+    stopWorkspaceProcesses?: WorkspaceProcessIdentity[]
     failedTitle?: string
     withViewAction?: boolean
   }): void => {
@@ -120,12 +142,29 @@ export function runWorktreeDeleteWithToast(
       )
     }
     // Why: edits made since the first attempt would close unlisted; refuse until saved or closed.
-    if (blockRemovalForUnsavedFiles(useAppStore.getState, [deleteTarget], worktreeName)) {
+    // Text the user already confirmed discarding, unchanged since, does not block the retry.
+    if (
+      blockRemovalForUnsavedFiles(
+        useAppStore.getState,
+        [deleteTarget],
+        worktreeName,
+        options.confirmedDiscards
+      )
+    ) {
       return
     }
+    lastForce = retry.force
+    checksWorkspaceProcesses &&= retry.checkWorkspaceProcesses !== false
+    waivesFailedArchiveHook ||= retry.allowFailedArchiveHook === true
     const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
+      // The retry carries the discard the user confirmed, for text unchanged since.
+      ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
       ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(waivesFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(checksWorkspaceProcesses ? { checkWorkspaceProcesses: true } : {}),
+      ...(retry.stopWorkspaceProcesses?.length
+        ? { stopWorkspaceProcesses: retry.stopWorkspaceProcesses }
+        : {}),
       ...(options.assertBeforeDispatch
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})

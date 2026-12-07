@@ -103,6 +103,7 @@ export type WorktreeRemoveStage =
   | 'git_remove'
   | 'metadata_purge'
   | 'pty_sweep'
+  | 'resident_processes'
   | 'watcher_gate'
 
 /** Share kind with children to retain the tree in filtered views; flow distinguishes removal paths. */

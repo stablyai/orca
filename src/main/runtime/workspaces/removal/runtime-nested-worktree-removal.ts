@@ -7,6 +7,7 @@ import {
 import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
+  isRemoteExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -28,6 +29,7 @@ import {
   worktreeRemovalTargetFromKnownCheckout
 } from './runtime-worktree-removal-target'
 import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
 
 async function listRuntimeRemovalWorktrees(
   store: RuntimeStore,
@@ -106,6 +108,8 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   approved: readonly NestedWorktreeRemovalApproval[]
   force: boolean
   assertNoLiveChildWorker: (ids: readonly string[], hostId: ExecutionHostId | undefined) => void
+  /** Checks the parent's folder, which holds every child, before any child is deleted. */
+  assertNoResidentProcesses: () => Promise<void>
   removeChild: (
     worktreeId: string,
     child: GitWorktreeInfo,
@@ -152,6 +156,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
       )
     )
   }
+  await args.assertNoResidentProcesses()
   const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
     plan,
@@ -224,6 +229,12 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       force: options.force === true,
       assertNoLiveChildWorker: (ids, targetHostId) =>
         this.assertNoLiveChildWorker(ids, targetHostId),
+      // Only a checkout on this host can be checked; SSH removal is unchanged.
+      assertNoResidentProcesses: async () => {
+        if (!isRemoteExecutionHostId(hostId)) {
+          await assertNoWorktreeResidentProcesses(target.path, options, 'remote')
+        }
+      },
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
       removeChild: (worktreeId, child, checkoutGuard) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {

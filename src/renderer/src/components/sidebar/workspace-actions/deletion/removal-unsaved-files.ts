@@ -4,7 +4,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
-import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import {
+  collectRemovalUnsavedFiles,
+  currentUnsavedText
+} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getKnownRepoWorktreeIds } from '@/store/repos/repo-removal'
 
@@ -59,13 +63,20 @@ export function projectRemovalTargets(
   )
 }
 
-/** Refuse removal without confirmation when it would discard unsaved editor text. */
+/** Refuse removal without confirmation when it would discard unsaved editor text; text already confirmed for discard, unchanged since, passes. */
 export function blockRemovalForUnsavedFiles(
   getState: () => AppState,
   targets: readonly WorktreePurgeTarget[],
-  name: string
+  name: string,
+  confirmed?: ConfirmedUnsavedDiscards
 ): boolean {
-  const count = collectRemovalUnsavedFiles(getState, targets).length
+  const files = collectRemovalUnsavedFiles(getState, targets)
+  const state = getState()
+  // A dirty file whose text cannot be read was never confirmed, whatever the map holds.
+  const count = files.filter((file) => {
+    const text = currentUnsavedText(state, file)
+    return text === undefined || confirmed?.get(file.id) !== text
+  }).length
   if (count === 0) {
     return false
   }

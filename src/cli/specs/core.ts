@@ -89,14 +89,16 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     destructive: true,
     summary: 'Remove a Git worktree or a folder workspace entry from Orca',
     usage:
-      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--json]',
+      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--stop-processes | --ignore-processes] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
       'force',
       'delete-branch',
       'run-hooks',
-      'allow-failed-archive-hook'
+      'allow-failed-archive-hook',
+      'stop-processes',
+      'ignore-processes'
     ],
     notes: [
       'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
@@ -105,6 +107,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks and is rejected without it, because with no hook running there is no failure to waive.',
+      'On macOS and Linux, removal stops before stopping terminals or deleting any files while a process outside Orca terminals still has its working directory inside the workspace (a dev server can write into the folder while Git deletes it), and names those processes. Pass --stop-processes to stop them first (SIGTERM, then SIGKILL), or --ignore-processes to delete without this check. --force does not stop them. Run the command from outside the workspace.',
       'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
     ]
   },

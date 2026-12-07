@@ -15209,6 +15209,11 @@
               "lockedReason": "Este espaço de trabalho está bloqueado pelo Git. O Git relatou: {{value0}}. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
               "unstoppedPty": "O Orca não conseguiu confirmar que todos os terminais neste espaço de trabalho foram encerrados, então parou antes de excluir qualquer arquivo. Use Forçar Exclusão para removê-lo mesmo assim.",
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
+              "workspaceProcesses": "Processos fora dos terminais do Orca ainda estão em execução neste espaço de trabalho: {{value0}}. Eles podem gravar na pasta enquanto ela é excluída, por isso o Orca não a excluiu.",
+              "workspaceProcessesMore": "e mais {{value0}}",
+              "workspaceProcessUnnamed": "processo",
+              "workspaceProcessesNestedChild": "O Orca parou ao excluir o espaço de trabalho aninhado {{value0}}.",
+              "workspaceProcessesNestedKept": "Branches mantidos dos espaços de trabalho aninhados já excluídos: {{value0}}.",
               "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",
               "runningAgentSessionLive": "Este espaço de trabalho ainda tem sessões de agente em execução que o Orca não conseguiu encerrar. Forçar Exclusão vai descartar qualquer trabalho que elas mantenham.",
               "submodules": "Este espaço de trabalho contém submódulos, então o Git só o exclui com Excluir à força. Excluir à força também remove permanentemente tudo nesses submódulos que nunca foi enviado: commits, branches locais e stashes."
@@ -15216,6 +15221,10 @@
             "failure": {
               "archive": {
                 "waiver": "Excluir Mesmo Assim"
+              },
+              "workspaceProcesses": {
+                "ignore": "Excluir Mesmo Assim",
+                "stop": "Encerrar Processos e Excluir"
               }
             }
           }
@@ -28680,6 +28689,7 @@
         "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
         "runningAgentSessionUnconfirmed": "Não foi possível confirmar se todas as sessões de agente foram encerradas.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
+        "workspaceProcesses": "Não foi possível excluir porque um processo fora do Orca ainda usa a pasta deste espaço de trabalho.",
         "submodules": "Contém submódulos. A exclusão forçada remove permanentemente seus commits não enviados, branches locais e stashes.",
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."

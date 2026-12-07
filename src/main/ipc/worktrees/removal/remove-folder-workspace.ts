@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
+  isRemoteExecutionHostId,
   isRepoOnCatalogHost,
   parseExecutionHostId,
   type ExecutionHostId
@@ -16,6 +17,8 @@ import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
+import { assertNoWorktreeResidentProcesses } from '../../../workspaces/removal/worktree-resident-processes'
+import { removedCheckoutPaths } from '../../../runtime/workspaces/task-folder/removed-checkout-paths'
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
 import {
   gateFolderWorkspaceRemovalOnArchiveHook,
@@ -43,12 +46,18 @@ export async function removeFolderWorkspace(
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  // The folder itself stays; its Git companions are deleted after the archive hook and PTY teardown.
+  const companions =
+    existingMeta?.taskFolderRoot && !isRemoteExecutionHostId(removalHostId)
+      ? removedCheckoutPaths('', existingMeta.taskFolderMembers)
+      : []
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
       force: args.force
     })
+    await assertNoWorktreeResidentProcesses(companions, args, 'local')
   }
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
@@ -67,6 +76,8 @@ export async function removeFolderWorkspace(
     (await hasEffectiveArchiveScriptAsync(repo, undefined, {
       canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
     }))
+  // The hook can leave a process in a companion, so check again before any teardown.
+  await assertNoWorktreeResidentProcesses(companions, args, 'local')
   const ownerHost = parseExecutionHostId(removalHostId)
   const gate = await runtime.acquireFileWatcherRemoval(
     repo.path,

@@ -41,6 +41,7 @@ import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
 import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
+import { readWorkspaceProcessesRemoval } from './worktree-removal-processes'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -283,6 +284,11 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const workspaceProcesses = await readWorkspaceProcessesRemoval(flags, cwd, {
+      worktree: resolved.result.worktree,
+      client,
+      callerInTarget: caller !== undefined
+    })
     const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,
@@ -291,7 +297,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       deleteBranch: flags.get('delete-branch') === true,
       runHooks: flags.get('run-hooks') === true,
       // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true,
+      ...workspaceProcesses
     })
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)

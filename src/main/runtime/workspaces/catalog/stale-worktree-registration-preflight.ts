@@ -25,6 +25,11 @@ import {
 } from '../task-folder/project-worktree-companion-cleanup'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from '../removal/runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from './runtime-worktree-filesystem'
+import {
+  assertNoWorktreeResidentProcesses,
+  type WorkspaceProcessesPolicy
+} from '../../../workspaces/removal/worktree-resident-processes'
+import { storedRemovedCheckoutPaths } from '../task-folder/removed-checkout-paths'
 
 export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   store: RuntimeStore
@@ -38,7 +43,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   deleteBranch: boolean
   force: boolean
   isArchive: boolean
-  requireMissingCheckout?: boolean
+  requested: { requireMissingCheckout?: boolean } & WorkspaceProcessesPolicy
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
@@ -46,7 +51,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
 }): Promise<RemoveWorktreeResult | null> {
-  if (args.requireMissingCheckout === true) {
+  if (args.requested.requireMissingCheckout === true) {
     if (
       !(await isMissingPrunableWorktreeRegistration(
         args.registeredWorktree,
@@ -73,6 +78,17 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.force,
     args.removalHostId
   )
+  // The checkout is missing, but its Git companions are still deleted below.
+  await assertNoWorktreeResidentProcesses(
+    storedRemovedCheckoutPaths(
+      args.store,
+      args.removalTarget.id,
+      args.registeredWorktree.path,
+      args.removalHostId
+    ),
+    args.requested,
+    'remote'
+  )
   const archiveSkipped = async () =>
     (await hasEffectiveArchiveScriptAsync(args.repo))
       ? { archiveHookSkipped: { reason: 'checkout-missing' as const } }
@@ -81,7 +97,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalCompleted = false
   let removalResult: RemoveWorktreeResult
   try {
-    if (!args.requireMissingCheckout) {
+    if (!args.requested.requireMissingCheckout) {
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
@@ -92,7 +108,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       registeredWorktree: args.registeredWorktree,
       deleteBranch: args.deleteBranch,
       force: args.force,
-      requireMissingCheckout: args.requireMissingCheckout === true
+      requireMissingCheckout: args.requested.requireMissingCheckout === true
     })
     if (removalResult.replacementCheckoutAtPath) {
       return removalResult
@@ -101,7 +117,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   } finally {
     await gate.finish(removalCompleted)
   }
-  if (args.requireMissingCheckout) {
+  if (args.requested.requireMissingCheckout) {
     await args.stopPtys(undefined, undefined, archiveSkipped)
   }
   await cleanupUnusedWorktreePushTargetRemote(
