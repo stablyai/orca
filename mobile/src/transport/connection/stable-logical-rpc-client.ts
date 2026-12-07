@@ -241,9 +241,17 @@ export function createStableLogicalRpcClient(
       const previous = activeSession
       const previousSessionUnsubscribe = activeSessionUnsubscribe
       const nextGeneration = generation + 1
+      generation = nextGeneration
+      activeSession = nextSession
+      activePath = path
+      suspended = false
+      previousSessionUnsubscribe?.()
 
-      // Replay before closing the old session; fence callbacks until this generation becomes current.
-      for (const record of subscriptions.values()) {
+      // Replay before closing the old session; old-session callbacks are fenced by generation.
+      for (const record of Array.from(subscriptions.values())) {
+        if (record.cancelled) {
+          continue
+        }
         const disposePrevious = record.disposePhysical
         record.disposePhysical = null
         if (!record.options?.holdReplay?.(() => resumeHeld(record))) {
@@ -251,11 +259,6 @@ export function createStableLogicalRpcClient(
         }
         disposePrevious?.()
       }
-      generation = nextGeneration
-      activeSession = nextSession
-      activePath = path
-      suspended = false
-      previousSessionUnsubscribe?.()
       bindActiveState(nextSession, nextGeneration)
       state = nextSession.getState()
       connectionPath.clearAfterConnected()

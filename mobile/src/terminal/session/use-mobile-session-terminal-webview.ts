@@ -22,7 +22,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     terminalGestureInputInFlightRef,
     terminalRefs,
     terminalUnsubsRef,
-    explicitOpenHandlesRef,
     initializedHandlesRef,
     terminalResume,
     terminalDiagnosticsRef,
@@ -141,10 +140,12 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         initializedHandlesRef.current.has(handle) || terminalResume.isCatchingUp(handle)
       if (wasAlreadyReady && showedOutput) {
         // Reload loses the xterm buffer; request fresh scrollback.
+        const isVisible = visibleTerminalHandlesRef.current.includes(handle)
+        const preserveExplicitOpen = isVisible && scope.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
         terminalResume.forget(handle)
-        if (visibleTerminalHandlesRef.current.includes(handle)) {
-          subscribeToTerminal(handle)
+        if (isVisible) {
+          subscribeToTerminal(handle, preserveExplicitOpen ? { intent: 'user' } : undefined)
         }
         return
       }
@@ -267,7 +268,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       connState,
       previousConnState,
       subscribedHandles: terminalUnsubsRef.current,
-      explicitOpenHandles: explicitOpenHandlesRef.current,
+      explicitOpenHandles: scope.explicitOpenHandlesRef.current,
       canResume: (handle) => terminalResume.canResume(handle),
       unsubscribeTerminal,
       subscribeToTerminal
