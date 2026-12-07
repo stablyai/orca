@@ -24,14 +24,23 @@ type SuggestionToastDeps = {
 
 const CONFIRMATION_TOAST_DURATION_MS = 6000
 
+function settingsOwner(settingsHostScope?: RuntimeClientTarget): string {
+  return settingsHostScope?.kind === 'environment' ? `:${settingsHostScope.environmentId}` : ''
+}
+
 function toastId(
   suggestion: LocalBaseRefUpdateSuggestion,
   settingsHostScope?: RuntimeClientTarget
 ): string {
   // One per settings owner: a server's prompt must not take over this app's, since each saves to its own host.
-  const owner =
-    settingsHostScope?.kind === 'environment' ? `:${settingsHostScope.environmentId}` : ''
-  return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}${owner}`
+  return `local-base-ref-update-suggestion:${suggestion.baseRef}:${suggestion.localBranch}${settingsOwner(settingsHostScope)}`
+}
+
+// Settings owners whose prompt got "Not now": it offers an owner-wide setting, so it stays quiet until restart.
+const deferredThisSession = new Set<string>()
+
+export function resetLocalBaseRefSuggestionSessionForTests(): void {
+  deferredThisSession.clear()
 }
 
 function SuggestionToastConfirmedCard({
@@ -216,7 +225,8 @@ export function showLocalBaseRefUpdateSuggestionToast(
   suggestion: LocalBaseRefUpdateSuggestion | undefined,
   deps: SuggestionToastDeps
 ): void {
-  if (!suggestion) {
+  const owner = settingsOwner(deps.settingsHostScope)
+  if (!suggestion || deferredThisSession.has(owner)) {
     return
   }
 
@@ -237,6 +247,7 @@ export function showLocalBaseRefUpdateSuggestionToast(
       return
     }
     skipPersistDismiss = true
+    deferredThisSession.add(owner)
     toast.dismiss(id)
   }
 
