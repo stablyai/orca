@@ -1,6 +1,10 @@
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { partitionHoldsWorktree } from '../../workspaces/session-hosts/twin-repo-session-host'
 
@@ -92,26 +96,38 @@ export class StructuredConversationLabelChanges {
       ...(this.store?.getAllWorkspaceSessionPartitionIds?.() ?? [])
     ])
     const hosts = writtenHost === null ? allHosts : new Set([writtenHost])
-    // On a single-partition store with a scoped write and clean routes, only the written workspaces can change.
+    // For a scoped single-partition write with clean routes, only the written workspaces can change
+    // either their route claim in `writtenHost` or their `unifiedTabs` in that partition.
     // `writtenRefs` only names tab/pane/tombstone share refs, never worktree-keyed `unifiedTabs` or route claims.
     const scopedCandidates =
       ORCA_LAYOUT_OWNER_IS_MAIN &&
       writtenHost !== null &&
       !routesDirty &&
       writtenWorkspaces !== undefined &&
-      allHosts.size === 1 &&
       allHosts.has(writtenHost)
         ? writtenWorkspaces
         : null
-    const entries: Iterable<[string, LabelBaseline]> = scopedCandidates
-      ? [...scopedCandidates].reduce<[string, LabelBaseline][]>((list, workspaceId) => {
+    let entries: Iterable<[string, LabelBaseline]>
+    if (scopedCandidates) {
+      const seen = new Set<string>()
+      const list: [string, LabelBaseline][] = []
+      for (const rawKey of scopedCandidates) {
+        const normalized = normalizeWorkspaceSessionKeyToWorkspaceId(rawKey)
+        for (const workspaceId of [rawKey, normalized, worktreeWorkspaceKey(normalized)]) {
+          if (seen.has(workspaceId)) {
+            continue
+          }
           const baseline = this.workspaces.get(workspaceId)
           if (baseline) {
+            seen.add(workspaceId)
             list.push([workspaceId, baseline])
           }
-          return list
-        }, [])
-      : this.workspaces
+        }
+      }
+      entries = list
+    } else {
+      entries = this.workspaces
+    }
     for (const [workspaceId, baseline] of entries) {
       let reroute = routesDirty || writtenHost === null
       if (writtenHost === null) {
