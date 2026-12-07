@@ -178,13 +178,23 @@ describe('BotGroupStore replyPreviews listing', () => {
     const reopened = new BotGroupStore(db)
     expect(reopened.listing(true)[0].replyPreviews).toEqual(expected)
 
-    // Updating a main-timeline message invalidates the cached previews.
+    // Updating a main-timeline message invalidates the cached previews, keeps emoji intact at the
+    // 500-code-unit cap, and ranks a turn with both a native reply and a newer peer answer by the
+    // later timestamp.
     const second = reopened.message('post-2')!
+    const longWithEmoji = `${'a'.repeat(499)}🎉`
     reopened.update({
       ...second,
       turns: second.turns.map((turn) =>
         turn.operationId === 'op-a2'
-          ? { ...turn, reply: 'Updated latest.', replyAt: 400, replyMessageId: 'item-a2-new' }
+          ? {
+              ...turn,
+              reply: longWithEmoji,
+              replyAt: 250,
+              answer: 'Peer update.',
+              answerAt: 450,
+              replyMessageId: 'item-a2-new'
+            }
           : turn
       )
     })
@@ -197,8 +207,8 @@ describe('BotGroupStore replyPreviews listing', () => {
       sequence: 2,
       operationId: 'op-a2',
       replyMessageId: 'item-a2-new',
-      text: 'Updated latest.',
-      at: 400
+      text: 'a'.repeat(499),
+      at: 450
     })
   })
 })

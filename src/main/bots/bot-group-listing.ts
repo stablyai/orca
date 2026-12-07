@@ -6,6 +6,7 @@ import {
   type BotGroupReplyPreview
 } from '../../shared/bots/bot-group'
 import { BotGroupMessageSchema } from '../../shared/bots/bot-group-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { BotGroupReplyPreviewRow } from '../runtime/orchestration/db/bot-groups/bot-group-reply-previews-db'
 
 type ReplyCandidate = BotGroupReplyPreview
@@ -15,7 +16,7 @@ function previewKey(preview: ReplyCandidate): string {
 }
 
 function keepPreview(byBot: Map<string, ReplyCandidate>, preview: ReplyCandidate): void {
-  const text = preview.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+  const text = sliceAtCodeUnitLimit(preview.text.replace(/\s+/g, ' ').trim(), 500)
   if (!text) {
     return
   }
@@ -49,9 +50,13 @@ function keepLatestReplies(byBot: Map<string, ReplyCandidate>, message: BotGroup
     if (!reply) {
       continue
     }
+    const nativeAt = turn.replyAt ?? frozen?.completedAt ?? null
+    const answerAt = turn.answer?.trim() ? (turn.answerAt ?? null) : null
     const at = hasNativeReply
-      ? (turn.replyAt ?? frozen?.completedAt ?? null)
-      : (turn.answerAt ?? null)
+      ? nativeAt !== null && answerAt !== null
+        ? Math.max(nativeAt, answerAt)
+        : (nativeAt ?? answerAt)
+      : answerAt
     const replyMessageId = hasNativeReply
       ? (turn.replyMessageId ?? frozen?.messageId)
       : `${turn.operationId}:answer`
