@@ -1,6 +1,9 @@
+import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
 import { normalizeBotSidebarView } from '../bots/bot-sidebar-view'
+import { clampEditorFontZoomLevel } from '../editor/editor-font-zoom'
 import { clampMarkdownTocPanelWidth } from '../editor/markdown/markdown-toc-panel-width'
 import { normalizeVisibleExecutionHostIds } from '../execution-host/execution-host'
+import { clampNativeChatFontSize } from '../native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
@@ -126,6 +129,15 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   }
   if (typeof raw.statusBarVisible === 'boolean') {
     out.statusBarVisible = raw.statusBarVisible
+  }
+  if (typeof raw.uiZoomLevel === 'number' && Number.isFinite(raw.uiZoomLevel)) {
+    out.uiZoomLevel = clampUIZoomLevel(raw.uiZoomLevel)
+  }
+  if (typeof raw.editorFontZoomLevel === 'number' && Number.isFinite(raw.editorFontZoomLevel)) {
+    out.editorFontZoomLevel = clampEditorFontZoomLevel(raw.editorFontZoomLevel)
+  }
+  if (typeof raw.nativeChatFontSize === 'number' && Number.isFinite(raw.nativeChatFontSize)) {
+    out.nativeChatFontSize = clampNativeChatFontSize(raw.nativeChatFontSize)
   }
   if (typeof raw.markdownTocPanelWidth === 'number' && Number.isFinite(raw.markdownTocPanelWidth)) {
     out.markdownTocPanelWidth = clampMarkdownTocPanelWidth(raw.markdownTocPanelWidth)

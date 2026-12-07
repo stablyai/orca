@@ -24,6 +24,9 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
   'sidebarOpen',
   'sidebarWidth',
   'statusBarVisible',
+  'uiZoomLevel',
+  'editorFontZoomLevel',
+  'nativeChatFontSize',
   'markdownTocPanelWidth',
   'combinedDiffFileTreeWidth'
 ] as const satisfies readonly (keyof PersistedUIState)[]
@@ -130,6 +133,15 @@ export function pickWindowChromeLayoutUIState(
   }
   if (parsed.statusBarVisible !== undefined) {
     out.statusBarVisible = parsed.statusBarVisible
+  }
+  if (parsed.uiZoomLevel !== undefined) {
+    out.uiZoomLevel = parsed.uiZoomLevel
+  }
+  if (parsed.editorFontZoomLevel !== undefined) {
+    out.editorFontZoomLevel = parsed.editorFontZoomLevel
+  }
+  if (parsed.nativeChatFontSize !== undefined) {
+    out.nativeChatFontSize = parsed.nativeChatFontSize
   }
   if (parsed.markdownTocPanelWidth !== undefined) {
     out.markdownTocPanelWidth = parsed.markdownTocPanelWidth

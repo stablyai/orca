@@ -1,8 +1,5 @@
+import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import {
-  pickWindowChromeLayoutUIState,
-  snapshotWindowChromeUIState
-} from '../../../shared/ui-chrome/window-chrome-ui-state'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
@@ -12,27 +9,19 @@ import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
-import {
-  appWindowByKey,
-  focusedFullWindow,
-  fullAppWindows,
-  onAppWindowsChanged
-} from '../app-window-registry'
+import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from '../app-window-registry'
 import { ownerWindow, sendToAllFullWindows } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
 import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
-import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
 import {
-  DEFAULT_SECONDARY_WINDOW_SIZE,
-  resolveDisplayWorkAreaForBounds,
-  resolveInitialSecondaryWindowBounds,
-  resolveInitialSecondaryWindowChromeUI
-} from './secondary-window-initial-bounds'
+  createSecondaryFullWindowOpener,
+  safeWindowBoundsOf,
+  seedAndResolveNewSecondaryWindowBounds
+} from './secondary-full-window-opener'
 import { openMainWindowIfAvailable } from './workspace-selection'
 import { installWindowTitleStatusSync } from '../window-title-status'
 
@@ -40,6 +29,7 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
+  readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
 export type DesktopWindowOwnershipAdapter = {
@@ -49,13 +39,14 @@ export type DesktopWindowOwnershipAdapter = {
 export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
-  const { runtime, nativeSettings, isQuitting } = deps
+  const { runtime, nativeSettings, isQuitting, getKeybindings } = deps
   const bypassCloseKeys = new Set<string>()
   const openSecondaryFullWindow = createSecondaryFullWindowOpener({
     runtime,
     nativeSettings,
     isQuitting,
-    bypassCloseKeys
+    bypassCloseKeys,
+    getKeybindings
   })
 
   const movePtyToOwnerKey = (
@@ -116,28 +107,12 @@ export function installDesktopWindowOwnershipAdapter(
           : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
-          const baseUI = nativeSettings
-            ? snapshotWindowChromeUIState(nativeSettings.getUI())
-            : { collapsedGroups: [] }
-          const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
-          // Filter state always starts from main's values; only frame chrome inherits from a secondary source window.
-          const sourceChromeUI =
-            sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
-              ? pickWindowChromeLayoutUIState(appWindowList.ui.get(sourceWindow.windowKey))
-              : undefined
-          const sourceBounds = sourceWindow ? safeWindowBoundsOf(sourceWindow.window) : null
-          const resolvedBounds = resolveInitialSecondaryWindowBounds({
+          const resolvedBounds = seedAndResolveNewSecondaryWindowBounds({
+            kind: request.kind,
+            windowKey: request.windowKey,
             requestedBounds: request.bounds,
-            sourceBounds,
-            minimum: minimumSizeForAppWindowKind(request.kind),
-            workArea: resolveDisplayWorkAreaForBounds(sourceBounds)
+            nativeSettings
           })
-          const initialWidth =
-            resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[request.kind].width
-          appWindowList.ui.seed(
-            request.windowKey,
-            resolveInitialSecondaryWindowChromeUI({ ...baseUI, ...sourceChromeUI }, initialWidth)
-          )
           const label = runtime.windowOwnership.describeClaimsTitle(
             request.claims ?? [request.primaryClaim]
           )
