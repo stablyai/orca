@@ -56,15 +56,11 @@ export function acpConversationTitleSyncDeps(deps: {
                 undefined,
                 options.expectation
               )
-            )?.applied === true
+            )?.changed === true
           : (await deps.naming?.setProviderName(sessionId, name)) === true
       } catch (error: unknown) {
-        logger.warn(
-          explicit
-            ? `saving the name from a ${deps.source} rename failed`
-            : `saving the title from ${deps.source} failed`,
-          { scope: 'conversation-name', sessionId, error }
-        )
+        const label = explicit ? `name from a ${deps.source} rename` : `title from ${deps.source}`
+        logger.warn(`saving the ${label} failed`, { scope: 'conversation-name', sessionId, error })
         throw error
       }
     },

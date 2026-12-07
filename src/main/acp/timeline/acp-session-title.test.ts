@@ -52,16 +52,11 @@ function harness(
       requestedRename: opts.requestedRename ?? null,
       providerTitle: {
         read: (_id, psid) => (stored?.providerSessionId === psid ? stored.title : undefined),
-        readNameExpectation: () => readNameExpectation?.(),
+        readNameExpectation,
         write: (_id, psid, title) => {
           writes += 1
-          if (onPersistWrite) {
-            return Promise.resolve(onPersistWrite(psid, title)).then(() => {
-              stored = { providerSessionId: psid, title }
-            })
-          }
-          stored = { providerSessionId: psid, title }
-          return undefined
+          const save = () => void (stored = { providerSessionId: psid, title })
+          return onPersistWrite ? Promise.resolve(onPersistWrite(psid, title)).then(save) : save()
         }
       },
       onTitleChanged: (_id, title, options) => {
@@ -101,15 +96,13 @@ describe('acp-session-title invariants', () => {
   })
 
   it('consumes explicit-rename acknowledgment once per request and keeps unrelated titles on the provider path', () => {
-    expect(acpPromptRequestedRenameTitle([{ type: 'text', text: '/rename  My\nTitle  ' }])).toBe(
-      'My Title'
-    )
-    expect(acpPromptRequestedRenameTitle([{ type: 'text', text: 'rename this file' }])).toBeNull()
-    expect(acpPromptRequestedRenameTitle([{ type: 'text', text: '/rename   ' }])).toBeNull()
-    expect(acpPromptRequestedRenameTitle([{ type: 'text', text: '/name My Title' }])).toBeNull()
-    expect(
-      acpPromptRequestedRenameTitle([{ type: 'text', text: '/name My Title' }], [{ name: 'name' }])
-    ).toBe('My Title')
+    const req = (text: string, cmds?: { name: string }[]) =>
+      acpPromptRequestedRenameTitle([{ type: 'text', text }], cmds)
+    expect(req('/rename  My\nTitle  ')).toBe('My Title')
+    expect(req('rename this file')).toBeNull()
+    expect(req('/rename   ')).toBeNull()
+    expect(req('/name My Title')).toBeNull()
+    expect(req('/name My Title', [{ name: 'name' }])).toBe('My Title')
 
     const h = harness()
     h.title('p1', 'Baseline', { live: false })
@@ -140,7 +133,7 @@ describe('acp-session-title invariants', () => {
     const applyRename = (title: string, exp?: AgentSessionUserNameExpectation) => {
       const res = setAgentSessionRecordUserName(record, title, 'rename', 200, exp)
       record = res.record
-      return res.applied
+      return res.changed
     }
     const h = harness(
       { providerSessionId: 'p1', title: 'Saved Title' },
@@ -157,7 +150,6 @@ describe('acp-session-title invariants', () => {
     await flush()
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Saved Title' })
     expect(h.writes()).toBe(0)
-
     const afterRestart = harness(h.stored())
     afterRestart.title('p1', 'Transient Title', { resumed: true })
     expect(afterRestart.events).toEqual([{ title: 'Transient Title', explicitRename: false }])
@@ -186,7 +178,6 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Rename X')
     await flush()
     expect(record.conversationName).toBe('User Tab Y')
-
     h.title('p1', 'Rename X', rename('req-new', 'Rename X'))
     await flush()
     expect(record.conversationName).toBe('Rename X')
@@ -213,6 +204,16 @@ describe('acp-session-title invariants', () => {
     await step(holds)
     expect(record.conversationName).toBe('Local Y')
 
+    q.title('p1', 'Same Local', rename('q-e', 'Same Local'))
+    q.title('p1', 'ACP F', rename('q-f', 'ACP F'))
+    applyRename('Same Local')
+    await step(holds)
+    await step(holds)
+    expect(record.conversationName).toBe('Same Local')
+    q.title('p1', 'Same Local', rename('q-e', 'Same Local'))
+    expect(q.events.at(-1)).toEqual({ title: 'Same Local', explicitRename: false })
+    await step(holds)
+
     const persistHolds: (() => void)[] = []
     const p = harness(
       { providerSessionId: 'p1', title: 'A' },
@@ -230,22 +231,16 @@ describe('acp-session-title invariants', () => {
   it('preserves queued explicit renames when automatic titles arrive and when explicit writes fail', async () => {
     const resolvers: (() => void)[] = []
     let failNext = false
-    const h = harness(null, () => {
-      if (failNext) {
-        failNext = false
-        return Promise.reject(new Error('transient'))
-      }
-      return new Promise<void>((resolve) => {
-        resolvers.push(resolve)
-      })
-    })
-
+    const h = harness(null, () =>
+      failNext
+        ? ((failNext = false), Promise.reject(new Error('transient')))
+        : new Promise<void>((r) => resolvers.push(r))
+    )
     h.title('p1', 'Auto A')
     h.title('p1', 'Explicit X', rename('req-1', 'Explicit X'))
     h.title('p1', 'Auto B')
     h.title('p1', 'Auto C')
     expect(h.events).toEqual([{ title: 'Auto A', explicitRename: false }])
-
     await step(resolvers)
     expect(h.events.at(-1)).toEqual({ title: 'Explicit X', explicitRename: true })
     await step(resolvers)
@@ -271,22 +266,18 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Saved Title', { resumed: true })
     expect(h.events).toEqual([])
     expect(h.writes()).toBe(0)
-
     h.title('p1', 'After Restart', { resumed: true })
     expect(h.events).toEqual([{ title: 'After Restart', explicitRename: false }])
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'After Restart' })
-
     const h2 = harness(h.stored())
     h2.title('p2', 'After Restart')
     expect(h2.events).toEqual([{ title: 'After Restart', explicitRename: false }])
     expect(h2.stored()).toEqual({ providerSessionId: 'p2', title: 'After Restart' })
-
     const h3 = harness()
     h3.title('p1', 'Stale Title', rename('r3', 'Direct Rename', { resumed: true }))
     expect(h3.events).toEqual([])
     h3.title('p1', 'Direct Rename', rename('r3', 'Direct Rename', { resumed: true }))
     expect(h3.events).toEqual([{ title: 'Direct Rename', explicitRename: true }])
-
     const h4 = harness()
     h4.title('p1', 'Direct Rename', rename('r4', 'Direct Rename', { resumed: true }))
     expect(h4.events).toEqual([{ title: 'Direct Rename', explicitRename: true }])

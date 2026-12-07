@@ -20,8 +20,8 @@ export function createStructuredChatProviderNamer(
       deps.getSettings().nativeChatAutoName === false ||
       record.conversationNameSource === 'user' ||
       deps.isBotHome?.(record.location.workspaceId) === true ||
-      (!record.providerContextBoundary &&
-        (deps.isWorkerChat?.(record) || deps.workerTaskTitle(record)))
+      deps.isWorkerChat?.(record) === true ||
+      (!record.providerContextBoundary && deps.workerTaskTitle(record))
     ) {
       return false
     }

@@ -198,7 +198,7 @@ export class AcpSessionTitleTracker {
     }
     if (isPromiseLike(result)) {
       void result.then(
-        (applied) => this.onWriteSucceeded(entry, applied !== false),
+        (changed) => this.onWriteSucceeded(entry, changed !== false),
         () => this.onWriteFailed(entry)
       )
     } else {
@@ -206,7 +206,7 @@ export class AcpSessionTitleTracker {
     }
   }
 
-  private onWriteSucceeded(entry: PendingTitleWrite, applied: boolean): void {
+  private onWriteSucceeded(entry: PendingTitleWrite, changed: boolean): void {
     const { sessionId, providerSessionId: id, title, explicitRename, renameRequestId } = entry
     this.inFlight.delete(id)
     this.confirmed.set(id, title)
@@ -219,7 +219,7 @@ export class AcpSessionTitleTracker {
         }
       }
     }
-    if (explicitRename && applied) {
+    if (explicitRename && changed) {
       const queued = this.queuedExplicit.get(id)
       if (queued && matchesPreWriteExpectation(queued.expectation, entry.expectation)) {
         this.queuedExplicit.set(id, {

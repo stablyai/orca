@@ -41,14 +41,14 @@ export type SetAgentSessionUserName = (
   write: AgentSessionUserNameWrite,
   onApplied?: (record: AgentSessionRecord) => void,
   expectation?: AgentSessionUserNameExpectation
-) => Promise<{ name: string | null; applied: boolean } | null>
+) => Promise<{ name: string | null; applied: boolean; changed?: boolean } | null>
 
 export type SetAgentSessionStoreUserName = (
   sessionId: string,
   name: string,
   write: AgentSessionUserNameWrite,
   expectation?: AgentSessionUserNameExpectation
-) => Promise<{ record: AgentSessionRecord; applied: boolean }>
+) => Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }>
 
 export function setAgentSessionRecordUserName(
   record: AgentSessionRecord,
@@ -56,20 +56,20 @@ export function setAgentSessionRecordUserName(
   write: AgentSessionUserNameWrite,
   now: number,
   expectation?: AgentSessionUserNameExpectation
-): { record: AgentSessionRecord; applied: boolean } {
+): { record: AgentSessionRecord; applied: boolean; changed: boolean } {
   const normalized = normalizeAgentSessionConversationName(name)
   if (write === 'release') {
     const released = releaseAgentSessionRecordUserName(record, name, now)
-    return { record: released, applied: released !== record }
+    return { record: released, applied: released !== record, changed: released !== record }
   }
   if (
     normalized === null ||
     (write === 'legacy-alias' && record.conversationNameSource === 'user')
   ) {
-    return { record, applied: false }
+    return { record, applied: false, changed: false }
   }
   if (record.conversationName === normalized && record.conversationNameSource === 'user') {
-    return { record, applied: true }
+    return { record, applied: true, changed: false }
   }
   if (
     record.conversationNameSource === 'user' &&
@@ -78,7 +78,7 @@ export function setAgentSessionRecordUserName(
       (expectation?.expectedNameSource !== undefined &&
         record.conversationNameSource !== expectation.expectedNameSource))
   ) {
-    return { record, applied: false }
+    return { record, applied: false, changed: false }
   }
   return {
     record: {
@@ -87,7 +87,8 @@ export function setAgentSessionRecordUserName(
       conversationNameSource: 'user',
       updatedAt: now
     },
-    applied: true
+    applied: true,
+    changed: true
   }
 }
 
@@ -97,22 +98,13 @@ export function setAgentSessionRecordProviderConversationTitle(
   value: AgentSessionProviderConversationTitle | null,
   now: number
 ): AgentSessionRecord {
-  const normalizedTitle = value === null ? null : normalizeAgentSessionConversationName(value.title)
-  const nextValue =
-    value !== null && normalizedTitle !== null
-      ? { providerSessionId: value.providerSessionId, title: normalizedTitle }
-      : null
-  if (nextValue !== null && !isAgentSessionProviderConversationTitle(nextValue)) {
+  const title = value ? normalizeAgentSessionConversationName(value.title) : null
+  const nextValue = value && title ? { providerSessionId: value.providerSessionId, title } : null
+  if (nextValue && !isAgentSessionProviderConversationTitle(nextValue)) {
     return record
   }
-  const current = record.providerConversationTitle
-  if (
-    (current === undefined && nextValue === null) ||
-    (current !== undefined &&
-      nextValue !== null &&
-      current.providerSessionId === nextValue.providerSessionId &&
-      current.title === nextValue.title)
-  ) {
+  const cur = record.providerConversationTitle
+  if (cur?.providerSessionId === nextValue?.providerSessionId && cur?.title === nextValue?.title) {
     return record
   }
   const next = { ...record, updatedAt: now }
@@ -144,14 +136,16 @@ export async function setAgentSessionRecordUserNameThrough(
   name: string,
   write: AgentSessionUserNameWrite,
   expectation?: AgentSessionUserNameExpectation
-): Promise<{ record: AgentSessionRecord; applied: boolean }> {
+): Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }> {
   let applied = false
+  let changed = false
   const record = await mutate((current) => {
     const result = setAgentSessionRecordUserName(current, name, write, Date.now(), expectation)
     applied = result.applied
+    changed = result.changed
     return result.record
   })
-  return { record, applied }
+  return { record, applied, changed }
 }
 
 /** Automatic naming's write: applies only while the name is still `expected` and the user has not

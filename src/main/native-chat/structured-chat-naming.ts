@@ -275,7 +275,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (!store?.getRecord(sessionId)) {
         return null
       }
-      const { record, applied } = await store.setUserConversationName(
+      const { record, applied, changed } = await store.setUserConversationName(
         sessionId,
         name,
         write,
@@ -291,7 +291,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       if (applied && write === 'release' && deps.getSettings().nativeChatAutoName !== false) {
         work.run(record, false)
       }
-      return { name: record.conversationName ?? null, applied }
+      return { name: record.conversationName ?? null, applied, changed }
     },
     setProviderName: createStructuredChatProviderNamer(deps, forget, refresh)
   }
