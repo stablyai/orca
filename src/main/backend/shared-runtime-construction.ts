@@ -3,7 +3,6 @@ import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
-import { loadAgentSessionClaimSigner } from '../runtime/agent-session/ownership/agent-session-claim-identity'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -20,7 +19,7 @@ import type {
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore
   stats: StatsCollector
-  claimSignerDataPath: string
+  agentSessionClaimSigner?: RuntimeConstructionDependencies['agentSessionClaimSigner']
   agentHookServer: AgentHookServer
   /** Callers that buffer hook status before construction pass the same instance here. */
   observedPaneIdentities?: AgentStatusObservedPaneIdentities
@@ -66,11 +65,9 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
       () => store.getSettings?.() ?? {}
     ),
     ...accounts,
-    // Persistent signatures let restarted runtimes adopt PTYs owned before restart.
-    agentSessionClaimSigner: loadAgentSessionClaimSigner(
-      options.claimSignerDataPath,
-      options.claimSignerDataPath
-    ),
+    ...(options.agentSessionClaimSigner
+      ? { agentSessionClaimSigner: options.agentSessionClaimSigner }
+      : {}),
     // Resolve lazily because daemon swaps replace the provider after construction.
     getLocalProvider: ptyHost?.getLocalProvider ?? (() => getLocalPtyProvider()),
     ...(ptyHost?.onPtyStopped ? { onPtyStopped: ptyHost.onPtyStopped } : {}),

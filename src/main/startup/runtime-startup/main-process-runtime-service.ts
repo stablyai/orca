@@ -20,6 +20,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
+import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
@@ -67,7 +68,10 @@ export function initializeMainProcessRuntime(
   const { runtime, observedPaneIdentities } = createSharedOrcaRuntime({
     store,
     stats,
-    claimSignerDataPath: getProfileUserDataPath(),
+    agentSessionClaimSigner: loadAgentSessionClaimSigner(
+      getProfileUserDataPath(),
+      getProfileUserDataPath()
+    ),
     agentHookServer,
     attestAgentHookCompatibilityAuthority: true,
     servedOrcaProfileId: deps.servedOrcaProfileId,

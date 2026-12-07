@@ -1,6 +1,5 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
-import { configureSharedBotShareClient } from '../../backend/shared-runtime-construction'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
@@ -58,6 +57,8 @@ export async function attachOrcadRuntimeServices(args: {
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
   const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
+  const { configureSharedBotShareClient } =
+    await import('../../backend/shared-runtime-construction')
   const appEnv = getAppEnvironment()
   configureSharedBotShareClient(runtime, {
     userDataPath: appEnv.getPath('userData'),

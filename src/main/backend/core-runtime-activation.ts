@@ -178,13 +178,16 @@ export async function activateBackendRuntime(
     registerCleanup,
     clientCodexHomes: codexAccountHomes
   })
+  const { loadAgentSessionClaimSigner } =
+    await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions()
   const { runtime } = createSharedOrcaRuntime({
     store: profileStore,
     stats,
-    claimSignerDataPath: runtimeUserDataPath,
+    // Persistent signatures let restarted runtimes adopt PTYs owned before restart.
+    agentSessionClaimSigner: loadAgentSessionClaimSigner(runtimeUserDataPath, runtimeUserDataPath),
     agentHookServer,
     observedPaneIdentities,
     legacyStructuredSessionTabIds: chatJournal.open.legacySessionTabIds,

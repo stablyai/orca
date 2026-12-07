@@ -1,7 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { StatsCollector } from '../stats/collector'
 import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -12,38 +9,19 @@ import {
   createSharedOrcaRuntime
 } from './shared-runtime-construction'
 
-const tempDirs: string[] = []
-
-function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-shared-runtime-'))
-  tempDirs.push(dir)
-  return dir
-}
-
 function makeStore() {
   return partialRuntimeStore({
     getSettings: () => ({})
   })
 }
 
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()
-    if (dir) {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-})
-
 describe('shared-runtime-construction', () => {
   it('defaults headless hosts to blocked desktop window status and Setup title', () => {
-    const dataDir = makeTempDir()
     const store = makeStore()
     const hookServer = new AgentHookServer()
     const options = {
       store,
       stats: new StatsCollector(),
-      claimSignerDataPath: dataDir,
       agentHookServer: hookServer
     }
 
@@ -57,7 +35,6 @@ describe('shared-runtime-construction', () => {
   })
 
   it('wires desktop host ports, compatibility authority, and appearance subscription', () => {
-    const dataDir = makeTempDir()
     const store = makeStore()
     const hookServer = new AgentHookServer()
     const sendTerminalSideEffects = vi.fn()
@@ -81,7 +58,6 @@ describe('shared-runtime-construction', () => {
     const options = {
       store,
       stats: new StatsCollector(),
-      claimSignerDataPath: dataDir,
       agentHookServer: hookServer,
       attestAgentHookCompatibilityAuthority: true,
       servedOrcaProfileId: 'profile-1',
