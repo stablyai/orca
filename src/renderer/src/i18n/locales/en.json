@@ -1710,6 +1710,7 @@
       "undetectedCommandHint": "If {{agent}} isn’t on PATH, enter its full executable path on this host.",
       "chatCommandTerminalOnly": "Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.",
       "customAcpName": "Name",
+      "customAcpNameFailed": "Couldn't save the name",
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",

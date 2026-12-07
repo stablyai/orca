@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Input } from '../../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +25,15 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
       return
     }
     if (name !== undefined && name !== saved) {
-      void updateSettings({ customAcpAgentName: name || undefined })
+      // A failed save keeps the typed name in the field and says why.
+      void Promise.resolve(updateSettings({ customAcpAgentName: name || undefined })).catch(
+        (error: unknown) => {
+          setDraft(name)
+          toast.error(t('settings.agents.customAcpNameFailed', "Couldn't save the name"), {
+            description: error instanceof Error ? error.message : String(error)
+          })
+        }
+      )
     }
   }
   return (
