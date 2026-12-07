@@ -142,7 +142,11 @@ function resolveRestoredBounds(
 /** Reuse a native-framed companion window with the main preload and its own popout.html renderer. */
 export function createOrFocusDashboardPopout(
   nativeSettings: NativeSettingsProjection | null,
-  options: { getKeybindings?: () => KeybindingOverrides | undefined } = {},
+  options: {
+    getKeybindings?: () => KeybindingOverrides | undefined
+    /** The user closed this window (its close button or shortcut), not its owner or a quit. */
+    onUserClose?: () => void
+  } = {},
   kind: DashboardPopoutKind = 'agents'
 ): BrowserWindow {
   const existing = popoutWindows[kind]
@@ -262,6 +266,13 @@ export function createOrFocusDashboardPopout(
   }
   window.on('close', freezeBounds)
   app.on('before-quit', freezeBounds)
+  // A quit or the owning main window closing takes the pop-out along; that is not the user's choice.
+  let closedByOwner = false
+  const markOwnerClose = (): void => {
+    closedByOwner = true
+  }
+  app.on('before-quit', markOwnerClose)
+  ownerCloseMarkers.set(window, markOwnerClose)
 
   window.on('page-title-updated', (event) => {
     event.preventDefault()
@@ -276,6 +287,11 @@ export function createOrFocusDashboardPopout(
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
     app.removeListener('before-quit', freezeBounds)
+    app.removeListener('before-quit', markOwnerClose)
+    ownerCloseMarkers.delete(window)
+    if (!closedByOwner) {
+      options.onUserClose?.()
+    }
     unsubscribeUIChanged?.()
     if (popoutWindows[kind] === window) {
       popoutWindows[kind] = null
@@ -287,11 +303,14 @@ export function createOrFocusDashboardPopout(
   return window
 }
 
-/** Close one board's pop-out; with no kind, both, as the owning main window closes. */
+const ownerCloseMarkers = new WeakMap<BrowserWindow, () => void>()
+
+/** Close one board's pop-out; with no kind, both, as the owning main window closes. Not a user close. */
 export function closeDashboardPopout(kind?: DashboardPopoutKind): void {
   for (const each of kind ? [kind] : (['agents', 'bots'] as const)) {
     const window = popoutWindows[each]
     if (window && !window.isDestroyed()) {
+      ownerCloseMarkers.get(window)?.()
       window.close()
     }
     popoutWindows[each] = null

@@ -34790,7 +34790,9 @@
       "group": "Groupe"
     },
     "settingsLabel": "Réglages du tableau de bord des bots",
-    "modeAriaLabel": "Mode d’ouverture du tableau de bord des bots"
+    "modeAriaLabel": "Mode d’ouverture du tableau de bord des bots",
+    "reattach": "Revenir dans la fenêtre principale",
+    "reattachTooltip": "Réafficher le tableau à côté de la barre latérale"
   },
   "plugins": {
     "blockedByTeam": "Bloqué par votre équipe.",
