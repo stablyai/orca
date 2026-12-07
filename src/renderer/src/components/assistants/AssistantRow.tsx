@@ -28,23 +28,26 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(assistant.folderWorkspaceId)
   const status = useAppStore((s) => selectWorktreeActivityStatus(s, workspaceId))
-  const tabCount = useAppStore((s) => s.tabsByWorktree[workspaceId]?.length ?? 0)
+  // Tab titles follow chat names, so a rename or a new tab refreshes the list.
+  const tabTitles = useAppStore((s) =>
+    (s.tabsByWorktree[workspaceId] ?? []).map((tab) => tab.title).join('\n')
+  )
   const [open, setOpen] = useState(false)
-  const [chats, setChats] = useState<AssistantChatRow[]>([])
+  const [chats, setChats] = useState<AssistantChatRow[] | 'failed'>([])
   const label = getAgentLabel(assistant.agent)
 
   const reload = useCallback(() => {
     void window.api.assistants
       .chats({ id: assistant.id })
       .then(setChats)
-      .catch(() => setChats([]))
+      .catch(() => setChats('failed'))
   }, [assistant.id])
   // A new turn or tab changes the list, so it is read again only then and while unfolded.
   useEffect(() => {
     if (open) {
       reload()
     }
-  }, [open, reload, status, tabCount])
+  }, [open, reload, status, tabTitles])
 
   return (
     <div data-assistant-row={assistant.id}>
@@ -90,7 +93,15 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
       </div>
       {open ? (
         <div className="ml-6 flex flex-col">
-          {chats.length === 0 ? (
+          {chats === 'failed' ? (
+            <button
+              type="button"
+              className="px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+              onClick={reload}
+            >
+              {t('assistants.chatsFailed', "Couldn't load chats. Retry")}
+            </button>
+          ) : chats.length === 0 ? (
             <span className="px-2 py-1 text-xs text-muted-foreground">
               {t('assistants.noChats', 'No chats yet')}
             </span>

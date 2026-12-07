@@ -308,7 +308,7 @@ export function AgentLaunchSettingsCatalog({
       local && isDetected && agent.id === 'codex'
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
         : undefined,
-    fork: agentRowFork(agent.id, local?.settings, isDetected)
+    fork: agentRowFork(agent.id, local?.settings, isDetected || chatOnly.has(agent.id))
   })
   const rowProps = (
     agent: (typeof catalog)[number],
