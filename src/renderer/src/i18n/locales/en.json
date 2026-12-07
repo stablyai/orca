@@ -27086,7 +27086,7 @@
       "gatewayOption": "Your configured Antigravity gateway",
       "selectedAccount": "the selected account",
       "terminalAccountFallbackActual": "Antigravity opened on {{account}}",
-      "terminalAccountFallbackCurrent": "Antigravity opened on its current login",
+      "terminalAccountFallbackCurrent": "Antigravity opened without switching accounts",
       "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}"
     },
     "claude": {

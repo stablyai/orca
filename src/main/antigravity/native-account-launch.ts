@@ -170,6 +170,7 @@ export async function restoreSelectedAntigravityAccount(
       return { foreign: true }
     }
   }
+  const selectedAtStart = AGY_HOST_SELECTION.current()
   let login: AgyPreparedLogin | { foreign: true }
   try {
     const found = await prepareAntigravityAccountForLaunch({
@@ -185,7 +186,7 @@ export async function restoreSelectedAntigravityAccount(
     login = { key, target: key }
   } catch (error) {
     console.warn(`[antigravity] ${options?.source ?? 'chat'} starts on agy's current login:`, error)
-    login = agyLoginAfterFailure(AGY_HOST_SELECTION.current() ?? '', error)
+    login = agyLoginAfterFailure(selectedAtStart ?? AGY_HOST_SELECTION.current() ?? '', error)
   }
   if (!('foreign' in login)) {
     AGY_HOST_SELECTION.prepared(login)

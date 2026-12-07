@@ -67,7 +67,7 @@ export function announceAntigravityTerminalAccountFallback(
       )
     : translate(
         'accounts.antigravity.terminalAccountFallbackCurrent',
-        'Antigravity opened on its current login'
+        'Antigravity opened without switching accounts'
       )
   toast.info(title, {
     id: TERMINAL_FALLBACK_TOAST_ID,

@@ -400,6 +400,28 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
       selectedAccount: 'a@example.invalid',
       reason: ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
     })
+
+    // Mid-flight selection change during a failing restore must not mark the newly selected account B stuck.
+    vi.spyOn(service, 'prepareForLaunch').mockImplementationOnce(async () => {
+      h.AGY_HOST_SELECTION.note({
+        selectedAccountId: b,
+        accounts: [
+          { id: a, email: 'a@example.invalid' },
+          { id: b, email: 'b@example.invalid' }
+        ]
+      })
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
+    })
+    const midFlight = await h.prepareAntigravityAccountForTerminalLaunch({
+      command: 'agy.EXE',
+      env: { ORCA_PANE_KEY: PANE_KEY }
+    })
+    expect(midFlight).toEqual({
+      key: '?',
+      target: a,
+      failure: ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED
+    })
+    expect(h.AGY_HOST_SELECTION.target()).toBe(b)
     expect(b).toBeTruthy()
   })
 })
