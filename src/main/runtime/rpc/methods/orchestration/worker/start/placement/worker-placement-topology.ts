@@ -130,19 +130,32 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
+  /** Sanitized seed options from the originating bot's `workerLaunch`, when applied. */
+  botWorkerLaunchOptions?: Readonly<Record<string, string>>
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
-  const selection = requested?.model
+  const seedInput =
+    args.launchPreferences || !args.botWorkerLaunchOptions?.model
+      ? { ...args.botWorkerLaunchOptions, ...args.launchPreferences }
+      : undefined
+  const requested = narrowStructuredLaunchSeedOptions(seedInput)
+  const filtered = requested
     ? supportedStructuredSeedOptions(
         args.agent,
-        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
-          ...requested,
-          model: requested.model
-        })
+        requested.model
+          ? structuredLaunchModelSeedOptions(
+              args.runtime.requireStore().getSettings(),
+              args.agent,
+              {
+                ...requested,
+                model: requested.model
+              }
+            )
+          : requested
       )
-    : requested
+    : undefined
+  const selection = filtered && Object.keys(filtered).length > 0 ? filtered : undefined
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
   // Another agent's own settings say nothing about this one's: it takes the new-chat default.

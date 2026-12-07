@@ -6,6 +6,7 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import type { WorkerStartInput } from '../worker-start-input'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree,
@@ -23,6 +24,7 @@ type WorkerSurfaceFactoryArgs = {
   taskId: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
+  params?: Pick<WorkerStartInput, 'botWorkerLaunchOptions'>
   effects: WorkerEffect[]
 }
 
@@ -54,6 +56,9 @@ export function workerSurfaceFactory(
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.params?.botWorkerLaunchOptions
+          ? { botWorkerLaunchOptions: args.params.botWorkerLaunchOptions }
+          : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
