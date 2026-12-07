@@ -6,7 +6,7 @@ import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confir
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
 import {
@@ -111,6 +111,7 @@ function renderWithLink(text: string, link: React.ReactNode): React.ReactNode {
 export function useBotPermissionRowValue(bot: Bot, computer: string): React.ReactNode {
   const t = useTranslate()
   const offline = useBotHostOffline(bot.hostId)
+  const hostName = useBotComputerLabel(bot.hostId) ?? computer
   const defaultPermission = useBotDefaultPermission(bot)
   if (chatAsksNoApprovals(bot.agent)) {
     return nativeChatPermissionModeLabel('full-access', t)
@@ -124,7 +125,7 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
     return nativeChatPermissionModeLabel(pinned, t)
   }
   if (offline) {
-    return t('settings.bots.permissionHostOffline', '{{host}} offline', { host: computer })
+    return t('settings.bots.permissionHostOffline', '{{host}} offline', { host: hostName })
   }
   if (defaultPermission.status !== 'ready') {
     return t('settings.bots.permissionUnknown', 'Unknown')
@@ -134,10 +135,11 @@ export function useBotPermissionRowValue(bot: Bot, computer: string): React.Reac
       ? t('settings.agents.permissionOwnShort', 'Own settings')
       : nativeChatPermissionModeLabel(defaultPermission.choice, t)
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 align-top">
       <span className="inline-flex h-4 shrink-0 items-center rounded border border-input px-[5px] text-[10.5px] font-medium leading-4 text-muted-foreground">
         {t('settings.bots.permissionDefaultShort', 'Default')}
       </span>
+      <span className="sr-only"> </span>
       <span>{label}</span>
     </span>
   )
@@ -155,7 +157,9 @@ export function BotPermissionSettings({
   const controlsOff = useContext(SettingsControlsOffContext)
   const offline = useBotHostOffline(bot.hostId)
   const hostLabel = useBotHostLabel(bot.hostId)
-  const computer = useBotComputerName(bot)
+  const computerLabel = useBotComputerLabel(bot.hostId)
+  const fallbackComputer = useBotComputerName(bot)
+  const computer = computerLabel ?? fallbackComputer
   const defaultPermission = useBotDefaultPermission(bot, { readWhenPinned: true })
   const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
   const support = agentChatPermissionModes(bot.agent)
@@ -177,22 +181,27 @@ export function BotPermissionSettings({
   const rowDisabled = asksNoApprovals || controlsOff
 
   const defaultTag = (
-    <span className="ml-1.5 inline-flex h-4 shrink-0 items-center rounded border border-input px-[5px] align-[1px] text-[10.5px] font-medium leading-4 text-muted-foreground whitespace-nowrap">
-      {t('settings.bots.permissionDefaultTag', 'Default permission')}
-    </span>
+    <>
+      <span className="sr-only"> </span>
+      <span className="ml-1.5 inline-flex h-4 shrink-0 items-center rounded border border-input px-[5px] align-[1px] text-[10.5px] font-medium leading-4 text-muted-foreground whitespace-nowrap">
+        {t('settings.bots.permissionDefaultTag', 'Default permission')}
+      </span>
+    </>
   )
-  const agentsLink = (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.stopPropagation()
-        openAgents()
-      }}
-      className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
-    >
-      {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
-    </button>
-  )
+  const agentsLink =
+    controlsOff || offline ? (
+      <span className="whitespace-nowrap">
+        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+      </span>
+    ) : (
+      <button
+        type="button"
+        onClick={openAgents}
+        className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
+      >
+        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+      </button>
+    )
   const sourceLine = (): React.ReactNode => {
     if (fellBackFrom) {
       const configured = nativeChatPermissionModeLabel(fellBackFrom, t)
@@ -220,42 +229,91 @@ export function BotPermissionSettings({
   }
   const picked = (on: boolean): React.ReactNode =>
     on ? <Check aria-hidden className="size-4 text-foreground" /> : null
-  const choice = (
-    key: string,
-    on: boolean,
-    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>,
+
+  type ChoiceSpec = {
+    key: string
+    on: boolean
+    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>
+    subline?: React.ReactNode
     select: () => void
-  ): React.JSX.Element => (
-    <div
-      key={key}
-      role="radio"
-      aria-checked={on}
-      aria-disabled={rowDisabled || undefined}
-      tabIndex={rowDisabled ? -1 : 0}
-      data-inset-row=""
-      data-row-icon={row.icon ? '' : undefined}
-      onClick={() => {
-        if (!rowDisabled) {
-          select()
-        }
-      }}
-      onKeyDown={(event) => {
-        if (rowDisabled || event.target !== event.currentTarget) {
-          return
-        }
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          select()
-        }
-      }}
-      className={cn(
-        'block w-full cursor-pointer text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60',
-        rowDisabled ? 'pointer-events-none cursor-default' : null
-      )}
-    >
-      <SettingsInsetRow {...row} wrapDetail end={picked(on)} />
-    </div>
+  }
+  const choices: ChoiceSpec[] = [
+    ...(defaultIsOwn
+      ? [
+          {
+            key: 'own',
+            on: pinned === null,
+            row: {
+              icon: <Settings />,
+              wrapTitle: true,
+              title: (
+                <>
+                  {t('settings.agents.permissionOwnShort', 'Own settings')}
+                  {defaultTag}
+                </>
+              ),
+              detail: t(
+                'settings.bots.permissionOwnDescription',
+                'Uses {{agent}}’s own permission settings',
+                { agent: botAgentLabel(bot.agent) }
+              )
+            },
+            subline: sourceLine(),
+            select: () => void update({ permissionMode: null })
+          }
+        ]
+      : []),
+    ...modes.map((mode) => {
+      const Icon = NATIVE_CHAT_PERMISSION_MODE_ICONS[mode]
+      const isDefault = defaultMode === mode
+      const checked = asksNoApprovals
+        ? mode === 'full-access'
+        : pinned
+          ? pinned === mode
+          : isDefault
+      return {
+        key: mode,
+        on: checked,
+        row: {
+          icon: <Icon />,
+          wrapTitle: isDefault,
+          title: isDefault ? (
+            <>
+              {nativeChatPermissionModeLabel(mode, t)}
+              {defaultTag}
+            </>
+          ) : (
+            nativeChatPermissionModeLabel(mode, t)
+          ),
+          detail: nativeChatPermissionModeDescription(mode, bot.agent, t)
+        },
+        subline: isDefault ? sourceLine() : undefined,
+        select: () => void update({ permissionMode: mode })
+      }
+    })
+  ]
+  const activeIndex = Math.max(
+    0,
+    choices.findIndex((item) => item.on)
   )
+  const moveRadio = (event: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const delta =
+      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? -1
+          : 0
+    if (delta === 0 || choices.length <= 1) {
+      return
+    }
+    event.preventDefault()
+    const nextIndex = (index + delta + choices.length) % choices.length
+    const group = event.currentTarget.closest('[role="radiogroup"]')
+    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+    radios?.[nextIndex]?.focus()
+    choices[nextIndex]?.select()
+  }
+
   const unreadableText = hostLabel
     ? t(
         'settings.bots.permissionHostUnreadableOnHost',
@@ -268,82 +326,50 @@ export function BotPermissionSettings({
         { host: computer, link: LINK_SLOT }
       )
   return (
-    <div
-      role="radiogroup"
-      aria-label={t('settings.bots.permissions', 'Permissions')}
-      className="flex min-w-0 flex-col gap-1.5"
-    >
+    <div className="flex min-w-0 flex-col gap-1.5">
       {!asksNoApprovals && !defaultKnown ? (
         <p className="px-3 text-xs leading-[17px] text-muted-foreground">
           {renderWithLink(unreadableText, agentsLink)}
         </p>
       ) : null}
-      <SettingsInsetGroup>
-        {defaultIsOwn
-          ? choice(
-              'own',
-              pinned === null,
-              {
-                icon: <Settings />,
-                wrapTitle: true,
-                title: (
-                  <>
-                    {t('settings.agents.permissionOwnShort', 'Own settings')}
-                    {defaultTag}
-                  </>
-                ),
-                detail: (
-                  <>
-                    <span className="block">
-                      {t(
-                        'settings.bots.permissionOwnDescription',
-                        'Uses {{agent}}’s own permission settings',
-                        { agent: botAgentLabel(bot.agent) }
-                      )}
-                    </span>
-                    <span className="mt-0.5 block">{sourceLine()}</span>
-                  </>
-                )
-              },
-              () => void update({ permissionMode: null })
-            )
-          : null}
-        {modes.map((mode) => {
-          const Icon = NATIVE_CHAT_PERMISSION_MODE_ICONS[mode]
-          const isDefault = defaultMode === mode
-          const checked = asksNoApprovals
-            ? mode === 'full-access'
-            : pinned
-              ? pinned === mode
-              : isDefault
-          const description = nativeChatPermissionModeDescription(mode, bot.agent, t)
-          return choice(
-            mode,
-            checked,
-            {
-              icon: <Icon />,
-              wrapTitle: isDefault,
-              title: isDefault ? (
-                <>
-                  {nativeChatPermissionModeLabel(mode, t)}
-                  {defaultTag}
-                </>
-              ) : (
-                nativeChatPermissionModeLabel(mode, t)
-              ),
-              detail: isDefault ? (
-                <>
-                  <span className="block">{description}</span>
-                  <span className="mt-0.5 block">{sourceLine()}</span>
-                </>
-              ) : (
-                description
-              )
-            },
-            () => void update({ permissionMode: mode })
-          )
-        })}
-      </SettingsInsetGroup>
+      <div role="radiogroup" aria-label={t('settings.bots.permissions', 'Permissions')}>
+        <SettingsInsetGroup>
+          {choices.map((item, index) => (
+            <div
+              key={item.key}
+              data-inset-row=""
+              data-row-icon={item.row.icon ? '' : undefined}
+              className={cn(
+                'transition-colors',
+                !rowDisabled ? 'has-[>[role="radio"]:hover]:bg-accent/60' : null
+              )}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={item.on}
+                disabled={rowDisabled}
+                tabIndex={rowDisabled ? -1 : index === activeIndex ? 0 : -1}
+                onClick={item.select}
+                onKeyDown={(event) => moveRadio(event, index)}
+                className="block w-full text-left outline-none focus-visible:bg-accent/60 disabled:pointer-events-none"
+              >
+                <SettingsInsetRow
+                  {...item.row}
+                  wrapDetail
+                  end={picked(item.on)}
+                  className={item.subline ? 'min-h-0 pb-1' : undefined}
+                />
+              </button>
+              {item.subline ? (
+                <div className="pr-3 pb-2 pl-[38px] text-xs leading-4 text-muted-foreground">
+                  {item.subline}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </SettingsInsetGroup>
+      </div>
       {!asksNoApprovals && pinned ? (
         <p className="flex flex-wrap items-baseline gap-x-1.5 px-3 text-xs leading-[17px] text-muted-foreground">
           <span>

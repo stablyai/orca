@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { resolveNewChatPermissionForSettings } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
@@ -21,7 +22,8 @@ vi.mock('@/lib/bot-host-views', () => ({
   useBotHostOffline: () => hostOffline.current
 }))
 vi.mock('@/components/bots/use-bot-host-label', () => ({
-  useBotHostLabel: () => hostLabel.current
+  useBotHostLabel: () => hostLabel.current,
+  useBotComputerLabel: () => hostLabel.current
 }))
 vi.mock('@/components/bots/settings-view/BotComputerPage', () => ({
   useBotComputerName: () => hostLabel.current ?? 'This computer'
@@ -53,7 +55,6 @@ function RowValueProbe({ bot, computer }: { bot: Bot; computer: string }): React
 
 const openSettingsTarget = vi.fn()
 const openSettingsPage = vi.fn()
-
 const PAIRED_HOST_ID = toRuntimeExecutionHostId('env1')
 
 function setLocalPermission(
@@ -84,8 +85,57 @@ afterEach(() => {
   cleanup()
 })
 
+describe('resolveNewChatPermissionForSettings', () => {
+  it('resolves typed defaults, per-agent overrides, own, legacy settings, fallbacks, and no-approval agents', () => {
+    expect(
+      resolveNewChatPermissionForSettings('claude', {
+        agentPermissionDefault: 'auto',
+        agentPermissionOverrides: {}
+      })
+    ).toEqual({ choice: 'auto', fellBackFrom: null })
+
+    expect(
+      resolveNewChatPermissionForSettings('claude', {
+        agentPermissionDefault: 'ask',
+        agentPermissionOverrides: { claude: 'own' }
+      })
+    ).toEqual({ choice: 'own', fellBackFrom: null })
+
+    // Codex lacks accept-edits -> falls back to ask with fellBackFrom recorded.
+    expect(
+      resolveNewChatPermissionForSettings('codex', {
+        agentPermissionDefault: 'accept-edits',
+        agentPermissionOverrides: {}
+      })
+    ).toEqual({ choice: 'ask', fellBackFrom: 'accept-edits' })
+
+    // ACP agents (gemini) lack auto -> falls back to ask with fellBackFrom recorded.
+    expect(
+      resolveNewChatPermissionForSettings('gemini', {
+        agentPermissionDefault: 'auto',
+        agentPermissionOverrides: {}
+      })
+    ).toEqual({ choice: 'ask', fellBackFrom: 'auto' })
+
+    // Legacy nativeChatPermissionMode when agentPermissionDefault is absent.
+    expect(
+      resolveNewChatPermissionForSettings('codex', {
+        nativeChatPermissionMode: 'accept-edits'
+      })
+    ).toEqual({ choice: 'ask', fellBackFrom: 'accept-edits' })
+
+    // Agents that ask no approvals return null.
+    expect(
+      resolveNewChatPermissionForSettings('pi', {
+        agentPermissionDefault: 'ask',
+        agentPermissionOverrides: {}
+      })
+    ).toBeNull()
+  })
+})
+
 describe('BotPermissionSettings', () => {
-  it('follows the local default with Default permission tag, source link, and Default row marker', () => {
+  it('follows the local default with Default permission tag, sibling Settings link, and Default row marker', () => {
     const bot = makeBot({ agent: 'claude', hostId: 'local' })
     const update = vi.fn(async () => bot)
     render(
@@ -96,14 +146,17 @@ describe('BotPermissionSettings', () => {
     )
 
     expect(screen.queryByText('Same as chats')).toBeNull()
-    expect(screen.getByTestId('row-value').textContent).toBe('DefaultApprove for me')
+    expect(screen.getByTestId('row-value').textContent).toBe('Default Approve for me')
 
     const autoRow = screen.getByRole('radio', { name: /Approve for me/ })
     expect(autoRow.getAttribute('aria-checked')).toBe('true')
+    expect(autoRow.getAttribute('tabindex')).toBe('0')
     expect(autoRow.textContent).toContain('Default permission')
-    expect(autoRow.textContent).toContain('From Settings → Agents')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings → Agents' }))
+    // Settings → Agents link must not be nested inside role="radio".
+    const link = screen.getByRole('button', { name: 'Settings → Agents' })
+    expect(link.closest('[role="radio"]')).toBeNull()
+    fireEvent.click(link)
     expect(update).not.toHaveBeenCalled()
     expect(openSettingsTarget).toHaveBeenCalledWith({
       pane: 'agents',
@@ -111,6 +164,10 @@ describe('BotPermissionSettings', () => {
       hostScope: { kind: 'local' }
     })
     expect(openSettingsPage).toHaveBeenCalledTimes(1)
+
+    // Arrow key moves selection to next mode in the radiogroup.
+    fireEvent.keyDown(autoRow, { key: 'ArrowDown' })
+    expect(update).toHaveBeenCalledWith({ permissionMode: 'full-access' })
   })
 
   it('pins any picked mode (including the tagged default) and resets back to following', () => {
@@ -118,11 +175,9 @@ describe('BotPermissionSettings', () => {
     const update = vi.fn(async () => followingBot)
     const { rerender } = render(<BotPermissionSettings bot={followingBot} update={update} />)
 
-    // Picking the tagged default pins it.
     fireEvent.click(screen.getByRole('radio', { name: /Approve for me/ }))
     expect(update).toHaveBeenCalledWith({ permissionMode: 'auto' })
 
-    // Pinned to full-access: check moves, tag stays on default, Settings row drops Default marker.
     const pinnedBot = makeBot({ agent: 'claude', hostId: 'local', permissionMode: 'full-access' })
     rerender(
       <>
@@ -137,14 +192,14 @@ describe('BotPermissionSettings', () => {
     const defaultRow = screen.getByRole('radio', { name: /Approve for me/ })
     expect(defaultRow.getAttribute('aria-checked')).toBe('false')
     expect(defaultRow.textContent).toContain('Default permission')
-    expect(screen.getByText('Scout always starts in Full access')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to default permission' }))
+    const reset = screen.getByRole('button', { name: 'Reset to default permission' })
+    expect(reset.closest('[role="radiogroup"]')).toBeNull()
+    fireEvent.click(reset)
     expect(update).toHaveBeenLastCalledWith({ permissionMode: null })
   })
 
   it('reads paired host settings (never desktop) and explains unsupported-mode fallback', async () => {
-    // Desktop is set to full-access; paired host studio-mini is set to accept-edits.
     setLocalPermission('full-access')
     hostLabel.current = 'studio-mini'
     readHostSettings.mockResolvedValue({
@@ -164,13 +219,11 @@ describe('BotPermissionSettings', () => {
       await Promise.resolve()
     })
 
-    expect(screen.getByTestId('row-value').textContent).toBe('DefaultAsk for approval')
+    expect(screen.getByTestId('row-value').textContent).toBe('Default Ask for approval')
     const askRow = screen.getByRole('radio', { name: /Ask for approval/ })
     expect(askRow.getAttribute('aria-checked')).toBe('true')
     expect(askRow.textContent).toContain('Default permission')
-    expect(askRow.textContent).toContain(
-      'Settings → Agents on studio-mini says Accept edits. Codex has no Accept edits.'
-    )
+    expect(screen.getByText(/Codex has no Accept edits/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Settings → Agents' }))
     expect(openSettingsTarget).toHaveBeenCalledWith({
@@ -191,11 +244,10 @@ describe('BotPermissionSettings', () => {
       </>
     )
 
-    expect(screen.getByTestId('row-value').textContent).toBe('DefaultOwn settings')
+    expect(screen.getByTestId('row-value').textContent).toBe('Default Own settings')
     const ownRow = screen.getByRole('radio', { name: /Own settings/ })
     expect(ownRow.getAttribute('aria-checked')).toBe('true')
     expect(ownRow.textContent).toContain('Default permission')
-    expect(ownRow.textContent).toContain('Uses Claude Code’s own permission settings')
 
     // While pinned, Own settings remains unchecked as the reset target (never pins 'own').
     const pinnedBot = makeBot({ agent: 'claude', hostId: 'local', permissionMode: 'ask' })
@@ -213,19 +265,22 @@ describe('BotPermissionSettings', () => {
     const update = vi.fn(async () => followingBot)
     const { rerender } = render(
       <SettingsControlsOffContext.Provider value={true}>
-        <RowValueProbe bot={followingBot} computer="studio-mini" />
-        <BotPermissionSettings bot={followingBot} update={update} />
+        <fieldset disabled>
+          <RowValueProbe bot={followingBot} computer="studio-mini" />
+          <BotPermissionSettings bot={followingBot} update={update} />
+        </fieldset>
       </SettingsControlsOffContext.Provider>
     )
 
     expect(screen.getByTestId('row-value').textContent).toBe('studio-mini offline')
     expect(screen.getByText(/can’t read studio-mini right now/)).toBeTruthy()
+    // No dead Settings → Agents button while offline inside disabled fieldset.
+    expect(screen.queryByRole('button', { name: 'Settings → Agents' })).toBeNull()
     for (const radio of screen.getAllByRole('radio')) {
       expect(radio.getAttribute('aria-checked')).toBe('false')
       expect(radio.textContent).not.toContain('Default permission')
     }
 
-    // Pinned mode still shows checked while host is offline.
     const pinnedBot = makeBot({
       agent: 'claude',
       hostId: PAIRED_HOST_ID,
@@ -233,8 +288,10 @@ describe('BotPermissionSettings', () => {
     })
     rerender(
       <SettingsControlsOffContext.Provider value={true}>
-        <RowValueProbe bot={pinnedBot} computer="studio-mini" />
-        <BotPermissionSettings bot={pinnedBot} update={update} />
+        <fieldset disabled>
+          <RowValueProbe bot={pinnedBot} computer="studio-mini" />
+          <BotPermissionSettings bot={pinnedBot} update={update} />
+        </fieldset>
       </SettingsControlsOffContext.Provider>
     )
     expect(screen.getByTestId('row-value').textContent).toBe('Full access')
