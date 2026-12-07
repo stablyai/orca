@@ -4,6 +4,7 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getMainHttpClient } from '../network/http-client'
 import type { CommonProps, EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { ConsentState } from './consent'
+import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
 const OPT_OUT_CAPTURE_ENQUEUE_TIMEOUT_MS = 1_000
 export const POSTHOG_FLUSH_AT = 20
@@ -105,4 +106,65 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
     client.optOut()
   }
   return client
+}
+
+/** Keeps an initialized PostHog client's opt-state aligned with live cloud teamPolicy.disableTelemetry updates. */
+export function observeTeamPolicyConsentSync(args: {
+  getClient: () => PostHogSdk.PostHog | null
+  getConsent: () => ConsentState | null
+  isStartDeferred: () => boolean
+  onTelemetryEnabled: () => void
+}): () => void {
+  const sync = (): void => {
+    const consent = args.getConsent()
+    if (!consent) {
+      return
+    }
+    const client = args.getClient()
+    if (!client) {
+      if (args.isStartDeferred() && consent.effective === 'enabled') {
+        args.onTelemetryEnabled()
+      }
+      return
+    }
+    const shouldOptOut = shouldOptOutSdkAtInit(consent)
+    if (shouldOptOut && !client.optedOut) {
+      void Promise.resolve(client.optOut())
+        .then(() => {
+          const latest = args.getConsent()
+          if (
+            args.getClient() === client &&
+            latest &&
+            !shouldOptOutSdkAtInit(latest) &&
+            client.optedOut
+          ) {
+            sync()
+          }
+        })
+        .catch((err: unknown) => {
+          console.warn('[telemetry] failed to opt out PostHog SDK after policy change:', err)
+        })
+    } else if (!shouldOptOut && client.optedOut) {
+      void Promise.resolve(client.optIn())
+        .then(() => {
+          const latest = args.getConsent()
+          if (args.getClient() !== client || !latest) {
+            return
+          }
+          if (shouldOptOutSdkAtInit(latest)) {
+            if (!client.optedOut) {
+              sync()
+            }
+            return
+          }
+          if (!client.optedOut && latest.effective === 'enabled') {
+            args.onTelemetryEnabled()
+          }
+        })
+        .catch((err: unknown) => {
+          console.warn('[telemetry] failed to opt in PostHog SDK after policy change:', err)
+        })
+    }
+  }
+  return onTeamCapabilitiesInvalidated(sync)
 }
