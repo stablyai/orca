@@ -33,7 +33,6 @@ import {
 import {
   AcpSessionTitleTracker,
   observeAcpSessionTitle,
-  type AcpSessionTitleStore,
   type PersistedAcpProviderTitle
 } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
@@ -57,7 +56,6 @@ export async function acquireAcpStructuredSession(input: {
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
-  observedTitles?: AcpSessionTitleStore
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
@@ -91,7 +89,7 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
-  const titleTracker = new AcpSessionTitleTracker(input.observedTitles)
+  const titleTracker = new AcpSessionTitleTracker()
   let persistedTitle: PersistedAcpProviderTitle | null = null
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,

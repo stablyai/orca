@@ -49,13 +49,8 @@ export type AcpStructuredSessionAdapterDeps = {
   }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
-  onTitleChanged?: (
-    sessionId: string,
-    name: string,
-    options?: { preserveUserName?: boolean }
-  ) => void
-  /** Last provider-reported title for a provider session, so a relaunched host distinguishes
-   *  unchanged snapshots from renames. */
+  onTitleChanged?: (sessionId: string, name: string, options?: { explicitRename?: boolean }) => void
+  /** Persisted last title per provider session so restarts ignore unchanged snapshots. */
   providerTitle?: {
     read: (sessionId: string, providerSessionId: string) => string | undefined
     write: (sessionId: string, providerSessionId: string, title: string) => void

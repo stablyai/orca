@@ -353,6 +353,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
+  /** Applies an automatic provider title unless auto-naming is off or Orca/the user owns the name. */
+  setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {

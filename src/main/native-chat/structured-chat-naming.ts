@@ -27,6 +27,7 @@ import type {
 } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'
+import { createStructuredChatProviderNamer } from './conversation-naming/structured-chat-provider-name'
 
 const GENERATION_RETRY_DELAYS_MS = [2000, 4000]
 const NAMING_ERROR_LIMIT = 1024
@@ -291,7 +292,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
         work.run(record, false)
       }
       return { name: record.conversationName ?? null, applied }
-    }
+    },
+    setProviderName: createStructuredChatProviderNamer(deps, forget, refresh)
   }
   return Object.assign(observe, naming)
 }

@@ -69,7 +69,7 @@ export type AgentSessionRecordCommand =
   | {
       kind: 'name-if-current'
       name: string | null
-      expected: string | null
+      expected?: string | null
       contextId: string | null
       now: number
     }
@@ -150,7 +150,8 @@ export function applyAgentSessionRecordCommand(
     case 'name-if-current':
       if (
         record.conversationNameSource === 'user' ||
-        (record.conversationName ?? null) !== command.expected ||
+        (command.expected !== undefined &&
+          (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
       ) {
         return { record, result: null }

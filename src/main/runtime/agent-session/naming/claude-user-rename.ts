@@ -5,29 +5,21 @@ import {
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
-/** A rename made inside an agent names the chat as an Orca rename would. Takes the unwrapped
- *  naming: the agent already holds the name, so nothing is pushed back to echo again. */
+/** Takes unwrapped naming so an agent-side rename is not pushed back to the same agent. */
 export function nameChatFromProviderRename(deps: {
   source: string
   naming: StructuredAgentSessionConversationNaming | undefined
   logger: StructuredAgentSessionLogger
-  hasUserName?: (sessionId: string) => boolean
-}): (sessionId: string, name: string, options?: { preserveUserName?: boolean }) => void {
+}): (sessionId: string, name: string) => void {
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
-  return (sessionId, name, options) => {
-    if (options?.preserveUserName && deps.hasUserName?.(sessionId)) {
-      return
-    }
-    const expectation = options?.preserveUserName ? { expectedNameSource: null } : undefined
-    deps.naming
-      ?.setUserName(sessionId, name, 'rename', undefined, expectation)
-      .catch((error: unknown) => {
-        logger.warn(`saving the name from a ${deps.source} rename failed`, {
-          scope: 'conversation-name',
-          sessionId,
-          error
-        })
+  return (sessionId, name) => {
+    deps.naming?.setUserName(sessionId, name, 'rename').catch((error: unknown) => {
+      logger.warn(`saving the name from a ${deps.source} rename failed`, {
+        scope: 'conversation-name',
+        sessionId,
+        error
       })
+    })
   }
 }
 
@@ -38,7 +30,7 @@ export function nameChatFromClaudeRename(deps: {
   return nameChatFromProviderRename({ ...deps, source: 'Claude' })
 }
 
-/** Wires ACP title change propagation and provider-scoped baseline persistence onto the record store. */
+/** Wires ACP title sync and provider-scoped baseline persistence onto the record store. */
 export function acpConversationTitleSyncDeps(deps: {
   source: string
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
@@ -46,13 +38,29 @@ export function acpConversationTitleSyncDeps(deps: {
   logger: StructuredAgentSessionLogger
 }) {
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
+  const applyRename = nameChatFromProviderRename({
+    source: deps.source,
+    naming: deps.naming,
+    logger
+  })
   return {
-    onTitleChanged: nameChatFromProviderRename({
-      source: deps.source,
-      naming: deps.naming,
-      logger,
-      hasUserName: (sessionId) => deps.store.getRecord(sessionId)?.conversationNameSource === 'user'
-    }),
+    onTitleChanged: (
+      sessionId: string,
+      name: string,
+      options?: { explicitRename?: boolean }
+    ): void => {
+      if (options?.explicitRename) {
+        applyRename(sessionId, name)
+        return
+      }
+      deps.naming?.setProviderName(sessionId, name).catch((error: unknown) => {
+        logger.warn(`saving the title from ${deps.source} failed`, {
+          scope: 'conversation-name',
+          sessionId,
+          error
+        })
+      })
+    },
     providerTitle: {
       read: (sessionId: string, providerSessionId: string) => {
         const stored = deps.store.getRecord(sessionId)?.providerConversationTitle
