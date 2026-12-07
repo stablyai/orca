@@ -50,8 +50,8 @@ export type DesktopWslHostGap = {
 
 // Why (#52540): projects moved onto the WSL host, so its absence must not read as an empty desktop.
 // A host the desktop hides on purpose (WSL off, removed) is never listed, so it never shows here.
-// Rows it still lists carry their own pill, a host the desktop is connecting needs no telling, and
-// an offline phone's cached list can't say what the desktop's host is doing now.
+// Rows it still lists carry their own pill, and an offline phone's cached list can't say what the
+// desktop's host is doing now.
 export function desktopWslHostGaps(
   hosts: readonly MobileRelayHost[],
   rows: readonly { hostId?: string }[],
@@ -62,13 +62,13 @@ export function desktopWslHostGaps(
   }
   const listing = new Set(rows.map((row) => row.hostId))
   return hosts.flatMap((host) => {
-    const flagged = serverHostDesktopReach(host)
-    // A stopped or unconnected host has no status on the desktop, so it always reads 'connecting'.
-    if (listing.has(host.hostId) || (!flagged && host.health === 'connecting')) {
+    // A flagged host reads 'connecting' (the desktop drops its status), so health can't rule it out.
+    if (listing.has(host.hostId)) {
       return []
     }
     const reason =
-      flagged ?? (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
+      serverHostDesktopReach(host) ??
+      (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
     if (!reason) {
       return []
     }
