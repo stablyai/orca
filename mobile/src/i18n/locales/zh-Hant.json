@@ -3480,7 +3480,6 @@
       "compactionFailed": "壓縮失敗。",
       "compactionFailedQuoted": "壓縮失敗：{{detail}}。",
       "compactionUnconfirmed": "未確認壓縮是否完成。",
-      "conversationOpenElsewhere": "Codex 尚未關閉此對話。請稍後重試，或關閉其他 Codex 終端機。",
       "conversationOpenInTerminal": "{{agent}} 已在另一個終端機中執行此對話。請在該處結束 {{agent}} 或關閉該終端機，以便在此繼續。",
       "couldNotRestart": "{{agent}} 無法重新啟動。",
       "couldNotStart": "{{agent}} 無法啟動。",
