@@ -2,8 +2,10 @@
 // supervised workers, and open bot items over parallel RPCs.
 import type {
   RuntimeRepoList,
-  RuntimeWorktreePsResult
+  RuntimeWorktreePsResult,
+  RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -40,6 +42,39 @@ const BOT_CONTEXT_MAX_LIMIT = 100
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function recomputeCappedHostScope(
+  original: WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope'],
+  visible: readonly RuntimeWorktreePsSummary[],
+  eligible: readonly RuntimeWorktreePsSummary[]
+): WithAnnotatedHostScope<RuntimeWorktreePsResult>['hostScope'] {
+  if (!original || visible.length >= eligible.length) {
+    return original
+  }
+  const covered = new Set<ExecutionHostId>()
+  for (const row of visible) {
+    if (row.hostId) {
+      covered.add(row.hostId)
+    }
+  }
+  const omitted = new Set<ExecutionHostId>(original.omittedHostIds)
+  for (const row of eligible) {
+    if (row.hostId && !covered.has(row.hostId)) {
+      omitted.add(row.hostId)
+    }
+  }
+  if (covered.size > 0) {
+    for (const hostId of original.hostIds) {
+      if (!covered.has(hostId)) {
+        omitted.add(hostId)
+      }
+    }
+  }
+  return {
+    hostIds: covered.size > 0 ? [...covered].sort() : [...original.hostIds],
+    omittedHostIds: [...omitted].sort()
+  }
 }
 
 export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
@@ -98,7 +133,6 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
       })()
     ])
 
-    await annotateOmittedHostScope(psResponse.result)
     const eligibleWorktrees = psResponse.result.worktrees.filter(
       (row) => !row.botHome && !row.isArchived
     )
@@ -106,6 +140,13 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
     const visibleWorktrees =
       limit !== undefined ? eligibleWorktrees.slice(0, limit) : eligibleWorktrees
     const worktrees = visibleWorktrees.map(projectWorktreePsTerminalVerdict)
+    const worktreeHostScope = recomputeCappedHostScope(
+      psResponse.result.hostScope,
+      visibleWorktrees,
+      eligibleWorktrees
+    )
+    const scopedHostHolder = { hostScope: worktreeHostScope }
+    await annotateOmittedHostScope(scopedHostHolder)
     const worktreeTotalCount = psResponse.result.truncated
       ? Math.max(eligibleWorktrees.length, psResponse.result.totalCount - excludedWorktreeCount)
       : eligibleWorktrees.length
@@ -156,7 +197,7 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
         items: worktrees.map(summarizeWorktreeRow),
         totalCount: worktreeTotalCount,
         truncated: worktreeTruncated,
-        ...(psResponse.result.hostScope ? { hostScope: psResponse.result.hostScope } : {})
+        ...(scopedHostHolder.hostScope ? { hostScope: scopedHostHolder.hostScope } : {})
       },
       workers: {
         items: workerRows,
@@ -181,7 +222,7 @@ export const BOT_CONTEXT_HANDLERS: Record<string, CommandHandler> = {
           worktrees,
           worktreeTotalCount,
           worktreeTruncated,
-          worktreeHostScope: psResponse.result.hostScope,
+          worktreeHostScope: scopedHostHolder.hostScope,
           workers: workerRows,
           workerCounts,
           workerScope,

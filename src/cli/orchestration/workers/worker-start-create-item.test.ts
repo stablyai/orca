@@ -414,13 +414,14 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
       number: 90,
       uid: 'item_uid_42',
       title: 'Fix compound dispatch',
-      status: 'planned'
+      status: 'unconfirmed'
     })
   })
 
-  it('retains the item and rewrites recovery commands to --item <n> on uncertain timeout or pending dispatch', async () => {
+  it('retains the item, refreshes its status, and rewrites recovery commands to --item <n> on uncertain timeout or pending dispatch', async () => {
     const cancelCalls: unknown[] = []
     let requestShowState: 'absent' | 'pending' = 'absent'
+    let showItemStatus: 'fail' | 'working' = 'fail'
     const originalCommand = [
       'orca',
       'orchestration',
@@ -442,6 +443,17 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
           id: '1',
           ok: true,
           result: { item: mockBotItem(55), eventId: 'e1', created: true },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'bots.items.show') {
+        if (showItemStatus === 'fail') {
+          throw new RuntimeClientError('runtime_timeout', 'Show timed out')
+        }
+        return {
+          id: '4',
+          ok: true,
+          result: { item: { ...mockBotItem(55), status: showItemStatus }, events: [] },
           _meta: { runtimeId: 'rt_1' }
         }
       }
@@ -484,7 +496,7 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
       return { id: '9', ok: true, result: {}, _meta: { runtimeId: 'rt_1' } }
     })
 
-    // 1) Timeout with absent receipt: uncertain outcome -> do NOT cancel, rewrite retryCommand to --item 55.
+    // 1) Timeout with absent receipt and unreadable item status -> retain as unconfirmed, rewrite retryCommand to --item 55.
     let timeoutErr: unknown
     try {
       await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
@@ -511,7 +523,7 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
     expect(timeoutErr.message).toContain('--item 55')
     expect(timeoutErr.message).not.toContain('--create-item-title')
     expect(timeoutErr.data).toMatchObject({
-      createdItem: { number: 55, uid: 'item_uid_42', status: 'planned', retained: true },
+      createdItem: { number: 55, uid: 'item_uid_42', status: 'unconfirmed', retained: true },
       recovery: {
         retryCommand: [
           'orca',
@@ -531,8 +543,9 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
       }
     })
 
-    // 2) Timeout reconciliation finds pending accepted dispatch: retain item and preserve dispatchId.
+    // 2) Timeout reconciliation finds pending accepted dispatch and refreshed item is now working -> reports in_progress.
     requestShowState = 'pending'
+    showItemStatus = 'working'
     let pendingErr: unknown
     try {
       await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
@@ -558,7 +571,7 @@ describe('CLI orchestration worker-start --create-item-* invariants', () => {
     }
     expect(pendingErr.data).toMatchObject({
       dispatchId: 'ctx_pending_55',
-      createdItem: { number: 55, uid: 'item_uid_42', status: 'planned', retained: true }
+      createdItem: { number: 55, uid: 'item_uid_42', status: 'in_progress', retained: true }
     })
   })
 })
