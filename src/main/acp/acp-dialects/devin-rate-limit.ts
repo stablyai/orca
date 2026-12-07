@@ -35,9 +35,11 @@ export function devinRateLimitFailure(
   }
   // Prefer the relative wait: it shares the scheduler's local clock and stays exact on sub-minute resets.
   const wait = providerResetWaitMs(words)
-  const absolute = wait === undefined ? ABSOLUTE_RESET_UTC.exec(words) : null
+  const relativeReset =
+    wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)
+  const absolute = relativeReset === undefined ? ABSOLUTE_RESET_UTC.exec(words) : null
   const resetsAt =
-    (wait === undefined ? undefined : usageLimitResetsAt(Math.ceil(at + wait), at)) ??
+    relativeReset ??
     (absolute ? absoluteResetUtc(at, Number(absolute[1]), Number(absolute[2])) : undefined)
   const usageLimit: AgentSessionUsageLimit = {
     ...(WEEKLY_QUOTA.test(words) ? { window: 'weekly' as const } : {}),
