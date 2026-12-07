@@ -191,7 +191,7 @@ export function sendHostEntries(
     return Promise.resolve(undefined)
   }
   const target = hostId === LOCAL_EXECUTION_HOST_ID ? undefined : hostId
-  // Sent even when empty on switch-off: main's unchanged-save handling still has to see this partition's save.
+  // Switch-off still sends empty saves so main's noteWindowSessionSaveUnchanged sees them; switch-on re-lists evicted pages directly on eviction.
   return (
     ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchEntries(patch, target, relays, view)
@@ -206,8 +206,8 @@ export function sendHostEntries(
         onSkipped?.()
       } else {
         acknowledge()
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && isWholeView) {
-          clearWindowLayoutCopyUnsettled(hostId)
+        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+          clearWindowLayoutCopyUnsettled(hostId, isWholeView)
         }
       }
       if (result.normalizedFields?.length) {

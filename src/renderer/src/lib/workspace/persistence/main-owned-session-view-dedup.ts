@@ -1,9 +1,26 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { isLayoutSessionField } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import {
+  viewRecordWorkspacesOf,
+  windowViewRecordOf,
+  type WindowViewRecord
+} from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import {
+  diffJsonValues,
+  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import { isWorkspaceSessionRecord } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type {
+  WorkspaceSessionPatch,
+  WorkspaceSessionState
+} from '../../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  failRendererLayoutCacheOracle,
+  isRendererLayoutCacheOracleEnabled
+} from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
+import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 
 /** Main treats `workspaces` as a key set, so equality and oracle checks compare it order-insensitively. */
 export function withSortedViewWorkspaces(
@@ -66,4 +83,40 @@ export function buildKeyedLayoutSlice(
     Reflect.set(layoutSlice, field, nextField)
   }
   return hasLayoutChange ? layoutSlice : null
+}
+
+/** In test/e2e with the layout-cache oracle enabled, check the indexed view matches full `windowViewRecordOf`. */
+export function verifyWindowViewRecordOracle(
+  hostId: ExecutionHostId,
+  previous: WorkspaceSessionPatch | undefined,
+  windowState: WorkspaceSessionState,
+  patch: WorkspaceSessionEntriesPatch,
+  changed: ReadonlySet<string>,
+  rawView: WindowViewRecord | undefined
+): void {
+  if (
+    (import.meta.env.MODE !== 'e2e' && import.meta.env.MODE !== 'test') ||
+    !isRendererLayoutCacheOracleEnabled() ||
+    ownWorkspaceKeys(windowState.tabsByWorktree ?? {}).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+  ) {
+    return
+  }
+  const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
+  const expectedView =
+    expectedWorkspaces?.size === 0
+      ? undefined
+      : windowViewRecordOf(
+          hostId,
+          windowState,
+          expectedWorkspaces && [...expectedWorkspaces],
+          changed
+        )
+  const diffs = diffJsonValues(
+    'windowViewRecord',
+    withSortedViewWorkspaces(rawView),
+    withSortedViewWorkspaces(expectedView)
+  )
+  if (diffs.length > 0) {
+    failRendererLayoutCacheOracle('renderer-window-view-record-parity', `host=${hostId}`, diffs)
+  }
 }

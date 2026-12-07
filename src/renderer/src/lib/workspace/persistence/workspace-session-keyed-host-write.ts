@@ -14,6 +14,7 @@ import {
   type CarriedRelayStatus
 } from './workspace-session-host-entries-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import {
   hasWindowLayoutCopy,
   keyedEntriesWithMainOwnedView,
@@ -99,8 +100,13 @@ export function patchWorkspaceSessionEntriesByHost(
     }
     diffs.push([hostId, diff])
   }
-  let skipped = false
-  const writes: Promise<CarriedRelayStatus | void>[] = []
+  type PreparedKeyedWrite = {
+    hostId: ExecutionHostId
+    diff: WorkspaceSessionEntriesDiff
+    view?: WindowViewRecord
+    hadChanges: boolean
+  }
+  const prepared: PreparedKeyedWrite[] = []
   for (const [hostId, diff] of diffs) {
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       if (isEmptyEntriesPatch(diff.patch)) {
@@ -117,31 +123,30 @@ export function patchWorkspaceSessionEntriesByHost(
         diff.acknowledge()
         continue
       }
-      const hadChanges = Object.keys(diff.patch.entries).length > 0 || Boolean(mapped.view)
-      writes.push(
-        sendHostEntries(
-          patchEntries,
-          { ...diff, patch: mapped.patch },
-          hostId,
-          acknowledged,
-          undefined,
-          mapped.view,
-          () => {
-            skipped ||= hadChanges
-          }
-        )
-      )
+      prepared.push({
+        hostId,
+        diff: { ...diff, patch: mapped.patch },
+        view: mapped.view,
+        hadChanges: Object.keys(diff.patch.entries).length > 0 || Boolean(mapped.view)
+      })
       continue
     }
-    writes.push(
-      sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, undefined, () => {
-        skipped ||= Object.keys(diff.patch.entries).length > 0
-      })
-    )
+    prepared.push({
+      hostId,
+      diff,
+      hadChanges: Object.keys(diff.patch.entries).length > 0
+    })
   }
-  if (writes.length === 0) {
+  if (prepared.length === 0) {
     return Promise.resolve(undefined)
   }
+  let skipped = false
+  const writes: Promise<CarriedRelayStatus | void>[] = prepared.map(
+    ({ hostId, diff, view, hadChanges }) =>
+      sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, view, () => {
+        skipped ||= hadChanges
+      })
+  )
   return settleSessionWrites(writes, null).then(() =>
     skipped ? { pendingFields: fields } : undefined
   )

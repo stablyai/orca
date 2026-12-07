@@ -13,31 +13,21 @@ import {
   withoutLayoutSessionFields
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import {
-  viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
 } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import {
-  diffJsonValues,
-  MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  failRendererLayoutCacheOracle,
-  isRendererLayoutCacheOracleEnabled
-} from '../../../runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
-import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   buildKeyedLayoutSlice,
   hasWindowViewRecordMaps,
   isUnchangedWindowView,
-  withSortedViewWorkspaces
+  verifyWindowViewRecordOracle
 } from './main-owned-session-view-dedup'
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
@@ -51,8 +41,9 @@ export function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
  */
 const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
 const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
-// Hosts whose copy changed without a sent view (emptied layout field, skipped/failed save) cannot skip identical views.
+// Hosts whose last save failed/skipped (needs whole view) or whose copy lost an emptied field (needs one view).
 const unsettledViewHosts = new Set<ExecutionHostId>()
+const emptiedViewHosts = new Set<ExecutionHostId>()
 
 export function hasWindowLayoutCopy(hostId: ExecutionHostId): boolean {
   return windowLayoutCopies.has(hostId)
@@ -64,8 +55,11 @@ export function markWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
   }
 }
 
-export function clearWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
-  unsettledViewHosts.delete(hostId)
+export function clearWindowLayoutCopyUnsettled(hostId: ExecutionHostId, isWholeView = true): void {
+  emptiedViewHosts.delete(hostId)
+  if (isWholeView) {
+    unsettledViewHosts.delete(hostId)
+  }
 }
 
 function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
@@ -85,6 +79,7 @@ export function forgetWindowLayoutCopies(): void {
   windowLayoutCopies.clear()
   partitionSaveIndices.clear()
   unsettledViewHosts.clear()
+  emptiedViewHosts.clear()
 }
 
 /**
@@ -106,6 +101,7 @@ export function settleWindowLayoutCopies(
       windowLayoutCopies.delete(hostId)
       partitionSaveIndices.delete(hostId)
       unsettledViewHosts.delete(hostId)
+      emptiedViewHosts.delete(hostId)
       continue
     }
     const slice = slices[hostId]
@@ -118,7 +114,7 @@ export function settleWindowLayoutCopies(
         Object.fromEntries(Object.entries(copy).filter(([field]) => !emptied.includes(field)))
       )
       partitionSaveIndices.get(hostId)?.markDirty()
-      unsettledViewHosts.add(hostId)
+      emptiedViewHosts.add(hostId)
     }
   }
 }
@@ -158,6 +154,7 @@ export function withMainOwnedView<
   const hostId = snapshot.hostId ?? LOCAL_EXECUTION_HOST_ID
   partitionSaveIndices.get(hostId)?.markDirty()
   unsettledViewHosts.delete(hostId)
+  emptiedViewHosts.delete(hostId)
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
@@ -209,8 +206,13 @@ function buildMainOwnedEntriesResult(
   const stripped = withoutLayoutEntries(patch)
   const changed = new Set([...Object.keys(patch.fields), ...Object.keys(patch.entries)])
   const hasVisitChange = changed.has('lastVisitedAtByWorktreeId')
+  const hasEmptiedCopy = emptiedViewHosts.has(hostId)
   const canComparePreviousView =
-    previous !== undefined && !hasResentKeys && !unsettledViewHosts.has(hostId) && !hasVisitChange
+    previous !== undefined &&
+    !hasResentKeys &&
+    !unsettledViewHosts.has(hostId) &&
+    !hasEmptiedCopy &&
+    !hasVisitChange
   let previousView: WindowViewRecord | null = null
   const prevWindowState: WorkspaceSessionState | null = canComparePreviousView
     ? { ...getDefaultWorkspaceSession(), ...previous }
@@ -237,31 +239,11 @@ function buildMainOwnedEntriesResult(
       ? undefined
       : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
         windowViewRecordOf(hostId, windowState, workspaces && [...workspaces], changed))
-  if (
-    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    isRendererLayoutCacheOracleEnabled() &&
-    ownWorkspaceKeys(windowState.tabsByWorktree ?? {}).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-  ) {
-    const expectedWorkspaces = viewRecordWorkspacesOf([previous ?? {}, windowState], patch)
-    const expectedView =
-      expectedWorkspaces?.size === 0
-        ? undefined
-        : windowViewRecordOf(
-            hostId,
-            windowState,
-            expectedWorkspaces && [...expectedWorkspaces],
-            changed
-          )
-    const diffs = diffJsonValues(
-      'windowViewRecord',
-      withSortedViewWorkspaces(rawView),
-      withSortedViewWorkspaces(expectedView)
-    )
-    if (diffs.length > 0) {
-      failRendererLayoutCacheOracle('renderer-window-view-record-parity', `host=${hostId}`, diffs)
-    }
-  }
+  verifyWindowViewRecordOracle(hostId, previous, windowState, patch, changed, rawView)
   if (!rawView || (!hasVisitChange && !hasWindowViewRecordMaps(rawView))) {
+    if (hasEmptiedCopy) {
+      emptiedViewHosts.delete(hostId)
+    }
     return { patch: stripped }
   }
   if (isUnchangedWindowView(previousView, rawView, workspaces)) {

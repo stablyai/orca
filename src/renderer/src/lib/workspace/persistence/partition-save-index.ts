@@ -36,6 +36,29 @@ function leafIdsForLayout(layout: TerminalLayoutSnapshot): string[] {
  * Keeps row-to-workspace lookup and cross-workspace collision checks O(changed keys) per save
  * without scanning all ~1,900 workspaces on every debounced write.
  */
+/** Notify `beforeMutate` with the union of directly changed workspaces and previous row homes. */
+function notifyBeforeMutate(
+  beforeMutate: ((workspaces: ReadonlySet<string>, index: PartitionSaveIndex) => void) | undefined,
+  changed: ReadonlySet<string>,
+  prevHomes: ReadonlyMap<string, readonly string[]> | null,
+  index: PartitionSaveIndex
+): void {
+  if (!beforeMutate) {
+    return
+  }
+  const prevWorkspaces = new Set(changed)
+  if (prevHomes) {
+    for (const homes of prevHomes.values()) {
+      for (const home of homes) {
+        prevWorkspaces.add(home)
+      }
+    }
+  }
+  if (prevWorkspaces.size > 0) {
+    beforeMutate(prevWorkspaces, index)
+  }
+}
+
 export class PartitionSaveIndex {
   readonly rowHomes = new Map<string, Set<string>>()
   readonly duplicateRowWorkspaces = new Set<string>()
@@ -265,19 +288,7 @@ export class PartitionSaveIndex {
         this.ensureBuilt(previous ?? {})
         prevHomes = this.collectRowHomes(changedRowIds)
       }
-      if (beforeMutate) {
-        const prevWorkspaces = new Set(changed)
-        if (prevHomes) {
-          for (const homes of prevHomes.values()) {
-            for (const home of homes) {
-              prevWorkspaces.add(home)
-            }
-          }
-        }
-        if (prevWorkspaces.size > 0) {
-          beforeMutate(prevWorkspaces, this)
-        }
-      }
+      notifyBeforeMutate(beforeMutate, changed, prevHomes, this)
       this.markDirty()
       if (changedRowIds.length > 0) {
         this.ensureBuilt(copy)
@@ -292,19 +303,7 @@ export class PartitionSaveIndex {
       this.ensureBuilt(previous ?? {})
     }
     const prevHomes = changedRowIds.length > 0 ? this.collectRowHomes(changedRowIds) : null
-    if (beforeMutate) {
-      const prevWorkspaces = new Set(changed)
-      if (prevHomes) {
-        for (const homes of prevHomes.values()) {
-          for (const home of homes) {
-            prevWorkspaces.add(home)
-          }
-        }
-      }
-      if (prevWorkspaces.size > 0) {
-        beforeMutate(prevWorkspaces, this)
-      }
-    }
+    notifyBeforeMutate(beforeMutate, changed, prevHomes, this)
 
     if (tabsEntries) {
       for (const key of new Set([...Object.keys(tabsEntries.set), ...tabsEntries.remove])) {
