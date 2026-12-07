@@ -86,7 +86,6 @@ export function MobileAgentSectionList(props: {
         return (
           <View style={edges}>
             <MorePager
-              shown={Math.min(AGENT_LIST_PAGE, item.remaining)}
               remaining={item.remaining}
               inset={HOME_ROW_TEXT_INSET + WORKER_INDENT}
               onPress={() => actions.onShowMoreWorkers(item.coordinator)}
@@ -134,7 +133,6 @@ export function MobileAgentSectionList(props: {
         <View style={[styles.cell, styles.cellLast, section.data.length === 0 && styles.cellFirst]}>
           {section.data.length > 0 ? <View style={homeListStyles.separator} /> : null}
           <MorePager
-            shown={Math.min(AGENT_LIST_PAGE, section.remaining)}
             remaining={section.remaining}
             inset={HOME_ROW_TEXT_INSET}
             onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
@@ -199,6 +197,7 @@ export function MobileAgentSectionList(props: {
         // RN Web dismisses on-drag for any scroll, including one caused by narrowing search.
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
         // Search pages as the reader nears its end; sections and groups page by explicit rows only.
+        onEndReachedThreshold={0.5}
         onEndReached={
           results && searching && results.remaining > 0
             ? () => actions.onShowMore(results.key, results.total - results.remaining)
@@ -226,7 +225,7 @@ function AgentSeparator(props: { trailingItem?: AgentListWindowItem }) {
 
 /** "Show 25 more" on the rows' text rail, with what is left trailing; 25 or fewer left reads "Show N more". */
 function MorePager(props: {
-  shown: number
+  shown?: number
   remaining: number
   inset: number
   /** The groups' own words; rows read "Show N more". */
@@ -236,10 +235,10 @@ function MorePager(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const label =
-    props.label ?? t('agents.list.showMore', 'Show {{shown}} more', { shown: props.shown })
+  const shown = props.shown ?? Math.min(AGENT_LIST_PAGE, props.remaining)
+  const label = props.label ?? t('agents.list.showMore', 'Show {{shown}} more', { shown })
   const left =
-    props.remaining > props.shown
+    props.remaining > shown
       ? t('agents.list.remaining', '{{left}} remaining', { left: props.remaining })
       : null
   return (
