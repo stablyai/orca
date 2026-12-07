@@ -115,9 +115,8 @@ export async function deliverFeishuInboxRow(
     }
   } else {
     await releaseTopic()
-    await (group && initial.outcome === 'refused'
-      ? inbox.finishReply(binding.account, row.mid, true)
-      : inbox.review(binding.account, row.mid))
+    // Every non-backlog refusal or unknown must settle, or it keeps blocking its topic and never expires.
+    await inbox.finishReply(binding.account, row.mid, true)
   }
   await inbox.admitted(binding.account, row.mid)
   return initial.outcome === 'accepted' ? 'accepted' : 'review'

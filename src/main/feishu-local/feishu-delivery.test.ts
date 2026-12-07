@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { Delivery } from '../external-conversations/external-conversation-types'
 import { FeishuInbox } from './feishu-inbox'
 import { deliverFeishuInboxRow } from './feishu-delivery'
 import { groupKey } from './feishu-binding'
@@ -42,7 +43,7 @@ const groupMessage: FeishuGroupMessage = {
 
 const runtimeFor = (
   linkedChat: () => unknown,
-  start: () => Promise<{ initial: { outcome: 'accepted' } }>
+  start: () => Promise<{ initial: Delivery }>
 ): OrcaRuntimeService =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test seam only reads this subset of the runtime.
   ({
@@ -575,6 +576,117 @@ it('still starts a turn for the owner DM after the allowlist changes', async () 
       )
     ).resolves.toBe('accepted')
     expect(start).toHaveBeenCalledOnce()
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('settles a refused member DM so a review row can expire', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-dm-refused-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      dmAllowlist: ['ou_friend']
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [binding] = inbox.bindings('scope')
+    expect(inbox.accept(binding, dmMessage)).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_dm')
+
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(
+          () => null,
+          async () => ({ initial: { outcome: 'refused', reason: 'agent_not_reachable' } })
+        ),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refusal is settled without the transport.
+        {} as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        binding,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('review')
+
+    const now = 1_700_000_000_000
+    const reader = new Database(file)
+    try {
+      expect(
+        reader.prepare('SELECT reply_done,review FROM inbox WHERE mid=?').get('om_dm')
+      ).toEqual({ reply_done: 1, review: 1 })
+      reader
+        .prepare('UPDATE inbox SET created_at=? WHERE mid=?')
+        .run(now - 30 * 24 * 60 * 60_000 - 1, 'om_dm')
+    } finally {
+      reader.close()
+    }
+
+    inbox.cleanup(now)
+    const after = new Database(file)
+    try {
+      expect(
+        after.prepare('SELECT COUNT(*) AS count FROM inbox WHERE mid=?').get('om_dm')?.count
+      ).toBe(0)
+    } finally {
+      after.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
+it('settles an unknown group delivery so the next message in the topic can start', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-group-unknown-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [binding] = inbox.bindings('scope')
+    expect(inbox.accept(binding, groupMessage)).toBe(true)
+    expect(
+      inbox.accept(binding, {
+        ...groupMessage,
+        message_id: 'om_group_later',
+        event_id: 'group-later'
+      })
+    ).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_group')
+
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(
+          () => null,
+          async () => ({ initial: { outcome: 'unknown', reason: 'writer_failed' } })
+        ),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unknown delivery is settled without the transport.
+        {} as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        binding,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('review')
+
+    expect(inbox.next(added.account)?.mid).toBe('om_group_later')
+    expect(await inbox.needsReview(added.account)).toBe(true)
   } finally {
     inbox.close()
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
