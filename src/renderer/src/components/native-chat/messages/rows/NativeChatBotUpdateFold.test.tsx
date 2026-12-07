@@ -129,7 +129,7 @@ it('shows the latest same-ID edit at the existing calm deadline', () => {
   expect(preview()).toBe('Quill: Latest edit')
 })
 
-it('renders each update kind icon inside a neutral round badge', () => {
+it('stacks bare update kind icons with cutout masks via FoldedIconStack', () => {
   const itemMail: NativeChatMessage = {
     id: 'im1',
     role: 'user',
@@ -273,20 +273,21 @@ it('renders each update kind icon inside a neutral round badge', () => {
     [importDone, 'item', false, 'Import finished']
   ]
 
-  // Same-kind fold renders a single icon; mixed fold stacks distinct kinds oldest-to-newest.
+  // Same-kind fold renders a single bare icon with no cutout mask; width fits one slot.
   for (const [sample, expectedKind, expectsAgentMark, expectedLine] of cases) {
     const view = renderFold([sample, { ...sample, id: `${sample.id}-b` }])
+    const stack = view.container.querySelector('[data-native-chat-bot-fold-marks]')
+    expect(stack instanceof HTMLElement ? stack.style.width : '').toBe('calc(4.5 * var(--spacing))')
     const marks = [...view.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
     expect(marks.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
       expectedKind
     ])
-    const badge = marks[0]!
-    expect(badge.className).toContain('rounded-full')
-    expect(badge.className).toContain('size-4.5')
-    expect(badge.className).not.toContain('-ml-1')
-    expect(Boolean(badge.querySelector('[data-mark]'))).toBe(expectsAgentMark)
+    const slot = marks[0]!
+    expect(slot.className).not.toContain('bg-')
+    expect(slot instanceof HTMLElement ? slot.style.maskImage : '').toBe('')
+    expect(Boolean(slot.querySelector('[data-mark]'))).toBe(expectsAgentMark)
     if (!expectsAgentMark) {
-      expect(badge.querySelector('svg')).not.toBeNull()
+      expect(slot.querySelector('svg')).not.toBeNull()
     }
     if (expectedLine) {
       expect(view.container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
@@ -296,22 +297,27 @@ it('renders each update kind icon inside a neutral round badge', () => {
     view.unmount()
   }
 
-  // Stacks up to 3 most recent distinct kinds, de-duplicated by kind, newest rightmost on top.
+  // Stacks up to 3 most recent distinct kinds via FoldedIconStack with overlapCutoutMask, newest on top.
   const mixed = renderFold([memoryUpdated, toolAdded, automation, sentRequest])
+  const mixedStack = mixed.container.querySelector('[data-native-chat-bot-fold-marks]')
+  expect(mixedStack instanceof HTMLElement ? mixedStack.style.width : '').toBe(
+    'calc(11 * var(--spacing))'
+  )
   const stacked = [...mixed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
   expect(stacked.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
     'tool',
     'automation',
     'request'
   ])
-  expect(stacked[0]!.className).not.toContain('-ml-1')
-  expect(stacked[1]!.className).toContain('-ml-1')
-  expect(stacked[2]!.className).toContain('-ml-1')
-  expect(stacked.map((node) => (node instanceof HTMLElement ? node.style.zIndex : null))).toEqual([
-    '1',
-    '2',
-    '3'
-  ])
+  // Earlier icons get radial-gradient cutouts for the marks above them; newest has no cutout.
+  expect(stacked[0] instanceof HTMLElement ? stacked[0].style.maskImage : '').toContain(
+    'radial-gradient('
+  )
+  expect(stacked[1] instanceof HTMLElement ? stacked[1].style.maskImage : '').toContain(
+    'radial-gradient('
+  )
+  expect(stacked[2] instanceof HTMLElement ? stacked[2].style.maskImage : '').toBe('')
+  expect(mixed.container.querySelector('[data-testid="folded-mail-icon-overflow"]')).toBeNull()
   mixed.unmount()
 
   // Repeated older kinds deduplicate in favor of the newest occurrence.
@@ -327,6 +333,28 @@ it('renders each update kind icon inside a neutral round badge', () => {
     )
   ).toEqual(['automation', 'agent', 'request'])
   deduped.unmount()
+
+  // Keeps calmed marks frozen with count/newest even when an earlier message object is replaced.
+  vi.useFakeTimers()
+  const calmed = renderFold([mail('c1'), mail('c2')])
+  calmed.update([
+    mail('c1'),
+    { ...mail('c2'), blocks: [{ type: 'text', text: 'Replaced' }] },
+    toolAdded
+  ])
+  act(() => vi.advanceTimersByTime(500))
+  expect(
+    [...calmed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
+      node.getAttribute('data-native-chat-bot-fold-mark')
+    )
+  ).toEqual(['agent'])
+  act(() => vi.advanceTimersByTime(1000))
+  expect(
+    [...calmed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
+      node.getAttribute('data-native-chat-bot-fold-mark')
+    )
+  ).toEqual(['agent', 'tool'])
+  calmed.unmount()
 
   // Translates request headings via t for both botRequest and sentSessionRequest.
   const germanT = (key: string, fallback: string) =>

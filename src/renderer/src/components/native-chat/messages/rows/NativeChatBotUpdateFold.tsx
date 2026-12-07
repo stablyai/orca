@@ -23,6 +23,7 @@ import {
   botUpdateMemberIds
 } from '../../conversation/slots/native-chat-bot-chat-folds'
 import { NativeChatAgentMessageMark } from './NativeChatAgentMessageCard'
+import { FoldedIconStack } from './NativeChatFoldedMailIcons'
 import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
@@ -105,45 +106,19 @@ function UpdateMark({
       return message.from ? (
         <NativeChatAgentMessageMark message={message} from={message.from} />
       ) : (
-        <ListTodo aria-hidden className="size-2.75" strokeWidth={2.2} />
+        <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
       )
     case 'automation':
-      return <Zap aria-hidden className="size-2.75" strokeWidth={2.2} />
+      return <Zap aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'tool':
-      return <Wrench aria-hidden className="size-2.75" strokeWidth={2.2} />
+      return <Wrench aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'memory':
-      return <Brain aria-hidden className="size-2.75" strokeWidth={2.2} />
+      return <Brain aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'request':
-      return <Send aria-hidden className="size-2.5" strokeWidth={2.2} />
+      return <Send aria-hidden className="size-3.5 text-chat-foreground-faint" />
     case 'item':
-      return <ListTodo aria-hidden className="size-2.75" strokeWidth={2.2} />
+      return <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
   }
-}
-
-function FoldMarkStack({ marks }: { marks: readonly FoldMarkEntry[] }): React.JSX.Element {
-  return (
-    <span
-      aria-hidden
-      data-native-chat-bot-fold-marks=""
-      className="pointer-events-none relative inline-flex min-h-lh shrink-0 items-center"
-    >
-      {marks.map((entry, index) => (
-        <span
-          key={entry.kind}
-          data-native-chat-bot-fold-mark={entry.kind}
-          style={{ zIndex: index + 1 }}
-          className={cn(
-            'relative inline-flex size-4.5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_7%,var(--chat-canvas))] text-chat-foreground-faint dark:bg-[color-mix(in_srgb,var(--foreground)_9%,var(--chat-canvas))]',
-            marks.length > 1 &&
-              'ring-[1.5px] ring-chat-canvas group-hover/agent-row:ring-[color-mix(in_srgb,var(--accent)_20%,var(--chat-canvas))]',
-            index > 0 && '-ml-1'
-          )}
-        >
-          <UpdateMark message={entry.message} kind={entry.kind} />
-        </span>
-      ))}
-    </span>
-  )
 }
 
 export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
@@ -165,7 +140,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const { open: disclosed, setOpen } = useNativeChatDisclosure(disclosureKey, false)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
-  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!)
+  const liveMarks = useMemo(() => foldMarks(updates), [updates])
+  const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, undefined, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
     revealedMember || shownMember
@@ -202,11 +178,16 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
-  const marks = useMemo(() => {
-    const headIndex = updates.lastIndexOf(head.newest)
-    const shown = headIndex !== -1 ? updates.slice(0, headIndex + 1) : updates
-    return foldMarks(shown)
-  }, [updates, head.newest])
+  const marks = head.extra ?? liveMarks
+  const stackItems = useMemo(
+    () =>
+      marks.map((entry) => ({
+        key: entry.kind,
+        mark: entry.kind,
+        icon: <UpdateMark message={entry.message} kind={entry.kind} />
+      })),
+    [marks]
+  )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
@@ -231,7 +212,12 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         >
           <span className="sr-only">{`${countText}: ${lineText}`}</span>
         </button>
-        <FoldMarkStack marks={marks} />
+        <span
+          aria-hidden
+          className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
+        >
+          <FoldedIconStack items={stackItems} markStack />
+        </span>
         <span
           key={`count:${head.count}`}
           aria-hidden
