@@ -162,7 +162,16 @@ function settleLocalAttempt(
   const woken: [string, string][] = []
   const failedAt = new Date().toISOString()
   runLifecycleWriteTransaction(db.db, 'worker_turn_failure', () => {
+    if (db.getMessageById(id)) {
+      return
+    }
+    const owningRun = db.getRun(dispatch.run_id)
     const mailbox = dispatchReportMailbox(db, dispatch)
+    const hasRecipient = Boolean(
+      owningRun && owningRun.legacy !== 1
+        ? mailbox
+        : db.getActiveCoordinatorRun()?.coordinator_handle
+    )
     const message = escalateWorkerFailure(
       db,
       dispatch,
@@ -193,7 +202,7 @@ function settleLocalAttempt(
       (handle, type) => woken.push([handle, type])
     )
     if (!message) {
-      throw new NotSettled()
+      throw hasRecipient ? new Error('Failed to insert failure escalation') : new NotSettled()
     }
     const settlement = db.settleWorkerReportInTransaction({
       taskId: dispatch.task_id,

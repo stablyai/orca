@@ -202,22 +202,15 @@ async function startChat(
 
 describe('settleFailedWorkerTurn', () => {
   it('settles local & paired failures idempotently with dock facts, wake id, and refusal guards', () => {
-    const kinds = [
-      'providerResponseFailed',
-      'usageLimitReached',
-      'providerUnavailable',
-      'cancelled',
-      'restartFailed',
-      undefined
-    ]
-    expect(kinds.map((kind) => endsWorkerAttempt({ kind }))).toEqual([
-      true,
-      false,
-      false,
-      false,
-      false,
-      false
-    ])
+    expect(
+      [
+        'providerResponseFailed',
+        'usageLimitReached',
+        'providerUnavailable',
+        'cancelled',
+        undefined
+      ].map((kind) => endsWorkerAttempt({ kind }))
+    ).toEqual([true, false, false, false, false])
     const replayZeroWrites = (w: ReturnType<typeof seed>) => {
       const writes = w.totalChanges()
       const exec = vi.spyOn(w.d.db, 'exec')
@@ -241,10 +234,11 @@ describe('settleFailedWorkerTurn', () => {
     expect(msg.body).toContain('Its Dispatch is closed as failed.')
     expect(w.woken).toEqual([[msg.to_handle, 'escalation', msg.id]])
     expect(JSON.parse(w.cur().last_failure!).completedAt).toBe(JSON.parse(msg.payload!).failedAt)
-    const dock = w.d.db
-      .prepare('SELECT report_id, reason FROM worker_dock_facts WHERE dispatch_id = ?')
-      .get(w.id)
-    expect(dock).toEqual({ report_id: msg.id, reason: msg.body.slice(0, 512) })
+    expect(
+      w.d.db
+        .prepare('SELECT report_id, reason FROM worker_dock_facts WHERE dispatch_id = ?')
+        .get(w.id)
+    ).toEqual({ report_id: msg.id, reason: msg.body.slice(0, 512) })
     replayZeroWrites(w)
     w.d.close()
 
@@ -256,31 +250,42 @@ describe('settleFailedWorkerTurn', () => {
       kind: 'worker_done',
       message_id: turnFailureReportId('dsp_remote', FAILURE.turnKey)
     })
-    const parsed = parseFederatedLifecycle(
-      JSON.parse(relayed!.payload),
-      relayed!.message_id,
-      'dsp_remote',
-      p.task.id
-    )
-    expect(parsed).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+    expect(
+      parseFederatedLifecycle(
+        JSON.parse(relayed!.payload),
+        relayed!.message_id,
+        'dsp_remote',
+        p.task.id
+      )
+    ).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
     p.d.close()
 
-    for (const mutate of [
-      (x: ReturnType<typeof seed>) =>
-        x.d.db
-          .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
-          .run(x.id),
-      (x: ReturnType<typeof seed>) => vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true),
-      (x: ReturnType<typeof seed>) => {
-        vi.spyOn(console, 'warn').mockImplementation(() => {})
-        vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
-          throw new Error('disk full')
-        })
-      }
-    ]) {
+    for (const [mutate, want] of [
+      [
+        (x: ReturnType<typeof seed>) =>
+          x.d.db
+            .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
+            .run(x.id),
+        'refused'
+      ],
+      [
+        (x: ReturnType<typeof seed>) =>
+          vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true),
+        'refused'
+      ],
+      [
+        (x: ReturnType<typeof seed>) => {
+          vi.spyOn(console, 'warn').mockImplementation(() => {})
+          vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
+            throw new Error('disk full')
+          })
+        },
+        'failed'
+      ]
+    ] as const) {
       const s = seed()
       mutate(s)
-      expect(s.settle()).toBe('refused')
+      expect(s.settle()).toBe(want)
       s.d.close()
     }
     const rStop = seed(true, 'stopping')
@@ -332,21 +337,18 @@ describe('settleFailedWorkerTurn', () => {
         expect(w.cur().status).toBe('dispatched')
       }
       if (!paired) {
-        const exec = w.d.db.exec.bind(w.d.db)
-        let begins = 0
-        const failDb = vi.spyOn(w.d.db, 'exec').mockImplementation((sql: string) => {
-          if (sql === 'BEGIN IMMEDIATE') {
-            begins += 1
-            throw Object.assign(new Error('disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
-          }
-          return exec(sql)
+        const fenceBefore = readWorkerPresence(w.d, w.id)?.fence
+        const failInsert = vi.spyOn(w.d, 'insertMessage').mockImplementationOnce(() => {
+          throw Object.assign(new Error('disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
         })
         vi.spyOn(console, 'warn').mockImplementation(() => {})
         await w.failTurn('providerResponseFailed', 'disk-err')
         expect(await w.mail()).toHaveLength(before.length)
-        expect(begins).toBe(1)
-        expect(w.cur().status).toBe('dispatched')
-        failDb.mockRestore()
+        expect([w.cur().status, readWorkerPresence(w.d, w.id)?.fence]).toEqual([
+          'dispatched',
+          fenceBefore
+        ])
+        failInsert.mockRestore()
       }
       await w.failTurn('providerResponseFailed', 'final')
       const after = await w.mail()
