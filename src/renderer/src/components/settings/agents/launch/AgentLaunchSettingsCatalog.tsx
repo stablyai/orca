@@ -316,16 +316,18 @@ export function AgentLaunchSettingsCatalog({
         (isChatOnlyTuiAgent(agent.id) && chatOnly.has(agent.id)))
     return {
       ...cliRowProps(agent, isDetected),
-      opensAs: local
-        ? buildAgentOpensAs({
-            agent: agent.id,
-            cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
-            chatProgramHere: chatOnly.has(agent.id),
-            settings: local.settings,
-            updateSettings: local.updateSettings,
-            includeDisabled: true
-          })
-        : undefined,
+      // A chat-only agent has nothing to choose between.
+      opensAs:
+        local && !isChatOnlyTuiAgent(agent.id)
+          ? buildAgentOpensAs({
+              agent: agent.id,
+              cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
+              chatProgramHere: chatOnly.has(agent.id),
+              settings: local.settings,
+              updateSettings: local.updateSettings,
+              includeDisabled: true
+            })
+          : undefined,
       reserveOpensAsSlot: Boolean(local),
       chatRuntime:
         chatAgents.includes(agent.id) &&

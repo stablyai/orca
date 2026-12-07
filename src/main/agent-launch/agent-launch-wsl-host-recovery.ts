@@ -81,7 +81,15 @@ export async function withWslHostChatRecovery(
     workspacePath,
     wslHostChatFactsReader(() => readWslHostsSettingOn(settings))
   ).catch(() => null)
-  return recovery
-    ? new AgentLaunchSurfaceUnavailableError(error.message, error.reason, recovery)
-    : error
+  if (!recovery) {
+    return error
+  }
+  const { data } = error
+  const chatOnly =
+    typeof data === 'object' && data !== null && 'chatOnly' in data && data.chatOnly === true
+  const nextSteps = chatOnly ? recovery.nextSteps.slice(0, 1) : recovery.nextSteps
+  return new AgentLaunchSurfaceUnavailableError(error.message, error.reason, {
+    ...recovery,
+    nextSteps
+  })
 }

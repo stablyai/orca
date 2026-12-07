@@ -36,7 +36,7 @@ export function noteCustomAcpAgentInfo(
   agent: string,
   info: Implementation | null | undefined
 ): void {
-  const name = (info?.title ?? info?.name)?.trim()
+  const name = info?.title?.trim() || info?.name?.trim()
   if (agent === 'custom-acp' && name) {
     recordReportedName?.(name)
   }
