@@ -208,10 +208,9 @@ export function useNativeChatVideoFrames({
   // One capture at a time: a second click waits for the first, then finds its frame held.
   const ensure = useCallback(
     (time: number): Promise<NativeChatVideoCapture> => {
-      const run = queue.current.then(
-        (): Promise<NativeChatVideoCapture> | NativeChatVideoCapture =>
-          // A frame already held keeps its label: notes on it stay with it.
-          snapshots.current.find(time) ? { result: 'held', time } : capture()
+      const run = queue.current.then((): Promise<NativeChatVideoCapture> | NativeChatVideoCapture =>
+        // A frame already held keeps its label: notes on it stay with it.
+        snapshots.current.find(time) ? { result: 'held', time } : capture()
       )
       queue.current = run.catch(() => undefined)
       return run
