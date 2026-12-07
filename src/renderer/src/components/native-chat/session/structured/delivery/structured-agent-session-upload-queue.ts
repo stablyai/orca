@@ -32,7 +32,7 @@ export function enqueueUploadWaitingSend(
   input.onCreated?.(reservation.clientMessageId)
   reservation.legacy()
   const predecessor = sessionUploadChains.get(input.sessionId) ?? Promise.resolve()
-  const tail = reservation.outcome.then(() => undefined)
+  const tail = Promise.all([predecessor, reservation.outcome]).then(() => undefined)
   sessionUploadChains.set(input.sessionId, tail)
   void tail.finally(() => {
     if (sessionUploadChains.get(input.sessionId) === tail) {

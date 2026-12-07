@@ -450,14 +450,46 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     calls[4]!.resolve(okSubmission(afterBad.clientMessageId, 'accepted'))
     expect(await afterBad.outcome).toBe('recorded')
 
+    // Dismissing a middle failed send (B) while A still uploads must NOT let C overtake A.
+    const slowA = send('slow-a', { prepareAttachments })
+    const badB = send('bad-b', { prepareAttachments })
+    const afterC = send('after-c')
+    uploads[5]!.fail()
+    await flush()
+    const badBNotice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(badB.clientMessageId))
+    badBNotice!.onDismiss!()
+    expect(await badB.outcome).toBe('dropped')
+    await flush()
+    expect(sendCalls()).toBe(5)
+    uploads[4]!.finish()
+    await flush()
+    expect(sendCalls()).toBe(6)
+    expect(mocks.call.mock.calls[5]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'slow-a:uploaded' }] }
+    })
+    calls[5]!.resolve(okSubmission(slowA.clientMessageId, 'accepted'))
+    expect(await slowA.outcome).toBe('recorded')
+    await flush()
+    expect(sendCalls()).toBe(7)
+    expect(mocks.call.mock.calls[6]?.[2]).toMatchObject({
+      body: { blocks: [{ type: 'text', text: 'after-c' }] }
+    })
+    calls[6]!.resolve(okSubmission(afterC.clientMessageId, 'accepted'))
+    expect(await afterC.outcome).toBe('recorded')
+
     // Stopping a failed upload and a queued follow-up ends both waits and ignores late completions.
     const stuck = send('stuck', { prepareAttachments })
     const behind = send('behind')
-    uploads[4]!.fail()
+    uploads[6]!.fail()
     await flush()
     stopStructuredAgentSessionSends(SESSION)
     expect(await stuck.outcome).toBe('returned')
     expect(await behind.outcome).toBe('returned')
-    expect(sendCalls()).toBe(5)
+    expect(sendCalls()).toBe(7)
   })
 })
