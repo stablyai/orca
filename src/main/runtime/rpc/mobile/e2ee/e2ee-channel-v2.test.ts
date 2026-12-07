@@ -16,7 +16,13 @@ import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
+import {
+  desktopMobileE2EEV2OutboundItemBytes,
+  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  MOBILE_E2EE_V2_SOFT_CAP_BYTES
+} from './mobile-e2ee-v2-desktop-outbound'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -245,5 +251,66 @@ describe('E2EEChannel v2', () => {
     expect(
       compressMobileE2EEV2Item(plain, [COMPRESSED_FRAMES_CLIENT_CAPABILITY], { compressible: true })
     ).toBe(plain)
+  })
+
+  it('parks bulk replies above 512 KiB bufferedAmount and drains status.get and agentSession.send ahead of worktree.ps with monotonic counters', () => {
+    const ctx = setup()
+    const { schedule } = startV2(ctx)
+    authenticate(ctx, schedule)
+    // Exceed the 512 KiB mobile softCap (well below the legacy 8 MiB default).
+    ctx.ws.bufferedAmount = MOBILE_E2EE_V2_SOFT_CAP_BYTES + 1
+    ctx.channel.onMessage((request, textReply) => {
+      const parsed: unknown = JSON.parse(request)
+      const method =
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'method' in parsed &&
+        typeof parsed.method === 'string'
+          ? parsed.method
+          : 'unknown'
+      textReply(`reply:${method}`)
+    })
+
+    ctx.channel.handleRawMessage(clientText('{"id":"req-1","method":"worktree.ps"}', schedule, 1n))
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-2","method":"agentSession.history"}', schedule, 2n)
+    )
+    ctx.channel.handleRawMessage(clientText('{"id":"req-3","method":"status.get"}', schedule, 3n))
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"req-4","method":"agentSession.send"}', schedule, 4n)
+    )
+    expect(ctx.ws.sent).toHaveLength(2)
+
+    ctx.ws.bufferedAmount = 0
+    vi.runOnlyPendingTimers()
+
+    expect(ctx.ws.sent).toHaveLength(6)
+    const decoded = [1n, 2n, 3n, 4n].map((counter, idx) =>
+      new TextDecoder().decode(
+        openServerFrame(ctx.ws.sent[2 + idx]!.data, 'text', schedule, counter)!
+      )
+    )
+    expect(decoded).toEqual([
+      'reply:status.get',
+      'reply:agentSession.send',
+      'reply:worktree.ps',
+      'reply:agentSession.history'
+    ])
+  })
+
+  it('accounts for the 82-byte v2 envelope when bounding binary frames to the 8 MiB wire limit', () => {
+    const maxFittingPlaintext = new Uint8Array(
+      REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES
+    )
+    const oversizeWithEnvelope = new Uint8Array(
+      REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES + 1
+    )
+
+    expect(
+      desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: maxFittingPlaintext })
+    ).toBe(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES)
+    expect(
+      desktopMobileE2EEV2OutboundItemBytes({ kind: 'binary', plaintext: oversizeWithEnvelope })
+    ).toBe(Number.POSITIVE_INFINITY)
   })
 })

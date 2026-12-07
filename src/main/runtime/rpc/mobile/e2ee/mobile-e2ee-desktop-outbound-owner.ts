@@ -1,5 +1,8 @@
 import type { WebSocket } from 'ws'
-import type { WsOutboundBackpressureQueue } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+import type {
+  WsOutboundBackpressureQueue,
+  WsOutboundQueuePriority
+} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   createLegacyMobileE2EEReplyQueue,
   type MobileE2EEOutboundBudgetClose,
@@ -9,6 +12,7 @@ import { encryptBytes } from '../../../../../shared/remote-runtime/e2ee/node/e2e
 import {
   createDesktopMobileE2EEV2OutboundQueue,
   desktopMobileE2EEV2OutboundItemBytes,
+  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
@@ -20,6 +24,42 @@ import {
 import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 import type { RuntimeClientCapabilities } from '../../callers/runtime-client-capabilities'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
+
+// Liveness probes, auth control frames, and interactive user actions jump ahead of parked bulk responses.
+const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
+  'control',
+  'status.get',
+  'agentSession.send',
+  'agentSession.cancel',
+  'agentSession.continueInterrupted',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessageDelete',
+  'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageUpdate',
+  'agentSession.queuedMessageEditHold',
+  'agentSession.queuedMessagesResume',
+  'agentSession.queuedMessagesSendAll',
+  'agentSession.hold',
+  'agentSession.release',
+  'agentSession.liveTextShown',
+  'agentSession.sendRecorded',
+  'agentSession.unsubscribe',
+  'nativeChat.unsubscribe',
+  'orchestration.approvalAnswer',
+  'pairedServerAsks.decide',
+  'terminal.send',
+  'terminal.ackOutput',
+  'terminal.updateViewport',
+  'terminal.focus',
+  'terminal.unsubscribe',
+  'worktree.activate'
+])
+
+export function isHighPriorityMobileE2EEMethod(method: string): boolean {
+  return HIGH_PRIORITY_MOBILE_E2EE_METHODS.has(method)
+}
 
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
@@ -100,26 +140,32 @@ export class MobileE2EEDesktopOutboundOwner {
       return 'backlogged'
     }
     const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
-      plain.kind === 'text' ? { ...plain, byteLength: plainBytes - 82 } : plain
+      plain.kind === 'text'
+        ? { ...plain, byteLength: plainBytes - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES }
+        : plain
     const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
     const bytes = item === itemWithBytes ? plainBytes : desktopMobileE2EEV2OutboundItemBytes(item)
     if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
       return 'backlogged'
     }
-    return this.enqueue(this.v2Queue, item, bytes, method)
+    const priority: WsOutboundQueuePriority = isHighPriorityMobileE2EEMethod(method)
+      ? 'high'
+      : 'normal'
+    return this.enqueue(this.v2Queue, item, bytes, method, priority)
   }
 
   private enqueue<T>(
     queue: WsOutboundBackpressureQueue<T>,
     frame: T,
     bytes: number,
-    method: string
+    method: string,
+    priority: WsOutboundQueuePriority = 'normal'
   ): boolean {
     if (queue.queuedBytes() === 0) {
       this.backlogBytes.clear()
     }
     this.backlogBytes.set(method, (this.backlogBytes.get(method) ?? 0) + bytes)
-    return queue.enqueue(frame)
+    return queue.enqueue(frame, { priority })
   }
 
   /** `method` names a frame that never reached the queue; otherwise the backlog's largest. */

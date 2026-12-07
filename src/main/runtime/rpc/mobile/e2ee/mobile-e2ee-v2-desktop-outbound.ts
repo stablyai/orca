@@ -9,11 +9,18 @@ import {
   mobileE2EEBinaryPayloadAdmissionBytes,
   mobileE2EETextPayloadAdmissionBytes
 } from './mobile-e2ee-outbound-admission'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import {
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
+
+export const MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
+// Cap per-socket TCP send bufferbloat so liveness probes and interactive replies aren't stranded behind multi-MB bulk bursts on mobile/DERP links.
+export const MOBILE_E2EE_V2_SOFT_CAP_BYTES = 512 * 1024
 
 export type DesktopMobileE2EEV2OutboundItem =
   | { kind: 'text'; plaintext: string; byteLength?: number }
@@ -30,7 +37,15 @@ export function desktopMobileE2EEV2OutboundItemBytes(
           : Number.POSITIVE_INFINITY
         : mobileE2EETextPayloadAdmissionBytes(item.plaintext)
       : mobileE2EEBinaryPayloadAdmissionBytes(item.plaintext)
-  return Number.isFinite(bytes) ? bytes + 82 : bytes
+  if (!Number.isFinite(bytes)) {
+    return bytes
+  }
+  const sealedBytes = bytes + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES
+  // Sealed binary frames must stay within the 8 MiB Relay wire limit after adding the 82-byte v2 envelope.
+  if (item.kind === 'binary' && sealedBytes > REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES) {
+    return Number.POSITIVE_INFINITY
+  }
+  return sealedBytes
 }
 
 export function createDesktopMobileE2EEV2OutboundQueue(args: {
@@ -58,6 +73,7 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
     isWritable: () => args.ws.readyState === args.ws.OPEN,
     canSend: (bytes) => args.socketMemory.canSend(bytes),
     claimQueuedBytes: (bytes) => args.memoryBudget.claimQueuedBytes(bytes),
+    softCapBytes: MOBILE_E2EE_V2_SOFT_CAP_BYTES,
     onOverflow: args.onOverflow
   })
 }
