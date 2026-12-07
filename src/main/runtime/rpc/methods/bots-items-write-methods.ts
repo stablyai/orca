@@ -7,6 +7,8 @@ import {
   BotItemsLink,
   BotItemsSet
 } from '../../../../shared/rpc-contract/bots-items-params'
+import { BotPrWatchStop } from '../../../../shared/rpc-contract/bots-params'
+import { isWatchTerminal, normalizePrWatchSubject } from '../../../bots/bot-pr-watch-triggers'
 
 import { botItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import {
@@ -269,4 +271,44 @@ function startersOf(
   )
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+const PR_WATCH_STOP = defineMethod({
+  name: 'bots.prWatch.stop',
+  permission: 'workspace',
+  share: 'not-shared',
+  params: BotPrWatchStop,
+  handler: async (params, { runtime }) => {
+    runtime.bots.assertEnabled()
+    const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+    if (!bot) {
+      throw new Error('bot_not_found')
+    }
+    const pr = normalizePrWatchSubject(params.pr)
+    if (!pr) {
+      throw new Error('invalid_pr_subject')
+    }
+    const store = await runtime.botItems.existingStore(false)
+    const existing = store
+      ? (await store.prWatchByPr(pr)).find((row) => row.botId === bot.id)
+      : undefined
+    if (
+      !store ||
+      !existing ||
+      isWatchTerminal(existing) ||
+      existing.pausedReason === 'manual_stop'
+    ) {
+      return { pr, botId: bot.id, stopped: false }
+    }
+    const updated = await store.prWatchUpdate(bot.id, pr, {
+      pausedReason: 'manual_stop',
+      awaitingPush: false,
+      updatedAt: Date.now()
+    })
+    const stopped = updated?.pausedReason === 'manual_stop'
+    if (stopped) {
+      runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['items'] })
+    }
+    return { pr, botId: bot.id, stopped }
+  }
+})
+
+export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK, PR_WATCH_STOP]

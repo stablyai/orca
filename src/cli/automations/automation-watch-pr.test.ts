@@ -3,6 +3,8 @@ import { COMMAND_SPECS } from '../specs/index'
 import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
 import { specPaths } from '../discovery/command-spec'
 import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { AUTOMATION_HANDLERS } from './automations'
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
@@ -140,5 +142,108 @@ describe('automations watch-pr', () => {
     await expect(refused(['a/b#1', '--for', '1h', '--by', '2030-01-02T00:00:00Z'])).rejects.toThrow(
       /not both/
     )
+  })
+
+  it('--stop deletes matching explicit watch-pr automations, pauses persistent watch, and handles older hosts', async () => {
+    const runStop = async (
+      argv: string[],
+      options: { stopMethodMissing?: boolean } = {}
+    ): Promise<{ calls: [string, Record<string, unknown> | undefined][]; out: string }> => {
+      const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(['automations', 'watch-pr', ...argv], paths, COMMAND_SPECS)
+      )
+      const calls: [string, Record<string, unknown> | undefined][] = []
+      const automations = [
+        {
+          id: 'watch-match',
+          bot: { botId: 'bot-1' },
+          dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          on: [{ source: 'github', event: 'ci_finished', subject: PR }]
+        },
+        {
+          id: 'watch-other-pr',
+          bot: { botId: 'bot-1' },
+          dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          on: [{ source: 'github', event: 'ci_finished', subject: 'stablyai/orca#999' }]
+        },
+        {
+          id: 'watch-other-bot',
+          bot: { botId: 'bot-2' },
+          dtstart: EVENT_ONLY_SCHEDULE.dtstart,
+          on: [{ source: 'github', event: 'ci_finished', subject: PR }]
+        },
+        {
+          id: 'scheduled-not-watch',
+          bot: { botId: 'bot-1' },
+          dtstart: NOW,
+          on: [{ source: 'github', event: 'ci_finished', subject: PR }]
+        }
+      ]
+      const call = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+        calls.push([method, params])
+        if (method === 'bots.list') {
+          return {
+            result: { bots: [{ id: 'bot-1', name: 'ranger', agent: 'claude', github: {} }] }
+          }
+        }
+        if (method === 'automation.list') {
+          return { result: { automations } }
+        }
+        if (method === 'automation.delete') {
+          return { result: { removed: true, id: params?.id } }
+        }
+        if (method === 'bots.prWatch.stop') {
+          if (options.stopMethodMissing) {
+            throw new RuntimeClientError('method_not_found', 'Unknown method')
+          }
+          return { result: { pr: PR.toLowerCase(), botId: 'bot-1', stopped: true } }
+        }
+        return { result: {} }
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stop path only calls client.call.
+      const client = { call, isRemote: false } as unknown as RuntimeClient
+      let out = ''
+      vi.spyOn(console, 'log').mockImplementation((chunk) => {
+        out += String(chunk)
+      })
+      await AUTOMATION_HANDLERS['automations watch-pr']({
+        flags: parsed.flags,
+        client,
+        cwd: '/',
+        json: true
+      })
+      return { calls, out }
+    }
+
+    await expect(runStop([PR, '--bot', 'ranger', '--stop', '--for', '30m'])).rejects.toThrow(
+      /--stop cannot be combined with --for/
+    )
+
+    const stopped = await runStop([
+      `https://github.com/stablyai/orca/pull/482`,
+      '--bot',
+      'ranger',
+      '--stop'
+    ])
+    expect(stopped.calls.filter(([m]) => m === 'automation.delete')).toEqual([
+      ['automation.delete', { id: 'watch-match' }]
+    ])
+    expect(stopped.calls.filter(([m]) => m === 'bots.prWatch.stop')).toEqual([
+      ['bots.prWatch.stop', { botId: 'bot-1', pr: PR }]
+    ])
+    expect(JSON.parse(stopped.out).result).toMatchObject({
+      pr: PR,
+      botId: 'bot-1',
+      removedAutomations: ['watch-match'],
+      stoppedPersistentWatch: true
+    })
+
+    const olderHost = await runStop([PR, '--bot', 'ranger', '--stop'], { stopMethodMissing: true })
+    expect(JSON.parse(olderHost.out).result).toMatchObject({
+      removedAutomations: ['watch-match'],
+      stoppedPersistentWatch: false
+    })
   })
 })

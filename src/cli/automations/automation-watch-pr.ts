@@ -1,10 +1,20 @@
 // `automations watch-pr`: one wait on everything that can need a pull request's next step, written
 // as the `automations create` flags it stands for.
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { WAIT_MAX_DEADLINE_MS } from '../../shared/automation-once'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import { parseGitHubPrRefOrLink } from '../../shared/bots/bot-items'
+import { findBot } from '../bots/bot'
+import type { AutomationListPayload } from './automation-format'
 
 type Flags = Map<string, string | boolean>
 
@@ -93,4 +103,133 @@ export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolea
   created.set('once', true)
   created.set('by', watchDeadline(flags, now))
   return created
+}
+
+const STOP_CONFLICT_FLAGS = [
+  'by',
+  'for',
+  'prompt',
+  'name',
+  'agent',
+  'model',
+  'effort',
+  'runs-in',
+  'results-to'
+] as const
+const LIFECYCLE = new Set([
+  'ci_failed',
+  'ci_passed',
+  'ci_finished',
+  'pr_conflicted',
+  'pr_merged',
+  'pr_closed'
+])
+
+export type WatchPrStopResult = {
+  pr: string
+  botId: string
+  botName: string
+  removedAutomations: string[]
+  stoppedPersistentWatch: boolean
+}
+
+export function assertWatchPrStopFlags(flags: Flags): string {
+  const conflict = STOP_CONFLICT_FLAGS.find((flag) => flags.has(flag))
+  if (conflict) {
+    throw new RuntimeClientError('invalid_argument', `--stop cannot be combined with --${conflict}`)
+  }
+  return parseWatchedPr(getRequiredStringFlag(flags, 'pr'))
+}
+
+/** True when an automation is an explicit `watch-pr` wait for this bot and pull request. */
+export function isMatchingWatchPrAutomation(
+  automation: Pick<Automation, 'bot' | 'on' | 'dtstart'>,
+  botId: string,
+  pr: string
+): boolean {
+  if (
+    automation.bot?.botId !== botId ||
+    hasAutomationSchedule(automation) ||
+    !automation.on?.length
+  ) {
+    return false
+  }
+  const target = pr.toLowerCase()
+  const subjectOf = (t: (typeof automation.on)[number]) =>
+    t.source === 'github' && t.subject
+      ? (parseGitHubPrRefOrLink(t.names?.[t.subject] ?? t.subject)?.toLowerCase() ?? null)
+      : null
+  return (
+    automation.on.every((t) => subjectOf(t) === target) &&
+    automation.on.some((t) => LIFECYCLE.has(t.event))
+  )
+}
+
+export function formatWatchPrStopped(r: WatchPrStopResult): string {
+  const parts = [
+    r.removedAutomations.length > 0
+      ? `removed ${r.removedAutomations.length} wait${r.removedAutomations.length === 1 ? '' : 's'}`
+      : '',
+    r.stoppedPersistentWatch ? 'paused persistent PR watch' : ''
+  ].filter(Boolean)
+  return parts.length > 0
+    ? `Stopped watching ${r.pr} for ${r.botName} (${parts.join(', ')}).`
+    : `No active watch on ${r.pr} for ${r.botName}.`
+}
+
+export async function runWatchPrCommand(
+  context: HandlerContext,
+  createHandler: CommandHandler
+): Promise<void> {
+  const selector = getOptionalStringFlag(context.flags, 'bot')
+  if (!selector) {
+    throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
+  }
+  if (context.flags.get('stop') !== true) {
+    const { githubCiFinished } = await findBot(context.client, selector)
+    await createHandler({
+      ...context,
+      flags: watchPrCreateFlags(context.flags, Date.now(), githubCiFinished === true)
+    })
+    return
+  }
+  const pr = assertWatchPrStopFlags(context.flags)
+  const bot = await findBot(context.client, selector)
+  const listed = await context.client.call<AutomationListPayload>('automation.list')
+  const removedAutomations: string[] = []
+  for (const automation of listed.result.automations) {
+    if (!isMatchingWatchPrAutomation(automation, bot.id, pr)) {
+      continue
+    }
+    try {
+      await context.client.call<{ removed: boolean; id: string }>('automation.delete', {
+        id: automation.id
+      })
+      removedAutomations.push(automation.id)
+    } catch (error) {
+      if (!(error instanceof RuntimeClientError && error.code === 'not_found')) {
+        throw error
+      }
+    }
+  }
+  let stoppedPersistentWatch = false
+  try {
+    const res = await context.client.call<{ pr: string; botId: string; stopped: boolean }>(
+      'bots.prWatch.stop',
+      { botId: bot.id, pr }
+    )
+    stoppedPersistentWatch = res.result.stopped === true
+  } catch (error) {
+    if (!(error instanceof RuntimeClientError && error.code === 'method_not_found')) {
+      throw error
+    }
+  }
+  printResult(
+    {
+      ...listed,
+      result: { pr, botId: bot.id, botName: bot.name, removedAutomations, stoppedPersistentWatch }
+    },
+    context.json,
+    formatWatchPrStopped
+  )
 }

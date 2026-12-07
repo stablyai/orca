@@ -1,4 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { useAppStore } from '@/store'
+import { DEFAULT_PR_WATCH_EVENTS } from '../../../../../../shared/settings/pr-watch-settings'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 
@@ -8,16 +10,37 @@ const AT = Date.parse('2026-11-18T18:20:00Z')
 const LONG_MESSAGE_ID =
   'orca:pr-event%3Agithub.com%2Fstablyai%2Fsome-very-long-repository-name%2312345%3Aabc1234def5678%3A1'
 
-// Keyboard focus shows the Hide button, as card hover does, without a pointer in the headless shot.
-function focusHide(frame: HTMLElement): void {
+// Keyboard focus reveals the inline row action without needing a pointer in headless shots.
+function focusInlineAction(frame: HTMLElement): void {
   frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-  frame
-    .querySelector<HTMLButtonElement>('button[aria-label="Don\'t show CI result lines"]')
-    ?.focus()
+  const button =
+    frame.querySelector<HTMLButtonElement>('button[aria-label="Don\'t show CI result lines"]') ??
+    [...frame.querySelectorAll<HTMLButtonElement>('button')].find((el) =>
+      el.textContent?.includes('Stop waking agents on PR updates')
+    )
+  button?.focus()
+}
+
+function seedPrWatch(
+  mode: 'wake' | 'show' | 'off',
+  extra: { migratedFromLegacyHide?: boolean } = {}
+): void {
+  const current = useAppStore.getState().settings
+  if (!current) {
+    return
+  }
+  useAppStore.setState({
+    settings: {
+      ...current,
+      nativeChatCiResultLines: mode !== 'off',
+      prWatch: { mode, events: { ...DEFAULT_PR_WATCH_EVENTS }, ...extra }
+    }
+  })
 }
 
 export const failingBesideOpenedCard = defineFixture({
   width: 560,
+  setup: () => seedPrWatch('wake'),
   render: () => (
     <div className="space-y-2">
       <NativeChatOpenedPullRequestCard
@@ -38,8 +61,23 @@ export const failingBesideOpenedCard = defineFixture({
     </div>
   )
 })
+
+export const wakeStopShown = defineFixture({
+  width: 560,
+  setup: () => seedPrWatch('wake'),
+  render: () => (
+    <NativeChatPullRequestEventLine
+      block={{ type: 'text', text: 'CI failing on orca#3 at 8d5f74b', tone: 'failure' }}
+      messageId={MESSAGE_ID}
+      timestamp={AT}
+    />
+  ),
+  interact: focusInlineAction
+})
+
 export const greenHideShown = defineFixture({
   width: 560,
+  setup: () => seedPrWatch('show'),
   render: () => (
     <NativeChatPullRequestEventLine
       block={{ type: 'text', text: 'CI green on orca#3 at 8d5f74b', tone: 'success' }}
@@ -47,10 +85,12 @@ export const greenHideShown = defineFixture({
       timestamp={AT}
     />
   ),
-  interact: focusHide
+  interact: focusInlineAction
 })
+
 export const narrowLongHideShown = defineFixture({
   width: 340,
+  setup: () => seedPrWatch('show'),
   render: () => (
     <NativeChatPullRequestEventLine
       block={{
@@ -62,5 +102,18 @@ export const narrowLongHideShown = defineFixture({
       timestamp={AT}
     />
   ),
-  interact: focusHide
+  interact: focusInlineAction
+})
+
+export const priorHideUpgradeTip = defineFixture({
+  width: 560,
+  setup: () => seedPrWatch('wake', { migratedFromLegacyHide: true }),
+  render: () => (
+    <NativeChatPullRequestEventLine
+      block={{ type: 'text', text: 'CI failing on orca#3 at 8d5f74b', tone: 'failure' }}
+      messageId={MESSAGE_ID}
+      timestamp={AT}
+    />
+  ),
+  interact: focusInlineAction
 })

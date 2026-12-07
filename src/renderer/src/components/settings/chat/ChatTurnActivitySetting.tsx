@@ -1,8 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import {
-  nativeChatShowsCiResultLines,
-  nativeChatShowsTurnDiffSummary
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatShowsTurnDiffSummary } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -12,6 +9,7 @@ import {
   getChatTurnActivityEntriesByKey,
   getChatTurnActivityTitle
 } from './chat-turn-activity-search'
+import { ChatPrWatchSetting } from './ChatPrWatchSetting'
 import { useTranslate } from '../../../i18n/use-translate'
 
 /** What a turn did, shown under its reply: each switch also has a Hide on its card. */
@@ -32,7 +30,6 @@ export function ChatTurnActivitySetting({
   }
   const turnDiffsShown = nativeChatShowsTurnDiffSummary(settings)
   const openedPullRequestsShown = settings.nativeChatOpenedPullRequests !== false
-  const ciResultLinesShown = nativeChatShowsCiResultLines(settings)
   return (
     <SettingsGroup id="chat-turn-activity" title={getChatTurnActivityTitle(t)}>
       <SearchableSetting
@@ -65,20 +62,12 @@ export function ChatTurnActivitySetting({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.ciResultLines}
-        id={entries.ciResultLines.targetSectionId}
+      <ChatPrWatchSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.ciResultLines}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.ciResultLines.title}
-          description={entries.ciResultLines.description}
-          checked={ciResultLinesShown}
-          ariaLabel={entries.ciResultLines.title}
-          onChange={() => updateSettings({ nativeChatCiResultLines: !ciResultLinesShown })}
-        />
-      </SearchableSetting>
+      />
     </SettingsGroup>
   )
 }

@@ -27,6 +27,7 @@ import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-i
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
 import { normalizeWorktreeVisibilityDefaults } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import { normalizePRBotAuthorOverrides } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
+import { applyPrWatchSettingsUpdate } from '../../../shared/settings/pr-watch-settings'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import { mergeWorkspaceCleanupRulesInput } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -238,6 +239,7 @@ export function updateSettings(
       updates.prBotAuthorOverrides
     )
   }
+  Object.assign(sanitizedUpdates, applyPrWatchSettingsUpdate(updates, operations.state.settings))
   if ('machineName' in updates) {
     sanitizedUpdates.machineName = normalizeMachineName(updates.machineName)
   }
