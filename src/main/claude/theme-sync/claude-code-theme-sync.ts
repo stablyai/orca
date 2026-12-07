@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
@@ -169,12 +169,20 @@ function revertSettings(
   return { restored: true, previousTheme: entry.previousTheme }
 }
 
+async function isSettingsSymlink(configDir: string): Promise<boolean> {
+  return await lstat(join(configDir, 'settings.json')).then(
+    (info) => info.isSymbolicLink(),
+    () => false
+  )
+}
+
 /** Puts the replaced theme back; false keeps the record while settings.json or its dir cannot be read. */
 async function restoreConfigDir(
   configDir: string,
   recorded: ClaudeThemeOwnership,
   terminalBase: string,
-  publishedThemeFiles: Set<string>
+  publishedThemeFiles: Set<string>,
+  skipSettingsRevert: boolean
 ): Promise<{ restored: boolean; replaced: string[] }> {
   const dirState = await stat(configDir).then(
     () => 'present' as const,
@@ -185,7 +193,9 @@ async function restoreConfigDir(
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
-    const reverted = revertSettings(settingsPath, entry, dirState)
+    const reverted = skipSettingsRevert
+      ? { restored: true }
+      : revertSettings(settingsPath, entry, dirState)
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
     }
@@ -237,35 +247,62 @@ export async function syncClaudeCodeThemeConfigDirs(
     return { ...result, restorePending: !target.enabled }
   }
   if (target.enabled) {
+    const seenSettings = new Set<string>()
     for (const dir of new Set(await claudeConfigDirs(userDataPath))) {
       const isDir = await stat(dir).then(
         (info) => info.isDirectory(),
         () => false
       )
-      if (isDir) {
-        result.replaced.push(
-          ...(await applyToConfigDir(dir, target.theme, userDataPath, owned.get(dir)).catch(
-            (error: unknown) => {
-              console.warn(`[claude-theme] Could not sync ${dir}:`, error)
-              return []
-            }
-          ))
-        )
+      if (!isDir) {
+        continue
       }
+      const settingsFile = join(dir, 'settings.json')
+      const canonicalSettings = await realpath(settingsFile).catch(() => null)
+      if (canonicalSettings && seenSettings.has(canonicalSettings)) {
+        continue
+      }
+      if (canonicalSettings) {
+        seenSettings.add(canonicalSettings)
+      }
+      result.replaced.push(
+        ...(await applyToConfigDir(dir, target.theme, userDataPath, owned.get(dir)).catch(
+          (error: unknown) => {
+            console.warn(`[claude-theme] Could not sync ${dir}:`, error)
+            return []
+          }
+        ))
+      )
     }
     return result
   }
   const published = new Set<string>()
+  const router = getClaudeProfileRouter()
+  const defaultDir = defaultClaudeConfigDir(
+    router ? { CLAUDE_CONFIG_DIR: router.userConfigDir() } : process.env
+  )
+  const canonicalDefaultSettings = await realpath(join(defaultDir, 'settings.json')).catch(
+    () => null
+  )
   for (const [dir, entry] of owned) {
     if (entry.owner !== userDataPath) {
       continue
     }
-    const restore = await restoreConfigDir(dir, entry, target.terminalBase, published).catch(
-      (error: unknown) => {
-        console.warn(`[claude-theme] Could not restore ${dir}:`, error)
-        return { restored: false, replaced: [] }
-      }
-    )
+    // A migrated account's settings.json links to the default home; never revert it with a stale record.
+    const skipSettingsRevert =
+      dir !== defaultDir &&
+      canonicalDefaultSettings !== null &&
+      (await isSettingsSymlink(dir)) &&
+      (await realpath(join(dir, 'settings.json')).catch(() => null)) === canonicalDefaultSettings
+    const restore = await restoreConfigDir(
+      dir,
+      entry,
+      target.terminalBase,
+      published,
+      skipSettingsRevert
+    ).catch((error: unknown) => {
+      console.warn(`[claude-theme] Could not restore ${dir}:`, error)
+      return { restored: false, replaced: [] }
+    })
     result.replaced.push(...restore.replaced)
     result.restorePending ||= !restore.restored
   }

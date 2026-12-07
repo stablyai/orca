@@ -18,7 +18,7 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { syncClaudeProfileSettings } from './claude-profile-settings'
+import { linkClaudeProfileSettings, syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
@@ -222,14 +222,16 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
-  await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
-    )
-  )
+  await runClaudeProfileSurface(report, 'settings.json', () => {
+    const source = join(defaultHome, 'settings.json')
+    const target = join(args.profileHome, 'settings.json')
+    // Beside the setup marker, outside the folder Claude reads.
+    const record = join(dirname(args.profileHome), 'settings-sync.json')
+    // Windows file symlinks need Developer Mode or elevation; POSIX (macOS/Linux/WSL) links live.
+    return platform === 'win32'
+      ? syncClaudeProfileSettings(source, target, record)
+      : linkClaudeProfileSettings(source, target, record)
+  })
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({
       env: { CLAUDE_CONFIG_DIR: configDir },

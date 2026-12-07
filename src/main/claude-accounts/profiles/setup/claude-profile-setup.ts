@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
 import {
   claudeProfileMarkerPath,
   prepareClaudeProfileDirectory,
+  resolveClaudeDefaultHome,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
+import { isClaudeProfileSettingsLinkedTo } from './claude-profile-settings'
 import {
   ClaudeProfileSurfaceError,
   createClaudeProfileReport,
@@ -63,8 +66,15 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   const installHooks = args.installHooks
+  const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
   await runClaudeProfileSurface(report, 'hooks', () => {
-    if (!installHooks) {
+    if (
+      !installHooks ||
+      isClaudeProfileSettingsLinkedTo(
+        join(defaultHome, 'settings.json'),
+        join(home, 'settings.json')
+      )
+    ) {
       return 'absent'
     }
     const status = installHooks({ configDir: home })

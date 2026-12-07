@@ -1,5 +1,17 @@
-import { createHash } from 'node:crypto'
-import { statSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -8,14 +20,164 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 
+const PRE_LINK_BACKUP_FILENAME = 'settings-before-link.json'
+
+function digestValue(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
 // Digests, not values, so proxy keys in settings are not stored a second time.
 function digestSettings(value: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [
-      key,
-      createHash('sha256').update(JSON.stringify(entry)).digest('hex')
-    ])
-  )
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digestValue(entry)]))
+}
+
+function hasAccountOnlyEdits(
+  defaults: Record<string, unknown>,
+  current: ClaudeProfileRead<Record<string, unknown>>,
+  lastSync: ClaudeProfileRead<Record<string, unknown>>
+): boolean {
+  if (current.kind === 'unavailable') {
+    return Boolean(current.text?.trim())
+  }
+  if (current.kind !== 'present') {
+    return false
+  }
+  const last = lastSync.kind === 'present' ? lastSync.value : null
+  for (const [key, value] of Object.entries(current.value)) {
+    if (Object.hasOwn(defaults, key) && JSON.stringify(defaults[key]) === JSON.stringify(value)) {
+      continue
+    }
+    if (last && Object.hasOwn(last, key) && last[key] === digestValue(value)) {
+      continue
+    }
+    return true
+  }
+  return false
+}
+
+function writePreLinkBackupOnce(backupPath: string, rawBytes: Buffer): void {
+  mkdirSync(dirname(backupPath), { recursive: true })
+  try {
+    writeFileSync(backupPath, rawBytes, { flag: 'wx', mode: 0o600 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      throw error
+    }
+  }
+}
+
+function replaceWithSymlinkAtomically(source: string, target: string): void {
+  mkdirSync(dirname(target), { recursive: true })
+  const tmpLink = `${target}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    // Link the source path so later user symlink changes are followed.
+    symlinkSync(source, tmpLink, 'file')
+    renameSync(tmpLink, target)
+  } finally {
+    rmSync(tmpLink, { force: true })
+  }
+}
+
+export function isClaudeProfileSettingsLinkedTo(source: string, target: string): boolean {
+  if (!lstatIfPresent(target)?.isSymbolicLink()) {
+    return false
+  }
+  try {
+    return realpathSync(target) === realpathSync(source)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      return false
+    }
+    try {
+      return resolve(dirname(target), readlinkSync(target)) === resolve(source)
+    } catch {
+      return false
+    }
+  }
+}
+
+/**
+ * Link the profile's settings.json to the user's personal settings.json on POSIX (macOS/Linux/WSL).
+ * Migrates existing regular-file copies and keeps a one-time backup of account-only edits beside
+ * the profile marker, without writing into the user's ~/.claude/settings.json.
+ */
+export function linkClaudeProfileSettings(
+  source: string,
+  target: string,
+  record: string
+): ClaudeProfileSurfaceOutcome {
+  let canonicalSource: string
+  try {
+    canonicalSource = realpathSync(source)
+    if (!statSync(canonicalSource).isFile()) {
+      throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are not a file')
+    }
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return 'absent'
+    }
+    throw error
+  }
+
+  const entry = lstatIfPresent(target)
+  if (entry?.isSymbolicLink()) {
+    try {
+      if (realpathSync(target) === canonicalSource) {
+        rmSync(record, { force: true })
+        return 'unchanged'
+      }
+      return 'user-owned'
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      // Dangling symlink: replace with the live source link.
+      replaceWithSymlinkAtomically(source, target)
+      rmSync(record, { force: true })
+      return 'linked'
+    }
+  }
+
+  if (entry) {
+    if (!entry.isFile()) {
+      return 'user-owned'
+    }
+    const input = readClaudeProfileObject(source)
+    if (input.kind === 'unavailable') {
+      throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
+    }
+    const defaults = input.kind === 'present' ? input.value : {}
+    const lastSync = readClaudeProfileObject(record)
+    let rawBytes: Buffer
+    try {
+      rawBytes = readFileSync(target)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
+      }
+      replaceWithSymlinkAtomically(source, target)
+      rmSync(record, { force: true })
+      return 'linked'
+    }
+    const text = rawBytes.toString('utf8')
+    let current: ClaudeProfileRead<Record<string, unknown>>
+    try {
+      const parsed: unknown = JSON.parse(text)
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new SyntaxError('Expected a profile JSON object')
+      }
+      current = { kind: 'present', value: parsed as Record<string, unknown> }
+    } catch (error) {
+      current = { kind: 'unavailable', error, text }
+    }
+    if (hasAccountOnlyEdits(defaults, current, lastSync)) {
+      writePreLinkBackupOnce(join(dirname(record), PRE_LINK_BACKUP_FILENAME), rawBytes)
+    }
+  }
+
+  replaceWithSymlinkAtomically(source, target)
+  rmSync(record, { force: true })
+  return 'linked'
 }
 
 function mergeSettings(
