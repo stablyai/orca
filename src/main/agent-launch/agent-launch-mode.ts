@@ -89,7 +89,7 @@ const HOST_SUPPORT_REASON: Record<StructuredAgentCreateSupportReason, AgentLaunc
 export function decideAgentLaunchMode(
   args: Parameters<typeof decideLaunchMode>[0]
 ): AgentLaunchModeReceipt {
-  return refuseChatOnlyTerminal(args.placement.agent, decideLaunchMode(args))
+  return refuseChatOnlyTerminal(args.placement.agent, () => decideLaunchMode(args))
 }
 
 function decideLaunchMode(args: {

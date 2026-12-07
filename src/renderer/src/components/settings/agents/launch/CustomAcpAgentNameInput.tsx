@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Input } from '../../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,6 +11,7 @@ type Props = {
 /** The Custom ACP agent's name; empty uses the name the agent reports. */
 export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): React.JSX.Element {
   const t = useTranslate()
+  const inputId = useId()
   const saved = settings.customAcpAgentName ?? ''
   // Null until the user types, so a newer saved name shows and an untouched field never writes.
   const [draft, setDraft] = useState<string | null>(null)
@@ -28,10 +29,11 @@ export function CustomAcpAgentNameInput({ settings, updateSettings }: Props): Re
   }
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
+      <label htmlFor={inputId} className="text-xs text-muted-foreground">
         {t('settings.agents.customAcpName', 'Name')}
-      </span>
+      </label>
       <Input
+        id={inputId}
         value={draft ?? saved}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}

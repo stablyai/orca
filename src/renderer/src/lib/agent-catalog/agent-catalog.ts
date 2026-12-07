@@ -6,7 +6,12 @@ import '../../components/agent/icons/agent-icon-glyphs'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import '../../components/agent/icons/agent-favicon-assets'
 import { buildAgentCatalogEntries } from './agent-catalog-entries'
-import { customAcpAgentName } from '../../../../shared/agent-launch/catalog/custom-acp-agent-name'
+import { useMemo } from 'react'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import {
+  customAcpAgentName,
+  subscribeCustomAcpAgentName
+} from '../../../../shared/agent-launch/catalog/custom-acp-agent-name'
 
 export type AgentCatalogEntry = {
   id: TuiAgent
@@ -46,4 +51,10 @@ export const AGENT_CATALOG: AgentCatalogEntry[] = getAgentCatalog()
 
 export function getAgentLabel(agent: TerminalAgent): string {
   return getAgentCatalog().find((entry) => entry.id === agent)?.label ?? formatAgentTypeLabel(agent)
+}
+
+/** `value` with the custom agent's current name, renewed on a rename, for caches keyed on labels. */
+export function useCustomAcpAgentKeyed<T>(value: T): readonly [T, string | null] {
+  const name = useAppViewExternalStore(subscribeCustomAcpAgentName, customAcpAgentName)
+  return useMemo(() => [value, name] as const, [value, name])
 }
