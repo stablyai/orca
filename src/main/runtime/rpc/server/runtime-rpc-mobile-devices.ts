@@ -11,7 +11,7 @@ import {
 } from './pairing/device-entry'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
-import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
@@ -203,7 +203,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
     if (teammate) {
       const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
-      return { id: teammate.accountId, name: botSharePersonName(bot ?? {}, teammate.accountId) }
+      return { id: teammate.accountId, name: botShareGivenName(bot ?? {}, teammate.accountId) }
     }
     const registry = this.deviceRegistry
     return registry

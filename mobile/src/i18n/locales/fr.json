@@ -524,6 +524,7 @@
       "autoReviewDenied": "La revue automatique de {{agent}} a refusé : {{action}}",
       "truncatedResponse": "Réponse du fournisseur tronquée (taille d’origine : {{bytes}} octets).",
       "accountSwitch": "Ce tour se termine sur {{from}}. Votre prochain message utilisera {{to}}.",
+      "antigravityNativeAccountChanged": "Le compte natif d’Antigravity a changé. Sélectionnez à nouveau le compte dans « Comptes » avant de lancer agy.",
       "accountNotMoved": "Impossible de passer ce chat sur {{to}} : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
       "signIn": "Se connecter",
@@ -661,6 +662,7 @@
       "speed": "Vitesse",
       "standard": "Standard",
       "thinking": "Réflexion",
+      "noEffortLevels": "Aucun niveau d’effort disponible",
       "toggleOption": "Basculer {{value0}}",
       "ultra": "Ultra",
       "xhigh": "Extra élevé",
@@ -838,6 +840,7 @@
       "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
       "interruptedAfter": "Interrompu après {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
+      "waitingFor": "En attente : {{agent}}…",
       "queueAfterStop": "Mettez un message en file d'attente pour l'exécuter après l'arrêt",
       "responding": "L'agent répond",
       "seconds_many": "{{count}} s",
@@ -881,6 +884,7 @@
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
+      "imageCountLimit": "Vous pouvez joindre jusqu’à {{max}} images par message. Retirez d’autres images ou scindez la capture d’écran.",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
       "permissionDenied": "Accès aux photos refusé"
@@ -900,7 +904,8 @@
       "textAttachment": "Pièce jointe texte",
       "byteSize": "{{size}} octets",
       "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
-      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone."
+      "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
+      "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} est hors ligne · état à {{time}}",
@@ -1549,6 +1554,7 @@
     "dictationSetupSheet": {
       "description": "Téléchargez ou choisissez un modèle et activez la dictée sur l'ordinateur appairé, le tout depuis cet écran.",
       "download": "Télécharger",
+      "hostUpdateFeature": "La dictée vocale nécessite une version plus récente.",
       "downloadFailed": "Échec du téléchargement",
       "downloadModel": "Télécharger {{model}}",
       "enabled": "Dictée activée",
@@ -1790,6 +1796,7 @@
       "openGitHubReleases": "Ouvrir GitHub Releases",
       "refreshRecoveryNote": "Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
       "refreshWorkspaceBody": "La version de l'espace de travail en cache pour cet hôte est antérieure à celle attendue par l'hôte. Reconnectez-vous à cet hôte pour télécharger la version actuelle.",
+      "desktopUpdateFeature": "Ce téléphone nécessite une version plus récente d’Orca sur l’ordinateur. Ouvrez-y Orca et recherchez des mises à jour.",
       "refreshWorkspaceTitle": "Actualiser l'espace de travail mobile",
       "updateMobileTitle": "Mettre à jour Orca Mobile",
       "updateRecoveryNote": "Déjà à jour ? Revenez à l'écran Hôtes et actualisez la connexion. Si ce message persiste, supprimez cet hôte et appairez-le à nouveau.",
@@ -2293,6 +2300,7 @@
     "setup": {
       "alreadyActive": "La dictée est déjà utilisée sur l'ordinateur ou un autre téléphone. Mettez à jour Orca sur l'ordinateur pour dicter depuis plusieurs appareils à la fois.",
       "cloudModelNeedsKey": "Nécessite une clé OpenAI",
+      "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",
       "desktopUpdateRequired": "Mettez à jour l'application Orca sur l'ordinateur appairé pour utiliser les paramètres vocaux du mobile.",
       "downloadFailed": "Impossible de démarrer le téléchargement",
@@ -2747,6 +2755,12 @@
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
       "alreadyCurrent": "Orca est à jour",
+      "serverUpdateAnyway": "Mettre à jour {{server}} quand même ?",
+      "updateAnyway": "Mettre à jour quand même",
+      "notNow": "Pas maintenant",
+      "updateAnywayUncounted": "Orca n’a pas pu compter les terminaux de cet hôte. La mise à jour n’a lieu que si aucun daemon de terminal n’y est en cours d’exécution, et tous les terminaux exécutés par le serveur d’Orca lui-même seront fermés.",
+      "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
+      "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}"
     },
     "updateNotice": {
@@ -3955,7 +3969,9 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
-      "chatNameEmpty": "Le nom du chat ne peut pas être vide"
+      "chatNameEmpty": "Le nom du chat ne peut pas être vide",
+      "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
+      "chatRenameNotConfirmed": "Réessayez."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "Échec de la commande du navigateur",
@@ -4519,6 +4535,7 @@
       "runsOn": "S'exécute sur {{name}}",
       "dictationOffFooter": "Parlez au lieu de taper dans les chats et les terminaux.",
       "swipeToDelete": "Balayez un modèle téléchargé vers la gauche pour le supprimer.",
+      "hostUpdateFeature": "Les paramètres vocaux nécessitent une version plus récente.",
       "title": "Voix",
       "toggleMode": "Bascule",
       "updateFailed": "Impossible de mettre à jour"
@@ -5788,7 +5805,8 @@
       "updateMessage": "Cet écran nécessite une version plus récente d'Orca sur votre téléphone ou sur {{host}}.",
       "updateMessageNoHost": "Cet écran nécessite une version plus récente d'Orca.",
       "serverTitle": "Impossible de joindre ce serveur",
-      "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}."
+      "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}.",
+      "updateFeature": "Cet écran nécessite une version plus récente."
     },
     "iosTooOld": {
       "update": "Orca nécessite iOS {{version}} ou version ultérieure. Mettez-le à jour dans Réglages > Général > Mise à jour logicielle.",

@@ -1,6 +1,6 @@
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { ArchiveHookOverride } from './removal/archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './removal/archive-hook-removal-gate'
 import type { WorkspaceSource } from '../workspace/creation/workspace-source'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -237,6 +237,12 @@ export type RemoveWorktreeResult = {
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
+  /** Present when the repo has an archive hook that was not attempted before deletion finished. */
+  archiveHookSkipped?: ArchiveHookSkipped
+  /** Non-fatal host warning returned on removal. */
+  warning?: string
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
   /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */

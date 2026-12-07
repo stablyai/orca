@@ -151,6 +151,7 @@ export type RuntimeStore = {
     experimentalRustTerminalHost?: GlobalSettings['experimentalRustTerminalHost']
     providerAccountOrder?: GlobalSettings['providerAccountOrder']
     automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
+    pausedAccounts?: GlobalSettings['pausedAccounts']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']

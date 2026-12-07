@@ -83,6 +83,11 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'yes'
 ])
 
+/** Only `=false` turns a global switch off; any other value keeps it on. */
+export function isCliSwitchValueOn(value: string): boolean {
+  return value !== 'false'
+}
+
 function commandPathStartsAt(
   argv: readonly string[],
   tokenIndex: number,

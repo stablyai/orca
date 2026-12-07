@@ -4,6 +4,10 @@ import { droidVerdictFields } from '../../../shared/agent-hook-listener/provider
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { retainClaudeLeadModel } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import { claudeReplyModelChange } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-transcript-reply-model'
+import {
+  areAllAntigravityReadSlotsAbandoned,
+  isAntigravityTranscriptPathStalled
+} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
 import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   replyModelRead,
@@ -108,7 +112,14 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       return
     }
     const reads: [string, StopTranscriptRead][] = []
-    if (stopTranscriptPath) {
+    if (
+      stopTranscriptPath &&
+      !(
+        enriched.payload.agentType === 'antigravity' &&
+        (isAntigravityTranscriptPathStalled(stopTranscriptPath) ||
+          areAllAntigravityReadSlotsAbandoned())
+      )
+    ) {
       const format = enriched.payload.agentType === 'copilot' ? 'copilot' : 'shared'
       reads.push([stopTranscriptPath, replyRead(stopTranscriptPath, format)])
     }

@@ -8,17 +8,15 @@ export async function closeSupersededLook(
   sessionId: string
 ): Promise<void> {
   const { store } = host.deps
-  const agent = store.getConversation(sessionId)?.provider
   // One someone continued and is still running ends on its own; the next look closes it.
-  if (!agent || !store.isSessionInBackground(sessionId) || !chatIsIdle(host, sessionId)) {
+  if (
+    !store.getConversation(sessionId) ||
+    !store.isSessionInBackground(sessionId) ||
+    !chatIsIdle(host, sessionId)
+  ) {
     return
   }
   await host.setSessionTabVisibility(sessionId, false)
-  // A loaded chat just republished without its stop; an unloaded one publishes nothing, and
-  // readers keep the row they last had.
-  if (!host.hasSession(sessionId)) {
-    host.mutations.removeStatus([{ sessionId, agent }])
-  }
 }
 
 /** Closes each look, so one that fails to close leaves the rest still closed. */
