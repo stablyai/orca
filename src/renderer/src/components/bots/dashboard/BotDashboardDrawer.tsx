@@ -9,6 +9,9 @@ import { openBotFromSidebar } from '../BotRow'
 import { BotDashboardBoard } from './BotDashboardBoard'
 import { useBotDashboardFacts, type BotDashboardFact } from './use-bot-dashboard-facts'
 
+// Bumped on each open: a bot open still pending from an earlier board must not close a reopened one.
+let boardSession = 0
+
 /** Mounted only while open, so the board's per-bot reads stay off the closed path. */
 function BotDashboardDrawerBody({
   onClose,
@@ -19,7 +22,12 @@ function BotDashboardDrawerBody({
   // Opening a bot hands focus to its Home, as clicking its sidebar row does.
   const openBot = useCallback(
     (fact: BotDashboardFact) => {
-      openBotFromSidebar(fact.bot, onFocusHandoff)
+      const session = boardSession
+      openBotFromSidebar(fact.bot, () => {
+        if (session === boardSession) {
+          onFocusHandoff()
+        }
+      })
     },
     [onFocusHandoff]
   )
@@ -62,6 +70,7 @@ export default function BotDashboardSidebarHost({
   }, [open, setOpen, sidebarOpen])
   useEffect(() => {
     if (open) {
+      boardSession += 1
       closeWorkspaceBoard()
     }
   }, [closeWorkspaceBoard, open])

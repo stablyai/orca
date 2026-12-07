@@ -38,7 +38,11 @@ export function DashboardSearchField({
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={() => onQueryChange('')}
+          onClick={() => {
+            onQueryChange('')
+            // The button unmounts once the query is empty; keep focus in the search.
+            inputRef.current?.focus()
+          }}
           aria-label={t('dashboardPopout.search.clear', 'Clear search')}
           className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground"
         >

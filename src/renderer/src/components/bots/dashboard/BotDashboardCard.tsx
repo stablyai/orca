@@ -14,6 +14,7 @@ import { chatPaneKey } from '../../../../../shared/agent-session/view/structured
 import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotAvatar } from '../BotAvatar'
 import { useBotRowDetails } from '../BotHoverDetails'
 import { askOf } from '../BotHoverNeedsYou'
@@ -21,16 +22,21 @@ import { botRowLineAge, BotRowLineText } from '../BotRowActivityLine'
 import { useBotNow } from '../use-bot-now'
 import type { BotDashboardFact } from './use-bot-dashboard-facts'
 
-/** The bot's newest exchange across its Home chat and side chats, as the agents board shows a session's. */
+const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
+
+/** The bot's newest exchange across its Home chat, linked threads and side chats, as the agents board shows a session's. */
 function useBotLastExchange(fact: BotDashboardFact): AgentStatusEntry | null {
-  const { bot } = fact
+  const { bot, home } = fact
   const chats = useBotOwnChats(bot)
+  const links = home.externalConversations ?? NO_LINKS
+  // The panes its row line reads: Home chat, linked threads, side chats.
   const paneKeys = useMemo(
     () => [
       ...(bot.chatSessionId ? [chatPaneKey(bot.chatSessionId)] : []),
+      ...links.map((link) => link.paneKey),
       ...(chats ?? []).map((chat) => chat.paneKey)
     ],
-    [bot.chatSessionId, chats]
+    [bot.chatSessionId, links, chats]
   )
   const entries = useAppStore(
     useShallow((state) =>
@@ -41,9 +47,14 @@ function useBotLastExchange(fact: BotDashboardFact): AgentStatusEntry | null {
     )
   )
   return entries.reduce<AgentStatusEntry | null>(
-    (latest, entry) => (!latest || entry.updatedAt > latest.updatedAt ? entry : latest),
+    (latest, entry) => (!latest || exchangeAt(entry) > exchangeAt(latest) ? entry : latest),
     null
   )
+}
+
+/** When the exchange's turn opened: tool and prompt pings advance `updatedAt`, not this. */
+function exchangeAt(entry: AgentStatusEntry): number {
+  return entry.turnStartedAt ?? entry.stateStartedAt
 }
 
 function lastReply(entry: AgentStatusEntry): string | undefined {
@@ -87,7 +98,7 @@ export const BotDashboardCard = memo(function BotDashboardCard({
   const { workspaceId, status, hostLabel, down, description, line, limit, now } = details
   const exchange = useBotLastExchange(fact)
   const others = useBotOthersWorkScope(bot)
-  const current = useWorktreeAgentRows(workspaceId).find(
+  const current = useWorktreeAgentRows(workspaceId, true, bot.hostId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
   const action = current
@@ -97,7 +108,7 @@ export const BotDashboardCard = memo(function BotDashboardCard({
   const age = down
     ? null
     : exchange
-      ? formatUiShortTimeAgo(exchange.updatedAt, intlLocale, now)
+      ? formatUiShortTimeAgo(exchangeAt(exchange), intlLocale, now)
       : botRowLineAge(line, now, intlLocale)
   const needsYou = lane === 'needsYou'
   const StateIcon = down ? Unplug : bot.paused ? Pause : null
