@@ -18,6 +18,7 @@ import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from '../core/profile-state-root'
+import type { BotClaudeAccountSettings } from '#shared/bots/bot-claude-account'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
 
@@ -143,7 +144,8 @@ export async function readBotRoster(
   bots: readonly Bot[],
   filesystem: BotHomeFilesystem,
   root: string,
-  specialties: Map<string, BotSpecialty>
+  specialties: Map<string, BotSpecialty>,
+  accounts?: BotClaudeAccountSettings
 ): Promise<BotRosterEntry[]> {
   async function rosterSpecialty(bot: Bot): Promise<string | null> {
     const path = join(botHomeFolder(bot, root), 'SOUL.md')
@@ -199,7 +201,7 @@ export async function readBotRoster(
   }
   return Promise.all(
     bots.map(async (bot) => ({
-      ...botRosterFields(bot),
+      ...botRosterFields(bot, accounts),
       specialty: await rosterSpecialty(bot)
     }))
   )

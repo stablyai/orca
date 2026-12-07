@@ -2,6 +2,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import type {
+  ClaudeProfileRouter
+} from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
@@ -36,14 +39,16 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
 })
 
 describe('Claude structured launch account auth', () => {
-  const router = (provenance: string) => ({
-    systemDefaultHome: () => '/home/user/.claude',
-    prepareLaunch: async () => ({
-      configDir: '/homes/b',
-      provenance,
-      envPatch: provenance === 'system' ? {} : { CLAUDE_CONFIG_DIR: '/homes/b' }
-    })
-  })
+  const router = (provenance: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unpinned launch reads only these two members
+    ({
+      systemDefaultHome: () => '/home/user/.claude',
+      prepareLaunch: async () => ({
+        configDir: '/homes/b',
+        provenance,
+        envPatch: provenance === 'system' ? {} : { CLAUDE_CONFIG_DIR: '/homes/b' }
+      })
+    }) as unknown as ClaudeProfileRouter
 
   it('drops an inherited OAuth token for a saved account and keeps it for System default', async () => {
     const inherited = { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' }
