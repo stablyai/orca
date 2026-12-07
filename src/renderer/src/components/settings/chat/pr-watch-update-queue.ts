@@ -42,7 +42,7 @@ const samePrWatch = (a: PrWatchSettings | undefined, b: PrWatchSettings): boolea
 
 const flush = (key: number, q: PrWatchQueueEntry, job: PrWatchJob): void => {
   void Promise.resolve()
-    .then(() => job.persist(job.next))
+    .then(() => (getProviderRuntimeSessionGeneration() === key ? job.persist(job.next) : undefined))
     .catch(() => undefined)
     .finally(() => {
       const pending = getProviderRuntimeSessionGeneration() === key ? q.queued : undefined

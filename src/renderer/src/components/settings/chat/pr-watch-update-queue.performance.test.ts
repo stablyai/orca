@@ -68,5 +68,17 @@ describe('pr-watch-update-queue', () => {
       expect(getPrWatchQueueDraft(g0)).toBeUndefined()
     })
     expect(genCalls).toBe(1)
+
+    // Synchronous generation switch before microtask runs skips persist completely (0 calls).
+    let staleCalls = 0
+    const g1 = getProviderRuntimeSessionGeneration()
+    queuePrWatchUpdate(base, { mode: 'show' }, () => {
+      staleCalls += 1
+    })
+    bumpProviderRuntimeSessionGeneration()
+    await vi.waitFor(() => {
+      expect(getPrWatchQueueDraft(g1)).toBeUndefined()
+    })
+    expect(staleCalls).toBe(0)
   })
 })
