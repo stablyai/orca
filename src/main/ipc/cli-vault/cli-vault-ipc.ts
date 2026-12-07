@@ -7,6 +7,8 @@ export const CLI_VAULT_IPC_CHANNELS = [
   'cliVault:getShieldStatus',
   'cliVault:setShieldEnabled',
   'cliVault:updateShieldConfig',
+  'cliVault:listPendingApprovals',
+  'cliVault:respondApproval',
   'cliVault:pickDotenvFile',
   'cliVault:list',
   'cliVault:importFromHost',
@@ -98,12 +100,17 @@ export function registerLazyCliVaultHandlers(): void {
     ipcMain.removeHandler(channel)
   }
   registerLazyIpcHandleGroup(CLI_VAULT_IPC_CHANNELS, async (ipc) => {
-    const [{ registerCliVaultIpcHandlers }, { registerGlobalSecretsIpcHandlers }] =
-      await Promise.all([
-        import('./cli-vault-ipc-handlers'),
-        import('./global-secrets-ipc-handlers')
-      ])
+    const [
+      { registerCliVaultIpcHandlers },
+      { registerGlobalSecretsIpcHandlers },
+      { registerSecretApprovalIpcHandlers }
+    ] = await Promise.all([
+      import('./cli-vault-ipc-handlers'),
+      import('./global-secrets-ipc-handlers'),
+      import('./secret-approval-ipc-handlers')
+    ])
     registerCliVaultIpcHandlers(ipc)
     registerGlobalSecretsIpcHandlers(ipc)
+    registerSecretApprovalIpcHandlers(ipc)
   })
 }

@@ -1,15 +1,50 @@
 /**
  * The one place a person decides whether an agent may use a secret Orca holds (a saved login, an
- * API key). Touch ID where it can prompt, otherwise an Orca dialog naming the caller and the secret;
- * a question Touch ID's one line can't hold always gets the dialog.
- * Unlike the Settings reveal, nothing here passes without asking (no Windows/Linux pass-through) and
- * no earlier yes is reused. One question at a time across every kind of secret.
+ * API key, a vaulted CLI, or sealed project secrets). Touch ID where it can prompt, otherwise a
+ * native in-app Orca security modal with desktop notification; falls back to OS dialog only when
+ * no renderer window is open. One question at a time across every kind of secret.
  */
-import { BrowserWindow, dialog, systemPreferences, type MessageBoxOptions } from 'electron'
+import crypto from 'node:crypto'
+import {
+  BrowserWindow,
+  Notification,
+  dialog,
+  systemPreferences,
+  type MessageBoxOptions
+} from 'electron'
+import type { AgentSecretApprovalRequest } from '../../shared/agent-secrets/agent-secret-approval-types'
 import { browserPasswordReauthMethod } from '../browser-passwords/browser-password-reauth'
 import type { AgentSecretDecision, AgentSecretPrompt } from './agent-secret-caller'
 
 export const AGENT_SECRET_E2E_APPROVAL_ENV = 'ORCA_E2E_BROWSER_PASSWORD_AGENT_APPROVAL'
+export const SECRET_APPROVAL_REQUEST_EVENT = 'cliVault:secretApprovalRequest'
+export const SECRET_APPROVAL_RESOLVED_EVENT = 'cliVault:secretApprovalResolved'
+
+type PendingApprovalEntry = {
+  request: AgentSecretApprovalRequest
+  resolve: (decision: AgentSecretDecision) => void
+}
+
+const pendingApprovals = new Map<string, PendingApprovalEntry>()
+
+export function listPendingSecretApprovals(): AgentSecretApprovalRequest[] {
+  return [...pendingApprovals.values()].map((entry) => entry.request)
+}
+
+export function resolvePendingSecretApproval(id: string, allowed: boolean): boolean {
+  const entry = pendingApprovals.get(id)
+  if (!entry) {
+    return false
+  }
+  pendingApprovals.delete(id)
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send(SECRET_APPROVAL_RESOLVED_EVENT, { id })
+    }
+  }
+  entry.resolve(allowed ? { allowed: true, via: 'dialog' } : { allowed: false, reason: 'declined' })
+  return true
+}
 
 function e2eApproval(): AgentSecretDecision | null {
   // Why build-gated: production bundles compile this branch out, so no env var can skip the person.
@@ -26,18 +61,63 @@ function e2eApproval(): AgentSecretDecision | null {
   return null
 }
 
-async function askWithDialog(options: MessageBoxOptions): Promise<AgentSecretDecision> {
-  const parent = BrowserWindow.getAllWindows().find((window) => !window.isDestroyed())
-  try {
-    const { response } = parent
-      ? await dialog.showMessageBox(parent, options)
-      : await dialog.showMessageBox(options)
-    return response === 1
-      ? { allowed: true, via: 'dialog' }
-      : { allowed: false, reason: 'declined' }
-  } catch {
-    return { allowed: false, reason: 'unavailable' }
+function notifyDesktopForApproval(request: AgentSecretApprovalRequest): void {
+  if (process.env.ORCA_BACKGROUND_LAUNCH === '1' || !Notification.isSupported()) {
+    return
   }
+  try {
+    const notification = new Notification({
+      title: request.title,
+      body: request.message
+    })
+    notification.on('click', () => {
+      const target = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+      if (target) {
+        if (target.isMinimized()) {
+          target.restore()
+        }
+        target.show()
+        target.focus()
+      }
+    })
+    notification.show()
+  } catch {
+    // Ignore notification errors in headless/restricted desktop sessions.
+  }
+}
+
+async function askWithInAppModal(options: MessageBoxOptions): Promise<AgentSecretDecision> {
+  const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed())
+  if (windows.length === 0) {
+    try {
+      const { response } = await dialog.showMessageBox(options)
+      return response === 1
+        ? { allowed: true, via: 'dialog' }
+        : { allowed: false, reason: 'declined' }
+    } catch {
+      return { allowed: false, reason: 'unavailable' }
+    }
+  }
+
+  const request: AgentSecretApprovalRequest = {
+    id: crypto.randomUUID(),
+    title: options.title ?? 'Secret access approval',
+    message: options.message ?? 'An agent is requesting access to a protected secret.',
+    detail: options.detail ?? '',
+    denyLabel: options.buttons?.[0] ?? 'Deny',
+    allowLabel: options.buttons?.[1] ?? 'Allow',
+    createdAt: Date.now()
+  }
+
+  return new Promise<AgentSecretDecision>((resolve) => {
+    pendingApprovals.set(request.id, { request, resolve })
+    for (const win of windows) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(SECRET_APPROVAL_REQUEST_EVENT, request)
+      }
+    }
+    notifyDesktopForApproval(request)
+  })
 }
 
 async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
@@ -46,15 +126,13 @@ async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
     return e2e
   }
   if (prompt.touchIdReason === null) {
-    // Why not Touch ID: a finger on the sensor would approve what only the dialog shows. A Touch ID
-    // lockout doesn't refuse these either, since they never use Touch ID.
-    return askWithDialog(prompt.dialog)
+    // Why not Touch ID: a finger on the sensor would approve what only the dialog shows.
+    return askWithInAppModal(prompt.dialog)
   }
   let method: Awaited<ReturnType<typeof browserPasswordReauthMethod>>
   try {
     method = await browserPasswordReauthMethod()
   } catch {
-    // Not knowing how to ask is the same as not being able to: refuse, and say so.
     return { allowed: false, reason: 'unavailable' }
   }
   if (method === 'touch-id') {
@@ -65,12 +143,10 @@ async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
       return { allowed: false, reason: 'declined' }
     }
   }
-  // Why refuse: Touch ID is set up but locked out or unreachable; a plain dialog would get around
-  // the lockout that asks for the Mac password instead.
   if (method === 'touch-id-unavailable') {
     return { allowed: false, reason: 'unavailable' }
   }
-  return askWithDialog(prompt.dialog)
+  return askWithInAppModal(prompt.dialog)
 }
 
 let queue: Promise<unknown> = Promise.resolve()

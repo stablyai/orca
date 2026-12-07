@@ -1,8 +1,8 @@
 /**
  * Hybrid file protection rules for AI agents:
- * - `soft-scrub`: blocks direct AI tool access via harness hooks while letting subprocesses
- *   (NestJS, Jest, TypeORM, dev servers) read `.env` normally, and feeds secret values into
- *   Orca's output scrubber.
+ * - `soft-scrub`: blocks direct AI read/write/copy/move/delete via harness hooks while letting
+ *   subprocesses (NestJS, Jest, TypeORM, dev servers) read `.env` normally, and feeds secret
+ *   values into Orca's output scrubber.
  * - `hard`: hides matched files at the OS level (`bwrap` / `sandbox-exec`) surgically without
  *   forcing PID isolation or unrelated home-path hiding.
  * - `allow`: explicit exception (e.g. `.env.example`) that overrides `hard` and `soft-scrub`.
@@ -35,96 +35,9 @@ export type HomeCredentialPathOption = {
   enabled: boolean
 }
 
-export const DEFAULT_FILE_PROTECTION_RULES: readonly FileProtectionRule[] = [
-  {
-    id: 'builtin-allow-env-example',
-    pattern: '**/.env.example',
-    mode: 'allow',
-    enabled: true,
-    builtIn: true,
-    description: 'Template env file (safe schema reference)'
-  },
-  {
-    id: 'builtin-allow-env-sample',
-    pattern: '**/.env.sample',
-    mode: 'allow',
-    enabled: true,
-    builtIn: true,
-    description: 'Sample env file (safe schema reference)'
-  },
-  {
-    id: 'builtin-allow-env-template',
-    pattern: '**/.env.template',
-    mode: 'allow',
-    enabled: true,
-    builtIn: true,
-    description: 'Template env file (safe schema reference)'
-  },
-  {
-    id: 'builtin-hard-env-prod',
-    pattern: '**/.env.prod*',
-    mode: 'hard',
-    enabled: true,
-    builtIn: true,
-    description: 'Production env files (OS-level block)'
-  },
-  {
-    id: 'builtin-hard-secrets',
-    pattern: '**/*secret*',
-    mode: 'hard',
-    enabled: true,
-    builtIn: true,
-    description: 'Files containing "secret" in their name'
-  },
-  {
-    id: 'builtin-hard-private-keys',
-    pattern: '**/*.pem',
-    mode: 'hard',
-    enabled: true,
-    builtIn: true,
-    description: 'PEM private keys and certificates'
-  },
-  {
-    id: 'builtin-hard-key-files',
-    pattern: '**/*.key',
-    mode: 'hard',
-    enabled: true,
-    builtIn: true,
-    description: 'Private .key files'
-  },
-  {
-    id: 'builtin-hard-service-account',
-    pattern: '**/service-account*.json',
-    mode: 'hard',
-    enabled: true,
-    builtIn: true,
-    description: 'Cloud service account credential JSON files'
-  },
-  {
-    id: 'builtin-soft-dotenv',
-    pattern: '**/.env',
-    mode: 'soft-scrub',
-    enabled: true,
-    builtIn: true,
-    description: 'Local .env (apps & tests still work; AI blocked + output scrubbed)'
-  },
-  {
-    id: 'builtin-soft-dotenv-ext',
-    pattern: '**/.env.*',
-    mode: 'soft-scrub',
-    enabled: true,
-    builtIn: true,
-    description: 'Local .env.* variants (apps & tests still work; AI blocked + output scrubbed)'
-  },
-  {
-    id: 'builtin-soft-dotenv-dash',
-    pattern: '**/.env-*',
-    mode: 'soft-scrub',
-    enabled: true,
-    builtIn: true,
-    description: 'Local .env-* variants (apps & tests still work; AI blocked + output scrubbed)'
-  }
-]
+import { DEFAULT_FILE_PROTECTION_RULES } from './default-file-protection-rules'
+
+export { DEFAULT_FILE_PROTECTION_RULES } from './default-file-protection-rules'
 
 export function createDefaultAgentSecretShieldConfig(): AgentSecretShieldConfig {
   return {
@@ -165,6 +78,7 @@ export function normalizeAgentSecretShieldConfig(raw: unknown): AgentSecretShiel
   if (Array.isArray(rec.fileRules)) {
     const parsed: FileProtectionRule[] = []
     const seenIds = new Set<string>()
+    let sawLegacyBroadSecretRule = false
     for (const item of rec.fileRules) {
       if (typeof item !== 'object' || item === null) {
         continue
@@ -175,6 +89,11 @@ export function normalizeAgentSecretShieldConfig(raw: unknown): AgentSecretShiel
         continue
       }
       const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `rule-${parsed.length + 1}`
+      // Migrate the old overly broad built-in `**/*secret*` rule (which blocked `.ts` source files).
+      if (id === 'builtin-hard-secrets' && pattern === '**/*secret*') {
+        sawLegacyBroadSecretRule = true
+        continue
+      }
       if (seenIds.has(id)) {
         continue
       }
@@ -189,6 +108,14 @@ export function normalizeAgentSecretShieldConfig(raw: unknown): AgentSecretShiel
           ? { description: r.description.trim() }
           : {})
       })
+    }
+    if (sawLegacyBroadSecretRule) {
+      for (const def of DEFAULT_FILE_PROTECTION_RULES) {
+        if (!seenIds.has(def.id)) {
+          seenIds.add(def.id)
+          parsed.push({ ...def })
+        }
+      }
     }
     fileRules = parsed
   }

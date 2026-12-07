@@ -6,6 +6,24 @@ export const cliVaultApi: CliVaultApi = {
   getShieldStatus: () => ipcRenderer.invoke('cliVault:getShieldStatus'),
   setShieldEnabled: (args) => ipcRenderer.invoke('cliVault:setShieldEnabled', args),
   updateShieldConfig: (patch) => ipcRenderer.invoke('cliVault:updateShieldConfig', patch),
+  listPendingApprovals: () => ipcRenderer.invoke('cliVault:listPendingApprovals'),
+  respondApproval: (args) => ipcRenderer.invoke('cliVault:respondApproval', args),
+  onSecretApprovalRequest: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof cb>[0]): void =>
+      cb(request)
+    ipcRenderer.on('cliVault:secretApprovalRequest', listener)
+    return () => {
+      ipcRenderer.removeListener('cliVault:secretApprovalRequest', listener)
+    }
+  },
+  onSecretApprovalResolved: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof cb>[0]): void =>
+      cb(payload)
+    ipcRenderer.on('cliVault:secretApprovalResolved', listener)
+    return () => {
+      ipcRenderer.removeListener('cliVault:secretApprovalResolved', listener)
+    }
+  },
   pickDotenvFile: () => ipcRenderer.invoke('cliVault:pickDotenvFile'),
   list: () => ipcRenderer.invoke('cliVault:list'),
   importFromHost: (args) => ipcRenderer.invoke('cliVault:importFromHost', args),

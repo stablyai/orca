@@ -1,8 +1,8 @@
 /**
  * PreToolUse inspector for Hybrid Agent File Protection (`soft-scrub` & `hard` rules).
- * Blocks direct AI file-tool reads and shell file-dump commands targeting protected files,
- * while letting normal app/test/service commands (`npm run start:dev`, `pnpm test:e2e`, etc.)
- * run unobstructed so `.env`-based apps keep working.
+ * Blocks direct AI read, write, edit, copy, rename/move, symlink, archive, and delete operations
+ * targeting protected files, while letting normal app/test/service commands (`npm run start:dev`,
+ * `pnpm test:e2e`, etc.) run unobstructed so `.env`-based apps keep working.
  */
 import { evaluateFileProtectionPath, type FileProtectionRule } from './file-protection-rules'
 
@@ -15,6 +15,14 @@ const FILE_TOOL_NAMES = new Set([
   'multiedit',
   'write',
   'write_file',
+  'create_file',
+  'delete_file',
+  'remove_file',
+  'move_file',
+  'rename_file',
+  'copy_file',
+  'patch_file',
+  'apply_patch',
   'notebookedit',
   'grep',
   'grep_search',
@@ -41,10 +49,20 @@ const FILE_INPUT_KEYS = [
   'target_file',
   'TargetFile',
   'filename',
-  'notebook_path'
+  'notebook_path',
+  'source',
+  'src',
+  'from',
+  'destination',
+  'dest',
+  'to',
+  'old_path',
+  'new_path',
+  'target'
 ] as const
 
-const SHELL_READ_COMMANDS = new Set([
+const SHELL_PROTECTED_COMMANDS = new Set([
+  // Read / inspect / dump
   'cat',
   'head',
   'tail',
@@ -72,15 +90,40 @@ const SHELL_READ_COMMANDS = new Set([
   'od',
   'hexdump',
   'base64',
-  'cp',
-  'mv',
-  'tee',
   'source',
   '.',
+  // Copy / move / rename / symlink / archive / transfer
+  'cp',
+  'mv',
+  'ln',
+  'install',
+  'rsync',
+  'tar',
+  'zip',
+  'unzip',
+  'gzip',
+  'bzip2',
+  'xz',
+  'dd',
+  'scp',
+  'sftp',
+  'curl',
+  'wget',
+  // Delete / mutate / edit
+  'rm',
+  'unlink',
+  'shred',
+  'truncate',
+  'chmod',
+  'chown',
+  'touch',
+  'tee',
+  'git',
   'code',
   'vi',
   'vim',
   'nano',
+  // Inline interpreters
   'python',
   'python3',
   'node',
@@ -224,7 +267,8 @@ export function evaluateAgentToolFileAccess(
         continue
       }
       const cmdBase = (cmdToken.split('/').pop() ?? cmdToken).toLowerCase()
-      if (!SHELL_READ_COMMANDS.has(cmdBase) && !rawSegment.includes('<')) {
+      const hasRedirect = rawSegment.includes('<') || rawSegment.includes('>')
+      if (!SHELL_PROTECTED_COMMANDS.has(cmdBase) && !hasRedirect) {
         continue
       }
       for (let i = cmdIdx + 1; i < tokens.length; i += 1) {
@@ -232,16 +276,17 @@ export function evaluateAgentToolFileAccess(
         if (rawArg.startsWith('-') && !rawArg.includes('=')) {
           continue
         }
-        const cleaned = rawArg.replace(/^</, '').replace(/^--?[A-Za-z0-9_-]+=/, '')
+        const cleaned = rawArg
+          .replace(/^[0-9]*>>?/, '')
+          .replace(/^</, '')
+          .replace(/^--?[A-Za-z0-9_-]+=/, '')
         if (!cleaned) {
           continue
         }
         const candidates = [cleaned]
-        if (cleaned.includes('.env') || cleaned.toLowerCase().includes('secret')) {
-          const matches = cleaned.match(/[A-Za-z0-9_./~-]+/g)
-          if (matches) {
-            candidates.push(...matches)
-          }
+        const matches = cleaned.match(/[A-Za-z0-9_./~-]+/g)
+        if (matches && matches.length > 1) {
+          candidates.push(...matches)
         }
         for (const candidate of candidates) {
           const match = evaluateFileProtectionPath(candidate, activeRules)
@@ -251,7 +296,7 @@ export function evaluateAgentToolFileAccess(
               mode: match.mode,
               rule: match.rule,
               target: candidate,
-              reason: `Blocked by Orca File Protection (${match.mode}, rule "${match.rule.pattern}"): command "${cmdBase}" cannot read "${candidate}".`
+              reason: `Blocked by Orca File Protection (${match.mode}, rule "${match.rule.pattern}"): command "${cmdBase}" cannot access, copy, rename, or delete "${candidate}".`
             }
           }
         }

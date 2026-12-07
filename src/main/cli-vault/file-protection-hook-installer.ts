@@ -29,17 +29,26 @@ const AGENT = process.argv[2] || 'antigravity'
 
 const FILE_TOOLS = new Set([
   'read', 'read_file', 'view_file', 'edit', 'edit_file', 'multiedit',
-  'write', 'write_file', 'notebookedit', 'grep', 'grep_search',
-  'glob', 'find_by_name', 'replace_file_content', 'multi_replace_file_content'
+  'write', 'write_file', 'create_file', 'delete_file', 'remove_file',
+  'move_file', 'rename_file', 'copy_file', 'patch_file', 'apply_patch',
+  'notebookedit', 'grep', 'grep_search', 'glob', 'find_by_name',
+  'replace_file_content', 'multi_replace_file_content'
 ])
 const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'execute_command', 'terminal', 'exec'])
-const FILE_KEYS = ['file_path', 'filePath', 'path', 'Path', 'target_file', 'TargetFile', 'filename', 'notebook_path']
-const SHELL_READ_CMDS = new Set([
+const FILE_KEYS = [
+  'file_path', 'filePath', 'path', 'Path', 'target_file', 'TargetFile',
+  'filename', 'notebook_path', 'source', 'src', 'from', 'destination',
+  'dest', 'to', 'old_path', 'new_path', 'target'
+]
+const SHELL_PROTECTED_CMDS = new Set([
   'cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'tac', 'rev',
   'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk',
   'cut', 'sort', 'uniq', 'wc', 'strings', 'xxd', 'od', 'hexdump',
-  'base64', 'cp', 'mv', 'tee', 'source', '.', 'code', 'vi', 'vim',
-  'nano', 'python', 'python3', 'node', 'perl', 'ruby', 'php'
+  'base64', 'source', '.', 'cp', 'mv', 'ln', 'install', 'rsync',
+  'tar', 'zip', 'unzip', 'gzip', 'bzip2', 'xz', 'dd', 'scp', 'sftp',
+  'curl', 'wget', 'rm', 'unlink', 'shred', 'truncate', 'chmod',
+  'chown', 'touch', 'tee', 'git', 'code', 'vi', 'vim', 'nano',
+  'python', 'python3', 'node', 'perl', 'ruby', 'php'
 ])
 const REGEX_META = /[.+^$\{}()|[\\]\\\\]/g
 
@@ -146,21 +155,19 @@ function evaluate(toolName, input, rules) {
       const cmdTok = toks[idx]
       if (!cmdTok) continue
       const base = (cmdTok.split('/').pop() || cmdTok).toLowerCase()
-      if (!SHELL_READ_CMDS.has(base) && !seg.includes('<')) continue
+      if (!SHELL_PROTECTED_CMDS.has(base) && !seg.includes('<') && !seg.includes('>')) continue
       for (let i = idx + 1; i < toks.length; i += 1) {
         const arg = toks[i]
         if (arg.startsWith('-') && !arg.includes('=')) continue
-        const clean = arg.replace(/^</, '').replace(/^--?[A-Za-z0-9_-]+=/, '')
+        const clean = arg.replace(/^[0-9]*>>?/, '').replace(/^</, '').replace(/^--?[A-Za-z0-9_-]+=/, '')
         if (!clean) continue
         const cands = [clean]
-        if (clean.includes('.env') || clean.toLowerCase().includes('secret')) {
-          const extra = clean.match(/[A-Za-z0-9_./~-]+/g)
-          if (extra) cands.push(...extra)
-        }
+        const extra = clean.match(/[A-Za-z0-9_./~-]+/g)
+        if (extra && extra.length > 1) cands.push(...extra)
         for (const c of cands) {
           const m = evalPath(c, active)
           if (m && m.mode !== 'allow') {
-            return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): command "\${base}" cannot read "\${c}".\`
+            return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): command "\${base}" cannot access, copy, rename, or delete "\${c}".\`
           }
         }
       }

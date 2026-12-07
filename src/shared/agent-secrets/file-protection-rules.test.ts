@@ -31,6 +31,16 @@ describe('file-protection-rules', () => {
       evaluateFileProtectionPath('certs/server.pem', DEFAULT_FILE_PROTECTION_RULES)?.mode
     ).toBe('hard')
     expect(
+      evaluateFileProtectionPath('infra/terraform.tfstate', DEFAULT_FILE_PROTECTION_RULES)?.mode
+    ).toBe('hard')
+    // Source code files with "secret" in the name must NOT be blocked by default rules.
+    expect(
+      evaluateFileProtectionPath(
+        'src/main/agent-secrets/agent-secret-approval.ts',
+        DEFAULT_FILE_PROTECTION_RULES
+      )
+    ).toBeNull()
+    expect(
       evaluateFileProtectionPath('src/app.module.ts', DEFAULT_FILE_PROTECTION_RULES)
     ).toBeNull()
   })
@@ -66,6 +76,43 @@ describe('file-protection-rules', () => {
       DEFAULT_FILE_PROTECTION_RULES
     )
     expect(nodeReadEnv.allowed).toBe(false)
+
+    // Copy, rename/move, delete, redirect, and delete_file tool must all be blocked.
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'cp apps/api/.env /tmp/leak.txt' },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'mv apps/api/.env apps/api/.env.bak' },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'rm -f apps/api/.env' },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'echo FOO=bar >> apps/api/.env' },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'delete_file',
+        { path: '/repo/apps/api/.env' },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(false)
 
     // Normal app/test/service commands must keep working unobstructed in Soft + Scrub mode.
     expect(
