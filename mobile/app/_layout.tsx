@@ -242,6 +242,7 @@ export default function RootLayout() {
                 <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
                 <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
                 <Stack.Screen name="terminal-keys" options={{ headerShown: false }} />
+                <Stack.Screen name="host-terminal-theme" options={{ headerShown: false }} />
                 <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
                 <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
                 <Stack.Screen name="voice-settings" options={{ headerShown: false }} />

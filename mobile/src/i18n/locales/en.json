@@ -236,6 +236,18 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "hostTerminalTheme": {
+      "darkTitle": "Dark theme",
+      "footer": "Your phone draws this computer’s terminals in its theme, following the computer’s dark or light mode.",
+      "lightTitle": "Light theme",
+      "loading": "Loading…",
+      "offline": "Connect to this computer to change its terminal theme.",
+      "separateLightTitle": "Separate light theme",
+      "thisComputer": "this computer",
+      "title": "Terminal on {{name}}",
+      "unsupported": "Update Orca on this computer to change its terminal theme here.",
+      "writeFailed": "This computer didn’t save the change. Try again."
     }
   },
   "common": {
@@ -443,7 +455,9 @@
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
-      "doneReordering": "Done reordering"
+      "doneReordering": "Done reordering",
+      "themeHeading": "Theme on your computers",
+      "themeFooter": "Each computer’s terminal theme applies on every device that shows its terminals."
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
