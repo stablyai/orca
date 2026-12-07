@@ -115,7 +115,9 @@ function AttachmentButton({
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
-  const uploadProgress = uploadProgressPercent(useNativeChatStagedUploadState(path))
+  const uploadState = useNativeChatStagedUploadState(path)
+  const uploadProgress = uploadProgressPercent(uploadState)
+  const uploadFailed = uploadState?.status === 'failed'
   const name = chatTextAttachmentName(
     path,
     t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
@@ -152,11 +154,13 @@ function AttachmentButton({
         name={name}
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={
-          uploadProgress !== undefined
-            ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-            : nativeChatFileType(path)
+          uploadFailed
+            ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
+            : uploadProgress !== undefined
+              ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
+              : nativeChatFileType(path)
         }
-        progress={uploadProgress}
+        uploadState={uploadState}
         action={
           canOpen
             ? {

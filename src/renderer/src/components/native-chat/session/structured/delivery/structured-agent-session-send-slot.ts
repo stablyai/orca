@@ -10,7 +10,9 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
+  structuredAgentSessionHasUploadWaitingSend,
   structuredAgentSessionSendOut,
+  structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
@@ -43,6 +45,8 @@ export type StructuredAgentSessionSendInput = {
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
   replyCustody?: () => number | null
+  /** Initial upload wait state when the send queues behind staged uploads. */
+  uploadState?: 'uploading' | 'failed'
   now?: number
 }
 
@@ -61,11 +65,18 @@ export type StructuredAgentSessionSendRequest = Pick<
   alternate?: true
 }
 
-/** Reserve the chat’s single unanswered-send slot; return null while occupied. */
+/** Reserve a send slot; allow sends queued behind staged uploads while keeping ordinary sends serialized. */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendOut(input.sessionId)) {
+  if (structuredAgentSessionSendsHeld(input.sessionId)) {
+    return null
+  }
+  const queuesBehindUpload =
+    input.uploadState !== undefined ||
+    input.prepareAttachments !== undefined ||
+    structuredAgentSessionHasUploadWaitingSend(input.sessionId)
+  if (!queuesBehindUpload && structuredAgentSessionSendOut(input.sessionId)) {
     return null
   }
   const attachments = input.attachments ?? []
@@ -89,6 +100,7 @@ export function takeStructuredAgentSessionSendSlot(
     ...(attachments.some((attachment) => attachment.connectionId)
       ? { imageConnectionIds: attachments.map((attachment) => attachment.connectionId ?? null) }
       : {}),
+    ...(input.uploadState ? { uploadState: input.uploadState } : {}),
     phase: 'sending',
     issued: false
   }
