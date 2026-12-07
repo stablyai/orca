@@ -285,11 +285,10 @@ it('reads fresh when saved evidence does not restore in time, and ignores it whe
   const { repo, worktree } = createRepoWithWorktree()
   const directory = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-evidence-')))
   tempDirs.push(directory)
-  const refs: WorkspaceCleanupRefGitEvidence = { unpushed: 'unpushed-commits' }
-  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
-  const readRow = async (pass: WorkspaceCleanupGitEvidencePass): Promise<void> => {
-    await pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo)).read(worktree, null, parts)
-  }
+  let refs: WorkspaceCleanupRefGitEvidence = { unpushed: 'unpushed-commits' }
+  const parts = { readLocal: async () => local, readRefs: async () => refs }
+  const readRow = async (pass: WorkspaceCleanupGitEvidencePass): Promise<unknown> =>
+    pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo)).read(worktree, null, parts)
   const earlier = await new WorkspaceCleanupGitEvidenceReuse(directory).beginPass({
     reuse: true,
     now: NOW
@@ -297,12 +296,13 @@ it('reads fresh when saved evidence does not restore in time, and ignores it whe
   await readRow(earlier)
   earlier.commit([worktree.id])
   await readWorkspaceCleanupGitEvidenceSnapshot(directory)
+  // Git now answers differently from the saved row, so a returned row shows which one was used.
+  refs = { unpushed: 'unknown-base' }
 
   hungStat.path = join(directory, 'orca-workspace-cleanup-git-evidence.json')
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  // A fresh pass never waits on the file.
+  // A fresh pass never waits on the file: with no timer advanced, a wait would hang here.
   await new WorkspaceCleanupGitEvidenceReuse(directory).beginPass({ reuse: false, now: NOW })
-  expect(hungStat.calls).toBe(0)
 
   const abort = new AbortController()
   const stopped = new WorkspaceCleanupGitEvidenceReuse(directory, abort.signal)
@@ -311,12 +311,10 @@ it('reads fresh when saved evidence does not restore in time, and ignores it whe
   await expect(cancelled).rejects.toBeInstanceOf(WorkspaceCleanupScanCancelledError)
 
   const memo = new WorkspaceCleanupGitEvidenceReuse(directory)
-
   const waiting = memo.beginPass({ reuse: true, now: NOW })
   await vi.advanceTimersByTimeAsync(8_000)
   const pass = await waiting
-  await readRow(pass)
-  expect(parts.readLocal).toHaveBeenCalledTimes(2)
+  expect(await readRow(pass)).toEqual({ local, refs })
   pass.commit([])
 
   // The saved row answers after the fallback; it must not come back as reusable evidence.
@@ -325,7 +323,5 @@ it('reads fresh when saved evidence does not restore in time, and ignores it whe
     answer()
   }
   await readWorkspaceCleanupGitEvidenceSnapshot(directory)
-  await readRow(await memo.beginPass({ reuse: true, now: NOW }))
-  expect(parts.readLocal).toHaveBeenCalledTimes(3)
-  expect(hungStat.calls).toBe(1)
+  expect(await readRow(await memo.beginPass({ reuse: true, now: NOW }))).toEqual({ local, refs })
 })

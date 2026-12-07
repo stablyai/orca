@@ -3,7 +3,7 @@ import {
   readSidecarSnapshot,
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
-  writeSidecarSnapshot
+  writeSidecarSnapshotText
 } from '../../filesystem/sidecar-snapshot-file'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
@@ -231,9 +231,26 @@ export async function writeWorkspaceCleanupGitEvidenceSnapshot(
 ): Promise<void> {
   const file = sidecarSnapshotFile(directory, SNAPSHOT_FILE_NAME)
   await withSidecarSnapshotQueue(file, () =>
-    writeSidecarSnapshot(file, {
-      version: SNAPSHOT_VERSION,
-      entries: [...entries].slice(0, MAX_GIT_EVIDENCE_ENTRIES)
-    })
+    writeSidecarSnapshotText(file, serializeSnapshot(entries))
   )
+}
+
+/** Stays under the reader's byte cap: sample paths are unbounded, and an oversized file restores nothing. */
+function serializeSnapshot(entries: ReadonlyMap<string, WorkspaceCleanupGitEvidenceEntry>): string {
+  const head = `{"version":${SNAPSHOT_VERSION},"entries":[`
+  const rows: string[] = []
+  let bytes = Buffer.byteLength(head) + 2
+  for (const pair of entries) {
+    if (rows.length === MAX_GIT_EVIDENCE_ENTRIES) {
+      break
+    }
+    const row = JSON.stringify(pair)
+    const rowBytes = Buffer.byteLength(row) + 1
+    // A skipped row is only read fresh next time.
+    if (bytes + rowBytes <= MAX_SNAPSHOT_BYTES) {
+      bytes += rowBytes
+      rows.push(row)
+    }
+  }
+  return `${head}${rows.join(',')}]}`
 }

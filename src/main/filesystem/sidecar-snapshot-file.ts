@@ -41,6 +41,11 @@ export async function readSidecarSnapshot(file: string): Promise<unknown> {
 }
 
 export async function writeSidecarSnapshot(file: string, payload: unknown): Promise<void> {
+  await writeSidecarSnapshotText(file, JSON.stringify(payload))
+}
+
+/** For callers that already serialized the snapshot, e.g. to bound its size. */
+export async function writeSidecarSnapshotText(file: string, text: string): Promise<void> {
   let cleanup = staleTempCleanups.get(file)
   if (!cleanup) {
     cleanup = removeStaleDurableWriteTempFiles(file, { minimumAgeMs: STALE_TEMP_AGE_MS })
@@ -52,5 +57,5 @@ export async function writeSidecarSnapshot(file: string, payload: unknown): Prom
     })
   }
   await cleanup
-  await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify(payload))
+  await writeFileDurable(durableWriteTempPath(file), file, text)
 }
