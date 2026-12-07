@@ -14,9 +14,10 @@ import {
 export function useShellNativeVerbs(
   hostId: string,
   sessionId: string | null,
-  readWorkspaceKey: (key: string) => Promise<unknown>
+  readWorkspaceKey: (key: string) => Promise<unknown>,
+  canSkipMedia: boolean
 ): (verb: BridgeNativeVerb, params: unknown) => Promise<unknown> {
-  const serveDeviceVerb = useNativeDeviceVerbs(sessionId, hostId)
+  const serveDeviceVerb = useNativeDeviceVerbs(sessionId, hostId, canSkipMedia)
   const serveHostFile = useNativeHostFileVerbs(hostId, sessionId)
   const serveImageAction = useNativeImageActions(sessionId)
   // Read the shell's storage for this host.

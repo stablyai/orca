@@ -1,6 +1,7 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
 import {
   keptProviderRelayAttachable,
+  providerRelayAgentOpensEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 import { carriedFor, reattachedChildren, relayOf, track } from './provider-relay-attached-agents'
@@ -33,7 +34,7 @@ export async function attachSharedProviderRelay(
 ): Promise<RelayedProviderProcess> {
   const { channel, info } = relay
   if (
-    !keptProviderRelayAttachable(info, relay.reportsOutputEnded) ||
+    !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) ||
     !(await connectedRelayClient(channel.client))
   ) {
     throw new KeptProviderRelayUnreachableError(launch.chatKey)
@@ -46,7 +47,10 @@ export async function attachSharedProviderRelay(
       notFound: error instanceof Error && error.message === 'Relay not found'
     })
   )
-  if (!settled.attach || settled.attach.exit !== null) {
+  if (
+    !settled.attach ||
+    (settled.attach.exit !== null && !providerRelayAgentOpensEnded(info.agent))
+  ) {
     channel.release(info.relayId)
     if (settled.attach) {
       await channel.detach(info.relayId).catch(() => {})

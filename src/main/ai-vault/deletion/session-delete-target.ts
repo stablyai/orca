@@ -6,7 +6,8 @@ import {
   type AiVaultFileDeletableAgent,
   type AiVaultSessionDeleteRejectionCode,
   type AiVaultSessionDeleteRemoval,
-  type AiVaultSessionDeleteValidationResult
+  type AiVaultSessionDeleteValidationResult,
+  type AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -26,8 +27,10 @@ import {
 } from '../discovery/session-scanner-agent-sources'
 import { isDiscoverableSessionFile } from '../discovery/session-file-discovery'
 import {
+  ANTIGRAVITY_CHUNK_KINDS,
   antigravityConversationDirFromTranscriptPath,
-  antigravityConversationIdFromTranscriptPath
+  antigravityConversationIdFromTranscriptPath,
+  antigravitySiblingTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { subagentTranscriptsDirFor } from '../scanners/claude/session-scanner-subagent-transcripts'
 import type { AiVaultScanOptions } from '../session-scanner-types'
@@ -113,7 +116,13 @@ export function validateAiVaultSessionDeleteTarget(
     if (!plan.allowed) {
       return rejected(agent, plan.reason)
     }
-    return { allowed: true, agent, resolvedPath, removals: plan.removals, witness: plan.witness }
+    return {
+      allowed: true,
+      agent,
+      resolvedPath,
+      removals: plan.removals,
+      witnesses: plan.witnesses
+    }
   }
 
   const removals = sessionDeleteRemovals({ agent, resolvedPath, matchedRoot, roots })
@@ -170,7 +179,7 @@ function antigravityDeletePlan(
   | {
       allowed: true
       removals: readonly AiVaultSessionDeleteRemoval[]
-      witness: AiVaultSessionDeleteRemoval
+      witnesses: readonly AiVaultSessionDeleteWitness[]
     }
   | { allowed: false; reason: AiVaultSessionDeleteRejectionCode } {
   const conversationId = antigravityConversationIdFromTranscriptPath(resolvedPath)
@@ -206,10 +215,28 @@ function antigravityDeletePlan(
           roots: [agyHome]
         }))
       : []
+  const logsDir = join(conversationDir, '.system_generated', 'logs')
+  const sibling = antigravitySiblingTranscriptPath(resolvedPath)
+  const fileWitnessPaths = [
+    ...new Set([
+      resolvedPath,
+      ...(sibling ? [sibling] : []),
+      join(logsDir, 'transcript_full.jsonl'),
+      join(logsDir, 'transcript.jsonl')
+    ])
+  ]
+  const witnesses: AiVaultSessionDeleteWitness[] = [
+    ...fileWitnessPaths.map((path) => ({ path, kind: 'file' as const, roots: [conversationDir] })),
+    ...ANTIGRAVITY_CHUNK_KINDS.map((chunkKind) => ({
+      path: join(logsDir, 'chunks', chunkKind),
+      kind: 'chunk-directory' as const,
+      roots: [conversationDir]
+    }))
+  ]
   return {
     allowed: true,
     removals: [...companions, { path: conversationDir, kind: 'directory', roots: [matchedRoot] }],
-    witness: { path: resolvedPath, kind: 'file', roots: [conversationDir] }
+    witnesses
   }
 }
 

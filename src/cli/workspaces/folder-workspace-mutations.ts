@@ -11,7 +11,8 @@ import {
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  type ArchiveHookOverride
+  type ArchiveHookOverride,
+  type ArchiveHookSkipped
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import {
   folderIdOfSelector,
@@ -181,6 +182,7 @@ async function removeFolderWorkspace(
   const removal = await client.call<{
     deleted: boolean
     archiveHookOverride?: ArchiveHookOverride
+    archiveHookSkipped?: ArchiveHookSkipped
   }>(
     'folderWorkspace.delete',
     {
@@ -199,6 +201,9 @@ async function removeFolderWorkspace(
       removed: true,
       ...(removal.result.archiveHookOverride
         ? { archiveHookOverride: removal.result.archiveHookOverride }
+        : {}),
+      ...(removal.result.archiveHookSkipped
+        ? { archiveHookSkipped: removal.result.archiveHookSkipped }
         : {})
     }
   }
