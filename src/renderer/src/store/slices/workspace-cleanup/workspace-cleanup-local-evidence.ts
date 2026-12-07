@@ -68,7 +68,12 @@ export function getInitialWorkspaceCleanupGitDeferrals(state: AppState): string[
     ids.add(worktreeId)
   }
   for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    if (tabs.some((tab) => (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0 || Boolean(tab.ptyId))) {
+    if (
+      tabs.some((tab) => {
+        const livePtyIds = state.ptyIdsByTabId[tab.id]
+        return livePtyIds === undefined ? Boolean(tab.ptyId) : livePtyIds.length > 0
+      })
+    ) {
       ids.add(worktreeId)
     }
   }

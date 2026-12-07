@@ -233,6 +233,15 @@ describe('remote-host workspace cleanup invariants', () => {
     )
     expect(ambLoc.blockers).toContain('active-workspace')
     expect(ambRem.blockers).toContain('active-workspace')
+
+    // Slept remote tab retains tab.ptyId for host ownership while clearing ptyIdsByTabId to [].
+    store.setState({ ptyIdsByTabId: { 't-local': ['pty-l'], 't-rem': [] } })
+    const [, sleptRem] = await enrichWorkspaceCleanupCandidates(
+      [localCandidate, remoteCandidate],
+      store.getState()
+    )
+    expect(sleptRem.localContext.terminalTabCount).toBe(1)
+    expect(sleptRem.blockers).not.toContain('terminal-liveness-unknown')
   })
 
   it('retains unstamped surfaces and client-rendered browser tabs on sole non-local hosts', async () => {

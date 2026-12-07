@@ -144,6 +144,9 @@ function getWorkspaceCleanupLocalStateSignature(
     hasDraft: state.editorDrafts[file.id] !== undefined
   }))
   const ptyIdsByTabId = Object.fromEntries(localContext.tabs.map((tab) => [tab.id, tab.ptyIds]))
+  const rawPtyCountByTabId = Object.fromEntries(
+    tabIds.map((tabId) => [tabId, state.ptyIdsByTabId[tabId]?.length ?? 0])
+  )
   const runtimePaneTitlesByTabId = Object.fromEntries(
     tabIds.map((tabId) => [tabId, state.runtimePaneTitlesByTabId[tabId] ?? {}])
   )
@@ -160,6 +163,7 @@ function getWorkspaceCleanupLocalStateSignature(
     hostId: localContext.hostId,
     tabs: localContext.tabs.map((tab) => ({ id: tab.id, title: tab.title })),
     ptyIdsByTabId,
+    rawPtyCountByTabId,
     runtimePaneTitlesByTabId,
     terminalLayoutsByTabId,
     openFiles,

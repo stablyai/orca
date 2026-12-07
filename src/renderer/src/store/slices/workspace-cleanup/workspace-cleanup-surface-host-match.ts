@@ -73,11 +73,16 @@ export function matchTerminalTabToCandidate(
   matchesHost: HostMatchFn,
   context: HostScopeContext
 ): HostScopedCleanupTerminalTab | null {
-  const livePtyIds = new Set<string>(state.ptyIdsByTabId?.[tab.id] ?? [])
-  if (tab.ptyId) {
+  const explicitLivePtyIds = state.ptyIdsByTabId?.[tab.id]
+  const livePtyIds = new Set<string>(explicitLivePtyIds ?? [])
+  // Workspace sleep with keepIdentifiers retains tab.ptyId while clearing ptyIdsByTabId[tab.id] to [].
+  if (explicitLivePtyIds === undefined && tab.ptyId) {
     livePtyIds.add(tab.ptyId)
   }
   const evidencePtyIds = new Set<string>(livePtyIds)
+  if (tab.ptyId) {
+    evidencePtyIds.add(tab.ptyId)
+  }
   const ptyIdsByLeafId = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId
   if (ptyIdsByLeafId) {
     for (const ptyId of Object.values(ptyIdsByLeafId)) {
