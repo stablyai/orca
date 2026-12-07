@@ -38,6 +38,26 @@ export type LocalRuntimeRequest = {
   recover: (error: unknown, runtimeId: string | null) => unknown
 }
 
+const METADATA_CACHE_TTL_MS = 1_000
+const metadataCache = new Map<string, { metadata: RuntimeMetadata; expiresAt: number }>()
+
+function readCachedMetadata(userDataPath: string, bypassCache: boolean): RuntimeMetadata {
+  const now = Date.now()
+  if (!bypassCache) {
+    const cached = metadataCache.get(userDataPath)
+    if (cached && cached.expiresAt > now) {
+      return cached.metadata
+    }
+  }
+  const metadata = readMetadata(userDataPath)
+  metadataCache.set(userDataPath, { metadata, expiresAt: now + METADATA_CACHE_TTL_MS })
+  return metadata
+}
+
+function invalidateMetadataCache(userDataPath: string): void {
+  metadataCache.delete(userDataPath)
+}
+
 /** Sends to the local runtime, waiting out an announced restart while nothing has been sent. */
 export async function sendLocalRuntimeRequest<TResult>(
   request: LocalRuntimeRequest
@@ -50,11 +70,17 @@ export async function sendLocalRuntimeRequest<TResult>(
       ? runtimeRestartingError(restartWait.restart)
       : error
   let graphPollMs = RUNTIME_GRAPH_READY_FIRST_POLL_MS
+  let bypassMetadataCache = false
   for (;;) {
     let metadata: RuntimeMetadata
     try {
-      metadata = readMetadata(request.userDataPath)
+      metadata = readCachedMetadata(
+        request.userDataPath,
+        bypassMetadataCache || Boolean(restartWait.restart)
+      )
     } catch (error) {
+      invalidateMetadataCache(request.userDataPath)
+      bypassMetadataCache = true
       if (await retryDuringRestart(error)) {
         continue
       }
@@ -74,6 +100,8 @@ export async function sendLocalRuntimeRequest<TResult>(
       // Refusal precedes sending, so there is no request to recover.
       expectedRuntimeSource = await request.fence.check(metadata, request.method)
     } catch (error) {
+      invalidateMetadataCache(request.userDataPath)
+      bypassMetadataCache = true
       // The fence probe is a read-only status call, so retrying it is always safe.
       if (await retryDuringRestart(error)) {
         continue
@@ -117,6 +145,8 @@ export async function sendLocalRuntimeRequest<TResult>(
       }
       return { metadata, response }
     } catch (error) {
+      invalidateMetadataCache(request.userDataPath)
+      bypassMetadataCache = true
       // Only a refused connect proves nothing was sent; a dropped request may have applied.
       if (isConnectFailureCode(socketErrorCode)) {
         if (await retryDuringRestart(error)) {
