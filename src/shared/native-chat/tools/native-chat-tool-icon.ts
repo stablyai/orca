@@ -59,6 +59,9 @@ export const NATIVE_CHAT_TOOL_ICON_NAMES: Record<NativeChatToolCategory, NativeC
 const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Codex's classified shell rows.
   ['read', 'read'],
+  // Antigravity's file reads; Qwen Code and Grok also name theirs read_file.
+  ['read_file', 'read'],
+  ['view_file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
   // Rollout shell names classify glyphs here; the activity set separately controls live-row wording.

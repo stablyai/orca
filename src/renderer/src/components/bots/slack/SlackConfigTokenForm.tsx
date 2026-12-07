@@ -124,7 +124,7 @@ export function SlackConfigTokenForm({
       onBeforeOpen={(destination, opening, cancel) => {
         reads.current++
         awaitingCopy.current = destination === 'regular' ? opening : null
-        if (destination === 'local' && !browser.bot.hostId.startsWith('runtime:')) {
+        if (destination === 'local') {
           return browser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}

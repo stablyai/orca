@@ -143,6 +143,8 @@ export type AcpDialectNotification =
         AcpTurnEnding,
         'stopReason' | 'failureDetail' | 'failureFrame' | 'usageLimit' | 'notSignedIn'
       >
+      /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
+      provisionalFailure?: true
       usage?: AgentSessionContextUsage
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
@@ -325,9 +327,12 @@ export type AcpDialect = {
   chatModelIds?: ReadonlyMap<string, string>
   /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
   chatModelSplitsVariant?: true
-  /** Resolves a CLI model id the chat server does not list to a listed model plus its effort,
-   *  thinking and Fast; null if none. */
-  unlistedChatModel?(value: string, listed: readonly string[]): AcpListedChatModel | null
+  /** Resolves a CLI model id or name the chat server does not list to a listed model plus its
+   *  effort, thinking and Fast; null if none. */
+  unlistedChatModel?(
+    value: string,
+    listed: readonly { id: string; label: string }[]
+  ): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */

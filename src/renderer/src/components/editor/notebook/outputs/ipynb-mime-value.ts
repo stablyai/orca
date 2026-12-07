@@ -1,5 +1,55 @@
 import type { IpynbOutputItem } from '../document/ipynb-parse'
 
+// Why: indentation repeats on every nested line, so deep nesting grows pretty JSON quadratically.
+const MAX_PRETTY_JSON_INDENT_CHARS = 2 * 1024 * 1024
+
+/** nbformat stores these mimes as JSON values; every other mime holds (multiline) text. */
+function isIpynbJsonMime(mime: string): boolean {
+  return /^application\/(.*\+)?json$/.test(mime)
+}
+
+function prettyJsonIndentFits(value: unknown[]): boolean {
+  let added = 0
+  // Why: a work list, not recursion, so untrusted deep nesting cannot overflow the stack.
+  const pending: [object, number][] = [[value, 1]]
+  for (
+    let next = pending.pop();
+    next && added <= MAX_PRETTY_JSON_INDENT_CHARS;
+    next = pending.pop()
+  ) {
+    const [item, depth] = next
+    const children = Array.isArray(item) ? item : Object.values(item)
+    // Each child, and the closing bracket, starts a new indented line; object keys add a space after the colon.
+    added += (children.length + 1) * (1 + 2 * depth) + (Array.isArray(item) ? 0 : children.length)
+    for (const child of children) {
+      if (typeof child === 'object' && child !== null) {
+        pending.push([child, depth + 1])
+      }
+    }
+  }
+  return added <= MAX_PRETTY_JSON_INDENT_CHARS
+}
+
+function ipynbJsonText(value: unknown): string {
+  // Why: a string JSON value (e.g. a loader script) is shown as its text, not an escaped JSON literal.
+  if (typeof value === 'string') {
+    return value
+  }
+  try {
+    // Why: only arrays are sized; walking a large object costs about as much as stringifying it.
+    const indent = Array.isArray(value) && !prettyJsonIndentFits(value) ? undefined : 2
+    return JSON.stringify(value, null, indent)
+  } catch {
+    // Why: notebook JSON is untrusted; a value nested past the serializer's stack throws RangeError.
+    return ''
+  }
+}
+
+/** Takes the value, not the item, so compiler memoization survives live output rebuilding items. */
+export function ipynbOutputItemText(mime: string, value: unknown): string {
+  return isIpynbJsonMime(mime) ? ipynbJsonText(value) : ipynbMimeValueText(value)
+}
+
 /** A mime bundle value as text; nbformat joins multiline strings with no separator. */
 export function ipynbMimeValueText(value: unknown): string {
   if (Array.isArray(value)) {

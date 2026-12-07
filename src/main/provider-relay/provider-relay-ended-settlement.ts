@@ -70,7 +70,8 @@ export async function settleEndedKeptProviderRelay(
   const { channel, info } = relay
   const endedSince = options.endedSince === true
   const endedUnattachable =
-    (info.exit !== null && !keptProviderRelayAttachable(info, relay.reportsOutputEnded)) ||
+    (info.exit !== null &&
+      !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance)) ||
     endedSince
   const instance = relay.daemonInstance ?? null
   const onSameStart = (): boolean => instance !== null && channel.daemonInstance === instance
@@ -130,7 +131,7 @@ export async function settleListedEndedProviderRelay(chatKey: string): Promise<v
   if (
     !relay ||
     relay.info.exit === null ||
-    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded)
+    keptProviderRelayAttachable(relay.info, relay.reportsOutputEnded, relay.daemonInstance)
   ) {
     return
   }

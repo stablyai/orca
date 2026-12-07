@@ -102,7 +102,7 @@ export function UsageRosterRowSummary({
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
       {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
+        <span className="max-w-24 truncate text-[11px] text-muted-foreground" title={poolLabel}>
           {poolLabel}
         </span>
       ) : null}

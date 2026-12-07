@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   formatRateLimitWindowChipLabel,
@@ -16,6 +17,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import {
   getUsageWindowSections,
+  hasUsageData,
   WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './usage-window-sections'
@@ -60,7 +62,7 @@ export type WeeklyUsageSection = UsageSection & { scoped?: true }
 export function getPreferredWeeklySection(
   p: ProviderRateLimits | null,
   preferWeekly: boolean,
-  t: Translate
+  t: Translate = translate
 ): WeeklyUsageSection | null {
   if (!preferWeekly || !p || p.status === 'idle' || p.status === 'unavailable') {
     return null
@@ -111,6 +113,29 @@ export function getPreferredWeeklySection(
     }
   }
   return null
+}
+
+function providerRosterSortRank(p: ProviderRateLimits, preferWeekly: boolean): number {
+  const weekly = getPreferredWeeklySection(p, preferWeekly)
+  const maxUsed = weekly ? clampUsedPercent(weekly.window.usedPercent) : providerPrimaryMaxUsed(p)
+  if (maxUsed >= 0) {
+    return maxUsed
+  }
+  if (hasUsageData(p)) {
+    return -1
+  }
+  return p.usageMetadata?.ownerNotSetUp ? -3 : -2
+}
+
+/** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
+export function sortUsageRosterProviders(
+  providers: readonly ProviderRateLimits[],
+  preferWeekly = false
+): ProviderRateLimits[] {
+  const ranks = new Map(
+    providers.map((provider) => [provider, providerRosterSortRank(provider, preferWeekly)])
+  )
+  return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
 export type ShortUsageLabelContext = {
