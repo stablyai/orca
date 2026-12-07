@@ -28,6 +28,7 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { normalizePrWatchSettings } from '../../../../shared/settings/pr-watch-settings'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
@@ -149,6 +150,7 @@ export class RuntimeClientSettingsController {
       nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
       // Resolved, so a phone can tell a reported value from an older host's absence.
       nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      prWatch: normalizePrWatchSettings(settings.prWatch, settings.nativeChatCiResultLines),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour

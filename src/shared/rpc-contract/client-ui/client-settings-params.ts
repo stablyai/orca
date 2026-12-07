@@ -17,6 +17,7 @@ import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-clean
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { PR_WATCH_MODES } from '../../settings/pr-watch-settings'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -165,6 +166,24 @@ export const SettingsUpdate = lazyZodSchema(() =>
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
+      prWatch: z
+        .object({
+          mode: z.enum(PR_WATCH_MODES).optional(),
+          events: z
+            .object({
+              ciFailed: z.boolean().optional(),
+              ciPassed: z.boolean().optional(),
+              conflicts: z.boolean().optional(),
+              humanComments: z.boolean().optional(),
+              reviewBotComments: z.boolean().optional(),
+              mergedOrClosed: z.boolean().optional()
+            })
+            .strict()
+            .optional(),
+          upgradeTipDismissed: z.boolean().optional()
+        })
+        .strict()
+        .optional(),
       antigravityChatNaming: z.boolean().optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),

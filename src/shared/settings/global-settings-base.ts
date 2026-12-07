@@ -49,6 +49,7 @@ import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
 import type { WslDriveLegacyGitSetting } from '../remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { PrWatchGlobalSettings } from './pr-watch-settings'
 
 type DesktopWindowSettings = {
   /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
@@ -109,7 +110,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
-  WslDriveLegacyGitSetting & {
+  WslDriveLegacyGitSetting &
+  PrWatchGlobalSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     experimentalRustTerminalHost?: boolean

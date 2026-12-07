@@ -51,17 +51,28 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
       },
       ciResultLines: {
         targetSectionId: NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI result lines'),
+        title: translate('settings.prWatch.title', 'PR & CI updates'),
         description: translate(
-          'components.settings.nativeChat.ciResultLinesCopy',
-          'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          'settings.prWatch.wakeDesc',
+          'Shows CI result lines in chat and wakes the owning agent on PR updates, with built-in loop caps.'
         ),
         keywords: [
           ...translateSearchKeyword(
             'components.settings.nativeChat.ciResultLinesSearchChecks',
             'checks'
           ),
-          ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR')
+          ...translateSearchKeyword('components.settings.nativeChat.ciResultLinesSearchPr', 'PR'),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.ciResultLinesTitle',
+            'CI result lines'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.nativeChat.ciResultLinesCopy',
+            'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          ),
+          ...translateSearchKeyword('settings.prWatch.kwWake', 'wake'),
+          ...translateSearchKeyword('settings.prWatch.kwConflicts', 'conflicts'),
+          ...translateSearchKeyword('settings.prWatch.kwReviewBots', 'review bots')
         ]
       }
     }) satisfies Record<string, SettingsSearchEntry>

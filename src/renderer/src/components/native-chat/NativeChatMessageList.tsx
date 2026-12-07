@@ -51,6 +51,11 @@ import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-fi
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
 import { NativeChatPullRequestChangeContext } from './tools/pull-requests/NativeChatOpenedPullRequestCard'
+import {
+  latestPullRequestEventMessageId,
+  NativeChatPrEventTipTargetContext
+} from './messages/notices/NativeChatPullRequestEventLine'
+import { shouldShowPrWatchUpgradeTip } from '../../../../shared/settings/pr-watch-settings'
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
@@ -126,6 +131,12 @@ export function NativeChatMessageList({
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
+  const showPrWatchUpgradeTip = useAppStore((state) => shouldShowPrWatchUpgradeTip(state.settings))
+  const tipRows = structureMessages ?? rows
+  const latestPrEventTipId = useMemo(
+    () => (showPrWatchUpgradeTip ? latestPullRequestEventMessageId(tipRows) : null),
+    [showPrWatchUpgradeTip, tipRows]
+  )
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
@@ -359,17 +370,19 @@ export function NativeChatMessageList({
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
                   {scope.lead}
-                  <NativeChatTranscriptItems
-                    transcriptKey={transcriptKey}
-                    navigationRequest={navigationRequest}
-                    slots={slots}
-                    timedRows={timedRows}
-                    loadedMessageIds={loadedMessageIds}
-                    context={rowContext}
-                    window={transcriptWindow}
-                    isFollowingEnd={transcriptScroll.isFollowingEnd}
-                    newRowsMarker={newRows.marker}
-                  />
+                  <NativeChatPrEventTipTargetContext value={latestPrEventTipId}>
+                    <NativeChatTranscriptItems
+                      transcriptKey={transcriptKey}
+                      navigationRequest={navigationRequest}
+                      slots={slots}
+                      timedRows={timedRows}
+                      loadedMessageIds={loadedMessageIds}
+                      context={rowContext}
+                      window={transcriptWindow}
+                      isFollowingEnd={transcriptScroll.isFollowingEnd}
+                      newRowsMarker={newRows.marker}
+                    />
+                  </NativeChatPrEventTipTargetContext>
                   {liveLine ? (
                     <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
                   ) : tailRow === 'awaiting-input' ? (

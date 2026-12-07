@@ -2898,6 +2898,33 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "prWatch": {
+      "stoppedWaking": "Orca won't wake agents on PR updates anymore",
+      "stopWaking": "Stop waking agents on PR updates",
+      "tip": "PR & CI updates now wake the owning agent when checks fail, finish, or reviews arrive.",
+      "tipOff": "Turn off",
+      "tipOk": "Got it",
+      "wakeDesc": "Shows CI result lines in chat and wakes the owning agent on PR updates, with built-in loop caps.",
+      "showDesc": "Shows passive CI result lines in chat without waking agents.",
+      "offDesc": "Hides CI result lines and stops automatic PR wakes.",
+      "ciFailed": "CI failures",
+      "ciFailedDesc": "Wake when checks fail on a pull request.",
+      "ciPassed": "CI passing",
+      "ciPassedDesc": "Wake once when all checks finish passing.",
+      "human": "Human reviews & comments",
+      "humanDesc": "Wake on teammate reviews and comments.",
+      "conflicts": "Merge conflicts",
+      "conflictsDesc": "Wake when a pull request conflicts with its base branch.",
+      "bots": "Automated review bots",
+      "botsDesc": "Wake on comments and reviews from GitHub bot accounts.",
+      "wake": "Wake agent",
+      "show": "Show only",
+      "off": "Off",
+      "title": "PR & CI updates",
+      "kwWake": "wake",
+      "kwConflicts": "conflicts",
+      "kwReviewBots": "review bots"
     }
   },
   "menu": {

@@ -73,8 +73,18 @@ export function nativeChatShowsTurnDiffSummary(
 
 /** Only explicit OFF hides CI result lines; the host keeps recording them either way. */
 export function nativeChatShowsCiResultLines(
-  settings: { readonly nativeChatCiResultLines?: unknown } | null | undefined
+  settings:
+    | {
+        readonly nativeChatCiResultLines?: unknown
+        readonly prWatch?: { readonly mode?: unknown }
+      }
+    | null
+    | undefined
 ): boolean {
+  const mode = settings?.prWatch?.mode
+  if (mode === 'wake' || mode === 'show' || mode === 'off') {
+    return mode !== 'off'
+  }
   return settings?.nativeChatCiResultLines !== false
 }
 

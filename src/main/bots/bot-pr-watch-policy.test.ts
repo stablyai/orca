@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
+import { defaultPrWatchSettings } from '../../shared/settings/pr-watch-settings'
 import { evaluateBotPrWatchEvent, preDraftRejection } from './bot-pr-watch-policy'
 import {
   buildBotPrWatchTriggers,
@@ -456,5 +457,80 @@ describe('bot-pr-watch policy and trigger routing', () => {
     expect(normalizePrWatchSubject('https://github.com/Acme/App/pull/99/changes')).toBe(
       'acme/app#99'
     )
+  })
+
+  it('enforces 3-mode prWatch settings and per-event toggles while keeping terminal tombstones', () => {
+    const showSettings = { prWatch: { ...defaultPrWatchSettings(), mode: 'show' as const } }
+    expect(
+      preDraftRejection({
+        watch: watch(),
+        event: { event: 'ci_failed', occurredAt: NOW },
+        settings: showSettings,
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'mode_not_wake' })
+    expect(
+      preDraftRejection({
+        watch: watch(),
+        event: { event: 'pr_merged', occurredAt: NOW },
+        settings: showSettings,
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'mode_not_wake', markTerminal: 'merged' })
+    // pr_pushed while in show mode still clears awaitingPush so a later human push after wake resumes pauses with human_takeover.
+    const botPushInShow = evaluateBotPrWatchEvent({
+      watch: watch({ awaitingPush: true, headSha: 'aaa111' }),
+      event: { event: 'pr_pushed', prHeadSha: 'bbb222', occurredAt: NOW },
+      prIsDraft: false,
+      settings: showSettings,
+      isSingleOwner: true,
+      now: NOW
+    })
+    expect(botPushInShow).toMatchObject({
+      kind: 'drop',
+      reason: 'bot_push_recorded',
+      patch: { headSha: 'bbb222', awaitingPush: false }
+    })
+
+    const customEvents = {
+      prWatch: {
+        mode: 'wake' as const,
+        events: {
+          ...defaultPrWatchSettings().events,
+          ciFailed: false,
+          humanComments: false,
+          reviewBotComments: true
+        }
+      }
+    }
+    expect(
+      preDraftRejection({
+        watch: watch(),
+        event: { event: 'ci_failed', occurredAt: NOW },
+        settings: customEvents,
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'event_disabled' })
+    expect(
+      preDraftRejection({
+        watch: watch(),
+        event: { event: 'comment', actor: 'teammate', occurredAt: NOW },
+        settings: customEvents,
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toEqual({ kind: 'drop', reason: 'event_disabled' })
+    expect(
+      preDraftRejection({
+        watch: watch(),
+        event: { event: 'review_comment', actor: 'coderabbitai[bot]', occurredAt: NOW },
+        settings: customEvents,
+        isSingleOwner: true,
+        now: NOW
+      })
+    ).toBeNull()
   })
 })
