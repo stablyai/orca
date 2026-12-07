@@ -35,6 +35,8 @@ export function resolveCreatedHostedReviewLink(
         worktree: { linkedAzureDevOpsPR: number },
         lookup: { linkedAzureDevOpsPR: number }
       }
+    case 'gitcode':
+      return { worktree: {}, lookup: {} }
     case 'gitea':
       return { worktree: { linkedGiteaPR: number }, lookup: { linkedGiteaPR: number } }
     case 'bitbucket':

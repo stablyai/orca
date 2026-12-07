@@ -13,6 +13,7 @@ export type WorkspaceReferenceQuery =
 
 // Keep existing saved-reference URL normalization separate from remote-host ownership.
 const PUBLIC_REFERENCE_HOSTS = new Set([
+  'gitcode.com',
   'github.com',
   'gitlab.com',
   'codeberg.org',
@@ -31,6 +32,7 @@ function referenceHostProvider(host: string): WorkspaceAttachment['provider'] | 
 
 const CASE_INSENSITIVE_PATH_PROVIDERS: ReadonlySet<WorkspaceAttachment['provider']> = new Set([
   'github',
+  'gitcode',
   'gitlab',
   'gitea'
 ])
@@ -89,6 +91,13 @@ function parseReferenceRoute(
   url: URL,
   providerHint?: WorkspaceAttachment['provider']
 ): WorkspaceAttachment {
+  if (url.hostname === 'gitcode.com') {
+    const pull = /^(\/[^/]+\/[^/]+)\/(?:merge_requests|pulls?)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+    if (!pull) {
+      throw new Error('Expected a GitCode pull request URL.')
+    }
+    return numberedReference(url, 'gitcode', 'pr', `${pull[1]}/merge_requests`, pull[2])
+  }
   const linear = parseLinearIssueUrlIntent(url.href)
   if (linear) {
     url.pathname = `/${linear.organizationUrlKey.toLowerCase()}/issue/${linear.identifier}`

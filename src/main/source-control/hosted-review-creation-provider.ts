@@ -75,6 +75,14 @@ export function reviewCopy(provider: HostedReviewProvider): {
   providerName: string
   authInstruction: string
 } {
+  if (provider === 'gitcode') {
+    return {
+      shortLabel: 'PR',
+      reviewLabel: 'pull request',
+      providerName: 'GitCode',
+      authInstruction: 'Run gc auth login'
+    }
+  }
   if (provider === 'gitlab') {
     return {
       shortLabel: 'MR',
@@ -121,6 +129,14 @@ export async function isProviderAuthenticated(
   executionHostId: ExecutionHostId,
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
+  if (provider === 'gitcode') {
+    return (await import('../gitcode/api-request'))
+      .gitCodeRequest('user', undefined, { repoPath, ...options })
+      .then(
+        () => true,
+        () => false
+      )
+  }
   if (provider === 'azure-devops') {
     return (
       await import('../azure-devops/pull-request-creation')

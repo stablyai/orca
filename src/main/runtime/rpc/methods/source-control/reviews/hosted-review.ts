@@ -1,13 +1,29 @@
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
+import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
 import {
+  GitCodeConnection,
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewForBranch
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
+  defineMethod({
+    name: 'gitcode.testConnection',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitCodeConnection,
+    handler: async ({ repoId }, { runtime }) => {
+      const repo = repoId ? runtime.listRepos().find((item) => item.id === repoId) : undefined
+      if (repoId && !repo) {
+        throw new Error('Repository unavailable on this host')
+      }
+      return (await import('../../../../../gitcode/connection-status')).gitCodeConnectionStatus(
+        repo
+      )
+    }
+  }),
   defineMethod({
     name: 'hostedReview.forBranch',
     permission: 'workspace',

@@ -3,7 +3,6 @@ import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
   HostedReviewCreationEligibility,
-  HostedReviewCreationEligibilityArgs,
   HostedReviewLookupOutcome
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
@@ -16,7 +15,10 @@ import {
 } from './forge-provider-detection'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
 import { getHostedReviewForBranch } from './hosted-review'
-import { blockedEligibilityToCreateResult } from './hosted-review-creation-blocking'
+import {
+  blockedEligibilityToCreateResult,
+  UNSUPPORTED_HOSTED_REVIEW_PROVIDER
+} from './hosted-review-creation-blocking'
 import {
   getCurrentBranchAndHead,
   getDefaultBaseRef,
@@ -25,7 +27,8 @@ import {
   hostedReviewExecutionContext,
   probeHostedReviewBaseRef,
   stripRefPrefix,
-  type HostedReviewBaseProbe
+  type HostedReviewBaseProbe,
+  type HostedReviewCreationEligibilityInput
 } from './hosted-review-creation-git-state'
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
@@ -33,16 +36,6 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-
-// Ignore legacy wire connectionId; only the resolved execution host authorizes routing.
-type HostedReviewCreationEligibilityInput = Omit<
-  HostedReviewCreationEligibilityArgs,
-  'connectionId'
-> & {
-  executionHostId: ExecutionHostId
-  // Create enforces submitted base; renderer preview may correct a local-only parent.
-  enforceBaseOnRemote?: boolean
-} & HostedReviewExecutionOptions
 
 async function prepareHostedReviewBase(
   repoPath: string,
@@ -145,8 +138,14 @@ export async function getHostedReviewCreationEligibility(
   const baseBranch = defaultBaseRef ? normalizeHostedReviewBaseRef(defaultBaseRef) : null
   let review: Awaited<ReturnType<typeof getHostedReviewForBranch>> = null
   // Preserve lookup uncertainty separately from authoritative absence.
+  let gitCodeAccessFailure: HostedReviewCreationEligibility['gitCodeAccessFailure']
+  let repositoryRoute: HostedReviewCreationEligibility['repositoryRoute']
   let lookupFailed = false
   try {
+    if (provider === 'gitcode') {
+      const { gitCodeRepositoryPair } = await import('../gitcode/provider')
+      repositoryRoute = (await gitCodeRepositoryPair(args)) ?? undefined
+    }
     review = await getHostedReviewForBranch({
       repoPath: args.repoPath,
       branch,
@@ -167,9 +166,16 @@ export async function getHostedReviewCreationEligibility(
   } catch (error) {
     // Record unavailable and continue eligibility; do not turn failed lookup into no review.
     lookupFailed = true
+    if (provider === 'gitcode') {
+      const diagnostics = await import('../gitcode/connection-status')
+      gitCodeAccessFailure = diagnostics.gitCodeAccessFailure(error)
+    }
     console.warn('Hosted review lookup failed; treating existing-review as unavailable:', error)
   }
 
+  if (review?.provider === 'gitcode' && (review.state === 'closed' || review.state === 'merged')) {
+    review = null
+  }
   const reviewLookupOutcome: HostedReviewLookupOutcome = review
     ? 'found'
     : lookupFailed
@@ -183,9 +189,15 @@ export async function getHostedReviewCreationEligibility(
           args
         ).catch(() => null)
       : null
+  const checks =
+    review?.provider === 'gitcode'
+      ? { status: review.status, mergeable: review.mergeable }
+      : undefined
   const baseResult = {
+    ...(repositoryRoute ? { repositoryRoute } : {}),
+    ...(gitCodeAccessFailure ? { gitCodeAccessFailure } : {}),
     provider,
-    review: review ? { number: review.number, url: review.url } : null,
+    review: review && { number: review.number, url: review.url, checks },
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
@@ -213,7 +225,8 @@ export async function getHostedReviewCreationEligibility(
       nextAction: null
     }
   }
-  if (baseBranch && branch === baseBranch) {
+  const sameRepo = !repositoryRoute || repositoryRoute.source === repositoryRoute.target
+  if (sameRepo && branch === baseBranch) {
     return { ...baseResult, canCreate: false, blockedReason: 'default_branch', nextAction: null }
   }
   if (args.hasUncommittedChanges) {
@@ -261,14 +274,6 @@ export async function getHostedReviewCreationEligibility(
     blockedReason: null,
     nextAction: null
   }
-}
-
-/** Consistent refusal for provider types this build cannot create. */
-export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
-  ok: false,
-  code: 'unsupported_provider',
-  error: 'Creating reviews for this provider is not supported yet.',
-  reason: 'provider_not_supported'
 }
 
 export async function createHostedReview(

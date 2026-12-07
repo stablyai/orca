@@ -31016,5 +31016,25 @@
     "removal": {
       "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
     }
+  },
+  "gitcode": {
+    "installCli": "請在此主機安裝 GitCode CLI（gc）。",
+    "loginCli": "請在此主機執行 gc auth login。",
+    "viaCli": "透過 gc CLI",
+    "cliKeyword": "gc auth login",
+    "test": "測試連線",
+    "readable": "可讀取儲存庫",
+    "selectRepo": "請選擇 GitCode 儲存庫",
+    "forbidden": "GitCode 已拒絕存取此儲存庫。",
+    "notFound": "儲存庫不存在，或目前帳號無權檢視。",
+    "unavailable": "無法連線至 GitCode",
+    "ciFailed": "CI 失敗",
+    "ciPassed": "CI 通過",
+    "ciPending": "CI 等待中或執行中",
+    "ciUnknown": "CI 狀態未知",
+    "conflicts": "有合併衝突",
+    "clean": "無合併衝突",
+    "conflictUnknown": "衝突狀態未知",
+    "integration": "GitCode 整合"
   }
 }

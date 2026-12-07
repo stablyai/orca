@@ -33272,5 +33272,25 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "gitcode": {
+    "test": "Test connection",
+    "readable": "Repository readable",
+    "selectRepo": "Select a GitCode repository",
+    "forbidden": "GitCode denied repository access.",
+    "notFound": "Repository is missing or hidden from this account.",
+    "unavailable": "GitCode connection unavailable",
+    "ciFailed": "CI failed",
+    "ciPassed": "CI passed",
+    "ciPending": "CI pending",
+    "ciUnknown": "CI status unknown",
+    "conflicts": "Merge conflicts",
+    "clean": "No merge conflicts",
+    "conflictUnknown": "Conflict status unknown",
+    "integration": "GitCode integration",
+    "viaCli": "Via gc CLI",
+    "installCli": "Install the GitCode CLI (gc) on this host.",
+    "loginCli": "Run gc auth login on this host.",
+    "cliKeyword": "gc auth login"
   }
 }

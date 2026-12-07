@@ -12,12 +12,19 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   gitlab: 'integrations-gitlab',
   bitbucket: 'integrations-bitbucket',
   azuredevops: 'integrations-azure-devops',
+  gitcode: 'integrations-gitcode',
   gitea: 'integrations-gitea',
   jira: JIRA_INTEGRATION_SECTION_ID,
   linear: LINEAR_INTEGRATION_SECTION_ID
 } as const
 
 export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: INTEGRATION_SETTING_TARGET_IDS.gitcode,
+    title: translate('gitcode.integration', 'GitCode integration'),
+    description: translate('gitcode.test', 'Test connection'),
+    keywords: translateSearchKeyword('gitcode.cliKeyword', 'gc auth login')
+  },
   {
     targetSectionId: INTEGRATION_SETTING_TARGET_IDS.github,
     title: translate(

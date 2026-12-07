@@ -14,6 +14,7 @@ export type HostedReviewProvider =
   | 'gitlab'
   | 'bitbucket'
   | 'azure-devops'
+  | 'gitcode'
   | 'gitea'
   | 'unsupported'
 
@@ -228,9 +229,25 @@ export type HostedReviewCreationNextAction =
 /** Only accepted provider lookups yield found/not_found. Unavailable marks skipped/swallowed lookups and cannot prove no review exists. */
 export type HostedReviewLookupOutcome = 'found' | 'not_found' | 'unavailable'
 
+export type GitCodeConnectionStatus = {
+  host: string
+  account: string | null
+  repository: string | null
+  access:
+    | 'not-installed'
+    | 'no-repository'
+    | 'readable'
+    | 'unauthorized'
+    | 'forbidden'
+    | 'not-found'
+    | 'unavailable'
+}
+
 export type HostedReviewCreationEligibility = {
+  repositoryRoute?: { source: string; target: string }
+  gitCodeAccessFailure?: GitCodeConnectionStatus['access']
   provider: HostedReviewProvider
-  review: HostedReviewSummary | null
+  review: (HostedReviewSummary & { checks?: Pick<HostedReviewInfo, 'status' | 'mergeable'> }) | null
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
   nextAction: HostedReviewCreationNextAction

@@ -31530,5 +31530,25 @@
     "removal": {
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
+  },
+  "gitcode": {
+    "installCli": "请在此主机安装 GitCode CLI（gc）。",
+    "loginCli": "请在此主机运行 gc auth login。",
+    "viaCli": "通过 gc CLI",
+    "cliKeyword": "gc auth login",
+    "test": "测试连接",
+    "readable": "仓库可读",
+    "selectRepo": "请选择 GitCode 仓库",
+    "forbidden": "GitCode 已拒绝访问此仓库。",
+    "notFound": "仓库不存在，或当前账号无权查看。",
+    "unavailable": "无法连接 GitCode",
+    "ciFailed": "CI 失败",
+    "ciPassed": "CI 通过",
+    "ciPending": "CI 等待中或运行中",
+    "ciUnknown": "CI 状态未知",
+    "conflicts": "存在合并冲突",
+    "clean": "无合并冲突",
+    "conflictUnknown": "冲突状态未知",
+    "integration": "GitCode 集成"
   }
 }

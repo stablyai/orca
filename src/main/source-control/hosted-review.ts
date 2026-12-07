@@ -35,6 +35,8 @@ function reviewLinkForProvider(
       return { linkedReviewNumber: input.linkedBitbucketPR ?? null }
     case 'azure-devops':
       return { linkedReviewNumber: input.linkedAzureDevOpsPR ?? null }
+    case 'gitcode':
+      return {}
     case 'gitea':
       return { linkedReviewNumber: input.linkedGiteaPR ?? null }
   }

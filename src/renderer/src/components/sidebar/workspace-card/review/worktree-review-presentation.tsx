@@ -63,6 +63,9 @@ export function getProviderName(review: WorktreeCardPrDisplay): string {
   if (review.provider === 'azure-devops') {
     return 'Azure DevOps'
   }
+  if (review.provider === 'gitcode') {
+    return 'GitCode'
+  }
   if (review.provider === 'gitea') {
     return 'Gitea'
   }

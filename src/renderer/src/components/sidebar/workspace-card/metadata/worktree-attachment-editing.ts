@@ -62,6 +62,7 @@ export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): str
     jira: 'Jira',
     bitbucket: 'Bitbucket',
     'azure-devops': 'Azure DevOps',
+    gitcode: 'GitCode',
     gitea: 'Gitea'
   }
   return labels[item.provider]

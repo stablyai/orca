@@ -59,3 +59,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     useTemplate: z.boolean().optional()
   })
 )
+
+export const GitCodeConnection = lazyZodSchema(() =>
+  z.object({ repoId: z.string().min(1).optional() })
+)

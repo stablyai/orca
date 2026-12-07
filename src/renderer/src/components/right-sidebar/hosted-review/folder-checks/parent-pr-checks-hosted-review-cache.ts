@@ -61,6 +61,8 @@ function getLinkedReviewNumberForProvider(
       return worktree.linkedBitbucketPR ?? null
     case 'azure-devops':
       return worktree.linkedAzureDevOpsPR ?? null
+    case 'gitcode':
+      return null
     case 'gitea':
       return worktree.linkedGiteaPR ?? null
     case 'unsupported':
