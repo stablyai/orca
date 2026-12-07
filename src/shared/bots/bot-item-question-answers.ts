@@ -266,10 +266,6 @@ export function botItemAskState(
   if (entry.answers.every(Boolean)) {
     return 'answered'
   }
-  if (entry.ended === 'skipped') {
-    // Sent with the rest skipped: answered only when a reply took a line.
-    return entry.answers.some(Boolean) ? 'answered' : 'past'
-  }
   return entry.ended === 'replaced' || entry.waiting ? 'replaced' : 'past'
 }
 

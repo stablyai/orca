@@ -48,11 +48,27 @@ const askReads: Record<string, { status: BotItemStatus; events: BotItemEvent[] }
       answerEvent('e6', 'e5', 'Which region first? → EU')
     ]
   },
-  'item-14': { status: 'done', events: [] }
+  'item-14': { status: 'done', events: [] },
+  // Sent anyway: the first line answered, the second skipped.
+  'item-15': {
+    status: 'working',
+    events: [
+      askEvent('e8', ['Which plan?', 'Which seat count?']),
+      {
+        ...answerEvent('e9', 'e8', 'Which plan? → Team'),
+        data: {
+          answers: 'e8',
+          text: 'Which plan? → Team',
+          decisions: [{ text: 'Team' }, null],
+          skipped: [1]
+        }
+      }
+    ]
+  }
 }
 
-/** Past asks: answered, replaced by a later ask, partly answered and still open, and one whose
- *  replies are on an earlier page. */
+/** Past asks: answered, replaced, partly answered and still open, unloaded history, sent with a line
+ *  skipped, a read pending, a read failed, and an older note that names no ask. */
 export const pastAsks = defineFixture({
   width: 680,
   store: {
@@ -76,6 +92,12 @@ export const pastAsks = defineFixture({
         const uid =
           params && typeof params === 'object' && 'item' in params ? String(params.item) : ''
         const read = askReads[uid]
+        if (request.method === 'bots.items.owner.show' && uid === 'item-16') {
+          return new Promise<never>(() => {})
+        }
+        if (request.method === 'bots.items.owner.show' && uid === 'item-17') {
+          return { ok: false, error: { code: 'runtime_error', message: 'offline' } }
+        }
         return request.method === 'bots.items.owner.show' && read
           ? { ok: true, result: { item: { uid, status: read.status }, events: read.events } }
           : call(request)
@@ -95,7 +117,11 @@ export const pastAsks = defineFixture({
               questionId: 'e5',
               question: 'Which region first?\nNotify customers?'
             },
-            { uid: 'item-14', questionId: 'e7', question: 'Keep the old intro?' }
+            { uid: 'item-14', questionId: 'e7', question: 'Keep the old intro?' },
+            { uid: 'item-15', questionId: 'e8', question: 'Which plan?' },
+            { uid: 'item-16', questionId: 'e10', question: 'Still loading: add a changelog?' },
+            { uid: 'item-17', questionId: 'e11', question: 'Read failed: rotate the sample key?' },
+            { uid: 'item-18', question: 'Older note with no question ID: keep the banner?' }
           ]}
         />
       </div>

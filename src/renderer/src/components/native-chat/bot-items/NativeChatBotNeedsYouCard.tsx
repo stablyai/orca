@@ -9,7 +9,7 @@ import type { BotItemAskState } from '../../../../../shared/bots/bot-item-questi
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useBotItemAskState } from './use-bot-item-ask-state'
 
-function askTagName(state: BotItemAskState | null, t: Translate): string {
+function askTagName(state: BotItemAskState, t: Translate): string {
   switch (state) {
     case 'answered':
       return t('bots.items.chat.askState.answered', 'Answered')
@@ -18,7 +18,6 @@ function askTagName(state: BotItemAskState | null, t: Translate): string {
     case 'past':
       return t('bots.items.chat.askState.past', 'Earlier question')
     case 'waiting':
-    case null:
       return t('components.native-chat.needsYou.tag', 'Needs you')
   }
 }
@@ -49,20 +48,23 @@ function NeedsYouCard({
   item: NativeChatBotAskedItem
 }): React.JSX.Element {
   const t = useTranslate()
-  const state = useBotItemAskState(bot, item.uid, item.questionId)
-  const open = state === null || state === 'waiting'
+  const read = useBotItemAskState(bot, item.uid, item.questionId)
+  // An older note names no ask to read; a named one gets no tag until its read says where it stands.
+  const state = item.questionId === undefined ? 'waiting' : read
   return (
     <div data-bot-needs-you="" className="flex items-start gap-2 py-1">
-      <span
-        className={cn(
-          'mt-0.5 shrink-0 rounded-full px-1.5 py-px text-xs font-medium',
-          open
-            ? 'bg-agent-question/[0.12] text-agent-question-text dark:text-agent-question'
-            : 'bg-muted text-muted-foreground'
-        )}
-      >
-        {askTagName(state, t)}
-      </span>
+      {state ? (
+        <span
+          className={cn(
+            'mt-0.5 shrink-0 rounded-full px-1.5 py-px text-xs font-medium',
+            state === 'waiting'
+              ? 'bg-agent-question/[0.12] text-agent-question-text dark:text-agent-question'
+              : 'bg-muted text-muted-foreground'
+          )}
+        >
+          {askTagName(state, t)}
+        </span>
+      ) : null}
       <p className="line-clamp-2 min-w-0 grow whitespace-pre-line text-sm text-chat-foreground-strong">
         {item.question}
       </p>

@@ -40,13 +40,11 @@ it('says Answered only for the exact ask its replies resolve', () => {
   expect(botItemAskState({ status: 'working' }, [two, moved('e6', 'working')], 'e1')).toBe('past')
   expect(botItemAskState({ status: 'done' }, [], 'e1')).toBe('past')
   expect(botItemAskState({ status: 'needs_you', waitingAsk: 'e1' }, [], 'e1')).toBe('waiting')
-  // Sent with the rest skipped: Answered only when a reply took a line.
+  // Sent with a line skipped: never Answered, whether or not another line got a reply.
   const skip = (decisions: unknown[]): BotItemEvent => ({
     ...reply('e7', 'e1', ''),
     data: { answers: 'e1', text: '', decisions, skipped: [1] }
   })
   expect(botItemAskState({ status: 'working' }, [two, skip([])], 'e1')).toBe('past')
-  expect(botItemAskState({ status: 'working' }, [two, skip([{ pick: 'Yes' }])], 'e1')).toBe(
-    'answered'
-  )
+  expect(botItemAskState({ status: 'working' }, [two, skip([{ pick: 'Yes' }])], 'e1')).toBe('past')
 })

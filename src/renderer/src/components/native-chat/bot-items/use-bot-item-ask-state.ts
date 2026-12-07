@@ -17,7 +17,8 @@ export function useBotItemAskState(
 ): BotItemAskState | null {
   const [state, setState] = useState<{ key: string; value: BotItemAskState } | null>(null)
   const { hostId, id } = bot ?? { hostId: null, id: null }
-  const key = `${uid}:${askId}`
+  // Another bot's or host's result never shows while this one's read is pending or failed.
+  const key = JSON.stringify([hostId, id, uid, askId])
   useEffect(() => {
     if (!id || !askId) {
       return
