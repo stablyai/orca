@@ -1,7 +1,7 @@
 // The carousel's Generate face (the prompt icon, the run's progress, then the picture it made) and
 // the description field that takes the swatch row's place under it.
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, Pencil, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Pencil, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -243,13 +243,16 @@ function AgentMenu({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="xs"
           disabled={disabled}
           aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
             agent: label
           })}
+          // px-1 sets the glyph at the text's 10px side inset.
+          className="gap-0.5 has-[>svg]:px-1"
         >
           <AgentIcon agent={agent} size={14} />
+          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-36">
