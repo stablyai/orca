@@ -8,7 +8,6 @@ import type { JournalSqlScope } from './journal-sql-scope'
 
 // A turn rarely runs more tools than this after it last wrote its plan; past it the plan reads as none.
 const NEWEST_TOOL_CALLS = 300
-const NEWEST_PLAN_CLEARS = 128
 
 type RowPos = readonly [number, number, number]
 const posOf = (row: Record<string, unknown>): RowPos => [
@@ -23,14 +22,15 @@ function loadRemovedPlanPositions(
   scope: JournalSqlScope,
   minSequence: number
 ): Map<string, RowPos> {
-  // Filter to Antigravity plan frames in SQL so unrelated status rows cannot evict removals from the window.
+  // Filter to valid Antigravity plan frames in SQL so unrelated or malformed status rows cannot evict or fail reads.
   const statusRows = scope.db
     .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND sequence>=?
+      AND json_valid(payload_json)
       AND json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
       AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed')
-    ORDER BY sequence DESC,sequence_index DESC,ordinal DESC LIMIT ?`)
-    .all(...scope.prefix, minSequence, NEWEST_PLAN_CLEARS)
+    ORDER BY sequence DESC,sequence_index DESC,ordinal DESC`)
+    .all(...scope.prefix, minSequence)
   const newestClear = new Map<string, RowPos>()
   for (const row of statusRows) {
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)

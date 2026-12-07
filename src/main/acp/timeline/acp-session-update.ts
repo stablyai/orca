@@ -18,7 +18,7 @@ import {
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
-function advancesPastRunningExecute(update: SessionUpdate): boolean {
+function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
   if (
     update.sessionUpdate === 'agent_message_chunk' ||
     update.sessionUpdate === 'agent_thought_chunk'
@@ -27,7 +27,7 @@ function advancesPastRunningExecute(update: SessionUpdate): boolean {
   }
   return (
     update.sessionUpdate === 'plan' ||
-    update.sessionUpdate === 'plan_update' ||
+    (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
     update.sessionUpdate === 'tool_call'
   )
 }
@@ -45,7 +45,11 @@ export const ACP_SUBSTANTIVE_UPDATES = [
 export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
   return (
     ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
-    (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update')
+    (dialect.structuredPlanTasks === true &&
+      update.sessionUpdate === 'plan_update' &&
+      update.plan.type === 'items' &&
+      update.plan.entries.length > 0 &&
+      acpNamedPlanId(update.plan.planId) !== undefined)
   )
 }
 
@@ -80,7 +84,7 @@ export function acpSessionUpdate(
   const handedOff =
     turn !== undefined &&
     context.dialect.inTurnBackgroundExecute &&
-    advancesPastRunningExecute(update)
+    advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
           executeOnly: true,
           excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
@@ -169,9 +173,13 @@ export function acpSessionUpdate(
     }
     case 'plan':
       if (context.dialect.structuredPlanTasks) {
-        return update.entries.length > 0
-          ? [...prefix, structuredPlanEvent(ACP_STANDARD_PLAN_ID, update.entries)]
-          : [...prefix, { type: 'provider.frame', frameKind: 'plan', payload: update, ...join }]
+        if (update.entries.length > 0) {
+          return [...prefix, structuredPlanEvent(ACP_STANDARD_PLAN_ID, update.entries)]
+        }
+        // Put `sessionUpdate` and `entries` ahead of `_meta` so >16 KiB metadata still leaves the empty clear in head.
+        const { sessionUpdate, entries, ...rest } = update
+        const payload = { sessionUpdate, entries, ...rest }
+        return [...prefix, { type: 'provider.frame', frameKind: 'plan', payload, ...join }]
       }
       return [
         ...prefix,
@@ -207,12 +215,21 @@ export function acpSessionUpdate(
         if (update.plan.type === 'items' && update.plan.entries.length > 0 && scopedPlanId) {
           return [...prefix, structuredPlanEvent(scopedPlanId, update.plan.entries)]
         }
-        // Put `sessionUpdate`, `type` and `planId` first so >16 KiB markdown payloads keep them in the inline head while preserving `_meta`.
-        const { type, planId, ...restPlan } = update.plan
-        const { sessionUpdate, plan: _plan, ...restUpdate } = update
+        // Put `sessionUpdate`, `type`, `planId` (and `entries` for empty items) first so >16 KiB payloads stay recoverable while preserving `_meta`.
+        const { sessionUpdate, plan: rawPlan, ...restUpdate } = update
+        const orderedPlan =
+          rawPlan.type === 'items'
+            ? (() => {
+                const { type, planId, entries, ...restPlan } = rawPlan
+                return { type, planId, entries, ...restPlan }
+              })()
+            : (() => {
+                const { type, planId, ...restPlan } = rawPlan
+                return { type, planId, ...restPlan }
+              })()
         const payload = {
           sessionUpdate,
-          plan: { type, planId, ...restPlan },
+          plan: orderedPlan,
           ...restUpdate
         }
         return [

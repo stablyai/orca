@@ -103,6 +103,41 @@ it('orders markdown plan_update keys before content so truncated frames clear an
     kind: 'removed',
     planId: acpNamedPlanId('big')
   })
+
+  // Empty `plan` and empty-items `plan_update` with >16 KiB `_meta` still clear when truncated.
+  const emptyItems = send(
+    t,
+    {
+      sessionUpdate: 'plan_update',
+      _meta: { blob: 'z'.repeat(20_000) },
+      plan: { _meta: { pad: 'y'.repeat(20_000) }, entries: [], planId: 'big', type: 'items' }
+    },
+    104
+  ).find((e) => e.type === 'provider.frame')
+  const emptyItemsBounded =
+    emptyItems?.type === 'provider.frame'
+      ? unhandledProviderFrameJournalItem('antigravity', emptyItems.frameKind, emptyItems.payload)
+      : null
+  expect(emptyItemsBounded?.body.providerFrame?.payload.truncated).toBe(true)
+  expect(readAntigravityPlanFrame(emptyItemsBounded?.body.providerFrame)).toEqual({
+    kind: 'removed',
+    planId: acpNamedPlanId('big')
+  })
+
+  const emptyStd = send(
+    t,
+    { sessionUpdate: 'plan', _meta: { blob: 'z'.repeat(20_000) }, entries: [] },
+    105
+  ).find((e) => e.type === 'provider.frame')
+  const emptyStdBounded =
+    emptyStd?.type === 'provider.frame'
+      ? unhandledProviderFrameJournalItem('antigravity', emptyStd.frameKind, emptyStd.payload)
+      : null
+  expect(emptyStdBounded?.body.providerFrame?.payload.truncated).toBe(true)
+  expect(readAntigravityPlanFrame(emptyStdBounded?.body.providerFrame)).toEqual({
+    kind: 'removed',
+    planId: ACP_STANDARD_PLAN_ID
+  })
 })
 
 it('preserves turn-scoped TodoWrite across thread status rows and clears removed plans', () => {

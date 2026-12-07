@@ -38,11 +38,13 @@ export type AntigravityPlanFrame =
 const nonempty = (v: unknown): string | undefined =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined
 
-// Anchor to top-level `"plan":{...}` / `"planId"` in truncated >16 KiB frames so `_meta` or item text cannot false-match.
+// Anchor to top-level prefixes in truncated >16 KiB frames so `_meta` or item text cannot false-match.
 const TRUNCATED_PLAN_REPLACEMENT_RE =
-  /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan_update"\s*,\s*)?"plan"\s*:\s*\{\s*(?:"type"\s*:\s*"(?:markdown|file)"\s*,\s*"planId"\s*:\s*("(?:[^"\\]|\\.)*")|"planId"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"type"\s*:\s*"(?:markdown|file)")/
+  /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan_update"\s*,\s*)?"plan"\s*:\s*\{\s*(?:"type"\s*:\s*"(?:markdown|file)"\s*,\s*"planId"\s*:\s*("(?:[^"\\]|\\.)*")|"planId"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"type"\s*:\s*"(?:markdown|file)"|"type"\s*:\s*"items"\s*,\s*"planId"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*"entries"\s*:\s*\[\s*\])/
 const TRUNCATED_PLAN_REMOVED_RE =
   /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan_removed"\s*,\s*)?"planId"\s*:\s*("(?:[^"\\]|\\.)*")/
+const TRUNCATED_EMPTY_PLAN_RE =
+  /^\s*\{\s*(?:"sessionUpdate"\s*:\s*"plan"\s*,\s*)?"entries"\s*:\s*\[\s*\]/
 
 function itemsFrame(planId: string, entries: readonly unknown[]): AntigravityPlanFrame | null {
   if (entries.length === 0) {
@@ -72,11 +74,16 @@ export function readAntigravityPlanFrame(
     return null
   }
   if (frame.payload.truncated) {
+    if (frame.kind === 'plan') {
+      return TRUNCATED_EMPTY_PLAN_RE.test(frame.payload.head)
+        ? { kind: 'removed', planId: ACP_STANDARD_PLAN_ID }
+        : null
+    }
     const raw =
       frame.kind === 'plan_update'
         ? (() => {
             const m = TRUNCATED_PLAN_REPLACEMENT_RE.exec(frame.payload.head)
-            return m?.[1] ?? m?.[2]
+            return m?.[1] ?? m?.[2] ?? m?.[3]
           })()
         : frame.kind === 'plan_removed'
           ? TRUNCATED_PLAN_REMOVED_RE.exec(frame.payload.head)?.[1]
