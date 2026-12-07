@@ -30,6 +30,12 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
+import {
+  AcpSessionTitleTracker,
+  observeAcpSessionTitle,
+  type AcpSessionTitleStore,
+  type PersistedAcpProviderTitle
+} from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -51,6 +57,7 @@ export async function acquireAcpStructuredSession(input: {
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
   poisoned?: { has: (id: string) => boolean; clear: (id: string) => void }
+  observedTitles?: AcpSessionTitleStore
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
@@ -84,6 +91,8 @@ export async function acquireAcpStructuredSession(input: {
   // Use a slot so closure writes do not conflict with control-flow narrowing.
   const slot = new AcpSessionLaneSlot()
   const options = new AcpStructuredOptions(spec.dialect)
+  const titleTracker = new AcpSessionTitleTracker(input.observedTitles)
+  let persistedTitle: PersistedAcpProviderTitle | null = null
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
@@ -130,6 +139,21 @@ export async function acquireAcpStructuredSession(input: {
             acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
             true
           slot.observeChildUpdate(event.notification.update, isReplay)
+          const providerSessionId = slot.lane.translator.providerSessionId
+          if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            persistedTitle = observeAcpSessionTitle({
+              tracker: titleTracker,
+              sessionId,
+              providerSessionId,
+              update: event.notification.update,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              resumed: session?.resumed === true,
+              renamesSession: session?.turns?.renamesSession === true,
+              providerTitle: deps.providerTitle,
+              onTitleChanged: deps.onTitleChanged,
+              persisted: persistedTitle
+            })
+          }
         }
         if (
           event.kind === 'known' &&

@@ -5,7 +5,11 @@ import {
   type AgentSessionRewindRecord
 } from './rewind/agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './records/agent-session-launch-args'
-import { isAgentSessionConversationName } from '../conversation-naming/agent-session-conversation-name'
+import {
+  hasValidOptionalConversationNamingFields,
+  type AgentSessionProviderConversationTitle
+} from '../conversation-naming/agent-session-conversation-name'
+export type { AgentSessionProviderConversationTitle }
 import {
   isPersistedAgentSessionHandoffStage,
   isPersistedAgentSessionRuntimeKind,
@@ -152,6 +156,9 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
    *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
    *  chose. */
   conversationNameSource?: 'user'
+  /** Last title the provider reported for its session, so a relaunched host distinguishes
+   *  unchanged snapshots from renames without applying a prior session's title to a new one. */
+  providerConversationTitle?: AgentSessionProviderConversationTitle
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
@@ -327,9 +334,7 @@ export function isPersistedAgentSessionObservationRecord(
         isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
       (record.conversationCommand === undefined ||
         isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-      (record.conversationName === undefined ||
-        isAgentSessionConversationName(record.conversationName)) &&
-      (record.conversationNameSource === undefined || record.conversationNameSource === 'user') &&
+      hasValidOptionalConversationNamingFields(record) &&
       (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
       hasValidOptionalProviderSwitchFields(record) &&
       !Object.hasOwn(record, 'launchEnv') &&

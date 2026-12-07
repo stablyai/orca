@@ -6,6 +6,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import { acpPromptRenamesSession } from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
@@ -101,6 +102,13 @@ export class AcpStructuredTurns {
 
   get running(): boolean {
     return this.flight.running
+  }
+
+  get renamesSession(): boolean {
+    return (
+      acpPromptRenamesSession(this.flight.active?.send.prompt) ||
+      acpPromptRenamesSession(this.flight.steering?.send.prompt)
+    )
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */

@@ -1,4 +1,8 @@
-import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import {
+  isAgentSessionProviderConversationTitle,
+  normalizeAgentSessionConversationName,
+  type AgentSessionProviderConversationTitle
+} from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** Names are durable metadata, not ownership; normalize without contending on the writer fence. */
@@ -85,6 +89,39 @@ export function setAgentSessionRecordUserName(
     },
     applied: true
   }
+}
+
+/** Provider-reported metadata, like names: normalize without contending on the writer fence. */
+export function setAgentSessionRecordProviderConversationTitle(
+  record: AgentSessionRecord,
+  value: AgentSessionProviderConversationTitle | null,
+  now: number
+): AgentSessionRecord {
+  const normalizedTitle = value === null ? null : normalizeAgentSessionConversationName(value.title)
+  const nextValue =
+    value !== null && normalizedTitle !== null
+      ? { providerSessionId: value.providerSessionId, title: normalizedTitle }
+      : null
+  if (nextValue !== null && !isAgentSessionProviderConversationTitle(nextValue)) {
+    return record
+  }
+  const current = record.providerConversationTitle
+  if (
+    (current === undefined && nextValue === null) ||
+    (current !== undefined &&
+      nextValue !== null &&
+      current.providerSessionId === nextValue.providerSessionId &&
+      current.title === nextValue.title)
+  ) {
+    return record
+  }
+  const next = { ...record, updatedAt: now }
+  if (nextValue === null) {
+    delete next.providerConversationTitle
+    return next
+  }
+  next.providerConversationTitle = nextValue
+  return next
 }
 
 /** Only while the chat still bears `name`, so a rename the user made since stays. */

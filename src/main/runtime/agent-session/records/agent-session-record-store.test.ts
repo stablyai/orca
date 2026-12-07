@@ -477,3 +477,28 @@ describe('chat delete', () => {
     expect(reopened.getRecord('session-alpha')).toBeNull()
   })
 })
+
+describe('provider conversation title', () => {
+  it('persists provider-scoped title across writer restart and rejects oversized provider session ids', async () => {
+    const store = await open()
+    await establishOwner(store)
+    await store.updateRecord('session-alpha', {
+      kind: 'provider-title',
+      title: { providerSessionId: 'acp-session-1', title: '  Provider\nTitle  ' },
+      now: 1_000
+    })
+    await store.updateRecord('session-alpha', {
+      kind: 'provider-title',
+      title: { providerSessionId: 'x'.repeat(513), title: 'Oversized Id' },
+      now: 2_000
+    })
+
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toEqual({
+      providerSessionId: 'acp-session-1',
+      title: 'Provider Title'
+    })
+  })
+})

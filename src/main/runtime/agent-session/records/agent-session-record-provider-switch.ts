@@ -122,8 +122,9 @@ export function commitAgentSessionProviderSwitch(
     afterFence: nextFence,
     clearedAt: commit.now
   }
+  const { providerConversationTitle: _clearedProviderTitle, ...freshKept } = kept
   return {
-    ...kept,
+    ...freshKept,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,
