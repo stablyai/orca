@@ -34,7 +34,10 @@ describe('getVersionManagerBinPaths on Windows', () => {
     vi.stubEnv('LOCALAPPDATA', 'C:\\Users\\me\\AppData\\Local\\')
 
     const dirs = getVersionManagerBinPaths({ platform: 'win32', homePath: 'C:\\Users\\me' })
+    const named = (name: string): string[] =>
+      dirs.filter((dir) => dir.split(/[\\/]/).pop() === name)
 
-    expect(new Set(dirs).size).toBe(dirs.length)
+    expect(named('npm')).toEqual([join('C:\\Users\\me', 'AppData', 'Roaming', 'npm')])
+    expect(named('pnpm')).toEqual([join('C:\\Users\\me', 'AppData', 'Local', 'pnpm')])
   })
 })
