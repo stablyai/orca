@@ -137,6 +137,7 @@ export function SettingsProjectNavRow({
           aria-current={parentActive ? 'page' : undefined}
           data-current={parentActive ? 'true' : undefined}
           data-settings-nav-row=""
+          data-nav-fork={section.upstream ? '' : undefined}
           onClick={() => onSelectSection(section.id)}
           style={{ paddingInlineStart: rowPaddingStart }}
           className={cn(navItemClassName(parentActive), 'min-w-0 flex-1')}

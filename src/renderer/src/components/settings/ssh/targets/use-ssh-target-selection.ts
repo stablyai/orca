@@ -1,4 +1,4 @@
-import { isSettingsNavDrawerOpen } from '../../page/settings-nav-drawer-dom'
+import { compactSettingsOwnsEscape } from '../../page/settings-nav-drawer-dom'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { applySshTargetSelectionClick } from './ssh-target-list-model'
@@ -76,8 +76,7 @@ export function useSshTargetSelection(visibleIds: readonly string[]): SshTargetS
       if (event.target instanceof HTMLInputElement && event.target.value !== '') {
         return
       }
-      // The open compact Settings drawer owns this Escape; the selection behind it stays.
-      if (isSettingsNavDrawerOpen()) {
+      if (compactSettingsOwnsEscape(event)) {
         return
       }
       event.preventDefault()

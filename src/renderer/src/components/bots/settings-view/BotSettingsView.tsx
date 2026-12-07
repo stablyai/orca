@@ -1,6 +1,6 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
-import { isSettingsNavDrawerOpen } from '../../settings/page/settings-nav-drawer-dom'
+import { compactSettingsOwnsEscape } from '../../settings/page/settings-nav-drawer-dom'
 import { useResetOtherBotConnectorPage } from '../bot-connector-page'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
@@ -197,8 +197,7 @@ export function BotSettingsView({
       if (hasVisibleOverlay()) {
         return
       }
-      // The open compact Settings drawer owns this Escape; the page closes it, not this sub-page.
-      if (isSettingsNavDrawerOpen()) {
+      if (compactSettingsOwnsEscape(event)) {
         return
       }
       event.preventDefault()

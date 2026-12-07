@@ -92,7 +92,6 @@ export function SettingsSidebarNavList({
     setupRowVisible,
     repoSections.length,
     projectTree.length,
-    collapsedGroupIds,
     compact
   ])
   useCompactNavPillFit(listRef, compact)

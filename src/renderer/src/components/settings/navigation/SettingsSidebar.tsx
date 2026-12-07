@@ -121,9 +121,9 @@ export function SettingsSidebar({
   // The first result is highlighted until the user moves or picks, so Enter opens it.
   const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
   const [isListScrolled, setIsListScrolled] = useState(false)
-  const [prevIsSearching, setPrevIsSearching] = useState(isSearching)
-  if (prevIsSearching !== isSearching) {
-    setPrevIsSearching(isSearching)
+  const [previousLayout, setPreviousLayout] = useState({ isSearching, compact })
+  if (previousLayout.isSearching !== isSearching || previousLayout.compact !== compact) {
+    setPreviousLayout({ isSearching, compact })
     if (isListScrolled) {
       setIsListScrolled(false)
     }
@@ -196,7 +196,7 @@ export function SettingsSidebar({
   // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
-  const showOnboardingHairline = !isSearching && showSetupGuideTopRow && isListScrolled
+  const showOnboardingHairline = !compact && !isSearching && showSetupGuideTopRow && isListScrolled
   const showSearchHairline = isListScrolled && !showOnboardingHairline
   const resolvedActiveCheckout =
     activeCheckout ?? repoSectionById.get(activeSectionId)?.activeCheckout

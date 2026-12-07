@@ -3803,6 +3803,9 @@ html.native-shell .app-layout {
   container: settings-shell / inline-size;
   --settings-drawer-head-h: 100px;
 }
+[data-shell-card] .settings-view-shell[data-compact][data-settings-rail-hidden] {
+  margin-left: var(--shell-card-inset);
+}
 .settings-view-shell[data-compact] > aside {
   position: absolute;
   inset-block: 0;
@@ -3849,7 +3852,7 @@ html.native-shell .app-layout {
   align-items: center;
   column-gap: 8px;
   row-gap: 0;
-  padding-inline: 16px;
+  padding-inline: 12px;
   /* Physical clearance for the first row's focus ring at scroll origin. */
   margin-bottom: 4px;
 }
@@ -3945,6 +3948,9 @@ html.native-shell .app-layout {
   min-width: 0;
   max-width: calc(100% - 1.5rem);
   flex-shrink: 1;
+}
+.settings-view-shell[data-compact] [data-nav-fork] [data-nav-label] {
+  max-width: calc(100% - 2.75rem);
 }
 .settings-view-shell[data-compact] [data-nav-pill] {
   white-space: nowrap;

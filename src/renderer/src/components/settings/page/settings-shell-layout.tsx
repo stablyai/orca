@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { APP_RAIL_WIDTH, selectAppRailVisible } from '../../app-rail/app-rail-layout'
+import { selectAppRailWidth } from '../../app-rail/app-rail-layout'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
@@ -66,7 +66,7 @@ export function SettingsShellLayout({
   const [navOpen, setNavOpen] = useState(false)
   const [settleTick, setSettleTick] = useState(0)
   const [searchFocusRequest, setSearchFocusRequest] = useState(0)
-  const railVisible = useAppStore(selectAppRailVisible)
+  const railWidth = useAppStore(selectAppRailWidth)
   const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
   const activeSectionRef = useRef(activeSectionId)
   useLayoutEffect(() => {
@@ -160,7 +160,7 @@ export function SettingsShellLayout({
   )
 
   const widths = useSettingsShellWidths({
-    railWidth: railVisible ? APP_RAIL_WIDTH : 0,
+    railWidth,
     onBeforeChange: (next, current) => {
       if (next.compact !== current.compact) {
         bumpToken()
@@ -385,6 +385,7 @@ export function SettingsShellLayout({
           compact && 'relative'
         )}
         data-compact={compact ? '' : undefined}
+        data-settings-rail-hidden={railWidth === 0 ? '' : undefined}
         data-settings-nav-open={open ? '' : undefined}
       >
         {sidebar}
