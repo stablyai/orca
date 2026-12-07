@@ -1,27 +1,30 @@
-import type { GhAccountBinding } from '../../../../shared/github/account-binding'
-import type { GitHubOwnerRepo } from '../../../../shared/github/pull-request-types'
-import type { ListWorkItemsResult } from '../../../../shared/github/work-item-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { ListWorkItemsResult } from '../../../../shared/github/work-items/work-item-types'
+import type { IssueSourcePreference, Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { countWorkItems } from '../../../github/client/list/count-work-items'
 import { getWorkItem, getWorkItemByOwnerRepo } from '../../../github/client/fetch/get-work-item'
-import { listAssignableUsers, listLabels } from '../../../github/issue-field-options'
-import { listIssues } from '../../../github/issues'
+import { listAssignableUsers, listLabels } from '../../../github/issues/issue-field-options'
+import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
+import { listIssues } from '../../../github/issues/issues'
 import { listWorkItems } from '../../../github/client/list/list-work-items'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,
   validateGhAccountBinding
-} from '../../../github/gh-account-binding-inventory'
-import { getRateLimit } from '../../../github/rate-limit'
-import { resolveGhAccountRequiredHost } from '../../../github/account-binding-required-host'
-import { getWorkItemDetails } from '../../../github/work-item-details'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
+} from '../../../github/accounts/gh-account-binding-inventory'
+import { getRateLimit } from '../../../github/api/rate-limit'
+import { resolveGhAccountRequiredHost } from '../../../github/accounts/account-binding-required-host'
+import { getWorkItemDetails } from '../../../github/work-items/work-item-details'
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubRepositoryQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
@@ -120,6 +123,24 @@ export class RuntimeGitHubRepositoryQueryCommands {
     return expectedGhAccount === undefined
       ? getWorkItemDetails(...args)
       : getWorkItemDetails(...args, expectedGhAccount)
+  }
+
+  /** The GitHub repo the project's issues live in, by its issue source setting; null when unknown. */
+  async getRepoIssueSource(
+    repoSelector: RuntimeRepoSelector,
+    preference?: IssueSourcePreference
+  ): Promise<GitHubOwnerRepo | null> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const options = { ...this.deps.getLocalGitArgs(repo)[0], admissionTier: 'background' as const }
+    await assertWslUncPathRunning(repo.path, options.wslDistro)
+    const { source } = await resolveIssueGitHubApiRepositorySource(
+      repo.path,
+      preference ?? repo.issueSourcePreference,
+      getRepoRoutingConnectionId(repo),
+      options,
+      { requireVerifiedProbe: true }
+    )
+    return source
   }
 
   async countRepoWorkItems(repoSelector: string, query?: string): Promise<number> {

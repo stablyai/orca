@@ -1,5 +1,5 @@
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
@@ -13,7 +13,8 @@ import {
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { translate } from '@/i18n/i18n'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import type { Translate } from '@/i18n/use-translate'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import '../session-list/ai-vault-session-worktree'
 import { aiVaultResumeInSessionWorkspaceLabel } from '../session-list/ai-vault-session-worktree-affordances'
 import {
@@ -253,13 +254,11 @@ export function aiVaultSessionRowResumeGating(
 
 export function aiVaultSessionResumeLabel(
   state: Pick<AiVaultSessionResumeState, 'usesSessionWorktree'> &
-    Partial<Pick<AiVaultSessionResumeState, 'worktreeId'>>
+    Partial<Pick<AiVaultSessionResumeState, 'worktreeId'>>,
+  t: Translate = translate
 ): string {
   if (state.usesSessionWorktree) {
-    return aiVaultResumeInSessionWorkspaceLabel(state.worktreeId)
+    return aiVaultResumeInSessionWorkspaceLabel(state.worktreeId, t)
   }
-  return translate(
-    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewTab',
-    'Resume in New Tab'
-  )
+  return t('auto.components.right.sidebar.AiVaultSessionRow.resumeInNewTab', 'Resume in New Tab')
 }

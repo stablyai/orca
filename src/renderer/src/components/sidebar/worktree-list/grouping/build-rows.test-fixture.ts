@@ -1,18 +1,19 @@
 import type { AppState } from '@/store/types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import { cloneDefaultWorkspaceStatuses } from '../../../../../../shared/workspace-statuses'
+import { cloneDefaultWorkspaceStatuses } from '../../../../../../shared/workspace/status/workspace-statuses'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
+} from '../../../../../../shared/execution-host/execution-host'
+import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
   getPinnedWorktreeDisplayPolicy,
+  getSectionGroupBy,
   type ImportedWorktreesCardCandidate,
   type NewExternalWorktreesInboxCandidate,
   type PendingCreationRef,
@@ -22,7 +23,7 @@ import {
 } from '../../../../../../shared/sidebar-list/row-types'
 
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import type { PRCacheView } from '../../../../../../shared/sidebar-list/workspace-review-facts'
+import type { PRCacheView } from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { createSidebarPRGroupReader } from './pr-group-key'
 
 /** Test-only positional entry to the shared row builder, with the window's defaults. */
@@ -55,7 +56,7 @@ export function buildSidebarRowPlan(
   filterRepoIds: readonly string[] = []
 ) {
   return planSidebarRows({
-    groupBy,
+    groupBy: getSectionGroupBy(groupBy),
     sortBy: 'smart',
     worktrees,
     repoMap,

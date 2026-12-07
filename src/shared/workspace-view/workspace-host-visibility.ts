@@ -3,12 +3,12 @@ import {
   normalizeVisibleExecutionHostIds,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../execution-host'
+} from '../execution-host/execution-host'
 import {
   expandEquivalentExecutionHostIds,
   pickerExecutionHosts,
   type MergedExecutionHost
-} from '../managed-orcad-execution-host'
+} from '../execution-host/managed-orcad-execution-host'
 
 /** The shown hosts; with no list saved, the legacy single-host scope still narrows (null is all). */
 export function resolveVisibleWorkspaceHostIds(
@@ -21,6 +21,27 @@ export function resolveVisibleWorkspaceHostIds(
   }
   const legacyScope = normalizeExecutionHostScope(workspaceHostScope)
   return legacyScope === 'all' ? null : [legacyScope]
+}
+
+/** The fewest machines a saved host list can name: one picker row for SSH and its managed server saves an id of
+ *  each, and without the server catalog any SSH id may pair with any non-WSL server id. */
+export function getFewestMachinesInHostIds(hostIds: readonly ExecutionHostId[]): number {
+  let local = 0
+  let wsl = 0
+  let ssh = 0
+  let server = 0
+  for (const hostId of hostIds) {
+    if (hostId === 'local') {
+      local = 1
+    } else if (hostId.startsWith('ssh:')) {
+      ssh += 1
+    } else if (decodeURIComponent(hostId.slice('runtime:'.length)).startsWith('wsl:')) {
+      wsl += 1
+    } else {
+      server += 1
+    }
+  }
+  return local + wsl + Math.max(ssh, server)
 }
 
 /** Visibility also selects the default host for new workspaces. Keep it for multiple hosts; explicitly write "all" to prevent legacy-scope fallback. */

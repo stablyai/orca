@@ -1,14 +1,18 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/abort-signal-reason'
-import type { SearchOptions, SearchResult } from '../../../../../shared/code-search-types'
-import type { RuntimeFileListResult } from '../../../../../shared/runtime-file-contracts'
+} from '../../../../../shared/concurrency/abort-signal-reason'
+import type {
+  SearchOptions,
+  SearchResult
+} from '../../../../../shared/file-search/code-search-types'
+import type { RuntimeFileListResult } from '../../../../../shared/file-listing/runtime-file-list'
 import {
   buildExcludePathPrefixes,
   shouldExcludeQuickOpenRelPath
-} from '../../../../../shared/quick-open-filter'
+} from '../../../../../shared/quick-open/quick-open-filter'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   createEmptyRuntimeFileSearchResult,
@@ -18,10 +22,9 @@ import {
   hasCachedLegacyQuickOpenInventory,
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
-} from '../../runtime-legacy-quick-open-inventory'
+} from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { toRuntimeWorktreeSelector } from '../../runtime-worktree-selector'
 
 const QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE =
   'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
@@ -60,7 +63,10 @@ export async function searchRuntimeFiles(
   return callRuntimeRpc<SearchResult>(
     target,
     'files.search',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...runtimeOptions },
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...runtimeOptions
+    },
     { timeoutMs: 15_000, signal }
   )
 }

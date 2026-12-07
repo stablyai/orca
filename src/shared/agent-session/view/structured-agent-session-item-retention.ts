@@ -14,13 +14,29 @@ export function ownItemCount(items: readonly AgentJournalRenderItem[]): number {
   return items.reduce((count, item) => (isRootAgentJournalItem(item) ? count + 1 : count), 0)
 }
 
+// Live commits trim only past the limits by this margin, so most appends keep every row's position for incremental projection.
+export const LIVE_TRIM_SLACK_OWN_ITEMS = 128
+
 /** Trim only through an own row; paged-in child rows at the head survive until an own row pushes them out. */
 export function trimRetainedItems(
   items: AgentJournalRenderItem[],
   ownLimit: number,
-  cap: number
+  cap: number,
+  slack = 0
 ): AgentJournalRenderItem[] {
-  let start = Math.max(0, items.length - cap)
+  if (slack > 0 && retainedStart(items, ownLimit + slack, cap + 4 * slack) === 0) {
+    return items
+  }
+  const start = retainedStart(items, ownLimit, cap)
+  return start === 0 ? items : items.slice(start)
+}
+
+function retainedStart(
+  items: readonly AgentJournalRenderItem[],
+  ownLimit: number,
+  cap: number
+): number {
+  const start = Math.max(0, items.length - cap)
   let own = 0
   for (let index = items.length - 1; index >= start; index -= 1) {
     if (!isRootAgentJournalItem(items[index])) {
@@ -28,11 +44,31 @@ export function trimRetainedItems(
     }
     own += 1
     if (own > ownLimit) {
-      start = index + 1
-      break
+      return wholeSequenceStart(items, index + 1)
     }
   }
-  return start === 0 ? items : items.slice(start)
+  return wholeSequenceStart(items, start)
+}
+
+// Why: older pages are read before the oldest kept sequence, so a sequence cut in half could never be read back.
+function wholeSequenceStart(items: readonly AgentJournalRenderItem[], start: number): number {
+  if (start === 0 || start >= items.length) {
+    return start
+  }
+  const cut = items[start - 1]!.sequence
+  let next = start
+  while (next < items.length && items[next]!.sequence === cut) {
+    next += 1
+  }
+  if (next < items.length) {
+    return next
+  }
+  // One sequence fills the whole window: keep it whole rather than empty the transcript.
+  let back = start
+  while (back > 0 && items[back - 1]!.sequence === cut) {
+    back -= 1
+  }
+  return back
 }
 
 const MAX_RETAINED_SUBMISSIONS = 256

@@ -1,26 +1,29 @@
 import { toast } from 'sonner'
-import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { launchAgentInNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
-import { newAgentPromptOutcome } from '@/lib/new-agent-prompt-outcome'
-import { buildAgentSessionForkPrompt } from '@/lib/agent-session-fork-context'
+import { newAgentPromptOutcome } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
+import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
+import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { resolveOwner } from '@/lib/resolve-owner'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host'
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getForkAgentLaunchPlatform } from './terminal-agent-session-fork-launch-platform'
-import { slugifyForWorkspaceName } from '../../../../../shared/workspace-name'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { getLocalProjectExecutionRuntimeContext } from '@/lib/local-preflight-context'
+import { slugifyForWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { translate } from '@/i18n/i18n'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import { newAgentLaunchRequestId } from '@/lib/agent-session/launch/routing/agent-launch-request-id'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
+
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 type ForkAgentSessionFromPaneArgs = {
   pane: ManagedPane
@@ -98,14 +101,14 @@ export function prepareAgentSessionForkFromPane({
 }: ForkAgentSessionFromPaneArgs): PreparedAgentSessionFork | null {
   const paneKey = makePaneKey(tabId, pane.leafId)
   const state = useAppStore.getState()
-  const sourceAgent = resolveTuiAgent(state.agentStatusByPaneKey[paneKey]?.agentType)
+  const sourceAgent = resolveTuiAgent(state.agentStatusByPaneKey.get(paneKey)?.agentType)
   const tabAgent = resolveTuiAgent(
     state.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.launchAgent
   )
   const agent = sourceAgent ?? tabAgent
   // This forks context, not the process; xterm capture works for both local and SSH panes.
   const prompt = buildAgentSessionForkPrompt({
-    capturedText: pane.serializeAddon.serialize({ scrollback: 800 }),
+    capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent
   })
@@ -173,13 +176,26 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
+  const executionHostId = forkCreationHostId(store, fork.worktreeId)
+  const confirmedSetup = await confirmWorkspaceSetupDecision(
+    useAppStore.getState,
+    sourceWorktree.repoId,
+    'inherit',
+    executionHostId,
+    () => false,
+    undefined,
+    setupHooksCreateSource({ baseBranch: sourceBranch })
+  )
+  if (confirmedSetup === 'cancelled') {
+    return false
+  }
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
       sourceWorktree.repoId,
       forkName,
       sourceBranch,
-      'inherit',
+      confirmedSetup.setupDecision,
       undefined,
       'terminal_context_menu',
       `Fork of ${sourceWorktree.displayName || forkName}`,
@@ -202,7 +218,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: forkCreationHostId(store, fork.worktreeId) }
+      { executionHostId, ...pickApprovedSetupHashes(confirmedSetup) }
     )
   } catch (error) {
     toast.error(
@@ -222,7 +238,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return copyAgentSessionForkContext(fork)
   }
   const agentSessionLaunchPlan = planAgentSessionLaunch(useAppStore.getState(), {
-    requestId: newAgentLaunchRequestId(),
+    requestId: createNonSecureContextUuid(),
     agent: fork.agent,
     workspace: { kind: 'git-worktree', worktreeId: forkWorktreeId },
     prompt: fork.prompt,
@@ -233,7 +249,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     worktreePath: created.worktree.path,
     projectRuntime: sourceProjectRuntime
   })
-  const result = launchAgentInNewTab({
+  const result = launchAgentInNewTabWithOutcome({
     agent: fork.agent,
     worktreeId: forkWorktreeId,
     prompt: fork.prompt,
@@ -250,7 +266,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   })
   const settled = await settleAgentTabLaunch(result)
   const delivery =
-    result?.promptDeliveryResult ??
+    (result && !('refused' in result) ? result.promptDeliveryResult : undefined) ??
     (settled.kind === 'structured' ? settled.promptDeliveryResult : undefined)
   if (
     (settled.kind !== 'terminal' && settled.kind !== 'structured') ||

@@ -1,155 +1,129 @@
 import { EventEmitter } from 'node:events'
-import { createRequire } from 'node:module'
-import type { Writable } from 'node:stream'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type WebSocket from 'ws'
-import type { RawData } from 'ws'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RELAY_ADMISSION_BUDGETS } from '@orca-cloud/relay-contract/admission-budgets'
-import { ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
+import { RELAY_CLOSE_CODE } from '@orca-cloud/relay-contract/close-codes'
+import type WebSocket from 'ws'
+import {
+  ProcessQueuedByteBudget,
+  wireSplice,
+  type SpliceCloseInfo
+} from './splice-forwarder.js'
 
-// SAFETY: ws exports Receiver at runtime; its published types omit this Writable constructor.
-const { Receiver } = createRequire(new URL('../splice-forwarder.test.ts', import.meta.url))('ws') as {
-  Receiver: new (options: { isServer: true }) => Writable
+class FakeTransportSocket extends EventEmitter {
+  pause(): void {}
+  resume(): void {}
+  setNoDelay(): void {}
 }
 
-const FRAME_OVERHEAD = RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes
-
-class FakeSocket extends EventEmitter {
+class FakeRelaySocket extends EventEmitter {
   readonly OPEN = 1
   readyState = 1
   bufferedAmount = 0
-  sent: Array<{ data: unknown; binary: boolean }> = []
-  closes: Array<{ code: number; reason: string }> = []
-  _socket = { pause: vi.fn(), resume: vi.fn(), setNoDelay: vi.fn() }
-
-  send(data: unknown, options: { binary: boolean }): void {
-    this.sent.push({ data, binary: options.binary })
-  }
-
-  close(code: number, reason: string): void {
+  readonly _socket = new FakeTransportSocket()
+  readonly sent: { data: unknown; binary: boolean }[] = []
+  readonly close = vi.fn((_code?: number, _reason?: string) => {
     this.readyState = 3
-    this.closes.push({ code, reason })
-    this.emit('close', code, Buffer.from(reason))
+  })
+  readonly terminate = vi.fn(() => {
+    this.readyState = 3
+  })
+
+  send(data: unknown, options?: { binary?: boolean }): void {
+    this.sent.push({ data, binary: options?.binary === true })
   }
 }
 
-describe('splice forwarder', () => {
+function asWebSocket(socket: FakeRelaySocket): WebSocket {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeRelaySocket implements the EventEmitter, readyState, bufferedAmount, send, close, terminate, and _socket contract read by wireSplice
+  return socket as unknown as WebSocket
+}
+
+function setupSplice() {
+  const client = new FakeRelaySocket()
+  const host = new FakeRelaySocket()
+  const closed: SpliceCloseInfo[] = []
+  const stop = wireSplice({
+    client: asWebSocket(client),
+    host: asWebSocket(host),
+    budget: new ProcessQueuedByteBudget(),
+    onClose: () => {},
+    onClosed: (info) => closed.push(info)
+  })
+  return { client, host, closed, stop }
+}
+
+describe('wireSplice slow-link progress vs wedged eviction', () => {
+  beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('hard-closes a splice exceeding the queue limit and releases its global queued-byte reservation', () => {
-    const client = new FakeSocket()
-    const host = new FakeSocket()
-    host.bufferedAmount = 1024 * 1024
-    const budget = new ProcessQueuedByteBudget()
-    wireSplice({
-      client: client as unknown as WebSocket,
-      host: host as unknown as WebSocket,
-      budget,
-      onClose: vi.fn()
-    })
-    client.emit('message', Buffer.alloc(8 * 1024 * 1024), true)
-    expect(budget.current()).toBe(8 * 1024 * 1024 + FRAME_OVERHEAD)
-    client.emit('message', Buffer.alloc(512 * 1024), true)
-    expect(client.closes[0]?.code).toBe(4429)
-    expect(host.closes[0]?.code).toBe(4429)
-    expect(budget.current()).toBe(0)
+  it('keeps a slow link open while one large frame holds bufferedAmount flat past spliceWedgedTimeoutMs and drops in one step', () => {
+    const { client, host, closed, stop } = setupSplice()
+
+    try {
+      // One 2 MiB frame in flight keeps ws bufferedAmount completely flat until the whole write completes.
+      client.bufferedAmount = 2 * 1024 * 1024
+      host.emit('message', Buffer.alloc(1024, 1), true)
+      host.emit('message', Buffer.alloc(1024, 2), true)
+      expect(client.sent).toHaveLength(0)
+
+      // 15s (> 10s spliceWedgedTimeoutMs) with flat bufferedAmount still fits the 64 KiB/s (32s) deadline.
+      vi.advanceTimersByTime(15_000)
+      expect(closed).toEqual([])
+
+      // Large write completes in one step; queued frames forward cleanly.
+      client.bufferedAmount = 0
+      vi.advanceTimersByTime(50)
+      expect(client.sent).toHaveLength(2)
+      expect(closed).toEqual([])
+    } finally {
+      stop()
+    }
   })
 
-  it('queues one full catalog-sized frame for a backpressured peer without closing', () => {
-    // Large workspace catalogs exceed 1MiB; one maxFrameBytes frame must survive backpressure.
-    vi.useFakeTimers()
-    const client = new FakeSocket()
-    const host = new FakeSocket()
-    host.bufferedAmount = 1024 * 1024
-    const budget = new ProcessQueuedByteBudget()
-    const onClose = vi.fn()
-    wireSplice({
-      client: client as unknown as WebSocket,
-      host: host as unknown as WebSocket,
-      budget,
-      onClose
-    })
-    const frame = Buffer.alloc(8 * 1024 * 1024)
-    client.emit('message', frame, true)
-    expect(client.closes).toEqual([])
-    expect(host.closes).toEqual([])
-    expect(budget.current()).toBe(8 * 1024 * 1024 + FRAME_OVERHEAD)
+  it('evicts a trickle reader below the minimum drain floor so it cannot hold relay queue budget indefinitely', () => {
+    const { client, host, closed } = setupSplice()
 
-    host.bufferedAmount = 0
-    vi.advanceTimersByTime(25)
-    expect(host.sent).toHaveLength(1)
-    expect(host.sent[0]?.data).toBe(frame)
-    expect(host.sent[0]?.binary).toBe(true)
-    expect(budget.current()).toBe(0)
-    expect(onClose).not.toHaveBeenCalled()
-    client.close(1000, 'done')
-  })
+    client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
+    host.emit('message', Buffer.alloc(64 * 1024, 1), true)
+    expect(client.sent).toHaveLength(0)
 
-  it('bounds empty messages already decoded from one paused-socket read', () => {
-    const client = new FakeSocket()
-    const host = new FakeSocket()
-    host.bufferedAmount = 1024 * 1024
-    const budget = new ProcessQueuedByteBudget()
-    const closed = vi.fn()
-    wireSplice({
-      client: client as unknown as WebSocket,
-      host: host as unknown as WebSocket,
-      budget,
-      onClose: vi.fn(),
-      onClosed: closed
-    })
-    const receiver = new Receiver({ isServer: true })
-    receiver.on('message', (data: RawData, binary: boolean) => client.emit('message', data, binary))
-    // Masked, empty binary frames: 6 bytes each on the wire.
-    const batch = Buffer.alloc((RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames + 1) * 6)
-    for (let offset = 0; offset < batch.length; offset += 6) {
-      batch[offset] = 0x82
-      batch[offset + 1] = 0x80
+    // Complete 13 KiB every 2s (~6.5 KiB/s, well below the 64 KiB/s floor) over 10s.
+    for (let step = 0; step < 5; step++) {
+      vi.advanceTimersByTime(2_000)
+      client.bufferedAmount -= 13 * 1024
+      vi.advanceTimersByTime(25)
     }
 
-    receiver.write(batch)
-
-    expect(client._socket.pause).toHaveBeenCalledTimes(
-      RELAY_ADMISSION_BUDGETS.spliceHardQueuedFrames
-    )
-    expect(closed).toHaveBeenCalledWith({
-      code: 4429,
-      reason: 'relay queue limit exceeded',
-      trigger: 'queue-frame-limit'
-    })
-    expect(host.sent).toEqual([])
-    expect(client.closes[0]?.code).toBe(4429)
-    expect(host.closes[0]?.code).toBe(4429)
-    expect(budget.current()).toBe(0)
+    expect(closed).toEqual([
+      {
+        code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
+        reason: 'wedged relay link',
+        trigger: 'wedged'
+      }
+    ])
   })
 
-  it('charges empty queued frames against the shared byte budget until drained or closed', () => {
-    vi.useFakeTimers()
-    const client = new FakeSocket()
-    const host = new FakeSocket()
-    host.bufferedAmount = 1024 * 1024
-    const budget = new ProcessQueuedByteBudget()
-    wireSplice({
-      client: client as unknown as WebSocket,
-      host: host as unknown as WebSocket,
-      budget,
-      onClose: vi.fn()
-    })
-    for (let index = 0; index < 3; index += 1) {
-      client.emit('message', Buffer.alloc(0), true)
-    }
-    expect(budget.current()).toBe(3 * FRAME_OVERHEAD)
+  it('evicts a stalled link after spliceWedgedTimeoutMs even if bufferedAmount jitters upward without new drain progress', () => {
+    const { client, host, closed } = setupSplice()
 
-    host.bufferedAmount = 0
-    vi.advanceTimersByTime(25)
-    expect(host.sent).toHaveLength(3)
-    expect(budget.current()).toBe(0)
+    const stalledLevel = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
+    client.bufferedAmount = stalledLevel
+    host.emit('message', Buffer.alloc(1024, 1), true)
+    expect(client.sent).toHaveLength(0)
 
-    host.bufferedAmount = 1024 * 1024
-    client.emit('message', Buffer.alloc(0), true)
-    client.emit('message', Buffer.from('x'), true)
-    expect(budget.current()).toBe(2 * FRAME_OVERHEAD + 1)
-    client.close(1000, 'done')
-    expect(budget.current()).toBe(0)
+    // Upward bump (e.g., control frame) returning to stalledLevel must not reset the wedge window.
+    vi.advanceTimersByTime(4_000)
+    client.bufferedAmount = stalledLevel + 128
+    vi.advanceTimersByTime(50)
+    client.bufferedAmount = stalledLevel
+    vi.advanceTimersByTime(RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs - 4_000 + 50)
+
+    expect(closed).toEqual([
+      {
+        code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED,
+        reason: 'wedged relay link',
+        trigger: 'wedged'
+      }
+    ])
   })
 })

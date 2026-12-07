@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises'
-import { PetImportError } from '../../../shared/pet-import-failure-copy'
+import { realpath, stat } from 'node:fs/promises'
+import { PetImportError } from '../../../shared/pets/pet-import-failure-copy'
 import { isAbsolute, resolve, sep } from 'node:path'
 import { classifyFile } from './pet-image-formats'
 import { MAX_BYTES } from './pet-import-size-limits'
@@ -45,11 +45,31 @@ export async function resolveBundleSpritesheetSource<T extends PetManifestLike>(
   } catch {
     throw new PetImportError('sheetNotFound')
   }
+  // Canonicalize after stat so symlinked ancestor directories cannot escape bundleDir.
+  let canonicalBundle: string
+  let canonicalSheet: string
+  try {
+    ;[canonicalBundle, canonicalSheet] = await Promise.all([
+      realpath(bundleDir),
+      realpath(sheetSrc)
+    ])
+  } catch {
+    throw new PetImportError('sheetNotFound')
+  }
+  const canonicalBundleRoot = canonicalBundle.endsWith(sep)
+    ? canonicalBundle
+    : canonicalBundle + sep
+  if (
+    canonicalSheet === canonicalBundle ||
+    !cmp(canonicalSheet).startsWith(cmp(canonicalBundleRoot))
+  ) {
+    throw new PetImportError('sheetPathEscapes')
+  }
   if (!sheetStat.isFile()) {
     throw new PetImportError('sheetNotAFile')
   }
   if (sheetStat.size > MAX_BYTES) {
     throw new PetImportError('sheetTooLarge', { size: (sheetStat.size / (1024 * 1024)).toFixed(1) })
   }
-  return { sheetSrc, sheetClass }
+  return { sheetSrc: canonicalSheet, sheetClass }
 }

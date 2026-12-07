@@ -1,26 +1,28 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
-import type { RuntimeStore } from '../../../runtime/runtime-store-contract'
-import type { LocalFileAccess } from '../../../../shared/local-file-access'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import {
+  formatUncHostNotAllowedMessage,
+  type LocalFileAccess
+} from '../../../../shared/file-access/local-file-access'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
+import { isApprovedUncHost } from './unc-host-approval'
 import {
   PATH_ACCESS_DENIED_MESSAGE,
   resolveAuthorizedPath,
   type ResolveAuthorizedPathOptions
 } from './filesystem-auth'
-import { isDescendantOrEqual } from './filesystem-path-containment'
-import { filePreviewForPath } from '../../../../shared/file-preview-kind'
-import { getDefaultFloatingWorkspacePath } from '../../floating-workspace-directory'
-import {
-  isDeviceNamespacePath,
-  isNetworkSharePath,
-  isWindowsReservedDeviceName
-} from '../../automatic-load-path-text'
-import { NOT_A_REGULAR_FILE_MESSAGE } from '../local-regular-file-read'
+import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspace-directory'
+import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
+import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../../filesystem/local-file-io/local-regular-file-read'
+import { isChatImageTarget } from './chat-image-target'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { resolveProjectFolderLinkPath } from '../../project-folder-link-path'
+import { resolveProjectFolderLinkPath } from '../../shell/project-folder-link-path'
 
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
   'Access denied: a file opened by name needs an absolute path.'
@@ -35,17 +37,32 @@ export async function resolveDesktopAuthorizedPath(
 ): Promise<string> {
   return resolveAuthorizedPath(targetPath, store, {
     ...options,
-    extraRoots: [getDefaultFloatingWorkspacePath()]
+    ...getFloatingWorkspaceFileRoots(store)
   })
 }
 
 /** User-named absolute paths require no root and grant no persistent access. */
-function resolveUserNamedLocalPath(targetPath: string): string {
+function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
   // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
   if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
   }
-  return resolve(targetPath)
+  const resolvedTarget = resolve(targetPath)
+  // Device namespace and Windows reserved device names never allow unprompted or user-named I/O.
+  if (isRefusedAutomaticLoadPath(targetPath) || isRefusedAutomaticLoadPath(resolvedTarget)) {
+    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+  }
+  // External SMB shares require an explicit approved host (registered SMB roots already passed above).
+  if (isNetworkSharePath(resolvedTarget)) {
+    const host = extractUncShareHost(resolvedTarget)
+    if (!host) {
+      throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+    }
+    if (!isApprovedUncHost(host, store.getSettings().allowedUncHosts)) {
+      throw new Error(formatUncHostNotAllowedMessage(host))
+    }
+  }
+  return resolvedTarget
 }
 
 /** Require an existing regular user-named file; project paths retain normal canonicalization. */
@@ -58,11 +75,6 @@ export async function resolveUserNamedRegularFile(
     throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
   }
   return filePath
-}
-
-// Chat uses img rendering; PDF previews need a different surface.
-function isChatImage(filePath: string): boolean {
-  return filePreviewForPath(filePath)?.kind === 'image'
 }
 
 // Resolve path text first because devices can hide behind dot and parent segments.
@@ -124,7 +136,7 @@ async function resolveChatImagePath(targetPath: string, store: RuntimeStore): Pr
     await resolveDesktopAuthorizedPath(realTarget, store)
   }
   // A .png symlink to a secret is not an image.
-  if (!isChatImage(realTarget)) {
+  if (!(await isChatImageTarget(realTarget))) {
     throw new Error(CHAT_IMAGE_TYPE_MESSAGE)
   }
   return realTarget
@@ -218,7 +230,7 @@ function declaredKindRule(
     case 'user-file':
       // Only the opened document itself receives rename access; listings need a project folder link.
       return operation !== 'import-into' && operation !== 'list'
-        ? async (targetPath) => resolveUserNamedLocalPath(targetPath)
+        ? async (targetPath) => resolveUserNamedLocalPath(targetPath, store)
         : undefined
     case 'document-resource':
       return operation === 'read'

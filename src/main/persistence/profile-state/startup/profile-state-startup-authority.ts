@@ -1,0 +1,93 @@
+import { randomInt } from 'node:crypto'
+import {
+  parseOnboardingAgentSurfaceCohort,
+  type OnboardingAgentSurfaceCohort
+} from '../../../../shared/telemetry/telemetry-settings-types'
+import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
+import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
+import '../database/profile-state-database'
+import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
+import type {
+  ProfileStateStoreFactoryOptions,
+  ProfileStateStoreFactoryResult
+} from './profile-state-store-factory'
+import { createLiveProfileStateStore } from './profile-state-live-store-factory'
+
+export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
+
+export type ProfileStateStartupAuthorityOptions = Omit<
+  ProfileStateStoreFactoryOptions,
+  'storageAuthority'
+> & {
+  runtime: ProfileStateStartupRuntime
+  onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
+  storageAuthority: AutomationStorageAuthority
+  onPersistenceFailure?: (error: Error) => void
+  onPersistenceSaveDelayChanged?: (delayed: boolean) => void
+  /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMs. */
+  writerIdleStopMs?: number
+}
+
+export class ProfileStateStartupAuthorityError extends Error {
+  readonly code = 'orcad-sqlite-authority-unsupported' as const
+
+  constructor() {
+    super(
+      'orcad requires SQLite database and backup support. Launch it through its pinned Node runtime.'
+    )
+    this.name = 'ProfileStateStartupAuthorityError'
+  }
+}
+
+/** Desktop and orcad share the validated authority boundary. */
+export async function createProfileStateStoreForStartup(
+  options: ProfileStateStartupAuthorityOptions
+): Promise<ProfileStateStoreFactoryResult> {
+  if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
+    throw new ProfileStateStartupAuthorityError()
+  }
+  // Serve mode uses runtime storage authority even when the Electron desktop binary hosts it.
+  const assignOnboardingAgentSurfaceCohort =
+    options.runtime === 'desktop' && options.storageAuthority === 'desktop'
+      ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
+      : undefined
+  const result = await createLiveProfileStateStore(
+    {
+      ...options,
+      assignOnboardingAgentSurfaceCohort
+    },
+    {
+      onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
+      writerIdleStopMs: options.writerIdleStopMs,
+      onFailure:
+        options.onPersistenceFailure ??
+        ((error) =>
+          console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
+    }
+  )
+  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
+  // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
+  if (process.platform === 'win32') {
+    await import('../../../workspaces/catalog/windows-separator-startup')
+      .then(({ rekeyWindowsSeparatorWorktreesForStartup }) =>
+        rekeyWindowsSeparatorWorktreesForStartup(result.store, options)
+      )
+      .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
+  }
+  return result
+}
+
+function getOnboardingAgentSurfaceAssignment(
+  launch: ProfileStateStartupAuthorityOptions['onboardingAgentSurfaceLaunch']
+): (() => OnboardingAgentSurfaceCohort) | undefined {
+  if (!launch) {
+    return undefined
+  }
+  const forced = getMainE2EConfig().enabled
+    ? parseOnboardingAgentSurfaceCohort(process.env.ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM)
+    : undefined
+  if (forced) {
+    return () => forced
+  }
+  return launch === 'interactive' ? () => (randomInt(2) === 0 ? 'control' : 'treatment') : undefined
+}

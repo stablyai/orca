@@ -1,99 +1,57 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'vitest'
+
+import { MobileWebBundleRouteSchema } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
 import {
-  MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS,
-  MobileWebBundleRouteSchema
-} from '../../../../src/shared/mobile-web-bundle/manifest-contract.ts'
-import { resolveMobileWebPageRoutes } from './build-mobile-web-app-bundle.mjs'
+  MOBILE_WEB_BUNDLE_ENTRYPOINT,
+  contentTypeForExtension,
+  readDesktopVersion,
+  readProtocolWindow,
+  sha256Hex,
+  writeMobileWebBundleTree
+} from './mobile-web-bundle-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
-import { routePathnameFromKey } from '../../mobile-web-app/mobile-web-app-route-manifest.mjs'
 
-// Test declared screens separately from bundle mechanics so route inventory can grow without coupling builder test size.
+const outDirs = []
+afterEach(async () => {
+  await Promise.all(outDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
 
-describe('the page routes the manifest declares', () => {
-  it('turns a route key into the URL pattern expo-router gives it', () => {
-    expect(routePathnameFromKey('./h/[hostId]/index.tsx')).toBe('/h/[hostId]')
-    expect(routePathnameFromKey('./h/[hostId]/tasks.tsx')).toBe('/h/[hostId]/tasks')
-    expect(routePathnameFromKey('./h/[hostId]/session/[worktreeId].tsx')).toBe(
-      '/h/[hostId]/session/[worktreeId]'
-    )
+async function writeTree(routes) {
+  const outDir = await mkdtemp(join(tmpdir(), 'orca-mobile-web-manifest-'))
+  outDirs.push(outDir)
+  const bytes = Buffer.from('<!doctype html>\n', 'utf8')
+  return writeMobileWebBundleTree({
+    outDir,
+    written: [
+      {
+        path: MOBILE_WEB_BUNDLE_ENTRYPOINT,
+        bytes,
+        sha256: sha256Hex(bytes),
+        byteLength: bytes.byteLength,
+        contentType: contentTypeForExtension('html')
+      }
+    ],
+    desktopVersion: await readDesktopVersion(),
+    protocolWindow: await readProtocolWindow(),
+    routes
   })
+}
 
-  it('answers null for a layout, which is not a screen anyone navigates to', () => {
-    expect(routePathnameFromKey('./h/_layout.tsx')).toBeNull()
-    expect(routePathnameFromKey('./h/[hostId]/_layout.tsx')).toBeNull()
-  })
+// A route the contract rejects makes the desktop refuse the whole manifest, so every phone page fails to load.
+test('every declared page route, grants included, passes the manifest contract', () => {
+  for (const route of MOBILE_WEB_PAGE_ROUTES) {
+    const parsed = MobileWebBundleRouteSchema.safeParse(route)
+    expect(parsed.error?.issues, route.pathname).toBeUndefined()
+  }
+})
 
-  // Synthetic optional-grant input checks member-by-member mapping; newly declared field must survive builder map before reaching phone.
-  it('carries an optional grant list through, and writes no key for a route without one', () => {
-    expect(
-      resolveMobileWebPageRoutes(
-        ['./h/[hostId]/index.tsx', './h/[hostId]/tasks.tsx'],
-        [
-          {
-            pathname: '/h/[hostId]',
-            grants: ['navigate'],
-            optionalGrants: ['externalNavigation']
-          },
-          { pathname: '/h/[hostId]/tasks', grants: ['navigate'], optionalGrants: [] }
-        ]
-      )
-    ).toEqual([
-      { pathname: '/h/[hostId]', grants: ['navigate'], optionalGrants: ['externalNavigation'] },
-      { pathname: '/h/[hostId]/tasks', grants: ['navigate'] }
-    ])
-  })
-
-  it('carries the host-area declaration through, and writes no key where there is none', () => {
-    expect(
-      resolveMobileWebPageRoutes(
-        ['./h/[hostId]/index.tsx', './h/[hostId]/tasks.tsx'],
-        [
-          { pathname: '/h/[hostId]', grants: ['navigate'], canOwnHostArea: true },
-          { pathname: '/h/[hostId]/tasks', grants: ['navigate'] }
-        ]
-      )
-    ).toEqual([
-      { pathname: '/h/[hostId]', grants: ['navigate'], canOwnHostArea: true },
-      { pathname: '/h/[hostId]/tasks', grants: ['navigate'] }
-    ])
-  })
-
-  /**
-   * The wide iPad's host-area session is granted every served route's list, so its in-page hops
-   * stay in the page. Bounded by what one route can be granted, so that grant never outgrows one route's.
-   */
-
-  // The phone refuses the whole manifest over one bad route, which takes every page down.
-  it('declares only routes the manifest schema accepts', () => {
-    for (const route of MOBILE_WEB_PAGE_ROUTES) {
-      expect(
-        MobileWebBundleRouteSchema.safeParse(route).error?.issues ?? [],
-        route.pathname
-      ).toEqual([])
-    }
-  })
-
-  it('holds the optional lane to the manifest grammar and its own ceiling', () => {
-    // Released shells read each list against the ceiling on its own, so the writer bounds each the same way.
-    const withOptional = (optionalGrants, grants = []) =>
-      MobileWebBundleRouteSchema.safeParse({ pathname: '/h/[hostId]', grants, optionalGrants })
-        .success
-    expect(withOptional(['externalNavigation'])).toBe(true)
-    expect(withOptional(['native.externalNavigation'])).toBe(false)
-    const names = (count, prefix) =>
-      Array.from({ length: count }, (_value, index) => `${prefix}${String(index)}`)
-    const cap = MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS
-    expect(withOptional(names(cap, 'opt'), names(cap, 'req'))).toBe(true)
-    expect(withOptional(names(cap + 1, 'opt'))).toBe(false)
-  })
-
-  it('fails the build on a declaration the bundle cannot render', () => {
-    // Declared-but-unbundled route opens page then paints Unmatched; catch mismatch at declaration.
-    expect(() =>
-      resolveMobileWebPageRoutes(
-        ['./h/[hostId]/index.tsx'],
-        [{ pathname: '/h/[hostId]/gone', grants: [] }]
-      )
-    ).toThrow('has no module in the bundle')
-  })
+test('the build refuses to write a manifest the desktop would reject', async () => {
+  const routes = MOBILE_WEB_PAGE_ROUTES.map(({ pathname, grants }) => ({ pathname, grants }))
+  await expect(writeTree(routes)).resolves.toMatchObject({ manifest: { routes } })
+  await expect(
+    writeTree([{ pathname: '/h/[hostId]', grants: ['native.sharedAgents.act'] }])
+  ).rejects.toThrow('does not match the manifest contract')
 })

@@ -15,8 +15,10 @@ import {
   windowsProcessTreeAddonPath
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { disableMsbuildFileTrackingOnWindows } from '../windows/msbuild-file-tracking.mjs'
+import { assertRebuiltWindowsRegistryAddon } from '../windows/windows-registry-contract.cjs'
 import { warnAboutNodeModulesAboveSharedStore } from '../../node-resolution/ancestor-modules/store-ancestor-node-modules.mjs'
 import {
+  nativeRuntimeModules,
   isSharedNativePackage,
   nodePtyBuildArtifactPaths,
   resolveNativePackageDir
@@ -67,13 +69,7 @@ if (ignoreModules.length > 0) {
 }
 
 // Explicit onlyModules bypasses unreliable pnpm-store walker so every native module uses Electron’s Node ABI.
-const NATIVE_MODULES = [
-  'node-pty',
-  'cpu-features',
-  ...(rebuildPlatform === 'win32'
-    ? ['@orca/windows-registry', '@orca/windows-security', '@vscode/windows-process-tree']
-    : [])
-]
+const NATIVE_MODULES = ['cpu-features', ...nativeRuntimeModules(rebuildPlatform)]
 const onlyModules = NATIVE_MODULES.filter((m) => !ignoreModules.includes(m))
 // Global pnpm store shares packages across worktrees; publish per-ABI build beside build/Release instead of mutating it.
 const sharedModules = new Set(onlyModules.filter((m) => isSharedNativePackage(m, projectDir)))
@@ -172,6 +168,7 @@ try {
   restoreNodePtyWindowsConptyRuntime()
   assertWindowsProcessTreeAddonIsPatched()
   assertNodePtyConptyDeniesMsysBreakaway()
+  assertRebuiltWindowsRegistryAddon(projectDir, rebuildPlatform, rebuildArch, modulesToRebuild)
 } catch (/** @type {any} */ err) {
   console.error('[rebuild] Native module rebuild failed:', err?.message ?? err)
   if (isWindowsNativeLockError(err)) {
@@ -570,15 +567,17 @@ if (failures.length > 0) {
 }
 
 function loadNativeModule(moduleName) {
+  if (moduleName === '@orca/windows-notifications') {
+    projectRequire(moduleName).getFocusAssistState()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
-    const registry = projectRequire(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    projectRequire('./config/scripts/native-build/windows/windows-registry-contract.cjs').probeWindowsRegistryModule(projectRequire, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = projectRequire(moduleName)
-    if (!security.currentUserSid() || !security.hasNativeExport('isolatedSpawnBreaksAwayFromJob')) throw new Error('stale build without the newest export; rebuild it')
+    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('compareAndWriteGenericCredential')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === 'node-pty') {

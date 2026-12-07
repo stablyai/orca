@@ -1,8 +1,8 @@
 import { join } from 'node:path'
-import type { ClaudeProfileRouter } from '../../../claude-accounts/claude-profile-router'
+import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
-import { prepareClaudeLaunchAccount } from '../../claude-launch-account'
+import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
 /** Follow the current account selection and pin its environment for this launch. */
 export async function resolveClaudeStructuredLaunchHome(
@@ -34,10 +34,12 @@ export async function claudeLaunchResumesTranscript(input: {
   recordHome: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
+  /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
+  ephemeral?: boolean
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
   const { router, providerSessionId, claudeConfigDir, cwd } = input
-  if (!router && input.leafUuid !== null) {
+  if (!input.ephemeral && !router && input.leafUuid !== null) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
@@ -58,6 +60,6 @@ export async function claudeLaunchResumesTranscript(input: {
       )
     }
   }
-  // A stored leaf still requires resume when its transcript folder is no longer known.
-  return true
+  // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
+  return !input.ephemeral
 }

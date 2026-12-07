@@ -1,13 +1,15 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import {
-  joinPath,
-  parentPath,
+  joinHostBrowsePath,
+  parentHostBrowsePath
+} from '../../../../../shared/file-access/host-browse-paths'
+import {
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
 } from './remote-file-browser-entry-actions'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/filesystem-entry-types'
+import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 
 export type PreviewState = {
   resolvedPath: string
@@ -123,11 +125,11 @@ export async function resolvePathInput({
       }
       if (outcome.type === 'stay') {
         if (segment === '..') {
-          currentPath = parentPath(currentPath, listing.pathFlavor)
+          currentPath = parentHostBrowsePath(currentPath, listing.pathFlavor)
         }
         continue
       }
-      currentPath = joinPath(currentPath, outcome.name, listing.pathFlavor)
+      currentPath = joinHostBrowsePath(currentPath, outcome.name, listing.pathFlavor)
     }
 
     const finalListing = await fetchListing(currentPath)

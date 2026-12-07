@@ -1,10 +1,12 @@
 import { memo } from 'react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SourceControlPanelReady } from './panel-ready'
+import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useSourceControlPanelModel } from './use-panel-model'
 
 export const SourceControlPanel = memo(function SourceControlPanel() {
+  const t = useTranslate()
   useUiLanguageRevision()
   const model = useSourceControlPanelModel()
   const { activeRepo, activeWorktree, isFolder, worktreePath } = model
@@ -12,7 +14,7 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
   if (!activeWorktree || !activeRepo || !worktreePath) {
     return (
       <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
-        {translate(
+        {t(
           'auto.components.right.sidebar.SourceControl.c07b236287',
           'Select a workspace to view changes'
         )}
@@ -20,9 +22,27 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     )
   }
   if (isFolder) {
+    const hasLocalMultiRepoMembers =
+      Boolean(activeWorktree.taskFolderRoot) &&
+      (activeWorktree.taskFolderMembers?.some((member) => member.kind === 'git') ?? false) &&
+      (!activeWorktree.hostId || activeWorktree.hostId === 'local')
+    if (hasLocalMultiRepoMembers && activeWorktree.taskFolderRoot) {
+      return (
+        <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
+          <TaskFolderUnifiedSourceControl
+            key={activeWorktree.id}
+            worktreeId={activeWorktree.id}
+            taskFolderRoot={activeWorktree.taskFolderRoot}
+            members={activeWorktree.taskFolderMembers ?? []}
+            anchorCheckoutPath=""
+            anchorContent={null}
+          />
+        </div>
+      )
+    }
     return (
       <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
-        {translate(
+        {t(
           'auto.components.right.sidebar.SourceControl.e131cd7128',
           'Source Control is only available for Git repositories'
         )}

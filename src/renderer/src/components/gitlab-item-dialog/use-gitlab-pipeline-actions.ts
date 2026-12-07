@@ -2,11 +2,11 @@ import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { GitLabPipelineJob, GitLabWorkItem } from '../../../../shared/gitlab-types'
-import { showGitLabMutationError } from '../gitlab-item-dialog-parts'
+import type { GitLabPipelineJob, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import { showGitLabMutationError, type JobTraceState } from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
-import { codeHostErrorText } from '@/lib/code-host-error-copy'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export function useGitLabPipelineActions(
   item: GitLabWorkItem | null,
@@ -32,37 +32,40 @@ export function useGitLabPipelineActions(
         return
       }
       setExpandedJobId(job.id)
-      if (!repoSelector || !item || jobTraceById[job.id]?.trace || jobTraceById[job.id]?.error) {
+      const saved = jobTraceById[job.id]
+      // Only a log read after the job finished is complete; a rerun can keep the job id.
+      const savedIsComplete =
+        saved?.trace && saved.finishedAt && saved.finishedAt === job.finishedAt
+      if (!repoSelector || !item || savedIsComplete) {
         return
       }
-      setJobTraceById((current) => ({
-        ...current,
-        [job.id]: { loading: true }
-      }))
+      const load: JobTraceState = { loading: true }
+      setJobTraceById((current) => ({ ...current, [job.id]: load }))
+      // Drops a late reply once a newer load or another item replaced this one.
+      const finishLoad = (next: JobTraceState): void =>
+        setJobTraceById((current) =>
+          current[job.id] === load ? { ...current, [job.id]: next } : current
+        )
       try {
         const result = await gitLabApiFor(repoSelector).jobTrace({
           ...repoSelector,
           jobId: job.id,
-          projectRef: details?.item.projectRef ?? item.projectRef ?? null
+          projectRef: job.projectRef ?? details?.item.projectRef ?? item.projectRef ?? null
         })
         if (!mountedRef.current) {
           return
         }
-        setJobTraceById((current) => ({
-          ...current,
-          [job.id]: result.ok
-            ? { loading: false, trace: result.trace }
+        finishLoad(
+          result.ok
+            ? { loading: false, trace: result.trace, finishedAt: job.finishedAt }
             : { loading: false, error: codeHostErrorText(result) }
-        }))
+        )
       } catch (error) {
         if (mountedRef.current) {
-          setJobTraceById((current) => ({
-            ...current,
-            [job.id]: {
-              loading: false,
-              error: error instanceof Error ? error.message : String(error)
-            }
-          }))
+          finishLoad({
+            loading: false,
+            error: error instanceof Error ? error.message : String(error)
+          })
         }
       }
     },
@@ -89,7 +92,7 @@ export function useGitLabPipelineActions(
         const result = await gitLabApiFor(repoSelector).retryJob({
           ...repoSelector,
           jobId: job.id,
-          projectRef: details?.item.projectRef ?? item.projectRef ?? null
+          projectRef: job.projectRef ?? details?.item.projectRef ?? item.projectRef ?? null
         })
         if (!ownsResult()) {
           return

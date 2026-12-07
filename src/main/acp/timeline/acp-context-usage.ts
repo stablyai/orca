@@ -1,0 +1,139 @@
+import {
+  sameAgentSessionContextUsageFacts,
+  type AgentSessionContextUsage,
+  type AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
+
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
+
+export class AcpContextTimeline {
+  loading = false
+  private window?: { tokens: number; capturedAt: number }
+  private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
+  private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
+
+  beginLoad(hasPrompt = false): void {
+    if (hasPrompt || this.loading) {
+      throw new Error('ACP load overlaps a prompt or load')
+    }
+    this.loading = true
+    this.replayed = undefined
+  }
+
+  finishLoad(): ProviderTimelineEvent[] {
+    if (!this.loading) {
+      return []
+    }
+    this.loading = false
+    const replayed = this.replayed
+    this.replayed = undefined
+    this.lastEmitted = undefined
+    return replayed ? this.update(replayed.usage, replayed.join) : []
+  }
+
+  clearEmitted(): void {
+    this.lastEmitted = undefined
+  }
+
+  models(
+    models: unknown,
+    at: number,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    const tokens = dialect.contextWindow?.(models)
+    return tokens === undefined ? [] : this.update({ window: { tokens, capturedAt: at } }, join)
+  }
+
+  update(
+    usage: AgentSessionContextUsage | undefined,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    if (!usage) {
+      return []
+    }
+    const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
+    this.window = validWindow ?? this.window
+    const merged: AgentSessionContextUsage = {
+      ...(usage.used ? { used: usage.used } : {}),
+      ...(this.window ? { window: this.window } : {})
+    }
+    if (!merged.used && !merged.window) {
+      return []
+    }
+    if (
+      this.lastEmitted &&
+      this.lastEmitted.turn === join.turn &&
+      sameAgentSessionContextUsageFacts(this.lastEmitted.usage, merged)
+    ) {
+      return []
+    }
+    this.lastEmitted = { turn: join.turn, usage: merged }
+    return [{ type: 'context.usage', usage: merged, join }]
+  }
+
+  /** Retain only context-window information from replayed history. */
+  history(
+    update: SessionUpdate | undefined,
+    usage: AgentSessionContextUsage | undefined,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    const windowUpdate =
+      update?.sessionUpdate === 'usage_update' ? acpWindowUsage(update, at) : undefined
+    const next = usage && windowUpdate ? { ...usage, ...windowUpdate } : (windowUpdate ?? usage)
+    if (!next) {
+      return []
+    }
+    const validWindow = next.window && next.window.tokens > 0 ? next.window : undefined
+    this.window = validWindow ?? this.window
+    const sanitized: AgentSessionContextUsage = {
+      ...(next.used ? { used: next.used } : {}),
+      ...(this.window ? { window: this.window } : {})
+    }
+    if (!sanitized.used && !sanitized.window) {
+      return []
+    }
+    if (this.loading) {
+      // Coalesce replayed readings in memory so long session/load streams never overflow the sink or clobber live state on abort.
+      this.replayed = {
+        usage: {
+          ...this.replayed?.usage,
+          ...sanitized,
+          ...(this.window ? { window: this.window } : {})
+        },
+        join
+      }
+      return []
+    }
+    if (sanitized.used?.kind === 'percentage' && !sanitized.window) {
+      return []
+    }
+    return this.update(sanitized, join)
+  }
+}
+
+export function acpWindowUsage(update: UsageUpdate, at: number): AgentSessionContextUsage {
+  return {
+    window: { tokens: update.size, capturedAt: at },
+    used: acpUsedEstimate(update.used, at)
+  }
+}
+
+export function acpUsedEstimate(tokens: number, at: number): AgentSessionContextUsed {
+  return {
+    kind: 'estimate',
+    capturedAt: at,
+    usage: {
+      inputTokens: tokens,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 0
+    }
+  }
+}

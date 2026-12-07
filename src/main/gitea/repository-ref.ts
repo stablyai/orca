@@ -1,4 +1,6 @@
 import { createRemoteRefProbeCache } from '../git/remotes/remote-ref-probe-cache'
+import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 
 export type GiteaRepoRef = {
   host: string
@@ -6,20 +8,14 @@ export type GiteaRepoRef = {
   repo: string
   apiBaseUrl: string
   webBaseUrl: string
+  // True when the remote URL itself fixed scheme, port, and subpath (HTTP/S remote).
+  explicitHttpRemote: boolean
 }
 
 type LocalGitExecOptions = {
   wslDistro?: string
 }
 
-const KNOWN_NON_GITEA_HOSTS = new Set([
-  'github.com',
-  'gitlab.com',
-  'bitbucket.org',
-  'ssh.bitbucket.org',
-  'dev.azure.com',
-  'ssh.dev.azure.com'
-])
 const repoRefProbeCache = createRemoteRefProbeCache(parseGiteaRepoRef)
 
 /** @internal - exposed for tests only */
@@ -67,13 +63,15 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
-function makeRepoRef(host: string, path: string, webOrigin: string): GiteaRepoRef | null {
+function makeRepoRef(
+  host: string,
+  path: string,
+  webOrigin: string,
+  explicitHttpRemote: boolean
+): GiteaRepoRef | null {
   const normalizedHost = host.toLowerCase()
-  if (
-    !normalizedHost ||
-    KNOWN_NON_GITEA_HOSTS.has(normalizedHost) ||
-    normalizedHost.endsWith('.visualstudio.com')
-  ) {
+  const owner = getPublicForgeProviderForHost(normalizedHost)
+  if (!normalizedHost || (owner && owner !== 'gitea')) {
     return null
   }
 
@@ -91,18 +89,23 @@ function makeRepoRef(host: string, path: string, webOrigin: string): GiteaRepoRe
     owner: parsed.owner,
     repo: parsed.repo,
     apiBaseUrl: apiBaseUrlFromWebBase(webBaseUrl),
-    webBaseUrl
+    webBaseUrl,
+    explicitHttpRemote
   }
 }
 
 export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   const trimmed = remoteUrl.trim()
+  // Git reads `C:/...` as a local Windows path, never as scp-like `host:path`.
+  if (isLocalFilesystemRemote(trimmed)) {
+    return null
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
     if (scpLike) {
       const host = scpLike[1]
       const path = scpLike[2]
-      return makeRepoRef(host, path, `https://${host.toLowerCase()}`)
+      return makeRepoRef(host, path, `https://${host.toLowerCase()}`, false)
     }
   }
 
@@ -118,11 +121,9 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
       return null
     }
 
-    const webOrigin =
-      protocol === 'http:' || protocol === 'https:'
-        ? `${protocol}//${url.host}`
-        : `https://${url.hostname.toLowerCase()}`
-    return makeRepoRef(url.hostname, url.pathname, webOrigin)
+    const isHttp = protocol === 'http:' || protocol === 'https:'
+    const webOrigin = isHttp ? `${protocol}//${url.host}` : `https://${url.hostname.toLowerCase()}`
+    return makeRepoRef(url.hostname, url.pathname, webOrigin, isHttp)
   } catch {
     return null
   }

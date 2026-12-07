@@ -1,11 +1,14 @@
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles
+} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim
-} from '../../../../shared/workspace-layout/legacy-terminal-row-claims'
+} from '../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
   cloneTerminalLayoutSnapshot,
   collectPersistedTerminalLeafIds,
@@ -46,6 +49,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
   generatedTitlesEnabled = false
 ): RuntimeMobileSessionTerminalTab[] {
   const { rows, selection } = withoutAbsorbedLegacyRows(worktreeId, persistedTabs, session)
+  const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
@@ -59,14 +63,16 @@ export function buildHeadlessMobileSessionTerminalTabs(
       return leafIds.flatMap((leafId) => {
         const ptyId = layout?.ptyIdsByLeafId?.[leafId] ?? (leafIds.length === 1 ? tab.ptyId : null)
         const fallbackTitle = tab.defaultTitle?.trim() || `Terminal ${index + 1}`
-        const liveTitle = layout?.titlesByLeafId?.[leafId]?.trim() || tab.title?.trim()
+        const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
+        // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
         const title = tabWide
-          ? resolveTerminalTabTitle(
-              { ...tab, title: liveTitle },
+          ? applyPlainShellDisambiguation(
+              { ...tab, title: paneTitle || tab.title?.trim() },
               generatedTitlesEnabled,
+              disambiguatedTitles.get(tab.id),
               fallbackTitle
             )
-          : tab.customTitle?.trim() || liveTitle || fallbackTitle
+          : paneTitle || 'Terminal'
         return [
           {
             type: 'terminal' as const,

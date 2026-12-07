@@ -1,24 +1,27 @@
 import { encodeJiraImageFrame } from '../../../../../../shared/jira/jira-image-stream-frame'
 import { JIRA_IMAGE_CHUNK_BYTES } from '../../../../../../shared/jira/jira-attachment-image'
-import { yieldToEventLoop } from '../../../../../../shared/event-loop-yield'
-import { throwIfSignalAborted } from '../../../../../../shared/abort-signal-reason'
-import {
-  attachmentImageGrant,
-  isAttachmentImageGrantCurrent
-} from '../../../../../jira/attachments/image-grants'
-import { readGrantedAttachmentImage } from '../../../../../jira/attachments/image-read'
-import { AttachmentImage } from '../../../../../../shared/rpc-contract/jira-params'
+import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
+import { throwIfSignalAborted } from '../../../../../../shared/concurrency/abort-signal-reason'
+import { AttachmentImage } from '../../../../../../shared/rpc-contract/jira/jira-params'
 import { defineStreamingMethod } from '../../../core'
 
 export const JIRA_ATTACHMENT_IMAGE_METHODS = [
   defineStreamingMethod({
     name: 'jira.attachmentImage',
     permission: 'workspace',
+    share: 'not-shared',
     params: AttachmentImage,
     handler: async ({ reference, transferId }, { sendBinary, signal }, emit) => {
       if (!sendBinary) {
         throw new Error('Jira images require a binary subscription transport.')
       }
+      const [
+        { attachmentImageGrant, isAttachmentImageGrantCurrent },
+        { readGrantedAttachmentImage }
+      ] = await Promise.all([
+        import('../../../../../jira/attachments/image-grants'),
+        import('../../../../../jira/attachments/image-read')
+      ])
       const grant = attachmentImageGrant(reference)
       const image = grant && (await readGrantedAttachmentImage(reference, signal))
       if (!image || !grant) {

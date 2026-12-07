@@ -1,0 +1,176 @@
+import * as ExpoCrypto from 'expo-crypto'
+import type {
+  DeviceResumeConfirmed,
+  MobileRelayEndpoint
+} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import {
+  MobileRelayCredentialBundleSchema,
+  type MobileRelayCredentialBundle
+} from '../../host-credentials/mobile-relay-credential-bundle'
+import {
+  hashRelayCredential,
+  mintRelayCredential
+} from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
+import { installRelayResumeCredential } from '../../../../src/shared/remote-runtime/relay/client/relay-resume-credential'
+import type { RpcClient } from '../rpc/rpc-client-contract'
+
+const CREDENTIAL_ROTATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
+type RotationResult = {
+  bundle: MobileRelayCredentialBundle
+  relay: MobileRelayEndpoint
+}
+
+export async function rotateMobileRelayCredential(args: {
+  client: RpcClient
+  bundle: MobileRelayCredentialBundle
+  writeBundle: (bundle: MobileRelayCredentialBundle) => Promise<void>
+  randomBytes?: (length: number) => Uint8Array
+}): Promise<RotationResult> {
+  let bundle = args.bundle
+  if (!bundle.pending) {
+    const randomBytes = args.randomBytes ?? ExpoCrypto.getRandomBytes
+    bundle = MobileRelayCredentialBundleSchema.parse({
+      ...bundle,
+      pending: {
+        ...mintRelayCredential(randomBytes),
+        reqId: `rotate-${encodeBase64Url(randomBytes(16))}`
+      }
+    })
+    // Persist enough install material to query the same global key after a crash/lost reply before authorizing another.
+    await args.writeBundle(bundle)
+  }
+
+  const pending = bundle.pending
+  if (!pending) {
+    throw new Error('relay credential rotation pending state missing')
+  }
+  const { installed, relay } = await installRelayResumeCredential(
+    args.client,
+    pending,
+    bundle.current.hash
+  )
+  const next = MobileRelayCredentialBundleSchema.parse({
+    ...bundle,
+    current: {
+      token: pending.token,
+      hash: pending.hash,
+      version: installed.currentVersion,
+      expiresAt: installed.resumeExpiresAt
+    },
+    ...(installed.graceExpiresAt
+      ? { grace: { ...bundle.current, expiresAt: installed.graceExpiresAt } }
+      : { grace: undefined }),
+    pending: undefined
+  })
+  await args.writeBundle(next)
+  return { bundle: next, relay }
+}
+
+export function mobileRelayCredentialNeedsRotation(
+  bundle: MobileRelayCredentialBundle,
+  now: number
+): boolean {
+  // Repair pre-release decoded-byte hashes over authenticated direct connectivity using the stored hash.
+  const malformedCurrentHash = bundle.current.hash !== hashRelayCredential(bundle.current.token)
+  return (
+    Boolean(bundle.pending) ||
+    malformedCurrentHash ||
+    bundle.current.expiresAt - now <= CREDENTIAL_ROTATION_WINDOW_MS
+  )
+}
+
+// A committed install can only follow `expectedCurrentHash`, so the relay numbered it current + 1.
+// The relay alone knows its expiry; the lease stays dialable until the relay answers, and a refused one only
+// retries on the slow credential reprobe.
+export function pendingRelayCredentialLease(
+  bundle: MobileRelayCredentialBundle
+): MobileRelayCredentialBundle['current'] | null {
+  if (!bundle.pending) {
+    return null
+  }
+  return {
+    token: bundle.pending.token,
+    hash: bundle.pending.hash,
+    version: bundle.current.version + 1,
+    expiresAt: Number.MAX_SAFE_INTEGER
+  }
+}
+
+export function applyResumeConfirmation(
+  bundle: MobileRelayCredentialBundle,
+  usedCredentialVersion: number,
+  confirmation: DeviceResumeConfirmed
+): MobileRelayCredentialBundle {
+  const pending = pendingRelayCredentialLease(bundle)
+  const usedPendingOrCurrent =
+    usedCredentialVersion ===
+    (confirmation.acceptedAs === 'current' ? pending?.version : bundle.current.version)
+  if (pending && confirmation.currentVersion === pending.version && usedPendingOrCurrent) {
+    // The relay names pending's version as current, so a rotation committed but its reply was lost.
+    // Adopt it as direct reconciliation would; resumeExpiresAt is always the relay's current expiry.
+    return MobileRelayCredentialBundleSchema.parse({
+      ...bundle,
+      current: { ...pending, expiresAt: confirmation.resumeExpiresAt },
+      grace: confirmation.graceExpiresAt
+        ? { ...bundle.current, expiresAt: confirmation.graceExpiresAt }
+        : undefined,
+      pending: undefined
+    })
+  }
+  if (
+    confirmation.acceptedAs === 'current' &&
+    confirmation.renewed &&
+    bundle.current.version === usedCredentialVersion &&
+    confirmation.currentVersion === usedCredentialVersion
+  ) {
+    return MobileRelayCredentialBundleSchema.parse({
+      ...bundle,
+      current: { ...bundle.current, expiresAt: confirmation.resumeExpiresAt }
+    })
+  }
+  if (
+    confirmation.acceptedAs === 'grace' &&
+    bundle.grace?.version === usedCredentialVersion &&
+    confirmation.graceExpiresAt
+  ) {
+    return MobileRelayCredentialBundleSchema.parse({
+      ...bundle,
+      grace: { ...bundle.grace, expiresAt: confirmation.graceExpiresAt }
+    })
+  }
+  return bundle
+}
+
+// Rotate against resume expiry, not the hello’s short attach-reservation deadline.
+// Skip unrenewed confirmations: repeating the same expiry would churn replacements at every clamp floor.
+export async function persistResumeConfirmation(args: {
+  session: {
+    getResumeConfirmation(): DeviceResumeConfirmed | null
+    getResumeExpiresAt(): number | null
+  }
+  bundle: MobileRelayCredentialBundle
+  usedCredentialVersion: number
+  writeBundle: (bundle: MobileRelayCredentialBundle) => Promise<void>
+}): Promise<{ bundle: MobileRelayCredentialBundle; leaseExpiry: number | null }> {
+  const confirmation = args.session.getResumeConfirmation()
+  let bundle = args.bundle
+  if (confirmation) {
+    bundle = applyResumeConfirmation(bundle, args.usedCredentialVersion, confirmation)
+    // Persistence failure after relay authentication must not trigger another dial or transport cooldown.
+    await args.writeBundle(bundle).catch(() => {})
+  }
+  const leaseExpiry =
+    confirmation?.renewed === false
+      ? null
+      : (confirmation?.resumeExpiresAt ?? args.session.getResumeExpiresAt())
+  return { bundle, leaseExpiry }
+}
+
+function encodeBase64Url(value: Uint8Array): string {
+  let binary = ''
+  for (const byte of value) {
+    binary += String.fromCharCode(byte)
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}

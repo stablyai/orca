@@ -8,7 +8,12 @@ import {
 import {
   getUtf8ByteLengthForCodePoint,
   readUtf8CodePointAt
-} from '../../../../../../shared/utf8-byte-limits'
+} from '../../../../../../shared/text/utf8-byte-limits'
+import {
+  detectDominantEol,
+  restoreEol,
+  toLf
+} from '../../markdown/source-scanning/markdown-line-endings'
 
 // Bound UTF-16 length so the throwaway safety parse stays within the serialization debounce budget.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
@@ -96,7 +101,7 @@ export function reconcileSerializedMarkdown({
 
   // Reject fuzzy placements whose reparsed document differs from the canonical edit.
   const reparsed = roundTrip(reconciledLf)
-  if (reparsed === null || normalizeForSafety(reparsed) !== normalizeForSafety(editedLf)) {
+  if (reparsed === null || toLf(reparsed) !== toLf(editedLf)) {
     return restoreEol(editedLf, eol)
   }
 
@@ -105,29 +110,6 @@ export function reconcileSerializedMarkdown({
 
 function stripTrailingNewlines(lfText: string): string {
   return lfText.replace(/\n+$/, '')
-}
-
-function detectDominantEol(text: string): '\n' | '\r\n' {
-  if (!text.includes('\r')) {
-    return '\n'
-  }
-  const totalLf = (text.match(/\n/g) ?? []).length
-  const crlf = (text.match(/\r\n/g) ?? []).length
-  const lfOnly = totalLf - crlf
-  return crlf > 0 && crlf >= lfOnly ? '\r\n' : '\n'
-}
-
-function toLf(text: string): string {
-  return text.replace(/\r\n/g, '\n')
-}
-
-function restoreEol(lfText: string, eol: '\n' | '\r\n'): string {
-  return eol === '\r\n' ? lfText.replace(/\n/g, '\r\n') : lfText
-}
-
-function normalizeForSafety(text: string): string {
-  // Normalize CRLF only; trimEnd would hide semantic trailing empty paragraphs.
-  return text.replace(/\r\n/g, '\n')
 }
 
 function getUtf8OffsetsAtCodeUnitIndices(

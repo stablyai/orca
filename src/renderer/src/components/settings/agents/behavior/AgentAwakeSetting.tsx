@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Label } from '../../../ui/label'
 import {
   getAgentAwakeDescription,
@@ -12,7 +12,10 @@ import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
   type ComputerAwakeMode
-} from '../../../../../../shared/computer-awake-mode'
+} from '../../../../../../shared/app-lifecycle/computer-awake-mode'
+import { useTranslate } from '../../../../i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type AgentAwakeSettingProps = {
   settings: GlobalSettings
@@ -23,13 +26,22 @@ export function AgentAwakeSetting({
   settings,
   updateSettings
 }: AgentAwakeSettingProps): React.JSX.Element {
-  const title = getAgentAwakeTitle()
-  const description = getAgentAwakeDescription()
-  const mode = normalizeComputerAwakeMode(
-    settings.computerAwakeMode,
-    settings.keepComputerAwakeWhileAgentsRun
-  )
+  const t = useTranslate()
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
+  const title = getAgentAwakeTitle(t)
+  const description = blocked
+    ? t('settings.keepAwake.teamDisabled', 'Keep computer awake is turned off by your team.')
+    : getAgentAwakeDescription(undefined, t)
+  const mode = blocked
+    ? 'off'
+    : normalizeComputerAwakeMode(
+        settings.computerAwakeMode,
+        settings.keepComputerAwakeWhileAgentsRun
+      )
   const setMode = (nextMode: ComputerAwakeMode): void => {
+    if (blocked) {
+      return
+    }
     updateSettings(computerAwakeSettingsForMode(nextMode))
   }
 
@@ -37,9 +49,9 @@ export function AgentAwakeSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={getAgentAwakeSearchKeywords()}
+      keywords={getAgentAwakeSearchKeywords(undefined, t)}
     >
-      <div className="flex items-start justify-between gap-4 py-3">
+      <div data-settings-row="" className="flex items-start justify-between gap-4 py-3">
         <div className="min-w-0 flex-1 space-y-0.5">
           <Label>{title}</Label>
           <p className="text-xs text-muted-foreground">{description}</p>
@@ -52,15 +64,18 @@ export function AgentAwakeSetting({
           options={[
             {
               value: 'on',
-              label: getAgentAwakeModeLabel('on')
+              label: getAgentAwakeModeLabel('on', t),
+              disabled: blocked
             },
             {
               value: 'auto',
-              label: getAgentAwakeModeLabel('auto')
+              label: getAgentAwakeModeLabel('auto', t),
+              disabled: blocked
             },
             {
               value: 'off',
-              label: getAgentAwakeModeLabel('off')
+              label: getAgentAwakeModeLabel('off', t),
+              disabled: blocked
             }
           ]}
         />

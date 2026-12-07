@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Plus } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 
 function AddReferenceAction({
@@ -9,12 +9,13 @@ function AddReferenceAction({
 }: {
   onClick?: (event: React.MouseEvent) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   if (!onClick) {
     return null
   }
   return (
     <MetadataActionIcon
-      label={translate('workspace.links.addReference', 'Add reference')}
+      label={t('workspace.links.addReference', 'Add reference')}
       onClick={onClick}
     >
       <Plus className="size-3" />
@@ -69,10 +70,13 @@ export function MetadataActionIcon({
   href,
   workspaceId,
   onClick,
+  tooltip = true,
   children
 }: {
   label: string
   href?: string
+  /** False when a details hover over the icon replaces the tooltip. */
+  tooltip?: boolean
   /** The card's workspace hosts the link, not whichever one is selected. */
   workspaceId?: string
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void
@@ -109,6 +113,9 @@ export function MetadataActionIcon({
     </Button>
   )
 
+  if (!tooltip) {
+    return trigger
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>

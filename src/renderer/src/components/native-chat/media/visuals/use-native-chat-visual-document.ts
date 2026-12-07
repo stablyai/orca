@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/components/editor/autosave/editor-autosave'
 import { editorSavedEventView } from '@/components/editor/save/commands/editor-saved-event-view'
-import { getRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
+import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isRetryableNativeChatVisualFailure,
   peekCachedNativeChatVisual,
@@ -43,13 +43,15 @@ async function loadWithRetries(
   fresh: boolean
 ): Promise<void> {
   for (let retry = 0; ; retry += 1) {
-    const outcome = await readNativeChatVisual(identity, { fresh })
+    const outcome = await readNativeChatVisual(identity, { fresh, signal })
     if (signal.aborted) {
       return
     }
     if (outcome.ok) {
       setState((shown) =>
-        shown.status === 'ready' && shown.document.revision === outcome.document.revision
+        shown.status === 'ready' &&
+        shown.document.revision === outcome.document.revision &&
+        shown.document.hasLocalImages === outcome.document.hasLocalImages
           ? shown
           : { status: 'ready', document: outcome.document }
       )
@@ -114,7 +116,7 @@ export function useNativeChatVisualDocument(
   })
   const saves = useEditorSavesOf(
     identity.target,
-    state.status === 'ready' ? state.document.path : null
+    enabled && state.status === 'ready' ? state.document.path : null
   )
 
   useEffect(() => {

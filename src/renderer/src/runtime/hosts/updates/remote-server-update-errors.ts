@@ -1,6 +1,11 @@
 import { translate } from '@/i18n/i18n'
+import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
+import { RemoteServerUpdaterStatusError } from '../../../../../shared/remote-runtime/host-updates/remote-server-updater-polling'
 
 export function remoteServerUpdateErrorMessage(error: unknown): string {
+  if (error instanceof RemoteServerUpdaterStatusError) {
+    return updaterMessageText(error.status)
+  }
   const message = error instanceof Error ? error.message : String(error)
   switch (message) {
     case 'remote_update_manual_required':
@@ -47,6 +52,16 @@ export function remoteServerUpdateErrorMessage(error: unknown): string {
       return translate(
         'auto.runtime.remoteServerUpdateErrors.reconnectTimeout',
         'The server did not reconnect on the updated version.'
+      )
+    case 'remote_update_policy_blocked':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.policyBlocked',
+        'This server update is not allowed by your current update policy.'
+      )
+    case 'remote_update_version_mismatch':
+      return translate(
+        'auto.runtime.remoteServerUpdateErrors.versionMismatch',
+        'The downloaded server update changed before installation. Check again before retrying.'
       )
     default:
       return message

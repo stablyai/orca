@@ -4,23 +4,26 @@ import {
   checksPanelReviewStableKey,
   clearPendingPRCommentAiAck,
   setPendingPRCommentAiAck,
-  type PendingPRCommentAiAckGithubTarget
+  type PendingPRCommentAiAckGithubResolveTarget
 } from '../comments/pr-comments-ai-launch-ack'
-import type { ChecksAgentComposerState } from '../panel-state-types'
+import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import type { ChecksPanelAiAcknowledgementState } from './use-checks-panel-ai-acknowledgement'
-import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
+import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
 import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
-import { buildPRCommentsResolutionPrompt } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/links'
+import {
+  buildPRCommentsResolutionPrompt,
+  isResolvablePRCommentGroup
+} from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
+import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
-import type { ChecksPanelContextState } from '../use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
+import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelCommentResolutionState } from '../comments/use-checks-panel-comment-resolution'
-import type { ChecksPanelReviewState } from '../use-checks-panel-review-state'
-import type { ChecksPanelComposerState } from '../use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
+import type { ChecksPanelComposerState } from './use-checks-panel-composer-state'
 
 type ChecksPanelAiQueueInput = Pick<
   ChecksPanelContextState,
@@ -48,6 +51,7 @@ type ChecksPanelAiQueueInput = Pick<
   Pick<ChecksPanelAiAcknowledgementState, 'commentLaunchCallbacks'>
 
 export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
+  const t = useTranslate()
   const {
     activeConflictReview,
     activeReview,
@@ -88,7 +92,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         : {
             onLaunched: () =>
               toast.success(
-                translate(
+                t(
                   'auto.components.right.sidebar.ChecksPanel.a0181a8d76',
                   'Started an AI agent for the conflicts.'
                 )
@@ -137,11 +141,11 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     const conflictFiles = activeConflictReview.conflictSummary?.files ?? []
     openOrStart({
       actionId: 'resolveConflicts',
-      title: translate(
+      title: t(
         'auto.components.right.sidebar.ChecksPanel.4ede779461',
         'Resolve Review Conflicts With AI'
       ),
-      description: translate(
+      description: t(
         'auto.components.right.sidebar.ChecksPanel.abf59262fb',
         'Review and edit the full command input before starting an agent.'
       ),
@@ -165,14 +169,13 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     ) {
       return
     }
-    // Why: re-entering while a launch/ack is still landing would post a second
-    // fixing reply on the same threads.
+    // Why: re-entering while a launch/ack is still landing would resolve the same threads twice.
     if (commentResolutionAckBusyRef.current) {
       return
     }
     if (selectedGroups.length === 0) {
       toast.message(
-        translate(
+        t(
           'auto.components.right.sidebar.ChecksPanel.f316a8ca2b',
           'No unresolved comments selected.'
         )
@@ -197,7 +200,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
             prRepo: pr.prRepo
           }
         : undefined
-    const githubTargetFromUrl = ((): PendingPRCommentAiAckGithubTarget | undefined => {
+    const githubTargetFromUrl = ((): PendingPRCommentAiAckGithubResolveTarget | undefined => {
       if (activeReview.provider !== 'github' || githubTargetFromPr) {
         return undefined
       }
@@ -217,11 +220,11 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         }
       }
     })()
-    const githubTarget = githubTargetFromPr ?? githubTargetFromUrl
     // Why: resolving needs no prRepo, so a degraded PR entry that only yields a number must
-    // still ack by resolving instead of failing every selected thread.
+    // still resolve instead of failing every selected thread.
     const githubResolveTarget =
-      githubTarget ??
+      githubTargetFromPr ??
+      githubTargetFromUrl ??
       (activeReview.provider === 'github' && prNumber
         ? {
             repoPath: repo.path,
@@ -238,34 +241,32 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
             repoPath: repo.path,
             repoId: repo.id,
             iid: activeReview.number,
-            ownerHostId
+            ownerHostId,
+            projectRef: activeReview.gitlabProject
           }
         : undefined
     const commentResolution = {
       reviewContextKey: stateRequestKey,
       provider: activeReview.provider,
       selectedGroups: [...selectedGroups],
-      githubTarget,
       githubResolveTarget,
       gitlabTarget
     }
     openOrStart({
       actionId: 'resolveComments',
-      title: translate(
+      title: t(
         'auto.components.right.sidebar.ChecksPanel.d00ebdc402',
         'Resolve {{value0}} Comments With AI',
         { value0: activeReview.provider === 'gitlab' ? 'MR' : 'PR' }
       ),
-      // Why: only GitHub with a resolved PR target posts fixing replies; other providers
-      // must not be promised a reply the ack never sends. Resolvable threads are acked by
-      // resolving alone, so the copy leads with that.
+      // Why: promise a resolve only when a pinned target can reach a resolvable selected thread.
       description:
-        githubTarget && activeReview.provider === 'github'
-          ? translate(
-              'auto.components.right.sidebar.ChecksPanel.5eb2163b6b',
-              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads and replies to comments it cannot resolve.'
+        (githubResolveTarget || gitlabTarget) && selectedGroups.some(isResolvablePRCommentGroup)
+          ? t(
+              'auto.components.right.sidebar.ChecksPanel.5c1e8f0a7d',
+              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.'
             )
-          : translate(
+          : t(
               'auto.components.right.sidebar.ChecksPanel.abf59262fb',
               'Review and edit the full command input before starting an agent.'
             ),

@@ -1,7 +1,15 @@
-import type { ClaudeNamingGeneration } from '../../claude-naming-generation'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
+import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
+import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
-import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  launchAccountFencedError,
+  launchPreparationFailure
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  agentSessionAccountHome,
+  agentSessionAccountHomesEqual
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { stopAgentSessionProviderRoot } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
@@ -11,7 +19,7 @@ import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
   CLAUDE_EFFORT_FLAG
-} from '../../claude-cli-flag-support'
+} from '../../cli-capabilities/claude-cli-flag-support'
 import {
   claudeStructuredSpawnOptions,
   type ClaudeStructuredSpawnOptions
@@ -28,7 +36,7 @@ import {
 import {
   claudeCloseReport,
   closeClaudePublishedSessionForDeps
-} from '../claude-structured-session-close'
+} from '../lifecycle/claude-structured-session-close'
 
 export type ClaudeAcquisitionLaunch = ClaudeStructuredLaunch & {
   savedOptions: Omit<ClaudeStructuredSpawnOptions, 'sdkOptions'>
@@ -64,7 +72,12 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     acquisitions.assertCurrent(sessionId, attempt)
     let resumeSession = sessions.get(sessionId)
     const closed = await stopAgentSessionProviderRoot(() =>
-      closeClaudePublishedSessionForDeps(sessions, sessionId, deps)
+      closeClaudePublishedSessionForDeps(sessions, sessionId, {
+        ...deps,
+        ...(callbacks.trackBackgroundWrite
+          ? { trackBackgroundWrite: callbacks.trackBackgroundWrite }
+          : {})
+      })
     )
     if (!closed) {
       throw new AgentSessionAcquisitionExitUnprovenError(
@@ -103,6 +116,17 @@ export async function resolveClaudeAcquisitionLaunch(args: {
         throw launchPreparationFailure(error)
       })
     acquisitions.assertCurrent(sessionId, attempt)
+    // A replayed start launches only on the account its replay was allowed for: an account chosen
+    // since then gets no cold start on that allowance, and nothing spawns.
+    if (
+      input.accountFence &&
+      !agentSessionAccountHomesEqual(
+        agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, launch.claudeConfigDir),
+        input.accountFence
+      )
+    ) {
+      throw launchAccountFencedError()
+    }
     // Saved effort waits out the version probe: a guess fails an old CLI's launch or defers effort.
     const effortFlag =
       input.options?.effort === undefined

@@ -2,15 +2,16 @@
 import type { StoreApi } from 'zustand'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getConnectionIdForFile } from '@/lib/connection-context'
-import { editorTabFileAccess } from '@/lib/local-file-access'
+import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
+import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
+import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
-} from '@/lib/file-owner-runtime-target'
+} from '@/lib/files/access/file-owner-runtime-target'
 import { canAutoSaveOpenFile } from '../autosave/editor-autosave'
-import { getDiskBaselineSignature } from '../../../../../shared/disk-baseline-signature'
+import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import { getRecentSelfWrite } from './editor-self-write-registry'
@@ -145,8 +146,9 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
         connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
         origin: 'restore'
       })
-    } catch {
-      if (disposed) {
+    } catch (error) {
+      if (disposed || isUncHostAccessCancelledError(error)) {
+        attemptsByFileId.delete(file.id)
         return
       }
       if (await probeFileMissing(file)) {

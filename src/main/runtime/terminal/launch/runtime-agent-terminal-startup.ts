@@ -2,20 +2,20 @@ import type { RuntimeAccountController } from '../../agent-session/environment/r
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   agentLaunchQuotingShell,
   remoteExecutionPlatform,
   type AgentLaunchRuntime
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import type { RuntimeStore } from '../../runtime-store-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { resolveBareAgentLaunchCommand } from './runtime-agent-launch-resolution'
 import {
   buildExecutionHostAgentStartupPlan,
   planExecutionHostStartupWithPromptCandidate
-} from '../../../opencode/opencode-model-startup-plan'
+} from '../../../opencode/model-launch/opencode-model-startup-plan'
 import { agentPromptRidesLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import {
   launchHostProvesAgentInFront,
@@ -37,8 +37,10 @@ import {
 import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
+import { isWindowsGitBashShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -110,12 +112,18 @@ export async function resolveAgentTerminalCreateOptions(
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    if (!isTuiAgentEnabled(opts.startupAgent, store.getSettings().disabledTuiAgents)) {
-      throw new Error(`Agent ${opts.startupAgent} is disabled. Choose an enabled agent.`)
-    }
+    assertTuiAgentLaunchEnabled(opts.startupAgent, store.getSettings().disabledTuiAgents)
   }
   if (!launchAgent || !store) {
     return opts
+  }
+  const configuredShell = opts.shellOverride ?? store.getSettings().terminalWindowsShell
+  if (
+    process.platform === 'win32' &&
+    !workspace.connectionId &&
+    isWindowsGitBashShell(configuredShell)
+  ) {
+    await warmGitBashAvailabilityCache()
   }
   const runtime =
     opts.launchRuntime ??
@@ -229,8 +237,15 @@ async function buildRuntimeAgentTerminalStartupOptions(
     }
     return opts
   }
+  const fallbackPrompt =
+    forceLine &&
+    promptCarried &&
+    'followupPrompt' in startupPlan &&
+    typeof startupPlan.followupPrompt === 'string'
+      ? startupPlan.followupPrompt
+      : null
   if (opts.startupPrompt) {
-    opts.onStartupPromptCarry?.(promptCarried)
+    opts.onStartupPromptCarry?.(promptCarried && !fallbackPrompt)
   }
 
   // Account routing rides over the plan's own env, as a local launch's auth patch does.
@@ -241,6 +256,9 @@ async function buildRuntimeAgentTerminalStartupOptions(
     ...(env ? { env } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
+    ...(fallbackPrompt && !opts.onStartupPromptCarry
+      ? { startupFollowup: { agent, prompt: fallbackPrompt } }
+      : {}),
     startupCommandDelivery: startupPlan.startupCommandDelivery,
     // A bare command the user typed stays out of launch accounting, as before.
     ...(opts.startupAgent ? { telemetry: agentStartedTelemetry(agent, opts.launchSource) } : {})
@@ -293,14 +311,14 @@ export async function prepareHostAgentTerminalLaunch(
   resolvedLaunch: TerminalCreateOptions,
   accounts: Pick<RuntimeAccountController, 'prepareHostAgentLaunch' | 'hostLaunchEnvFor'>
 ): Promise<TerminalCreateOptions> {
-  const launch = applyRemoteViewerLaunchEnv(resolvedLaunch, opts.terminalImageViewerSupported)
   // An SSH workspace's shell runs on that machine, where this distro's account paths mean nothing.
   if (workspace.connectionId) {
-    return launch
+    return applyRemoteViewerLaunchEnv(resolvedLaunch, opts.terminalImageViewerSupported)
   }
-  if (launch.launchAgent) {
-    await accounts.prepareHostAgentLaunch(launch.launchAgent)
+  if (resolvedLaunch.launchAgent) {
+    await accounts.prepareHostAgentLaunch(resolvedLaunch.launchAgent)
   }
-  const hostLaunchEnv = accounts.hostLaunchEnvFor(launch.launchAgent)
-  return withHostAccountLaunchEnv(opts, launch, hostLaunchEnv)
+  const hostLaunchEnv = accounts.hostLaunchEnvFor(resolvedLaunch.launchAgent)
+  const launch = withHostAccountLaunchEnv(opts, resolvedLaunch, hostLaunchEnv)
+  return applyRemoteViewerLaunchEnv(launch, opts.terminalImageViewerSupported)
 }

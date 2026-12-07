@@ -2,8 +2,8 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { requestNativeChatCoverPaste } from './native-chat-cover-paste'
-import { getConnectionId } from '@/lib/connection-context'
-import { getShortcutPlatform } from '@/lib/shortcut-platform'
+import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-clipboard-copied-files'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
@@ -16,9 +16,12 @@ import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { scheduleImagePasteWebglAtlasRecovery } from '../../render-health/terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+import { recordRecentTerminalImage } from '../recent-terminal-images'
+import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
 
 export type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
@@ -107,7 +110,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     transport
   )
   const result = await pasteTerminalClipboard({
-    readClipboardText: window.api.ui.readClipboardText,
+    readClipboardContent: window.api.ui.readClipboardPasteContent,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
     copiedFiles: createTerminalClipboardCopiedFiles({
       managerRef: context.managerRef,
@@ -119,11 +122,13 @@ export const pasteTerminalPaneMenuClipboard = async (
     }),
     connectionId,
     runtimeEnvironmentId,
+    onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
     protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
       isWindowsClient: forceBracketedMultilineTextPaste,
       hostPlatform: resolveTerminalInputHostPlatform({
         clientPlatform: getShortcutPlatform(),
         state,
+        statuses: readRuntimeStatuses(),
         worktreeId,
         transport
       }),
@@ -142,6 +147,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     }
   })
   if (result.status !== 'pasted') {
+    requestNativePasteForUnreadWindowsClipboard(result, pane)
     return
   }
   // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.

@@ -1,4 +1,5 @@
-import type { BrowserHistoryEntry } from '../../../../../../shared/browser-workspace-types'
+import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -6,9 +7,10 @@ import type {
   RemovedBrowserHistory
 } from '../browser-slice-contract'
 
-import { redactKagiSessionToken } from '../../../../../../shared/browser-url'
+import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
+  normalizeBrowserHistoryEntries,
   normalizeBrowserHistoryUrl
 } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
 import {
@@ -18,8 +20,9 @@ import {
   normalizeWorkspaceDocHistoryTitle,
   workspaceDocHistoryEntriesEqual
 } from '../../../../../../shared/workspace-session/workspace-doc-history'
-import { browserPageDocLocationsEqual } from '../../../../../../shared/browser-page-doc-location'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/constants'
+import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+import '../../../../../../shared/orca-profiles/constants'
+import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 
 export function createBrowserHistoryActions(
   set: BrowserSliceSet,
@@ -81,23 +84,33 @@ export function createBrowserHistoryActions(
       })
     },
 
-    addBrowserHistoryEntry: (url, title, faviconUrl) => {
+    addBrowserHistoryEntry: (url, title, faviconUrl, options) => {
+      const bump = options?.bump ?? true
       const safeUrl = redactKagiSessionToken(url)
+      const safeMetadata = redactBrowserMetadata({ title, faviconUrl })
       if (safeUrl === ORCA_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
         return
       }
       const normalized = normalizeBrowserHistoryUrl(safeUrl)
       set((s) => {
         const existing = s.browserUrlHistory.find((entry) => entry.normalizedUrl === normalized)
+        // Repeated title or icon reports for an unchanged row must not wake history subscribers.
+        if (
+          existing &&
+          !bump &&
+          existing.title === safeMetadata.title &&
+          (faviconUrl === undefined || existing.faviconUrl === safeMetadata.faviconUrl)
+        ) {
+          return s
+        }
         let next: BrowserHistoryEntry[] = existing
           ? s.browserUrlHistory.map((entry) =>
               entry === existing
                 ? {
                     ...entry,
-                    title,
-                    ...(faviconUrl !== undefined ? { faviconUrl } : {}),
-                    lastVisitedAt: Date.now(),
-                    visitCount: entry.visitCount + 1
+                    title: safeMetadata.title,
+                    ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
+                    ...(bump ? { lastVisitedAt: Date.now(), visitCount: entry.visitCount + 1 } : {})
                   }
                 : entry
             )
@@ -105,8 +118,8 @@ export function createBrowserHistoryActions(
               {
                 url: safeUrl,
                 normalizedUrl: normalized,
-                title,
-                ...(faviconUrl !== undefined ? { faviconUrl } : {}),
+                title: safeMetadata.title,
+                ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
                 lastVisitedAt: Date.now(),
                 visitCount: 1
               },
@@ -148,7 +161,7 @@ export function createBrowserHistoryActions(
           return s
         }
         return {
-          browserUrlHistory: [...urls, ...s.browserUrlHistory],
+          browserUrlHistory: normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory]),
           workspaceDocHistory: [...docs, ...s.workspaceDocHistory]
         }
       })

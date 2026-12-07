@@ -7,7 +7,7 @@ import type {
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment
-} from '../../../../../../shared/notebook-kernel-types'
+} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { applyKernelOutput } from './ipynb-kernel-outputs'
 import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
 import {
@@ -21,7 +21,7 @@ import {
 } from './ipynb-kernel-store'
 
 const INTERRUPT_STALL_MS = 10_000
-const sessionLifetimes = new Map<string, symbol>()
+const currentStarts = new Map<string, symbol>()
 
 /** Reports a failure in the first queued cell (a toast when nothing was queued) and drops the queue. */
 function failQueue(filePath: string, message: string, detail = ''): void {
@@ -60,14 +60,14 @@ function isOpen(filePath: string): boolean {
   return filePath in store.getState().sessions
 }
 
-const isCurrentSession = (filePath: string, lifetime: symbol): boolean =>
-  isOpen(filePath) && sessionLifetimes.get(filePath) === lifetime
+const isCurrentStart = (filePath: string, startToken: symbol): boolean =>
+  isOpen(filePath) && currentStarts.get(filePath) === startToken
 
 /** Picks the nearest Python for a notebook that has none: a workspace env, else one on PATH. */
 async function discoverEnvironment(
   filePath: string,
   rootPath: string | null,
-  lifetime: symbol
+  startToken: symbol
 ): Promise<PythonEnvironment | undefined> {
   const found = await window.api.notebook.listPythonEnvironments({
     filePath,
@@ -75,7 +75,7 @@ async function discoverEnvironment(
     runWorkspaceInterpreters: true
   })
   const recommended = found.workspace[0] ?? found.path[0]
-  if (recommended && isCurrentSession(filePath, lifetime)) {
+  if (recommended && isCurrentStart(filePath, startToken)) {
     setEnvironment(filePath, recommended)
   }
   return recommended
@@ -86,23 +86,23 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
   if (!getSession(filePath).trusted) {
     return
   }
-  const lifetime = sessionLifetimes.get(filePath) ?? Symbol()
-  sessionLifetimes.set(filePath, lifetime)
+  const startToken = Symbol()
+  currentStarts.set(filePath, startToken)
   // Set starting before awaiting discovery so concurrent runs queue instead of launching duplicate kernels.
   updateSession(filePath, () => ({ status: 'starting' }))
   let result: KernelStartResult | null
   try {
     const environment =
       store.getState().environments[filePath] ??
-      (await discoverEnvironment(filePath, rootPath, lifetime))
+      (await discoverEnvironment(filePath, rootPath, startToken))
     result =
-      environment && isCurrentSession(filePath, lifetime)
+      environment && isCurrentStart(filePath, startToken)
         ? await window.api.notebook.startKernel({ filePath, python: environment.path })
         : null
   } catch (error) {
     result = { status: 'failed', detail: error instanceof Error ? error.message : String(error) }
   }
-  if (!isCurrentSession(filePath, lifetime)) {
+  if (!isCurrentStart(filePath, startToken)) {
     return
   }
   if (!result) {
@@ -268,20 +268,6 @@ export function cancelSetup(filePath: string): void {
   }))
 }
 
-export function markRunCommitted(filePath: string, key: string): void {
-  updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
-    return run ? { runs: { ...runs, [key]: { ...run, outputs: [], committed: true } } } : {}
-  })
-}
-
-/** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */
-export function forgetFinishedRuns(filePath: string): void {
-  updateSession(filePath, ({ runs }) => ({
-    runs: Object.fromEntries(Object.entries(runs).filter(([, run]) => run.finishedAt === null))
-  }))
-}
-
 function handleFrame({ filePath, frame }: KernelFrameEvent): void {
   if (!isOpen(filePath)) {
     return
@@ -312,9 +298,10 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
     pump(filePath)
     return
   }
-  updateSession(filePath, ({ runs }) => ({
-    runs: { ...runs, [key]: applyKernelOutput(runs[key], frame.type, frame.content) }
-  }))
+  const next = applyKernelOutput(session.runs[key], frame.type, frame.content)
+  if (next !== session.runs[key]) {
+    updateSession(filePath, ({ runs }) => ({ runs: { ...runs, [key]: next } }))
+  }
 }
 
 // Subscribe lazily with the notebook viewer, which owns kernel sessions.
@@ -326,7 +313,7 @@ useAppStore.subscribe((state, previous) => {
   }
   for (const filePath of Object.keys(store.getState().sessions)) {
     if (!state.openFiles.some((file) => file.filePath === filePath)) {
-      sessionLifetimes.delete(filePath)
+      currentStarts.delete(filePath)
       void window.api.notebook.shutdownKernel({ filePath })
       store.setState(({ sessions }) => {
         const { [filePath]: _closed, ...rest } = sessions

@@ -1,6 +1,6 @@
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
-import { interruptedAgentJournalToolCall } from '../../../../shared/agent-journal-tool-call-lifecycle'
+import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
@@ -10,6 +10,9 @@ import type {
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexItemRunState } from '../../structured/items/codex-item-run-state'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
+import { STATUS_TRACKED_TOOL_TYPES } from './codex-history-source-facts'
+import { generatedImageBlocks } from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
+import { savedAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 export function preserveSavedHistoryPayload(
   item: CodexThreadItem,
@@ -36,7 +39,9 @@ export function preserveSavedHistoryPayload(
         item.status == null
           ? old
           : state === 'completed'
-            ? { kind: 'diff', path: patch.path, patch: patch.patch }
+            ? old.kind === 'diff'
+              ? old
+              : { kind: 'diff', path: patch.path, patch: patch.patch }
             : {
                 kind: 'tool-call',
                 name: 'Diff',
@@ -55,12 +60,12 @@ export function preserveSavedHistoryPayload(
     item.result == null &&
     item.failure == null
   ) {
-    translated = old
+    translated = { ...old, blocks: generatedImageBlocks(old.blocks) }
   }
   if (
     old?.kind === 'tool-call' &&
     translated.kind === 'tool-call' &&
-    ['commandExecution', 'mcpToolCall', 'collabAgentToolCall'].includes(item.type)
+    STATUS_TRACKED_TOOL_TYPES.includes(item.type)
   ) {
     if (item.status == null) {
       translated.state = old.state
@@ -86,7 +91,7 @@ export function projectCodexHistoryItem(
   }
   let body =
     item.type === 'contextCompaction'
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? savedAgentSessionCompactionRow(saved?.body)
       : codexJournalItem(item, helperName).body
   if (!body) {
     return null

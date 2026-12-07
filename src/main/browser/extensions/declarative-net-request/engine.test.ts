@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { createDnrRequestState } from './request-state'
 import { DnrEngine, type DnrEvaluateOptions } from './engine'
 import type { DnrRequestInfo } from './request-context'
-import type { DnrRule, DnrRulesetSource } from './rule-types'
-import { buildDnrRuleset } from './ruleset-builder'
+import type { DnrRule, DnrRulesetSource } from './rule-compilation/rule-types'
+import { buildDnrRuleset } from './rule-compilation/ruleset-builder'
 
 const OLD = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
@@ -151,6 +151,22 @@ describe('conditions', () => {
     expect(outcome(engine, request('https://x.example/third', { initiator: null }))).toEqual([
       'block:a2'
     ])
+  })
+
+  it('treats hosts under one name on an unlisted TLD as first-party, like Chrome', () => {
+    const engine = engineWith({
+      [OLD]: ruleset(
+        { condition: { urlFilter: 'first', domainType: 'firstParty' } },
+        { condition: { urlFilter: 'third', domainType: 'thirdParty' } }
+      )
+    })
+    const page = { initiator: 'https://www.myapp.test' }
+    expect(outcome(engine, request('https://cdn.myapp.test/first', page))).toEqual(['block:a1'])
+    expect(outcome(engine, request('https://cdn.myapp.test/third', page))).toEqual([])
+    expect(outcome(engine, request('https://other.test/third', page))).toEqual(['block:a2'])
+    // Hosts that only share a dotted TLD stay third-party.
+    const dotted = { initiator: 'https://www.site.com.' }
+    expect(outcome(engine, request('https://ads.tracker.com./third', dotted))).toEqual(['block:a2'])
   })
 
   it('matches tab ids on session rules and top domains against the outermost frame', () => {

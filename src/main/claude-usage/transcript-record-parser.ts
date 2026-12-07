@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { readJsonlFileSnapshot } from '../usage/jsonl-file-snapshot'
+import { readJsonlFileSnapshot } from '../usage/source-input/jsonl/jsonl-file-snapshot'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type {
@@ -7,7 +7,7 @@ import type {
   ClaudeUsageParsedTurn,
   ClaudeUsageProcessedFile
 } from './types'
-import { readJsonlLinesFromOffset } from '../usage/jsonl-line-offsets'
+import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import {
   buildJsonlFileCheckpoint,
   jsonlPhysicalFileId,
@@ -15,7 +15,8 @@ import {
   resolveJsonlFileCheckpoint,
   validateJsonlFileReader,
   type JsonlFileCheckpoint
-} from '../usage/jsonl-file-checkpoint'
+} from '../usage/source-input/jsonl/jsonl-file-checkpoint'
+import { buildClaudeUsageDedupeKey } from './claude-usage-dedupe-key'
 
 type ClaudeUsageSourceRecord = {
   type?: string
@@ -153,22 +154,6 @@ function parseClaudeUsageSourceRecord(
     cacheWriteTokens,
     cacheWrite1hTokens
   }
-}
-
-function buildClaudeUsageDedupeKey(parsed: ClaudeUsageSourceRecord): string | null {
-  const messageId = parsed.message?.id?.trim()
-  const requestId = parsed.requestId?.trim()
-  if (messageId && requestId) {
-    return `${messageId}:${requestId}`
-  }
-  if (messageId) {
-    return `msg:${messageId}`
-  }
-  const uuid = parsed.uuid?.trim()
-  if (uuid) {
-    return `uuid:${uuid}`
-  }
-  return null
 }
 
 export function parseClaudeUsageRecord(line: string): ClaudeUsageParsedTurn | null {

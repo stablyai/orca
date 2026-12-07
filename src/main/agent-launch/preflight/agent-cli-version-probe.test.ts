@@ -1,49 +1,103 @@
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkAgentCliVersion } from './agent-cli-version-probe'
+import { checkAgentCliVersion, readAgentCliVersion } from './agent-cli-version-probe'
 
-const { runProcess } = vi.hoisted(() => ({ runProcess: vi.fn() }))
-vi.mock('@orca/process-host', () => ({ runProcess }))
+// Root and Windows ignore POSIX mode bits.
+const modeBitsEnforced = process.platform !== 'win32' && process.getuid?.() !== 0
 
-const INPUT = { program: '/opt/bin/agent', cwd: '/repo', env: { PATH: '/opt/bin' } }
-const OPENCODE_MINIMUMS = ['1.18.31', '2.0.14']
+describe.runIf(modeBitsEnforced)('checkAgentCliVersion in a denied folder', () => {
+  let root: string
 
-function prints(stdout: string, result: Record<string, unknown> = {}): void {
-  runProcess.mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout,
-    stderr: '',
-    timedOut: false,
-    ...result
-  })
-}
-
-describe('checkAgentCliVersion', () => {
-  afterEach(() => vi.restoreAllMocks())
-  beforeEach(() => runProcess.mockReset())
-
-  it.each([
-    ['1.18.31', null],
-    ['1.18.30', '1.18.31'],
-    ['2.0.13', '2.0.14'],
-    ['2.0.14-rc.1', '2.0.14'],
-    ['2.0.14', null],
-    ['3.0.0', null],
-    ['3.0.0-beta.1', null],
-    ['0.9.0', '1.18.31']
-  ])('holds OpenCode %s to its minimum (too old for %s)', async (version, minimumVersion) => {
-    const check = await checkAgentCliVersion(INPUT, OPENCODE_MINIMUMS, async () => ({ version }))
-    expect(check).toEqual(
-      minimumVersion ? { status: 'tooOld', version, minimumVersion } : { status: 'ready', version }
-    )
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root = await mkdtemp(join(tmpdir(), 'orca-cli-version-'))
+    await mkdir(join(root, 'locked'), 0o000)
+    await mkdir(join(root, 'unlistable'), 0o311)
+    await writeFile(join(root, 'not-executable'), '#!/bin/sh\necho 1.0.0\n', { mode: 0o644 })
   })
 
-  it('reads a version printed only on stderr, as Pi 0.73 does', async () => {
-    prints('', { stderr: '0.73.1\n' })
-    expect(await checkAgentCliVersion(INPUT, ['0.84.0'])).toEqual({
-      status: 'tooOld',
-      version: '0.73.1',
-      minimumVersion: '0.84.0'
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await Promise.all(['locked', 'unlistable'].map((name) => chmod(join(root, name), 0o755)))
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('blames the folder only when the probe cannot enter it', async () => {
+    const program = process.execPath
+    expect(await checkAgentCliVersion({ program, cwd: join(root, 'locked') }, [])).toEqual({
+      status: 'cwdAccessDenied',
+      version: null
     })
+    // Entering needs search permission alone, so here the non-executable agent is at fault.
+    const unlistable = join(root, 'unlistable')
+    expect(
+      await checkAgentCliVersion({ program: join(root, 'not-executable'), cwd: unlistable }, [])
+    ).toEqual({
+      status: 'missing',
+      version: null
+    })
+  })
+})
+
+describe.runIf(process.platform !== 'win32')('readAgentCliVersion for an agent off PATH', () => {
+  let root: string
+  let warn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root = await mkdtemp(join(tmpdir(), 'orca-cli-path-'))
+    await writeFile(join(root, 'fake-agent'), '#!/bin/sh\necho fake-agent 1.2.3\n', { mode: 0o755 })
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('reports a bare name missing from PATH as missing, with no warning', async () => {
+    const env = { ...process.env, PATH: join(root, 'empty') }
+    expect(await readAgentCliVersion({ program: 'fake-agent', cwd: root, env })).toEqual({
+      version: null,
+      started: false
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('still reads a bare name on PATH', async () => {
+    const env = { ...process.env, PATH: root }
+    expect(await readAgentCliVersion({ program: 'fake-agent', cwd: root, env })).toEqual({
+      version: '1.2.3'
+    })
+  })
+
+  it('reads a bare name on a relative PATH entry under the launch cwd', async () => {
+    await mkdir(join(root, 'bin'))
+    await writeFile(join(root, 'bin', 'local-agent'), '#!/bin/sh\necho local-agent 2.0.0\n', {
+      mode: 0o755
+    })
+    const env = { ...process.env, PATH: 'bin' }
+    expect(await readAgentCliVersion({ program: 'local-agent', cwd: root, env })).toEqual({
+      version: '2.0.0'
+    })
+  })
+
+  it('reads a bare name in the launch cwd through an empty PATH entry', async () => {
+    const env = { ...process.env, PATH: `${join(root, 'empty')}:` }
+    expect(await readAgentCliVersion({ program: 'fake-agent', cwd: root, env })).toEqual({
+      version: '1.2.3'
+    })
+  })
+
+  it('still warns when an explicit path does not start', async () => {
+    const program = join(root, 'gone')
+    expect(await readAgentCliVersion({ program, cwd: root })).toEqual({
+      version: null,
+      started: false
+    })
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`${program} --version: did not start`)
+    )
   })
 })

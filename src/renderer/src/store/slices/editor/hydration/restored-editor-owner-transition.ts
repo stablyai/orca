@@ -1,8 +1,9 @@
 import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
-import type { TabGroup } from '../../../../../../shared/tab-types'
+import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { AppState } from '../../../types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { sanitizeRecentTabIds } from '../../tabs/tab-selection-history'
 import {
   nextActiveIdAfterRemoval,
@@ -10,13 +11,17 @@ import {
   removeTabIdsFromGroup,
   rekeyFileIdRecord
 } from '../file-ids/open-file-path-rekey'
-import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
+import { rekeyEditorBuffers, writeEditorBuffer } from '../buffers/editor-buffer-record'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
 } from '../types/restored-editor-owner'
 import { resolveRestoredEditorOwnerDestination } from './restored-editor-owner-destination'
 import { rekeyRestoredEditorTabsInPlace } from './restored-editor-owner-in-place'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../../record-transitions/keyed-record-transitions'
 
 /** The group a moved restored tab joins: the workspace's active one, else its first, else a new one. */
 export function restoredEditorTargetGroupId(
@@ -45,6 +50,11 @@ export function buildRestoredEditorOwnerTransition(
         : { patch: destination.patch, activate: false }
     }
     const { source, newFileId, previewIdMigrations, operationProvenance } = destination
+    // The pause covered every view of the shared record; views staying behind must save again too.
+    const settled = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? writeEditorBuffer(s, source.id, { pendingOwnerMigration: undefined })
+      : null
+    const baseOpenFiles = settled ? settled.openFiles : s.openFiles
     const parsedHost = parseExecutionHostId(args.targetExecutionHostId)
     const externalSshTargetId =
       parsedHost?.kind === 'ssh' && args.targetRuntimeEnvironmentId === null
@@ -123,13 +133,12 @@ export function buildRestoredEditorOwnerTransition(
           updatedTargetGroup
         ]
 
-    const nextUnifiedTabsByWorktree = { ...s.unifiedTabsByWorktree }
-    nextUnifiedTabsByWorktree[sourceWorktreeId] = (
-      nextUnifiedTabsByWorktree[sourceWorktreeId] ?? []
-    ).filter((tab) => !movedTabIds.has(tab.id))
-    nextUnifiedTabsByWorktree[targetWorktreeId] = [
+    const nextSourceTabs = (s.unifiedTabsByWorktree[sourceWorktreeId] ?? []).filter(
+      (tab) => !movedTabIds.has(tab.id)
+    )
+    const nextTargetTabs = [
       // Why: a leftover target tab carrying a migrated id would duplicate the id that destinationOrder keeps only once.
-      ...(nextUnifiedTabsByWorktree[targetWorktreeId] ?? []).filter(
+      ...(s.unifiedTabsByWorktree[targetWorktreeId] ?? []).filter(
         (tab) => !mappedMovedTabIdSet.has(tab.id)
       ),
       ...movedTabs.map((tab) => ({
@@ -142,20 +151,12 @@ export function buildRestoredEditorOwnerTransition(
       }))
     ]
 
-    const nextGroupsByWorktree = {
-      ...s.groupsByWorktree,
-      [sourceWorktreeId]: sourceGroupState.groups,
-      [targetWorktreeId]: nextTargetGroups
-    }
-    const nextLayoutByWorktree = { ...s.layoutByWorktree }
-    if (sourceGroupState.layout) {
-      nextLayoutByWorktree[sourceWorktreeId] = sourceGroupState.layout
-    } else {
-      delete nextLayoutByWorktree[sourceWorktreeId]
-    }
-    if (targetGroups.length === 0 || !nextLayoutByWorktree[targetWorktreeId]) {
-      nextLayoutByWorktree[targetWorktreeId] = { type: 'leaf', groupId: targetGroupId }
-    }
+    const sourceLayout = sourceGroupState.layout ?? null
+    // Built only for the cross-workspace branch, where the source write can't touch the target key.
+    const targetLayoutEntry: [string, AppState['layoutByWorktree'][string]][] =
+      targetGroups.length === 0 || !s.layoutByWorktree[targetWorktreeId]
+        ? [[targetWorktreeId, { type: 'leaf', groupId: targetGroupId }]]
+        : []
 
     const nextActiveFileIdByWorktree = { ...s.activeFileIdByWorktree }
     const sourceActiveFileId = nextActiveFileIdByWorktree[sourceWorktreeId]
@@ -176,18 +177,12 @@ export function buildRestoredEditorOwnerTransition(
       ),
       ...mappedMovedTabBarIds
     ]
-    const nextActiveGroupIdByWorktree = { ...s.activeGroupIdByWorktree }
-    if (sourceGroupState.groups.length > 0) {
-      const previousActiveGroupId = nextActiveGroupIdByWorktree[sourceWorktreeId]
-      nextActiveGroupIdByWorktree[sourceWorktreeId] = sourceGroupState.groups.some(
-        (group) => group.id === previousActiveGroupId
-      )
-        ? previousActiveGroupId
-        : sourceGroupState.groups[0].id
-    } else {
-      delete nextActiveGroupIdByWorktree[sourceWorktreeId]
-    }
-    nextActiveGroupIdByWorktree[targetWorktreeId] = targetGroupId
+    const previousActiveGroupId = s.activeGroupIdByWorktree[sourceWorktreeId]
+    const sourceActiveGroupId =
+      sourceGroupState.groups.length === 0
+        ? null
+        : (sourceGroupState.groups.find((group) => group.id === previousActiveGroupId)?.id ??
+          sourceGroupState.groups[0].id)
     const tabState =
       sourceWorktreeId === targetWorktreeId
         ? rekeyRestoredEditorTabsInPlace(
@@ -199,21 +194,33 @@ export function buildRestoredEditorOwnerTransition(
           )
         : {
             activeFileIdByWorktree: nextActiveFileIdByWorktree,
-            activeGroupIdByWorktree: nextActiveGroupIdByWorktree,
+            activeGroupIdByWorktree: replaceRecordEntries(s.activeGroupIdByWorktree, [
+              [sourceWorktreeId, sourceActiveGroupId],
+              [targetWorktreeId, targetGroupId]
+            ]),
             activeTabTypeByWorktree: {
               ...s.activeTabTypeByWorktree,
               [targetWorktreeId]: 'editor' as const
             },
-            groupsByWorktree: nextGroupsByWorktree,
-            layoutByWorktree: nextLayoutByWorktree,
+            groupsByWorktree: replaceRecordEntries(s.groupsByWorktree, [
+              [sourceWorktreeId, sourceGroupState.groups],
+              [targetWorktreeId, nextTargetGroups]
+            ]),
+            layoutByWorktree: replaceRecordEntries(s.layoutByWorktree, [
+              [sourceWorktreeId, sourceLayout],
+              ...targetLayoutEntry
+            ]),
             tabBarOrderByWorktree: nextTabBarOrderByWorktree,
-            unifiedTabsByWorktree: nextUnifiedTabsByWorktree
+            unifiedTabsByWorktree: replaceTabBuckets(s.unifiedTabsByWorktree, [
+              [sourceWorktreeId, nextSourceTabs],
+              [targetWorktreeId, nextTargetTabs]
+            ])
           }
 
     assignResult({ ok: true, fileId: newFileId })
     return {
       patch: {
-        openFiles: s.openFiles.map((file) =>
+        openFiles: baseOpenFiles.map((file) =>
           file.id === source.id
             ? {
                 ...file,
@@ -241,9 +248,11 @@ export function buildRestoredEditorOwnerTransition(
                 }
               : file
         ),
-        ...rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
-          pendingOwnerMigration: undefined
-        })),
+        ...(settled
+          ? rekeyEditorBuffers({ ...s, ...settled }, settled.openFiles, migrations, 'carry')
+          : rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
+              pendingOwnerMigration: undefined
+            }))),
         editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
         editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
         markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),

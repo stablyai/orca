@@ -2,6 +2,9 @@ import os from 'node:os'
 import type * as pty from 'node-pty'
 import { createRequire } from 'node:module'
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
+import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
+import { getSharedRustPtyHostClient } from '../../pty/rust-pty-host/pty-backend'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
 
 const WARMUP_KILL_TIMEOUT_MS = 10_000
 const requireFromMain = createRequire(__filename)
@@ -19,31 +22,62 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
   }
   // Defer warmup so the daemon’s ready/handshake path can proceed first.
   setImmediate(() => {
-    try {
-      // Warm-up children must die with the daemon, even before its first real terminal.
-      assignHostProcessToKillOnCloseJob()
-      const proc = spawnPty(process.env.COMSPEC || 'cmd.exe', ['/c', 'exit'], {
-        name: 'xterm-256color',
-        cols: 2,
-        rows: 1,
-        cwd: os.homedir(),
-        env: process.env as Record<string, string>,
-        // Warm the bundled ConPTY binaries used by real terminal spawns.
-        useConptyDll: true
-      })
-      const killTimer = setTimeout(() => {
-        try {
-          proc.kill()
-        } catch {
-          /* A stuck warmup shell must not make cleanup fail. */
+    void (async () => {
+      try {
+        // Establish the kill-on-close host job before spawning either orca-terminal-host.exe or node-pty.
+        assignHostProcessToKillOnCloseJob()
+        if (spawnPty === spawnWarmupPty) {
+          const rustHost = await getSharedRustPtyHostClient()
+          if (rustHost) {
+            const shell = process.env.COMSPEC || 'cmd.exe'
+            const proc = await rustHost.spawnPty(shell, ['/c', 'exit'], {
+              name: 'xterm-256color',
+              cols: 2,
+              rows: 1,
+              cwd: os.homedir(),
+              env: process.env
+            })
+            const killTimer = setTimeout(() => {
+              try {
+                proc.kill()
+              } catch {}
+            }, WARMUP_KILL_TIMEOUT_MS)
+            killTimer.unref?.()
+            proc.onExit(() => clearTimeout(killTimer))
+            return
+          }
+          if (isBunStandaloneRuntime()) {
+            return
+          }
         }
-      }, WARMUP_KILL_TIMEOUT_MS)
-      killTimer.unref?.()
-      proc.onExit(() => {
-        clearTimeout(killTimer)
-      })
-    } catch {
-      /* Warmup is optional; real spawns report their own errors. */
-    }
+        const shell = process.env.COMSPEC || 'cmd.exe'
+        // Warm the bundled ConPTY binaries used by real terminal spawns, falling back as they do.
+        const proc = spawnWithSystemConptyFallback(
+          (useConptyDll) =>
+            spawnPty(shell, ['/c', 'exit'], {
+              name: 'xterm-256color',
+              cols: 2,
+              rows: 1,
+              cwd: os.homedir(),
+              env: process.env as Record<string, string>,
+              useConptyDll
+            }),
+          shell
+        )
+        const killTimer = setTimeout(() => {
+          try {
+            proc.kill()
+          } catch {
+            /* A stuck warmup shell must not make cleanup fail. */
+          }
+        }, WARMUP_KILL_TIMEOUT_MS)
+        killTimer.unref?.()
+        proc.onExit(() => {
+          clearTimeout(killTimer)
+        })
+      } catch {
+        /* Warmup is optional; real spawns report their own errors. */
+      }
+    })()
   })
 }

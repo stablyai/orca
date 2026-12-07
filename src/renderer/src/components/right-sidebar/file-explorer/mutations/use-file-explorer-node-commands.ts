@@ -2,8 +2,8 @@ import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
-import { createNewTerminalTab } from '@/components/terminal/terminal-tab-create'
-import type { Repo } from '../../../../../../shared/repo-types'
+import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   buildAddProjectFromFolderModalData,
   canShowAddAsProjectAction
@@ -15,7 +15,7 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
-import type { LocalPathOpenOwner } from '@/lib/local-path-open-guard'
+import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -140,14 +140,14 @@ export function useFileExplorerNodeCommands({
   )
   const handleFindInFolder = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (!activeWorktreeId || !worktreePath || !node.isDirectory) {
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
       })
     },
-    [activeWorktreeId, showRightSidebarSearch]
+    [activeWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

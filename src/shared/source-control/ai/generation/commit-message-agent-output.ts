@@ -1,3 +1,8 @@
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../text/surrogate-safe-text-slice'
+
 /** jcode's `run --json` envelope, narrowed to the field the answer lives in. */
 type JcodeJsonResult = { text?: unknown }
 
@@ -7,6 +12,11 @@ function isJcodeJsonResult(value: unknown): value is JcodeJsonResult {
 
 /** Remove surrounding whitespace, one enclosing fence, CLI progress preambles and leading reasoning from generated answers. */
 export function cleanGeneratedCommitMessage(raw: string): string {
+  return cleanGeneratedText(raw, 'git')
+}
+
+/** `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop. */
+export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string {
   // Scan boundaries instead of allocating newline arrays for large generated bodies.
   let text = normalizeGeneratedCommitMessageLineFeeds(raw).trim()
 
@@ -26,6 +36,10 @@ export function cleanGeneratedCommitMessage(raw: string): string {
   const tokensUsageIndex = text.search(/\n\[Tokens\]\s/)
   if (tokensUsageIndex !== -1) {
     text = text.slice(0, tokensUsageIndex).trimEnd()
+  }
+
+  if (shape === 'prose') {
+    return stripLeadingReasoningBlock(text)
   }
 
   // Discard CLI progress preambles before the actual answer.
@@ -185,12 +199,14 @@ export function excerptAgentFailureOutput(stdout: string, stderr: string): strin
   }
 
   const headLines = collectExcerptLines(
-    source.slice(0, FAILURE_EXCERPT_SCAN_WINDOW),
+    sliceAtCodeUnitLimit(source, FAILURE_EXCERPT_SCAN_WINDOW),
     FAILURE_EXCERPT_HEAD_LINE_COUNT
   )
   const tailLine =
-    collectExcerptLinesFromEnd(source.slice(source.length - FAILURE_EXCERPT_SCAN_WINDOW), 1)[0] ??
-    null
+    collectExcerptLinesFromEnd(
+      sliceTailAtCodeUnitLimit(source, FAILURE_EXCERPT_SCAN_WINDOW),
+      1
+    )[0] ?? null
   if (headLines.length === 0) {
     return tailLine ? truncateExcerptPart(tailLine, FAILURE_EXCERPT_SINGLE_BUDGET) : null
   }
@@ -221,7 +237,7 @@ export function sanitizeAgentFailureDetail(detail: string | null): string | null
       /(^|[\s"'`(=:,])\/(?:[^\s"'`<>/]+(?:\s+[^\s"'`<>/]+)*(?=\/)\/)+[^\s"'`<>/]+/g,
       '$1[path]'
     )
-  return redacted.length > 240 ? `${redacted.slice(0, 240).trimEnd()}...` : redacted
+  return redacted.length > 240 ? `${sliceAtCodeUnitLimit(redacted, 240).trimEnd()}...` : redacted
 }
 
 function composeTwoEndExcerpt(headLines: string[], tailLine: string | null): string {
@@ -234,7 +250,7 @@ function composeTwoEndExcerpt(headLines: string[], tailLine: string | null): str
 }
 
 function truncateExcerptPart(value: string, budget: number): string {
-  return value.length > budget ? `${value.slice(0, budget).trimEnd()}…` : value
+  return value.length > budget ? `${sliceAtCodeUnitLimit(value, budget).trimEnd()}…` : value
 }
 
 function collectExcerptLines(text: string, max: number): string[] {

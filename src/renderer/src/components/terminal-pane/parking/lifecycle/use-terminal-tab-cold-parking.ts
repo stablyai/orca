@@ -6,7 +6,7 @@ import { useAppStore } from '../../../../store/index'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
-} from '../../../activity/activity-terminal-portal'
+} from '../../../activity/terminal-portal/activity-terminal-portal'
 import { getTerminalTabColdParkRecheckDelayMs } from '../retention/terminal-cold-park-recheck-deadlines'
 import {
   clearTerminalTabColdParkRecheckTimers,
@@ -17,7 +17,7 @@ import {
   TERMINAL_TAB_COLD_PARK_DELAY_MS,
   selectColdParkedTerminalTabs
 } from '../retention/terminal-hidden-view-parking'
-import { selectPairedRuntimeParkingEnvironmentIdsFromState } from '../retention/paired-runtime-parking-capabilities'
+import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { ParkVerdictFlipRecord } from '../verdict/terminal-park-verdict-flip-telemetry'
 import {
   haveSameTerminalTabIds,
@@ -25,19 +25,17 @@ import {
 } from '../verdict/use-terminal-park-verdict-pin'
 import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
 import { getTerminalParkingPolicyOverrides } from '../instrumentation/terminal-parking-e2e-overrides'
-import {
-  selectEvictionExemptTerminalTabIds,
-  selectEvictionExemptTerminalTabLayoutKey
-} from '../retention/terminal-eviction-exempt-tabs'
+import { selectEvictionExemptTerminalTabIds } from '../retention/terminal-eviction-exempt-tabs'
 import { selectSleepingRecordParkExemptTabIds } from '../retention/sleeping-record-park-exemption'
 import { usePendingStartupParkPresence } from '../retention/terminal-pending-startup-park-presence'
-import { canWatcherCoverParkedTerminalTab } from '../output-watchers/terminal-parked-tab-watchers'
+import '../output-watchers/terminal-parked-tab-watchers'
+import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
 import { captureNewlyParkedTerminalTabs } from '../capture/parked-terminal-tab-capture-episodes'
 import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
 import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
+import { isTerminalActivationSpawnSettled } from '../retention/settled-activation-spawn'
 import {
-  getTerminalParkingAssignmentsKey,
-  getTerminalParkingInputsKey,
+  useTerminalParkingWorkspaceInputs,
   useParkedTerminalWatcherSynchronization
 } from './use-parked-terminal-watcher-synchronization'
 import {
@@ -65,8 +63,8 @@ export function useTerminalTabColdParking(args: {
   /** Keep hidden startup probes mounted for their first xterm fit. */
   shouldMeasureHiddenWorktree: boolean
   activityTerminalPortals: ActivityTerminalPortalTarget[]
-  /** Activation-deferred tabs need parked watchers; targeted restrictions stay bounded. */
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  /** Tabs with no pane in this mount, so parked watchers observe them at once. */
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): ReadonlySet<string> {
   const {
     worktreeId,
@@ -78,21 +76,14 @@ export function useTerminalTabColdParking(args: {
     isForceParked = false,
     shouldMeasureHiddenWorktree,
     activityTerminalPortals,
-    activationDeferredMountTabIds
+    parkedEquivalentMountTabIds
   } = args
-  const terminalParkingInputsKey = useMemo(
-    () => getTerminalParkingInputsKey(terminalTabs),
-    [terminalTabs]
-  )
-  const terminalParkingAssignmentsKey = useMemo(
-    () => getTerminalParkingAssignmentsKey(assignments),
-    [assignments]
-  )
-  const terminalParkingTabsDependency = coldParkTerminalPanes
-    ? terminalParkingInputsKey
-    : terminalTabs
+  const parkingInputs = useTerminalParkingWorkspaceInputs(worktreeId)
+  const parkingInputRevision = parkingInputs.revision
+  const terminalParkingTabsDependency = coldParkTerminalPanes ? parkingInputRevision : terminalTabs
+  // Accepted assignment changes already advance the workspace revision; renders do not own park clocks.
   const terminalParkingAssignmentsDependency = coldParkTerminalPanes
-    ? terminalParkingAssignmentsKey
+    ? parkingInputRevision
     : assignments
   const pendingStartupByTabId = usePendingStartupParkPresence(terminalTabs)
   const terminalParkingEnabled = useAppStore(
@@ -106,9 +97,7 @@ export function useTerminalTabColdParking(args: {
     getTerminalPaneSplitMountLeaseTabIds,
     getTerminalPaneSplitMountLeaseTabIds
   )
-  const pairedRuntimeParkingEnvironmentIds = useAppStore(
-    selectPairedRuntimeParkingEnvironmentIdsFromState
-  )
+  const pairedRuntimeParkingEnvironmentIds = usePairedRuntimeParkingEnvironmentIds()
   // Subscribe to worktree-scoped presence; the app-global map rerenders this worktree for unrelated writes.
   const sleepingRecordOwnedTabIds = useAppStore(
     useShallow((state) => selectSleepingRecordParkExemptTabIds(state, worktreeId))
@@ -189,6 +178,8 @@ export function useTerminalTabColdParking(args: {
       parkingEnabled: terminalParkingEnabled,
       nowMs,
       parkCooldownUntilMs: measureParkCooldownUntilRef.current,
+      isActivationSpawnSettled: (tabId) =>
+        isTerminalActivationSpawnSettled(useAppStore.getState(), tabId),
       restorePolicy: {
         sshParkingEnabled: terminalSshParkingEnabled,
         pairedRuntimeParkingEnvironmentIds
@@ -250,21 +241,19 @@ export function useTerminalTabColdParking(args: {
     terminalParkingEnabled,
     terminalSshParkingEnabled,
     terminalTabParkingRevision,
+    parkingInputRevision,
     terminalParkingAssignmentsDependency,
     terminalParkingTabsDependency,
     worktreeId
   ])
 
-  // Force-park exemptions depend on layout leaf PTYs even when terminalTabs is unchanged.
-  const evictionExemptLayoutKey = useAppStore((state) =>
-    isForceParked ? selectEvictionExemptTerminalTabLayoutKey(state, terminalTabs) : ''
-  )
   // Cache exemption layout walks until force-park, tabs, or layout PTYs change.
   const evictionExemptTerminalTabIds = useMemo(
     () =>
-      isForceParked ? selectEvictionExemptTerminalTabIds(worktreeId, terminalTabs) : EMPTY_TAB_IDS,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the layout key encodes the store fields the selector re-reads internally.
-    [evictionExemptLayoutKey, isForceParked, terminalTabs, worktreeId]
+      isForceParked
+        ? selectEvictionExemptTerminalTabIds(parkingInputs.worktreeId, terminalTabs)
+        : EMPTY_TAB_IDS,
+    [parkingInputs, isForceParked, terminalTabs]
   )
 
   // Render and watcher sync must share the pinned verdict, excluding portal-hosted tabs.
@@ -294,11 +283,11 @@ export function useTerminalTabColdParking(args: {
       ) {
         parked.add(terminalTab.id)
       }
-      // Activation deferral removes panes immediately, so start their watchers now; targeted restrictions must not expand eager coverage.
+      // Unmounted parked-equivalent tabs have no pane, so watchers must observe them now rather than after the park delay.
       if (
-        activationDeferredMountTabIds?.has(terminalTab.id) &&
+        parkedEquivalentMountTabIds?.has(terminalTab.id) &&
         !hasActivityTerminalPortal &&
-        canWatcherCoverParkedTerminalTab(worktreeId, terminalTab)
+        canWatcherCoverParkedTerminalTab(parkingInputs.worktreeId, terminalTab)
       ) {
         parked.add(terminalTab.id)
       }
@@ -309,13 +298,14 @@ export function useTerminalTabColdParking(args: {
     assignments,
     coldParkTerminalPanes,
     coldParkedTerminalTabIds,
-    activationDeferredMountTabIds,
+    parkedEquivalentMountTabIds,
     evictionExemptTerminalTabIds,
     isWorktreeActive,
     shouldMeasureHiddenWorktree,
     sleepingRecordOwnedTabIds,
     terminalTabs,
     terminalPaneSplitMountLeaseTabIds,
+    parkingInputs,
     worktreeId
   ])
 
@@ -328,14 +318,7 @@ export function useTerminalTabColdParking(args: {
   })
 
   // Sync in the park/reveal effect flush: dispose watchers before remounted-pane IPC and start them after unmount capture.
-  useParkedTerminalWatcherSynchronization({
-    worktreeId,
-    terminalTabs,
-    assignmentsKey: terminalParkingAssignmentsKey,
-    inputsKey: terminalParkingInputsKey,
-    parkedTabIds: parkedTerminalTabIds,
-    activationDeferredMountTabIds
-  })
+  useParkedTerminalWatcherSynchronization({ ...args, parkedTabIds: parkedTerminalTabIds })
 
   return parkedTerminalTabIds
 }

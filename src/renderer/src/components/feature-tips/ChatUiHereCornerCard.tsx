@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
-import { X } from 'lucide-react'
-import { FEATURE_TIPS } from '../../../../shared/feature-tips'
-import { Button } from '@/components/ui/button'
+import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { ChatSurfacePreview } from '../agent/launch-settings/AgentDefaultSurfacePreviews'
 import { getChatUiHereVariantCopy } from './chat-ui-here-copy'
@@ -23,6 +22,7 @@ type CornerCardState =
 
 /** The nonblocking launch card for terminal-default profiles, sharing the tip's copy and a compact chat preview. */
 export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.Element | null {
+  const t = useTranslate()
   const mountedRef = useMountedRef()
   const settings = useAppStore((s) => s.settings)
   const [state, setState] = useState<CornerCardState>({ stage: 'prompt' })
@@ -51,7 +51,7 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
   if (state.stage === 'switched') {
     return <ChatUiSwitchedCornerNote onClose={onClose} focusSettings={state.focusSettings} />
   }
-  const { paragraphs, secondaryLabel, primaryLabel } = getChatUiHereVariantCopy('chat-ui-off')
+  const { paragraphs, secondaryLabel, primaryLabel } = getChatUiHereVariantCopy('chat-ui-off', t)
   const [intro = ''] = paragraphs
 
   const handleUseChatUi = async (event: MouseEvent<HTMLButtonElement>): Promise<void> => {
@@ -60,14 +60,20 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
     }
     focusSwitchedNote.current = event.detail === 0 && document.activeElement === event.currentTarget
     setState({ stage: 'saving' })
-    const saved = await setAgentDefaultSurfaceFromFeatureTip('chat', { confirmWithToast: false })
-    if (mountedRef.current) {
-      setState(
-        saved
-          ? { stage: 'switched', focusSettings: focusSwitchedNote.current }
-          : { stage: 'prompt' }
-      )
+    const result = await setAgentDefaultSurfaceFromFeatureTip('chat', { confirmWithToast: false })
+    if (!mountedRef.current) {
+      return
     }
+    if (result === 'reported') {
+      // The notice already told the user what changed; a second confirmation would contradict it.
+      onClose()
+      return
+    }
+    setState(
+      result === 'saved'
+        ? { stage: 'switched', focusSettings: focusSwitchedNote.current }
+        : { stage: 'prompt' }
+    )
   }
 
   const handleStayInTerminal = (): void => {
@@ -87,25 +93,15 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
   }
 
   return (
-    <Card
-      role="complementary"
-      aria-labelledby="chat-ui-here-corner-heading"
-      className="overflow-hidden"
-    >
+    <Card role="complementary" aria-labelledby="chat-ui-here-corner-heading" className="relative">
+      <NoticeCloseButton
+        label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
+        onClick={handleDismiss}
+      />
       <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle id="chat-ui-here-corner-heading">
-            {translate('featureTips.chatUiHere.title', 'Chat UI is here')}
-          </CardTitle>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={handleDismiss}
-            aria-label={translate('featureTips.chatUiHere.dismiss', 'Dismiss')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
+        <CardTitle id="chat-ui-here-corner-heading">
+          {t('featureTips.chatUiHere.title', 'Chat UI is here')}
+        </CardTitle>
       </CardHeader>
 
       <div
@@ -121,7 +117,7 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
             <span className="block space-y-2">
               <span className="block">{intro}</span>
               <FeatureTipSettingsLine
-                text={translate(
+                text={t(
                   'featureTips.chatUiHere.changeInSettings',
                   'Change anytime in <link>Settings → Chat UI</link>.'
                 )}

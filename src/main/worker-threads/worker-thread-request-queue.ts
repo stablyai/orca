@@ -1,5 +1,6 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type { WorkerThreadFactory } from './worker-thread-transport'
+import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
+import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 
@@ -34,6 +35,10 @@ type PendingCall<TRequest, TResponse> = {
   timer: NodeJS.Timeout | null
   signal?: AbortSignal
   owner?: WorkerThreadRequestOwner
+  /** An abort only withdraws the call while it waits; a running one finishes, so no thread retires. */
+  abortWhileQueuedOnly?: boolean
+  /** Send only if this exact worker instance is still live; never spawn a replacement. */
+  targetWorker?: WorkerRequestTransport
   cleanupAbort: () => void
 }
 
@@ -67,7 +72,9 @@ export class WorkerThreadRequestQueue<
     buildRequest: (id: number) => TRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    owner?: WorkerThreadRequestOwner
+    owner?: WorkerThreadRequestOwner,
+    abortWhileQueuedOnly = false,
+    onlyExistingWorker = false
   ): Promise<TResponse> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
@@ -76,6 +83,11 @@ export class WorkerThreadRequestQueue<
       }
       if (signal?.aborted) {
         reject(signal.reason ?? new Error('Worker request aborted'))
+        return
+      }
+      const targetWorker = onlyExistingWorker ? this.host.current : undefined
+      if (onlyExistingWorker && (!targetWorker || this.host.isRetiring)) {
+        reject(new Error('Worker is not running'))
         return
       }
       const refused = owner && this.ownerFailures.get(owner)?.refused
@@ -102,9 +114,14 @@ export class WorkerThreadRequestQueue<
         timer: null,
         signal,
         owner,
+        abortWhileQueuedOnly,
+        targetWorker: targetWorker ?? undefined,
         cleanupAbort: () => signal?.removeEventListener('abort', abort)
       }
       const abort = (): void => {
+        if (this.active === call && abortWhileQueuedOnly) {
+          return
+        }
         if (this.active === call) {
           this.host.destroy()
         } else {
@@ -129,24 +146,41 @@ export class WorkerThreadRequestQueue<
     }
   }
 
+  retired(): Promise<void> {
+    return this.host.retired()
+  }
+
+  /** A terminated worker that has not exited yet; nothing new can start until it does. */
+  get isRetiring(): boolean {
+    return this.host.isRetiring
+  }
+
   private pump(): void {
-    if (this.active || this.queue.length === 0) {
+    if (this.disposed || this.active || this.queue.length === 0) {
       return
     }
     // A shared signal is already aborted before its remaining listeners run.
-    while (this.queue[0]?.signal?.aborted) {
-      const cancelled = this.queue.shift()
-      if (cancelled) {
-        this.settle(cancelled, () =>
-          cancelled.reject(cancelled.signal?.reason ?? new Error('Worker request aborted'))
+    while (this.queue[0]) {
+      const head = this.queue[0]
+      if (head.signal?.aborted) {
+        this.queue.shift()
+        this.settle(head, () =>
+          head.reject(head.signal?.reason ?? new Error('Worker request aborted'))
         )
+        continue
       }
+      if (head.targetWorker && this.host.current !== head.targetWorker) {
+        this.queue.shift()
+        this.settle(head, () => head.reject(new Error('Worker is not running')))
+        continue
+      }
+      break
     }
     if (this.queue.length === 0) {
       this.host.scheduleIdleTeardown()
       return
     }
-    const worker = this.host.ensure()
+    const worker = this.queue[0]?.targetWorker ?? this.host.ensure()
     if (!worker) {
       this.failQueuedAsUnavailable()
       return
@@ -254,7 +288,14 @@ export class WorkerThreadRequestQueue<
   private failQueuedAsUnavailable(): void {
     const pending = this.queue
     this.queue = []
-    const reason = this.host.isRetiring ? 'previous worker still exiting' : 'worker spawn failed'
+    const failure = this.host.spawnFailure
+    const paused =
+      failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
+    const reason = this.host.isRetiring
+      ? 'previous worker still exiting'
+      : paused
+        ? failure.message
+        : 'worker spawn failed'
     for (const call of pending) {
       this.settle(call, () => call.reject(this.options.createUnavailableError(reason)))
     }

@@ -1,5 +1,6 @@
 import { useRendererPtyVisibilityClaims } from '../../pty-transport/delivery/use-renderer-pty-visibility-claims'
 import { useActiveRendererPty } from '../../pty-transport/delivery/use-active-renderer-pty'
+import { syncPaneOutputCadences } from '../../pty-transport/renderer-active-pty'
 import { useTerminalPaneExpandEvent } from '../../layout/expand/use-terminal-pane-expand-event'
 import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-focus-event'
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
@@ -17,6 +18,10 @@ import {
   type TerminalHiddenReason
 } from './terminal-visibility-resume'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -30,6 +35,7 @@ type UseTerminalPaneGlobalEffectsArgs = {
   /** Keep WebGL attached in a laid-out hidden host so a likely reveal skips context and atlas setup. */
   warmRendererWhileHidden?: boolean
   paneCount: number
+  terminalManager: PaneManager | null
   managerRef: React.RefObject<PaneManager | null>
   containerRef: React.RefObject<HTMLDivElement | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
@@ -49,6 +55,7 @@ export function useTerminalPaneGlobalEffects({
   warmRendererWhileHidden = false,
   paneCount,
   managerRef,
+  terminalManager,
   containerRef,
   paneTransportsRef,
   panePtyBindingsRef,
@@ -57,6 +64,7 @@ export function useTerminalPaneGlobalEffects({
   toggleExpandPane
 }: UseTerminalPaneGlobalEffectsArgs): void {
   // Start true so initially hidden panes suspend the WebGL context openTerminal creates instead of exhausting Chromium’s context budget.
+  const previousManagerRef = useRef<PaneManager | null>(null)
   const wasVisibleRef = useRef(true)
   const wasWorktreeActiveRef = useRef(isWorktreeActive)
   const hasCompletedVisibleResumeRef = useRef(false)
@@ -76,6 +84,7 @@ export function useTerminalPaneGlobalEffects({
     applyPendingFollowOutputRequests,
     scheduleFollowOutputIfNeeded
   } = useTerminalScrollVisibilityMemory({
+    terminalManager,
     managerRef,
     isVisibleRef,
     visibleResumeCompleteRef: wasVisibleRef,
@@ -96,16 +105,27 @@ export function useTerminalPaneGlobalEffects({
     panePtyBindingsRef
   })
 
-  useRendererPtyVisibilityClaims({ paneTransportsRef, rendererVisible })
+  useRendererPtyVisibilityClaims({ terminalManager, paneTransportsRef, rendererVisible })
 
   useEffect(() => {
     const manager = managerRef.current
-    if (!manager) {
+    if (!terminalManager || manager !== terminalManager) {
       return
     }
+    if (previousManagerRef.current !== manager) {
+      previousManagerRef.current = manager
+      wasVisibleRef.current = true
+      wasWorktreeActiveRef.current = isWorktreeActive
+      hasCompletedVisibleResumeRef.current = false
+      renderingSuspendedByVisibilityRef.current = false
+      hiddenReasonRef.current = null
+      warmedWhileHiddenRef.current = false
+    }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
-    // Why: hidden-worktree panes keep their WebGL backing; tab-hidden ones may release it (pane-webgl-renderer).
-    containerRef.current?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    // Why: active and hover/neighbor-prewarmed worktrees stay warm; other hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive || warmRendererWhileHidden)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -170,6 +190,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
   }, [
     isActive,
     isChatViewMode,
@@ -182,8 +207,15 @@ export function useTerminalPaneGlobalEffects({
     isActiveRef,
     isVisibleRef,
     managerRef,
+    terminalManager,
     withSuppressedScrollTracking
   ])
+
+  useEffect(() => {
+    if (terminalManager && managerRef.current === terminalManager && panePtyBindingsRef) {
+      syncPaneOutputCadences(panePtyBindingsRef.current)
+    }
+  }, [terminalManager, managerRef, isActive, panePtyBindingsRef])
 
   useActiveRendererPty({ isActive, isVisible, isWorktreeActive, activeLeafPtyId })
 

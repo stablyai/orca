@@ -1,8 +1,9 @@
 import { ChevronDown, Link } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/managed-account-types'
-import { canCopyClaudeSignInLink } from '../../../../../../shared/claude-sign-in-link'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
+import { canCopyClaudeSignInLink } from '../../../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { Button } from '../../../ui/button'
 import {
   DropdownMenu,
@@ -47,12 +48,15 @@ export function withCopiedClaudeLink(
 export function ClaudeSignInLinkMenu({
   variant,
   disabled,
-  onCopyLink
+  onCopyLink,
+  className
 }: {
-  variant: 'outline' | 'ghost'
+  variant: 'outline' | 'ghost' | 'ghost-muted'
   disabled: boolean
   onCopyLink: () => void
+  className?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -60,7 +64,8 @@ export function ClaudeSignInLinkMenu({
           variant={variant}
           size="icon-xs"
           disabled={disabled}
-          aria-label={translate('accounts.claude.moreSignInOptions', 'More sign-in options')}
+          aria-label={t('accounts.claude.moreSignInOptions', 'More sign-in options')}
+          className={className}
         >
           <ChevronDown />
         </Button>
@@ -68,7 +73,7 @@ export function ClaudeSignInLinkMenu({
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onCopyLink}>
           <Link />
-          {translate('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
+          {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

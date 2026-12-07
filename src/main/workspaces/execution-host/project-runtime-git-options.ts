@@ -1,11 +1,12 @@
-import type { Repo } from '../../../shared/repo-types'
-import { isFolderRepo } from '../../../shared/repo-kind'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   resolveLocalProjectRuntimeForRepo,
   type ProjectRuntimeResolutionStore
 } from './local-project-runtime-resolution'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export type LocalProjectGitExecOptions = {
   cwd: string
@@ -88,9 +89,14 @@ export function getProjectRuntimeReadGitOptions(
   store: ProjectRuntimeResolutionStore,
   repo: Repo
 ): LocalProjectWorktreeGitOptions {
-  return wslHostsOptedIn(store.getSettings?.())
-    ? getWorktreeCreatePrefetchGitOptions(store, repo)
-    : {}
+  const settings = store.getSettings?.()
+  if (!wslHostsOptedIn(settings)) {
+    return {}
+  }
+  // Pre-rollout repos keep reading on the host, as they did before WSL hosts.
+  return isWslDriveLegacyGitRepo(settings, repo.id)
+    ? {}
+    : getWorktreeCreatePrefetchGitOptions(store, repo)
 }
 
 export function getLocalProjectWorktreeGitOptionsForRuntime(

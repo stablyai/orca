@@ -1,8 +1,27 @@
-import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import type { CommandSpec } from '../discovery/command-spec'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { withBrowserPageTarget } from './browser-page-target'
 
 export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
+  {
+    path: ['extension', 'list'],
+    summary: 'List installed browser extensions and their enabled state',
+    usage: 'orca extension list [--profile <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'profile'],
+    notes: ['Desktop only. Defaults to the default browser profile on this Orca host.']
+  },
+  {
+    path: ['extension', 'reload'],
+    summary: 'Reload an installed unpacked browser extension',
+    usage:
+      'orca extension reload <extension-id> [--json] | orca extension reload --path <folder> [--json]',
+    positionalArgs: ['extension-id'],
+    allowedFlags: [...GLOBAL_FLAGS, 'extension-id', 'path'],
+    notes: [
+      'Desktop only. --path selects an already installed unpacked source folder; it never installs one.',
+      'Like the Settings reload button, this restarts the extension in every profile where it is enabled.'
+    ]
+  },
   {
     path: ['cookie', 'get'],
     summary: 'Get cookies for the active tab (optionally filter by URL)',
@@ -93,9 +112,10 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   },
   {
     path: ['dblclick'],
-    summary: 'Double-click element by ref',
-    usage: 'orca dblclick --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    summary: 'Double-click element by ref or CSS/XPath selector',
+    usage:
+      'orca dblclick (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['forward'],
@@ -106,50 +126,29 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   {
     path: ['scrollintoview'],
     summary: 'Scroll element into view',
-    usage: 'orca scrollintoview --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'orca scrollintoview (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['get'],
     summary: 'Get element property (text, html, value, url, title, count, box)',
-    usage: 'orca get --what <property> [--element <ref>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'worktree']
+    usage:
+      'orca get --what <property> [--element <ref|selector> | --selector <css|xpath>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   {
     path: ['is'],
     summary: 'Check element state (visible, enabled, checked)',
-    usage: 'orca is --what <state> --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'worktree']
+    usage:
+      'orca is --what <state> (--element <ref|selector> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   {
     path: ['inserttext'],
     summary: 'Insert text without key events',
     usage: 'orca inserttext --text <text> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
-  },
-  {
-    path: ['mouse', 'move'],
-    summary: 'Move mouse to x,y coordinates',
-    usage: 'orca mouse move --x <n> --y <n> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'worktree']
-  },
-  {
-    path: ['mouse', 'down'],
-    summary: 'Press mouse button',
-    usage: 'orca mouse down [--button <left|right|middle>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
-  },
-  {
-    path: ['mouse', 'up'],
-    summary: 'Release mouse button',
-    usage: 'orca mouse up [--button <left|right|middle>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
-  },
-  {
-    path: ['mouse', 'wheel'],
-    summary: 'Scroll wheel',
-    usage: 'orca mouse wheel --dy <n> [--dx <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dy', 'dx', 'worktree']
   },
   {
     path: ['find'],
