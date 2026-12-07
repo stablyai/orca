@@ -392,15 +392,33 @@ describe.skipIf(process.platform === 'win32')('Antigravity POSIX hook script del
     }
   })
 
-  it('keeps Stop, PreInvocation, and PostInvocation synchronous and spools turn-boundary events on failure', async () => {
-    const syncCases: { eventName: string; expectedStdout: string }[] = [
-      { eventName: 'Stop', expectedStdout: '{"decision":""}\n' },
-      { eventName: 'PreInvocation', expectedStdout: '{}\n' },
-      { eventName: 'PostInvocation', expectedStdout: '{}\n' }
+  it('keeps Stop, PreInvocation, PostInvocation, and swarm_wait tool hooks synchronous and spools turn-boundary events on failure', async () => {
+    const syncCases: { eventName: string; expectedStdout: string; payload: string }[] = [
+      { eventName: 'Stop', expectedStdout: '{"decision":""}\n', payload: '{"event":"Stop"}' },
+      {
+        eventName: 'PreInvocation',
+        expectedStdout: '{}\n',
+        payload: '{"event":"PreInvocation"}'
+      },
+      {
+        eventName: 'PostInvocation',
+        expectedStdout: '{}\n',
+        payload: '{"event":"PostInvocation"}'
+      },
+      {
+        eventName: 'PreToolUse',
+        expectedStdout: '',
+        payload: '{"toolCall":{"name":"swarm_wait","args":{"since":1}}}'
+      },
+      {
+        eventName: 'PostToolUse',
+        expectedStdout: '{}\n',
+        payload: '{"toolCall":{"name":"swarm_wait","args":{"since":1}}}'
+      }
     ]
 
     for (const testCase of syncCases) {
-      const payload = JSON.stringify({ event: testCase.eventName })
+      const payload = testCase.payload
       let releaseServer!: () => void
       holdResponseUntil = new Promise<void>((resolve) => {
         releaseServer = resolve
