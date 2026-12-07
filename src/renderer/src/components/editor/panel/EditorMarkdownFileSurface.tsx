@@ -6,6 +6,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
+import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import {
   extractFrontMatter,
   frontMatterRichEditing,
@@ -158,22 +159,24 @@ export function EditorMarkdownFileSurface({
             {richModeUnsupportedMessage}
           </div>
         ) : null}
-        {/* Use preview when TipTap cannot safely own the document. */}
+        {/* Size-gate inline preview like standalone preview tabs. */}
         <div className="min-h-0 flex-1">
-          <MarkdownPreview
-            key={`${viewStateScopeId}:${editorViewStateKey}`}
-            content={currentContent}
-            filePath={activeFile.filePath}
-            sourceFileId={activeFile.id}
-            sourceWorktreeId={activeFile.worktreeId}
-            sourceRelativePath={activeFile.relativePath}
-            sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
-            scrollCacheKey={`${editorViewStateKey}:preview`}
-            showTableOfContents={showMarkdownTableOfContents}
-            onCloseTableOfContents={onCloseMarkdownTableOfContents}
-            markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-            {...markdownDocuments.previewProps}
-          />
+          <MarkdownPreviewSizeGate content={currentContent}>
+            <MarkdownPreview
+              key={`${viewStateScopeId}:${editorViewStateKey}`}
+              content={currentContent}
+              filePath={activeFile.filePath}
+              sourceFileId={activeFile.id}
+              sourceWorktreeId={activeFile.worktreeId}
+              sourceRelativePath={activeFile.relativePath}
+              sourceRuntimeEnvironmentId={activeFile.runtimeEnvironmentId}
+              scrollCacheKey={`${editorViewStateKey}:preview`}
+              showTableOfContents={showMarkdownTableOfContents}
+              onCloseTableOfContents={onCloseMarkdownTableOfContents}
+              markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+              {...markdownDocuments.previewProps}
+            />
+          </MarkdownPreviewSizeGate>
         </div>
       </div>
     )

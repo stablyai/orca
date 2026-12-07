@@ -51,7 +51,7 @@ function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
         isCsv={false}
         isNotebook={false}
         hasEditorToggle
-        availableEditorToggleModes={['source', 'rich', 'changes']}
+        availableEditorToggleModes={['source', 'rich', 'preview', 'changes']}
         effectiveToggleValue="rich"
         canOpenPreview={false}
         canShowMarkdownPreview
