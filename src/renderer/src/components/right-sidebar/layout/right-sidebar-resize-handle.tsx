@@ -63,8 +63,8 @@ export function RightSidebarResizeHandle({
       aria-valuetext={`${Math.round(width)}px`}
       onMouseDown={onResizeStart}
       onKeyDown={(event) => {
-        // Modified arrows belong to app and OS shortcuts.
-        if (event.metaKey || event.ctrlKey || event.altKey) {
+        // Modified arrows belong to app and OS shortcuts; a pointer drag in progress owns the width.
+        if (isResizing || event.metaKey || event.ctrlKey || event.altKey) {
           return
         }
         const next = rightSidebarKeyboardWidth(event, width, RIGHT_SIDEBAR_MIN_WIDTH, maxWidth)

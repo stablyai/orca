@@ -364,8 +364,9 @@ export function ResizeHandle({
       // Side-by-side panes are split by a vertical line.
       aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
       aria-label={t('components.paneResize.resizeSplit', 'Resize split')}
-      aria-valuemin={Math.round(MIN_SPLIT_RATIO * 100)}
-      aria-valuemax={Math.round(MAX_SPLIT_RATIO * 100)}
+      // The same bounds the keys and a drag clamp to: a restored ratio outside them stays in range.
+      aria-valuemin={Math.round(Math.min(MIN_SPLIT_RATIO, ratio) * 100)}
+      aria-valuemax={Math.round(Math.max(MAX_SPLIT_RATIO, ratio) * 100)}
       aria-valuenow={Math.round(ratio * 100)}
       aria-valuetext={`${Math.round(ratio * 100)}%`}
       onPointerDown={onPointerDown}
