@@ -109,6 +109,8 @@ export type AntigravitySwarmWaitTurnState = {
   parked: boolean
   /** Count of PreToolUse events per call key not yet paired with a PostToolUse. */
   unmatchedPre?: Map<string, number>
+  /** Call keys whose PostToolUse completed without error in this turn. */
+  succeededKeys?: Set<string>
   /** Count of failed PostToolUse events per call key seen before their PreToolUse arrived. */
   unmatchedFailedPost?: Map<string, number>
 }
@@ -123,6 +125,8 @@ export type AntigravityChildWork = {
   completedCommands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
+  /** Subagent conversations that sent an idle Stop; ignore delayed tool hooks until their next PreInvocation. */
+  completedSubagents?: Set<string>
   /** When a subagent last sent a fully idle Stop after the parent's latest event; agy may then end with no parent Stop. */
   helpersIdleAt?: number
   /** Parent turn swarm_wait parking and out-of-order Pre/Post pairing state. */

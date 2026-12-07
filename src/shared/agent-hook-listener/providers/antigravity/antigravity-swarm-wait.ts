@@ -67,7 +67,12 @@ function consumeCount(map: Map<string, number> | undefined, key: string): boolea
   return true
 }
 
-/** Pair PreToolUse and PostToolUse for swarm_wait so a late PreToolUse cannot re-park after an error PostToolUse. */
+function updateSwarmWaitParked(turnState: AntigravitySwarmWaitTurnState): void {
+  turnState.parked =
+    (turnState.succeededKeys?.size ?? 0) > 0 || (turnState.unmatchedPre?.size ?? 0) > 0
+}
+
+/** Pair PreToolUse and PostToolUse for swarm_wait so out-of-order failures neither re-park nor clear a successful retry. */
 export function recordAntigravitySwarmWaitToolEvent(
   turnState: AntigravitySwarmWaitTurnState,
   eventName: unknown,
@@ -76,23 +81,27 @@ export function recordAntigravitySwarmWaitToolEvent(
   const key = readAntigravitySwarmWaitCallKey(hookPayload)
   if (eventName === 'PreToolUse') {
     if (consumeCount(turnState.unmatchedFailedPost, key)) {
+      updateSwarmWaitParked(turnState)
       return
     }
-    incrementCount((turnState.unmatchedPre ??= new Map()), key)
-    turnState.parked = true
+    if (!turnState.succeededKeys?.has(key)) {
+      incrementCount((turnState.unmatchedPre ??= new Map()), key)
+    }
+    updateSwarmWaitParked(turnState)
     return
   }
   if (eventName === 'PostToolUse') {
     if (readFirstString(hookPayload, ['error'])) {
-      // A failed or invalid swarm_wait lets the turn continue instead of parking on Stop.
-      turnState.parked = false
+      // A failed or invalid swarm_wait clears only its own call; a separate successful/active retry keeps the park.
       if (!consumeCount(turnState.unmatchedPre, key)) {
         incrementCount((turnState.unmatchedFailedPost ??= new Map()), key)
       }
+      updateSwarmWaitParked(turnState)
       return
     }
     consumeCount(turnState.unmatchedPre, key)
-    turnState.parked = true
+    ;(turnState.succeededKeys ??= new Set()).add(key)
+    updateSwarmWaitParked(turnState)
   }
 }
 

@@ -109,14 +109,19 @@ export function normalizeAntigravityEvent(
   ) {
     if (conversationId) {
       const work = antigravityChildWork(state, paneKey)
+      if (eventName === 'PreInvocation') {
+        work.completedSubagents?.delete(conversationId)
+        work.swarmWaitChildren?.delete(conversationId)
+      } else if (eventName !== 'Stop' && work.completedSubagents?.has(conversationId)) {
+        // Ignore delayed detached tool hooks after an idle child Stop so they cannot reopen the child or clear helpersIdleAt.
+        return null
+      }
       if (lastStatus?.payload.state !== 'done') {
         recoverAntigravityChildSubagentParent(work, hookPayload, knownRootId)
       }
       const open = (work.openSubagents ??= new Set())
       const childToolName = readAntigravityToolCall(hookPayload).toolName
-      if (eventName === 'PreInvocation') {
-        work.swarmWaitChildren?.delete(conversationId)
-      } else if (isAntigravitySwarmWaitTool(childToolName)) {
+      if (eventName !== 'PreInvocation' && isAntigravitySwarmWaitTool(childToolName)) {
         recordAntigravitySwarmWaitToolEvent(
           antigravityChildSwarmWait(work, conversationId),
           eventName,
@@ -125,6 +130,7 @@ export function normalizeAntigravityEvent(
       }
       if (eventName === 'Stop' && !isAntigravityStopStillBusy(hookPayload)) {
         open.delete(conversationId)
+        ;(work.completedSubagents ??= new Set()).add(conversationId)
         const childSwarmWait = work.swarmWaitChildren?.get(conversationId)
         work.swarmWaitChildren?.delete(conversationId)
         const childParkedBySwarmWait =
@@ -158,6 +164,7 @@ export function normalizeAntigravityEvent(
     delete existingWork.subagentParent
     delete existingWork.subagentParentProvisional
     delete existingWork.openSubagents
+    delete existingWork.completedSubagents
     delete existingWork.completedCommands
     delete existingWork.swarmWait
     delete existingWork.swarmWaitChildren
