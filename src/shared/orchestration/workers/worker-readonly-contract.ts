@@ -43,6 +43,7 @@ export type WorkerReadOnlyStartReceipt = {
   enforcement: WorkerReadOnlyEnforcementLevel
   sessionPolicy: WorkerReadOnlySessionPolicyStatus
   gitSnapshot: WorkerReadOnlyGitSnapshotStatus
+  gitIgnoredExcluded?: true
   warning?: string
 }
 
@@ -82,6 +83,7 @@ export type WorkerReadOnlyVerification = {
   method: WorkerReadOnlyVerificationMethod
   gitCheck: WorkerReadOnlyGitCheckResult
   status: WorkerReadOnlyVerificationStatus
+  gitIgnoredExcluded?: true
   readonlyViolation?: WorkerReadOnlyViolation
   reason?: string
 }

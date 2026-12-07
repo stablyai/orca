@@ -38,9 +38,9 @@ export function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
   return claudeAgentSdk
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -53,6 +53,8 @@ export type ClaudeStreamJsonLaunch = {
   envToDelete?: readonly string[]
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
+  /** Read-only enforcement mode bound at spawn (`PreToolUse`/disallowedTools); reattach checks parity. */
+  readOnly?: ReadOnlySessionMode | null
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {

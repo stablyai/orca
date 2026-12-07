@@ -54,6 +54,7 @@ export function settleRemoteAttachmentInRelayTransaction(
     .prepare(
       `UPDATE remote_dispatch_attachments
        SET state = ?, stage = ?, capability_hash = NULL,
+           settled_at = COALESCE(settled_at, datetime('now')),
            updated_at = datetime('now')
        WHERE dispatch_id = ? AND state = ?`
     )

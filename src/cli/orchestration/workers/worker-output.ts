@@ -49,7 +49,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
     lines.push(value.mode.detail)
   }
   if (value.readonly) {
-    lines.push(`Read-only: ${value.readonly.enforcement}`)
+    const ignoredNote = value.readonly.gitIgnoredExcluded
+      ? ' (Git snapshot excludes .gitignore-matched files)'
+      : ''
+    lines.push(`Read-only: ${value.readonly.enforcement}${ignoredNote}`)
   }
   const workspace = createdWorkspaceName(value.effects)
   if (workspace) {

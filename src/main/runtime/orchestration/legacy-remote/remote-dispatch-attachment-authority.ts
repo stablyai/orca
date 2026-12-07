@@ -144,10 +144,11 @@ export function failRemoteAttachment(
     .prepare(
       `UPDATE remote_dispatch_attachments
        SET state = ?, stage = ?, last_error = ?, capability_hash = NULL,
+           settled_at = CASE WHEN ? = 'failed' THEN COALESCE(settled_at, datetime('now')) ELSE settled_at END,
            updated_at = datetime('now')
        WHERE dispatch_id = ? AND state = 'starting'`
     )
-    .run(state, stage, reason, dispatchId)
+    .run(state, stage, reason, state, dispatchId)
   if (result.changes !== 1) {
     throw new OrchestrationError(
       'dispatch_inactive',

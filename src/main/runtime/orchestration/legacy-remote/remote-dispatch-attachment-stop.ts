@@ -50,7 +50,9 @@ export function settleRemoteAttachmentStop(
   this.db
     .prepare(
       `UPDATE remote_dispatch_attachments
-       SET state = 'stopped', stage = 'process_stopped', updated_at = datetime('now')
+       SET state = 'stopped', stage = 'process_stopped',
+           settled_at = COALESCE(settled_at, datetime('now')),
+           updated_at = datetime('now')
        WHERE dispatch_id = ? AND state = 'stopping'`
     )
     .run(dispatchId)

@@ -3,6 +3,7 @@ import type { RelayedProviderChild } from '../../provider-relay/relayed-provider
 import { readClaudeReportedPermissionMode } from '../structured/startup/claude-structured-init-proof'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { mcpServerSetKey, type McpServerIdentity } from '../../mcp-servers/mcp-server-set-key'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 
 /** Claude's own word on its mode: its init, and the status line it writes for each mode change
@@ -21,12 +22,14 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 const OWN_SETTINGS_NOTE = 'own-settings'
 /** The note's word for the key of the MCP servers the agent launched with. */
 const TOOLS_NOTE = 'tools='
+/** The note's word for the read-only mode whose PreToolUse/disallowedTools were fixed at spawn. */
+const READONLY_NOTE = 'readonly='
 
-/** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
- *  Claude's settings, and the servers it was given. */
+/** The keep spec for a launch's arguments, MCP-set key, and read-only mode. */
 export function claudeRelayKeepFor(
   args: readonly string[],
-  toolsKey?: string
+  toolsKey?: string,
+  readOnly?: ReadOnlySessionMode | null
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -36,7 +39,8 @@ export function claudeRelayKeepFor(
   )
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
-    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : [])
+    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
+    `${READONLY_NOTE}${readOnly ?? 'none'}`
   ]
   return words.length > 0 ? { ...CLAUDE_RELAY_KEEP, note: words.join(' ') } : CLAUDE_RELAY_KEEP
 }
@@ -62,6 +66,18 @@ export function claudeLaunchToolsKey(
 function claudeKeptToolsOutgrown(child: RelayedProviderChild, currentKey: string): boolean {
   const word = noteWords(child).find((each) => each.startsWith(TOOLS_NOTE))
   return word === undefined || word.slice(TOOLS_NOTE.length) !== currentKey
+}
+
+/** The kept agent launched with a different read-only hook policy (`PreToolUse`/disallowedTools). */
+function claudeKeptReadOnlyOutgrown(
+  child: RelayedProviderChild,
+  readOnly?: ReadOnlySessionMode | null
+): boolean {
+  const expected = readOnly ?? 'none'
+  const word = noteWords(child).find((each) => each.startsWith(READONLY_NOTE))
+  // An older keep note without `readonly=` is treated as `'none'` so normal chats are not churned;
+  // any mismatch with the requested read-only policy replaces the kept process.
+  return (word ? word.slice(READONLY_NOTE.length) : 'none') !== expected
 }
 
 export type ClaudeKeptMode = {
@@ -129,11 +145,15 @@ export type ClaudeKeptLaunchOutgrown = (
 export async function claudeKeptLaunchOutgrown(
   child: RelayedProviderChild,
   launch: { mcpServers?: Readonly<Record<string, McpServerConfig>> },
-  appBound?: true
+  appBound?: true,
+  readOnly?: ReadOnlySessionMode | null
 ): Promise<ClaudeKeptLaunchOutgrown> {
   // A key that can't be made matches no note: a fresh agent is owed.
   const key = await claudeLaunchToolsKey(launch.mcpServers).catch(() => '')
-  const owed = appBound === true || claudeKeptToolsOutgrown(child, key)
+  const owed =
+    appBound === true ||
+    claudeKeptToolsOutgrown(child, key) ||
+    claudeKeptReadOnlyOutgrown(child, readOnly)
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false

@@ -149,6 +149,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
       expect(db.hasColumn('remote_dispatch_attachments', 'readonly')).toBe(true)
       expect(db.hasColumn('remote_dispatch_attachments', 'readonly_baseline')).toBe(true)
+      expect(db.hasColumn('remote_dispatch_attachments', 'settled_at')).toBe(true)
     } finally {
       db.close()
     }
@@ -168,6 +169,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
         expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
         expect(db.hasColumn('remote_dispatch_attachments', 'readonly')).toBe(true)
         expect(db.hasColumn('remote_dispatch_attachments', 'readonly_baseline')).toBe(true)
+        expect(db.hasColumn('remote_dispatch_attachments', 'settled_at')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>
           drop.includes(column) ? null : value

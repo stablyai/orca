@@ -8,7 +8,10 @@ import {
   captureWorktreeReadOnlyBaseline,
   compareReadOnlyGitSnapshots,
   parseGitPorcelainV1,
-  resolveWorkerReadOnlyGuarantee
+  parseWorkerReadOnlyBaseline,
+  parseWorkerReadOnlyStartOptions,
+  resolveWorkerReadOnlyGuarantee,
+  verifyWorktreeReadOnlyOnDone
 } from './worker-readonly-git-snapshot'
 import type { WorkerReadOnlyGitBaseline } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
 
@@ -67,7 +70,8 @@ describe('worker-readonly git snapshot comparator', () => {
       readonly: true,
       method: 'session_policy_and_git_snapshot',
       gitCheck: 'clean',
-      status: 'clean'
+      status: 'clean',
+      gitIgnoredExcluded: true
     })
 
     const headChanged = compareReadOnlyGitSnapshots({
@@ -80,6 +84,7 @@ describe('worker-readonly git snapshot comparator', () => {
       method: 'git_snapshot_only',
       gitCheck: 'violation',
       status: 'violation',
+      gitIgnoredExcluded: true,
       readonlyViolation: {
         headChanged: true,
         baselineHead: 'aaa111',
@@ -125,6 +130,7 @@ describe('worker-readonly git snapshot comparator', () => {
       method: 'session_policy_and_git_snapshot',
       gitCheck: 'violation',
       status: 'violation',
+      gitIgnoredExcluded: true,
       readonlyViolation: {
         headChanged: false,
         baselineHead: baseline.kind === 'git' ? baseline.head : null,
@@ -221,7 +227,8 @@ describe('worker-readonly git snapshot comparator', () => {
       enabled: true,
       enforcement: 'session_policy_and_git_snapshot',
       sessionPolicy: 'enforced',
-      gitSnapshot: 'enabled'
+      gitSnapshot: 'enabled',
+      gitIgnoredExcluded: true
     })
 
     expect(
@@ -319,26 +326,16 @@ describe('worker-readonly git snapshot comparator', () => {
       }).status
     ).toBe('violation')
 
-    // Tab filename, chmod +x, >1 MiB rewrite, branch switch at same commit, nested repo, and >200 untracked files.
-    const tabFile = path.join(repo, 'a\tb.txt')
-    writeFileSync(tabFile, 'before\n', 'utf8')
-    const tabBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
-    writeFileSync(tabFile, 'X'.repeat(1_048_577), 'utf8')
-    const tabGrown = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    // >1 MiB rewrite, branch switch at same commit, nested repo, and >200 untracked files.
+    const bigFile = path.join(repo, 'big.txt')
+    writeFileSync(bigFile, 'before\n', 'utf8')
+    const bigBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    writeFileSync(bigFile, 'X'.repeat(1_048_577), 'utf8')
+    const bigGrown = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
     expect(
       compareReadOnlyGitSnapshots({
-        baseline: tabBase,
-        current: tabGrown,
-        sessionPolicy: 'unavailable'
-      }).status
-    ).toBe('violation')
-
-    chmodSync(tabFile, 0o755)
-    const tabChmod = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
-    expect(
-      compareReadOnlyGitSnapshots({
-        baseline: tabGrown,
-        current: tabChmod,
+        baseline: bigBase,
+        current: bigGrown,
         sessionPolicy: 'unavailable'
       }).status
     ).toBe('violation')
@@ -347,7 +344,7 @@ describe('worker-readonly git snapshot comparator', () => {
     const branchCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
     expect(
       compareReadOnlyGitSnapshots({
-        baseline: tabChmod,
+        baseline: bigGrown,
         current: branchCurr,
         sessionPolicy: 'unavailable'
       }).readonlyViolation?.headChanged
@@ -505,5 +502,165 @@ describe('worker-readonly git snapshot comparator', () => {
         sessionPolicy: 'unavailable'
       }).readonlyViolation
     ).toMatchObject({ added: ['0000-new.txt'], modified: [], deleted: [] })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'detects edits and executable mode changes on POSIX tab filenames',
+    async () => {
+      const repo = initGitRepo()
+      const tabFile = path.join(repo, 'a\tb.txt')
+      writeFileSync(tabFile, 'before\n', 'utf8')
+      const base = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+      writeFileSync(tabFile, 'after\n', 'utf8')
+      const edited = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+      expect(
+        compareReadOnlyGitSnapshots({
+          baseline: base,
+          current: edited,
+          sessionPolicy: 'unavailable'
+        }).readonlyViolation
+      ).toMatchObject({ modified: ['a\tb.txt'] })
+
+      chmodSync(tabFile, 0o755)
+      const chmodded = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+      expect(
+        compareReadOnlyGitSnapshots({
+          baseline: edited,
+          current: chmodded,
+          sessionPolicy: 'unavailable'
+        }).status
+      ).toBe('violation')
+    }
+  )
+
+  it('handles diff.relative=true, __proto__ filenames, gitIgnoredExcluded metadata, unknown sessionPolicy fallback, truncated nested dirs, 64 MiB byte budget, and post-capture sibling overlap', async () => {
+    const repo = initGitRepo()
+    mkdirSync(path.join(repo, 'packages', 'app'), { recursive: true })
+    writeFileSync(path.join(repo, 'packages', 'app', 'base.txt'), 'v1\n', 'utf8')
+    execFileSync('git', ['add', '.'], { cwd: repo, stdio: 'ignore' })
+    execFileSync('git', ['commit', '-m', 'add subdir'], { cwd: repo, stdio: 'ignore' })
+
+    // Major #5: diff.relative=true in a subdirectory still attributes index-only edits with repo-root keys.
+    execFileSync('git', ['config', 'diff.relative', 'true'], { cwd: repo, stdio: 'ignore' })
+    const subDir = path.join(repo, 'packages', 'app')
+    writeFileSync(path.join(subDir, 'base.txt'), 'index-1\n', 'utf8')
+    execFileSync('git', ['add', 'base.txt'], { cwd: subDir, stdio: 'ignore' })
+    writeFileSync(path.join(subDir, 'base.txt'), 'working\n', 'utf8')
+    const relBase = await captureReadOnlyGitSnapshot(subDir, { sharedWorktree: false })
+    writeFileSync(path.join(subDir, 'base.txt'), 'index-2\n', 'utf8')
+    execFileSync('git', ['add', 'base.txt'], { cwd: subDir, stdio: 'ignore' })
+    writeFileSync(path.join(subDir, 'base.txt'), 'working\n', 'utf8')
+    const relCurr = await captureReadOnlyGitSnapshot(subDir, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: relBase,
+        current: relCurr,
+        sessionPolicy: 'enforced'
+      })
+    ).toMatchObject({
+      status: 'violation',
+      gitIgnoredExcluded: true,
+      readonlyViolation: { modified: ['packages/app/base.txt'] }
+    })
+    execFileSync('git', ['reset', '--hard', 'HEAD'], { cwd: repo, stdio: 'ignore' })
+
+    // Major #7: gitIgnoredExcluded is explicit on both start receipt and clean/violation verification.
+    const cleanBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      resolveWorkerReadOnlyGuarantee({
+        mode: 'structured',
+        agent: 'claude',
+        reusesTerminal: false,
+        baseline: cleanBase
+      }).gitIgnoredExcluded
+    ).toBe(true)
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: cleanBase,
+        current: cleanBase,
+        sessionPolicy: 'enforced'
+      }).gitIgnoredExcluded
+    ).toBe(true)
+
+    // Minor #9: unknown future readonlySessionPolicy value does not drop readonly: true.
+    const parsedUnknownPolicy = parseWorkerReadOnlyStartOptions(
+      JSON.stringify({
+        readonly: true,
+        readonlySessionPolicy: 'future_strict_mode',
+        readonlyBaseline: cleanBase
+      })
+    )
+    expect(parsedUnknownPolicy.readonly).toBe(true)
+    expect(parsedUnknownPolicy.sessionPolicy).toBe('unavailable')
+    expect(parsedUnknownPolicy.baseline).toEqual(cleanBase)
+
+    // Minor #15: untracked file named `__proto__` survives JSON/Zod round-trip and detects edits.
+    writeFileSync(path.join(repo, '__proto__'), 'v1\n', 'utf8')
+    const protoBaseRaw = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    const protoBase = parseWorkerReadOnlyBaseline(JSON.parse(JSON.stringify(protoBaseRaw)))
+    writeFileSync(path.join(repo, '__proto__'), 'v2\n', 'utf8')
+    const protoCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: protoBase,
+        current: protoCurr,
+        sessionPolicy: 'unavailable'
+      }).readonlyViolation
+    ).toMatchObject({ modified: ['__proto__'] })
+    rmSync(path.join(repo, '__proto__'))
+
+    // Minor #13: truncated nested directory walk reports `unavailable` instead of `clean` when prefix matches.
+    let deepDir = path.join(repo, 'deep-nested')
+    for (let i = 0; i < 22; i += 1) {
+      deepDir = path.join(deepDir, `d${i}`)
+    }
+    mkdirSync(deepDir, { recursive: true })
+    execFileSync('git', ['init', '-b', 'main'], {
+      cwd: path.join(repo, 'deep-nested'),
+      stdio: 'ignore'
+    })
+    writeFileSync(path.join(deepDir, 'leaf.txt'), 'v1\n', 'utf8')
+    const truncBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    const truncCurr = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(
+      compareReadOnlyGitSnapshots({
+        baseline: truncBase,
+        current: truncCurr,
+        sessionPolicy: 'unavailable'
+      })
+    ).toMatchObject({ gitCheck: 'unavailable', status: 'unavailable' })
+    rmSync(path.join(repo, 'deep-nested'), { recursive: true, force: true })
+
+    // Minor #14: total dirty byte budget (>64 MiB) falls back uniformly to `stat:` without reading >64 MiB.
+    const payload = Buffer.alloc(14 * 1024 * 1024, 0x61)
+    for (let i = 0; i < 5; i += 1) {
+      writeFileSync(path.join(repo, `bulk_${i}.bin`), payload)
+    }
+    const bulkBase = await captureReadOnlyGitSnapshot(repo, { sharedWorktree: false })
+    expect(bulkBase.kind).toBe('git')
+    if (bulkBase.kind === 'git') {
+      expect(bulkBase.dirtyFileHashes?.['bulk_0.bin']).toMatch(/^stat:/)
+    }
+    for (let i = 0; i < 5; i += 1) {
+      rmSync(path.join(repo, `bulk_${i}.bin`))
+    }
+
+    // Minor #12: sibling arriving during async git capture produces shared_worktree_unverified.
+    const postCaptureShared = await verifyWorktreeReadOnlyOnDone({
+      runtime: {
+        showManagedTerminalWorkspace: async () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: snapshot lookup reads only path and hostId.
+          ({ path: repo, hostId: 'local' }) as never
+      },
+      worktreeId: 'wt-1',
+      baseline: cleanBase,
+      sessionPolicy: 'enforced',
+      sharedAtDone: false,
+      isSharedAfterCapture: () => true
+    })
+    expect(postCaptureShared).toMatchObject({
+      gitCheck: 'shared_worktree_unverified',
+      status: 'shared_worktree_unverified'
+    })
   })
 })

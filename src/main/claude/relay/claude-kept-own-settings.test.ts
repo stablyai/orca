@@ -5,6 +5,8 @@ import { claudeStructuredPermissionOptions } from '../structured/launch/claude-s
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import {
   CLAUDE_RELAY_KEEP,
+  claudeKeptLaunchOutgrown,
+  claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
@@ -76,5 +78,33 @@ describe('a kept Claude agent and "your Claude settings"', () => {
         }
       }
     }
+  })
+
+  it('marks a kept read-only Claude process as outgrown when reattaching as writable', async () => {
+    const args = launchArgs('full-access')
+    const toolsKey = await claudeLaunchToolsKey(undefined)
+    const roNote = claudeRelayKeepFor(args, toolsKey, 'worker-readonly').note
+    const rwNote = claudeRelayKeepFor(args, toolsKey, null).note
+    const makeChild = (launchNote: string | undefined) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeKeptLaunchOutgrown reads only attachResult.launchNote and replayAcked.
+      ({
+        attachResult: { launchNote },
+        replayAcked: () => true
+      }) as unknown as RelayedProviderChild
+    const keptReadOnly = makeChild(roNote)
+    const keptWritable = makeChild(rwNote)
+
+    const check = async (
+      child: RelayedProviderChild,
+      readOnly: 'worker-readonly' | null
+    ): Promise<boolean | 'pending' | undefined> => {
+      const fn = await claudeKeptLaunchOutgrown(child, {}, undefined, readOnly)
+      return fn(false, async () => false)
+    }
+
+    expect(await check(keptReadOnly, 'worker-readonly')).toBeUndefined()
+    expect(await check(keptReadOnly, null)).toBe(true)
+    expect(await check(keptWritable, 'worker-readonly')).toBe(true)
+    expect(await check(keptWritable, null)).toBeUndefined()
   })
 })

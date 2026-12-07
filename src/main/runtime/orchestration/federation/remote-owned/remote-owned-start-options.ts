@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import { ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
+} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
@@ -36,6 +39,35 @@ export async function serverSupports(
       )) as RuntimeStatus
   })
   return decision.supported
+}
+
+/** Freshly probes `status.get` so a restarted or downgraded server cannot pass on a stale cache hit. */
+export async function verifyServerSupportsWorkerReadOnly(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer
+): Promise<boolean> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; only capabilities and runtimeId are read.
+  const status = (await runtime.callOrchestrationWorkerServer(
+    server.environmentId,
+    'status.get',
+    undefined,
+    ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
+    undefined,
+    { expectedEnvironmentPairingRevision: server.pairingRevision }
+  )) as RuntimeStatus
+  const supported =
+    status.capabilities?.includes(ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY) === true
+  if (typeof status.runtimeId === 'string' && status.runtimeId.length > 0) {
+    const cache = getOrchestrationPeerCapabilityCache(runtime)
+    cache.observeEpoch(server.peerFingerprint, status.runtimeId)
+    cache.remember(
+      server.peerFingerprint,
+      status.runtimeId,
+      ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY,
+      supported
+    )
+  }
+  return supported
 }
 
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the

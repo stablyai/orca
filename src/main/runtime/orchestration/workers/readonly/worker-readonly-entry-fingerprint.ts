@@ -1,13 +1,21 @@
 import { createHash } from 'node:crypto'
+import type { Stats } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir, readFile, readlink } from 'node:fs/promises'
 import path from 'node:path'
-import { isDeletedPorcelainStatus, type GitPorcelainEntry } from './worker-readonly-porcelain'
+import {
+  isDeletedPorcelainStatus,
+  setOwnRecordEntry,
+  type GitPorcelainEntry
+} from './worker-readonly-porcelain'
 
 const MAX_CONTENT_HASH_FILES = 500
 const MAX_STREAM_HASH_BYTES = 16 * 1024 * 1024
+const MAX_TOTAL_HASH_BYTES = 64 * 1024 * 1024
 const MAX_NESTED_DIR_ENTRIES = 2000
 const MAX_NESTED_DIR_DEPTH = 20
+
+export const TRUNCATED_DIR_FINGERPRINT_PREFIX = 'dir-truncated:'
 
 function sha256Text(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
@@ -76,9 +84,12 @@ async function readNestedGitState(rootPath: string): Promise<string | null> {
 async function fingerprintDirectory(rootPath: string): Promise<string> {
   const hash = createHash('sha256')
   let visited = 0
+  let hashedBytes = 0
+  let truncated = false
 
   async function walk(dirPath: string, relPrefix: string, depth: number): Promise<void> {
     if (depth > MAX_NESTED_DIR_DEPTH || visited >= MAX_NESTED_DIR_ENTRIES) {
+      truncated = true
       hash.update('truncated\0')
       return
     }
@@ -87,6 +98,7 @@ async function fingerprintDirectory(rootPath: string): Promise<string> {
     )
     for (const dirent of dirEntries) {
       if (visited >= MAX_NESTED_DIR_ENTRIES) {
+        truncated = true
         hash.update('truncated\0')
         return
       }
@@ -101,7 +113,14 @@ async function fingerprintDirectory(rootPath: string): Promise<string> {
         if (info.isSymbolicLink()) {
           hash.update(`L:${rel}:${await readlink(fullPath)}\0`)
         } else if (info.isFile()) {
-          const fp = await fingerprintFile(fullPath, info, visited <= MAX_CONTENT_HASH_FILES)
+          const canHash =
+            visited <= MAX_CONTENT_HASH_FILES &&
+            info.size <= MAX_STREAM_HASH_BYTES &&
+            hashedBytes + info.size <= MAX_TOTAL_HASH_BYTES
+          if (canHash) {
+            hashedBytes += info.size
+          }
+          const fp = await fingerprintFile(fullPath, info, canHash)
           hash.update(`F:${rel}:${fp}\0`)
         } else if (info.isDirectory()) {
           hash.update(`D:${rel}:${(info.mode & 0o7777).toString(8)}\0`)
@@ -118,7 +137,8 @@ async function fingerprintDirectory(rootPath: string): Promise<string> {
   if (gitState) {
     hash.update(`${gitState}\0`)
   }
-  return `dir:${hash.digest('hex')}`
+  const prefix = truncated ? TRUNCATED_DIR_FINGERPRINT_PREFIX : 'dir:'
+  return `${prefix}${hash.digest('hex')}`
 }
 
 /**
@@ -158,8 +178,7 @@ export function entryFingerprintsEqual(
 
 /**
  * Fingerprint every non-deleted dirty/untracked entry relative to `repoRoot`.
- * Uses uniform `stat:` mode when `entries.size > MAX_CONTENT_HASH_FILES` so adding a new file
- * never shifts an untouched file from `file:` to `stat:`.
+ * Falls back uniformly to `stat:` when file count or total byte budget is exceeded.
  */
 export async function fingerprintDirtyEntries(
   repoRoot: string,
@@ -168,8 +187,8 @@ export async function fingerprintDirtyEntries(
   if (entries.size === 0) {
     return undefined
   }
-  const allowContentHash = entries.size <= MAX_CONTENT_HASH_FILES
-  const hashes: Record<string, string> = {}
+  const stated: { relPath: string; fullPath: string; info: Stats }[] = []
+  let totalHashBytes = 0
   for (const [relPath, entry] of entries) {
     if (isDeletedPorcelainStatus(entry.status) && !entry.statuses?.includes('??')) {
       continue
@@ -177,12 +196,25 @@ export async function fingerprintDirtyEntries(
     const fullPath = path.join(repoRoot, relPath)
     try {
       const info = await lstat(fullPath)
+      stated.push({ relPath, fullPath, info })
+      if (info.isFile() && info.size <= MAX_STREAM_HASH_BYTES) {
+        totalHashBytes += info.size
+      }
+    } catch {
+      // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.
+    }
+  }
+  const allowContentHash =
+    entries.size <= MAX_CONTENT_HASH_FILES && totalHashBytes <= MAX_TOTAL_HASH_BYTES
+  const hashes: Record<string, string> = {}
+  for (const { relPath, fullPath, info } of stated) {
+    try {
       if (info.isSymbolicLink()) {
-        hashes[relPath] = `symlink:${sha256Text(await readlink(fullPath))}`
+        setOwnRecordEntry(hashes, relPath, `symlink:${sha256Text(await readlink(fullPath))}`)
       } else if (info.isFile()) {
-        hashes[relPath] = await fingerprintFile(fullPath, info, allowContentHash)
+        setOwnRecordEntry(hashes, relPath, await fingerprintFile(fullPath, info, allowContentHash))
       } else if (info.isDirectory()) {
-        hashes[relPath] = await fingerprintDirectory(fullPath)
+        setOwnRecordEntry(hashes, relPath, await fingerprintDirectory(fullPath))
       }
     } catch {
       // File may have vanished or be unreadable; git status and diffHash still cover tracked changes.

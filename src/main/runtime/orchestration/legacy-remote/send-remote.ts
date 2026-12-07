@@ -77,6 +77,11 @@ export async function sendRemoteMessage(args: {
     )
   }
 
+  const isSharedWorktree = () =>
+    Boolean(
+      remoteAttachment.worktree_id &&
+      db.hasConcurrentWorkerInWorktree(remoteAttachment.worktree_id, remoteAttachment.dispatch_id)
+    )
   const readonlyVerification =
     type === 'worker_done' && remoteAttachment.readonly === 1
       ? await verifyWorktreeReadOnlyOnDone({
@@ -84,13 +89,8 @@ export async function sendRemoteMessage(args: {
           worktreeId: remoteAttachment.worktree_id,
           baseline: parseRemoteAttachmentReadOnlyBaseline(remoteAttachment.readonly_baseline),
           sessionPolicy: 'unavailable',
-          sharedAtDone: Boolean(
-            remoteAttachment.worktree_id &&
-            db.hasConcurrentWorkerInWorktree(
-              remoteAttachment.worktree_id,
-              remoteAttachment.dispatch_id
-            )
-          )
+          sharedAtDone: isSharedWorktree(),
+          isSharedAfterCapture: isSharedWorktree
         })
       : undefined
   const verifiedPayload =

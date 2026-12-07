@@ -194,6 +194,7 @@ export async function acquireClaudeSession({
           prefixArgs: launch.prefixArgs,
           options: launch.options,
           cwd: launch.cwd,
+          readOnly: launch.readOnly,
           env: {
             ...launch.env,
             ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env })
@@ -231,9 +232,7 @@ export async function acquireClaudeSession({
     )
     acquisitions.assertCurrent(sessionId, attempt)
     await connection.spawned
-    if (connection.pid === undefined) {
-      await initProof.promise
-    }
+    await (connection.pid === undefined ? initProof.promise : undefined)
     const process = await claudeProcessIdentity(
       { ...input, pid: connection.pid },
       deps.readProcessStartTime

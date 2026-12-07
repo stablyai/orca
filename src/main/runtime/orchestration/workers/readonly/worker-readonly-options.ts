@@ -6,6 +6,21 @@ import type {
   WorkerReadOnlyVerification
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
 
+// Preserves own `__proto__` keys that `z.record` drops on plain objects.
+const StringMapRecordSchema = lazyZodSchema(() =>
+  z.custom<Record<string, string>>((value) => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return false
+    }
+    for (const key of Object.keys(value)) {
+      if (typeof Object.getOwnPropertyDescriptor(value, key)?.value !== 'string') {
+        return false
+      }
+    }
+    return true
+  })
+)
+
 const GitBaselineSchema = lazyZodSchema(() =>
   z.object({
     kind: z.literal('git'),
@@ -14,8 +29,8 @@ const GitBaselineSchema = lazyZodSchema(() =>
     porcelain: z.string(),
     diffHash: z.string().nullable(),
     sharedWorktree: z.boolean(),
-    dirtyFileHashes: z.record(z.string(), z.string()).optional(),
-    stagedFileHashes: z.record(z.string(), z.string()).optional()
+    dirtyFileHashes: StringMapRecordSchema.optional(),
+    stagedFileHashes: StringMapRecordSchema.optional()
   })
 )
 
@@ -69,6 +84,7 @@ const ReadOnlyVerificationSchema = lazyZodSchema(() =>
       'session_policy_only',
       'unavailable'
     ]),
+    gitIgnoredExcluded: z.literal(true).optional(),
     readonlyViolation: ReadOnlyViolationSchema.optional(),
     reason: z.string().optional()
   })
@@ -78,7 +94,7 @@ const StartOptionsReadOnlySchema = lazyZodSchema(() =>
   z.looseObject({
     readonly: z.boolean().optional(),
     readonlyBaseline: z.unknown().optional(),
-    readonlySessionPolicy: ReadOnlySessionPolicySchema.optional()
+    readonlySessionPolicy: ReadOnlySessionPolicySchema.optional().catch(undefined)
   })
 )
 

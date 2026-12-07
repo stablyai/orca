@@ -83,6 +83,7 @@ describe('v47-v48 bot dispatch migrations', () => {
       expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
       expect(db.hasColumn('remote_dispatch_attachments', 'readonly')).toBe(true)
       expect(db.hasColumn('remote_dispatch_attachments', 'readonly_baseline')).toBe(true)
+      expect(db.hasColumn('remote_dispatch_attachments', 'settled_at')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)

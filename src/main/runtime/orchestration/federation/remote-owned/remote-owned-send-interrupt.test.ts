@@ -295,4 +295,41 @@ describe('remote-owned orchestration.send --interrupt', () => {
       federation.stopRelay()
     }
   })
+
+  it('refuses readonly workerStart without dispatching when a server restarts and downgrades', async () => {
+    const verifiedRuntimeIds = new Map([['env_peer', 'rt_new']])
+    const verifiedInterruptSupport = new Map([['env_peer', true]])
+    const verifiedReadOnlySupport = new Map([['env_peer', true]])
+    const send = vi.fn().mockResolvedValueOnce({
+      id: 'r1',
+      ok: false as const,
+      error: { code: 'runtime_environment_changed', message: 'Restarted' }
+    })
+    const verify = vi.fn(async () => ({
+      runtimeId: 'rt_downgraded',
+      supportsSendInterrupt: false,
+      supportsWorkerReadOnly: false
+    }))
+
+    await expect(
+      sendOnVerifiedFederationRuntime({
+        selector: 'env_peer',
+        method: 'orchestration.workerStart',
+        params: { spec: 'Audit', readonly: true },
+        verifiedRuntimeIds,
+        verifiedInterruptSupport,
+        verifiedReadOnlySupport,
+        send,
+        verify
+      })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      data: { effectsApplied: false }
+    })
+
+    // First attempt was rejected by runtime_environment_changed before execution; downgraded incarnation never received workerStart.
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith('rt_new', { spec: 'Audit', readonly: true })
+    expect(verify).toHaveBeenCalledTimes(1)
+  })
 })

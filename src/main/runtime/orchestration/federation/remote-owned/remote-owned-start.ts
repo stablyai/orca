@@ -5,8 +5,7 @@ import { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { assertServerSupportsWorkerReadOnly } from '../../workers/readonly/worker-readonly-orchestration'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
@@ -50,7 +49,8 @@ import {
   adoptedTaskId,
   serverOwnsPlacedWorkers,
   serverStartOptions,
-  serverSupports
+  serverSupports,
+  verifyServerSupportsWorkerReadOnly
 } from './remote-owned-start-options'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 
@@ -139,7 +139,7 @@ export async function startRemoteOwnedWorker(
   if (params.readonly) {
     assertServerSupportsWorkerReadOnly(
       server.name,
-      await serverSupports(runtime, server, ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY)
+      await verifyServerSupportsWorkerReadOnly(runtime, server)
     )
   }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>

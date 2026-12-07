@@ -1,9 +1,14 @@
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
+import {
+  createFederationVerifiedCapabilities,
+  sendResult,
+  sendOnVerifiedFederationRuntime
+} from './federation-send-interrupt-capability'
 import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isOrchestrationMutation,
@@ -50,9 +55,8 @@ export class RuntimeOrchestrationFederation {
   private relayGeneration = 0
   private stopVerifiedWatch: (() => void) | null = null
   private stopRemovedWatch: (() => void) | null = null
-  /** Worker server -> runtime incarnation that last proved the orchestration contract. */
-  private readonly contractVerifiedRuntimeIds = new Map<string, string>()
-  private readonly verifiedInterruptSupport = new Map<string, boolean>()
+  /** Worker server -> runtime incarnation and optional capabilities last proven for the contract. */
+  private readonly verifiedCapabilities = createFederationVerifiedCapabilities()
 
   constructor(
     private readonly runtime: FederationRuntime,
@@ -111,8 +115,9 @@ export class RuntimeOrchestrationFederation {
             selector,
             method,
             params,
-            verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
-            verifiedInterruptSupport: this.verifiedInterruptSupport,
+            verifiedRuntimeIds: this.verifiedCapabilities.runtimeIds,
+            verifiedInterruptSupport: this.verifiedCapabilities.interruptSupport,
+            verifiedReadOnlySupport: this.verifiedCapabilities.readOnlySupport,
             send,
             verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
           })
@@ -126,7 +131,7 @@ export class RuntimeOrchestrationFederation {
     selector: string,
     timeoutMs: number | undefined,
     internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
+  ) {
     this.stopRemovedWatch ??=
       transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
     const generation = this.relayGeneration
@@ -153,15 +158,19 @@ export class RuntimeOrchestrationFederation {
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
-    const runtimeId = statusResponse._meta.runtimeId
-    const supportsSendInterrupt =
-      status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
-      true
-    if (generation === this.relayGeneration) {
-      this.contractVerifiedRuntimeIds.set(selector, runtimeId)
-      this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)
+    const verified = {
+      runtimeId: statusResponse._meta.runtimeId,
+      supportsSendInterrupt:
+        status.capabilities?.includes(
+          ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
+        ) === true,
+      supportsWorkerReadOnly:
+        status.capabilities?.includes(ORCHESTRATION_WORKER_READONLY_RUNTIME_CAPABILITY) === true
     }
-    return { runtimeId, supportsSendInterrupt }
+    if (generation === this.relayGeneration) {
+      this.verifiedCapabilities.record(selector, verified)
+    }
+    return verified
   }
 
   async sync(runId?: string): Promise<void> {
@@ -279,8 +288,7 @@ export class RuntimeOrchestrationFederation {
       // A removed server cannot answer; the next ensureRelay re-arms it if the server is added back.
       const removed = (await this.transport?.hasEnvironment?.(environmentId)) === false
       if (removed) {
-        this.contractVerifiedRuntimeIds.delete(environmentId)
-        this.verifiedInterruptSupport.delete(environmentId)
+        this.verifiedCapabilities.clear(environmentId)
       }
       return removed
     } catch {
@@ -290,8 +298,7 @@ export class RuntimeOrchestrationFederation {
 
   private forgetEnvironment(environmentId: string): void {
     this.relayGeneration += 1
-    this.contractVerifiedRuntimeIds.delete(environmentId)
-    this.verifiedInterruptSupport.delete(environmentId)
+    this.verifiedCapabilities.clear(environmentId)
   }
 
   private resetRelayState(): void {
@@ -304,8 +311,7 @@ export class RuntimeOrchestrationFederation {
     this.acknowledgmentRecovery.reset()
     this.warnings.clear()
     this.syncs.clear()
-    this.contractVerifiedRuntimeIds.clear()
-    this.verifiedInterruptSupport.clear()
+    this.verifiedCapabilities.clear()
     clearFederationAckCheckpoints(this.runtime)
   }
 

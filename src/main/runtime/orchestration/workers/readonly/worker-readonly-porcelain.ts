@@ -108,6 +108,19 @@ export function parseGitPorcelainV1(porcelain: string): Map<string, string> {
   return entries
 }
 
+export function setOwnRecordEntry(
+  record: Record<string, string>,
+  key: string,
+  value: string
+): void {
+  Object.defineProperty(record, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  })
+}
+
 /**
  * Parse `git diff --cached --raw -z` into a map of destination path -> `<newMode>:<newSha>:<status>`
  * so index-only changes are attributed strictly to the exact staged file(s).
@@ -138,11 +151,11 @@ export function parseGitDiffRawStagedHashes(rawOutput: string): Record<string, s
       const destPath = tokens[i + 2]
       i += 2
       if (destPath) {
-        hashes[destPath] = `${newMode}:${newSha}:${status}:${firstPath}`
+        setOwnRecordEntry(hashes, destPath, `${newMode}:${newSha}:${status}:${firstPath}`)
       }
     } else {
       i += 1
-      hashes[firstPath] = `${newMode}:${newSha}:${status}`
+      setOwnRecordEntry(hashes, firstPath, `${newMode}:${newSha}:${status}`)
     }
   }
   return Object.keys(hashes).length > 0 ? hashes : undefined

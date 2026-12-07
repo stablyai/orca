@@ -222,6 +222,8 @@ export type RemoteDispatchAttachmentRow = {
   readonly: number
   /** Serialized `WorkerReadOnlyBaseline` JSON captured on the worker host. */
   readonly_baseline: string | null
+  /** Immutable terminal settlement timestamp; unaffected by post-settlement sync/setup metadata updates. */
+  settled_at: string | null
   last_error: string | null
   created_at: string
   updated_at: string

@@ -26,7 +26,7 @@ import { rebindReusedStructuredWorker } from '../../structured-workers/orchestra
 export function handOverPlacedLocalWorker(
   args: Omit<
     Parameters<typeof deliverAndSettleWorkerStartReadiness>[0],
-    'readinessDeadline' | 'onStage'
+    'readinessDeadline' | 'onStage' | 'startupPromptCarried' | 'carriedPromptDelivery'
   > &
     Pick<
       Parameters<typeof handOverWhenReady>[0],
@@ -36,7 +36,12 @@ export function handOverPlacedLocalWorker(
       workerChat: boolean
       readinessDeadline: number
       onStage: (stage: string) => void
-      beforeHandOver?: () => Promise<void>
+      carriedDelivery: () => Pick<
+        Parameters<typeof deliverAndSettleWorkerStartReadiness>[0],
+        'startupPromptCarried' | 'carriedPromptDelivery'
+      >
+      beforeHandOver?: () => Promise<WorkerReadOnlyStartReceipt | undefined>
+      onReadOnlyReceiptUpdated?: (receipt: WorkerReadOnlyStartReceipt | undefined) => void
     }
 ): Promise<unknown> {
   const {
@@ -48,7 +53,9 @@ export function handOverPlacedLocalWorker(
     launchedAt,
     onHandedOver,
     fail,
+    carriedDelivery,
     beforeHandOver,
+    onReadOnlyReceiptUpdated,
     ...deliveryArgs
   } = args
   const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
@@ -56,11 +63,15 @@ export function handOverPlacedLocalWorker(
     if (workerChat) {
       rebindReusedStructuredWorker(deliveryArgs.terminalHandle, deliveryArgs.db)
     }
+    let activeReadOnlyReceipt = deliveryArgs.readonlyReceipt
     if (beforeHandOver) {
-      await beforeHandOver()
+      activeReadOnlyReceipt = (await beforeHandOver()) ?? activeReadOnlyReceipt
+      onReadOnlyReceiptUpdated?.(activeReadOnlyReceipt)
     }
     return deliverAndSettleWorkerStartReadiness({
       ...deliveryArgs,
+      ...carriedDelivery(),
+      readonlyReceipt: activeReadOnlyReceipt,
       readinessDeadline: deliveryDeadline
     })
   }

@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS remote_dispatch_attachments (
   consumer_generation     INTEGER NOT NULL DEFAULT 0,
   readonly                INTEGER NOT NULL DEFAULT 0,
   readonly_baseline       TEXT,
+  settled_at              TEXT,
   last_error              TEXT,
   created_at              TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at              TEXT NOT NULL DEFAULT (datetime('now'))

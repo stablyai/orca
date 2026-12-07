@@ -41,6 +41,7 @@ import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-stru
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { prepareReadOnlyCodexHome } from '../../configuration/homes/codex-readonly-home'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -183,6 +184,10 @@ export function codexStructuredLaunchPart(
       linkedSkillsSection(linkedSkills.projects, [])
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const readOnlyCodexHome =
+      basis.readOnly === 'worker-readonly'
+        ? await prepareReadOnlyCodexHome(codexHome, record.sessionId)
+        : null
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
@@ -226,8 +231,8 @@ export function codexStructuredLaunchPart(
       launch: {
         command,
         prefixArgs,
-        // A custom command may be a wrapper that depends on its folder; it never shares a server.
-        ...(configuredProgram ? { customCommand: true } : {}),
+        // A custom command (or isolated rules-free readonly home) never shares a server.
+        ...(configuredProgram || readOnlyCodexHome ? { customCommand: true } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
@@ -260,7 +265,14 @@ export function codexStructuredLaunchPart(
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(
-          { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },
+          {
+            ...environment,
+            ...(readOnlyCodexHome
+              ? { CODEX_HOME: readOnlyCodexHome }
+              : accountHome.path
+                ? { CODEX_HOME: accountHome.path }
+                : {})
+          },
           tools
         ),
         visuals

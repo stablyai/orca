@@ -278,15 +278,14 @@ export async function startLocalWorker(args: {
       requestId,
       agent: agent ?? null,
       launchedAgent: external || workerChat ? null : (agent ?? null),
-      ...carriedDelivery(),
+      carriedDelivery,
       setupReceipt,
       launchReceipt: placement.launch,
       mode,
       readonly: params.readonly,
       readonlyReceipt,
-      ...(finalizedReadOnly.beforeHandOver
-        ? { beforeHandOver: finalizedReadOnly.beforeHandOver }
-        : {}),
+      beforeHandOver: finalizedReadOnly.beforeHandOver,
+      onReadOnlyReceiptUpdated: (updated) => void (readonlyReceipt = updated),
       timeoutMs,
       readinessDeadline,
       effects,

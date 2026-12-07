@@ -19,6 +19,7 @@ import {
   directProviderSpawnAdmission,
   spawnWithProviderAdmission
 } from '../../provider-relay/provider-relay-route'
+import type { ReadOnlySessionMode } from '../../bots/bot-look-around-policy'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
@@ -87,6 +88,8 @@ export function createClaudeCodeProcessSpawn(
     relayChatKey?: string
     /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
     options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
+    /** Read-only mode bound at spawn; persisted in the relay note for reattach parity checks. */
+    readOnly?: ReadOnlySessionMode | null
   },
   onStdout?: (chunk: Buffer | string) => void
 ): ClaudeCodeProcessSpawn {
@@ -139,7 +142,8 @@ export function createClaudeCodeProcessSpawn(
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
+                launch?.readOnly
               ),
               inheritedEnv,
               only: 'spawn',

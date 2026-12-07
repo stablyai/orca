@@ -113,14 +113,14 @@ export async function captureReadOnlyGitSnapshot(
       isTrackedDirtyPorcelainStatus(entry.status)
     )
     if (hasTrackedDirty) {
-      // Use `--raw -z` (compact metadata, never full patch bodies) so >10 MiB diffs never overflow maxBuffer.
+      // Use `--no-relative --raw -z` from `repoRoot` so `diff.relative=true` and >10 MiB diffs never break keys or maxBuffer.
       const [worktreeRaw, stagedRaw] = await Promise.all([
-        exec(['--no-optional-locks', 'diff', '--raw', '-z'], {
-          cwd,
+        exec(['--no-optional-locks', 'diff', '--no-relative', '--raw', '-z'], {
+          cwd: repoRoot,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
         }).catch(() => ({ stdout: '', stderr: '' })),
-        exec(['--no-optional-locks', 'diff', '--cached', '--raw', '-z'], {
-          cwd,
+        exec(['--no-optional-locks', 'diff', '--cached', '--no-relative', '--raw', '-z'], {
+          cwd: repoRoot,
           timeout: GIT_SNAPSHOT_TIMEOUT_MS
         }).catch(() => ({ stdout: '', stderr: '' }))
       ])
@@ -204,8 +204,9 @@ export async function verifyWorktreeReadOnlyOnDone(args: {
   baseline: WorkerReadOnlyBaseline | null
   sessionPolicy: WorkerReadOnlySessionPolicyStatus
   sharedAtDone?: boolean
+  isSharedAfterCapture?: () => boolean
 }): Promise<WorkerReadOnlyVerification> {
-  const { runtime, worktreeId, sessionPolicy, sharedAtDone } = args
+  const { runtime, worktreeId, sessionPolicy, sharedAtDone, isSharedAfterCapture } = args
   const baseline =
     sharedAtDone && args.baseline?.kind === 'git'
       ? { ...args.baseline, sharedWorktree: true }
@@ -226,6 +227,13 @@ export async function verifyWorktreeReadOnlyOnDone(args: {
   }
   try {
     const current = await captureReadOnlyGitSnapshot(target.path, { sharedWorktree: false })
+    if (isSharedAfterCapture?.()) {
+      return compareReadOnlyGitSnapshots({
+        baseline: { ...baseline, sharedWorktree: true },
+        current: null,
+        sessionPolicy
+      })
+    }
     return compareReadOnlyGitSnapshots({ baseline, current, sessionPolicy })
   } catch {
     return compareReadOnlyGitSnapshots({ baseline, current: null, sessionPolicy })

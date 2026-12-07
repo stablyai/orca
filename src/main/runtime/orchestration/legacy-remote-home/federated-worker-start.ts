@@ -193,7 +193,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
           }),
           budgets.attachDeadlineMs,
           { orchestrationRequestId: orchestrationMutation.requestId },
-          { contractVerified: true, ...pairingFence }
+          { ...(params.readonly ? {} : { contractVerified: true }), ...pairingFence }
         )
     })
     const remote = parseRemoteFederatedWorkerStartReceipt(called.result)

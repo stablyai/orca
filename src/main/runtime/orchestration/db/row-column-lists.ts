@@ -171,6 +171,7 @@ export const REMOTE_DISPATCH_ATTACHMENT_COLUMNS = [
   'consumer_generation',
   'readonly',
   'readonly_baseline',
+  'settled_at',
   'last_error',
   'created_at',
   'updated_at'

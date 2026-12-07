@@ -31,7 +31,7 @@ import { prepareFederatedAttachmentAuthority } from './federation-attachment-aut
 import { resolveRpcWorkspaceCreatorProvenance } from '../../rpc/callers/workspace-creator-context'
 import { claimTerminalForRemoteAttach } from '../db/worker-dispatch/worker-terminal-claim'
 import { refuseUninstalledWorkerAgent } from '../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
-import { captureFederatedAttachmentReadOnly } from '../workers/readonly/worker-readonly-orchestration'
+import { createFederatedReadOnlyCapture } from '../workers/readonly/worker-readonly-orchestration'
 
 export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
   defineOrchestrationMethod({
@@ -118,7 +118,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       }
       const effects: FederationEffect[] = []
       let failedStage = createsWorktree ? 'worktree_create' : 'worktree_resolve'
-      let worktree, readonlyReceipt: Awaited<ReturnType<typeof captureFederatedAttachmentReadOnly>>
+      let worktree, readOnlyCapture: ReturnType<typeof createFederatedReadOnlyCapture> | undefined
       let terminalHandle = params.terminal
       let terminalCreation: RuntimeTerminalCreate | undefined
       const setupSource = createsWorktree
@@ -194,16 +194,16 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         if (!worktree || !terminalHandle) {
           throw new Error('Federated worker topology did not resolve.')
         }
-        readonlyReceipt = await captureFederatedAttachmentReadOnly({
+        readOnlyCapture = createFederatedReadOnlyCapture({
           runtime,
           db,
-          readonly: params.readonly,
+          params,
           createsWorktree,
           worktreeId: worktree.id,
-          dispatchId: params.dispatchId,
-          agent: agent ?? null,
-          reusesTerminal: Boolean(params.terminal)
+          agent,
+          setup
         })
+        await readOnlyCapture.captureInitial()
         const setupStage = {
           db,
           dispatchId: params.dispatchId,
@@ -235,6 +235,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : `Agent did not become ready (${wait.status}).`
           )
         }
+        await readOnlyCapture.captureAfterSetup()
         prepareFederatedAttachmentAuthority({
           runtime,
           db,
@@ -276,8 +277,8 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           terminalHandle,
           setup,
           launch: launch.receipt,
-          ...(readonlyReceipt ? { readonly: readonlyReceipt } : {}),
-          ...(readonlyReceipt?.warning ? { warning: readonlyReceipt.warning } : {}),
+          ...(readOnlyCapture.receipt ? { readonly: readOnlyCapture.receipt } : {}),
+          ...(readOnlyCapture.receipt?.warning ? { warning: readOnlyCapture.receipt.warning } : {}),
           effects,
           ...(prompt.prompt ? { prompt: prompt.prompt } : {}),
           residualResources: []
@@ -291,7 +292,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           error,
           setup,
           launch: launch.receipt,
-          readonly: readonlyReceipt
+          readonly: readOnlyCapture?.receipt
         })
       } finally {
         releaseTerminalClaim()

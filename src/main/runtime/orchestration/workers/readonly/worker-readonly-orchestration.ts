@@ -117,7 +117,7 @@ export function createLocalReadOnlyTracker(args: {
       setup: { state: string; startupPolicy: string }
     ): Promise<{
       receipt: WorkerReadOnlyStartReceipt | undefined
-      beforeHandOver?: () => Promise<void>
+      beforeHandOver?: () => Promise<WorkerReadOnlyStartReceipt | undefined>
     }> => {
       const setupOverlaps = setup.state === 'running' && setup.startupPolicy !== 'wait-for-setup'
       const receipt = await finalizeLocalWorkerReadOnlyStart({
@@ -131,8 +131,8 @@ export function createLocalReadOnlyTracker(args: {
       })
       const beforeHandOver =
         args.readonly && setup.state === 'running' && setup.startupPolicy === 'wait-for-setup'
-          ? async () => {
-              await finalizeLocalWorkerReadOnlyStart({
+          ? () =>
+              finalizeLocalWorkerReadOnlyStart({
                 ...args,
                 worktreeId,
                 mode,
@@ -141,9 +141,47 @@ export function createLocalReadOnlyTracker(args: {
                 setupOverlaps: false,
                 preLaunchBaseline: undefined
               })
-            }
           : undefined
       return { receipt, ...(beforeHandOver ? { beforeHandOver } : {}) }
+    }
+  }
+}
+
+export function createFederatedReadOnlyCapture(args: {
+  runtime: WorktreePathRuntime
+  db: OrchestrationDb
+  params: { readonly?: boolean; dispatchId: string; terminal?: string }
+  createsWorktree: boolean
+  worktreeId: string
+  agent: string | null | undefined
+  setup: { state: string; startupPolicy: string }
+}) {
+  const { setup, params, ...rest } = args
+  const captureArgs = {
+    ...rest,
+    readonly: params.readonly,
+    dispatchId: params.dispatchId,
+    reusesTerminal: Boolean(params.terminal)
+  }
+  const waitsForSetup = setup.state === 'running' && setup.startupPolicy === 'wait-for-setup'
+  const state: { receipt: WorkerReadOnlyStartReceipt | undefined } = { receipt: undefined }
+  return {
+    get receipt() {
+      return state.receipt
+    },
+    captureInitial: async () => {
+      state.receipt = await captureFederatedAttachmentReadOnly({
+        ...captureArgs,
+        setupOverlaps: setup.state === 'running' && !waitsForSetup
+      })
+    },
+    captureAfterSetup: async () => {
+      if (waitsForSetup) {
+        state.receipt = await captureFederatedAttachmentReadOnly({
+          ...captureArgs,
+          setupOverlaps: false
+        })
+      }
     }
   }
 }
@@ -157,13 +195,15 @@ export async function captureFederatedAttachmentReadOnly(args: {
   dispatchId: string
   agent: string | null | undefined
   reusesTerminal: boolean
+  setupOverlaps?: boolean
 }): Promise<WorkerReadOnlyStartReceipt | undefined> {
   if (!args.readonly) {
     return undefined
   }
   const sharedWorktree =
-    !args.createsWorktree &&
-    args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId)
+    Boolean(args.setupOverlaps) ||
+    (!args.createsWorktree &&
+      args.db.hasOtherActiveWorkerInWorktree(args.worktreeId, args.dispatchId))
   const baseline = await captureWorktreeReadOnlyBaseline(
     args.runtime,
     args.worktreeId,
@@ -205,18 +245,20 @@ export async function applyWorkerDoneReadOnlyVerification<
   }
   const workerDispatch = dispatchId ? db.getWorkerDispatch(dispatchId) : undefined
   const readOnlyOptions = parseWorkerReadOnlyStartOptions(workerDispatch?.start_options)
-  const sharedAtDone = Boolean(
-    workerDispatch?.worktree_id &&
-    dispatchId &&
-    db.hasConcurrentWorkerInWorktree(workerDispatch.worktree_id, dispatchId)
-  )
+  const isSharedWorktree = () =>
+    Boolean(
+      workerDispatch?.worktree_id &&
+      dispatchId &&
+      db.hasConcurrentWorkerInWorktree(workerDispatch.worktree_id, dispatchId)
+    )
   const verification = readOnlyOptions.readonly
     ? await verifyWorktreeReadOnlyOnDone({
         runtime,
         worktreeId: workerDispatch?.worktree_id,
         baseline: readOnlyOptions.baseline,
         sessionPolicy: readOnlyOptions.sessionPolicy,
-        sharedAtDone
+        sharedAtDone: isSharedWorktree(),
+        isSharedAfterCapture: isSharedWorktree
       })
     : undefined
   const nextPayload = withWorkerDoneReadOnlyVerification(params.payload, verification)

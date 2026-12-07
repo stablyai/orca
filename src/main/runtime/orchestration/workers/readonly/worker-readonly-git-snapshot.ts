@@ -1,14 +1,14 @@
 import type {
   WorkerReadOnlyBaseline,
-  WorkerReadOnlyEnforcementLevel,
   WorkerReadOnlyGitBaseline,
-  WorkerReadOnlyGitSnapshotStatus,
   WorkerReadOnlySessionPolicyStatus,
-  WorkerReadOnlyStartReceipt,
   WorkerReadOnlyVerification,
   WorkerReadOnlyViolation
 } from '../../../../../shared/orchestration/workers/worker-readonly-contract'
-import { entryFingerprintsEqual } from './worker-readonly-entry-fingerprint'
+import {
+  entryFingerprintsEqual,
+  TRUNCATED_DIR_FINGERPRINT_PREFIX
+} from './worker-readonly-entry-fingerprint'
 import {
   isDeletedPorcelainStatus,
   isTrackedDirtyPorcelainStatus,
@@ -16,106 +16,22 @@ import {
   parseGitPorcelainV1
 } from './worker-readonly-porcelain'
 
-const FULL_SESSION_POLICY_AGENTS = new Set(['claude', 'codex'])
-
 function isAddedStatus(status: string): boolean {
   return status === '??' || status[0] === 'A'
 }
 
-export function resolveWorkerReadOnlySessionPolicy(args: {
-  mode: 'structured' | 'terminal'
-  agent: string | null | undefined
-  reusesTerminal: boolean
-}): WorkerReadOnlySessionPolicyStatus {
-  if (args.mode !== 'structured' || args.reusesTerminal) {
-    return 'unavailable'
-  }
-  return args.agent && FULL_SESSION_POLICY_AGENTS.has(args.agent) ? 'enforced' : 'best_effort'
+function getOwnRecordEntry(
+  record: Record<string, string> | undefined,
+  key: string
+): string | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined
 }
 
-function describeSessionPolicyLimitation(args: {
-  mode: 'structured' | 'terminal'
-  agent: string | null | undefined
-  reusesTerminal: boolean
-}): string {
-  if (args.reusesTerminal) {
-    return 'reused sessions cannot apply runtime read-only tool enforcement'
+function hasTruncatedDirectoryFingerprint(record: Record<string, string> | undefined): boolean {
+  if (!record) {
+    return false
   }
-  if (args.mode === 'terminal') {
-    return 'terminal mode cannot enforce read-only tool restrictions at runtime'
-  }
-  const agentName = args.agent ?? 'this agent'
-  return `${agentName} does not guarantee full runtime shell/tool read-only enforcement (only structured Claude and Codex enforce full tool/shell allowlists)`
-}
-
-/** Build the `worker-start` receipt describing the active read-only guarantee and any degradation warning. */
-export function resolveWorkerReadOnlyGuarantee(args: {
-  mode: 'structured' | 'terminal'
-  agent: string | null | undefined
-  reusesTerminal: boolean
-  baseline: WorkerReadOnlyBaseline
-}): WorkerReadOnlyStartReceipt {
-  const sessionPolicy = resolveWorkerReadOnlySessionPolicy(args)
-  const gitSnapshot: WorkerReadOnlyGitSnapshotStatus =
-    args.baseline.kind === 'non-git'
-      ? 'non_git'
-      : args.baseline.kind === 'remote-host'
-        ? 'remote_host_unverified'
-        : args.baseline.sharedWorktree
-          ? 'shared_worktree_unverified'
-          : 'enabled'
-
-  if (sessionPolicy === 'enforced') {
-    const enforcement: WorkerReadOnlyEnforcementLevel =
-      gitSnapshot === 'enabled' ? 'session_policy_and_git_snapshot' : 'session_policy_only'
-    const warning =
-      gitSnapshot === 'remote_host_unverified'
-        ? 'Git snapshot verification is unavailable for remote host worktrees; relying on runtime read-only session policy.'
-        : undefined
-    return {
-      enabled: true,
-      enforcement,
-      sessionPolicy,
-      gitSnapshot,
-      ...(warning ? { warning } : {})
-    }
-  }
-
-  const limitation = describeSessionPolicyLimitation(args)
-  if (gitSnapshot === 'enabled') {
-    return {
-      enabled: true,
-      enforcement: 'git_snapshot_only',
-      sessionPolicy,
-      gitSnapshot,
-      warning: `Read-only degraded to git_snapshot_only: ${limitation}. Workspace changes will still be checked against the Git baseline on worker_done.`
-    }
-  }
-  if (gitSnapshot === 'shared_worktree_unverified') {
-    return {
-      enabled: true,
-      enforcement: 'shared_worktree_unverified',
-      sessionPolicy,
-      gitSnapshot,
-      warning: `Read-only guarantee degraded (shared_worktree_unverified): ${limitation}, and Git snapshot verification is skipped on a shared worktree.`
-    }
-  }
-  if (gitSnapshot === 'remote_host_unverified') {
-    return {
-      enabled: true,
-      enforcement: 'unavailable',
-      sessionPolicy,
-      gitSnapshot,
-      warning: `Read-only verification is unavailable: ${limitation}, and Git snapshot verification cannot inspect remote host worktrees locally.`
-    }
-  }
-  return {
-    enabled: true,
-    enforcement: 'unavailable',
-    sessionPolicy,
-    gitSnapshot,
-    warning: `Read-only verification is unavailable: ${limitation}, and this folder workspace has no Git repository for snapshot verification.`
-  }
+  return Object.values(record).some((fp) => fp.startsWith(TRUNCATED_DIR_FINGERPRINT_PREFIX))
 }
 
 /** Pure comparator for Layer 2 verification on `worker_done`. */
@@ -186,10 +102,30 @@ export function compareReadOnlyGitSnapshots(args: {
       method,
       gitCheck: 'violation',
       status: 'violation',
+      gitIgnoredExcluded: true,
       readonlyViolation: violation
     }
   }
-  return { readonly: true, method, gitCheck: 'clean', status: 'clean' }
+  if (
+    hasTruncatedDirectoryFingerprint(baseline.dirtyFileHashes) ||
+    hasTruncatedDirectoryFingerprint(current.dirtyFileHashes)
+  ) {
+    return {
+      readonly: true,
+      method: enforced ? 'session_policy_only' : 'unavailable',
+      gitCheck: 'unavailable',
+      status: 'unavailable',
+      reason:
+        'Nested directory snapshot hit the entry or depth limit; cannot verify that no deeper files changed.'
+    }
+  }
+  return {
+    readonly: true,
+    method,
+    gitCheck: 'clean',
+    status: 'clean',
+    gitIgnoredExcluded: true
+  }
 }
 
 function diffGitBaselines(
@@ -246,10 +182,10 @@ function diffGitBaselines(
       }
       continue
     }
-    const baseDirty = baseline.dirtyFileHashes?.[filePath]
-    const currDirty = current.dirtyFileHashes?.[filePath]
-    const baseStaged = baseline.stagedFileHashes?.[filePath]
-    const currStaged = current.stagedFileHashes?.[filePath]
+    const baseDirty = getOwnRecordEntry(baseline.dirtyFileHashes, filePath)
+    const currDirty = getOwnRecordEntry(current.dirtyFileHashes, filePath)
+    const baseStaged = getOwnRecordEntry(baseline.stagedFileHashes, filePath)
+    const currStaged = getOwnRecordEntry(current.stagedFileHashes, filePath)
     if (!entryFingerprintsEqual(baseDirty, currDirty) || baseStaged !== currStaged) {
       modified.add(filePath)
     }
@@ -297,6 +233,10 @@ function diffGitBaselines(
   }
 }
 
+export {
+  resolveWorkerReadOnlyGuarantee,
+  resolveWorkerReadOnlySessionPolicy
+} from './worker-readonly-guarantee'
 export {
   isDeletedPorcelainStatus,
   isTrackedDirtyPorcelainStatus,
