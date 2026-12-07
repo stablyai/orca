@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +22,15 @@ vi.mock('electron', () => ({
 }))
 
 const tempDirs: string[] = []
+const readOnlyPaths: string[] = []
+
+function markReadOnly(target: string): void {
+  if (process.platform === 'win32') {
+    return
+  }
+  chmodSync(target, 0o555)
+  readOnlyPaths.push(target)
+}
 
 function makeTempAppTree(): { root: string; mainDir: string; cacheDir: string } {
   const root = mkdtempSync(join(tmpdir(), 'orca-compile-cache-'))
@@ -71,6 +80,13 @@ function runShimBanner(options: {
 
 afterEach(() => {
   vi.useRealTimers()
+  while (readOnlyPaths.length > 0) {
+    try {
+      chmodSync(readOnlyPaths.pop()!, 0o755)
+    } catch {
+      // Directory may already have been removed by the test.
+    }
+  }
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -113,16 +129,29 @@ describe('main-cjs-entry-shim compile cache banner', () => {
     })
     expect(calls).toEqual([{ directory: cacheDir, portable: true, eager: true }])
 
-    // Normal launch enables once a matching tag directory exists.
+    // Normal launch refuses a writable cache dir on POSIX (protects signed bundles from mutation)
+    // and enables once both cacheDir and the matching tag dir are read-only.
     calls.length = 0
-    mkdirSync(join(cacheDir, `${process.version}-${process.arch}-540de6a9`), { recursive: true })
+    const tagDir = join(cacheDir, `${process.version}-${process.arch}-540de6a9`)
+    mkdirSync(tagDir, { recursive: true })
+    if (process.platform !== 'win32') {
+      runShimBanner({ mainDir, isPackaged: true, enableCompileCache })
+      expect(calls).toEqual([])
+      markReadOnly(tagDir)
+      runShimBanner({ mainDir, isPackaged: true, enableCompileCache })
+      expect(calls).toEqual([])
+      markReadOnly(cacheDir)
+    }
     runShimBanner({ mainDir, isPackaged: true, enableCompileCache })
     expect(calls).toEqual([{ directory: cacheDir, portable: true }])
   })
 
   it('fails open when enableCompileCache throws', () => {
     const { mainDir, cacheDir } = makeTempAppTree()
-    mkdirSync(join(cacheDir, `${process.version}-${process.arch}-540de6a9`), { recursive: true })
+    const tagDir = join(cacheDir, `${process.version}-${process.arch}-540de6a9`)
+    mkdirSync(tagDir, { recursive: true })
+    markReadOnly(tagDir)
+    markReadOnly(cacheDir)
     expect(() =>
       runShimBanner({
         mainDir,

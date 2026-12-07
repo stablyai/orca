@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readdir, writeFile } from 'node:fs/promises'
 import module, { createRequire } from 'node:module'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 
 export const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
@@ -30,7 +30,7 @@ function isPathInside(
   const parent = ignoreCase ? resolve(parentDir).toLowerCase() : resolve(parentDir)
   const child = ignoreCase ? resolve(childPath).toLowerCase() : resolve(childPath)
   const rel = relative(parent, child)
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
 export async function generateMainCompileCache(options: {

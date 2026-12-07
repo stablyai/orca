@@ -20,11 +20,22 @@ export function createMainCompileCacheEnableBanner(): string {
     if (!generating) {
       const fs = require('node:fs')
       const prefix = process.version + '-' + process.arch + '-'
-      if (
-        !fs.existsSync(dir) ||
-        !fs.readdirSync(dir, { withFileTypes: true }).some((entry) => entry.isDirectory() && entry.name.startsWith(prefix))
-      ) {
-        return
+      const tags = fs.existsSync(dir)
+        ? fs
+            .readdirSync(dir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix))
+        : []
+      if (tags.length === 0) return
+      if (process.platform !== 'win32') {
+        const readOnly = (target) => {
+          try {
+            fs.accessSync(target, fs.constants.W_OK)
+            return false
+          } catch (err) {
+            return Boolean(err && (err.code === 'EACCES' || err.code === 'EROFS' || err.code === 'EPERM'))
+          }
+        }
+        if (!readOnly(dir) || tags.some((entry) => !readOnly(path.join(dir, entry.name)))) return
       }
     }
     mod.enableCompileCache(
