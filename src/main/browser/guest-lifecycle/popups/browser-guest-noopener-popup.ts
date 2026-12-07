@@ -5,7 +5,6 @@ import {
   markBrowserSessionGuestPartitionPoisoned
 } from '../browser-guest-shared-worker-guard'
 import {
-  buildPopupInitialLoadOptions,
   parseBrowserPopupWindowFeatures,
   type ParsedBrowserPopupWindowFeatures
 } from './browser-popup-window-features'
@@ -36,7 +35,9 @@ export function resolveGuestNoOpenerPopup(input: {
   })
   const parsedFeatures = parseBrowserPopupWindowFeatures(input.features)
   return {
+    // Never re-issue POST popups via loadURL: browser-initiated loads drop initiator identity and SameSite checks.
     isGuestNoOpener:
+      !input.postBody &&
       isWebviewGuestWebContents(input.source) &&
       (parsedFeatures.noopener || noOpenerNavigation !== null),
     suppressReferrer: parsedFeatures.noreferrer || noOpenerNavigation?.suppressReferrer === true,
@@ -44,13 +45,11 @@ export function resolveGuestNoOpenerPopup(input: {
   }
 }
 
-export function buildDirectNoOpenerPopupOptions(input: {
+function buildDirectNoOpenerPopupOptions(input: {
   baseOptions: Electron.BrowserWindowConstructorOptions
   resolution: GuestNoOpenerPopupResolution
   referrer?: Electron.Referrer
-  postBody?: Electron.PostBody | null
   showWhenAppActive: boolean
-  hideWindow?: boolean
 }): PopupChildWindowOptions {
   const { parsedFeatures, suppressReferrer } = input.resolution
   return {
@@ -59,14 +58,10 @@ export function buildDirectNoOpenerPopupOptions(input: {
     ...(parsedFeatures.height !== undefined ? { height: parsedFeatures.height } : {}),
     ...(parsedFeatures.x !== undefined ? { x: parsedFeatures.x } : {}),
     ...(parsedFeatures.y !== undefined ? { y: parsedFeatures.y } : {}),
-    ...(input.hideWindow ? { show: false } : {}),
     showWhenAppActive: input.showWhenAppActive,
     loadInitialUrl: true,
-    initialLoadOptions: buildPopupInitialLoadOptions({
-      referrer: input.referrer,
-      postBody: input.postBody,
-      suppressReferrer
-    })
+    initialLoadOptions:
+      !suppressReferrer && input.referrer?.url ? { httpReferrer: input.referrer } : undefined
   }
 }
 
@@ -76,9 +71,7 @@ export function scheduleDirectNoOpenerPopup(input: {
   baseOptions: Electron.BrowserWindowConstructorOptions
   resolution: GuestNoOpenerPopupResolution
   referrer?: Electron.Referrer
-  postBody?: Electron.PostBody | null
   showWhenAppActive: boolean
-  hideWindow?: boolean
   open: (options: PopupChildWindowOptions) => void
   onSettled?: () => void
 }): void {
@@ -102,7 +95,6 @@ export function buildManagedGuestChildPopupResponse(input: {
   disposition: string
   features: string
   referrer: Electron.Referrer
-  postBody?: Electron.PostBody | null
   noOpener: GuestNoOpenerPopupResolution
   shownToViewers: boolean
   showWhenAppActive: boolean
@@ -122,9 +114,7 @@ export function buildManagedGuestChildPopupResponse(input: {
       },
       resolution: input.noOpener,
       referrer: input.referrer,
-      postBody: input.postBody,
       showWhenAppActive: input.showWhenAppActive,
-      hideWindow: input.shownToViewers,
       open: (directOptions) => {
         if (input.hasOwner()) {
           input.createChildWindow(directOptions)

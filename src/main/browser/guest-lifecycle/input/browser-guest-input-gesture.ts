@@ -248,8 +248,11 @@ function matchesNoOpenerNavigationRequest(
   report: BrowserGuestNoOpenerNavigation,
   request: { url: string; postBody?: Electron.PostBody | null }
 ): boolean {
+  if (request.postBody) {
+    return false
+  }
   if (report.kind === 'link') {
-    return !request.postBody && report.url === request.url
+    return report.url === request.url
   }
   if (report.url === request.url) {
     return true

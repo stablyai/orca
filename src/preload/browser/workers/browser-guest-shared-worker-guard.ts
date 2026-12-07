@@ -1,25 +1,52 @@
-/**
- * Runs serialized in the page's main world only on cross-origin isolated documents.
- * If the session's StoragePartition was marked is_guest=true by an earlier guest noopener popup,
- * Chromium's SharedWorkerServiceImpl::CreateWorker trips BrowsingInstance's
- * CHECK(is_fixed_storage_partition) and aborts the entire IDE with SIGTRAP (#56961).
- */
-export function installBrowserGuestSharedWorkerGuard(isBlocked: () => boolean): void {
-  if (!window.crossOriginIsolated || typeof window.SharedWorker !== 'function') {
+/** True for a cross-origin isolated document, or a subframe whose top is isolated or cross-origin. */
+export function mayBeCrossOriginIsolatedContext(): boolean {
+  if (window.crossOriginIsolated) {
+    return true
+  }
+  if (!window.top || window.top === window) {
+    return false
+  }
+  try {
+    return Boolean(window.top.crossOriginIsolated)
+  } catch {
+    return true
+  }
+}
+
+/** Blocks SharedWorker in isolated browsing contexts once the partition is marked is_guest=true (#56961). */
+export function installBrowserGuestSharedWorkerGuard(): void {
+  if (typeof window.SharedWorker !== 'function') {
+    return
+  }
+  let mayBeIsolated = Boolean(window.crossOriginIsolated)
+  if (!mayBeIsolated && window.top && window.top !== window) {
+    try {
+      mayBeIsolated = Boolean(window.top.crossOriginIsolated)
+    } catch {
+      mayBeIsolated = true
+    }
+  }
+  if (!mayBeIsolated) {
     return
   }
   const NativeSharedWorker = window.SharedWorker
   const guarded = new Proxy(NativeSharedWorker, {
-    construct(target, argArray, newTarget) {
-      if (isBlocked()) {
-        throw new DOMException(
-          'SharedWorker is unavailable in this cross-origin isolated page after a noopener popup in this browser session.',
-          'SecurityError'
-        )
-      }
-      return Reflect.construct(target, argArray, newTarget)
+    construct() {
+      throw new DOMException(
+        'SharedWorker is unavailable in this cross-origin isolated page after a noopener popup in this browser session.',
+        'SecurityError'
+      )
     }
   })
+  try {
+    if (NativeSharedWorker.prototype) {
+      Object.defineProperty(NativeSharedWorker.prototype, 'constructor', {
+        configurable: true,
+        writable: true,
+        value: guarded
+      })
+    }
+  } catch {}
   try {
     Object.defineProperty(window, 'SharedWorker', {
       configurable: true,

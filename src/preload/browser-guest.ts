@@ -18,8 +18,6 @@ import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
 import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
-import { installBrowserGuestSharedWorkerGuard } from './browser/workers/browser-guest-shared-worker-guard'
-import { BROWSER_GUEST_SHARED_WORKER_GUARD_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-shared-worker-guard'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
@@ -90,16 +88,6 @@ installBrowserGuestLinkChordClickReport((click) =>
 installBrowserGuestNoOpenerNavigationReport((report) =>
   ipcRenderer.send(BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
 )
-if (window.crossOriginIsolated) {
-  let sharedWorkerBlocked = false
-  ipcRenderer.on(BROWSER_GUEST_SHARED_WORKER_GUARD_CHANNEL, () => {
-    sharedWorkerBlocked = true
-  })
-  contextBridge.executeInMainWorld({
-    func: installBrowserGuestSharedWorkerGuard,
-    args: [() => sharedWorkerBlocked]
-  })
-}
 
 // Why no contextBridge exposure: page script must not be able to call into the detector.
 installBrowserPasswordDetector({

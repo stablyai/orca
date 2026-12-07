@@ -9,13 +9,16 @@ export type ParsedBrowserPopupWindowFeatures = {
 
 const FEATURE_SEPARATORS = new Set([' ', '\t', '\n', '\r', '\f', ',', '='])
 
+const INT32_MIN = -2_147_483_648
+const INT32_MAX = 2_147_483_647
+
 function parseLooseFeatureInt(raw: string): number {
   const match = /^[+-]?\d+/.exec(raw)
   if (!match) {
     return 0
   }
   const parsed = Number.parseInt(match[0], 10)
-  return Number.isSafeInteger(parsed) ? parsed : 0
+  return parsed >= INT32_MIN && parsed <= INT32_MAX ? parsed : 0
 }
 
 /** Matches Blink's ParseWindowFeatures tokenizer for noopener/noreferrer and window geometry. */
@@ -89,35 +92,4 @@ export function parseBrowserPopupWindowFeatures(
     result.noopener = true
   }
   return result
-}
-
-const sanitizeHeaderValue = (value: string): string => value.replace(/[\r\n]+/g, '')
-
-/** Builds loadURL options so noopener GET/POST popups load without Chromium's guest CreateNewWindow path. */
-export function buildPopupInitialLoadOptions(input: {
-  referrer?: Electron.Referrer
-  postBody?: Electron.PostBody | null
-  suppressReferrer?: boolean
-}): Electron.LoadURLOptions | undefined {
-  const options: Electron.LoadURLOptions = {}
-  if (!input.suppressReferrer && input.referrer?.url) {
-    options.httpReferrer = input.referrer
-  }
-  if (input.postBody) {
-    // Empty POST forms have data: [], which loadURL would downgrade to GET without a 0-byte rawData chunk.
-    options.postData =
-      input.postBody.data.length > 0
-        ? input.postBody.data
-        : [{ type: 'rawData', bytes: Buffer.alloc(0) }]
-    const contentType = sanitizeHeaderValue(input.postBody.contentType)
-    if (contentType) {
-      const boundary = input.postBody.boundary
-        ? sanitizeHeaderValue(input.postBody.boundary)
-        : undefined
-      options.extraHeaders = boundary
-        ? `Content-Type: ${contentType}; boundary=${boundary}`
-        : `Content-Type: ${contentType}`
-    }
-  }
-  return options.httpReferrer || options.postData ? options : undefined
 }

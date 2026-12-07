@@ -234,7 +234,6 @@ export function createBrowserRouteGuestPopupController(input: {
           baseOptions: options,
           resolution: noOpener,
           referrer: details?.referrer,
-          postBody: details?.postBody,
           showWhenAppActive: observed.byAgent,
           open: (directOptions) => {
             if (disposed || !routePermits(normalized)) {

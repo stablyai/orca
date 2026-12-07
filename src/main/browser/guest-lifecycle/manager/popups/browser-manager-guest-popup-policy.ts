@@ -105,7 +105,6 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           disposition,
           features,
           referrer,
-          postBody,
           noOpener,
           shownToViewers,
           showWhenAppActive,
