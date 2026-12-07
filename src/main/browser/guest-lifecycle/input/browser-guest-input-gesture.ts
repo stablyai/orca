@@ -166,17 +166,18 @@ function noteSessionInput(
   byAgent: boolean,
   startedAt = at
 ): void {
-  if (
-    !byAgent &&
-    GESTURE_START_TYPES.has(input.type) &&
-    !input.modifiers?.includes('isautorepeat')
-  ) {
-    lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
+  let gestureStartedAt = startedAt
+  if (!byAgent && GESTURE_START_TYPES.has(input.type)) {
+    if (input.modifiers?.includes('isautorepeat')) {
+      gestureStartedAt = lastDesktopUserInputStartedAtByGuest.get(contents) ?? startedAt
+    } else {
+      lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
+    }
   }
   if (contents.session) {
     lastInputBySession.set(contents.session, {
       at,
-      startedAt,
+      startedAt: gestureStartedAt,
       byAgent,
       guestWebContentsId: contents.id
     })

@@ -243,6 +243,26 @@ describe('remembered "always allow" for external app links', () => {
     }
   )
 
+  it('keeps a held key spent after an unattended launch', () => {
+    allow()
+    const guest = mockGuest()
+    trackBrowserGuestInputGesture(guest)
+
+    vi.setSystemTime(8_000)
+    guest.emit('input-event', {}, { type: 'keyDown' })
+    vi.setSystemTime(10_000)
+    ask(guest)
+    expect(mocks.openExternal).toHaveBeenCalledExactlyOnceWith(LINK)
+
+    vi.setSystemTime(10_100)
+    guest.emit('input-event', {}, { type: 'keyDown', modifiers: ['isautorepeat'] })
+    vi.setSystemTime(10_200)
+    ask(guest)
+
+    expect(mocks.openExternal).toHaveBeenCalledTimes(1)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
   it('spends a pending press when opening unattended and accepts a new click', () => {
     allow()
     const guest = mockGuest()
