@@ -24,14 +24,15 @@ type AssistantStore = {
 
 type AssistantRuntime = {
   createFolderWorkspace(input: RuntimeGroupFolderCreateInput): Promise<FolderWorkspaceCreateResult>
-  deleteFolderWorkspace(
-    folderWorkspaceId: string,
-    options: { discardUnsavedDrafts?: boolean }
-  ): Promise<unknown>
+  deleteFolderWorkspace(folderWorkspaceId: string): Promise<{ deleted: boolean }>
 }
 
 const AddArgs = lazyZodSchema(() =>
-  z.object({ agent: z.string().refine(isNativeChatAgent), folderPath: z.string().trim().min(1) })
+  z.object({
+    agent: z.string().refine(isNativeChatAgent),
+    // Kept as picked: a folder's name may start or end with a space.
+    folderPath: z.string().refine((path) => path.trim().length > 0)
+  })
 )
 const RemoveArgs = lazyZodSchema(() => z.object({ id: z.string().min(1) }))
 
@@ -83,16 +84,26 @@ export async function removeAssistant(
   if (!record) {
     return
   }
+  // The workspace goes first, under its usual unsaved-draft checks, so a refusal keeps the
+  // assistant listed and the user can retry.
+  const { deleted } = await runtime.deleteFolderWorkspace(record.folderWorkspaceId)
+  if (!deleted) {
+    throw new Error('assistant_workspace_not_removed')
+  }
+  const remaining = store.getSettings().assistants ?? []
   store.updateSettings(
-    { assistants: current.filter((entry) => entry !== record) },
+    { assistants: remaining.filter((entry) => entry.id !== record.id) },
     { notifyListeners: true }
   )
-  await runtime.deleteFolderWorkspace(record.folderWorkspaceId, { discardUnsavedDrafts: true })
+}
+
+/** Replaces any earlier handler: macOS registers again when it recreates the window. */
+function handle(channel: string, listener: (args: unknown) => unknown): void {
+  ipcMain.removeHandler(channel)
+  ipcMain.handle(channel, (_event, args: unknown) => listener(args))
 }
 
 export function registerAssistantHandlers(store: AssistantStore, runtime: AssistantRuntime): void {
-  ipcMain.handle('assistants:add', (_event, args: unknown) => addAssistant(store, runtime, args))
-  ipcMain.handle('assistants:remove', (_event, args: unknown) =>
-    removeAssistant(store, runtime, args)
-  )
+  handle('assistants:add', (args) => addAssistant(store, runtime, args))
+  handle('assistants:remove', (args) => removeAssistant(store, runtime, args))
 }
