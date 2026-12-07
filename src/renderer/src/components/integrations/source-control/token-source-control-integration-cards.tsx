@@ -5,12 +5,20 @@ import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
-import { usePreflightCardStatuses } from './source-control-preflight-card-status'
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { GiteaServerUrlForm } from './GiteaServerUrlForm'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
+import { getIntegrationHostScope } from '../../provider-accounts/provider-account-scope'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
+import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 
 // Why: placeholders keep env var names verbatim in every language; tags let translators move them.
 const GITEA_ENV_NAMES = { tokenEnv: 'ORCA_GITEA_TOKEN', baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
@@ -19,9 +27,32 @@ const GITEA_ENV_COMPONENTS = {
   baseUrlEnv: <span className="font-mono text-[11px]" />
 }
 
-export function AzureDevOpsIntegrationCard(): React.JSX.Element {
+function TokenProviderScope({ hostScope }: { hostScope: SettingsHostScope }): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('azureDevOps')
+  const serverName = useScopeServerName(hostScope.target)
+  const className = useIntegrationSubordinateRowClass('text-xs')
+  return (
+    <ProviderHostScopeControl
+      labelPrefix={t(
+        'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
+        'Account scope'
+      )}
+      scope={getIntegrationHostScope(hostScope.target, serverName, t)}
+      className={className}
+      followsHostPicker
+    />
+  )
+}
+
+export function AzureDevOpsIntegrationCard({
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
+  const t = useTranslate()
+  const { statuses, unavailable, unreachableNote, refresh } = usePreflightCardStatuses(
+    'azureDevOps',
+    pickedPreflight
+  )
   const status = unavailable ? 'unavailable' : statuses.azureDevOpsStatus
   const configured = status === 'configured'
 
@@ -65,12 +96,14 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
     >
       {status !== 'checking' && !configured ? (
         <IntegrationCardDetails>
+          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
+              (unreachableNote ??
               t(
                 'auto.components.settings.token.source.control.integration.cards.f3f47dc7de',
                 'Azure DevOps status is not available in this runtime yet.'
-              )
+              ))
             ) : status === 'not-configured' ? (
               <>
                 {t(
@@ -142,16 +175,27 @@ export function AzureDevOpsIntegrationCard(): React.JSX.Element {
             </Button>
           </div>
         </IntegrationCardDetails>
+      ) : hostScope ? (
+        <IntegrationCardDetails>
+          <TokenProviderScope hostScope={hostScope} />
+        </IntegrationCardDetails>
       ) : null}
     </IntegrationCardShell>
   )
 }
 
-export function GiteaIntegrationCard(): React.JSX.Element {
+export function GiteaIntegrationCard({
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
   const t = useTranslate()
-  const { statuses, unavailable, refresh } = usePreflightCardStatuses('gitea')
+  const { statuses, unavailable, unreachableNote, host, refresh } = usePreflightCardStatuses(
+    'gitea',
+    pickedPreflight
+  )
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
+  const ownsServerUrl = host?.target.kind === 'local'
 
   return (
     <IntegrationCardShell
@@ -192,34 +236,43 @@ export function GiteaIntegrationCard(): React.JSX.Element {
         t
       )}
     >
-      {status !== 'checking' && configured ? (
+      {configured && (hostScope || ownsServerUrl) ? (
         <IntegrationCardDetails>
-          <GiteaServerUrlForm onSaved={refresh} />
+          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
+          {ownsServerUrl ? <GiteaServerUrlForm onSaved={refresh} /> : null}
         </IntegrationCardDetails>
       ) : null}
       {status !== 'checking' && !configured ? (
         <IntegrationCardDetails>
+          {hostScope ? <TokenProviderScope hostScope={hostScope} /> : null}
           <p className="text-xs text-muted-foreground">
             {status === 'unavailable' ? (
+              (unreachableNote ??
               t(
                 'auto.components.settings.token.source.control.integration.cards.0613928cb3',
                 'Gitea status is not available in this runtime yet.'
-              )
+              ))
             ) : status === 'not-configured' ? (
               <Trans
                 i18n={i18n}
                 defaults={
-                  statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
+                  !ownsServerUrl
                     ? t(
-                        'settings.integrations.gitea.tokenNeedsServerUrlMessage',
-                        '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
+                        'settings.integrations.gitea.configureOnHostMessage',
+                        'Public repositories are detected from their git remote. For private repositories, set <tokenEnv>{{tokenEnv}}</tokenEnv> and <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> on the selected host.',
                         GITEA_ENV_NAMES
                       )
-                    : t(
-                        'settings.integrations.gitea.configureServerUrlMessage',
-                        'Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.',
-                        GITEA_ENV_NAMES
-                      )
+                    : statuses.giteaTokenConfigured && !statuses.giteaBaseUrl
+                      ? t(
+                          'settings.integrations.gitea.tokenNeedsServerUrlMessage',
+                          '<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.',
+                          GITEA_ENV_NAMES
+                        )
+                      : t(
+                          'settings.integrations.gitea.configureServerUrlMessage',
+                          'Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.',
+                          GITEA_ENV_NAMES
+                        )
                 }
                 values={GITEA_ENV_NAMES}
                 components={GITEA_ENV_COMPONENTS}
@@ -231,7 +284,9 @@ export function GiteaIntegrationCard(): React.JSX.Element {
               )
             )}
           </p>
-          {status !== 'unavailable' ? <GiteaServerUrlForm onSaved={refresh} /> : null}
+          {ownsServerUrl && status !== 'unavailable' ? (
+            <GiteaServerUrlForm onSaved={refresh} />
+          ) : null}
           <div className="flex items-center gap-2">
             <Button
               variant="outline"

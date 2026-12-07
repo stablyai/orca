@@ -10,6 +10,8 @@ import {
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
+import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
@@ -39,7 +41,12 @@ export function IntegrationsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  useIntegrationProviderStatusRefresh(hostScope)
+  const reviewHostScope = isWebClientLocation() ? undefined : hostScope
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
+  const pickedPreflight = usePickedPreflightCardStatuses(
+    usesStorePreflight ? undefined : reviewHostScope
+  )
+  const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -52,19 +59,19 @@ export function IntegrationsPane({
           )}
         >
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.github}>
-            <GitHubIntegrationCard />
+            <GitHubIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitlab}>
-            <GitLabIntegrationCard />
+            <GitLabIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.bitbucket}>
-            <BitbucketIntegrationCard />
+            <BitbucketIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.azuredevops}>
-            <AzureDevOpsIntegrationCard />
+            <AzureDevOpsIntegrationCard {...reviewCardProps} />
           </ProviderRow>
           <ProviderRow id={INTEGRATION_SETTING_TARGET_IDS.gitea}>
-            <GiteaIntegrationCard />
+            <GiteaIntegrationCard {...reviewCardProps} />
           </ProviderRow>
         </SettingsGroup>
 

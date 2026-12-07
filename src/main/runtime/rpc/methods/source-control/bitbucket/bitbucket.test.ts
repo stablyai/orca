@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../../core'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { RpcDispatcher } from '../../../dispatcher'
+import { DESKTOP_RPC_CALLER } from '../../../callers/rpc-caller-identity'
+import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { BitbucketConnectParams } from '../../../../../../shared/rpc-contract/source-control/bitbucket-params'
 import { BITBUCKET_METHODS } from './bitbucket'
 
@@ -18,8 +23,8 @@ vi.mock('../../../../../preflight/agent-detection', () => ({
   _resetPreflightCache: mocks.resetPreflight
 }))
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read no context.
-const context = {} as unknown as RpcContext
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers only read the caller.
+const context = { caller: DESKTOP_RPC_CALLER } as RpcContext
 
 function method(name: string) {
   return BITBUCKET_METHODS.find((entry) => entry.name === name)!
@@ -60,9 +65,48 @@ describe('bitbucket credential RPCs', () => {
     expect(mocks.resetPreflight).not.toHaveBeenCalled()
   })
 
-  it('needs account-admin rights to write or remove the credential', () => {
-    expect(method('bitbucket.connect').permission).toBe('accounts-admin')
-    expect(method('bitbucket.disconnect').permission).toBe('accounts-admin')
+  it('refuses a paired agent while allowing Bitbucket credential changes by a person', async () => {
+    mocks.connect.mockResolvedValue({ ok: true, account: 'dev' })
+    const dispatcher = new RpcDispatcher({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads the runtime ID; the handlers use the credential store.
+      runtime: { getRuntimeId: () => 'runtime-test' } as OrcaRuntimeService,
+      methods: BITBUCKET_METHODS
+    })
+    const paired = {
+      callerScope: { kind: 'runtime-paired', grants: [] },
+      pairedDeviceId: 'd1'
+    } as const
+    const calls = [
+      ['bitbucket.connect', { authMode: 'token', accessToken: 'test-token' }],
+      ['bitbucket.disconnect', null]
+    ] as const
+    const dispatch = (method: string, params: unknown, options?: RpcDispatchStreamingOptions) =>
+      dispatcher.dispatch({ id: '1', authToken: 'test', method, params }, options)
+
+    for (const [name, params] of calls) {
+      await expect(
+        dispatch(name, params, {
+          ...paired,
+          clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+        })
+      ).resolves.toMatchObject({
+        ok: false,
+        error: {
+          code: 'invalid_argument',
+          message: expect.stringContaining('Settings > Integrations')
+        }
+      })
+    }
+    expect(mocks.connect).not.toHaveBeenCalled()
+    expect(mocks.disconnect).not.toHaveBeenCalled()
+
+    for (const [name, params] of calls) {
+      await expect(dispatch(name, params, paired)).resolves.toMatchObject({ ok: true })
+      await expect(dispatch(name, params, { caller: DESKTOP_RPC_CALLER })).resolves.toMatchObject({
+        ok: true
+      })
+      await expect(dispatch(name, params)).resolves.toMatchObject({ ok: true })
+    }
   })
 
   it('rejects an unknown auth mode before touching the store', () => {

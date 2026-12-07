@@ -10,29 +10,15 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import {
-  hostAcceptsIntegrationWrite,
-  type HostOwnedIntegration
-} from '../../../../../shared/settings/host-owned-integrations'
+import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import {
-  useServerSettingValue,
-  type HostSettingsReply
-} from '../../settings/host-scope/use-host-setting'
+import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
+import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
-
-// Referentially stable per integration so useServerSettingValue does not re-read on re-render.
-const READ_INTEGRATION_WRITES: Record<
-  HostOwnedIntegration,
-  (settings: HostSettingsReply) => boolean
-> = {
-  linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
-  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira')
-}
 
 type HostRead<Status> =
   | { state: 'loading' }
@@ -54,7 +40,7 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   unreachableNote: string | null
   /** Why access cannot be changed or tested on this host from here, or null when it can. */
   writeBlockedNote: string | null
-  recheck: () => void
+  recheck: (options?: { supersedePending: boolean }) => void
   /** A read or change of this host is out; Re-check is off until it answers. */
   rechecking: boolean
   connect: (arg: ConnectArg) => Promise<ConnectResult>
@@ -75,7 +61,8 @@ export type HostIntegrationAdapter<
   TestArg,
   DisconnectArg
 > = {
-  integration: HostOwnedIntegration
+  integration?: HostOwnedIntegration
+  refreshOnReconnect?: boolean
   notConnected: Status
   readStatus: (
     target: RuntimeClientTarget,
@@ -117,13 +104,22 @@ export function useHostIntegrationConnection<
     readPairingRevision,
     readPairingRevision
   )
-  const hostKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : LOCAL_HOST_KEY
+  const connectionEpoch = useRuntimeHostStatusSelector(
+    adapter.refreshOnReconnect ? environmentId : null,
+    (entry) =>
+      entry?.connectionGeneration || entry?.hostContactEpoch
+        ? `${entry.connectionGeneration ?? 0}:${entry.hostContactEpoch ?? 0}`
+        : undefined
+  )
+  const hostKey = environmentId
+    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
+    : LOCAL_HOST_KEY
   const serverName = useScopeServerName(target)
   const hostLabel = serverName ?? getLocalExecutionHostLabel()
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )
-  // Contact lost while the card is open shows as unavailable; nothing is re-read by itself.
+  // Losing contact hides the previous answer before a reconnect can replace it.
   const [contact, setContact] = useState({ hostKey, connected: hostConnected, lost: false })
   if (contact.hostKey !== hostKey) {
     setContact({ hostKey, connected: hostConnected, lost: false })
@@ -131,10 +127,11 @@ export function useHostIntegrationConnection<
     setContact({ hostKey, connected: hostConnected, lost: !hostConnected })
   }
   // A paired browser changes its own server as before, so it asks nothing first.
-  const gatedEnvironmentId = isWebClientLocation() ? null : environmentId
+  const gatedEnvironmentId = !adapter.integration || isWebClientLocation() ? null : environmentId
   const writes = useServerSettingValue({
     environmentId: available ? gatedEnvironmentId : null,
-    read: READ_INTEGRATION_WRITES[adapter.integration],
+    connectionEpoch,
+    read: integrationWriteCapability(adapter.integration),
     updateFailedMessage: ''
   })
   const [read, setRead] = useState<ShownRead<Status>>(null)
@@ -283,9 +280,9 @@ export function useHostIntegrationConnection<
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
     rechecking: out > 0,
-    recheck: () => {
-      // One request at a time: more clicks on a slow host would only queue more of the same read.
-      if (!available || outNow.current > 0) {
+    recheck: (options) => {
+      // A completed write needs a new answer even if a read started before it committed.
+      if (!available || (outNow.current > 0 && !options?.supersedePending)) {
         return
       }
       writes.retry()
