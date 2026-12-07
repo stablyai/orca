@@ -81,6 +81,9 @@ function BotSlackSetupFlow({
   const [copyFailed, setCopyFailed] = useState(false)
   const copyLink = async (byHand?: boolean): Promise<void> => {
     const copied = await setup.copyLink(byHand)
+    if (copied === null) {
+      return
+    }
     setCopyFailed(!copied)
     if (!copied) {
       toast.error(

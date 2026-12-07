@@ -263,11 +263,12 @@ export function useBotSlackSetup(
     [step, wait, onStepAside]
   )
 
-  // False when the clipboard refused: the link still shows, to copy by hand.
+  // False when the clipboard refused: the link still shows, to copy by hand. Null once another link
+  // replaced it, so a late result never marks the new link.
   const copyLink = useCallback(
-    async (byHand = false): Promise<boolean> => {
+    async (byHand = false): Promise<boolean | null> => {
       if ((step.kind !== 'ready' && step.kind !== 'waiting') || !step.link) {
-        return true
+        return null
       }
       const copied =
         byHand ||
@@ -277,9 +278,10 @@ export function useBotSlackSetup(
         ))
       // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
       const now = latestStep.current
-      if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
-        wait(step.teamId, step.link, true)
+      if ((now.kind !== 'ready' && now.kind !== 'waiting') || now.link !== step.link) {
+        return null
       }
+      wait(step.teamId, step.link, true)
       return copied
     },
     [step, wait]
