@@ -1,10 +1,9 @@
 import type { Repo } from '../repository/repo-types'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from './id'
+import { composeWorktreeId, FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from './id'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../file-access/cross-platform-path'
-import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 
 // A Perforce workspace copy lives in its own folder, `<workspace>.wt\<name>` beside the source, and is
@@ -78,7 +77,7 @@ export function getPerforceCopyWorktreeId(
   repo: Pick<Repo, 'id'>,
   copyWorktreePath: string
 ): string {
-  return `${repo.id}${WORKTREE_ID_SEPARATOR}${copyWorktreePath}`
+  return composeWorktreeId(repo.id, copyWorktreePath)
 }
 
 type CopyPathSplit = { name: string; source: string }
