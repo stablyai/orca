@@ -18,7 +18,7 @@ import type { NativeChatStructuredComposerTransport } from '../composer/submit/n
 import { structuredAgentSessionDraftScopeKey } from '../drafts/native-chat-draft-scope'
 import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
 import { NativeChatMessageList } from '../NativeChatMessageList'
-import { NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
+import { NativeChatDock, NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { useNativeChatFind } from '../viewport/find/use-native-chat-find'
@@ -242,7 +242,7 @@ const transport: NativeChatStructuredComposerTransport = {
   runtimeEnvironmentId: null
 }
 
-function BotChat({ height }: { height: number }): React.JSX.Element {
+function BotChat(): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
   const find = useNativeChatFind(true, root, useRef(null), useRef(null))
   const session: NativeChatLiveSession = {
@@ -262,48 +262,49 @@ function BotChat({ height }: { height: number }): React.JSX.Element {
       <NativeChatToolRunWindowProvider find={find} isVisible>
         <div
           ref={root}
+          data-native-chat-root="true"
           className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col`}
-          style={{ ...nativeChatAppearanceStyle({ theme }), height }}
+          // A desktop chat's usual height: the dock gives a pinned question what the transcript can spare.
+          style={{ ...nativeChatAppearanceStyle({ theme }), height: 800 }}
         >
           <NativeChatDockTranscript>
             <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
           </NativeChatDockTranscript>
-          <NativeChatBotAsks bot={bot} chat={CHAT} focusComposer={focusComposer} />
-          <NativeChatComposer
-            terminalTabId={SESSION}
-            paneKey={SESSION}
-            draftScopeKey={structuredAgentSessionDraftScopeKey(SESSION)}
-            targetPtyId={null}
-            agent="claude"
-            structuredTransport={transport}
-          />
+          <NativeChatDock>
+            <NativeChatBotAsks bot={bot} chat={CHAT} focusComposer={focusComposer} />
+            <NativeChatComposer
+              terminalTabId={SESSION}
+              paneKey={SESSION}
+              draftScopeKey={structuredAgentSessionDraftScopeKey(SESSION)}
+              targetPtyId={null}
+              agent="claude"
+              structuredTransport={transport}
+            />
+          </NativeChatDock>
         </div>
       </NativeChatToolRunWindowProvider>
     </NativeChatVisualOwnerContext.Provider>
   )
 }
 
-function pane(seeded: () => Asked[], { pinned = true, width = 720, height = 620 } = {}) {
+function pane(seeded: () => Asked[], { pinned = true, width = 720 } = {}) {
   return defineFixture({
     width,
     store: { workspaceSessionReady: true, activeWorktreeId: WORKSPACE_ID },
     setup: () => stubHost(seeded(), pinned),
-    render: () => <BotChat height={height} />
+    render: () => <BotChat />
   })
 }
 
 export const off = pane(() => [EXPORT()], { pinned: false })
 export const one = pane(() => [EXPORT()])
-export const withContext = pane(
-  () => [
-    EXPORT(
-      'The export dialog has no default yet. Support gets **two reports a week** from people who picked the wrong format, mostly spreadsheet users who got JSON. Whatever we pick can still be changed per export, and the choice is remembered on this device.',
-      'Pick the default format for scheduled and manual exports before the release'
-    )
-  ],
-  { height: 700 }
-)
+export const withContext = pane(() => [
+  EXPORT(
+    'The export dialog has no default yet. Support gets **two reports a week** from people who picked the wrong format, mostly spreadsheet users who got JSON. Whatever we pick can still be changed per export, and the choice is remembered on this device.',
+    'Pick the default format for scheduled and manual exports before the release'
+  )
+])
 export const several = pane(() => [EXPORT(), MERGE(), NOTES()])
-export const severalLines = pane(() => [NOTES()], { height: 720 })
+export const severalLines = pane(() => [NOTES()])
 export const noReplies = pane(() => [OPEN()])
-export const narrow = pane(() => [EXPORT(), MERGE()], { width: 360, height: 700 })
+export const narrow = pane(() => [EXPORT(), MERGE()], { width: 360 })

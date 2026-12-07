@@ -5,36 +5,33 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { nativeChatPinsBotQuestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useNativeChatHostOutage } from '../host-access/use-native-chat-host-outage'
 import { NativeChatPinnedBotQuestion } from './NativeChatPinnedBotQuestion'
 import { pinnedBotQuestionItems } from './pinned-bot-questions'
 import { PINNED_STEP_ATTRIBUTE, usePinnedQuestionFocus } from './use-pinned-question-focus'
 
-/** With "Pin a bot's open questions" on, the questions this bot chat still waits on, kept above the
- *  message box one at a time until each is answered or its item stops needing the owner. */
+/** The questions this bot chat still waits on, kept above the message box one at a time until each is
+ *  answered or its item stops needing the owner. Mounted with "Pin a bot's open questions" on. */
 export function NativeChatPinnedBotQuestions({
   bot,
-  sessionId,
-  down,
+  chat,
   focusComposer
 }: {
-  /** Null where the chat isn't a bot's. */
-  bot: Bot | null
-  sessionId: string
-  /** The chat's host can't take an answer. */
-  down: boolean
+  bot: Bot
+  chat: { sessionId: string; target: RuntimeClientTarget }
   focusComposer: () => void
-}): React.JSX.Element | null {
-  const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
-  return pinned && bot ? (
+}): React.JSX.Element {
+  // An unreachable or stopped host takes no answer, so no question is offered.
+  const down = useNativeChatHostOutage(chat.target) !== null
+  return (
     // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads.
     <Activity mode={down ? 'hidden' : 'visible'}>
-      <PinnedQuestions bot={bot} sessionId={sessionId} focusComposer={focusComposer} />
+      <PinnedQuestions bot={bot} sessionId={chat.sessionId} focusComposer={focusComposer} />
     </Activity>
-  ) : null
+  )
 }
 
 function PinnedQuestions({
