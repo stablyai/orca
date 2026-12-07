@@ -60,8 +60,8 @@ import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-ses
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
-  AgentSessionUserNameWrite,
-  CompareAndSetConversationName
+  CompareAndSetConversationName,
+  SetAgentSessionStoreUserName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
@@ -211,8 +211,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
-  setUserConversationName = (sessionId: string, name: string, write: AgentSessionUserNameWrite) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now() })
+  setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
+    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
 
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
@@ -296,6 +296,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   cancelUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitContinueIdentity) =>
     this.updateRecord(id, { kind: 'cancel-continue', cut })
+
+  clearUsageLimitContinueCancel = (
+    id: string,
+    cut: usageLimitContinue.UsageLimitContinueIdentity
+  ) => this.updateRecord(id, { kind: 'clear-cancel-continue', cut })
 
   skipAsyncQuestions = (id: string, itemId: string) =>
     this.updateRecord(id, { kind: 'skip-async-questions', itemId })

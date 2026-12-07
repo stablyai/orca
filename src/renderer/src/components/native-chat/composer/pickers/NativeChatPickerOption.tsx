@@ -1,6 +1,7 @@
 import { MessageSquareText, Package } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { localizeSkillUnavailableReason } from '../../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import { getPickerAnnotation, scopeLabel, PickerOptionButton } from './NativeChatPickerParts'
 import { localizeSlashCommandDescription } from './native-chat-slash-command-descriptions'
 
@@ -26,7 +27,10 @@ export function NativeChatPickerOption({
       ? localizeSlashCommandDescription(item.name, item.description)
       : item.kind === 'prompt'
         ? item.preview
-        : item.description
+        : item.unavailableReason
+          ? localizeSkillUnavailableReason(item.unavailableReason, t)
+          : item.description
+  const unavailable = item.kind === 'skill' && Boolean(item.unavailableReason)
   const Icon = item.kind === 'skill' ? Package : item.kind === 'prompt' ? MessageSquareText : null
   const trailing =
     item.kind === 'skill'
@@ -40,6 +44,8 @@ export function NativeChatPickerOption({
       selected={index === activeIndex}
       activeItemRef={activeItemRef}
       onChoose={() => onChoose(item)}
+      unavailable={unavailable}
+      className={unavailable ? 'opacity-50' : undefined}
     >
       {Icon ? <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : null}
       <span className="min-w-0 flex-1">

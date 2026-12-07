@@ -54,7 +54,7 @@ export async function glabExecFileAsync(
   ;({ args, options } = redirectPortedHostnameToEnv(args, options))
   // WSLENV is not extended, so wsl.exe-routed glab keeps the distro's proxy like WSL terminals.
   const env = withConfiguredProxyEnv(options.env)
-  let resolved = resolveCommand('glab', args, options.cwd, options.wslDistro)
+  let resolved = resolveCommand('glab', args, options.cwd, options.wslDistro, { env })
   const timeoutMs = options.timeout ?? DEFAULT_GLAB_EXEC_TIMEOUT_MS
   let lastError: unknown
   let attemptedDefaultWslFallback = false

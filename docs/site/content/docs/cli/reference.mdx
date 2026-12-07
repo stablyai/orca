@@ -398,7 +398,7 @@ The `orca linear` surface is what agents use via the `orca-linear` skill (legacy
 
 ### Connect
 
-Each Orca host keeps its own Linear connection. Connect a paired server, headless server or recipe VM from its own shell, with the API key on stdin:
+Each Orca host keeps its own Linear connection. For a paired server, add it in Orca under Settings > Integrations > Linear, with that server picked in the Host menu. Or connect a paired server, headless server or recipe VM from its own shell, with the API key on stdin:
 
 ```bash
 printf %s "$LINEAR_API_KEY" | orca linear connect
@@ -420,9 +420,15 @@ orca linear team list --json
 orca linear team states --team ENG --json
 orca linear team labels --team ENG --json
 orca linear project list --query launch --json
+orca linear view list --model issue --json
+orca linear view show https://linear.app/acme/view/release-blockers-b2d9e46c90d1 --json
+orca linear view issues <view-id|url> --limit 50 --json
+orca linear view projects <view-id|url> --json
 ```
 
 `--full` expands comments, children, attachments, relations, and activity. Section flags (`--comments`, `--children`, `--attachments`, `--relations`, `--activity`) work individually.
+
+`orca linear view` reads Linear custom views. `view show`, `view issues`, and `view projects` take a view UUID, slug, or `https://linear.app/<org>/view/...` URL; `view issues` needs an issue view and `view projects` a project view.
 
 ### MCP-style write
 

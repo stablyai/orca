@@ -16,12 +16,15 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotInheritedTool,
-  BotOwnTool,
-  BotToolProblem,
-  BotTools
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotInheritedTool,
+  type BotOwnTool,
+  type BotToolProblem,
+  type BotTools
 } from '../../../../../shared/bot-tools'
+import { cn } from '@/lib/class-names'
 import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
@@ -47,6 +50,7 @@ function OwnToolRow(props: {
   }
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
   const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const otherText = botToolProblemText(other, t)
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -118,8 +122,15 @@ function OwnToolRow(props: {
         <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
       ) : null}
       {signIn.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
-      {other?.detail ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{other.detail}</p>
+      {otherText ? (
+        <p
+          className={cn(
+            'mt-2 text-xs leading-5 text-muted-foreground',
+            !botToolProblemOwnWords(other) && 'font-mono'
+          )}
+        >
+          {otherText}
+        </p>
       ) : null}
     </BotConnectorRowFrame>
   )
@@ -247,7 +258,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {/* Present only from a host that serves MCP servers. */}
         {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow bot={bot} enabled={tools.hostMcpServers} />
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
         ) : null}
         <ComposioToolRow bot={bot} />
         {tools

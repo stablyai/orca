@@ -203,7 +203,6 @@
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 4 src/main/devin/hook-config-json.ts
-2 src/main/dsh/dsh-hook-packages.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
@@ -313,7 +312,7 @@
 1 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/instance-lock/orcad-data-root-locality.ts
 3 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
-3 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
+1 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 4 src/main/orcad/instance-lock/orcad-instance-lock.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
@@ -498,7 +497,6 @@
 1 src/main/window/desktop-integration/custom-app-icon.ts
 3 src/main/window/desktop-integration/macos-press-and-hold-default.ts
 1 src/main/windows/windows-administrator-restart.ts
-1 src/main/windows/windows-command-paths.ts
 1 src/main/windows/windows-process-table.ts
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts

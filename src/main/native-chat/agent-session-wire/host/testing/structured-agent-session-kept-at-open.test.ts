@@ -4,11 +4,6 @@ import type { DaemonClient } from '../../../../daemon/transport/client/daemon-cl
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import {
-  startTestDaemon,
-  openTestDaemonOwnershipJournal
-} from '../../../../provider-relay/daemon-ownership-journal.test-fixture'
-import { withRestartByProof } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import {
   INSTANCE,
   SESSION,
   chat,
@@ -230,96 +225,6 @@ it.skipIf(process.platform === 'win32')(
     await expect(launch()).resolves.toBeNull()
     expect(settle).toHaveBeenCalledTimes(1)
     opens.dispose()
-  }
-)
-
-// A daemon start that saw the agent exit but can't prove the agent's descendants closed keeps the
-// relay listed for good; the run is over once the agent's own process group is proven gone.
-it.skipIf(process.platform === 'win32')(
-  "a send starts fresh once the agent of a run its daemon can't prove closed is proven gone",
-  async () => {
-    const cleanups: (() => void | Promise<void>)[] = []
-    try {
-      // The daemon's journal shows it launches agents as groups it owns, so it lists the agent's pid.
-      const journal = await openTestDaemonOwnershipJournal()
-      cleanups.push(() => journal.remove())
-      await journal.publish()
-      const { pid, agent } = liveAgent()
-      const exited = once(agent, 'exit')
-      cleanups.push(async () => {
-        agent.kill('SIGKILL')
-        await exited
-      })
-      const requests: string[] = []
-      const ended: ProviderRelayInfo = {
-        ...relay('r-1', { code: 0, signal: null }),
-        pid,
-        treeCloseUnproven: true
-      }
-      // Only an integration that declares its agent ends with its process group restarts this way.
-      let agentName = 'one-writer-agent'
-      const instance = 'daemon-start-owns-groups'
-      const standIn = await startTestDaemon(instance)
-      const relays = await fresh([
-        daemon(instance, () => [{ ...ended, agent: agentName }], requests, standIn)
-      ])
-      cleanups.push(() => relays.installProviderRelayRoute(null))
-      relays.registerReattachableProviderRelayAgent(agentName, {
-        provider: 'codex',
-        endsWithGroup: true
-      })
-      let record = chat(relayed(standIn.pid, pid, instance))
-      // The chat's record, as the session host keeps it: a start admitted on proof is marked there.
-      const { installProviderRelayRecords } =
-        await import('../../../../provider-relay/provider-relay-placed-records')
-      cleanups.push(() => installProviderRelayRecords(null))
-      installProviderRelayRecords({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay reads only a record's run placement and owner
-        get: () => record as never,
-        list: () => [],
-        markRestartByProof: async (_id, relayId) => {
-          record = withRestartByProof(record, relayId)
-        }
-      })
-      const { StructuredAgentSessionKeptOpens } =
-        await import('../../delivery/structured-agent-session-kept-open-reconciler')
-      const opens = new StructuredAgentSessionKeptOpens({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no chat is held open here
-        sessions: new Map() as never,
-        serialize: (_id, task) => task(),
-        trackStart: (start) => start,
-        record: () => record,
-        fence: () => 4,
-        settle: async () => {},
-        logger: { warn: () => {} }
-      })
-      cleanups.push(() => opens.dispose())
-      const launch = () =>
-        relays.launchRelayedProviderProcess(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused or proven-gone launch reads no launch field
-          {} as never,
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused or proven-gone launch reads only chatKey
-          { chatKey: SESSION } as never
-        )
-      // The process still answers to the run's identity: its daemon's word alone starts nothing.
-      await expect(launch()).rejects.toThrow('agent_kept_running_unreachable')
-      expect(requests).not.toContain('relaySpawn')
-      agent.kill('SIGKILL')
-      await exited
-      // Another integration's agent, listed the same way, still waits for its daemon's word.
-      agentName = 'codex-test'
-      await expect(launch()).rejects.toThrow('agent_kept_running_unreachable')
-      agentName = 'one-writer-agent'
-      // Its daemon still lists the relay the same way; the start goes ahead on the agent's own proof.
-      await expect(launch()).resolves.toBeNull()
-      expect(record.lastRunPlacement).toMatchObject({ relayId: 'r-1', restartByProof: true })
-      await expect(launch()).resolves.toBeNull()
-      expect(relays.providerRelayKeptFromLastRun(SESSION)).toBe(false)
-    } finally {
-      for (const cleanup of cleanups.toReversed()) {
-        await cleanup()
-      }
-    }
   }
 )
 

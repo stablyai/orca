@@ -12,6 +12,11 @@ import {
 } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
 import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { isAntigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import {
+  antigravitySessionSlotDir,
+  resolveAntigravitySessionSlot
+} from './antigravity-session-store'
 
 const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -163,22 +168,33 @@ export async function findAntigravityTranscriptSource(
   signal: AbortSignal
 ): Promise<FindAntigravityTranscriptResult> {
   const logDirs: string[] = []
-  const seenHomes = new Set<string>()
+  const seenDirs = new Set<string>()
+  const addLogsDir = (appDataDir: string) => {
+    const logs = join(appDataDir, 'brain', providerSessionId, '.system_generated', 'logs')
+    if (!seenDirs.has(logs)) {
+      seenDirs.add(logs)
+      logDirs.push(logs)
+    }
+  }
+  const userDataPath = getProfileUserDataPath()
+  if (record.sessionId) {
+    addLogsDir(antigravitySessionSlotDir(userDataPath, record.sessionId))
+  }
   const addHome = (home: StructuredAgentSessionGoneRun['record']['accountHome'] | undefined) => {
     if (!home || !isLegacyAgentSessionAccountHome(home)) {
       return
     }
     const trimmed = home.path.trim()
-    if (!trimmed || seenHomes.has(trimmed)) {
+    if (!trimmed) {
       return
     }
-    seenHomes.add(trimmed)
+    if (record.sessionId) {
+      addLogsDir(resolveAntigravitySessionSlot(userDataPath, record.sessionId, trimmed).slotDir)
+    }
     const primary = isAntigravityAgyOrcaAccountHome(home) ? ANTIGRAVITY_ACP_HOME : AGY_CLI_HOME
     const fallback = primary === ANTIGRAVITY_ACP_HOME ? AGY_CLI_HOME : ANTIGRAVITY_ACP_HOME
     for (const appDataDir of [primary, fallback]) {
-      logDirs.push(
-        join(trimmed, appDataDir, 'brain', providerSessionId, '.system_generated', 'logs')
-      )
+      addLogsDir(join(trimmed, appDataDir))
     }
   }
   addHome(record.launchedAccount?.accountHome)

@@ -21,8 +21,8 @@ export type BotConversationActsFor = {
   actsFor: BotRequestAsker[]
   /** What started an automation's conversation, for the record. */
   triggeredBy?: AutomationTriggeredBy
-  /** The teammate's list its tab is in when that is not whom it acts for: a chat the owner made in
-   *  their workspace (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
+  /** The list its tab is in, named by who made it: a chat the owner made in a teammate's workspace,
+   *  or one a teammate's request made (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
   listHolder?: string
 }
 

@@ -14,6 +14,7 @@ import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/ident
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
@@ -48,6 +49,12 @@ if (process.isMainFrame) {
     installBrowserGuestDarkScrollbar(electron.webFrame, (listener) =>
       ipcRenderer.on(BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
     )
+  }
+  if (process.platform === 'darwin') {
+    installHistorySwipeWheel({
+      send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+      on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+    })
   }
   installBrowserGuestEditProtection({
     send: (channel, payload) => ipcRenderer.send(channel, payload),

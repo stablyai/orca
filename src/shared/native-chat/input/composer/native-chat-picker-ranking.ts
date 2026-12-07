@@ -1,4 +1,5 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { compareRankedPickerEntries } from './native-chat-picker-skill-selection'
 
 type NamedPickerItem = Exclude<NativeChatPickerItem, { kind: 'prompt' }>
 
@@ -13,7 +14,7 @@ export function rankItems<T extends NamedPickerItem>(
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, query, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
-    .sort((a, b) => a.rank! - b.rank! || a.stableOrder - b.stableOrder)
+    .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
 }
 
@@ -30,7 +31,9 @@ export function preferredNativeChatPickerIndex(
     const rank =
       item.kind === 'prompt'
         ? nativeChatPromptRank(item.matchKey, query)
-        : getMatchRank(item, query, true)
+        : item.kind === 'skill' && item.unavailableReason
+          ? null
+          : getMatchRank(item, query, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index
