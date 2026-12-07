@@ -32,7 +32,7 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
         callRuntimeRpc<{ groups: BotGroup[] }>(
           botHostTarget(hostId),
           'bots.groups.list',
-          {},
+          { includeReplyPreviews: true },
           {
             signal
           }

@@ -128,8 +128,12 @@ export async function openBotGroupRoom(
       entityId: roomId,
       command: { type: 'openRoomTab', tabId, botGroupId: roomId, groupId },
       facts: { label },
-      shown: (shownId) => showRoomTab(workspace, shownId),
-      drawHere: () => drawHere(tabId)
+      shown: (shownId) => {
+        if (current?.() !== false && !signal?.aborted) {
+          showRoomTab(workspace, shownId)
+        }
+      },
+      drawHere: () => (current?.() === false || signal?.aborted ? '' : drawHere(tabId))
     })
     if (sent) {
       return true

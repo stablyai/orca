@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   line,
   detached,
   session,
+  revealReplyId,
   onStop,
   onReply,
   scrollMessageToTop,
@@ -72,6 +73,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   tabId: string
   isVisible: boolean
   session?: BotGroupSession
+  revealReplyId?: string
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
@@ -208,6 +210,19 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
     [slots]
   )
+  useLayoutEffect(() => {
+    if (
+      revealReplyId &&
+      !subagentOpen &&
+      !expanded &&
+      messages.some((message) => message.id === revealReplyId) &&
+      !slots.some(
+        (slot) => slot.kind === 'message' && slot.message.id === revealReplyId && slot.drawsMessage
+      )
+    ) {
+      setExpanded(true)
+    }
+  }, [revealReplyId, subagentOpen, expanded, messages, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,

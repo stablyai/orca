@@ -12,7 +12,7 @@ export function wantedDepth(target: SidebarBotsRevealTarget): 1 | 2 | 3 {
   return target.worker ? 3 : target.chatId ? 2 : 1
 }
 
-function escapeAttribute(value: string): string {
+export function escapeAttribute(value: string): string {
   return typeof CSS !== 'undefined' && CSS.escape
     ? CSS.escape(value)
     : value.replace(/["\\]/g, '\\$&')

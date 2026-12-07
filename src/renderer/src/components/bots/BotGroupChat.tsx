@@ -11,6 +11,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotGroupTranscript } from './use-bot-group-transcript'
+import { useBotGroupReplyJump, useBotGroupReplyReveal } from './bot-group-reply-reveal'
 import { useBotGroupRoomRead } from './use-bot-group-room-read'
 import {
   botGroupOwnerMessageBlocks,
@@ -63,9 +64,7 @@ export function BotGroupChat({
 }): React.JSX.Element {
   const t = useTranslate()
   const groups = useBotGroups()
-  const place = findBotGroupRoom(groups, roomId)
-  const placeGroup = place?.group
-  const threadId = place?.threadId
+  const { group: placeGroup, threadId } = findBotGroupRoom(groups, roomId) ?? {}
   // Thread rooms derive a `{ ...group, members }` view; memoize so `readers` stays stable while transcript data is loading.
   const found = useMemo(
     () => (placeGroup ? botGroupRoom(placeGroup, threadId) : undefined),
@@ -97,12 +96,9 @@ export function BotGroupChat({
       }),
     []
   )
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
-    place?.group,
-    threadId,
-    isVisible,
-    setError
-  )
+  const replyReveal = useBotGroupReplyReveal(placeGroup?.hostId, roomId, threadId)
+  const transcript = useBotGroupTranscript(placeGroup, threadId, isVisible, setError, replyReveal)
+  const { data, apply, loadEarlier } = transcript
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -258,6 +254,15 @@ export function BotGroupChat({
   )
 
   const { jumpToLatest } = follow
+  const jump = useBotGroupReplyJump(
+    { hostId: group?.hostId ?? placeGroup?.hostId, roomId, threadId },
+    replyReveal,
+    transcript,
+    follow,
+    sessions,
+    error,
+    isVisible && isFocusedGroup
+  )
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -329,7 +334,11 @@ export function BotGroupChat({
                     </div>
                   ) : (
                     messages.map((message) => (
-                      <div key={message.id} className="space-y-5 empty:hidden">
+                      <div
+                        key={message.id}
+                        data-group-post={message.id}
+                        className="space-y-5 empty:hidden"
+                      >
                         {message.detached ? null : ownerRows.has(message.id) ? (
                           <MessageRow
                             message={ownerRows.get(message.id)!}
@@ -356,6 +365,7 @@ export function BotGroupChat({
                             roomLinks={roomLinks}
                             roomRows={rows}
                             session={sessions.get(turn.sessionId)}
+                            revealReplyId={jump.replyIdFor(turn.operationId)}
                             onStop={stop}
                             onReply={reply}
                             scrollMessageToTop={follow.scrollMessageToTop}
@@ -386,7 +396,7 @@ export function BotGroupChat({
             isWorking={working}
             canSend={Boolean(group)}
             onStop={() => stop()}
-            notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
+            notices={jump.notices}
           />
         </NativeChatDock>
       </NativeChatSurface>
