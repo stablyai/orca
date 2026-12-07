@@ -134,7 +134,7 @@ export function scanChromiumCookieRows(
   return null
 }
 
-const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true })
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 /** Decode valid UTF-8 cookie bytes without double-encoding; fall back to latin1 for raw octets. */
 export function decodeCookieValueBytes(bytes: Buffer): string {

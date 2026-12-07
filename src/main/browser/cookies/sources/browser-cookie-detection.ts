@@ -55,6 +55,18 @@ async function resolveChromiumCookiesPathAsync(profileDir: string): Promise<stri
   return null
 }
 
+async function hasChromiumLoginDataAsync(profileDir: string): Promise<boolean> {
+  for (const fileName of ['Login Data', 'Login Data For Account']) {
+    try {
+      await access(join(profileDir, fileName))
+      return true
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return false
+}
+
 export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
@@ -64,23 +76,36 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     }
     const candidates = discoverProfiles(root)
     const probed = await Promise.all(
-      candidates.map(async (profile) => ({
-        profile,
-        cookiesPath: await resolveChromiumCookiesPathAsync(join(root, profile.directory))
-      }))
+      candidates.map(async (profile) => {
+        const profileDir = join(root, profile.directory)
+        const [cookiesPath, hasLoginData] = await Promise.all([
+          resolveChromiumCookiesPathAsync(profileDir),
+          hasChromiumLoginDataAsync(profileDir)
+        ])
+        return { profile, cookiesPath, hasLoginData }
+      })
     )
     const withCookies = probed.filter(
-      (entry): entry is { profile: (typeof candidates)[number]; cookiesPath: string } =>
-        entry.cookiesPath !== null
+      (
+        entry
+      ): entry is {
+        profile: (typeof candidates)[number]
+        cookiesPath: string
+        hasLoginData: boolean
+      } => entry.cookiesPath !== null
     )
     if (withCookies.length > 0) {
+      // Keep password-only profiles visible for password import while defaulting cookies to one with a Cookies DB.
+      const eligibleProfiles = probed
+        .filter((entry) => entry.cookiesPath !== null || entry.hasLoginData)
+        .map((entry) => entry.profile)
       detected.push({
         family: browser.family,
         label: browser.label,
         keychainService: browser.keychainService,
         keychainAccount: browser.keychainAccount,
         cookiesPath: withCookies[0].cookiesPath,
-        profiles: withCookies.map((entry) => entry.profile),
+        profiles: eligibleProfiles,
         selectedProfile: withCookies[0].profile.directory
       })
     }

@@ -25,7 +25,8 @@ async function runKeychainCommand(
   const result = await runProcess({ program, args, timeoutMs })
   if (result.code !== 0 || result.timedOut) {
     throw Object.assign(new Error(`${program} exited with code ${result.code ?? 'unknown'}`), {
-      stderr: result.stderr
+      stderr: result.stderr,
+      timedOut: result.timedOut
     })
   }
   return result.stdout.trim()
@@ -109,13 +110,18 @@ export async function getLinuxEncryptionKey(
       if (typeof error === 'object' && error !== null) {
         if ('code' in error && error.code === 'ENOENT') {
           keyringFailure = 'secret-tool-missing'
-        } else if (
-          keyringFailure !== 'secret-tool-missing' &&
+          break
+        }
+        if ('timedOut' in error && error.timedOut === true) {
+          break
+        }
+        if (
           'stderr' in error &&
           typeof error.stderr === 'string' &&
           /dismissed|cancel|denied|locked/i.test(error.stderr)
         ) {
           keyringFailure = 'keyring-locked'
+          break
         }
       }
     }

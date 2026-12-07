@@ -17,6 +17,9 @@ export function isGoogleCookieDomain(domain: string): boolean {
 }
 
 export function isNonTransplantableCookieDomain(domain: string): boolean {
+  if (NON_TRANSPLANTABLE_DOMAINS.length === 0) {
+    return false
+  }
   const normalized = normalizeCookieDomain(domain)
   if (!normalized) {
     return false

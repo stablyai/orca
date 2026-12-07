@@ -137,7 +137,12 @@ export function isExpiredImportRow(cookie: Pick<ImportedCookieFields, 'expiratio
   return cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1_000
 }
 
-const COOKIE_BATCH_SIZE = 100
+const COOKIE_BATCH_SIZE = 250
+
+type CoordinateKeyCaches = {
+  domains: Map<string, string | null>
+  partitionSites: Map<string, string | null>
+}
 
 function isFatalCookieStoreError(err: unknown): boolean {
   if (err instanceof CookieSessionFatalError) {
@@ -148,29 +153,39 @@ function isFatalCookieStoreError(err: unknown): boolean {
 }
 
 function cookieCoordinateKey(
-  name: string,
-  domain: string | undefined,
-  path: string | undefined,
-  hostOnly: boolean,
-  partitionKey: CookieClearPartitionKey | undefined
+  identity: Pick<CookieClearIdentity, 'name' | 'domain' | 'path' | 'hostOnly' | 'partitionKey'>,
+  caches: CoordinateKeyCaches
 ): string | null {
-  const normalizedDomain = domain ? normalizeCookieDomain(domain) : null
-  if (!normalizedDomain) {
+  const { domain } = identity
+  if (!domain) {
     return null
   }
-  const partition = partitionKey
-    ? `${partitionKey.topLevelSite}|${partitionKey.hasCrossSiteAncestor ? '1' : '0'}`
+  let normalized = caches.domains.get(domain)
+  if (normalized === undefined) {
+    normalized = normalizeCookieDomain(domain)
+    caches.domains.set(domain, normalized)
+  }
+  if (!normalized) {
+    return null
+  }
+  const partition = identity.partitionKey
+    ? `${identity.partitionKey.topLevelSite}|${identity.partitionKey.hasCrossSiteAncestor ? '1' : '0'}`
     : ''
-  return JSON.stringify([name, normalizedDomain, path || '/', hostOnly, partition])
+  return `${identity.name}\0${normalized}\0${identity.path || '/'}\0${identity.hostOnly === true ? '1' : '0'}\0${partition}`
 }
 
-function cdpCookieCoordinateKey(cookie: CdpCookie): string | null {
+function cdpCookieCoordinateKey(cookie: CdpCookie, caches: CoordinateKeyCaches): string | null {
   if (cookie.partitionKeyOpaque === true) {
     return null
   }
   let partitionKey: CookieClearPartitionKey | undefined
   if (cookie.partitionKey) {
-    const topLevelSite = normalizeCookiePartitionSite(cookie.partitionKey.topLevelSite ?? '')
+    const rawSite = cookie.partitionKey.topLevelSite ?? ''
+    let topLevelSite = caches.partitionSites.get(rawSite)
+    if (topLevelSite === undefined) {
+      topLevelSite = normalizeCookiePartitionSite(rawSite)
+      caches.partitionSites.set(rawSite, topLevelSite)
+    }
     if (!topLevelSite || typeof cookie.partitionKey.hasCrossSiteAncestor !== 'boolean') {
       return null
     }
@@ -180,11 +195,14 @@ function cdpCookieCoordinateKey(cookie: CdpCookie): string | null {
     }
   }
   return cookieCoordinateKey(
-    cookie.name,
-    cookie.domain,
-    cookie.path,
-    !cookie.domain?.startsWith('.'),
-    partitionKey
+    {
+      name: cookie.name,
+      domain: cookie.domain,
+      path: cookie.path,
+      hostOnly: !cookie.domain?.startsWith('.'),
+      partitionKey
+    },
+    caches
   )
 }
 
@@ -220,6 +238,10 @@ export async function writeImportedCookies(
     items: readonly { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[]
   ): Promise<void> => {
     for (const { cookie, identity } of items) {
+      if (isExpiredImportRow(cookie)) {
+        phase.expired += 1
+        continue
+      }
       try {
         await store.writeCookieIdentity(identity)
         phase.importedCount += 1
@@ -248,37 +270,50 @@ export async function writeImportedCookies(
 
   const batchSubmitted: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
   for (let offset = 0; offset < planned.length; offset += COOKIE_BATCH_SIZE) {
-    const chunk = planned.slice(offset, offset + COOKIE_BATCH_SIZE)
+    const liveChunk: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
+    for (const item of planned.slice(offset, offset + COOKIE_BATCH_SIZE)) {
+      if (isExpiredImportRow(item.cookie)) {
+        phase.expired += 1
+      } else {
+        liveChunk.push(item)
+      }
+    }
+    if (liveChunk.length === 0) {
+      continue
+    }
     try {
-      await store.writeCookieIdentities(chunk.map((item) => item.identity))
-      batchSubmitted.push(...chunk)
+      await store.writeCookieIdentities(liveChunk.map((item) => item.identity))
+      batchSubmitted.push(...liveChunk)
     } catch (err) {
       if (isFatalCookieStoreError(err)) {
         throw err
       }
       // Fall back per cookie so one invalid row does not drop the rest of the batch.
-      await writeOneByOne(chunk)
+      await writeOneByOne(liveChunk)
     }
   }
 
   if (batchSubmitted.length > 0) {
-    const liveKeys = new Set<string>()
+    const caches: CoordinateKeyCaches = { domains: new Map(), partitionSites: new Map() }
+    const liveValues = new Map<string, string>()
     for (const live of await store.readAllCdpCookies()) {
-      const key = cdpCookieCoordinateKey(live)
+      const key = cdpCookieCoordinateKey(live, caches)
       if (key) {
-        liveKeys.add(key)
+        liveValues.set(key, live.value)
       }
     }
+    const lastExpectedValueByKey = new Map<string, string>()
+    const submittedWithKey = batchSubmitted.map((item) => {
+      const key = cookieCoordinateKey(item.identity, caches)
+      if (key) {
+        lastExpectedValueByKey.set(key, item.identity.value)
+      }
+      return { item, key }
+    })
     const unconfirmed: { cookie: SourceCookieToWrite; identity: CookieClearIdentity }[] = []
-    for (const item of batchSubmitted) {
-      const key = cookieCoordinateKey(
-        item.identity.name,
-        item.identity.domain,
-        item.identity.path,
-        item.identity.hostOnly === true,
-        item.identity.partitionKey
-      )
-      if (key && liveKeys.has(key)) {
+    for (const { item, key } of submittedWithKey) {
+      // Compare against the last submitted value for this coordinate so a stale jar value cannot confirm a dropped update.
+      if (key && liveValues.get(key) === lastExpectedValueByKey.get(key)) {
         phase.importedCount += 1
         phase.domains.add(summaryDomain(item.cookie.domain))
       } else {
