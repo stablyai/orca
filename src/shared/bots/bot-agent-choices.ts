@@ -6,7 +6,20 @@ import {
   type ChatUnavailableReason,
   type NewTabAgentMenuRow
 } from '../agent-launch/picker/agent-launch-picker-rows'
-import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, type Bot, type BotAgent } from '../bot-types'
+import {
+  BOT_AGENTS,
+  BOT_NEW_AGENT_PRIORITY,
+  isCustomBotAgentId,
+  type Bot,
+  type BotAgent,
+  type CustomBotAgentId
+} from '../bot-types'
+
+export type BotCustomAgentChoice = {
+  agent: CustomBotAgentId
+  label?: string
+  missing?: boolean
+}
 
 /** What these choices read of a host's agent menu; `detectedIds` is null when the check failed. */
 export type BotAgentMenuModel =
@@ -14,11 +27,13 @@ export type BotAgentMenuModel =
   | {
       state: 'settled'
       rows: readonly NewTabAgentMenuRow[]
+      customAgents?: readonly BotCustomAgentChoice[]
       detection: { detectedIds: readonly string[] | null }
     }
 
 export type BotNewChatAgent = {
   agent: BotAgent
+  label?: string
   /** Absent while it can start, or while the menu has not settled what this host offers. */
   unavailable?: ChatUnavailableReason
 }
@@ -28,6 +43,18 @@ function botAgentOnHost(
   agent: BotAgent,
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent {
+  if (isCustomBotAgentId(agent)) {
+    const custom = model.customAgents?.find((entry) => entry.agent === agent)
+    if (!custom) {
+      return {
+        agent,
+        unavailable: model.detection.detectedIds === null ? 'check-failed' : 'not-installed'
+      }
+    }
+    return custom.missing
+      ? { agent, ...(custom.label ? { label: custom.label } : {}), unavailable: 'not-installed' }
+      : { agent, ...(custom.label ? { label: custom.label } : {}) }
+  }
   const own = model.rows.filter((entry) => entry.agent === agent)
   if (own.length === 0) {
     // No row: the agent is not on this host, or the host could not be asked.
@@ -52,9 +79,18 @@ function botAgentEnabledOnHost(agent: BotAgent, rows: readonly NewTabAgentMenuRo
 export function hostNewChatAgents(
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent[] {
-  return BOT_AGENTS.filter((agent) => botAgentEnabledOnHost(agent, model.rows))
+  const builtin = BOT_AGENTS.filter((agent) => botAgentEnabledOnHost(agent, model.rows))
     .map((agent) => botAgentOnHost(agent, model))
     .filter((entry) => entry.unavailable !== 'not-installed')
+  const custom = (model.customAgents ?? [])
+    .filter((entry) => !entry.missing)
+    .map(
+      (entry): BotNewChatAgent => ({
+        agent: entry.agent,
+        ...(entry.label ? { label: entry.label } : {})
+      })
+    )
+  return [...builtin, ...custom]
 }
 
 function ownAgentFirst(agent: BotAgent, entries: readonly BotNewChatAgent[]): BotNewChatAgent[] {
@@ -114,7 +150,7 @@ export function botAgentChoices(
   if (model.state === 'loading') {
     return current ? [current] : []
   }
-  return BOT_AGENTS.filter(
+  const builtin: BotAgent[] = BOT_AGENTS.filter(
     (agent) =>
       agent === current ||
       model.rows.some(
@@ -124,6 +160,13 @@ export function botAgentChoices(
           (!installedOnly || agentMenuRowReady(row))
       )
   )
+  const custom: BotAgent[] = (model.customAgents ?? [])
+    .filter((entry) => entry.agent === current || !installedOnly || !entry.missing)
+    .map((entry) => entry.agent)
+  if (current && isCustomBotAgentId(current) && !custom.includes(current)) {
+    custom.push(current)
+  }
+  return [...new Set([...builtin, ...custom])]
 }
 
 /** The host's default agent when a bot can start it there as it is now, not by installing it first:
@@ -143,7 +186,8 @@ export function newBotAgent(
 ): BotAgent | undefined {
   return (
     choices.find((agent) => agent === defaultAgent) ??
-    BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent))
+    BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent)) ??
+    choices[0]
   )
 }
 
@@ -187,6 +231,12 @@ export function botAgentsNotRunnable(
     if (!runnable.includes(agent)) {
       const check = botAgentAvailability(agent, model, runnable)
       unavailable[agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
+    }
+  }
+  for (const entry of model.customAgents ?? []) {
+    if (!runnable.includes(entry.agent)) {
+      const check = botAgentAvailability(entry.agent, model, runnable)
+      unavailable[entry.agent] = check.kind === 'unavailable' ? check.reason : 'not-installed'
     }
   }
   return unavailable

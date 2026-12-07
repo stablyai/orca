@@ -7,6 +7,7 @@ import {
 } from '../../agent/agent-picker-inventory-source'
 import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
 import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -57,7 +58,7 @@ function BotChatPickerEntry({
 }: Omit<PickerEntryProps, 'inventory' | 'hideAgents'> & {
   bot: Bot
   agents: BotNewChatAgent[]
-  overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
+  overrides: Partial<Record<TuiAgent, string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, props.worktreeId)

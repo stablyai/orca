@@ -8,10 +8,14 @@ import {
 import { parseExtraAgentArgs } from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
 import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 export function editsSupplementalArguments(draft: AutomationDraft, modern: boolean): boolean {
   const input = draft.launchArgumentsInput
+  if (!isTuiAgent(draft.agentId)) {
+    return false
+  }
   return (
     modern &&
     !(
@@ -47,7 +51,9 @@ export function pickAutomationLaunch(
       ? current.extraAgentArgs
       : current.launchArgumentsInput?.kind === 'legacy'
         ? current.launchArgumentsInput.value
-        : automationLegacyArguments(current.agentId, current)
+        : isTuiAgent(current.agentId)
+          ? automationLegacyArguments(current.agentId, current)
+          : current.extraAgentArgs
     setup = { surface: pickedSurface ?? surface, ...(extraAgentArgs ? { extraAgentArgs } : {}) }
     patch =
       modern || hasModernAutomationLaunchSetup(current) || current.launchSetupPatch?.copy
@@ -98,6 +104,9 @@ export function editAutomationLegacyDraft(
   value: string,
   modern: boolean
 ): AutomationDraft {
+  if (!isTuiAgent(current.agentId)) {
+    return current
+  }
   const kind = modern ? 'supplemental' : 'legacy'
   const { setup, patch } = foldAutomationSourceEdit(
     current.agentId,

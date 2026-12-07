@@ -1,4 +1,5 @@
 import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { CustomBotAgentId } from '../bots/bot-record-schemas'
 
 /** Where a connector conversation comes from. */
 export const CONNECTOR_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
@@ -59,7 +60,7 @@ export type ExternalConversationLink = {
   source: ConnectorSource
   externalId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: NativeChatAgent | CustomBotAgentId
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */

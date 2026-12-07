@@ -13,9 +13,10 @@ import {
   botAgentsNotRunnable,
   newBotAgent,
   readyBotDefaultAgent,
+  type BotCustomAgentChoice,
   type BotNewChatAgent
 } from '../../../../shared/bots/bot-agent-choices'
-import type { BotAgent } from '../../../../shared/bot-types'
+import { isCustomBotAgentId, type BotAgent } from '../../../../shared/bot-types'
 import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
@@ -109,7 +110,21 @@ export async function hostBotAgentChoices(
     offerAgentSetup: true,
     hostPlatform: process.platform
   })
-  const model = { state: 'settled' as const, rows, detection: { detectedIds } }
+  const customAgents: BotCustomAgentChoice[] = [...(roster?.entries() ?? [])].flatMap(
+    ([agent, availability]): BotCustomAgentChoice[] => {
+      if (!isCustomBotAgentId(agent) || availability.state === 'refused') {
+        return []
+      }
+      const missing = availability.chatProgram === 'missing'
+      return [{ agent, ...(missing ? { missing: true } : {}) }]
+    }
+  )
+  const model = {
+    state: 'settled' as const,
+    rows,
+    ...(customAgents.length > 0 ? { customAgents } : {}),
+    detection: { detectedIds }
+  }
   const agents = botAgentChoices(model)
   return {
     agents,

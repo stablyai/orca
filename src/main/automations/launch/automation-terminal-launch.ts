@@ -6,7 +6,7 @@ import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launc
 import { openAgentLaunch } from '../../agent-launch/agent-launch-executor'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { RuntimeTerminalCreate } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import { requireTuiAutomationAgent, type Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { findReusableAutomationRun } from '../../../shared/automations/history/automation-session-reuse'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -41,7 +41,7 @@ export async function launchAutomationTerminalAgent(
   }
 ): Promise<AutomationTerminalAgentLaunch> {
   const { automation, run, target, gate } = request
-  const agent = automation.agentId
+  const agent = requireTuiAutomationAgent(automation.agentId)
   const selectedTarget =
     automation.workspaceMode === 'existing'
       ? await resolveLocalExistingWorkspace(runtime, automation, target)
@@ -234,11 +234,12 @@ async function sendToReusableSession(
   physicalHostId: string
 ): Promise<AutomationTerminalAgentLaunch | null> {
   const { automation, text } = request
+  const agent = requireTuiAutomationAgent(automation.agentId)
   request.gate.check()
   const worktreeId = requireWorkspaceId(automation)
   const session = findReusableAutomationRun({
     automationId: automation.id,
-    agentId: automation.agentId,
+    agentId: agent,
     worktreeId,
     target: {
       hostId: getRepoExecutionHostId(request.target.repo),
@@ -270,7 +271,7 @@ async function sendToReusableSession(
       signal: request.gate.signal,
       runtime,
       handle: session.handle,
-      agent: automation.agentId,
+      agent,
       freshLaunch: false,
       text,
       // Windows cannot prove which agent is foreground; refuse only a proven shell.

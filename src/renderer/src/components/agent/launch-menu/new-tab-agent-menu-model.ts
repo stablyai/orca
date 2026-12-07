@@ -8,12 +8,14 @@ import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/invento
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentPickerDefaultSettings } from '../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { BotCustomAgentChoice } from '../../../../../shared/bots/bot-agent-choices'
 
 export type NewTabAgentMenuModel =
   | { state: 'loading'; placeholderCount: number }
   | {
       state: 'settled'
       rows: ReturnType<typeof buildNewTabAgentMenuRows>
+      customAgents?: readonly BotCustomAgentChoice[]
       detection: UseDetectedAgentsResult
       /** The default these rows were ordered by, so the new-agent badge marks the same agent. */
       defaultTuiAgent?: GlobalSettings['defaultTuiAgent']

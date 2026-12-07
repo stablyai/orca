@@ -20,10 +20,10 @@ import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActiveOption } from './tab-create-entry-active-option'
-import type { Bot, BotAgent } from '../../../../../shared/bot-types'
+import type { Bot, BotAgent, CustomBotAgentId } from '../../../../../shared/bot-types'
 
 export type TabAgentLaunchOption = {
-  agent: TuiAgent
+  agent: TuiAgent | CustomBotAgentId
   aliases: readonly string[]
   label: string
   disabled?: boolean

@@ -1,4 +1,4 @@
-import type { Bot } from '../../shared/bot-types'
+import { isBuiltinBotAgent, type Bot, type BuiltinBotAgent } from '../../shared/bot-types'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
@@ -37,7 +37,7 @@ export type BotsHomeCreateInput = {
   folderPath: string
   agentLaunchMode: 'structured'
   /** Absent for a shared agent's home: its owner's computer runs it, on an agent not known here. */
-  createdWithAgent?: Bot['agent']
+  createdWithAgent?: BuiltinBotAgent
 }
 
 export function botsHomeCreateInput(
@@ -50,7 +50,7 @@ export function botsHomeCreateInput(
     name: home.name,
     folderPath: home.folderPath,
     agentLaunchMode: 'structured',
-    ...(home.agent ? { createdWithAgent: home.agent } : {})
+    ...(home.agent && isBuiltinBotAgent(home.agent) ? { createdWithAgent: home.agent } : {})
   }
 }
 

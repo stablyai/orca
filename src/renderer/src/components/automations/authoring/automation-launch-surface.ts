@@ -1,3 +1,4 @@
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { encodeAutomationLaunchEdit } from '../../../../../shared/automations/launch/automation-launch-source-edits'
 import {
   applyAutomationLaunchSetupPatch,
@@ -55,6 +56,9 @@ export function automationChatSupport(
   draft: AutomationDraft,
   workspace: ProspectiveWorkspace
 ): boolean | null {
+  if (!isTuiAgent(draft.agentId)) {
+    return true
+  }
   const input = buildAgentLaunchRouteInput(state, { agent: draft.agentId, workspace })
   if (
     input.hostCapabilities !== null &&

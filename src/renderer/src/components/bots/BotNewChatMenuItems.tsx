@@ -44,14 +44,15 @@ export function BotNewChatMenuItems({
       <DropdownMenuLabel>
         {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}
       </DropdownMenuLabel>
-      {entries.map(({ agent, unavailable }) => {
+      {entries.map(({ agent, label: customLabel, unavailable }) => {
+        const agentName = customLabel ?? botAgentLabel(agent)
         const label = t('bots.newAgentChat', 'New {{agent}} Chat', {
-          agent: botAgentLabel(agent)
+          agent: agentName
         })
         // The avatar shows the bot; its name stays in what screen readers and the tooltip say.
         const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
           name: bot.name,
-          agent: botAgentLabel(agent)
+          agent: agentName
         })
         return unavailable ? (
           <DropdownMenuItem

@@ -4,6 +4,7 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { CustomBotAgentId } from '../../shared/bot-types'
 import type {
   ExternalConversationBot,
   ExternalConversationLink
@@ -17,7 +18,7 @@ import type { ConnectorMessage, ConversationKey, Delivery } from './external-con
 export type LinkableChat = {
   worktreeId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: NativeChatAgent | CustomBotAgentId
   bot?: ExternalConversationBot
 }
 

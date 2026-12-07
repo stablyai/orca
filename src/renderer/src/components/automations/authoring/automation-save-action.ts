@@ -5,6 +5,7 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { toast } from 'sonner'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { isValidAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
 import { translate } from '@/i18n/i18n'
@@ -116,7 +117,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
     }
     if (
       editingAutomationId === null &&
-      !isTuiAgentEnabled(draft.agentId, settings?.disabledTuiAgents)
+      (!isTuiAgent(draft.agentId) || !isTuiAgentEnabled(draft.agentId, settings?.disabledTuiAgents))
     ) {
       toast.error(
         translate(

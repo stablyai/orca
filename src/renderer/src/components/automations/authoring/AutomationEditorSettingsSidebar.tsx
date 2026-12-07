@@ -114,6 +114,7 @@ export function AutomationEditorSettingsSidebar({
       // The bot brings its own agent, folder and session.
       agentId: bot.agent,
       extraAgentArgs: '',
+      launchArgumentsInput: undefined,
       projectId: '',
       workspaceMode: 'existing',
       workspaceId: '',

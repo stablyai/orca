@@ -1,6 +1,7 @@
 import {
-  BOT_AGENTS,
   BotSchema,
+  isBuiltinBotAgent,
+  isCustomBotAgentId,
   type Bot,
   type BotAgent,
   type BotLinearLink,
@@ -12,6 +13,10 @@ export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
+  CUSTOM_BOT_AGENT_ID_PREFIX,
+  BotAgentSchema,
+  isBuiltinBotAgent,
+  isCustomBotAgentId,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -27,6 +32,8 @@ export {
   BotItemsStaleSchema,
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
+  type BuiltinBotAgent,
+  type CustomBotAgentId,
   type BotAgent,
   type BotItemsStale,
   type BotMember,
@@ -40,7 +47,7 @@ export {
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
-  return BOT_AGENTS.some((entry) => entry === agent)
+  return isBuiltinBotAgent(agent) || isCustomBotAgentId(agent)
 }
 
 /** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */
