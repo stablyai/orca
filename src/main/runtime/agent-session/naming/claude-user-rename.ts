@@ -3,6 +3,7 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AgentSessionUserNameExpectation } from '../records/agent-session-record-conversation-name'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
 /** Takes unwrapped naming so an agent-side rename is not pushed back to the same agent. */
@@ -42,29 +43,20 @@ export function acpConversationTitleSyncDeps(deps: {
     onTitleChanged: async (
       sessionId: string,
       name: string,
-      options?: { explicitRename?: boolean }
+      options?: { explicitRename?: boolean; expectation?: AgentSessionUserNameExpectation }
     ): Promise<void> => {
-      if (options?.explicitRename) {
-        try {
-          await deps.naming?.setUserName(sessionId, name, 'rename')
-        } catch (error: unknown) {
-          logger.warn(`saving the name from a ${deps.source} rename failed`, {
-            scope: 'conversation-name',
-            sessionId,
-            error
-          })
-          throw error
-        }
-        return
-      }
+      const explicit = options?.explicitRename === true
       try {
-        await deps.naming?.setProviderName(sessionId, name)
+        await (explicit
+          ? deps.naming?.setUserName(sessionId, name, 'rename', undefined, options.expectation)
+          : deps.naming?.setProviderName(sessionId, name))
       } catch (error: unknown) {
-        logger.warn(`saving the title from ${deps.source} failed`, {
-          scope: 'conversation-name',
-          sessionId,
-          error
-        })
+        logger.warn(
+          explicit
+            ? `saving the name from a ${deps.source} rename failed`
+            : `saving the title from ${deps.source} failed`,
+          { scope: 'conversation-name', sessionId, error }
+        )
         throw error
       }
     },
@@ -72,6 +64,15 @@ export function acpConversationTitleSyncDeps(deps: {
       read: (sessionId: string, providerSessionId: string) => {
         const stored = deps.store.getRecord(sessionId)?.providerConversationTitle
         return stored?.providerSessionId === providerSessionId ? stored.title : undefined
+      },
+      readNameExpectation: (sessionId: string): AgentSessionUserNameExpectation | undefined => {
+        const record = deps.store.getRecord(sessionId)
+        return record
+          ? {
+              expectedName: record.conversationName ?? null,
+              expectedNameSource: record.conversationNameSource === 'user' ? 'user' : null
+            }
+          : undefined
       },
       write: async (sessionId: string, providerSessionId: string, title: string): Promise<void> => {
         try {

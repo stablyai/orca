@@ -1,19 +1,13 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
 const ACP_RENAME_COMMAND = /^\s*\/(rename|name)\s+([\s\S]+)$/i
 const MAX_ACKNOWLEDGED_RENAME_REQUESTS = 64
 
-export type PersistedAcpProviderTitle = {
-  providerSessionId: string
-  title: string
-}
-
-export type AcpRequestedRename = {
-  requestId: string
-  title: string
-}
+export type PersistedAcpProviderTitle = { providerSessionId: string; title: string }
+export type AcpRequestedRename = { requestId: string; title: string }
 
 type PendingTitleWrite = {
   sessionId: string
@@ -21,63 +15,44 @@ type PendingTitleWrite = {
   title: string
   explicitRename: boolean
   renameRequestId: string | null
+  expectation?: AgentSessionUserNameExpectation
   providerTitle?: AcpStructuredSessionAdapterDeps['providerTitle']
   onTitleChanged?: AcpStructuredSessionAdapterDeps['onTitleChanged']
 }
 
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'then' in value &&
-    typeof value.then === 'function'
-  )
-}
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+  typeof value === 'object' && value !== null && 'then' in value && typeof value.then === 'function'
 
 export function acpPromptRequestedRenameTitle(
   prompt: readonly ContentBlock[] | undefined,
   availableCommands?: readonly { name: string }[]
 ): string | null {
-  if (!prompt) {
+  const block = prompt?.findLast((item) => item.type === 'text')
+  if (!block || block.type !== 'text') {
     return null
   }
-  for (let i = prompt.length - 1; i >= 0; i -= 1) {
-    const block = prompt[i]
-    if (block?.type === 'text') {
-      const match = ACP_RENAME_COMMAND.exec(block.text)
-      if (!match) {
-        return null
-      }
-      if (
-        match[1].toLowerCase() === 'name' &&
-        !availableCommands?.some((command) => command.name.toLowerCase() === 'name')
-      ) {
-        return null
-      }
-      return normalizeAgentSessionConversationName(match[2])
-    }
+  const match = ACP_RENAME_COMMAND.exec(block.text)
+  if (
+    !match ||
+    (match[1].toLowerCase() === 'name' &&
+      !availableCommands?.some((command) => command.name.toLowerCase() === 'name'))
+  ) {
+    return null
   }
-  return null
+  return normalizeAgentSessionConversationName(match[2])
 }
 
 export class AcpSessionTitleTracker {
   private readonly confirmed = new Map<string, string>()
   private readonly inFlight = new Map<string, PendingTitleWrite>()
-  private readonly queued = new Map<string, PendingTitleWrite>()
+  private readonly queuedExplicit = new Map<string, PendingTitleWrite>()
+  private readonly queuedAuto = new Map<string, PendingTitleWrite>()
   private readonly failedRetry = new Map<string, PendingTitleWrite>()
   private readonly acknowledgedRenames = new Set<string>()
   private persisted: PersistedAcpProviderTitle | null = null
 
-  knows(providerSessionId: string): boolean {
-    return (
-      this.confirmed.has(providerSessionId) ||
-      this.inFlight.has(providerSessionId) ||
-      this.failedRetry.has(providerSessionId)
-    )
-  }
-
-  seed(providerSessionId: string, title: string): void {
-    this.confirmed.set(providerSessionId, title)
+  private knows(id: string): boolean {
+    return this.confirmed.has(id) || this.inFlight.has(id) || this.failedRetry.has(id)
   }
 
   observeUpdate(input: {
@@ -90,26 +65,19 @@ export class AcpSessionTitleTracker {
     providerTitle?: AcpStructuredSessionAdapterDeps['providerTitle']
     onTitleChanged?: AcpStructuredSessionAdapterDeps['onTitleChanged']
   }): void {
-    const {
-      sessionId,
-      providerSessionId,
-      update,
-      live,
-      resumed,
-      requestedRename,
-      providerTitle,
-      onTitleChanged
-    } = input
+    const { sessionId, providerSessionId, update, live, resumed } = input
+    const { requestedRename, providerTitle, onTitleChanged } = input
     if (update.sessionUpdate !== 'session_info_update') {
       return
     }
     if (!Object.hasOwn(update, 'title')) {
-      if (live && !this.inFlight.has(providerSessionId)) {
-        const retry = this.failedRetry.get(providerSessionId)
-        if (retry) {
-          this.failedRetry.delete(providerSessionId)
-          this.startWrite({ ...retry, providerTitle, onTitleChanged })
-        }
+      const retry =
+        live && !this.inFlight.has(providerSessionId)
+          ? this.failedRetry.get(providerSessionId)
+          : undefined
+      if (retry) {
+        this.failedRetry.delete(providerSessionId)
+        this.startWrite({ ...retry, providerTitle, onTitleChanged })
       }
       return
     }
@@ -120,7 +88,7 @@ export class AcpSessionTitleTracker {
     if (resumed && !this.knows(providerSessionId)) {
       const saved = providerTitle?.read(sessionId, providerSessionId)
       if (saved !== undefined) {
-        this.seed(providerSessionId, saved)
+        this.confirmed.set(providerSessionId, saved)
       }
     }
     const unacknowledgedRename =
@@ -138,7 +106,8 @@ export class AcpSessionTitleTracker {
       live && resumed && !this.knows(providerSessionId) && !unacknowledgedRename
     if (!live || seedsResumedBaseline) {
       this.failedRetry.delete(providerSessionId)
-      this.queued.delete(providerSessionId)
+      this.queuedExplicit.delete(providerSessionId)
+      this.queuedAuto.delete(providerSessionId)
       this.confirmed.set(providerSessionId, normalized)
       if (!this.inFlight.has(providerSessionId)) {
         this.persist(sessionId, providerSessionId, normalized, providerTitle)
@@ -152,64 +121,90 @@ export class AcpSessionTitleTracker {
       : retryingExplicitRename
         ? retry.renameRequestId
         : null
-
     const active = this.inFlight.get(providerSessionId)
-    if (active) {
-      const latest = this.queued.get(providerSessionId) ?? active
-      const samePending =
-        latest.title === normalized &&
-        (!explicitRename || (latest.explicitRename && latest.renameRequestId === renameRequestId))
-      if (!samePending) {
-        this.queued.set(providerSessionId, {
-          sessionId,
-          providerSessionId,
-          title: normalized,
-          explicitRename,
-          renameRequestId,
-          providerTitle,
-          onTitleChanged
-        })
-      }
-      return
-    }
-
-    if (normalized === this.confirmed.get(providerSessionId) && !explicitRename) {
-      this.failedRetry.delete(providerSessionId)
-      this.persist(sessionId, providerSessionId, normalized, providerTitle)
-      return
-    }
-
-    this.failedRetry.delete(providerSessionId)
-    this.startWrite({
+    const reusingRetryExpectation =
+      retryingExplicitRename &&
+      (!unacknowledgedRename || retry.renameRequestId === requestedRename.requestId)
+    const expectation = explicitRename
+      ? reusingRetryExpectation
+        ? retry.expectation
+        : active?.explicitRename
+          ? undefined
+          : providerTitle?.readNameExpectation?.(sessionId)
+      : undefined
+    const entry: PendingTitleWrite = {
       sessionId,
       providerSessionId,
       title: normalized,
       explicitRename,
       renameRequestId,
+      expectation,
       providerTitle,
       onTitleChanged
-    })
+    }
+
+    if (active) {
+      if (explicitRename) {
+        const existing =
+          this.queuedExplicit.get(providerSessionId) ?? (active.explicitRename ? active : undefined)
+        const sameExplicit =
+          existing?.title === normalized && existing.renameRequestId === renameRequestId
+        this.queuedAuto.delete(providerSessionId)
+        if (!sameExplicit) {
+          this.failedRetry.delete(providerSessionId)
+          this.queuedExplicit.set(providerSessionId, entry)
+        }
+        return
+      }
+      const latest =
+        this.queuedAuto.get(providerSessionId) ??
+        this.queuedExplicit.get(providerSessionId) ??
+        active
+      if (latest.title !== normalized) {
+        this.queuedAuto.set(providerSessionId, entry)
+      }
+      return
+    }
+
+    if (normalized === this.confirmed.get(providerSessionId) && !explicitRename) {
+      if (!retry?.explicitRename) {
+        this.failedRetry.delete(providerSessionId)
+      }
+      this.persist(sessionId, providerSessionId, normalized, providerTitle)
+      return
+    }
+
+    if (explicitRename || !retry?.explicitRename) {
+      this.failedRetry.delete(providerSessionId)
+    }
+    this.startWrite(entry)
   }
 
   private startWrite(entry: PendingTitleWrite): void {
-    this.inFlight.set(entry.providerSessionId, entry)
+    const expectation =
+      entry.explicitRename && entry.expectation === undefined
+        ? entry.providerTitle?.readNameExpectation?.(entry.sessionId)
+        : entry.expectation
+    const activeEntry = expectation === entry.expectation ? entry : { ...entry, expectation }
+    this.inFlight.set(activeEntry.providerSessionId, activeEntry)
     let result: Promise<void> | void
     try {
-      result = entry.onTitleChanged?.(entry.sessionId, entry.title, {
-        explicitRename: entry.explicitRename
+      result = activeEntry.onTitleChanged?.(activeEntry.sessionId, activeEntry.title, {
+        explicitRename: activeEntry.explicitRename,
+        ...(activeEntry.expectation ? { expectation: activeEntry.expectation } : {})
       })
     } catch {
-      this.onWriteFailed(entry)
+      this.onWriteFailed(activeEntry)
       return
     }
     if (isPromiseLike(result)) {
       void result.then(
-        () => this.onWriteSucceeded(entry),
-        () => this.onWriteFailed(entry)
+        () => this.onWriteSucceeded(activeEntry),
+        () => this.onWriteFailed(activeEntry)
       )
       return
     }
-    this.onWriteSucceeded(entry)
+    this.onWriteSucceeded(activeEntry)
   }
 
   private onWriteSucceeded(entry: PendingTitleWrite): void {
@@ -227,26 +222,43 @@ export class AcpSessionTitleTracker {
   private onWriteFailed(entry: PendingTitleWrite): void {
     const { providerSessionId } = entry
     this.inFlight.delete(providerSessionId)
-    if (this.queued.has(providerSessionId)) {
+    if (this.queuedExplicit.has(providerSessionId)) {
       this.drainQueued(providerSessionId)
       return
     }
-    this.failedRetry.set(providerSessionId, entry)
+    if (entry.explicitRename) {
+      this.failedRetry.set(providerSessionId, entry)
+      this.drainQueued(providerSessionId)
+      return
+    }
+    if (this.queuedAuto.has(providerSessionId)) {
+      this.drainQueued(providerSessionId)
+    } else if (!this.failedRetry.get(providerSessionId)?.explicitRename) {
+      this.failedRetry.set(providerSessionId, entry)
+    }
   }
 
   private drainQueued(providerSessionId: string): void {
-    const next = this.queued.get(providerSessionId)
-    if (!next) {
+    const nextExplicit = this.queuedExplicit.get(providerSessionId)
+    if (nextExplicit) {
+      this.queuedExplicit.delete(providerSessionId)
+      const explicitRename =
+        nextExplicit.renameRequestId === null ||
+        !this.acknowledgedRenames.has(nextExplicit.renameRequestId)
+      if (nextExplicit.title === this.confirmed.get(providerSessionId) && !explicitRename) {
+        this.drainQueued(providerSessionId)
+        return
+      }
+      this.startWrite({ ...nextExplicit, explicitRename })
       return
     }
-    this.queued.delete(providerSessionId)
-    const explicitRename =
-      next.explicitRename &&
-      (next.renameRequestId === null || !this.acknowledgedRenames.has(next.renameRequestId))
-    if (next.title === this.confirmed.get(providerSessionId) && !explicitRename) {
-      return
+    const nextAuto = this.queuedAuto.get(providerSessionId)
+    if (nextAuto) {
+      this.queuedAuto.delete(providerSessionId)
+      if (nextAuto.title !== this.confirmed.get(providerSessionId)) {
+        this.startWrite(nextAuto)
+      }
     }
-    this.startWrite({ ...next, explicitRename })
   }
 
   private acknowledgeRename(requestId: string): void {
@@ -292,16 +304,10 @@ export class AcpSessionTitleTracker {
   }
 }
 
-export function observeAcpSessionTitle(input: {
-  tracker: AcpSessionTitleTracker
-  sessionId: string
-  providerSessionId: string
-  update: SessionUpdate
-  live: boolean
-  resumed: boolean
-  requestedRename: AcpRequestedRename | null
-  providerTitle?: AcpStructuredSessionAdapterDeps['providerTitle']
-  onTitleChanged?: AcpStructuredSessionAdapterDeps['onTitleChanged']
-}): void {
+export function observeAcpSessionTitle(
+  input: { tracker: AcpSessionTitleTracker } & Parameters<
+    AcpSessionTitleTracker['observeUpdate']
+  >[0]
+): void {
   input.tracker.observeUpdate(input)
 }
