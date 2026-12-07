@@ -36,9 +36,10 @@ export async function botRequestsTurnAnswered(
           })
         )
       : []
-  const requests = [...new Set([...direct, ...wokenParents])]
-  if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
-    return requests
+  // Only a direct incoming request preempts the acting-turn fallback; a mail-only child wake must
+  // still carry any deferred acting handoff from the prior turn alongside the woken parent.
+  if (direct.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
+    return [...new Set([...direct, ...wokenParents])]
   }
   // Only which requests it took matters here, not whom they act for.
   const acting = await readNewestBotActingTurn(
@@ -51,7 +52,7 @@ export async function botRequestsTurnAnswered(
     },
     turnId
   )
-  return acting.requestIds
+  return [...new Set([...wokenParents, ...acting.requestIds])]
 }
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>

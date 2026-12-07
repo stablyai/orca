@@ -709,3 +709,100 @@ it('revisits a held parent on its child wake even after an intervening unrelated
   expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
   expect(notices()).toHaveLength(2)
 })
+
+it('revisits both a child-woken earlier parent and a deferred acting handoff on the same mail-only turn, without re-deferring the woken parent', async () => {
+  const parentA = admitHandoff({
+    subject: 'earlier parent A',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m1', parentA, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  const child = admitHandoff({
+    subject: 'child for A',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    fromBotId: 'helper',
+    fromBotName: 'Helper',
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot',
+    record: { answersRequest: parentA }
+  })
+  turn('turn-a', 'm1', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parentA)).toBeNull()
+
+  // Request B arrives and ends while child's wake for A is queued, so B defers to the wake turn.
+  const requestB = admitHandoff({
+    subject: 'acting request B',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m2', requestB, null, { turn: TURN_B, via: 'start' })
+  turn('turn-b', 'm2', 'success')
+  expect(db.recordBotAnswer(child)).toEqual({ posted: false })
+  const wakeForA = db.insertMessage({
+    from: 'orca_session_id:child-chat',
+    to: 'orca_session_id:chat',
+    subject: 'Re: child for A',
+    body: 'done',
+    type: 'status',
+    replyTo: child,
+    threadId: child,
+    runId
+  })
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(requestB)).toBeNull()
+
+  // Wake turn reads child's reply while another ordinary follow-up waits: A must settle now (not
+  // re-defer and lose its child link), and once the extra follow-up is read, B settles too.
+  send('m3', wakeForA.id, null, { turn: TURN_R, via: 'start' })
+  turn('turn-r', 'm3', 'success')
+  const extraFollowUp = db.insertMessage({
+    from: 'orca_session_id:other',
+    to: 'orca_session_id:chat',
+    subject: 'FYI',
+    body: 'note',
+    type: 'status',
+    runId
+  })
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parentA)).toBe('unanswered')
+  expect(db.getBotRequestOutcome(requestB)).toBeNull()
+
+  // Clearing the extra follow-up settles B on the same mail-only fallback path.
+  db.markAsReadAndDelivered([extraFollowUp.id], { kind: 'session', sessionId: 'chat' })
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(requestB)).toBe('unanswered')
+})
+
+it('does not drop a later handoff read by a new Run coordinator when an earlier coordinator chat is deleted', async () => {
+  const sideChat = testOrcaSessionId('00000000-0000-4000-8000-00000000c11d')
+  const homeChat = testOrcaSessionId('00000000-0000-4000-8000-00000000b00b')
+  const sharedRun = db.createRun({
+    objective: 'handed-over run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: sideChat
+  })
+  // Simulate Run handed over to homeChat at an earlier timestamp before homeChat reads a new handoff.
+  db.db
+    .prepare('UPDATE runs SET coordinator_orca_session_id = ? WHERE id = ?')
+    .run(homeChat, sharedRun.id)
+  db.db
+    .prepare(
+      `UPDATE run_coordinator_handles SET first_bound_at = '2026-01-01 00:00:00'
+       WHERE run_id = ? AND terminal_handle = ?`
+    )
+    .run(sharedRun.id, `orca_session_id:${homeChat}`)
+
+  const homeHandoff = admitHandoff({
+    subject: 'read by home after handover',
+    to: `run:${sharedRun.id}`,
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot'
+  })
+  db.markAsReadAndDelivered([homeHandoff], { kind: 'session', sessionId: homeChat })
+
+  await dropUnreadBotRequests(runtime(), 'worker-bot', 'chat-deleted', sideChat)
+  expect(db.getBotRequestOutcome(homeHandoff)).toBeNull()
+  expect(notices()).toEqual([])
+})
