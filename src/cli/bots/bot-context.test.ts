@@ -67,6 +67,7 @@ describe('CLI bot context contract', () => {
                 isActive: true,
                 unread: false,
                 liveTerminalCount: 1,
+                unverifiableTerminalCount: 2,
                 hasAttachedPty: true,
                 lastOutputAt: null,
                 preview: '',
@@ -212,7 +213,11 @@ describe('CLI bot context contract', () => {
       result: {
         bot: { id: string; name: string }
         repos: { id: string }[]
-        worktrees: { items: { worktreeId: string }[] }
+        worktrees: {
+          items: { worktreeId: string; unverifiableTerminalCount?: number }[]
+          totalCount: number
+          truncated: boolean
+        }
         workers: { items: { dispatchId: string }[]; counts: Record<string, number> }
         items: { items: { number: number; status: string }[]; counts: Record<string, number> }
       }
@@ -220,8 +225,12 @@ describe('CLI bot context contract', () => {
     expect(envelope.ok).toBe(true)
     expect(envelope.result.bot).toEqual({ id: 'bot_1', name: 'coord' })
     expect(envelope.result.repos.map((r) => r.id)).toEqual(['repo_1'])
-    // Bot home folders are excluded from worktrees.
-    expect(envelope.result.worktrees.items.map((w) => w.worktreeId)).toEqual(['repo_1::/wt/active'])
+    // Bot home folders are excluded from worktrees and unverifiableTerminalCount is preserved.
+    expect(envelope.result.worktrees.items).toMatchObject([
+      { worktreeId: 'repo_1::/wt/active', unverifiableTerminalCount: 2 }
+    ])
+    expect(envelope.result.worktrees.totalCount).toBe(1)
+    expect(envelope.result.worktrees.truncated).toBe(false)
     // Released workers are filtered out by default while counts still reflect them.
     expect(envelope.result.workers.items.map((w) => w.dispatchId)).toEqual(['ctx_live'])
     expect(envelope.result.workers.counts).toEqual({ active: 1, released: 1 })
@@ -230,7 +239,7 @@ describe('CLI bot context contract', () => {
     expect(envelope.result.items.counts).toEqual({ in_progress: 1 })
   })
 
-  it('degrades gracefully with a warning if orchestration.workerList fails', async () => {
+  it('degrades gracefully with a warning and preserves resolved Run scope if orchestration.workerList fails', async () => {
     const client = makeClient(async (method) => {
       if (method === 'repo.list') {
         return { id: '1', ok: true, result: { repos: [] }, _meta: { runtimeId: 'rt_1' } }
@@ -260,7 +269,7 @@ describe('CLI bot context contract', () => {
     })
 
     await BOT_CONTEXT_HANDLERS['bot context']({
-      flags: new Map(),
+      flags: new Map<string, string | boolean>([['run', 'run_bound']]),
       client,
       cwd: '/tmp',
       json: true
@@ -268,10 +277,226 @@ describe('CLI bot context contract', () => {
 
     const envelope: {
       ok: boolean
-      result: { workers: { items: unknown[] }; warnings?: string[] }
+      result: {
+        workers: { items: unknown[]; scope: { run?: string; source: string } }
+        warnings?: string[]
+      }
     } = JSON.parse(logged.at(-1) ?? '{}')
     expect(envelope.ok).toBe(true)
     expect(envelope.result.workers.items).toEqual([])
+    expect(envelope.result.workers.scope).toEqual({ run: 'run_bound', source: 'flag' })
     expect(envelope.result.warnings).toEqual(['Could not read workers: workerList unavailable'])
+  })
+
+  it('validates --limit <= 100, caps repos and filtered worktrees, forwards cursors, and prints host/cursor hints in text', async () => {
+    const calls: { method: string; params?: Record<string, unknown> }[] = []
+    const client = makeClient(async (method, params) => {
+      calls.push({ method, params })
+      if (method === 'repo.list') {
+        return {
+          id: '1',
+          ok: true,
+          result: {
+            repos: [
+              {
+                id: 'repo_1',
+                displayName: 'app-a',
+                path: '/repos/a',
+                badgeColor: '#fff',
+                addedAt: 1
+              },
+              {
+                id: 'repo_2',
+                displayName: 'app-b',
+                path: '/repos/b',
+                badgeColor: '#fff',
+                addedAt: 2
+              }
+            ]
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'worktree.ps') {
+        return {
+          id: '2',
+          ok: true,
+          result: {
+            worktrees: [
+              {
+                worktreeId: 'bot::home',
+                repoId: 'bot',
+                repo: 'bot',
+                path: '/bots/coord',
+                branch: '',
+                isArchived: false,
+                isMainWorktree: false,
+                hasHostSidebarActivity: false,
+                parentWorktreeId: null,
+                childWorktreeIds: [],
+                displayName: 'coord',
+                workspaceStatus: 'todo',
+                sortOrder: 0,
+                linkedIssue: null,
+                linkedPR: null,
+                linkedLinearIssue: null,
+                linkedGitLabMR: null,
+                linkedGitLabIssue: null,
+                comment: '',
+                isPinned: false,
+                isActive: false,
+                unread: false,
+                liveTerminalCount: 0,
+                hasAttachedPty: false,
+                lastOutputAt: null,
+                preview: '',
+                status: 'idle',
+                agents: [],
+                botHome: true
+              },
+              {
+                worktreeId: 'repo_1::/wt/one',
+                repoId: 'repo_1',
+                repo: 'app-a',
+                hostId: 'runtime:srv_1',
+                path: '/wt/one',
+                branch: 'feat/one',
+                isArchived: false,
+                isMainWorktree: false,
+                hasHostSidebarActivity: true,
+                parentWorktreeId: null,
+                childWorktreeIds: [],
+                displayName: 'one',
+                workspaceStatus: 'in-progress',
+                sortOrder: 1,
+                linkedIssue: null,
+                linkedPR: null,
+                linkedLinearIssue: null,
+                linkedGitLabMR: null,
+                linkedGitLabIssue: null,
+                comment: '',
+                isPinned: false,
+                isActive: true,
+                unread: false,
+                liveTerminalCount: 0,
+                hasAttachedPty: false,
+                lastOutputAt: null,
+                preview: '',
+                status: 'idle',
+                agents: []
+              },
+              {
+                worktreeId: 'repo_1::/wt/two',
+                repoId: 'repo_1',
+                repo: 'app-a',
+                hostId: 'local',
+                path: '/wt/two',
+                branch: 'feat/two',
+                isArchived: false,
+                isMainWorktree: false,
+                hasHostSidebarActivity: true,
+                parentWorktreeId: null,
+                childWorktreeIds: [],
+                displayName: 'two',
+                workspaceStatus: 'in-progress',
+                sortOrder: 2,
+                linkedIssue: null,
+                linkedPR: null,
+                linkedLinearIssue: null,
+                linkedGitLabMR: null,
+                linkedGitLabIssue: null,
+                comment: '',
+                isPinned: false,
+                isActive: false,
+                unread: false,
+                liveTerminalCount: 0,
+                hasAttachedPty: false,
+                lastOutputAt: null,
+                preview: '',
+                status: 'idle',
+                agents: []
+              }
+            ],
+            totalCount: 3,
+            truncated: false
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'bots.items.list') {
+        return {
+          id: '3',
+          ok: true,
+          result: {
+            botId: 'bot_1',
+            botName: 'coord',
+            items: [],
+            counts: {},
+            nextCursor: 'item_cur_2'
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      if (method === 'orchestration.workerList') {
+        return {
+          id: '4',
+          ok: true,
+          result: {
+            workers: [],
+            counts: {},
+            page: { hasMore: true, nextCursor: 'worker_cur_2', total: 5 }
+          },
+          _meta: { runtimeId: 'rt_1' }
+        }
+      }
+      throw new RuntimeClientError('method_not_found', `Unexpected ${method}`)
+    }, true)
+
+    // Limit > 100 is rejected before issuing any RPC.
+    await expect(
+      BOT_CONTEXT_HANDLERS['bot context']({
+        flags: new Map<string, string | boolean>([['limit', '101']]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toThrow('--limit must be between 1 and 100')
+    expect(calls).toEqual([])
+
+    const logged: string[] = []
+    vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      logged.push(line)
+    })
+
+    await BOT_CONTEXT_HANDLERS['bot context']({
+      flags: new Map<string, string | boolean>([
+        ['limit', '1'],
+        ['items-cursor', 'item_cur_1'],
+        ['workers-cursor', 'worker_cur_1'],
+        ['run', 'run_1']
+      ]),
+      client,
+      cwd: '/tmp',
+      json: false
+    })
+
+    expect(calls.find((call) => call.method === 'bots.items.list')?.params).toMatchObject({
+      cursor: 'item_cur_1',
+      limit: 1
+    })
+    expect(calls.find((call) => call.method === 'orchestration.workerList')?.params).toMatchObject({
+      cursor: 'worker_cur_1',
+      limit: 1,
+      run: 'run_1'
+    })
+
+    const text = logged.at(-1) ?? ''
+    expect(text).toContain('Repos (1):')
+    expect(text).toContain('truncated: showing 1 of 2')
+    expect(text).toContain('Worktrees (1):')
+    expect(text).toContain('host=runtime:srv_1')
+    expect(text).toContain('--worktree id:repo_1::/wt/one')
+    expect(text).toContain('More: --workers-cursor worker_cur_2')
+    expect(text).toContain('More: --items-cursor item_cur_2')
   })
 })
