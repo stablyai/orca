@@ -9,6 +9,9 @@ import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage
 import { formatUsagePercentageLabel } from '../usage/usage-percentage-label'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 export function useNotCheckedDescription(): string {
   const t = useTranslate()
@@ -95,4 +98,32 @@ export function AccountUsageGauge({
       />
     </div>
   )
+}
+
+export function renderClaudeRowUsage(
+  target: ClaudeStatusSwitchTarget,
+  inactiveUsage: { isFetching: boolean; rateLimits: ProviderRateLimits | null } | undefined,
+  liveActiveUsage: ProviderRateLimits | null,
+  hasActiveRuntimeEnvironment: boolean
+): React.ReactNode {
+  if (target.active && !target.needsSignIn && liveActiveUsage) {
+    return (
+      <AccountUsageGauge
+        limits={liveActiveUsage}
+        isFetching={liveActiveUsage.status === 'fetching'}
+      />
+    )
+  }
+  if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
+    return <InlineUsageSkeleton />
+  }
+  if (inactiveUsage?.rateLimits) {
+    return (
+      <AccountUsageGauge limits={inactiveUsage.rateLimits} isFetching={inactiveUsage.isFetching} />
+    )
+  }
+  // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
+  return claudeInactiveUsageId(target) && !hasActiveRuntimeEnvironment ? (
+    <AccountUsageNotChecked />
+  ) : null
 }

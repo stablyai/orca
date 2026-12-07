@@ -1,0 +1,176 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ClaudeRateLimitResetOutcome,
+  ProviderRateLimits,
+  UseClaudeResetGrantRequest
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+
+const mocks = vi.hoisted(() => {
+  const activeLocalAccountId: string | null = 'acct-a'
+  return {
+    skipConfirm: false,
+    activeLocalAccountId,
+    useGrant: vi.fn(
+      async (_req: UseClaudeResetGrantRequest): Promise<ClaudeRateLimitResetOutcome> => 'reset'
+    ),
+    useHostGrant: vi.fn(
+      async (
+        _env: string,
+        _req: UseClaudeResetGrantRequest
+      ): Promise<{ outcome: ClaudeRateLimitResetOutcome }> => ({ outcome: 'reset' })
+    ),
+    updateSettings: vi.fn(async () => {})
+  }
+})
+
+vi.mock('../../../store/index', () => {
+  const getState = () => ({
+    settings: {
+      skipClaudeRateLimitResetConfirm: mocks.skipConfirm,
+      activeClaudeManagedAccountId: mocks.activeLocalAccountId,
+      activeClaudeManagedAccountIdsByRuntime: { host: mocks.activeLocalAccountId, wsl: {} }
+    },
+    updateSettings: mocks.updateSettings,
+    redeemClaudeResetGrant: mocks.useGrant,
+    rateLimits: { claudeTarget: { runtime: 'host', wslDistro: null } }
+  })
+  const useAppStore = (selector: (s: ReturnType<typeof getState>) => unknown) =>
+    selector(getState())
+  useAppStore.getState = getState
+  return { useAppStore }
+})
+
+vi.mock('@/runtime/provider-accounts/usage/runtime-claude-reset-grant-client', () => ({
+  hostSupportsClaudeResetGrant: async () => true,
+  redeemHostClaudeResetGrant: mocks.useHostGrant
+}))
+
+vi.mock('@/i18n/use-translate', () => ({
+  useTranslate: () => (_key: string, fallback: string) => fallback
+}))
+
+const { useClaudeResetAction } = await import('./use-claude-reset-action')
+
+const FUTURE = Date.now() + 7 * 24 * 60 * 60 * 1000
+
+function claudeWithGrants(multi = false): ProviderRateLimits {
+  const grants = multi
+    ? [
+        {
+          id: 'g_sess',
+          kind: 'session' as const,
+          resetsLeft: 2,
+          endsAt: FUTURE,
+          clears: ['five_hour' as const]
+        },
+        {
+          id: 'g_full',
+          kind: 'full' as const,
+          resetsLeft: 1,
+          endsAt: FUTURE,
+          clears: ['five_hour' as const, 'seven_day' as const]
+        }
+      ]
+    : [
+        {
+          id: 'g_sess',
+          kind: 'session' as const,
+          resetsLeft: 2,
+          endsAt: FUTURE,
+          clears: ['five_hour' as const]
+        }
+      ]
+  return {
+    provider: 'claude',
+    session: { usedPercent: 100, windowMinutes: 300, resetsAt: FUTURE, resetDescription: null },
+    weekly: { usedPercent: 40, windowMinutes: 10080, resetsAt: FUTURE, resetDescription: null },
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok',
+    rateLimitResetCredits: { availableCount: multi ? 3 : 2, nextExpiresAt: FUTURE },
+    claudeResetGrants: { grants, exhausted: ['five_hour'] }
+  }
+}
+
+describe('useClaudeResetAction', () => {
+  beforeEach(() => {
+    mocks.skipConfirm = false
+    mocks.activeLocalAccountId = 'acct-a'
+    mocks.useGrant.mockReset().mockResolvedValue('reset')
+    mocks.useHostGrant.mockReset().mockResolvedValue({ outcome: 'reset' })
+    mocks.updateSettings.mockReset().mockResolvedValue(undefined)
+  })
+  afterEach(cleanup)
+
+  it('reuses the same in-memory requestId on Retry after retryable failure and clears it on final outcomes', async () => {
+    mocks.useGrant.mockResolvedValueOnce('unconfirmed').mockResolvedValueOnce('notNext')
+    const { result } = renderHook(() =>
+      useClaudeResetAction(claudeWithGrants(false), null, null, true)
+    )
+
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+    await act(() => result.current.handleConfirmReset())
+
+    expect(result.current.resetFailed).toBe(true)
+    const firstReq = mocks.useGrant.mock.calls[0]?.[0]
+    expect(firstReq?.grantId).toBe('g_sess')
+
+    // Retry skips dialog and reuses the exact same requestId.
+    await act(async () => {
+      result.current.handleResetMenuSelect()
+    })
+    expect(result.current.resetConfirmOpen).toBe(false)
+    expect(mocks.useGrant).toHaveBeenCalledTimes(2)
+    expect(mocks.useGrant.mock.calls[1]?.[0]).toEqual(firstReq)
+    // Final outcome (notNext) clears Retry state.
+    expect(result.current.resetFailed).toBe(false)
+  })
+
+  it("skips confirmation for Don't ask again only when one kind fits, and still asks when several kinds fit", async () => {
+    mocks.skipConfirm = true
+    const { result, rerender } = renderHook(
+      ({ limits }) => useClaudeResetAction(limits, null, null, true),
+      { initialProps: { limits: claudeWithGrants(false) } }
+    )
+
+    await act(async () => {
+      result.current.handleResetMenuSelect()
+    })
+    expect(result.current.resetConfirmOpen).toBe(false)
+    expect(mocks.useGrant).toHaveBeenCalledTimes(1)
+
+    // With multiple kinds, dialog still opens and lets user pick full reset.
+    mocks.useGrant.mockClear()
+    rerender({ limits: claudeWithGrants(true) })
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+    expect(mocks.useGrant).not.toHaveBeenCalled()
+
+    act(() => result.current.setSelectedKind('full'))
+    await act(() => result.current.handleConfirmReset())
+    expect(mocks.useGrant).toHaveBeenCalledTimes(1)
+    expect(mocks.useGrant.mock.calls[0]?.[0]?.grantId).toBe('g_full')
+  })
+
+  it('closes confirmation and refuses to spend if the offer disappears while open', async () => {
+    const empty: ProviderRateLimits = {
+      ...claudeWithGrants(false),
+      claudeResetGrants: null,
+      rateLimitResetCredits: null
+    }
+    const { result, rerender } = renderHook(
+      ({ limits }) => useClaudeResetAction(limits, null, null, true),
+      { initialProps: { limits: claudeWithGrants(false) } }
+    )
+    act(() => result.current.handleResetMenuSelect())
+    expect(result.current.resetConfirmOpen).toBe(true)
+
+    rerender({ limits: empty })
+    expect(result.current.resetConfirmOpen).toBe(false)
+    await act(() => result.current.handleConfirmReset())
+    expect(mocks.useGrant).not.toHaveBeenCalled()
+  })
+})
