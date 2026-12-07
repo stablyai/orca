@@ -9,7 +9,11 @@ import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
-import { ClaudeMcpSkills, claudeMcpSkillInvocation } from './claude-mcp-skills'
+import {
+  ClaudeMcpSkills,
+  claudeMcpSkillInvocation,
+  type ClaudeMcpSkillsSources
+} from './claude-mcp-skills'
 import {
   refreshClaudeMcpSkills,
   resolveClaudeStdioServer,
@@ -17,29 +21,24 @@ import {
 } from './claude-mcp-skill-session'
 
 type Status = McpServerStatus['status']
-const http = (name: string, status: Status = 'connected', source?: string): McpServerStatus => ({
-  name,
-  status,
-  config: { type: 'http', url: `http://127.0.0.1/${name}` },
-  ...(source ? { source } : {})
-})
-const stdio = (name: string, source?: string): McpServerStatus => ({
-  name,
-  status: 'connected',
-  config: { type: 'stdio', command: `${name}-server`, args: ['--serve'] },
-  ...(source ? { source } : {})
-})
+const srv = (
+  name: string,
+  config: McpServerStatus['config'],
+  status: Status = 'connected',
+  source?: string
+): McpServerStatus => ({ name, status, config, ...(source ? { source } : {}) })
+const http = (name: string, status?: Status, source?: string) =>
+  srv(name, { type: 'http', url: `http://127.0.0.1/${name}` }, status, source)
+const stdio = (name: string, source?: string, status?: Status) =>
+  srv(name, { type: 'stdio', command: `${name}-server`, args: ['--serve'] }, status, source)
+const dig = (ch: string) => `sha256:${ch.repeat(64)}`
 const skill = (name: string, description: string, uri = `skill://${name}/SKILL.md`) =>
   mcpSkillEntryOf({
     uri,
     frontmatter: { name, description },
     resources: [
-      { uri, digest: `sha256:${'a'.repeat(64)}`, size: 1 },
-      {
-        uri: uri.replace(/SKILL\.md$/, 'references/checklist.md'),
-        digest: `sha256:${'b'.repeat(64)}`,
-        size: 1
-      }
+      { uri, digest: dig('a'), size: 1 },
+      { uri: uri.replace(/SKILL\.md$/, 'references/checklist.md'), digest: dig('b'), size: 1 }
     ]
   })!
 
@@ -63,34 +62,32 @@ const policy = (settings: Record<string, unknown>, source = 'policySettings') =>
   effective: settings,
   sources: [{ source, settings }]
 })
-const mockSession = (
-  mcpSkills?: ClaudeMcpSkills,
-  version: string | null = '2.1.248',
-  extra?: { initialization?: Record<string, unknown>; connection?: unknown }
-) =>
+const sessionOf = (mcpSkills?: ClaudeMcpSkills, ver: string | null = '2.1.248', conn?: unknown) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read only these session fields.
   ({
     ...(mcpSkills ? { mcpSkills } : {}),
     commands: { commands: [] },
     initialization: {
       cwd: '/work',
+      mcpServers: {
+        'team-skills': { type: 'stdio', command: 'team-skills-server', env: { API_TOKEN: 's1' } }
+      },
       facts: Promise.resolve({
-        initialization: { account: PRO, ...(version ? { claude_code_version: version } : {}) }
-      }),
-      ...extra?.initialization
+        initialization: { account: PRO, ...(ver ? { claude_code_version: ver } : {}) }
+      })
     },
-    ...(extra?.connection ? { connection: extra.connection } : {})
+    ...(conn ? { connection: conn } : {})
   }) as unknown as ClaudeSession
 
-type RefreshOpts = {
-  settings?: unknown
-  account?: unknown
-  skills?: ClaudeMcpSkills
-  planType?: string
-  resolveStdio?: (r: McpServerStatus) => McpSkillsServer | null
-  probeStdioServer?: string
-  list?: (s: McpSkillsServer) => Promise<McpSkillsListing>
-}
+const listOf = async (s: McpSkillsServer) => listings[s.name] ?? { status: 'none' }
+const connOf = (status: () => Promise<McpServerStatus[]>) => ({
+  closed: false,
+  mcp: { status },
+  getSettings: async () => NO_POLICY
+})
+type RefreshOpts = Partial<
+  Pick<ClaudeMcpSkillsSources, 'list' | 'resolveStdio' | 'probeStdioServer'>
+> & { settings?: unknown; account?: unknown; skills?: ClaudeMcpSkills; planType?: string }
 async function refreshed(statuses: McpServerStatus[], opts: RefreshOpts = {}) {
   const skills = opts.skills ?? new ClaudeMcpSkills()
   await skills.refresh({
@@ -98,7 +95,7 @@ async function refreshed(statuses: McpServerStatus[], opts: RefreshOpts = {}) {
     settings: async () => ('settings' in opts ? opts.settings : NO_POLICY),
     account: async () => ('account' in opts ? opts.account : PRO),
     planType: async () => opts.planType,
-    list: opts.list ?? (async (s) => listings[s.name] ?? { status: 'none' }),
+    list: opts.list ?? listOf,
     resolveStdio: opts.resolveStdio,
     probeStdioServer: opts.probeStdioServer
   })
@@ -113,7 +110,9 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       http('acme'),
       http('slow-server', 'pending'),
       http('oauth-server', 'needs-auth'),
-      http('login-server')
+      http('login-server'),
+      { name: 'sse-server', status: 'pending', config: { type: 'sse', url: 'http://127.0.0.1/s' } },
+      { name: 'sdk-server', status: 'needs-auth', config: { type: 'sdk', name: 'sdk-server' } }
     ])
     const claude = [{ name: 'other-skills:code-review', kind: 'skill' as const }]
     expect(skills.withRows(claude)?.map((r) => [r.name, Boolean(r.unavailableReason)])).toEqual([
@@ -139,6 +138,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
 
   it('fails closed on managed policy, org plans, cosmetic display names, API keys, and strictPluginOnly', async () => {
     const disable = (v: boolean, src?: string) => policy({ disableDirectMcpSkills: v }, src)
+    const dual = { effective: {}, sources: [disable(false).sources[0], disable(true).sources[0]] }
     const plan = (subscriptionType: string) => ({ subscriptionType })
     const cases: [unknown, unknown, string | undefined, number][] = [
       [null, PRO, undefined, 0],
@@ -146,7 +146,6 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       [NO_POLICY, plan('Claude API'), 'pro', 0],
       [NO_POLICY, { ...PRO, apiKeySource: 'ANTHROPIC_API_KEY' }, 'pro', 0],
       [NO_POLICY, plan('Claude Max'), undefined, 1],
-      [NO_POLICY, plan('Claude Ultra'), undefined, 1],
       [NO_POLICY, plan('Claude Max for Enterprise'), undefined, 0],
       [NO_POLICY, plan('Claude Pro Team'), undefined, 0],
       [NO_POLICY, plan('Claude Max for Enterprise'), 'enterprise', 0],
@@ -154,6 +153,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       [{ ...NO_POLICY, withheld: true }, PRO, undefined, 0],
       [disable(true, 'userSettings'), PRO, undefined, 1],
       [disable(true), PRO, undefined, 0],
+      [dual, PRO, undefined, 0],
       [NO_POLICY, plan('Claude Enterprise'), undefined, 0],
       [disable(false, 'userSettings'), plan('Claude Enterprise'), undefined, 0],
       [disable(false), plan('Claude Enterprise'), undefined, 1]
@@ -176,22 +176,13 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
 
   it('never probes stdio servers eagerly, and resolves dynamic env only on explicit server demand', async () => {
     const probed: McpSkillsServer[] = []
-    const session = mockSession(undefined, '2.1.248', {
-      initialization: {
-        mcpServers: {
-          'team-skills': { type: 'stdio', command: 'team-skills-server', env: { API_TOKEN: 's1' } }
-        }
-      }
-    })
+    const session = sessionOf()
     const rows = [
       stdio('team-skills', 'dynamic'),
       stdio('project-skills', 'project'),
       stdio(PLUGIN_SERVER, 'plugin')
     ]
-    const list = async (s: McpSkillsServer) => (
-      probed.push(s),
-      listings[s.name] ?? { status: 'none' }
-    )
+    const list = async (s: McpSkillsServer) => (probed.push(s), listOf(s))
     const resolveStdio = (row: McpServerStatus) => resolveClaudeStdioServer(session, row)
     const skills = await refreshed(rows, { list, resolveStdio })
     expect(probed).toEqual([])
@@ -205,7 +196,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
   it('keeps a dropped server withdrawn against an in-flight refresh that began before the drop', async () => {
     const skills = await refreshed([http('team-skills')])
     let release!: () => void
-    const gate = new Promise<void>((resolve) => (release = resolve))
+    const gate = new Promise<void>((r) => (release = r))
     const pending = refreshed([http('team-skills')], {
       skills,
       list: async () => (await gate, listings['team-skills'])
@@ -213,39 +204,28 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     expect(skills.dropServer('team-skills')).toBe(true)
     release()
     await pending
-    expect([skills.offerFor('team-skills:code-review', []), skills.withRows([])]).toEqual([
-      undefined,
-      []
-    ])
+    expect(skills.offerFor('team-skills:code-review', [])).toBeUndefined()
+    expect(skills.withRows([])).toEqual([])
   })
 })
 
 describe('withClaudeMcpSkill prompt framing, client_composed & refusal boundaries', () => {
   it('denies offering and expanding MCP skills when CLI version is older than 2.1.248 or unknown', async () => {
     const skills = await refreshed([http('team-skills')])
+    const prompt = [{ type: 'text', text: '/team-skills:code-review check' }]
     for (const version of ['2.1.247', null]) {
       let probed = false
-      const fresh = mockSession(undefined, version, {
-        connection: {
-          closed: false,
-          mcp: { status: async () => ((probed = true), [http('team-skills')]) },
-          getSettings: async () => NO_POLICY
-        }
-      })
-      await refreshClaudeMcpSkills(fresh, {
-        list: async (s) => listings[s.name] ?? { status: 'none' }
-      })
+      const conn = connOf(async () => ((probed = true), [http('team-skills')]))
+      const fresh = sessionOf(undefined, version, conn)
+      await refreshClaudeMcpSkills(fresh, { list: listOf })
       expect([probed, fresh.mcpSkills]).toEqual([false, undefined])
-      const prompt = [{ type: 'text', text: '/team-skills:code-review check' }]
-      expect(await withClaudeMcpSkill(mockSession(skills, version), prompt)).toEqual({
-        content: prompt,
-        clientComposed: false
-      })
+      const res = await withClaudeMcpSkill(sessionOf(skills, version), prompt)
+      expect(res).toEqual({ content: prompt, clientComposed: false })
     }
   })
 
   it('tags untrusted SKILL.md, escapes closing tags, retries once on verification mismatch, and sets clientComposed', async () => {
-    const chat = mockSession(await refreshed([http('team-skills')]))
+    const chat = sessionOf(await refreshed([http('team-skills')]))
     let calls = 0
     let invalidated: string | null = null
     const expanded = await withClaudeMcpSkill(
@@ -272,14 +252,35 @@ describe('withClaudeMcpSkill prompt framing, client_composed & refusal boundarie
 
   it('refuses withdrawn or unreadable skills rather than leaking the bare token to Claude', async () => {
     const skills = await refreshed([http('team-skills')])
-    const chat = mockSession(skills)
+    const chat = sessionOf(skills)
     const prompt = [{ type: 'text', text: '/team-skills:code-review' }]
-    await expect(
-      withClaudeMcpSkill(chat, prompt, undefined, () => Promise.reject(new Error('network error')))
-    ).rejects.toBeInstanceOf(ClaudeDispatchContentError)
+    const fail = (p: Promise<unknown>) =>
+      expect(p).rejects.toBeInstanceOf(ClaudeDispatchContentError)
+    await fail(withClaudeMcpSkill(chat, prompt, undefined, () => Promise.reject(new Error('net'))))
     await refreshed([http('team-skills', 'pending')], { skills })
-    await expect(withClaudeMcpSkill(chat, prompt)).rejects.toBeInstanceOf(
-      ClaudeDispatchContentError
-    )
+    await fail(withClaudeMcpSkill(chat, prompt))
+  })
+
+  it('recovers on-demand stdio skills across pending->connected, toggle off->on, and brief disconnects', async () => {
+    let status: Status = 'pending'
+    const conn = connOf(async () => [stdio('team-skills', 'dynamic', status)])
+    const chat = sessionOf(undefined, '2.1.248', conn)
+    const sync = (s = chat, o?: { probeStdioServer?: string }) =>
+      refreshClaudeMcpSkills(s, { ...o, list: listOf })
+    const prompt = [{ type: 'text', text: '/team-skills:code-review check' }]
+    const md = async () => '---\nname: code-review\n---\nbody\n'
+    const invoke = () => withClaudeMcpSkill(chat, prompt, undefined, md, sync, () => {})
+    expect((await invoke()).clientComposed).toBe(false)
+    status = 'connected'
+    expect((await invoke()).clientComposed).toBe(true)
+    chat.mcpSkills?.clearCheckedServer('team-skills')
+    chat.mcpSkills?.dropServer('team-skills')
+    await sync()
+    expect((await invoke()).clientComposed).toBe(true)
+    status = 'pending'
+    await sync()
+    status = 'connected'
+    await sync()
+    expect((await invoke()).clientComposed).toBe(true)
   })
 })

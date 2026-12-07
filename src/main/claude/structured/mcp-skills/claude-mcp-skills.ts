@@ -21,12 +21,11 @@ const SERVER_NAME = new RegExp(`^(?:plugin:${SERVER_SEGMENT}:)?${SERVER_SEGMENT}
 const SKILL_INVOCATION = new RegExp(
   `^\\/((?:plugin:${SERVER_SEGMENT}:)?${SERVER_SEGMENT}):(\\S+)(?:\\s([\\s\\S]*))?$`
 )
-const RAW_PLAN = /^(?:(pro|max(?:_\d+x)?|ultra)|(team|enterprise))$/i
-const DISPLAY_PLAN = /^claude (?:(pro|max(?: \d+x)?|ultra)|(team|enterprise))$/i
+const RAW_PLAN = /^(?:(pro|max(?:_\d+x)?)|(team|enterprise))$/i
+const DISPLAY_PLAN = /^claude (?:(pro|max(?: \d+x)?)|(team|enterprise))$/i
 const CONNECTING = 'Connecting… its skills appear once it’s ready.'
 const NEEDS_SIGN_IN = 'Needs sign-in. Sign in from /mcp to use its skills.'
-const SIGN_IN_NOT_SHARED =
-  'Its skills need the sign-in Claude Code holds, which Chat can’t use. Use them in Terminal.'
+const SIGN_IN_NOT_SHARED = 'Chat can’t check this server for skills: Claude Code holds its sign-in.'
 const MANAGED_SOURCES = new Set(['plugin', 'managed', 'enterprise'])
 
 const isStdioRow = (row: McpServerStatus) => (record(row.config)?.type ?? 'stdio') === 'stdio'
@@ -54,15 +53,16 @@ function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: stri
     acct.tokenSource === 'none'
   const raw = typeof rawPlanType === 'string' ? rawPlanType.trim() : ''
   const match = blocked ? null : raw ? RAW_PLAN.exec(raw) : DISPLAY_PLAN.exec(display)
-  const managed = record(
-    root.sources.map(record).find((e) => e?.source === 'policySettings')?.settings
-  )
-  const strict = managed?.strictPluginOnlyCustomization
-  const strictPluginOnly = strict === true || (Array.isArray(strict) && strict.includes('skills'))
+  const managed = root.sources.map(record).filter((e) => e?.source === 'policySettings')
+  const strictPluginOnly = managed.some((e) => {
+    const v = record(e?.settings)?.strictPluginOnlyCustomization
+    return v === true || (Array.isArray(v) && v.includes('skills'))
+  })
+  const flags = managed.map((e) => record(e?.settings)?.disableDirectMcpSkills)
   return match?.[1]
-    ? { allowed: managed?.disableDirectMcpSkills !== true, strictPluginOnly }
+    ? { allowed: !flags.includes(true), strictPluginOnly }
     : match?.[2]
-      ? { allowed: managed?.disableDirectMcpSkills === false, strictPluginOnly }
+      ? { allowed: !flags.includes(true) && flags.includes(false), strictPluginOnly }
       : { allowed: false, strictPluginOnly: false }
 }
 
@@ -91,22 +91,10 @@ function disambiguatedSkillTokens(serverName: string, skills: readonly McpSkillE
   })
 }
 
-const noticeRow = (server: string, reason: string): AgentSessionSlashCommand => ({
-  name: `${server}:`,
-  kind: 'skill',
-  description: reason,
-  unavailableReason: reason,
-  mcp: true
-})
-
 export class ClaudeMcpSkills {
   private rows: readonly AgentSessionSlashCommand[] = []
   private offers = new Map<string, McpSkillOffer>()
-  private merged: {
-    base: unknown
-    rows: unknown
-    result: AgentSessionSlashCommand[] | undefined
-  } | null = null
+  private merged?: { base: unknown; rows: unknown; result: AgentSessionSlashCommand[] | undefined }
   private refreshing: Promise<boolean> | null = null
   private queued: Promise<boolean> | null = null
   private queuedSources: ClaudeMcpSkillsSources | undefined
@@ -202,27 +190,32 @@ export class ClaudeMcpSkills {
         : []
     const listings = await Promise.all(
       servers.map(async (row) => {
+        const wanted = isStdioRow(row) && this.requestedStdioServers.has(row.name)
         const server =
           row.status !== 'connected'
             ? null
-            : (httpServerOf(row) ??
-              (isStdioRow(row) && this.requestedStdioServers.has(row.name)
-                ? (sources.resolveStdio?.(row) ?? null)
-                : null))
-        return { row, server, listing: server ? await sources.list(server) : null }
+            : (httpServerOf(row) ?? (wanted ? (sources.resolveStdio?.(row) ?? null) : null))
+        return { row, wanted, server, listing: server ? await sources.list(server) : null }
       })
     )
     for (const { row, server, listing } of listings) {
+      const isHttp = record(row.config)?.type === 'http'
       const notice =
-        row.status === 'pending' && !isStdioRow(row)
+        isHttp && row.status === 'pending'
           ? CONNECTING
-          : row.status === 'needs-auth'
+          : isHttp && row.status === 'needs-auth'
             ? NEEDS_SIGN_IN
             : listing?.status === 'unauthorized'
               ? SIGN_IN_NOT_SHARED
               : null
       if (notice) {
-        rows.push(noticeRow(row.name, notice))
+        rows.push({
+          name: `${row.name}:`,
+          kind: 'skill',
+          description: notice,
+          unavailableReason: notice,
+          mcp: true
+        })
       } else if (server && listing?.status === 'listed') {
         const tokens = disambiguatedSkillTokens(row.name, listing.skills)
         listing.skills.forEach((entry, i) => {
@@ -245,16 +238,23 @@ export class ClaudeMcpSkills {
     if (allowed && withdrawals !== this.withdrawals) {
       return false
     }
-    for (const { row, server, listing } of listings) {
-      if (isStdioRow(row) && listing?.status !== 'listed') {
+    for (const { row, wanted, listing } of listings) {
+      if (!isStdioRow(row)) {
         this.requestedStdioServers.delete(row.name)
       }
-      if (row.status === 'connected' && (!isStdioRow(row) || server)) {
+      if (row.status !== 'connected') {
+        this.checkedServers.delete(row.name)
+      } else if (!isStdioRow(row) || wanted) {
+        if (listing?.status !== 'listed') {
+          this.requestedStdioServers.delete(row.name)
+        }
         this.checkedServers.add(row.name)
       }
     }
-    if (allowed && sources.probeStdioServer) {
-      this.checkedServers.add(sources.probeStdioServer)
+    const probe = sources.probeStdioServer
+    if (allowed && probe && !servers.some((r) => r.name === probe)) {
+      this.requestedStdioServers.delete(probe)
+      this.checkedServers.add(probe)
     }
     this.offers = offers
     offers.forEach((offer, name) => this.offeredServers.set(name, offer.server.name))

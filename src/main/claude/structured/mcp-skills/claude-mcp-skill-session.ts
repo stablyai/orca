@@ -27,8 +27,7 @@ import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   ClaudeMcpSkills,
   claudeMcpSkillInvocation,
-  claudeMcpSkillPrompt,
-  type McpSkillOffer
+  claudeMcpSkillPrompt
 } from './claude-mcp-skills'
 
 const SETTINGS_READ_TIMEOUT_MS = 15_000
@@ -66,12 +65,11 @@ export function resolveClaudeStdioServer(
 }
 
 async function readSessionPlanType(session: ClaudeSession): Promise<string | undefined> {
-  const dir = session.initialization?.claudeConfigDir
+  const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
   if (!dir) {
     return undefined
   }
-  const managed = session.initialization.account === 'managed'
-  const recipe = session.initialization.accountRecipe
+  const managed = account === 'managed'
   const sysDir = recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
   const creds = await readClaudeOAuthCredentials({
     credentialsFileConfigDir: dir,
@@ -99,16 +97,11 @@ async function readClaudeInitMeta(session: ClaudeSession) {
 }
 
 export const claudeSessionCommands = (session: ClaudeSession | undefined) =>
-  session?.mcpSkills
-    ? session.mcpSkills.withRows(session.commands.commands)
-    : session?.commands.commands
+  session?.mcpSkills?.withRows(session.commands.commands) ?? session?.commands.commands
 
 export async function refreshClaudeMcpSkills(
   session: ClaudeSession | undefined,
-  options?: {
-    list?: (server: McpSkillsServer) => Promise<McpSkillsListing>
-    probeStdioServer?: string
-  }
+  options?: { list?: (s: McpSkillsServer) => Promise<McpSkillsListing>; probeStdioServer?: string }
 ): Promise<void> {
   const connection = session?.connection
   const mcp = connection?.mcp
@@ -210,12 +203,11 @@ export async function withClaudeMcpSkill(
     session.connection?.mcp &&
     !session.commands.commands?.some((c) => c.name === inv.name) &&
     !offerOf() &&
-    !formerOf() &&
     !session.mcpSkills?.hasCheckedServer(inv.server)
   ) {
     await boundedRefresh(refresh(session, { probeStdioServer: inv.server }), signal)
   }
-  let offer: McpSkillOffer | undefined = offerOf()
+  let offer = offerOf()
   const former = !offer ? formerOf() : undefined
   if (former) {
     throw skillNoLongerOffered(inv.name, former)
@@ -233,11 +225,10 @@ export async function withClaudeMcpSkill(
       }
       invalidate(offer.server.name)
       await boundedRefresh(refresh(session, { probeStdioServer: offer.server.name }), signal)
-      const refreshed = offerOf()
-      if (!refreshed) {
-        throw skillNoLongerOffered(inv.name, offer.server.name)
+      offer = offerOf()
+      if (!offer) {
+        throw skillNoLongerOffered(inv.name, inv.server)
       }
-      offer = refreshed
       markdown = await read(offer.server, offer.entry, signal)
     }
   } catch (error) {
