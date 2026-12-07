@@ -144,9 +144,13 @@ export async function attachNativeChatNotes(args: {
   const { destination } = args
   const before = readNativeChatComposerDraft(destination.scopeKey)
   const beforeText = before.text
-  // Numbered after any notes the message holds now, not only when the viewer opened: another
-  // hand-off since then may have added some.
-  const notes = nativeChatNotesNumberedAfter(args.notes, nativeChatSentNotesNumberMax(beforeText))
+  // A video's notes number on after any the message holds now, not only when the viewer opened:
+  // another pass over the video since then may have added some. An image's keep the numbers its
+  // marked copy was opened with, as they always have.
+  const video = args.notes.some((note) => note.time !== undefined)
+  const notes = video
+    ? nativeChatNotesNumberedAfter(args.notes, nativeChatSentNotesNumberMax(beforeText))
+    : [...args.notes]
   const groups = groupNativeChatNotesByFrame(notes)
   // Names the message's images already have: a frame added again gets its own.
   const taken = new Set(
