@@ -28,7 +28,9 @@ export function useAgentMenuShortcutLabels(
   const keybindings = useAppStateValue((s) => s.keybindings)
   const floatingWorkspaceShortcutsActive = useAppStateValue(selectFloatingWorkspaceShortcutsActive)
   // Stable per gate combination, so the selector only changes when a gate does.
-  const unavailableActionIds = useAppStateValue((s) => getUnavailableKeybindingActionIds(s.settings))
+  const unavailableActionIds = useAppStateValue((s) =>
+    getUnavailableKeybindingActionIds(s.settings)
+  )
   const worktreeId = model?.state === 'settled' ? model.pickerContext?.workspace.worktreeId : null
   return worktreeId
     ? agentMenuShortcutLabels(

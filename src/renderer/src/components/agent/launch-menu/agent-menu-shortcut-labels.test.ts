@@ -23,8 +23,9 @@ describe('agentMenuShortcutLabels', () => {
     const unavailable = getUnavailableKeybindingActionIds({
       experimentalAgentDashboardPopout: false
     })
-    expect(agentMenuShortcutLabels('wt-1', keybindings, 'darwin', false, unavailable).get('claude'))
-      .toBeTruthy()
+    expect(
+      agentMenuShortcutLabels('wt-1', keybindings, 'darwin', false, unavailable).get('claude')
+    ).toBeTruthy()
   })
 
   it('hides the agent chord while the Dashboard is on and claims the key', () => {
