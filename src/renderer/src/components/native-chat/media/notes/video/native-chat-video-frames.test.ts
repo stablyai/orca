@@ -70,6 +70,19 @@ describe('NativeChatVideoSnapshots', () => {
     expect(used.every((time) => frames.find(time))).toBe(true)
   })
 
+  it('keeps a new capture when Undo and Redo already hold a message’s frames and more', () => {
+    const frames = new NativeChatVideoSnapshots()
+    // Nine frames that notes in the history are on, more than one message carries.
+    const used = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    for (const time of used) {
+      frames.add(snap(time), used)
+    }
+    // The new capture is the one the next note goes on: added, and still held.
+    expect(frames.add(snap(9), used)).toBe(true)
+    expect(frames.find(9)).toBeDefined()
+    expect(used.every((time) => frames.find(time))).toBe(true)
+  })
+
   it('never drops a frame a note is on, and refuses a capture past the byte budget', () => {
     const frames = new NativeChatVideoSnapshots()
     const big = (time: number) => ({

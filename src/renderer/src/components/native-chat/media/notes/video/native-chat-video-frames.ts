@@ -52,10 +52,12 @@ export class NativeChatVideoSnapshots {
         this.frames.splice(index, 1)
       }
     }
-    // The editor allows no more noted frames than a message may carry; the newest is the spare.
+    // The editor allows no more noted frames than a message may carry; the newest is the spare,
+    // even when Undo and Redo hold more frames than that.
     while (this.frames.length > NATIVE_CHAT_NOTE_MAX_FRAMES + 1) {
       const unused = this.frames.findIndex(
-        (frame) => !usedTimes.some((time) => nativeChatSameVideoFrame(time, frame.time))
+        (frame) =>
+          frame !== newest && !usedTimes.some((time) => nativeChatSameVideoFrame(time, frame.time))
       )
       // A frame a note is on is never dropped; the byte budget still bounds what is kept.
       if (unused === -1) {
