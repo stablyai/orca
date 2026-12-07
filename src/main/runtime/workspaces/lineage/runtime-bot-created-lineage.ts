@@ -10,6 +10,7 @@ import type {
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { botOwnerOf } from '../../../bots/bot-workspace-place'
 
 export type BotCaller = {
   home?: ResolvedWorkspaceParent
@@ -52,7 +53,7 @@ export function botCreatedLineage(
   return { kind: 'lineage', parent: botHome, origin: 'orchestration', capture: BOT_CONTEXT }
 }
 
-/** Actor -> botOwner: bot home -> that bot; group home -> acting member; else caller workspace stamp. */
+/** Actor -> botOwner: bot home -> that bot; group home -> acting member; else `botOwnerOf` (stamp or legacy chain). */
 export async function resolveBotOwnerForActorWorkspace(
   callerWorkspaceId: string,
   callerAgentSessionId: string | undefined,
@@ -75,7 +76,7 @@ export async function resolveBotOwnerForActorWorkspace(
       : deps.groupHomeMemberBot?.(folderKey, callerAgentSessionId)
     const botId = directBot?.id ?? member?.botId
     if (botId) {
-      const installationId = await deps.readStoreInstallationId()
+      const installationId = await deps.readStoreInstallationId().catch(() => undefined)
       return {
         homeFolderKey: member ? folderWorkspaceKey(member.folderWorkspaceId) : folderKey,
         ...(member ? { replaces: folderKey } : {}),
@@ -83,19 +84,14 @@ export async function resolveBotOwnerForActorWorkspace(
       }
     }
   }
-  const inherited =
-    scope?.type === 'folder'
-      ? store?.getFolderWorkspace?.(scope.folderWorkspaceId)?.botOwner
-      : store?.getWorktreeMeta?.(scope?.type === 'worktree' ? scope.worktreeId : callerWorkspaceId)
-          ?.botOwner
-  return inherited
-    ? {
-        botOwner: {
-          installationId: inherited.installationId,
-          botId: inherited.botId,
-          how: 'created'
-        }
-      }
+  const ownInstallationId = await deps.readStoreInstallationId().catch(() => undefined)
+  const owner = botOwnerOf(store, { workspaceId: callerWorkspaceId }, { ownInstallationId })
+  if (owner?.kind !== 'bot') {
+    return null
+  }
+  const installationId = owner.installationId ?? ownInstallationId
+  return installationId
+    ? { botOwner: { installationId, botId: owner.botId, how: 'created' } }
     : null
 }
 

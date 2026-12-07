@@ -13,16 +13,13 @@ import {
   worktreeWorkspaceKey,
   type WorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
-import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import type {
-  AutomationWorkspaceProvenance,
-  WorkspaceBotOwner,
-  Worktree
-} from '../../shared/worktree/types'
+import type { WorkspaceBotOwner, Worktree } from '../../shared/worktree/types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { knownHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
 const REMOTE_BOT_HOME = '\0remote-bot-home'
 
@@ -38,14 +35,11 @@ export type BotWorkspacePlaceStore = {
     id: string
   ) => Pick<FolderWorkspace, 'id' | 'isArchived' | 'botOwner'> | undefined
   getFolderWorkspaces?: () => readonly Pick<FolderWorkspace, 'id' | 'isArchived' | 'botOwner'>[]
-  getWorktreeMeta?: (
-    id: string
-  ) => Pick<WorktreeMeta, 'instanceId' | 'botOwner' | 'automationProvenance'> | undefined
+  getWorktreeMeta?: (id: string) => Pick<WorktreeMeta, 'instanceId' | 'botOwner'> | undefined
   peekWorktreeMetaForHost?: (
     id: string,
     executionHostId: ExecutionHostId
-  ) => Pick<WorktreeMeta, 'instanceId' | 'botOwner' | 'automationProvenance'> | undefined
-  listAutomations?: () => readonly Pick<Automation, 'id' | 'bot'>[]
+  ) => Pick<WorktreeMeta, 'instanceId' | 'botOwner'> | undefined
 } & Partial<
   Pick<
     RuntimeStore,
@@ -58,22 +52,21 @@ export type BotWorkspacePlaceStore = {
   >
 >
 
-type BotOwnerRow = Pick<
-  Worktree,
-  'id' | 'hostId' | 'instanceId' | 'botOwner' | 'automationProvenance'
-> & { parentWorktreeId?: string | null; lineage?: { origin?: string } | null }
+type BotOwnerRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'botOwner'> & {
+  parentWorktreeId?: string | null
+  lineage?: { origin?: string } | null
+}
 
 export type BotOwnerWorkspaceInput = {
   workspaceId: string
   executionHostId?: ExecutionHostId
   botOwner?: WorkspaceBotOwner
-  automationProvenance?: Pick<AutomationWorkspaceProvenance, 'automationId'>
   instanceId?: string
   parentWorktreeId?: string | null
   lineageOrigin?: string
 }
 
-/** One host-side resolver: record stamp, else automation's bot, else legacy parent-chain walk. */
+/** One host-side resolver: live record stamp, else direct home, else legacy parent-chain walk. */
 export function botOwnerOf(
   store: BotWorkspacePlaceStore | null | undefined,
   workspace: BotOwnerWorkspaceInput,
@@ -81,16 +74,30 @@ export function botOwnerOf(
     ownInstallationId?: string
     readExtraHomeFolderIds?: () => readonly string[]
     rowsByWorktreeId?: ReadonlyMap<string, BotOwnerRow>
-    automationsById?: ReadonlyMap<string, Pick<Automation, 'id' | 'bot'>>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
   if (!store || store.getSettings?.()?.botsEnabled === false) {
     return null
   }
+  const ownInstallationId =
+    options.ownInstallationId ?? knownHostInstallationId(getCanonicalUserDataPath())
   const executionHostId = workspace.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const bots = store.getBots?.() ?? []
   const botByHome = new Map<string, Pick<Bot, 'folderWorkspaceId'> & { id?: string }>()
-  for (const bot of store.getBots?.() ?? []) {
+  for (const bot of bots) {
     botByHome.set(folderWorkspaceKey(bot.folderWorkspaceId), bot)
+  }
+  const liveBotIds = store.getBots ? new Set(bots.flatMap((bot) => (bot.id ? [bot.id] : []))) : null
+  const isLiveStamp = (
+    candidate: WorkspaceBotOwner | undefined
+  ): candidate is WorkspaceBotOwner => {
+    if (!candidate) {
+      return false
+    }
+    if (ownInstallationId && candidate.installationId !== ownInstallationId) {
+      return true
+    }
+    return liveBotIds === null || liveBotIds.has(candidate.botId)
   }
   const extraHomes = new Set<string>(
     (options.readExtraHomeFolderIds?.() ?? []).map((id) => folderWorkspaceKey(id))
@@ -121,30 +128,9 @@ export function botOwnerOf(
           readMeta(scope.worktreeId)?.botOwner)
         : undefined
   }
-  const startRow =
-    startScope?.type === 'folder' ? undefined : options.rowsByWorktreeId?.get(startWorktreeId)
-  const startMeta = startScope?.type === 'folder' ? undefined : readMeta(startWorktreeId)
   const stamp = workspace.botOwner ?? stampOf(startKey)
-  if (stamp) {
+  if (isLiveStamp(stamp)) {
     return { kind: 'bot', ...stamp }
-  }
-  const automationId =
-    workspace.automationProvenance?.automationId ??
-    startRow?.automationProvenance?.automationId ??
-    startMeta?.automationProvenance?.automationId
-  const autoBotId = automationId
-    ? (
-        options.automationsById?.get(automationId) ??
-        store.listAutomations?.().find((auto) => auto.id === automationId)
-      )?.bot?.botId
-    : undefined
-  if (autoBotId) {
-    return {
-      kind: 'bot',
-      ...(options.ownInstallationId ? { installationId: options.ownInstallationId } : {}),
-      botId: autoBotId,
-      how: 'created'
-    }
   }
   const homeOwnerOf = (key: string): ResolvedWorkspaceBotOwner | null => {
     const bot = botByHome.get(key)
@@ -152,7 +138,7 @@ export function botOwnerOf(
       return bot.id
         ? {
             kind: 'bot',
-            ...(options.ownInstallationId ? { installationId: options.ownInstallationId } : {}),
+            ...(ownInstallationId ? { installationId: ownInstallationId } : {}),
             botId: bot.id
           }
         : { kind: 'home', folderWorkspaceId: bot.folderWorkspaceId }
@@ -272,7 +258,7 @@ export function botOwnerOf(
       return homeOwner
     }
     const curStamp = stampOf(current)
-    if (curStamp) {
+    if (isLiveStamp(curStamp)) {
       return { kind: 'bot', ...curStamp }
     }
     seen.add(current)

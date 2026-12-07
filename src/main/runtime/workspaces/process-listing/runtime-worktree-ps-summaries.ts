@@ -257,7 +257,7 @@ function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly Resolved
   }
 }
 
-/** The local bot home a workspace belongs to, resolved via `botOwnerOf` (stamp, automation, or chain). */
+/** The local bot home a workspace belongs to, resolved via `botOwnerOf` (stamp or chain). */
 export function botHomeLookup(
   store: RuntimeStore | null,
   worktrees: readonly BotLookupRow[],
@@ -268,10 +268,7 @@ export function botHomeLookup(
   )
   const opts = {
     ownInstallationId,
-    rowsByWorktreeId: new Map(worktrees.map((row) => [row.id, row])),
-    automationsById: store?.listAutomations
-      ? new Map(store.listAutomations().map((a) => [a.id, a]))
-      : undefined
+    rowsByWorktreeId: new Map(worktrees.map((row) => [row.id, row]))
   }
   return (key, worktree) => {
     const owner = botOwnerOf(

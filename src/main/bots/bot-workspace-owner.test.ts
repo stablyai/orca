@@ -1,5 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
+import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
@@ -30,6 +35,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { RpcMethod } from '../runtime/rpc/core'
 
 const INST_ALPHA = 'inst-alpha'
+const INST_BETA = 'inst-beta'
 const BOT_NOVA_ID = 'bot-nova'
 const BOT_ORION_ID = 'bot-orion'
 const HOME_NOVA = 'folder-home-nova'
@@ -117,7 +123,7 @@ function makeInMemoryStore(init?: {
   metas?: Record<string, WorktreeMeta>
   worktreeLineage?: Record<string, WorktreeLineage>
   workspaceLineage?: Record<WorkspaceKey, WorkspaceLineage>
-  automations?: { id: string; bot?: { botId: string } }[]
+  workspaceDir?: string
 }) {
   const bots = init?.bots ?? [
     makeTestBot({ id: BOT_NOVA_ID, name: 'Nova', folderWorkspaceId: HOME_NOVA }),
@@ -132,9 +138,15 @@ function makeInMemoryStore(init?: {
   const worktreeLineage: Record<string, WorktreeLineage> = { ...init?.worktreeLineage }
   const workspaceLineage: Record<WorkspaceKey, WorkspaceLineage> = { ...init?.workspaceLineage }
   const store = stub<RuntimeStore>({
-    getSettings: () => ({ botsEnabled: true }),
+    getSettings: () => ({
+      botsEnabled: true,
+      workspaceDir: init?.workspaceDir ?? '/tmp/orca-test-ws',
+      nestWorkspaces: false,
+      disabledTuiAgents: []
+    }),
     getRepos: () => [{ id: 'repo-demo', displayName: 'Demo', path: '/repos/demo' }],
     getProjectGroups: () => [{ id: 'pg-demo', name: 'Demo Group' }],
+    getProjectHostSetups: () => [],
     getBots: () => bots,
     getFolderWorkspace: (id: string) => folders.get(id),
     getFolderWorkspaces: () => [...folders.values()],
@@ -182,7 +194,9 @@ function makeInMemoryStore(init?: {
       return row
     },
     getAllCrossStoreWorkspaceLineage: () => ({}),
-    listAutomations: () => init?.automations ?? []
+    getActiveWslProjectMove: () => null,
+    getRetiredWorktreeNames: () => [],
+    addRetiredWorktreeName: () => {}
   })
   return { store, metas, folders, worktreeLineage, workspaceLineage }
 }
@@ -601,7 +615,88 @@ describe('durable workspace botOwner (step 1)', () => {
     ])
   })
 
-  it('legacy unstamped workspaces fall back to chain walk and automation bot resolves', () => {
+  it('pre-upgrade unstamped worker stamps new top-level workspaces and deleted-agent stamps are ignored', async () => {
+    const legacyWorkerId = 'repo-demo::/work/wt-legacy-worker'
+    const deadStampedId = 'repo-demo::/work/wt-dead-bot'
+    const remoteStampedId = 'repo-demo::/work/wt-remote-bot'
+    const deadStamp: WorkspaceBotOwner = {
+      installationId: INST_ALPHA,
+      botId: 'bot-deleted',
+      how: 'created'
+    }
+    const remoteStamp: WorkspaceBotOwner = {
+      installationId: INST_BETA,
+      botId: BOT_NOVA_ID,
+      how: 'created'
+    }
+    const { store } = makeInMemoryStore({
+      metas: {
+        [legacyWorkerId]: makeMeta(legacyWorkerId),
+        [deadStampedId]: makeMeta(deadStampedId, { botOwner: deadStamp }),
+        [remoteStampedId]: makeMeta(remoteStampedId, { botOwner: remoteStamp })
+      },
+      workspaceLineage: {
+        [`worktree:${legacyWorkerId}`]: {
+          childWorkspaceKey: `worktree:${legacyWorkerId}`,
+          childInstanceId: `${legacyWorkerId}#1`,
+          parentWorkspaceKey: `folder:${HOME_NOVA}`,
+          parentInstanceId: HOME_NOVA,
+          origin: 'orchestration',
+          capture: { source: 'orchestration-context', confidence: 'explicit' },
+          createdAt: 1
+        }
+      }
+    })
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async (selector) => ({
+        kind: 'worktree',
+        worktree: makeWorktreeRow(selector.startsWith('id:') ? selector.slice(3) : selector)
+      }),
+      showTerminal: async (handle) => ({
+        worktreeId: handle === 'term-legacy' ? legacyWorkerId : deadStampedId
+      }),
+      getSessionWorkspaceKey: async () => {
+        throw new Error('unused')
+      }
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+
+    // Pre-upgrade worker (no stamp, linked under Nova's home) stamps its new top-level workspace.
+    const topFromLegacy = await controller.resolveCreate({
+      noParent: true,
+      callerTerminalHandle: 'term-legacy'
+    })
+    expect(topFromLegacy.kind).toBe('none')
+    expect(topFromLegacy.botOwner).toEqual({
+      installationId: INST_ALPHA,
+      botId: BOT_NOVA_ID,
+      how: 'created'
+    })
+
+    // Deleted agent's stamp is ignored on read and never inherited onto new workspaces.
+    expect(
+      botOwnerOf(store, { workspaceId: deadStampedId }, { ownInstallationId: INST_ALPHA })
+    ).toBeNull()
+    expect(readHostBotWorkspacePlace(store, deadStampedId)).toBeNull()
+    const fromDead = await controller.resolveCreate({
+      noParent: true,
+      callerTerminalHandle: 'term-dead'
+    })
+    expect(fromDead.botOwner).toBeUndefined()
+
+    // A remote store's stamp remains live on a headless server with zero local bots.
+    const { store: headlessStore } = makeInMemoryStore({
+      bots: [],
+      folders: [],
+      metas: { [remoteStampedId]: makeMeta(remoteStampedId, { botOwner: remoteStamp }) }
+    })
+    expect(
+      botOwnerOf(headlessStore, { workspaceId: remoteStampedId }, { ownInstallationId: INST_ALPHA })
+    ).toEqual({ kind: 'bot', ...remoteStamp })
+
+    // Legacy unstamped workspace still hides via parent-chain walk.
     const homeNova = makeFolder(HOME_NOVA)
     const unstampedChild = makeWorktreeRow('repo-demo::/work/wt-old-server')
     const childrenByParent = new Map<string, readonly Worktree[]>([
@@ -612,33 +707,104 @@ describe('durable workspace botOwner (step 1)', () => {
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
     expect(hidden.has(getWorktreeHostIdentity(unstampedChild))).toBe(true)
+  })
 
-    const autoWorktreeId = 'repo-demo::/work/wt-auto'
-    const { store: autoStore } = makeInMemoryStore({
-      metas: {
-        [autoWorktreeId]: makeMeta(autoWorktreeId, {
-          automationProvenance: {
-            kind: 'created-by-automation',
-            automationId: 'auto-daily',
-            automationNameSnapshot: 'Daily',
-            automationRunId: 'run-1',
-            automationRunTitleSnapshot: 'Run 1',
-            createdAt: 1,
-            executionTargetType: 'local',
-            executionTargetId: 'local',
-            projectId: 'proj-1'
+  it('createManagedWorktree persists botOwner from lineage resolution on folder and git repos', async () => {
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'orca-bot-owner-create-'))
+    const repoPath = join(tmpRoot, 'repo')
+    const wsDir = join(tmpRoot, 'workspaces')
+    try {
+      execFileSync('git', ['init', '-b', 'main', repoPath], { stdio: 'ignore' })
+      execFileSync('git', ['-C', repoPath, 'config', 'user.email', 'test@example.com'])
+      execFileSync('git', ['-C', repoPath, 'config', 'user.name', 'Test'])
+      execFileSync('git', ['-C', repoPath, 'commit', '--allow-empty', '-m', 'init'], {
+        stdio: 'ignore'
+      })
+
+      const stamp: WorkspaceBotOwner = {
+        installationId: INST_ALPHA,
+        botId: BOT_NOVA_ID,
+        how: 'created'
+      }
+      const { store, metas } = makeInMemoryStore({ workspaceDir: wsDir })
+      const folderRepo = {
+        id: 'repo-folder',
+        kind: 'folder' as const,
+        displayName: 'Folder Project',
+        path: tmpRoot
+      }
+      const gitRepo = {
+        id: 'repo-git',
+        displayName: 'Git Project',
+        path: repoPath
+      }
+
+      const host = Object.assign(
+        stub<Record<string, unknown>>(
+          Object.create(OrcaRuntimeWithCreateManagedWorktree.prototype)
+        ),
+        {
+          authoritativeWindowId: null,
+          ptyController: null,
+          workspaceLifecycle: undefined,
+          requireStore: () => store,
+          resolveRepoSelector: async (sel: string) =>
+            sel === folderRepo.id ? folderRepo : gitRepo,
+          resolveLineageForWorktreeCreate: async () => ({ kind: 'none' as const, botOwner: stamp }),
+          recordCreatedWorktreeLineage: () => ({}),
+          notifyActivateWorktree: () => {},
+          invalidateResolvedWorktreeCache: () => {},
+          invalidateWorktreeScanCacheForRepo: () => {},
+          notifyWorktreesChanged: () => {},
+          emitWorktreeLifecycle: () => {},
+          getLocalGitExecutionOptionArgs: () => [undefined],
+          getHostedReviewExecutionOptions: () => undefined,
+          resolveRemoteTrackingBase: async () => null,
+          hasRemoteTrackingRef: async () => false,
+          getOrStartRemoteTrackingBaseRefresh: async () => ({ status: 'skipped' as const }),
+          fetchRemoteWithCache: async () => {},
+          localWorktreeTerminalPorts: () => ({
+            canSpawn: false,
+            spawn: async () => {
+              throw new Error('unused')
+            },
+            activate: () => {}
+          })
+        }
+      )
+
+      const createdFolder =
+        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
+          stub(host),
+          {
+            repoSelector: folderRepo.id,
+            name: 'worker-folder-ws',
+            setupDecision: 'skip',
+            activate: false,
+            runHooks: false,
+            lineage: { noParent: true }
           }
-        })
-      },
-      automations: [{ id: 'auto-daily', bot: { botId: BOT_NOVA_ID } }]
-    })
-    expect(
-      botOwnerOf(autoStore, { workspaceId: autoWorktreeId }, { ownInstallationId: INST_ALPHA })
-    ).toEqual({
-      kind: 'bot',
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+        )
+      expect(createdFolder.worktree.botOwner).toEqual(stamp)
+      expect(metas[createdFolder.worktree.id]?.botOwner).toEqual(stamp)
+
+      const createdGit =
+        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
+          stub(host),
+          {
+            repoSelector: gitRepo.id,
+            name: 'worker-git-ws',
+            baseBranch: 'main',
+            setupDecision: 'skip',
+            activate: false,
+            runHooks: false,
+            lineage: { noParent: true }
+          }
+        )
+      expect(createdGit.worktree.botOwner).toEqual(stamp)
+      expect(metas[createdGit.worktree.id]?.botOwner).toEqual(stamp)
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true })
+    }
   })
 })
