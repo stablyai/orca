@@ -70,9 +70,12 @@ function whereWords(where: WebhookWhere, t: Translate, intlLocale: string): stri
     case 'in':
       return t('bots.webhooks.where.is', 'is {{values}}', { values })
     case '!=':
+    case '!in':
       return t('bots.webhooks.where.isNot', 'isn’t {{values}}', { values })
     case 'contains':
       return t('bots.webhooks.where.contains', 'contains {{values}}', { values })
+    case '!contains':
+      return t('bots.webhooks.where.notContains', 'doesn’t contain {{values}}', { values })
     case 'exists':
       return t('bots.webhooks.where.exists', 'is present')
     case '!exists':

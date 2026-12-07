@@ -17,8 +17,17 @@ export const WEBHOOK_FILTER_LIMITS = {
 // recurses, so a deep body within the byte cap could exhaust the stack.
 export const WEBHOOK_BODY_LIMITS = { maxDepth: 128, maxNodes: 100_000 } as const
 
-/** `in` takes up to maxValues values; `=`, `!=` and `contains` one; `exists` and `!exists` none. */
-export const WEBHOOK_WHERE_OPS = ['=', '!=', 'in', 'contains', 'exists', '!exists'] as const
+/** `in` and `!in` take up to maxValues values; `=`, `!=`, `contains` and `!contains` one; `exists` and `!exists` none. */
+export const WEBHOOK_WHERE_OPS = [
+  '=',
+  '!=',
+  'in',
+  '!in',
+  'contains',
+  '!contains',
+  'exists',
+  '!exists'
+] as const
 export type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
 
 /** One clause, `path op values`. Clauses are ANDed; there is no OR. */
@@ -44,19 +53,26 @@ export type WebhookFilters = {
  */
 export type WebhookCallView = { headers: Readonly<Record<string, string>>; body: unknown }
 
-type Step = string | number
+const ANY_INDEX = Symbol('any')
+type Step = string | number | typeof ANY_INDEX
 
-const SEGMENT = /^([^.[\]\s]+)((?:\[\d{1,6}\])*)$/
+const SEGMENT = /^([^.[\]\s]+)((?:\[(?:\d{1,6})?\])*)$/
+// Cap wildcards per path so nested array expansion stays bounded.
+const MAX_PATH_WILDCARDS = 4
 // Refused when a rule is saved, so no path reaches into what an object inherits.
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
 const ROOTS = new Set(['body', 'headers'])
 
-// "body.data.items[0].id": dot-separated keys, [n] for an array item. Keys holding a dot can't be named.
-function pathSteps(path: string): Step[] | null {
+// "body.data.items[0].id": dot-separated keys, [n] for an array item, [] for any element when allowed.
+function pathSteps(
+  path: string,
+  { allowWildcard = false }: { allowWildcard?: boolean } = {}
+): Step[] | null {
   if (path.length === 0 || path.length > WEBHOOK_FILTER_LIMITS.maxPathLength) {
     return null
   }
   const steps: Step[] = []
+  let wildcards = 0
   for (const part of path.split('.')) {
     const match = SEGMENT.exec(part)
     const key = match?.[1]
@@ -65,28 +81,108 @@ function pathSteps(path: string): Step[] | null {
     }
     // Header names match in any case, as in HTTP.
     steps.push(steps.length === 1 && steps[0] === 'headers' ? key.toLowerCase() : key)
-    for (const [, index] of match?.[2]?.matchAll(/\[(\d+)\]/g) ?? []) {
-      steps.push(Number(index))
+    for (const [, index] of match?.[2]?.matchAll(/\[(\d*)\]/g) ?? []) {
+      if (index === '') {
+        if (!allowWildcard || ++wildcards > MAX_PATH_WILDCARDS) {
+          return null
+        }
+        steps.push(ANY_INDEX)
+      } else {
+        steps.push(Number(index))
+      }
     }
   }
   return typeof steps[0] === 'string' && ROOTS.has(steps[0]) ? steps : null
 }
 
-function valueAt(call: WebhookCallView, path: string): unknown {
-  const steps = pathSteps(path)
-  let value: unknown = steps ? call : undefined
-  for (const step of steps ?? []) {
+function stepFrom(call: WebhookCallView, steps: readonly Step[]): unknown {
+  let value: unknown = call
+  for (const step of steps) {
     if (typeof step === 'number') {
       value = Array.isArray(value) ? value[step] : undefined
-    } else {
+    } else if (typeof step === 'string') {
       // Own properties only.
       value =
         typeof value === 'object' && value !== null && !Array.isArray(value)
           ? Object.getOwnPropertyDescriptor(value, step)?.value
           : undefined
+    } else {
+      return undefined
     }
   }
   return value
+}
+
+function valueAt(call: WebhookCallView, path: string): unknown {
+  const steps = pathSteps(path)
+  return steps ? stepFrom(call, steps) : undefined
+}
+
+function valuesAt(call: WebhookCallView, path: string): { present: boolean; items: unknown[] } {
+  const steps = pathSteps(path, { allowWildcard: true })
+  if (!steps) {
+    return { present: false, items: [] }
+  }
+  if (!steps.includes(ANY_INDEX)) {
+    const value = stepFrom(call, steps)
+    const present = value !== undefined && value !== null
+    return { present, items: present ? (Array.isArray(value) ? value : [value]) : [] }
+  }
+  const { maxNodes } = WEBHOOK_BODY_LIMITS
+  let current: unknown[] = [call]
+  for (const step of steps) {
+    const next: unknown[] = []
+    for (const value of current) {
+      if (step === ANY_INDEX) {
+        if (!Array.isArray(value)) {
+          continue
+        }
+        for (const item of value) {
+          if (next.length >= maxNodes) {
+            break
+          }
+          next.push(item)
+        }
+        if (next.length >= maxNodes) {
+          break
+        }
+      } else if (typeof step === 'number') {
+        if (Array.isArray(value) && step < value.length) {
+          next.push(value[step])
+        }
+      } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, step)
+        if (descriptor !== undefined) {
+          next.push(descriptor.value)
+        }
+      }
+    }
+    current = next
+    if (current.length === 0) {
+      break
+    }
+  }
+  const collected: unknown[] = []
+  for (const value of current) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (collected.length >= maxNodes) {
+          break
+        }
+        collected.push(item)
+      }
+      if (collected.length >= maxNodes) {
+        break
+      }
+    } else {
+      if (collected.length >= maxNodes) {
+        break
+      }
+      collected.push(value)
+    }
+  }
+  const present = collected.some((item) => item !== undefined && item !== null)
+  return { present, items: present ? collected : [] }
 }
 
 // Past 2^53 a JSON number may have lost digits, so two different ids could read as one.
@@ -113,13 +209,14 @@ function equalsValue(item: unknown, expected: string): boolean {
 const containsText = (text: string | null, needle: string) =>
   text !== null && text.toLowerCase().includes(needle.toLowerCase())
 
-// Missing and null match only != and !exists. An array matches when any of its items does.
+// Missing and null match only !=, !in, !contains and !exists. An array matches when any of its items does.
 function whereMatches({ path, op, values = [] }: WebhookWhere, call: WebhookCallView): boolean {
-  const value = valueAt(call, path)
-  const present = value !== undefined && value !== null
-  const items: unknown[] = Array.isArray(value) ? value : [value]
+  const { present, items } = valuesAt(call, path)
   const equal = () =>
     present && values.some((expected) => items.some((item) => equalsValue(item, expected)))
+  const hasContains = () =>
+    present &&
+    values.some((needle) => items.some((item) => containsText(scalarText(item), needle)))
   switch (op) {
     case 'exists':
       return present
@@ -129,12 +226,12 @@ function whereMatches({ path, op, values = [] }: WebhookWhere, call: WebhookCall
     case 'in':
       return equal()
     case '!=':
+    case '!in':
       return !equal()
     case 'contains':
-      return (
-        present &&
-        values.some((needle) => items.some((item) => containsText(scalarText(item), needle)))
-      )
+      return hasContains()
+    case '!contains':
+      return !hasContains()
   }
 }
 
@@ -218,7 +315,7 @@ export function webhookPicks(
 
 function arityProblem({ path, op, values = [] }: WebhookWhere): string | null {
   const [least, most, words] =
-    op === 'in'
+    op === 'in' || op === '!in'
       ? [1, WEBHOOK_FILTER_LIMITS.maxValues, `1 to ${WEBHOOK_FILTER_LIMITS.maxValues} values`]
       : op === 'exists' || op === '!exists'
         ? [0, 0, 'no value']
@@ -236,14 +333,19 @@ export function webhookFiltersProblem(filters: WebhookFilters): string | null {
   if (where.length > maxWhere || pick.length > maxPick) {
     return `A webhook takes at most ${maxWhere} where= clauses and ${maxPick} pick= paths.`
   }
-  const paths = [
-    ...where.map(({ path }) => path),
+  const badWherePath = where
+    .map(({ path }) => path)
+    .find((path) => !pathSteps(path, { allowWildcard: true }))
+  if (badWherePath !== undefined) {
+    return `"${badWherePath}" isn't a path. Start at body or headers, join keys with dots and write array items as [0] or [] (at most ${MAX_PATH_WILDCARDS} []); __proto__, prototype and constructor can't be named.`
+  }
+  const singlePaths = [
     ...pick,
     ...(filters.subjectFrom === undefined ? [] : [filters.subjectFrom])
   ]
-  const badPath = paths.find((path) => !pathSteps(path))
-  if (badPath !== undefined) {
-    return `"${badPath}" isn't a path. Start at body or headers, join keys with dots and write array items as [0]; __proto__, prototype and constructor can't be named.`
+  const badSinglePath = singlePaths.find((path) => !pathSteps(path))
+  if (badSinglePath !== undefined) {
+    return `"${badSinglePath}" isn't a path for pick= or subject-from=. Start at body or headers, join keys with dots and write concrete array indices like [0] (without []); __proto__, prototype and constructor can't be named.`
   }
   const arity = where.map(arityProblem).find((problem) => problem !== null)
   if (arity) {

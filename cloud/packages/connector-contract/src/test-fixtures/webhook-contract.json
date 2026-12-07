@@ -34,7 +34,7 @@
       "maxSubjectLength": 256,
       "maxRuleBytes": 2560
     },
-    "WEBHOOK_WHERE_OPS": ["=", "!=", "in", "contains", "exists", "!exists"]
+    "WEBHOOK_WHERE_OPS": ["=", "!=", "in", "!in", "contains", "!contains", "exists", "!exists"]
   },
   "names": [
     {
