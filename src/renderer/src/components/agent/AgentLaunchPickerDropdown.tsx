@@ -345,19 +345,18 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
-  const defaultsChoice = browsing
-    ? agentDefaultsChoice(entry, t, () => {
-        const draft = browsedEdit ? setup.getDraft() : undefined
-        if (draft) {
-          // The pane's edits on the agent's own model: no model is named or saved.
-          const { model: _model, ...choices } = draft.choices
-          commit(true, entry.defaultSurface, { ...draft, choices })
-        } else {
-          onPick(entry.agent)
-          onClose()
-        }
-      })
-    : undefined
+  const defaultsChoice = browsing ? agentDefaultsChoice(entry, t) : undefined
+  const pickDefaults = () => {
+    const draft = browsedEdit ? setup.getDraft() : undefined
+    if (draft) {
+      // The pane's edits on the agent's own model: no model is named or saved.
+      const { model: _model, ...picks } = draft.choices
+      commit(true, entry.defaultSurface, { ...draft, choices: picks })
+    } else {
+      onPick(entry.agent)
+      onClose()
+    }
+  }
   return (
     <AgentLaunchSetupPanel
       entry={entry}
@@ -377,7 +376,9 @@ function AgentLaunchPickerPane({
         current: agent ? { agent, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
-        choices: defaultsChoice ? [defaultsChoice, ...(choices ?? [])] : choices,
+        choices: defaultsChoice
+          ? [{ ...defaultsChoice, onSelect: pickDefaults }, ...(choices ?? [])]
+          : choices,
         searchChoices: [...(leadingChoices ?? []), ...(blankTerminal ? [blankTerminal] : [])],
         onMatches: variant === 'switcher' ? onSearchMatches : undefined
       }}

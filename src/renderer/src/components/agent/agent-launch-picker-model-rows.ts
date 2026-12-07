@@ -14,17 +14,16 @@ export function agentPickerLacksModelRows(entry: AgentPickerEntry): boolean {
   )
 }
 
-/** For a browsed agent with no model row, a row whose pick is the agent on its defaults. */
+/** For a browsed agent with no model row, a row whose pick is the agent on its defaults; the pane
+ *  adds the pick itself. */
 export function agentDefaultsChoice(
   entry: AgentPickerEntry,
-  t: Translate,
-  onSelect: () => void
-): AgentPickerChoice | undefined {
+  t: Translate
+): Omit<AgentPickerChoice, 'onSelect'> | undefined {
   return agentPickerLacksModelRows(entry)
     ? {
         id: 'agent-defaults',
-        label: t('agentPicker.useAgentDefaults', 'Use {{agent}} defaults', { agent: entry.label }),
-        onSelect
+        label: t('agentPicker.useAgentDefaults', 'Use {{agent}} defaults', { agent: entry.label })
       }
     : undefined
 }
