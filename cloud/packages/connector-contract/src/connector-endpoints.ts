@@ -79,6 +79,7 @@ export const CONNECTOR_ERROR_CODES = [
   'discord_not_allowed',
   // Active Discord server installs reached the configured cap.
   'discord_capacity_reached',
+  // Discord API could not be reached or returned a transient failure.
   'discord_unavailable',
   // Account is not connected to the named server.
   'not_connected',

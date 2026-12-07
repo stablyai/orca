@@ -12,7 +12,7 @@ describe('mirrored connector constants', () => {
     }
   })
 
-  it('skips newer cloud link sources on older desktops', () => {
+  it('skips unknown future link sources on older desktops', () => {
     const parsed = ConnectorLinksResponseSchema.parse({
       links: [
         {
@@ -24,8 +24,8 @@ describe('mirrored connector constants', () => {
           linkedAt: 1_800_000_000_000
         },
         {
-          source: 'discord',
-          workspaceId: 'discord.com',
+          source: 'future_chat',
+          workspaceId: 'future.example',
           workspaceName: '',
           userId: '200000000000000002',
           name: 'Example User',

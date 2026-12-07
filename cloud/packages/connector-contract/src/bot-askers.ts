@@ -9,7 +9,8 @@ export type BotAskers = {
 }
 
 /** linkedAccountIds: the Orca accounts linked to userId, any of which may carry a share.
- *  extraMemberIds: additional group/role member entries the caller holds (e.g. `&<roleId>`). */
+ *  extraMemberIds: namespaced group/role entries the caller holds (e.g. `&<roleId>`); callers
+ *  must not pass bare user ids because entries are matched directly against `bot.members`. */
 export function canAskBot(
   bot: BotAskers,
   userId: string,
