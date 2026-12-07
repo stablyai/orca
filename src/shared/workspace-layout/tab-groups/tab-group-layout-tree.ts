@@ -131,7 +131,7 @@ export function collapseGroupLayout(
   }
 }
 
-/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry. Focus moves only when the active group is the closed one or unset. */
+/** collapseGroupLayout's values for its one worktree: a null layout deletes the entry; an active group other than the closed one keeps focus. */
 export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
