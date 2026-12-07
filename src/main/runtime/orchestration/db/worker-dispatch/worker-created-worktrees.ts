@@ -9,9 +9,9 @@ import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 
 export type WorkerCreatedWorktree = {
-  /** When the newest creating worker's terminal started; a workspace made later at that path is not the worker's. */
+  /** When the newest creating worker (or its terminal) started; a workspace made later at that path is not the worker's. */
   workerStartedAt: number
-  /** Every dispatch that used the workspace has released its terminal or settled without one. */
+  /** Every dispatch that used the workspace has released its terminal or been released without one. */
   released: boolean
 }
 
@@ -19,6 +19,8 @@ type WorkerWorktreeUseRow = {
   dispatch_id: string
   worktree_id: string
   state: WorkerDispatchState
+  stage: string
+  created_at: string
   effects: string
   terminal_handle: string | null
 }
@@ -57,18 +59,38 @@ export function listWorkerCreatedWorktrees(
     return new Map()
   }
   const terminals = readWorkerTerminals(db, scopedWorktreeIds, rows)
-  const uses = new Map<string, { startedAt: number | null; held: boolean }>()
+  const uses = new Map<
+    string,
+    { startedAt: number | null; held: boolean; releasedWithoutTerminal: boolean }
+  >()
   for (const row of rows) {
-    const use = uses.get(row.worktree_id) ?? { startedAt: null, held: false }
-    const startedAt = terminals.startedAtByOrigin.get(row.dispatch_id)
+    const use = uses.get(row.worktree_id) ?? {
+      startedAt: null,
+      held: false,
+      releasedWithoutTerminal: false
+    }
+    const ownsTerminal = terminals.owners.has(row.dispatch_id)
+    const startedAt =
+      terminals.startedAtByOrigin.get(row.dispatch_id) ??
+      (!terminals.origins.has(row.dispatch_id)
+        ? (dispatchCompletionEpoch(row.created_at) ?? undefined)
+        : undefined)
     if (startedAt !== undefined && workerEffectsCreatedWorktree(row.effects, row.worktree_id)) {
       use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
     }
-    // A terminal row speaks for its owner; a dispatch whose terminal moved on, or never existed, holds nothing once settled.
-    use.held ||=
-      !terminals.owners.has(row.dispatch_id) &&
-      ((row.terminal_handle !== null && !terminals.handedOff.has(row.dispatch_id)) ||
-        !WORKER_SETTLED_STATES.includes(row.state))
+    if (!ownsTerminal) {
+      const handedOff = terminals.handedOff.has(row.dispatch_id)
+      const releasedTerminalLess =
+        row.stage === 'released' &&
+        row.terminal_handle === null &&
+        WORKER_SETTLED_STATES.includes(row.state)
+      if (releasedTerminalLess) {
+        use.releasedWithoutTerminal = true
+      }
+      // A terminal row speaks for its owner; a handed-off dispatch is spoken for by its successor.
+      // Without a terminal row, a dispatch holds the workspace until it is settled and released.
+      use.held ||= !handedOff && !releasedTerminalLess
+    }
     uses.set(row.worktree_id, use)
   }
   const created = new Map<string, WorkerCreatedWorktree>()
@@ -78,7 +100,7 @@ export function listWorkerCreatedWorktrees(
         workerStartedAt: use.startedAt,
         released:
           !use.held &&
-          terminals.releasedWorktreeIds.has(worktreeId) &&
+          (terminals.releasedWorktreeIds.has(worktreeId) || use.releasedWithoutTerminal) &&
           !terminals.heldWorktreeIds.has(worktreeId)
       })
     }
@@ -94,12 +116,14 @@ function readWorkerWorktreeUseRows(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
     return db.db
       .prepare(
-        `SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
-                ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
-           FROM worker_dispatches
+        `SELECT w.dispatch_id, w.state, w.stage, w.created_at, w.effects,
+                w.agent_terminal_handle AS terminal_handle,
+                (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
+           FROM worker_dispatches AS w
           WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
          UNION ALL
-         SELECT dispatch_id, state, effects, terminal_handle, worktree_id
+         SELECT dispatch_id, state, stage, created_at, effects, terminal_handle, worktree_id
            FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
       )
       .all() as WorkerWorktreeUseRow[]
@@ -108,13 +132,15 @@ function readWorkerWorktreeUseRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
   return db.db
     .prepare(
-      `SELECT w.dispatch_id, w.state, w.effects, w.agent_terminal_handle AS terminal_handle,
+      `SELECT w.dispatch_id, w.state, w.stage, w.created_at, w.effects,
+              w.agent_terminal_handle AS terminal_handle,
               (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
          FROM json_each(?) AS target
          CROSS JOIN worker_dispatches AS w
            ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
+        WHERE NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)
        UNION ALL
-       SELECT r.dispatch_id, r.state, r.effects, r.terminal_handle, r.worktree_id
+       SELECT r.dispatch_id, r.state, r.stage, r.created_at, r.effects, r.terminal_handle, r.worktree_id
          FROM json_each(?) AS target
          CROSS JOIN remote_dispatch_attachments AS r
            ON r.worktree_id = target.value`
@@ -183,6 +209,7 @@ function readWorkerTerminals(
   scopedWorktreeIds: readonly string[] | null,
   useRows: readonly WorkerWorktreeUseRow[]
 ): {
+  origins: Set<string>
   startedAtByOrigin: Map<string, number>
   owners: Set<string>
   handedOff: Set<string>
@@ -191,6 +218,7 @@ function readWorkerTerminals(
 } {
   const rows = readWorkerTerminalRows(db, scopedWorktreeIds, useRows)
   const terminals = {
+    origins: new Set<string>(),
     startedAtByOrigin: new Map<string, number>(),
     owners: new Set<string>(),
     handedOff: new Set<string>(),
@@ -198,6 +226,7 @@ function readWorkerTerminals(
     heldWorktreeIds: new Set<string>()
   }
   for (const row of rows) {
+    terminals.origins.add(row.origin_dispatch_id)
     const startedAt = dispatchCompletionEpoch(row.created_at)
     // An SSH worker's workspace can share its id with one on this machine; only this machine's workers count.
     const hostScope = readWorkerTerminalHostScope(row.host_scope).kind

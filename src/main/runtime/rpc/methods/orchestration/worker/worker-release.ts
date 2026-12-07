@@ -52,7 +52,20 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
         })
       }
       const requested = db.requestWorkerTerminalRelease(params.dispatch)
+      if (requested.disposition === 'released') {
+        await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        return {
+          dispatchId: params.dispatch,
+          state: 'released',
+          processAction: 'none',
+          archive: null
+        }
+      }
       if (requested.disposition === 'already_released') {
+        if (!requested.resource) {
+          await closeWorkerBoundTerminals(runtime, db, params.dispatch)
+        }
         return {
           dispatchId: params.dispatch,
           state: 'already_released',
