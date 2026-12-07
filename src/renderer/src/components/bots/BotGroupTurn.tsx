@@ -211,18 +211,24 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [slots]
   )
   useLayoutEffect(() => {
+    if (!revealReplyId || subagentOpen || expanded) {
+      return
+    }
+    const syntheticId = `${turn.operationId}:answer`
+    const targetId = messages.some((message) => message.id === revealReplyId)
+      ? revealReplyId
+      : messages.some((message) => message.id === syntheticId)
+        ? syntheticId
+        : undefined
     if (
-      revealReplyId &&
-      !subagentOpen &&
-      !expanded &&
-      messages.some((message) => message.id === revealReplyId) &&
+      targetId &&
       !slots.some(
-        (slot) => slot.kind === 'message' && slot.message.id === revealReplyId && slot.drawsMessage
+        (slot) => slot.kind === 'message' && slot.message.id === targetId && slot.drawsMessage
       )
     ) {
       setExpanded(true)
     }
-  }, [revealReplyId, subagentOpen, expanded, messages, slots])
+  }, [revealReplyId, subagentOpen, expanded, messages, slots, turn.operationId])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,

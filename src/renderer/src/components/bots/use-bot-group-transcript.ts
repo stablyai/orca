@@ -25,6 +25,7 @@ export function useBotGroupTranscript(
   const [readForReveal, setReadForReveal] = useState<BotGroupReplyReveal | null>(null)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const readLatest = useRef<((forReveal: BotGroupReplyReveal | null) => void) | null>(null)
+  const pendingReveal = useRef<BotGroupReplyReveal | null>(null)
   const groupId = group?.id
   const hostId = group?.hostId
   const sameRoom = data?.group.id === groupId && data?.group.hostId === hostId
@@ -41,6 +42,9 @@ export function useBotGroupTranscript(
     earlier.current = earlierBotGroupPage(readRoom, apply, setError, () => !closed)
     let request = 0
     const read = (forReveal: BotGroupReplyReveal | null) => {
+      if (forReveal) {
+        pendingReveal.current = forReveal
+      }
       const current = ++request
       void readBotGroupTranscript(
         readRoom,
@@ -52,16 +56,20 @@ export function useBotGroupTranscript(
           if (!closed && request === current) {
             apply({ kind: 'recent', page })
             setError(null)
-            if (forReveal) {
-              setReadForReveal(forReveal)
+            if (pendingReveal.current) {
+              const acknowledged = pendingReveal.current
+              pendingReveal.current = null
+              setReadForReveal(acknowledged)
             }
           }
         })
         .catch((error: unknown) => {
-          if (!closed) {
+          if (!closed && request === current) {
             setError(String(error))
-            if (forReveal) {
-              setReadForReveal(forReveal)
+            if (pendingReveal.current) {
+              const acknowledged = pendingReveal.current
+              pendingReveal.current = null
+              setReadForReveal(acknowledged)
             }
           }
         })

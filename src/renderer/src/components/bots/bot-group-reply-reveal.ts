@@ -222,11 +222,19 @@ export function useBotGroupReplyJump(
     if (targetTurn) {
       openNativeChatSubagent(`bot-group-turn:${targetTurn.operationId}`, null)
       const frame = requestAnimationFrame(() => {
-        const row = replyId
-          ? follow.contentRef.current?.querySelector<HTMLElement>(
-              `[data-group-turn="${escapeAttribute(targetTurn.operationId)}"] [data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
-            )
-          : null
+        const turnSelector = `[data-group-turn="${escapeAttribute(targetTurn.operationId)}"]`
+        const syntheticReplyId = `${targetTurn.operationId}:answer`
+        const row =
+          (replyId
+            ? follow.contentRef.current?.querySelector<HTMLElement>(
+                `${turnSelector} [data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
+              )
+            : null) ??
+          (targetTurn.answer || targetTurn.reply
+            ? follow.contentRef.current?.querySelector<HTMLElement>(
+                `${turnSelector} [data-native-chat-assistant-message-id="${escapeAttribute(syntheticReplyId)}"]`
+              )
+            : null)
         if (row) {
           follow.revealRow(row)
           flashRevealedRow(row)

@@ -11,6 +11,7 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
+import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
@@ -136,6 +137,21 @@ export async function openBotGroupRoom(
       drawHere: () => (current?.() === false || signal?.aborted ? '' : drawHere(tabId))
     })
     if (sent) {
+      const shown = await waitForPromiseWithSignal(
+        new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve)),
+        signal
+      ).catch(() => null)
+      if (current?.() === false || signal?.aborted) {
+        return false
+      }
+      if (!shown) {
+        throw new BotGroupRoomUnavailableError(
+          translate('bots.groups.openUnavailable', 'Could not open “{{name}}”.', {
+            name: group.name
+          }),
+          false
+        )
+      }
       return true
     }
   }
