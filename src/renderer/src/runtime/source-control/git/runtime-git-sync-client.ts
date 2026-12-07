@@ -204,6 +204,9 @@ export async function rebaseRuntimeGitFromBase(
   )
 }
 
+// Pre-push hooks and uploads run before the host answers, and it sets no push deadline; an unset or non-finite timeout is refused or falls back to 15s.
+const PUSH_RPC_TIMEOUT_MS = 10 * 60_000
+
 export async function pushRuntimeGit(
   context: RuntimeGitContext,
   args: { publish?: boolean; pushTarget?: GitPushTarget; forceWithLease?: boolean } = {}
@@ -229,7 +232,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: PUSH_RPC_TIMEOUT_MS }
   )
 }
 
