@@ -176,7 +176,7 @@ function withSyncedGlobalSurface(before: AppState, patch: Partial<AppState>): Pa
   }
   const after: AppState = { ...before, ...patch }
   const worktreeId = after.activeWorktreeId
-  if (!worktreeId || !ownsGlobalSelection(after, worktreeId)) {
+  if (!worktreeId) {
     return patch
   }
   const prev = activeGroupTab(before, worktreeId)
