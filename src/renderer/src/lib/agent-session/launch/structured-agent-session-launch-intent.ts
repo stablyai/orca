@@ -42,11 +42,13 @@ export type StructuredAgentSessionLaunchIntent = {
   forkRequiresInheritedOriginal?: boolean
   sendSkillsSupport?: boolean
   createMessageSupport?: boolean
+  workspaceCreationIdSupport?: boolean
   createPrepared?: true
   prepareCreate?: (hostTakesExplicitOptions: boolean) => void
   beforeCreate?: () => boolean
   createAfter?: Promise<StructuredAgentSessionCreateGate>
   surfaceAddress?: StructuredLaunchSurfaceAddress
+  workspaceCreationId?: string
   /** The saved selection create seeds, read when the intent is built. */
   explicitLaunchOptions?: Readonly<Record<string, string>>
   seedOptions?: Readonly<Record<string, string>>
@@ -184,7 +186,8 @@ export function retryStructuredAgentSessionLaunchIntent(
       intent.params.tabId
     ),
     forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
-    explicitLaunchOptions: intent.explicitLaunchOptions
+    explicitLaunchOptions: intent.explicitLaunchOptions,
+    workspaceCreationId: intent.workspaceCreationId
   }
 }
 

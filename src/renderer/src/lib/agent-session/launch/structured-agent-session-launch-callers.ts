@@ -40,6 +40,8 @@ export type StructuredAgentLaunchOptions = StructuredLaunchPromptOptions & {
   /** The create waits for this (a source that must stop before the chat writes). */
   createAfter?: Promise<StructuredAgentSessionCreateGate>
   surfaceAddress?: StructuredLaunchSurfaceAddress
+  /** Pairs the initial chat with the workspace creation that reserved its Setup tab. */
+  workspaceCreationId?: string
 }
 
 export type StructuredLaunchCaller = {

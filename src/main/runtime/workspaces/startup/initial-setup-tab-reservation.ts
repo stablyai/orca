@@ -1,31 +1,19 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { WorkspaceCreatorProvenance } from '../../../../shared/worktree/types'
 
-export const INITIAL_SETUP_PAIRED_CREATE_TTL_MS = 30_000
-
-export type InitialSetupTabOwner =
-  | { kind: 'agent-launch' }
-  | {
-      kind: 'paired-create'
-      creatorDeviceId: string
-      agent: TuiAgent
-      createdAt: number
-    }
+export type InitialSetupTabOwner = {
+  promisedAgentChat?: boolean
+  creationId?: string
+  creatorDeviceId?: string
+}
 
 export type InitialSetupTabReservation =
   | { kind: 'agent-launch'; tabId: string; launchId: string }
-  | {
-      kind: 'paired-create'
-      tabId: string
-      creatorDeviceId: string
-      agent: TuiAgent
-      createdAt: number
-    }
+  | { kind: 'workspace-creation'; tabId: string; creationId: string; creatorDeviceId: string }
 
 export type InitialSetupTabClaim = {
-  agent: StructuredAgentId
   initialSetupLaunchId?: string
+  workspaceCreationId?: string
   creatorDeviceId?: string
 }
 
@@ -55,29 +43,30 @@ export function resolveInitialSetupTabOwner(args: {
   request?: {
     activate?: boolean
     runHooks?: boolean
+    creationId?: string
     creatorProvenance?: WorkspaceCreatorProvenance
   }
   activate?: boolean
   runHooks?: boolean
+  creationId?: string
   creatorProvenance?: WorkspaceCreatorProvenance
 }): InitialSetupTabOwner | undefined {
-  if (args.promisedAgentChat === true) {
-    return { kind: 'agent-launch' }
-  }
   const activate = args.request?.activate ?? args.activate
   const runHooks = args.request?.runHooks ?? args.runHooks
+  const creationId = args.request?.creationId ?? args.creationId
   const creatorProvenance = args.request?.creatorProvenance ?? args.creatorProvenance
-  if (
-    args.createdWithAgent !== undefined &&
+  const pairedCreate =
+    (args.promisedAgentChat === true || args.createdWithAgent !== undefined) &&
     activate !== true &&
     runHooks !== true &&
-    creatorProvenance?.kind === 'paired-device'
-  ) {
+    creatorProvenance?.kind === 'paired-device' &&
+    creationId !== undefined
+      ? { creationId, creatorDeviceId: creatorProvenance.deviceId }
+      : undefined
+  if (args.promisedAgentChat === true || pairedCreate) {
     return {
-      kind: 'paired-create',
-      creatorDeviceId: creatorProvenance.deviceId,
-      agent: args.createdWithAgent,
-      createdAt: Date.now()
+      ...(args.promisedAgentChat === true ? { promisedAgentChat: true } : {}),
+      ...pairedCreate
     }
   }
   return undefined
@@ -86,8 +75,7 @@ export function resolveInitialSetupTabOwner(args: {
 /** Match an initial chat publication against the Setup tab reserved by the same workspace creation. */
 export function matchesInitialSetupTabReservation(
   reservation: InitialSetupTabReservation,
-  claim: InitialSetupTabClaim,
-  now = Date.now()
+  claim: InitialSetupTabClaim
 ): boolean {
   if (reservation.kind === 'agent-launch') {
     return (
@@ -96,9 +84,9 @@ export function matchesInitialSetupTabReservation(
     )
   }
   return (
+    claim.workspaceCreationId !== undefined &&
+    claim.workspaceCreationId === reservation.creationId &&
     claim.creatorDeviceId !== undefined &&
-    claim.creatorDeviceId === reservation.creatorDeviceId &&
-    claim.agent === reservation.agent &&
-    now - reservation.createdAt <= INITIAL_SETUP_PAIRED_CREATE_TTL_MS
+    claim.creatorDeviceId === reservation.creatorDeviceId
   )
 }

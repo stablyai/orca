@@ -1,5 +1,6 @@
 import { structuredAgentSessionSettledSends } from '../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import {
+  AGENT_SESSION_CREATE_WORKSPACE_CREATION_ID_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -175,6 +176,12 @@ export async function launchStructuredAgentSession(
         intent.target,
         AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
       )
+      if (intent.target.kind === 'environment' && intent.workspaceCreationId) {
+        intent.workspaceCreationIdSupport = await structuredAgentSessionHostSupports(
+          intent.target,
+          AGENT_SESSION_CREATE_WORKSPACE_CREATION_ID_RUNTIME_CAPABILITY
+        )
+      }
     } catch {
       // Unknown capability stays on the compatible create path.
     }
@@ -186,7 +193,15 @@ export async function launchStructuredAgentSession(
   }
   let result: AgentSessionMutationResult<AgentSessionAttachResult>
   // Typed so an async placement fails to compile: a tick here drops an eager joiner's create.
-  const params: StructuredAgentSessionCreateParams = withFrameDrawnChatTabPlacement(intent)
+  const placedParams: StructuredAgentSessionCreateParams = withFrameDrawnChatTabPlacement(intent)
+  const params: StructuredAgentSessionCreateParams =
+    intent.target.kind === 'environment' &&
+    intent.workspaceCreationId &&
+    intent.workspaceCreationIdSupport === true &&
+    !placedParams.resumeFrom &&
+    !placedParams.forkFrom
+      ? { ...placedParams, workspaceCreationId: intent.workspaceCreationId }
+      : placedParams
   // Nothing is created for a chat closed while its host was asked, or whose source retired.
   if (isCancelled() || intent.beforeCreate?.() === false) {
     abandonStructuredAgentSessionLaunchIntent(intent)

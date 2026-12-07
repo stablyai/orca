@@ -136,21 +136,24 @@ export async function submitFolderWorkspaceCreate({
   // Argv prefill embeds the draft in launchCommand, so draftPrompt alone cannot detect it.
   const launchDraftPrompt =
     quickAgent && linkedWorkItem ? resolveFolderWorkspaceLaunchDraft(linkedWorkItem, note) : null
-  const launchRequest = quickAgent
-    ? {
-        requestId: createBrowserUuid(),
-        agent: quickAgent,
-        ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
-        ...(chatSessionOptions !== undefined ? { chatLaunchOptions: chatSessionOptions } : {}),
-        workspace: {
-          kind: 'folder' as const,
-          runtimeEnvironmentId,
-          executionHostId: getRepoExecutionHostId(projectGroup)
-        },
-        prompt: launchDraftPrompt ?? note,
-        promptDelivery: launchDraftPrompt ? ('draft' as const) : ('auto-submit' as const)
-      }
-    : null
+  const creationId = quickAgent ? createBrowserUuid() : undefined
+  const launchRequest =
+    quickAgent && creationId
+      ? {
+          requestId: creationId,
+          workspaceCreationId: creationId,
+          agent: quickAgent,
+          ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
+          ...(chatSessionOptions !== undefined ? { chatLaunchOptions: chatSessionOptions } : {}),
+          workspace: {
+            kind: 'folder' as const,
+            runtimeEnvironmentId,
+            executionHostId: getRepoExecutionHostId(projectGroup)
+          },
+          prompt: launchDraftPrompt ?? note,
+          promptDelivery: launchDraftPrompt ? ('draft' as const) : ('auto-submit' as const)
+        }
+      : null
   // Creation retains its chosen route, but admission after materialization may fall back.
   const plan = launchRequest
     ? launchChoice
@@ -190,6 +193,7 @@ export async function submitFolderWorkspaceCreate({
   const result = await createFolderWorkspace({
     ...(setupSupported ? setupApproval : {}),
     ...(setupSupported && structuredLaunch ? { agentLaunchMode: 'structured' as const } : {}),
+    ...(structuredLaunch && creationId ? { creationId } : {}),
     ...(hostStartsTerminal
       ? {
           ...buildFolderWorkspaceHostStartupPayload({

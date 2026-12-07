@@ -39,6 +39,7 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import type { InitialSetupTabClaim } from '../../../../workspaces/startup/initial-setup-tab-reservation'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -187,7 +188,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   stampsActsFor?: true
   /** Whom a person's own create is by when not whose list it lands in (`chatAuthorOf`). */
   author?: ChatAuthor
-  initialSetupClaim?: { initialSetupLaunchId?: string; creatorDeviceId?: string }
+  initialSetupClaim?: InitialSetupTabClaim
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
@@ -289,7 +290,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   tabId?: string
-  initialSetupClaim?: { initialSetupLaunchId?: string; creatorDeviceId?: string }
+  initialSetupClaim?: InitialSetupTabClaim
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */

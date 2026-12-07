@@ -166,14 +166,20 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
     }
     let reservation: InitialSetupTabReservation
     const tabId = randomUUID()
-    if (owner.kind === 'agent-launch') {
-      const launch = readCreatedWorkspaceLaunch(this, worktreeId)
-      if (!launch) {
-        return undefined
-      }
+    const launch = owner.promisedAgentChat
+      ? readCreatedWorkspaceLaunch(this, worktreeId)
+      : undefined
+    if (launch) {
       reservation = { kind: 'agent-launch', tabId, launchId: launch.launchId }
+    } else if (owner.creationId && owner.creatorDeviceId) {
+      reservation = {
+        kind: 'workspace-creation',
+        tabId,
+        creationId: owner.creationId,
+        creatorDeviceId: owner.creatorDeviceId
+      }
     } else {
-      reservation = { ...owner, tabId }
+      return undefined
     }
     const leafId = randomUUID()
     this.initialSetupTabByWorktree.delete(worktreeId)

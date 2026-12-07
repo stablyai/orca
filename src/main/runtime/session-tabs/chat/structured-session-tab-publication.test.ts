@@ -6,10 +6,7 @@ import { partialRuntimeStore } from '../../construction/test-context/runtime-sto
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { beginCreatedWorkspaceLaunch } from '../../../agent-launch/agent-launch-created-workspace'
 import { provisionWorktreeTerminals } from '../../workspaces/startup/runtime-worktree-terminal-provisioning'
-import {
-  INITIAL_SETUP_PAIRED_CREATE_TTL_MS,
-  resolveInitialSetupTabOwner
-} from '../../workspaces/startup/initial-setup-tab-reservation'
+import { resolveInitialSetupTabOwner } from '../../workspaces/startup/initial-setup-tab-reservation'
 
 class ProvisioningTestRuntime extends OrcaRuntimeService {
   provisioningHost() {
@@ -300,7 +297,8 @@ describe('host-appended chat tab mark', () => {
     )
     expect(runtime.initialSetupTabByWorktree.has(wt2)).toBe(false)
 
-    // 2. paired-create 2-RPC owner: requires matching creatorDeviceId + agent within TTL, cleared once window lists the chat.
+    // 2. workspace-creation 2-RPC owner: same-device separate New Chat (no workspaceCreationId) cannot steal it;
+    // paired folder create (`promisedAgentChat: true` without live agent.launch) binds to creationId + creatorDeviceId.
     const wt3 = 'repo-1::/wt/app-3'
     await provisionWorktreeTerminals(provisioningHost, {
       worktreeSelector: `id:${wt3}`,
@@ -311,17 +309,11 @@ describe('host-appended chat tab mark', () => {
       callerProvidesSurface: true,
       initialSetupOwner: resolveInitialSetupTabOwner({
         createdWithAgent: 'claude',
+        creationId: 'create-3',
         creatorProvenance: { kind: 'paired-device', deviceId: 'dev-a' }
       }),
       setupCommandPlatform: 'posix'
     })
-    const expiredReservation = runtime.initialSetupTabByWorktree.get(wt3)
-    if (expiredReservation?.kind === 'paired-create') {
-      runtime.initialSetupTabByWorktree.set(wt3, {
-        ...expiredReservation,
-        createdAt: expiredReservation.createdAt - INITIAL_SETUP_PAIRED_CREATE_TTL_MS - 1
-      })
-    }
     runtime.projectStructuredAgentSessionTab({
       workspaceId: wt3,
       sessionId: 'chat-b',
@@ -329,14 +321,16 @@ describe('host-appended chat tab mark', () => {
       activate: true,
       creatorDeviceId: 'dev-a'
     })
-    const expiredTab = runtime.mobileSessionTabsByWorktree
+    const separateNewChat = runtime.mobileSessionTabsByWorktree
       .get(wt3)
       ?.tabs.find((tab) => tab.id === B)
-    expect(expiredTab?.type === 'agent-session' ? expiredTab.replacesSetupTabId : undefined).toBe(
-      undefined
-    )
+    expect(
+      separateNewChat?.type === 'agent-session' ? separateNewChat.replacesSetupTabId : undefined
+    ).toBe(undefined)
+    expect(runtime.initialSetupTabByWorktree.has(wt3)).toBe(false)
 
-    // Fresh paired-create with matching device + agent claims and clears on window listing.
+    // Paired folder create (`promisedAgentChat: true`, no live agent.launch) reserves by creationId + deviceId,
+    // rejects mismatched device, claims on matching workspaceCreationId, and clears on window listing.
     const runtime4 = createRuntime()
     const host4 = runtime4.provisioningHost()
     const wt4Tabs: string[] = []
@@ -365,7 +359,9 @@ describe('host-appended chat tab mark', () => {
         hasStartupTerminal: false,
         callerProvidesSurface: true,
         initialSetupOwner: resolveInitialSetupTabOwner({
+          promisedAgentChat: true,
           createdWithAgent: 'claude',
+          creationId: 'create-4',
           creatorProvenance: { kind: 'paired-device', deviceId: 'dev-a' }
         }),
         setupCommandPlatform: 'posix'
@@ -376,7 +372,8 @@ describe('host-appended chat tab mark', () => {
       sessionId: 'chat-a',
       agent: 'claude',
       activate: true,
-      creatorDeviceId: 'dev-a'
+      creatorDeviceId: 'dev-a',
+      workspaceCreationId: 'create-4'
     })
     const claimed = runtime4.mobileSessionTabsByWorktree
       .get(WORKTREE)

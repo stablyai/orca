@@ -111,6 +111,7 @@ export async function launchStructuredWorktreeSession(
     ...(needsChat() ? { requestedSurface: 'chat' as const } : {}),
     // One create is one user action: a retry of it re-delivers the same request.
     requestId: args.creationId,
+    workspaceCreationId: args.creationId,
     agent,
     ...(request.launchInputs?.sessionOptions
       ? { launchOptions: request.launchInputs.sessionOptions }
